@@ -1,13 +1,11 @@
 import { readFileSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
 import { normalize } from "./orcaGcode";
-import { orcaPlate } from "./platerOracle";
-import { withoutCliGroups } from "./platerExport";
+import { orcaSavedPlate } from "./platerOracle";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -36,15 +34,6 @@ async function deletePlateOneObjects(page: Page) {
     .getByRole("menu", { name: "Plate menu" })
     .getByRole("menuitem", { name: "Delete All", exact: true })
     .click();
-}
-
-function prepareSaved(path: string) {
-  const entries = unzipSync(readFileSync(path));
-  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
-  config.print_compatible_printers = [];
-  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
-  writeFileSync(path, zipSync(entries));
-  return config;
 }
 
 test("Add Primitive adds the six shapes, persists dialog defaults and matches OrcaSlicer slicing", async ({ page }) => {
@@ -182,7 +171,6 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   // Save, reopen in the browser and slice plate 1 like OrcaSlicer.
   const saved = `${artifacts}primitives.3mf`;
   await saveProject(page, saved);
-  const savedConfig = prepareSaved(saved);
   await page.getByTestId("project-input").setInputFiles(saved);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(page.getByTestId("object-list")).toContainText("Cube");
@@ -196,17 +184,13 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   const gcode = readFileSync(gcodePath, "utf8");
   const browser = normalize(gcode, "Ares").replaceAll(`(${basename(saved)})`, "");
   const legs = {
-    official: orcaPlate(saved, 1, "official"),
-    seeded: orcaPlate(saved, 1, "seeded"),
+    official: orcaSavedPlate(saved, 1, "official"),
+    seeded: orcaSavedPlate(saved, 1, "seeded"),
   };
   const results = Object.fromEntries(
     Object.entries(legs).map(([leg, native]) => [
       leg,
-      native === null
-        ? "skipped"
-        : withoutCliGroups(native, { full_fff_config: JSON.stringify(savedConfig) }) === browser
-          ? "PASS"
-          : "FAIL",
+      native === null ? "skipped" : native === browser ? "PASS" : "FAIL",
     ]),
   );
   writeFileSync(

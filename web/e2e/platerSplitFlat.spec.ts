@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, type TestInfo } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { build, preview, type PreviewServer } from "vite";
 import { normalize, probeGcode } from "./orcaGcode";
 import { test } from "./failureDiagnostics";
@@ -9,7 +10,10 @@ import { type PublicScene } from "./planarCutOracle";
 import { expectSplitScene, runSplitProbe, splitProbeForLane } from "./platerSplitOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
-const fixturePath = (name: string) => fileURLToPath(new URL(`../../tests/parity/planar-cut/${name}`, import.meta.url));
+const TWO_SHEETS = "split-flat-two-sheets.3mf";
+let sheetsOnBed = "";
+const fixturePath = (name: string) =>
+  name === TWO_SHEETS ? sheetsOnBed : fileURLToPath(new URL(`../../tests/parity/planar-cut/${name}`, import.meta.url));
 const rows = [
   { name: "split-flat-solid-sheet2.3mf", mode: "parts" },
   { name: "split-flat-solid-sheet2.3mf", mode: "objects" },
@@ -17,8 +21,8 @@ const rows = [
   { name: "split-flat-solid-sheet4.3mf", mode: "objects" },
   { name: "split-flat-two-solids-sheet.3mf", mode: "parts" },
   { name: "split-flat-two-solids-sheet.3mf", mode: "objects" },
-  { name: "split-flat-two-sheets.3mf", mode: "parts" },
-  { name: "split-flat-two-sheets.3mf", mode: "objects" },
+  { name: TWO_SHEETS, mode: "parts" },
+  { name: TWO_SHEETS, mode: "objects" },
 ] as const;
 const lanes = ["official", "seeded"] as const;
 type Lane = (typeof lanes)[number];
@@ -27,8 +31,22 @@ type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 
 let server: PreviewServer;
 
+/**
+ * The two sheets on the bed instead of 6 mm above it: a project loses the height of a single floating part when it
+ * opens (ModelObject::ensure_on_bed, Model.cpp:1909-1934), which the probe does not do.
+ */
+function writeSheetsOnBed(directory: string) {
+  const entries = unzipSync(readFileSync(new URL(`../../tests/parity/planar-cut/${TWO_SHEETS}`, import.meta.url)));
+  const model = "3D/3dmodel.model";
+  entries[model] = strToU8(strFromU8(entries[model]).replace('136 6"', '136 0"'));
+  mkdirSync(directory, { recursive: true });
+  sheetsOnBed = join(directory, TWO_SHEETS);
+  writeFileSync(sheetsOnBed, zipSync(entries));
+}
+
 test.beforeAll(async () => {
   const outDir = join(test.info().project.outputDir, "plater-split-flat-page");
+  writeSheetsOnBed(join(test.info().project.outputDir, "plater-split-flat"));
   await build({
     root,
     logLevel: "warn",

@@ -200,10 +200,7 @@ test("a one-filament 3MF sliced with the four-filament Snapmaker U1 selected mat
     wipe_tower_x: ["165"],
     wipe_tower_y: ["225.13"],
   });
-  const native = withoutCliGroups(orcaGcode(artifacts, `${artifacts}plater-export.3mf`), exported).replace(
-    /^; extruder_ams_count = .*$/m,
-    "; extruder_ams_count = 1#0|4#0;1#0|4#0",
-  );
+  const native = withoutCliGroups(orcaGcode(artifacts, `${artifacts}plater-export.3mf`), exported);
 
   await selectInBrowser(page, ONE_FILAMENT, session, U1);
   await page.getByRole("button", { name: "Slice plate" }).click();
