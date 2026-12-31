@@ -657,7 +657,8 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
   await dialog.getByRole("heading", { name: "Emboss", exact: true }).click();
   await page.keyboard.press("Control+z");
   await expect.poll(async () => withVolume(await uiProbe(page), "Cut") !== undefined).toBe(true);
-  await expect(dialog).toBeVisible();
+  await partRow(page, "Alpha").click();
+  await expect(dialog.getByLabel("Text", { exact: true })).toHaveValue("Alpha");
   await commitNumber(dialog.getByLabel("Height", { exact: true }), "6");
   await expect
     .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")?.digest)
@@ -680,7 +681,8 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
   await expect.poll(async () => withVolume(await uiProbe(page), "Cut") !== undefined).toBe(true);
   await page.keyboard.press("Control+y");
   await expect.poll(async () => withVolume(await uiProbe(page), "Cut") === undefined).toBe(true);
-  await expect(dialog).toBeVisible();
+  await partRow(page, "Alpha").click();
+  await expect(dialog.getByLabel("Text", { exact: true })).toHaveValue("Alpha");
   await commitNumber(dialog.getByLabel("Height", { exact: true }), "7");
   await expect
     .poll(async () => (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")?.digest)
@@ -696,8 +698,9 @@ test("emboss double click opens a text and leaves an open Cut tool alone", async
   await page.getByRole("menu", { name: "Default menu" }).getByRole("menuitem", { name: "Text", exact: true }).click();
   const dialog = panel(page);
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Text", { exact: true }).fill("HHHH");
-  await expect.poll(async () => withVolume(await uiProbe(page), "HHHH") !== undefined).toBe(true);
+  await dialog.getByLabel("Text", { exact: true }).fill("H");
+  await commitNumber(dialog.getByLabel("Height", { exact: true }), "20");
+  await expect.poll(async () => withVolume(await uiProbe(page), "H") !== undefined).toBe(true);
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -706,7 +709,7 @@ test("emboss double click opens a text and leaves an open Cut tool alone", async
   const center = [box.x + box.width * 0.5, box.y + box.height * 0.5] as const;
   await page.mouse.dblclick(center[0], center[1]);
   await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByLabel("Text", { exact: true })).toHaveValue("HHHH");
+  await expect(panel(page).getByLabel("Text", { exact: true })).toHaveValue("H");
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
 
