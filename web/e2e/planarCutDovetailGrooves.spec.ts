@@ -8,7 +8,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { expectFamilyArchive, lanes as nativeLanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import { columnMajor, expectCutScene, nativeCut, type PublicScene } from "./planarCutOracle";
+import { columnMajor, expectCutScene, exportedGeometry, type PublicScene } from "./planarCutOracle";
+import { grooveRequest, runCut } from "./cutProbe";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
@@ -60,29 +61,24 @@ const identity: Rotation = [0, 0, 0];
 
 function grooveReference(info: TestInfo, geometry: Groove, sourceFixture: string) {
   const { depth, width, flapAngleDegrees, grooveAngleDegrees, depthTolerance, widthTolerance, count, gap } = geometry;
-  const probe = oraclePath("ARES_ORCA_CUT_GROOVE_BIN", "Orca Dovetail cut probe", "tools/chain-probe/cut-groove.nix");
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
   mkdirSync(info.outputDir, { recursive: true });
-  const request = info.outputPath("groove.json");
-  writeFileSync(
-    request,
-    JSON.stringify({
-      name: "dovetail",
-      bed_z: center[2],
+  const request = grooveRequest({
+    plane: { center: [135.5, 136, 5], rotation_degrees: [0, 0, 0] },
+    groove: {
       inverse_zoom: 1 / 16,
-      rotation_degrees: identity,
-      groove: {
-        depth,
-        width,
-        angle_degrees: grooveAngleDegrees,
-        depth_tolerance: depthTolerance,
-        width_tolerance: widthTolerance,
-        ...(count === undefined ? {} : { count }),
-        ...(gap === undefined ? {} : { gap }),
-      },
-    }),
-  );
-  const reference = nativeCut(probe!, sourceFixture, "dovetail", info, request, true, false);
+      depth,
+      width,
+      flaps_angle_degrees: flapAngleDegrees,
+      angle_degrees: grooveAngleDegrees,
+      depth_tolerance: depthTolerance,
+      width_tolerance: widthTolerance,
+      count: count ?? 1,
+      gap: gap ?? 10,
+    },
+  });
+  const reference = runCut(probe!, sourceFixture, request, info);
   expect(reference.receipt).toMatchObject({
     plane_center: center,
     rotation_degrees: identity,
@@ -127,32 +123,30 @@ async function compareMembers(page: Page, path: string, streams: string[][], inf
   }
 }
 
-async function references(page: Page, info: TestInfo, geometry: Groove, sourceFixture: string) {
+async function references(page: Page, info: TestInfo, geometry: Groove, sourceFixture: string, readback = true) {
   const { project, receipt } = grooveReference(info, geometry, sourceFixture);
   const native = await expectFamilyArchive(page, project, undefined, []);
   const streams = [];
   for (const lane of lanes) {
-    const readback = nativeReadback(project, lane, info.outputPath("native", lane, "readback"));
-    const reopened = await expectFamilyArchive(page, readback, native.id, []);
+    const source = readback ? nativeReadback(project, lane, info.outputPath("native", lane, "readback")) : project;
+    const archive = readback ? await expectFamilyArchive(page, source, native.id, []) : native;
     streams.push(
       roles.map((_, member) =>
-        nativeMember(readback, lane, info.outputPath("native", lane, roles[member]), [
-          reopened.identifyIds[1 - member],
-        ]),
+        nativeMember(source, lane, info.outputPath("native", lane, roles[member]), [archive.identifyIds[1 - member]]),
       ),
     );
   }
   return { project, receipt, streams };
 }
 
-function wideFixture(info: TestInfo) {
+function wideFixture(info: TestInfo, factor = 3) {
   const path = info.outputPath("wide.3mf");
   const files = unzipSync(readFileSync(fixture));
   const modelPath = "3D/Objects/cut-prism.stl_1.model";
   const original = strFromU8(files[modelPath]);
   const widened = original.replace(
     /(<vertex x=")([^"]+)(")/g,
-    (_, prefix, value, suffix) => `${prefix}${Number(value) * 3}${suffix}`,
+    (_, prefix, value, suffix) => `${prefix}${Number(value) * factor}${suffix}`,
   );
   expect(widened).not.toBe(original);
   files[modelPath] = strToU8(widened);
@@ -177,7 +171,7 @@ for (const { label, geometry } of countWitnesses) {
 
   test(`authors a Dovetail at ${label}`, async ({ page }, info) => {
     const sourceFixture = wideFixture(info);
-    const { receipt, streams } = await references(page, info, geometry, sourceFixture);
+    const { receipt, streams } = await references(page, info, geometry, sourceFixture, false);
     const frame = {
       center: receipt.plane_center!,
       rotation: columnMajor(receipt.cut_frame!.slice(0, 3).map((row) => row.slice(0, 3))),
@@ -209,5 +203,24 @@ async function expectRejection(page: Page, info: TestInfo, geometry: Groove, dia
 for (const count of [0, 101]) {
   test(`rejects Dovetail Count ${count} without editing the project`, async ({ page }, info) => {
     await expectRejection(page, info, { ...groove, count }, "Count must be in [1, 100]");
+  });
+}
+
+for (const count of [1, 3]) {
+  test(`saved Dovetail Count ${count} keeps the original geometry`, async ({ page }, info) => {
+    const sourceFixture = wideFixture(info, count === 3 ? 5 : 3);
+    const geometry = { ...groove, count, gap: 10 };
+    const { receipt, project: nativeProject } = grooveReference(info, geometry, sourceFixture);
+    const frame = {
+      center: receipt.plane_center!,
+      rotation: columnMajor(receipt.cut_frame!.slice(0, 3).map((row) => row.slice(0, 3))),
+    };
+    await load(page, sourceFixture);
+    await call(page, "cut", 0, 0, frame, { groove: geometry });
+    const saved = info.outputPath(`ares-dovetail-count-${count}.3mf`);
+    writeFileSync(saved, await save(page));
+    const nativeGeometry = await exportedGeometry(page, nativeProject);
+    const aresGeometry = await exportedGeometry(page, saved);
+    expect(aresGeometry).toEqual(nativeGeometry);
   });
 }

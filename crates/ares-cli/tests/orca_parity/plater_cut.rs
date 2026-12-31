@@ -3,7 +3,24 @@
 //! `Cut::perform_with_plane` (`CutUtils.cpp:316-367`). Native slices the saved
 //! post-cut project; Ares slices the session edits from the original.
 
-use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType};
+use ares_core::{ConfigOverrides, PlaterSession, ProjectVolumeType, paint_summary};
+
+#[path = "plater_cut/connector_probe.rs"]
+mod connector_probe;
+#[path = "plater_cut/connector_validation.rs"]
+mod connector_validation;
+#[path = "plater_cut/cut_support.rs"]
+mod cut_support;
+#[path = "plater_cut/keep_paint.rs"]
+mod keep_paint;
+#[path = "plater_cut/keep_paint_identity.rs"]
+mod keep_paint_identity;
+#[path = "plater_cut/keep_paint_support.rs"]
+mod keep_paint_support;
+#[path = "plater_cut/plane.rs"]
+mod plane;
+#[path = "plater_cut/plane_tools.rs"]
+mod plane_tools;
 
 use super::super::plater_archive::rewrite_archive;
 use super::assert_oracle_like_native;
@@ -31,7 +48,7 @@ fn plater_cut_multi_instance_like_native() {
     assert_eq!(session.plates()[0].instances, vec![(0, 0), (0, 1)]);
     let source_0 = translation(&session, 0, 0);
     let source_1 = translation(&session, 0, 1);
-    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    session.cut((0, 0), 5.0, [true, true], false).unwrap();
 
     let objects = session.project().objects();
     assert_eq!(objects.len(), 2);
@@ -61,7 +78,7 @@ fn plater_cut_multi_instance_like_native() {
 fn plater_cut_multivolume_modifier_like_native() {
     let mut session = PlaterSession::load(read(MULTIVOLUME)).unwrap();
     assert_eq!(session.project().objects()[0].volumes().len(), 2);
-    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    session.cut((0, 0), 5.0, [true, true], false).unwrap();
 
     let objects = session.project().objects();
     assert_eq!(objects.len(), 2);
@@ -115,7 +132,7 @@ fn painted_prism() -> Vec<u8> {
 fn plater_cut_multivolume_drops_nonintersecting_modifier_like_native() {
     let mut session = PlaterSession::load(multivolume_with_modifier_at_x100()).unwrap();
     assert_eq!(session.project().objects()[0].volumes().len(), 2);
-    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    session.cut((0, 0), 5.0, [true, true], false).unwrap();
 
     let objects = session.project().objects();
     assert_eq!(objects.len(), 2);
@@ -129,6 +146,22 @@ fn plater_cut_multivolume_drops_nonintersecting_modifier_like_native() {
     session.translate_instance(1, 0, [80.0, 0.0, 0.0]).unwrap();
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_oracle_like_native("cut-multivolume-dropped-modifier", &session, oracle, 1);
+}
+
+#[test]
+fn plater_cut_multi_instance_painted_keeps_paint() {
+    let mut session = PlaterSession::load(painted_prism()).unwrap();
+    session.increase_instances(0, 1).unwrap();
+    session.cut((0, 0), 5.0, [true, true], true).unwrap();
+    let summary = paint_summary(session.project(), &[]).unwrap();
+    let objects = summary["objects"].as_array().unwrap();
+    assert_eq!(objects.len(), 2);
+    let painted = objects
+        .iter()
+        .flat_map(|object| object["volumes"].as_array().unwrap())
+        .map(|volume| volume["painted_facets_total"].as_u64().unwrap())
+        .sum::<u64>();
+    assert!(painted > 0, "cut lost all painted facets: {summary}");
 }
 
 fn saved_model_entries(project: &[u8]) -> Vec<String> {
@@ -162,7 +195,7 @@ fn painted_multivolume() -> Vec<u8> {
 fn plater_cut_multi_instance_painted_drops_paint_like_native() {
     let mut session = PlaterSession::load(painted_prism()).unwrap();
     session.increase_instances(0, 1).unwrap();
-    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    session.cut((0, 0), 5.0, [true, true], false).unwrap();
 
     let objects = session.project().objects();
     assert_eq!(objects.len(), 2);
@@ -188,7 +221,7 @@ fn plater_cut_multi_instance_painted_drops_paint_like_native() {
 fn plater_cut_multivolume_painted_modifier_drops_paint_like_native() {
     let mut session = PlaterSession::load(painted_multivolume()).unwrap();
     assert_eq!(session.project().objects()[0].volumes().len(), 2);
-    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    session.cut((0, 0), 5.0, [true, true], false).unwrap();
 
     let objects = session.project().objects();
     assert_eq!(objects.len(), 2);
@@ -209,7 +242,7 @@ fn plater_cut_multivolume_painted_modifier_drops_paint_like_native() {
 #[test]
 fn plater_cut_multivolume_parts_like_native() {
     let mut session = PlaterSession::load(read(MULTIVOLUME)).unwrap();
-    session.cut_to_parts((0, 0), 5.0).unwrap();
+    session.cut_to_parts((0, 0), 5.0, false).unwrap();
 
     let objects = session.project().objects();
     assert_eq!(objects.len(), 1);
@@ -240,7 +273,7 @@ fn plater_cut_keeps_each_other_instances_relative_z_rotation() {
     session.increase_instances(0, 1).unwrap();
     session.set_absolute_rotation(0, 0, 2, 30.0).unwrap();
     session.set_absolute_rotation(0, 1, 2, 60.0).unwrap();
-    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    session.cut((0, 0), 5.0, [true, true], false).unwrap();
     for object in 0..2 {
         let selected = session.absolute_rotation(object, 0).unwrap();
         let other = session.absolute_rotation(object, 1).unwrap();

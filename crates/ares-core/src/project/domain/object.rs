@@ -37,7 +37,6 @@ pub struct ProjectObject {
     pub(super) id: u32,
     pub(in crate::project) backup_id: Option<i32>,
     pub(in crate::project) cut_identity: Option<crate::project::cut_information::CutIdentity>,
-    pub(in crate::project) multi_groove: bool,
     pub(crate) name: String,
     pub(super) module: String,
     pub(super) object_overrides: ObjectOptionOverrides,
@@ -48,6 +47,8 @@ pub struct ProjectObject {
     pub(crate) instances: Vec<ProjectInstance>,
     pub(crate) import_instances: Vec<ProjectInstance>,
     pub(in crate::project) brim_points: Vec<crate::project::brim_ear_points::BrimPoint>,
+    /// `ModelObject::cut_connectors`: connectors edited before the cut (`Model.hpp:430`).
+    pub(in crate::project) cut_connectors: Vec<crate::project::CutConnector>,
     /// The ModelConfig keys the plater set (`Some`) or erased (`None`) since the load.
     pub(crate) config_edits: std::collections::BTreeMap<String, Option<String>>,
     /// Set on the copies of the other-vendor instance split
@@ -78,7 +79,6 @@ impl ProjectObject {
             id,
             backup_id: None,
             cut_identity: None,
-            multi_groove: false,
             name: metadata.0,
             module: metadata.1,
             object_overrides: metadata.2,
@@ -89,6 +89,7 @@ impl ProjectObject {
             import_instances: instances.clone(),
             instances,
             brim_points: Vec::new(),
+            cut_connectors: Vec::new(),
             config_edits: Default::default(),
             split_allocation: None,
             origin_translation: crate::Point3d::new(0.0, 0.0, 0.0),
@@ -114,6 +115,14 @@ impl ProjectObject {
             clone.region_overrides.extruder = Some(crate::OrcaInt(1));
         }
         clone
+    }
+
+    pub fn cut_connectors(&self) -> &[crate::project::CutConnector] {
+        &self.cut_connectors
+    }
+
+    pub(crate) fn cut_connectors_mut(&mut self) -> &mut Vec<crate::project::CutConnector> {
+        &mut self.cut_connectors
     }
 
     pub fn id(&self) -> u32 {

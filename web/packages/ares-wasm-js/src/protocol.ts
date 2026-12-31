@@ -23,14 +23,27 @@ import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 import type { WorkerRequestHead } from "./protocolCatalog.js";
+import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
 
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
+export type {
+  CutConnector,
+  CutConnectorValidation,
+  CutConnectorShape,
+  CutConnectorStyle,
+  CutConnectorType,
+  CutPlaneCutLine,
+  CutPlaneDragMove,
+  CutPlaneDragRotate,
+  CutPlaneRequest,
+  CutPlaneResponse,
+  CutPlaneState,
+} from "./cutPlaneProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
 export type { LayerRangesEdit } from "./layerRangesProtocol.js";
 export type { DropEdit } from "./dropProtocol.js";
 export type { PlaterEdit } from "./protocolEdits.js";
-
 export type WorkerRequest =
   | WorkerRequestHead
   | TemperatureCalibrationRequest
@@ -172,6 +185,7 @@ export type WorkerRequest =
       globalOverrides?: Record<string, string | string[]>;
     }
   | PlaterFixModelRequest
+  | CutPlaneRequest
   | {
       id: number;
       kind: "platerLayerHeightProfile";

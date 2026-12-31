@@ -65,6 +65,7 @@ import { handlePlaterSource } from "./workerPlaterSource.js";
 import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
+import { handleCutPlane } from "./workerCutPlane.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
 import { handleConfigRuleRequest } from "./workerConfigRules.js";
@@ -326,6 +327,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerCreateFromStlFilesWithProfiles":
     case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
+    case "platerCutPlane":
+      return handleCutPlane(request, sessions);
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":

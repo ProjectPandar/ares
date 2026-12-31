@@ -61,6 +61,8 @@ pub struct PlaterSession {
     pub(super) arrange_orders: BTreeMap<(u32, u32), i32>,
     /// The project config's tower positions (`wipe_tower_x`, `wipe_tower_y`) once an edit set them.
     pub(super) wipe_tower: Option<super::arrange_job::TowerPositions>,
+    /// The cut-plane editor frame (`GLGizmoCut3D::m_plane_center` / `m_rotation_m`).
+    pub(super) cut_plane: Option<super::cut::CutPlaneEdit>,
     /// `get_current_vendor_type` over the installed vendors (`set_installed_vendors`).
     pub(super) vendor_type: crate::profiles::VendorType,
     /// `PartPlateList::m_current_plate`.
@@ -252,6 +254,7 @@ impl PlaterSession {
             nozzle_stats: None,
             next_filament_colour: 0,
             wipe_tower: None,
+            cut_plane: None,
             vendor_type: crate::profiles::VendorType::Unknown,
             current_plate: 0,
             loaded_instances,

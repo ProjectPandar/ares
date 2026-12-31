@@ -66,6 +66,19 @@ export type {
   ObjectInfoSelection,
   PlaterFixModelEdit,
 } from "./fixModelProtocol.js";
+export type {
+  CutConnector,
+  CutConnectorValidation,
+  CutConnectorShape,
+  CutConnectorStyle,
+  CutConnectorType,
+  CutFrame,
+  CutPlaneCutLine,
+  CutPlaneDragMove,
+  CutPlaneDragRotate,
+  CutPlaneResponse,
+  CutPlaneState,
+} from "./cutPlaneProtocol.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {

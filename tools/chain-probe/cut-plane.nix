@@ -22,7 +22,7 @@ let
   python = common.python;
   slvs = common.slvs;
   ilmBase = common.ilmBase;
-  injection = pkgs.writeText "cut-groove.cmake" ''
+  injection = pkgs.writeText "cut-plane.cmake" ''
     if(PROJECT_NAME STREQUAL "libslic3r")
       function(orcaslicer_copy_sos target config postfix output_sos)
         set(''${output_sos} "" PARENT_SCOPE)
@@ -33,14 +33,17 @@ in
 assert nixpkgs != "";
 assert cpus == "" || builtins.match "[0-9]+-[0-9]+" cpus != null;
 pkgs.orca-slicer.overrideAttrs (old: {
-  pname = "orca-cut-groove-premise";
+  pname = "orca-cut-plane-premise";
   version = pin;
   src = source;
-  patches = [ ./cut-groove.patch ];
+  patches = [ ./cut-plane.patch ];
   prePatch = ''
     substituteInPlace src/libslic3r/Feature/FuzzySkin/FuzzySkin.cpp --replace-fail 'libnoise/' 'noise/'
   '';
-  postPatch = ''cp ${./cut-groove.cpp} cut-groove.cpp'';
+  postPatch = ''
+    cp ${./cut-plane.cpp} cut-plane.cpp
+    ${python}/bin/python3 ${./cut-keep-cut.py} src/slic3r/GUI/Gizmos/GLGizmoCut.cpp cut-keep-extracted.inc
+  '';
   buildInputs = (builtins.filter
     (p: !(builtins.elem (pkgs.lib.getName p) [ "cgal" "opencascade-occt" "expat" ]))
     old.buildInputs) ++ [ pkgs.cgal pkgs.opencascade-occt expat pkgs.assimp pkgs.libdatachannel slvs python ];
@@ -58,17 +61,17 @@ pkgs.orca-slicer.overrideAttrs (old: {
   ];
   buildPhase = ''
     runHook preBuild
-    cmake --build . --target cut-groove.cpp.o
-    cmake --build . --target cut-groove --parallel "$NIX_BUILD_CORES"
+    cmake --build . --target cut-plane.cpp.o
+    cmake --build . --target cut-plane --parallel "$NIX_BUILD_CORES"
     runHook postBuild
   '';
   postBuild = "";
   doCheck = false;
   installPhase = ''
-    mkdir -p $out/bin $out/share/cut-groove
-    install -m755 cut-groove $out/bin/cut-groove
-    cp -r ../resources $out/share/cut-groove/resources
-    printf '%s\n' '${pin}' > $out/share/cut-groove/source-pin
+    mkdir -p $out/bin $out/share/cut-plane
+    install -m755 cut-plane $out/bin/cut-plane
+    cp -r ../resources $out/share/cut-plane/resources
+    printf '%s\n' '${pin}' > $out/share/cut-plane/source-pin
   '';
   postInstall = "";
   preFixup = "";

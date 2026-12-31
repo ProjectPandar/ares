@@ -7,14 +7,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { expectFamilyScene, familyArchive, lanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import {
-  expectCutArchive,
-  exportedGeometry,
-  indexedMeshSha1,
-  meshSha1,
-  nativeCut,
-  type PublicScene,
-} from "./planarCutOracle";
+import { expectCutArchive, exportedGeometry, indexedMeshSha1, meshSha1, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { expectPlugArchive } from "./planarCutPlugArchive";
 import { orcaPlateReference } from "./platerOracle";
 
@@ -127,19 +121,40 @@ async function save(page: Page, path: string) {
   return path;
 }
 
+function requestFor(mode: "snap" | "two-snaps"): CutRequest {
+  const plane = cutPlane();
+  const items = mode === "snap" ? [connector] : snaps;
+  return planeRequest({
+    plane,
+    connectors: items.map((value) =>
+      connectorAt(plane, {
+        type: "snap",
+        style: "prism",
+        shape: "circle",
+        center: value.center as [number, number],
+        radius: value.radius,
+        height: value.depth,
+        radius_tolerance: value.radiusTolerance,
+        height_tolerance: value.heightTolerance,
+      }),
+    ),
+    slice: false,
+  });
+}
+
 function witness(info: TestInfo, mode: "snap" | "two-snaps" = "snap") {
   const probe = oraclePath(
-    mode === "snap" ? "ARES_ORCA_CUT_SNAP_BIN" : "ARES_ORCA_CUT_MULTIPLE_SNAPS_BIN",
+    mode === "snap" ? "ARES_ORCA_CUT_PLANE_BIN" : "ARES_ORCA_CUT_PLANE_BIN",
     "Orca planar Snap probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "Planar Snap probe was not provisioned");
   test.skip(
     lanes.some((lane) => orcaPlateReference(lane) === null),
     "Both OrcaSlicer references are required",
   );
-  const { project, receipt } = nativeCut(probe!, fixture, mode, info);
-  expect(receipt).toMatchObject({ schema: 9, bed_z: 5, object_count: 2, volume_count: mode === "snap" ? 4 : 6 });
+  const { project, receipt } = runCut(probe!, fixture, requestFor(mode), info);
+  expect(receipt).toMatchObject({ bed_z: 5, object_count: 2, volume_count: mode === "snap" ? 4 : 6 });
   expect(receipt.reopened_objects).toHaveLength(2);
   return { project, receipt, reopened: receipt.reopened_objects! };
 }

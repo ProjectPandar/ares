@@ -51,7 +51,7 @@ impl CutState {
         if part.triangles.is_empty() {
             return None;
         }
-        let mut cut = CutPart::new(part, self.from_cut, volume, self.next_id);
+        let mut cut = CutPart::new(part, (self.from_cut, self.has_frame), volume, self.next_id);
         self.next_id += 1;
         if let Some(suffix) = suffix {
             cut.volume.name.push_str(suffix);
@@ -71,7 +71,7 @@ impl CutState {
             .mesh
             .vertices()
             .iter()
-            .map(|&point| cut_vertex(to_cut, point))
+            .map(|&point| cut_vertex(to_cut, point, self.has_frame))
             .collect();
         let [upper, lower] = cut_mesh(vertices, &triangles, 0.0)?;
         match self.placements {
@@ -158,9 +158,6 @@ fn modifier_volume(volume: &ProjectVolume, id: u32, transform: Transform3d) -> P
     );
     copy.cut_connector = volume.cut_connector;
     copy.precise_seam = volume.precise_seam;
-    // CutUtils.cpp:347-358 / Model.cpp:2147-2165: default keep_painting=false resets
-    // every volume's facet annotations before the cut, modifier copies included.
-    copy.mesh.clear_painted_facets();
     copy
 }
 
@@ -292,7 +289,6 @@ impl ProjectObject {
             id: object_id,
             backup_id: None,
             cut_identity: None,
-            multi_groove: false,
             volumes,
             import_instances,
             instances,

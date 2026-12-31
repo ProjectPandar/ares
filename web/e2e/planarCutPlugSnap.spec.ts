@@ -8,14 +8,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { expectFamilyScene, familyArchive, lanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import {
-  expectCutArchive,
-  expectSceneGeometry,
-  exportedGeometry,
-  meshSha1,
-  nativeCut,
-  type PublicScene,
-} from "./planarCutOracle";
+import { expectCutArchive, expectSceneGeometry, exportedGeometry, meshSha1, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -118,20 +112,36 @@ async function expectArchive(page: Page, path: string, { order }: CutCase, retai
   return { path, id, identifyIds };
 }
 
+function requestFor({ order }: CutCase): CutRequest {
+  const plane = cutPlane();
+  const items = order.map(({ kind, value }) =>
+    connectorAt(plane, {
+      type: kind,
+      style: "prism",
+      shape: "circle",
+      center: value.center as [number, number],
+      radius: value.radius,
+      height: value.depth,
+      radius_tolerance: value.radiusTolerance,
+      height_tolerance: value.heightTolerance,
+    }),
+  );
+  return planeRequest({ plane, connectors: items, slice: false });
+}
+
 async function oracle(page: Page, scenario: CutCase, info: TestInfo) {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_PLUG_SNAP_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca Plug and Snap cut probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "The Plug and Snap cut probe is required");
   test.skip(
     lanes.some((lane) => orcaPlateReference(lane) === null),
     "Both OrcaSlicer references are required",
   );
-  const { project, receipt } = nativeCut(probe!, fixture, scenario.mode, info);
+  const { project, receipt } = runCut(probe!, fixture, requestFor(scenario), info);
   expect(receipt).toMatchObject({
-    schema: 10,
     bed_z: 5,
     object_count: 2,
     volume_count: 2 * (1 + scenario.order.length),
