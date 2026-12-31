@@ -20,6 +20,7 @@ pub(crate) use fix_model::{FixSelection, ProjectFix};
 mod filament;
 mod filament_remap;
 mod filament_selectors;
+mod flow_rate_calibration;
 mod flushing_volumes;
 mod layer_height_profile;
 mod menu_commands;

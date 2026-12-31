@@ -11,7 +11,7 @@ use crate::options::{
 };
 use crate::project::raw_settings::RawConfigValue;
 
-fn parameter_index(
+pub(super) fn parameter_index(
     settings: &crate::options::ProjectSettings,
     key: &str,
     extruder_index: i32,
@@ -56,29 +56,43 @@ fn parameter_index(
 }
 
 impl Project {
-    fn slot_one_filament_speeds(&self) -> (Vec<String>, Vec<f64>) {
+    pub(super) fn slot_one_filament_values(&self) -> (Vec<String>, Vec<f64>, Vec<f64>) {
         let variants = &self.settings.filament.gcode.filament_extruder_variant.0;
         let speeds = &self.settings.filament.gcode.filament_max_volumetric_speed.0;
+        let ratios = &self.settings.filament.gcode.filament_flow_ratio;
         let owners = &self.settings.project.preset.filament_self_index.0;
+        let ratio_at = |index: usize| match ratios.get(index).or_else(|| ratios.first()) {
+            Some(Nullable::Value(value)) => value.0,
+            Some(Nullable::Nil) => f64::NAN,
+            None => f64::NAN,
+        };
         if owners.len() == variants.len() {
             let slot: Vec<_> = variants
                 .iter()
                 .zip(speeds)
                 .enumerate()
                 .filter(|(index, _)| owners.get(*index).map(|owner| owner.0) == Some(1))
-                .map(|(_, pair)| pair)
                 .collect();
             if !slot.is_empty() {
                 return (
-                    slot.iter().map(|(variant, _)| (*variant).clone()).collect(),
-                    slot.iter().map(|(_, speed)| speed.0).collect(),
+                    slot.iter()
+                        .map(|(_, (variant, _))| (*variant).clone())
+                        .collect(),
+                    slot.iter().map(|(_, (_, speed))| speed.0).collect(),
+                    slot.iter().map(|(index, _)| ratio_at(*index)).collect(),
                 );
             }
         }
         (
             variants.clone(),
             speeds.iter().map(|speed| speed.0).collect(),
+            (0..variants.len()).map(ratio_at).collect(),
         )
+    }
+
+    fn slot_one_filament_speeds(&self) -> (Vec<String>, Vec<f64>) {
+        let (variants, speeds, _) = self.slot_one_filament_values();
+        (variants, speeds)
     }
 
     fn speed_updates(

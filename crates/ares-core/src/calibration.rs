@@ -3,6 +3,7 @@
 //! handed to one slice; they are never serialized into a project.
 
 pub(crate) mod edits;
+pub(crate) mod flow_rate;
 pub(crate) mod pa_box;
 pub(crate) mod pa_digits;
 pub(crate) mod pa_draw;
