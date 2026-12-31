@@ -222,6 +222,24 @@ fn default_tangents(anchors: &[GradientAnchor]) -> Vec<f64> {
     tangents
 }
 
+/// `Plater.cpp:4521-4529`: a parsed range shows the first component first when its start is
+/// above its end; an empty or unparsable range keeps the stored order.
+pub(crate) fn gradient_reversed(range: &str) -> bool {
+    match endpoints(range) {
+        Ok([start, end]) => start <= end,
+        Err(_) => false,
+    }
+}
+
+fn gradient_anchors(range: &str, curve: &str) -> Vec<GradientAnchor> {
+    let parsed = parse_curve(curve).unwrap_or_default();
+    if parsed.len() >= 2 {
+        return parsed;
+    }
+    let [start, end] = parse_range(range);
+    vec![([0.0, start], [None, None]), ([1.0, end], [None, None])]
+}
+
 /// The Publish dialog's gradient preview (`PublishSettingsDialog.cpp:630-641`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct GradientPreview {
@@ -231,17 +249,7 @@ pub struct GradientPreview {
 
 /// `makes_mixed_visual_spec`'s gradient sample set: `mixed_gradient_curve` fallback plus 257 samples.
 pub fn mixed_gradient_preview(range: &str, curve: &str) -> GradientPreview {
-    let [start, end] = parse_range(range);
-    let parsed = if curve.is_empty() {
-        Vec::new()
-    } else {
-        parse_curve(curve).unwrap_or_default()
-    };
-    let anchors = if parsed.len() >= 2 {
-        parsed
-    } else {
-        vec![([0.0, start], [None, None]), ([1.0, end], [None, None])]
-    };
+    let anchors = gradient_anchors(range, curve);
     let output = anchors.iter().map(|anchor| anchor.0).collect();
     let sampled = Curve::new(anchors).expect("anchors contain at least two points");
     let samples = (0..=256)
@@ -276,17 +284,7 @@ pub fn mixed_gradient_ramp(
     };
     let first = component_colour(components[0]);
     let second = component_colour(components[1]);
-    let parsed = if curve.is_empty() {
-        Vec::new()
-    } else {
-        parse_curve(curve).unwrap_or_default()
-    };
-    let [start, end] = parse_range(range);
-    let anchors = if parsed.len() >= 2 {
-        parsed
-    } else {
-        vec![([0.0, start], [None, None]), ([1.0, end], [None, None])]
-    };
+    let anchors = gradient_anchors(range, curve);
     let sampled = Curve::new(anchors).expect("anchors contain at least two points");
     (0..64)
         .map(|index| {

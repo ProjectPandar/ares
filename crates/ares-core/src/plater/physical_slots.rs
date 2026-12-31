@@ -86,6 +86,9 @@ pub struct FilamentSlot {
     pub mixed_gradient_curve: String,
     /// A mixed slot's `filament_mixed_gradient_per_part`.
     pub mixed_gradient_per_part: bool,
+    /// A gradient slot's display order reverses when the range's end is not below its start
+    /// (`Plater.cpp:4521-4529`).
+    pub mixed_gradient_reversed: bool,
     /// A mixed gradient slot's vertical fade, bottom-to-top (`mixed_gradient_ramp`).
     pub gradient_ramp: Vec<String>,
     pub components: Vec<i32>,

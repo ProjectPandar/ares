@@ -44,10 +44,6 @@ export function slotColours(
   });
 }
 
-/**
- * The swatch of `get_extruder_color_icons` (wxExtensions.cpp:572-603): one colour plain, a gradient as a
- * gradient, and other multi-colour slots as equal bars.
- */
 function rampInk(ramp: string[]): string {
   const hex = ramp[Math.floor(ramp.length / 2)] ?? ramp[0] ?? "";
   const match = /^#([0-9a-f]{6})/i.exec(hex);
@@ -57,6 +53,10 @@ function rampInk(ramp: string[]): string {
   return luminance < 0.51 ? "#FFFFFF" : "#262E30";
 }
 
+/**
+ * The swatch of `get_extruder_color_icons` (wxExtensions.cpp:572-603): one colour plain, a gradient as a
+ * gradient, and other multi-colour slots as equal bars.
+ */
 export function swatchStyle(slot: SlotColours | undefined): CSSProperties {
   if (slot?.ramp && slot.ramp.length > 1)
     return { background: `linear-gradient(to top, ${slot.ramp.join(", ")})`, color: rampInk(slot.ramp) };

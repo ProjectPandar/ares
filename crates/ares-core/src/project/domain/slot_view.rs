@@ -1,4 +1,5 @@
 use super::Project;
+use crate::options::mixed_gradient::gradient_reversed;
 use crate::project::raw_settings::RawConfigValue;
 use crate::{FilamentSlot, FilamentSlotState, MixedSlots, mixed_gradient_ramp};
 
@@ -140,6 +141,8 @@ impl Project {
                     .as_deref()
                     .map(parse_mixed_components)
                     .unwrap_or_default();
+                let mixed_gradient_reversed =
+                    mixed_gradient && gradient_reversed(&mixed_gradient_range);
                 let gradient_ramp = mixed_gradient_ramp(
                     mixed_gradient,
                     &components,
@@ -157,6 +160,7 @@ impl Project {
                     mixed_gradient_range,
                     mixed_gradient_curve,
                     mixed_gradient_per_part: is_mixed && flag(gradient_per_parts),
+                    mixed_gradient_reversed,
                     gradient_ramp,
                     components,
                     percentages: ratios
