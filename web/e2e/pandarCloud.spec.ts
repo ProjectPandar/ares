@@ -360,7 +360,7 @@ test("syncs a signed-in H2S printer's single-head nozzle like OrcaSlicer", async
   await signInDialog(page);
   await devicesTab(page).click();
   const missingCard = page.getByRole("article", { name: missingPrinter.name });
-  const missingSync = missingCard.getByRole("button", { name: "Sync nozzle" });
+  const missingSync = missingCard.getByRole("button", { name: /Sync(ing)? nozzle/ });
   await expect(missingSync).toBeVisible();
   await missingSync.click();
   await expect(missingCard.getByRole("alert")).toBeVisible();
@@ -369,15 +369,15 @@ test("syncs a signed-in H2S printer's single-head nozzle like OrcaSlicer", async
   await expect(nozzle).toHaveText(initial.nozzle!);
   await devicesTab(page).click();
   const card = page.getByRole("article", { name: listPrinter.name, exact: true });
-  const sync = card.getByRole("button", { name: "Sync nozzle" });
+  const sync = card.getByRole("button", { name: /Sync(ing)? nozzle/ });
   await sync.click();
   await expect(sync).toBeEnabled();
   await page.getByRole("link", { name: "Prepare" }).click();
   await expect(printerPreset).toHaveAttribute("title", native.printer.selected.name);
   await expect(nozzle).toHaveText(`${nativeConfig.nozzle_diameter[0]} mm`);
   await devicesTab(page).click();
-  await card.getByRole("button", { name: "Sync nozzle" }).click();
-  await expect(card.getByRole("button", { name: "Sync nozzle" })).toBeEnabled();
+  await sync.click();
+  await expect(sync).toBeEnabled();
   await page.getByRole("link", { name: "Prepare" }).click();
   await expect(printerPreset).toHaveAttribute("title", native.printer.selected.name);
   await expect(nozzle).toHaveText(`${nativeConfig.nozzle_diameter[0]} mm`);
