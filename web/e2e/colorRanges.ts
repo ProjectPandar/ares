@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { printf } from "../app/src/preview/toolPositionFormat";
 import { canvasDigest } from "./toolpathPreview";
 
 /** The `--dump-moves` fields the libvgcode color ranges read. */
@@ -141,9 +142,6 @@ const VIEWS = [
   { view: "Temperature", label: "Temperature", decimals: 0 },
   { view: "PressureAdvance", label: "Pressure Advance", decimals: 3 },
 ] as const;
-
-/** printf `%.*f`, as `append_range_item` formats the values. */
-const printf = (value: number, decimals: number) => value.toFixed(decimals);
 
 async function expectRows(page: Page, values: number[], decimals: number, view: string) {
   const rows = page.getByTestId("legend").locator(".legend-range li");

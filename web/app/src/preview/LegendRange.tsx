@@ -1,4 +1,5 @@
 import type { ColorRange } from "@ares-slicer/wasm";
+import { printf } from "./toolPositionFormat";
 
 /**
  * Legend view type combo items in `view_type_items` order (`GCodeViewer.cpp:1077-1093`)
@@ -68,7 +69,7 @@ export function RangeRows({ range, decimals }: { range: ColorRange; decimals: nu
       {rows.map(([color, value], index) => (
         <li key={index} className="legend-row">
           <span className="legend-swatch" style={{ background: css(palette[color]) }} />
-          {value.toFixed(decimals)}
+          {printf(value, decimals)}
         </li>
       ))}
     </ul>
