@@ -5,6 +5,7 @@ use crate::{ProjectMesh, SliceError, mesh_slicer::index_mesh_edges};
 mod brush;
 mod brush_geometry;
 mod cursor;
+mod height_range;
 mod neighbors;
 mod paint;
 mod patch;
@@ -14,7 +15,8 @@ mod split;
 mod strict;
 
 pub(crate) use brush::{BrushCursor, BrushKind};
-pub(crate) use remap::remap_painting;
+pub(crate) use height_range::HeightRangeCursor;
+pub(crate) use remap::{closest_facet, remap_painting};
 
 pub(crate) type Vector = [f32; 3];
 

@@ -27,11 +27,11 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
-  slice_stl,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
+import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleModelFile } from "./modelFileWorker.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
@@ -40,6 +40,7 @@ import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf, postResponse, reportStatus } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
+import { sliceStlResult } from "./workerSlice.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import { sceneResult } from "./workerScene.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
@@ -57,7 +58,6 @@ import {
   owned,
   processedResult,
   replaceViewer,
-  stlResult,
 } from "./workerViewer.js";
 declare const self: DedicatedWorkerGlobalScope;
 const catalogs = new Map<number, PresetCatalog>();
@@ -198,10 +198,9 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const { catalogId, selection, options, slot } = request;
       return [JSON.parse(recalculateFlushingVolumes(catalogFor(catalogId, catalogs), selection, options, slot)), []];
     }
-    case "sliceStl": {
+    case "sliceStl":
       replaceViewer();
-      return stlResult(owned(await slice_stl(request.input, request.options)));
-    }
+      return sliceStlResult(request.input, request.options);
     case "exportPlateSlicedFile": {
       const archive = owned(await exportPlateSlicedFile(request.input, request.filename, request.gcode));
       return [archive, [archive.buffer]];
@@ -273,6 +272,10 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return plateTicksResult(request, sessions, catalogs);
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerFixModel":
+      return [handlePlaterFixModel(request, session(request.sessionId)), []];
+    case "platerObjectInfo":
+      return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
     case "platerAddModelFile":
     case "platerLoadPartFile":
       return handleModelFile(request, sessions, modelFiles);

@@ -8,7 +8,7 @@ import { cutAvailability } from "../state/cutOps";
 import { splitToObjects, splitToParts } from "../state/platerOps";
 import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
-import { instanceEdits } from "../sidebar/ObjectMenu";
+import { instanceEdits } from "../sidebar/instanceEdits";
 import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";

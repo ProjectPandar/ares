@@ -213,6 +213,9 @@ impl ProjectMesh {
     pub(crate) fn repair_statistics(&self) -> &MeshStatistics {
         self.geometry.repair_statistics()
     }
+    pub(crate) fn open_edges(&self) -> usize {
+        self.geometry.open_edges()
+    }
     /// Opaque BBS triangle properties, in source-triangle order.
     pub fn face_properties(&self) -> &[Box<str>] {
         &self.geometry.face_properties

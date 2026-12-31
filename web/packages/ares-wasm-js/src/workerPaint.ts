@@ -15,21 +15,29 @@ export function paintedFacets(
   return [facets, [facets.counts.buffer, facets.positions.buffer]];
 }
 
-/** A paint step's leaves for the last touched part, their arrays transferred. */
+/** A paint step's leaves for every touched part, their arrays transferred. */
 export function paintStep(
   session: PlaterSession,
   object: number,
   volume: number,
   channel: PaintChannel,
   press: string,
-): [PaintStepResult, Transferable[]] {
+): [PaintStepResult[], Transferable[]] {
   const data = session.paintFacets(object, volume, channel, press);
-  const step = {
-    volume: data.volume,
-    timestamp: data.timestamp,
-    counts: data.takeCounts(),
-    positions: data.takePositions(),
-  };
+  const steps: PaintStepResult[] = [];
+  const transfer: Transferable[] = [];
+  for (let index = 0; index < data.len(); index += 1) {
+    const part = data.takeStep(index);
+    const step = {
+      volume: part.volume,
+      timestamp: part.timestamp,
+      counts: part.takeCounts(),
+      positions: part.takePositions(),
+    };
+    part.free();
+    steps.push(step);
+    transfer.push(step.counts.buffer, step.positions.buffer);
+  }
   data.free();
-  return [step, [step.counts.buffer, step.positions.buffer]];
+  return [steps, transfer];
 }

@@ -23,162 +23,9 @@ const CASES: usize = 500;
 const CUT_PRISM: &str = "tests/parity/planar-cut/cut-prism.3mf";
 const MULTIVOLUME: &str = "tests/parity/planar-cut/clone-multivolume.3mf";
 
-fn random_hit(rng: &mut Rng, mesh: &Mesh) -> (usize, [f32; 3]) {
-    let triangle = rng.below(mesh.triangles.len());
-    let [a, b, c] = mesh.triangles[triangle].map(|i| mesh.vertices[i as usize]);
-    let mut u = rng.unit();
-    let mut v = rng.unit();
-    if u + v > 1.0 {
-        u = 1.0 - u;
-        v = 1.0 - v;
-    }
-    let hit =
-        std::array::from_fn(|axis| a[axis] + u * (b[axis] - a[axis]) + v * (c[axis] - a[axis]));
-    (triangle, hit)
-}
-
-fn random_camera(rng: &mut Rng, index: usize) -> [f32; 3] {
-    match index % 8 {
-        0 => [0.0, 0.0, 120.0],
-        1 => [0.0, -120.0, 0.0],
-        2 => [
-            rng.range(-15.0, 15.0),
-            rng.range(-15.0, 15.0),
-            rng.range(80.0, 160.0),
-        ],
-        3 => [
-            rng.range(-15.0, 15.0),
-            rng.range(-15.0, 15.0),
-            rng.range(-160.0, -80.0),
-        ],
-        4 | 5 => {
-            let z = rng.range(-1.0, 1.0);
-            let angle = rng.range(0.0, std::f32::consts::TAU);
-            let x = (1.0 - z * z).sqrt() * angle.cos();
-            let y = (1.0 - z * z).sqrt() * angle.sin();
-            let distance = rng.range(12.0, 30.0);
-            [x * distance, y * distance, z * distance]
-        }
-        _ => [
-            rng.range(60.0, 150.0),
-            rng.range(-80.0, 80.0),
-            rng.range(-40.0, 60.0),
-        ],
-    }
-}
-
-fn actions_for(rng: &mut Rng, mesh: &Mesh, case_index: usize) -> Vec<Action> {
-    let count = 1 + rng.below(6);
-    let mut previous: Option<(usize, [f32; 3])> = None;
-    let mut actions = Vec::new();
-    for action_index in 0..count {
-        if rng.below(14) == 0 {
-            actions.push(Action {
-                tool: Tool::EraseAll,
-                triangle: 0,
-                hit: [0.0; 3],
-                previous: None,
-                camera_mesh: [0.0; 3],
-                radius: 1.0,
-                smart_fill_angle: 30.0,
-                highlight: 0.0,
-                gap_area: 0.0,
-                state: 0,
-                up: [0.0, 0.0, 1.0],
-            });
-            previous = None;
-            continue;
-        }
-        if rng.below(6) == 0 {
-            let (triangle, hit) = random_hit(rng, mesh);
-            actions.push(Action {
-                tool: Tool::GapFill,
-                triangle,
-                hit,
-                previous: None,
-                camera_mesh: [0.0, 0.0, 120.0],
-                radius: 1.0,
-                smart_fill_angle: 30.0,
-                highlight: 0.0,
-                gap_area: 0.2 * rng.below(26) as f32,
-                state: 0,
-                up: [0.0, 0.0, 1.0],
-            });
-            continue;
-        }
-        let (triangle, hit) = random_hit(rng, mesh);
-        let tool = match rng.below(3) {
-            0 => Tool::Circle,
-            1 => Tool::Sphere,
-            _ => Tool::SmartFill,
-        };
-        let state = if rng.below(4) == 0 {
-            0
-        } else {
-            1 + rng.below(2) as u8
-        };
-        let drag = tool != Tool::SmartFill && previous.is_some() && rng.below(3) == 0;
-        let previous_hit = if drag { previous } else { None };
-        let action = Action {
-            tool,
-            triangle,
-            hit,
-            previous: previous_hit,
-            camera_mesh: random_camera(rng, case_index + action_index),
-            radius: 0.2 * (2 + rng.below(39)) as f32,
-            smart_fill_angle: rng.below(91) as f32,
-            highlight: if rng.below(3) == 0 {
-                rng.below(91) as f32
-            } else {
-                0.0
-            },
-            gap_area: 0.0,
-            state,
-            up: [0.0, 0.0, 1.0],
-        };
-        previous = Some((triangle, hit));
-        actions.push(action);
-    }
-    actions
-}
-
-fn oracle_request(case: &Case) -> Value {
-    let rows = transform_rows(case.transform);
-    let actions: Vec<Value> = case
-        .actions
-        .iter()
-        .map(|action| {
-            let camera_world = case
-                .transform
-                .transform_point(Point3d::new(action.camera_mesh[0] as f64, action.camera_mesh[1] as f64, action.camera_mesh[2] as f64));
-            json!({
-                "tool": match action.tool {
-                    Tool::Circle => "circle",
-                    Tool::Sphere => "sphere",
-                    Tool::SmartFill => "smartFill",
-                    Tool::GapFill => "gapFill",
-                    Tool::EraseAll => "eraseAll",
-                },
-                "gap_area": action.gap_area,
-                "tri": action.triangle,
-                "hit": action.hit,
-                "previous": action.previous.map(|(tri, hit)| json!({"tri": tri, "hit": hit})),
-                "camera": [camera_world.x as f32, camera_world.y as f32, camera_world.z as f32],
-                "radius": action.radius,
-                "smart_fill_angle": action.smart_fill_angle,
-                "highlight": if action.highlight > 0.0 { (action.highlight + 1.0).min(90.0) } else { 0.0 },
-                "state": action.state,
-                "up": action.up,
-                "transform": rows,
-            })
-        })
-        .collect();
-    json!({
-        "vertices": case.mesh.vertices,
-        "indices": case.mesh.triangles,
-        "actions": actions,
-    })
-}
+#[path = "plater_paint_brush/cases.rs"]
+mod cases;
+use cases::{actions_for, oracle_request};
 
 fn target_ids(session: &PlaterSession) -> (u32, u32) {
     let object = &session.project().objects()[0];
@@ -243,6 +90,7 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
                 camera_mesh: [0.0, 0.0, 120.0],
                 radius: 1.0,
                 smart_fill_angle: 30.0,
+                height: 0.2,
                 highlight: 0.0,
                 gap_area: 0.0,
                 state: 1,
@@ -287,6 +135,7 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
                     camera_mesh: [0.0, -120.0, 0.0],
                     radius: 20.0,
                     smart_fill_angle: 30.0,
+                    height: 0.2,
                     highlight: raw_threshold,
                     gap_area: 0.0,
                     state: 1,
@@ -343,6 +192,26 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
                 Tool::GapFill => session
                     .gap_fill(target.0, PaintChannel::Support, action.gap_area)
                     .unwrap(),
+                Tool::HeightRange => {
+                    session
+                        .paint_height_range(
+                            (target.0, 0),
+                            PaintChannel::Support,
+                            (target.1, action.triangle, action.hit),
+                            (action.height, action.state),
+                        )
+                        .unwrap();
+                }
+                Tool::Fill => {
+                    session
+                        .paint_facets_angle(
+                            target,
+                            PaintChannel::Support,
+                            (action.triangle, action.hit),
+                            (PaintTool::Fill, action.state, Some(action.smart_fill_angle)),
+                        )
+                        .unwrap();
+                }
                 tool => {
                     let camera = case.transform.transform_point(Point3d::new(
                         action.camera_mesh[0] as f64,
@@ -366,6 +235,7 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
                                 },
                                 radius: action.radius,
                                 smart_fill_angle: action.smart_fill_angle,
+                                height: 0.2,
                                 overhang_threshold_deg: Some(action.highlight),
                                 up_direction: Some(action.up),
                                 state: action.state,
@@ -375,7 +245,7 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
                 }
             }
             session
-                .release_paint(target.0, target.1, PaintChannel::Support)
+                .release_paint(target.0, PaintChannel::Support)
                 .unwrap();
             let strings = session
                 .project()
@@ -398,7 +268,7 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
             assert_eq!(
                 actual,
                 native,
-                "case {case_index} action {action_index} tool mismatch (mesh {})",
+                "case {case_index} action {action_index} tool mismatch (mesh {}) action {action:?}",
                 case_index % meshes.len()
             );
         }
@@ -413,3 +283,6 @@ fn support_brush_paints_every_triangle_like_triangle_selector() {
         }
     }
 }
+
+#[path = "plater_paint_brush/stroke.rs"]
+mod stroke;

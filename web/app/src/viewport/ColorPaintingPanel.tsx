@@ -15,12 +15,12 @@ const limitNotice = (count: number) =>
 /** The project window's filament-row limit (`GLGizmoMmuSegmentation.hpp:90-94`: `EnforcerBlockerType::ExtruderMax`, 32). */
 const EXTRUDERS_LIMIT = 32;
 
-/** The tool row (GLGizmoMmuSegmentation.cpp:507-553); the brushes, Height Range and Gap Fill are not ported. */
-const TOOLS: [name: string, tool?: PaintTool][] = [
-  ["Circle"],
-  ["Sphere"],
+/** The tool row (`GLGizmoMmuSegmentation.cpp:507-553`). */
+const TOOLS: [name: string, tool: PaintTool][] = [
+  ["Circle", "circle"],
+  ["Sphere", "sphere"],
   ["Triangle", "triangle"],
-  ["Height Range"],
+  ["Height Range", "heightRange"],
   ["Fill", "fill"],
   ["Gap Fill", "gapFill"],
 ];
@@ -88,14 +88,97 @@ export function ColorPaintingPanel({ object, onClose }: { object: SceneObject; o
               key={name}
               type="button"
               className="button"
-              aria-pressed={tool !== undefined && brush.tool === tool}
-              disabled={!tool}
-              onClick={() => tool && useColorBrush.setState({ tool })}
+              aria-pressed={brush.tool === tool}
+              onClick={() => useColorBrush.setState({ tool })}
             >
               {name}
             </button>
           ))}
         </div>
+        {(brush.tool === "circle" || brush.tool === "sphere") && (
+          <label className="paint-slider">
+            <span>Brush size</span>
+            <input
+              type="range"
+              min="0.1"
+              max="8"
+              step="0.1"
+              value={brush.radius}
+              onChange={(event) => useColorBrush.setState({ radius: Number(event.target.value) })}
+            />
+            <span>{brush.radius.toFixed(2)}</span>
+          </label>
+        )}
+        {(brush.tool === "circle" || brush.tool === "sphere" || brush.tool === "triangle") && (
+          <div className="paint-checks">
+            <label>
+              <input
+                type="checkbox"
+                checked={brush.verticalOnly}
+                onChange={(event) =>
+                  useColorBrush.setState({
+                    verticalOnly: event.target.checked,
+                    horizontalOnly: event.target.checked ? false : brush.horizontalOnly,
+                  })
+                }
+              />
+              Vertical
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={brush.horizontalOnly}
+                onChange={(event) =>
+                  useColorBrush.setState({
+                    horizontalOnly: event.target.checked,
+                    verticalOnly: event.target.checked ? false : brush.verticalOnly,
+                  })
+                }
+              />
+              Horizontal
+            </label>
+          </div>
+        )}
+        {brush.tool === "fill" && (
+          <>
+            <label className="paint-check">
+              <input
+                type="checkbox"
+                checked={brush.edgeDetection}
+                onChange={(event) => useColorBrush.setState({ edgeDetection: event.target.checked })}
+              />
+              Edge detection
+            </label>
+            {brush.edgeDetection && (
+              <label className="paint-slider">
+                <span>Smart fill angle</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="90"
+                  step="1"
+                  value={brush.smartFillAngle}
+                  onChange={(event) => useColorBrush.setState({ smartFillAngle: Number(event.target.value) })}
+                />
+                <span>{Math.round(brush.smartFillAngle)}°</span>
+              </label>
+            )}
+          </>
+        )}
+        {brush.tool === "heightRange" && (
+          <label className="paint-slider">
+            <span>Height range</span>
+            <input
+              type="range"
+              min="0.1"
+              max="8"
+              step="0.2"
+              value={brush.height}
+              onChange={(event) => useColorBrush.setState({ height: Number(event.target.value) })}
+            />
+            <span>{brush.height.toFixed(2)}</span>
+          </label>
+        )}
         {brush.tool === "gapFill" && (
           <>
             <label className="paint-slider">

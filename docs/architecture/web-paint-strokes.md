@@ -50,3 +50,21 @@ Brush tool, radius, smart fill angle and check boxes live in the tool stores and
 and reopening. Only the highlight angle is reset once when Support Painting opens, to the support
 threshold (`on_set_state(On)`). The viewport draws the Circle/Sphere brush cursor and Support's overhang
 slope shading (`normal_z = -cos(limit)`), and Ctrl+wheel adjusts radius by 0.2 or smart fill angle by 1.
+
+## Corrections: projected positions, release and closest facet
+
+- `PlaterSession::release_paint(object, channel)` serialises every live selector of the object on the
+  channel as one edit (`GLGizmoFdmSupports.cpp:599-620`); the Wasm/JS `releasePaint` call has no
+  volume argument. `paint_brush_stroke` returns one `PaintStep` for every touched model part, and the
+  viewport draws all of them. The release is one undo snapshot even when a fast drag crosses several
+  parts.
+- The stroke projection keeps consecutive volume groups; Triangle, Fill and Smart Fill loop over
+  every simplified position of every group, matching `GLGizmoPainterBase.cpp:882-965`, rather than
+  using `samples[0]`. The probe protocol now also exposes `triangle`, `fill` and `closest` queries.
+- Plane simplification uses `geometry::simplification::douglas_peucker` on `Point` coordinates and
+  `CoordinateScale` (`scaled_delta`, `checked_scale_rounded`, `unscale`), preserving the 1e-6 scale
+  divide/multiply behaviour.
+- `closest_facet` (`MeshRaycaster::get_closest_facet`, `MeshUtils.cpp:600-606`) uses the AABB tree in
+  `facets_annotation/selector/remap/tree.rs` (float tree bounds, double closest-point distance,
+  left-first traversal and strict `<` improvement). The parity test compares face, edge and corner
+  queries with the libslic3r reference.

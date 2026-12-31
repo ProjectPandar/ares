@@ -190,7 +190,7 @@ impl Project {
                     up_direction,
                 ),
             ),
-            PaintTool::Triangle | PaintTool::Fill => {
+            PaintTool::Triangle | PaintTool::Fill | PaintTool::HeightRange => {
                 return Err(SliceError::InvalidInput(
                     "Brush press requires Circle, Sphere or SmartFill".into(),
                 ));

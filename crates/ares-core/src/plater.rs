@@ -49,6 +49,7 @@ mod paint;
 mod paint_stroke;
 pub use layer_height::LayerHeightProfileEdit;
 pub use paint::{PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets};
+pub use paint_stroke::closest_facet;
 mod lay_on_face;
 mod printable;
 pub use lay_on_face::{
@@ -118,7 +119,10 @@ pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
 pub use selection::SelectionScaleMode;
 pub use session::menu_commands::ObjectOrder;
-pub use session::{PlaterPlate, PlaterSession, TowerMoveNotice};
+pub use session::{
+    FixModelFailure, FixModelReport, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection,
+    PlaterPlate, PlaterSession, TowerMoveNotice,
+};
 pub use slice::{PlaterSlice, slice_plater_plate, slice_plater_with_profiles};
 pub(crate) use slice_tower_fit::{cli_shrink_tower_bounds, fit_slice_wipe_tower};
 pub use snapshot::PlaterSnapshot;

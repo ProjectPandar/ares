@@ -26,6 +26,8 @@ struct Press {
     up_direction: Option<[f32; 3]>,
     #[serde(default)]
     samples: Option<Vec<Sample>>,
+    #[serde(default)]
+    height: Option<f32>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +51,7 @@ enum Tool {
     Circle,
     Sphere,
     SmartFill,
+    HeightRange,
 }
 
 fn parse_channel(channel: &str) -> Result<PaintChannel, JsValue> {
@@ -100,6 +103,38 @@ impl PaintedFacetsData {
     }
 }
 
+/// The painted leaves of every part touched by one press/stroke.
+#[wasm_bindgen]
+pub struct PaintedSteps {
+    steps: Vec<Option<PaintedFacetsData>>,
+}
+
+impl PaintedSteps {
+    fn new(steps: Vec<PaintStep>) -> Self {
+        Self {
+            steps: steps
+                .into_iter()
+                .map(|step| Some(PaintedFacetsData::new(step.volume, step.facets)))
+                .collect(),
+        }
+    }
+}
+
+#[wasm_bindgen]
+impl PaintedSteps {
+    pub fn len(&self) -> u32 {
+        self.steps.len() as u32
+    }
+
+    #[wasm_bindgen(js_name = takeStep)]
+    pub fn take_step(&mut self, index: usize) -> Result<PaintedFacetsData, JsValue> {
+        self.steps
+            .get_mut(index)
+            .and_then(Option::take)
+            .ok_or_else(|| js_error("Paint step index out of range"))
+    }
+}
+
 #[wasm_bindgen]
 impl PlaterSession {
     /// A painting press on model part `volume` of object `object` on `channel`
@@ -113,7 +148,7 @@ impl PlaterSession {
         volume: u32,
         channel: &str,
         press: &str,
-    ) -> Result<PaintedFacetsData, JsValue> {
+    ) -> Result<PaintedSteps, JsValue> {
         let channel = parse_channel(channel)?;
         let press: Press = serde_json::from_str(press).map_err(js_error)?;
         match press.tool {
@@ -125,14 +160,26 @@ impl PlaterSession {
                 };
                 let facets = self
                     .session
-                    .paint_facets(
+                    .paint_facets_angle(
                         (object, volume),
                         channel,
                         (press.triangle, press.hit),
-                        (tool, press.state),
+                        (tool, press.state, press.smart_fill_angle),
                     )
                     .map_err(js_error)?;
-                Ok(PaintedFacetsData::new(volume, facets))
+                Ok(PaintedSteps::new(vec![PaintStep { volume, facets }]))
+            }
+            Tool::HeightRange => {
+                let steps = self
+                    .session
+                    .paint_height_range(
+                        (object, press.instance),
+                        channel,
+                        (volume, press.triangle, press.hit),
+                        (press.height.unwrap_or(0.2), press.state),
+                    )
+                    .map_err(js_error)?;
+                Ok(PaintedSteps::new(steps))
             }
             Tool::Circle | Tool::Sphere | Tool::SmartFill => {
                 let tool = match press.tool {
@@ -154,11 +201,12 @@ impl PlaterSession {
                     tool,
                     radius: press.radius.unwrap_or(1.0),
                     smart_fill_angle: press.smart_fill_angle.unwrap_or(30.0),
+                    height: press.height.unwrap_or(0.2),
                     overhang_threshold_deg: press.overhang_threshold_deg,
                     up_direction: press.up_direction,
                     state: press.state,
                 };
-                let step = match press.samples {
+                let steps = match press.samples {
                     Some(samples) if !samples.is_empty() => {
                         let samples: Vec<PaintSample> = samples
                             .into_iter()
@@ -177,10 +225,10 @@ impl PlaterSession {
                             .session
                             .paint_brush_facets((object, volume), channel, brush)
                             .map_err(js_error)?;
-                        PaintStep { volume, facets }
+                        vec![PaintStep { volume, facets }]
                     }
                 };
-                Ok(PaintedFacetsData::new(step.volume, step.facets))
+                Ok(PaintedSteps::new(steps))
             }
         }
     }
@@ -194,18 +242,13 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// Stroke end on model part `volume` of `object` (`GLGizmoPainterBase::update_model_object`): serialises the
-    /// live selector into `paint_*` and records the edit; call on pointer up / drag release.
+    /// Stroke end on `object` (`GLGizmoPainterBase::update_model_object`): serialises every changed
+    /// live selector into its painting as one edit; call on pointer up / drag release.
     #[wasm_bindgen(js_name = releasePaint)]
-    pub fn release_paint(
-        &mut self,
-        object: u32,
-        volume: u32,
-        channel: &str,
-    ) -> Result<(), JsValue> {
+    pub fn release_paint(&mut self, object: u32, channel: &str) -> Result<(), JsValue> {
         let channel = parse_channel(channel)?;
         self.session
-            .release_paint(object, volume, channel)
+            .release_paint(object, channel)
             .map_err(js_error)
     }
 

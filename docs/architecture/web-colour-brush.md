@@ -193,3 +193,18 @@ The Native slices use the saved-project runner of the Remap slice.
 9. **A paint edit is lost on reload.** The save or slice reloads the source project without the painting (all).
 10. **Undo takes more than one step**, or a press takes none (case 1).
 11. **The viewport keeps stale colours** when the timestamp is not compared (cases 1-2).
+
+## Corrections: Color window tools and cursor
+
+Color Painting opens on Circle (`GLGizmoMmuSegmentation.cpp:186`) and enables all six tools: Circle,
+Sphere, Triangle, Height Range, Fill and Gap Fill. Circle/Sphere use the brush engine with radius
+0.1..8.0 and show the brush cursor in the selected filament's colour; Vertical and Horizontal
+constrain Circle/Sphere/Triangle drags and are mutually exclusive. Fill's Edge detection checkbox
+(default on) controls the Smart fill angle slider (0..90°, default 30°); off sends -1, disabling the
+angle limit (`:598-621`). Height Range has a 0.1..8.0 slab slider (default 0.2) and selects the
+world-Z slab starting at the hit across every model part (`get_projected_height_range`,
+`GLGizmoPainterBase.cpp:666-730`). Its cursor collects every facet of a part touching the slab and
+walks from each, and `select_patch` gives it edge limit 0.1 (`TriangleSelector.cpp:308-375`); the
+double `EPSILON` bounds and double-quotient `radius_sqr` match `TriangleSelector.cpp:1167-1197`.
+Press errors propagate through the viewport handler; release also propagates a commit error while
+keeping the snapshot so the failed stroke can be undone.

@@ -191,8 +191,17 @@ pub(super) fn ground_object(object: &mut super::ProjectObject) {
     }
 }
 
+impl super::Project {
+    /// `ModelObject::ensure_on_bed()` (`Model.cpp:1909-1926`) for one session object.
+    pub(crate) fn ensure_object_on_bed(&mut self, index: usize) {
+        if let Some(object) = self.objects.get_mut(index) {
+            object.ensure_on_bed();
+        }
+    }
+}
+
 impl super::ProjectObject {
-    pub(in crate::project) fn ensure_on_bed(&mut self) {
+    pub(crate) fn ensure_on_bed(&mut self) {
         if self.instances.iter().all(|instance| instance.auto_drop) {
             ground_object(self);
         }

@@ -116,6 +116,16 @@ export interface SceneVolume {
   preciseSeam?: string;
   isText?: boolean;
   isSvg?: boolean;
+  /** `TriangleMeshStats::open_edges` (non-manifold edges). */
+  openEdges: number;
+  /** Sum of `TriangleMeshStats::repaired_errors` counters (saved/imported diagnostics). */
+  repairedErrors: number;
+  /** `get_warning_icon_name`: `obj_warning` icon shown. */
+  warning: boolean;
+  /** `get_mesh_errors_info` icon tooltip, exact 2.5.5 text. */
+  warningTooltip: string;
+  /** `get_mesh_errors_info(sidebar_info)` text inside `<Error>`. */
+  infoErrors: string;
 }
 
 export interface SceneInstance {
@@ -143,6 +153,12 @@ export interface SceneObject {
   isCut?: boolean;
   /** `ModelObject::layer_height_profile` has more than four values. */
   hasVariableLayer?: boolean;
+  /** Object-level `get_object_stl_stats` health (all volumes summed). */
+  openEdges: number;
+  repairedErrors: number;
+  warning: boolean;
+  warningTooltip: string;
+  infoErrors: string;
 }
 
 export interface ScenePlate {
