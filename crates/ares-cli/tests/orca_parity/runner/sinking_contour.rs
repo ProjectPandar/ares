@@ -52,23 +52,14 @@ fn ring() -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
         }
     }
     let mut triangles = Vec::new();
-    for layer in 0..2 {
-        let base = layer * 8;
-        for i in 0..4 {
-            let next = (i + 1) % 4;
-            let o = base + i;
-            let on = base + next;
-            let h = base + 4 + i;
-            let hn = base + 4 + next;
-            if layer == 0 {
-                triangles.extend([[o, on, hn], [o, hn, h]]);
-            } else {
-                triangles.extend([[o, hn, on], [o, h, hn]]);
-            }
-            let top = 8;
-            triangles.extend([[o, on, on + top], [o, on + top, o + top]]);
-            triangles.extend([[h, hn + top, hn], [h, h + top, hn + top]]);
-        }
+    for i in 0..4 {
+        let next = (i + 1) % 4;
+        let (o, on, h, hn) = (i, next, 4 + i, 4 + next);
+        let (to, ton, th, thn) = (8 + i, 8 + next, 12 + i, 12 + next);
+        triangles.extend([[o, on, hn], [o, hn, h]]);
+        triangles.extend([[to, ton, thn], [to, thn, th]]);
+        triangles.extend([[o, on, ton], [o, ton, to]]);
+        triangles.extend([[h, hn, thn], [h, thn, th]]);
     }
     (vertices, triangles)
 }
