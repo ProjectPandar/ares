@@ -1,11 +1,9 @@
 mod export_config;
 mod state;
 mod tower;
-
 use super::*;
-use crate::project_slice::ArchiveSource;
-use crate::project_slice::SlicedPlate;
 use crate::project_slice::island_print_order::PreparedPostIslandPrintOrder;
+use crate::project_slice::{ArchiveSource, SlicedPlate};
 use crate::{
     GCodeSink, GenerationMetadata, PrintWarning, SliceError, SlicingNotificationType,
     StreamedGCode, WarningLevel,

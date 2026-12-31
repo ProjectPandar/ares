@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+mod project_map;
+
 use crate::{
     OrcaInt, Point3d, Project, ProjectObject, ProjectSettings, ProjectVolumeType, SliceError,
     gcode_processor::CustomGCodeType,
@@ -52,7 +54,7 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
         .filament_map
         .0
         .is_empty()
-        .then(|| project_filament_map(project));
+        .then(|| project_map::project_filament_map(project));
     let map_values = fallback.as_deref().unwrap_or(&map.filament_map.0);
     for (slot, head) in map_values.iter().enumerate() {
         let head = usize::try_from(clamp(head.0) - 1).unwrap_or(usize::MAX);
@@ -96,15 +98,6 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
         return Err(SliceError::FilamentNotSupportedByMappedExtruder { plate_index });
     }
     Ok(())
-}
-fn project_filament_map(project: &Project) -> Vec<OrcaInt> {
-    let Some(value) = project.documents().project_settings_raw.get("filament_map") else {
-        return Vec::new();
-    };
-    (0..value.len())
-        .filter_map(|index| value.element(index)?.token()?.trim().parse::<i32>().ok())
-        .map(OrcaInt)
-        .collect()
 }
 /// PartPlate::get_extruders_under_cli (PartPlate.cpp:3247–3415) before mixed expansion.
 pub(super) fn used_slots(project: &Project) -> Vec<i32> {

@@ -10,6 +10,25 @@ const FIXTURES: [&str; 4] = [
     "prusa-versioned-components.3mf",
 ];
 
+fn member_differences(
+    (native, ares): (&Path, &Path),
+    (fixture, variant): (&str, &str),
+) -> Vec<String> {
+    ["3D/3dmodel.model", "Metadata/plate_1.json"]
+        .into_iter()
+        .filter(|name| member(native, name) != member(ares, name))
+        .map(|name| format!("{fixture} {variant} {name} differs"))
+        .collect()
+}
+
+fn member(path: &Path, name: &str) -> Vec<u8> {
+    archive_members(path)
+        .into_iter()
+        .find(|(member, _)| member == name)
+        .map(|(_, bytes)| bytes)
+        .unwrap()
+}
+
 fn invoke(bin: &Path, dir: &Path, fixture: &str, flags: &[&str]) -> std::process::Output {
     let output = dir.join("export.3mf");
     let _ = fs::remove_file(&output);
@@ -96,18 +115,10 @@ fn sliced_plain_components_preserve_shared_mesh_like_native() {
                 ));
                 continue;
             }
-            let root_model = |path: &Path| {
-                archive_members(path)
-                    .into_iter()
-                    .find(|(name, _)| name == "3D/3dmodel.model")
-                    .map(|(_, bytes)| bytes)
-                    .unwrap()
-            };
-            if root_model(&native_dir.join("export.3mf"))
-                != root_model(&ares_dir.join("export.3mf"))
-            {
-                failures.push(format!("{fixture} {variant} 3D/3dmodel.model differs"));
-            }
+            failures.extend(member_differences(
+                (&native_dir.join("export.3mf"), &ares_dir.join("export.3mf")),
+                (fixture, variant),
+            ));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

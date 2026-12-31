@@ -76,7 +76,7 @@ impl<'a> FilamentChange<'a> {
         line: &str,
         diagnostics: Option<&ExportDiagnostics<'_>>,
     ) -> Option<ParsedToolChange> {
-        let command = self.tools.command(code, line)?;
+        let (command, flavor_tool) = self.tools.command(code, line)?;
         if unloads_filament(code) {
             // Upstream sets this before consulting its unload-time getter.
             self.unloaded = true;
@@ -87,8 +87,12 @@ impl<'a> FilamentChange<'a> {
             // `GCodeProcessor.cpp:1829` binds M1020 to the same
             // filament-change accounting as T (`:5444-5466`).
             .or_else(|| m1020_filament(command, code, self.tools.count))?;
-        let nozzle_id = super::motion_util::strtod_word(code, 'H')
-            .and_then(|value| usize::try_from(value as i32).ok());
+        let nozzle_id = if flavor_tool {
+            None
+        } else {
+            super::motion_util::strtod_word(code, 'H')
+                .and_then(|value| usize::try_from(value as i32).ok())
+        };
         Some(ParsedToolChange {
             filament,
             nozzle_id,
@@ -235,15 +239,27 @@ impl ToolCommands {
         }
     }
 
-    fn command<'s>(&self, code: &'s str, line: &'s str) -> Option<&'s str> {
+    fn command<'s>(&self, code: &'s str, line: &'s str) -> Option<(&'s str, bool)> {
         // GCodeProcessor.cpp:4592–4598 passes the whole manual tag payload.
         if self.manual
             && let Some(tool) = line.strip_prefix("; MANUAL_TOOL_CHANGE ")
             && tool.starts_with('T')
         {
-            return Some(tool);
+            return Some((tool, false));
         }
-        code.split_whitespace().next()
+        let first = code.split_whitespace().next()?;
+        let selects_tool = match self.flavor {
+            GCodeFlavor::Sailfish => is_command(first, "M108"),
+            GCodeFlavor::MakerWare => is_command(first, "M135"),
+            _ => false,
+        };
+        if selects_tool {
+            // GCodeProcessor.cpp:6882-6944: the M-code path searches the raw
+            // line for the first `T` and parses the remainder as `process_T`.
+            let position = line.find('T')?;
+            return Some((&line[position..], true));
+        }
+        Some((first, false))
     }
 
     // GCodeProcessor.cpp:2892–2920,7116–7149 registers both cases and

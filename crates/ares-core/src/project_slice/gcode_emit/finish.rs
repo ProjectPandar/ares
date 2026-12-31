@@ -73,16 +73,14 @@ pub(super) fn append(
     // (auxiliary) fan only when auxiliary_fan is enabled, then the BBL-only
     // spaghetti detector. The aux-fan off was wrongly gated on is_bbl.
     let comments = traversal.resolved.views.full.process.print.gcode_comments.0;
-    let fan_comment = if comments { " ; disable fan" } else { "" };
-    let aux_comment = if comments {
-        " ; disable additional fan "
-    } else {
-        ""
-    };
-    output.extend_from_slice(format!("M106 S0{fan_comment}\n").as_bytes());
-    if traversal.resolved.views.runtime_gcode.auxiliary_fan.0 {
-        output.extend_from_slice(format!("M106 P2 S0{aux_comment}\n").as_bytes());
-    }
+    let runtime = &traversal.resolved.views.runtime_gcode;
+    super::fan::append_off(
+        output,
+        traversal.resolved.views.full.printer.gcode.gcode_flavor,
+        comments,
+        runtime.part_cooling_fan_min_pwm.0.max(0) as u32,
+        runtime.auxiliary_fan.0,
+    );
 
     if tags.is_bbl() {
         output.extend_from_slice(b"M981 S0 P20000 ; close spaghetti detector\n");
