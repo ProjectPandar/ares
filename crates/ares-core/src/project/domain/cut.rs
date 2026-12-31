@@ -142,12 +142,7 @@ impl ProjectObject {
                 (object_id, volume_id, label),
             );
         }
-        let has_frame = plane.has_frame();
-        let to_cut = if has_frame {
-            instance_to_cut.then(instance_linear).then(volume.transform)
-        } else {
-            instance_to_cut.then(instance_linear.then(volume.transform))
-        };
+        let to_cut = instance_to_cut.then(instance_linear).then(volume.transform);
         let mut triangles = volume.mesh.triangles().to_vec();
         if to_cut.linear_determinant() < 0.0 {
             for facet in &mut triangles {
@@ -158,10 +153,10 @@ impl ProjectObject {
             .mesh
             .vertices()
             .iter()
-            .map(|&point| cut_vertex(to_cut, point, has_frame))
+            .map(|&point| cut_vertex(to_cut, point))
             .collect();
         let parts = cut_mesh(vertices, &triangles, 0.0)?;
-        let materialize = |part, id| CutPart::new(part, (from_cut, has_frame), volume, id);
+        let materialize = |part, id| CutPart::new(part, from_cut, volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
             CutOutput::Groove(_) => unreachable!(),
@@ -243,11 +238,7 @@ impl ProjectObject {
             .map(|(index, (part, rotation))| {
                 let index = index as u32;
                 let part = materialize(part, volume_id + index);
-                let min_z = if !has_frame && rotation == Transform3d::IDENTITY {
-                    part.uncentered_min_z
-                } else {
-                    placed_min_z(&part.volume, rotation)
-                };
+                let min_z = placed_min_z(&part.volume, rotation);
                 self.cut_object(
                     selected,
                     vec![part.volume],
