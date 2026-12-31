@@ -238,14 +238,23 @@ const plater = {
       removed: result.removed,
     };
   },
+  backupWithProfiles: (catalog: string, selection: unknown, options: unknown) =>
+    session.backupWithProfiles(
+      catalog,
+      selection as Parameters<PlaterSession["backupWithProfiles"]>[1],
+      options as Parameters<PlaterSession["backupWithProfiles"]>[2],
+    ),
   forgetBackup: () => session.forgetBackup(),
   async backupArchive(manifest: number[], members: { name: string; bytes: number[] }[]) {
-    return Array.from(
-      await slicer.backupArchive(
-        new Uint8Array(manifest),
-        members.map((member) => ({ name: member.name, bytes: new Uint8Array(member.bytes) })),
-      ),
+    const manifestBytes = new Uint8Array(manifest);
+    const memberBytes = members.map((member) => new Uint8Array(member.bytes));
+    const pending = slicer.backupArchive(
+      manifestBytes,
+      members.map((member, index) => ({ name: member.name, bytes: memberBytes[index] })),
     );
+    const detached =
+      manifestBytes.buffer.byteLength === 0 && memberBytes.every((bytes) => bytes.buffer.byteLength === 0);
+    return { archive: Array.from(await pending), detached };
   },
   saveProject: async () => Array.from(await session.saveProject()),
   async slice(plate: number) {

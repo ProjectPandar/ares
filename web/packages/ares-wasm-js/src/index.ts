@@ -97,9 +97,9 @@ export class AresSlicer extends ConfigMethods {
   ): Promise<Uint8Array<ArrayBuffer>> {
     return this.#client.call({
       kind: "backupArchive",
-      manifest: manifest.slice(),
+      manifest,
       names: members.map((member) => member.name),
-      members: members.map((member) => member.bytes.slice()),
+      members: members.map((member) => member.bytes),
     }) as Promise<Uint8Array<ArrayBuffer>>;
   }
 

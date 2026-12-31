@@ -5,6 +5,7 @@ import { build, preview } from "vite";
 import { test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { prismProject } from "./prismProject";
+import { systemPresetCatalog } from "./systemPresetCatalog";
 import { aboutZ, guiExport, matrix, oracleRun, orcaPlate, type OraclePlate } from "./platerOracle";
 
 const web = fileURLToPath(new URL("../", import.meta.url));
@@ -287,21 +288,34 @@ test("a plater session backs up changed split members and merges them back into 
     const second = await call<Patch>(page, "backup");
     expect(second.written).toEqual([]);
     expect(second.removed).toEqual([]);
-    await call(page, "addPart", 0, 0, "cube", [2, 2, 2]);
+    await call(page, "addPart", 0, 0, "Cube", [2, 2, 2]);
     const third = await call<Patch>(page, "backup");
     expect(third.written).toHaveLength(1);
     const members = new Map<string, number[]>();
     for (const member of [...first.written, ...third.written]) members.set(member.name, member.bytes);
-    const archive = await call<number[]>(
+    const merged = await call<{ archive: number[]; detached: boolean }>(
       page,
       "backupArchive",
       third.manifest,
       [...members.entries()].map(([name, bytes]) => ({ name, bytes })),
     );
-    await call(page, "load", archive, "backup.3mf");
+    expect(merged.detached).toBe(true);
+    await call(page, "load", merged.archive, "backup.3mf");
     const scene = await call<{ objects: { volumes?: unknown[] }[] }>(page, "scene");
     expect(scene.objects).toHaveLength(2);
     expect(scene.objects[0].volumes).toHaveLength(2);
+    const catalog = await systemPresetCatalog();
+    const profiled = await call<Patch>(
+      page,
+      "backupWithProfiles",
+      catalog,
+      { from_project: true, load_and_select: "always" },
+      { seed: 0 },
+    );
+    expect(profiled.written.length).toBeGreaterThan(0);
+    await call(page, "forgetBackup");
+    const forgotten = await call<Patch>(page, "backup");
+    expect(forgotten.written).toHaveLength(2);
   } finally {
     await server.close();
   }
