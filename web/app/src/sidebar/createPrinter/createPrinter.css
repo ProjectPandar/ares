@@ -145,8 +145,9 @@
   .create-template-pair {
     flex-wrap: wrap;
   }
-  .create-template-pair select {
-    width: 100% !important;
+  .create-template-pair select:first-child,
+  .create-template-pair select:last-child {
+    width: 100%;
   }
   .create-list-grid {
     grid-template-columns: 1fr;
