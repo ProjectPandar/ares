@@ -347,37 +347,20 @@ pub(crate) fn store_counts(
     out: &mut ProjectSettingsRaw,
     presets: &[&ProjectSettingsRaw],
 ) -> Result<(), SliceError> {
-    let mut entries = Vec::new();
-    for key in DEV_KEYS {
-        let mut entry = format!("{key}:");
-        let mut complete = true;
-        for (index, preset) in presets.iter().enumerate() {
-            let value = preset.get(key).map(|value| decode_list(key, value));
-            let Some(Ok(list)) = value else {
-                complete = false;
-                break;
-            };
-            let list = if list.is_empty() {
-                default_list(key)?
-            } else {
-                list
-            };
-            if index > 0 {
-                entry.push(',');
-            }
-            entry.push_str(&list.len().to_string());
-        }
-        if complete && !presets.is_empty() {
-            entries.push(entry);
-        }
-    }
+    let entries = DEV_KEYS
+        .iter()
+        .map(|key| {
+            let counts = presets
+                .iter()
+                .map(|preset| Ok(filled_list(key, preset.get(key))?.len().to_string()))
+                .collect::<Result<Vec<_>, SliceError>>()?;
+            Ok(RawConfigValue::Text(format!("{key}:{}", counts.join(","))))
+        })
+        .collect::<Result<Vec<_>, SliceError>>()?;
     if entries.is_empty() {
         out.remove(COUNT_KEY);
     } else {
-        out.insert(
-            COUNT_KEY.to_owned(),
-            RawConfigValue::List(entries.into_iter().map(RawConfigValue::Text).collect()),
-        );
+        out.insert(COUNT_KEY.to_owned(), RawConfigValue::List(entries));
     }
     Ok(())
 }
