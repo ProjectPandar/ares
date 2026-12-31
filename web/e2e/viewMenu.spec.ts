@@ -65,7 +65,7 @@ test("Zoom button fits the bed with no selection and the selection when one is s
 });
 
 async function fitPlate(page: Page) {
-  await page.getByRole("button", { name: "Fit to plate" }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
 }
 async function bedSquare(page: Page, point: [number, number, number]) {
