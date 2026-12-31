@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 const fixture = `${fileURLToPath(new URL("../../", import.meta.url))}tests/parity/cube10.stl`;
 const status = (page: Page) => page.getByTestId("status");
@@ -25,13 +25,13 @@ export async function openWizard(page: Page, action: string) {
   return dialog;
 }
 
-export async function fillFirstPage(dialog: import("@playwright/test").Locator) {
+export async function fillFirstPage(dialog: Locator) {
   await dialog.getByLabel("Printer Vendor", { exact: true }).selectOption("Anycubic");
   await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Anycubic Kobra 2 Max");
   await dialog.getByLabel("Nozzle Diameter", { exact: true }).selectOption("0.4");
 }
 
-export async function finishWizard(page: Page, dialog: import("@playwright/test").Locator, filamentIndex: number) {
+export async function finishWizard(page: Page, dialog: Locator, filamentIndex: number) {
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   const vendor = dialog.getByLabel("Printer Preset Vendor");
   await expect(vendor.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
