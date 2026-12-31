@@ -16,6 +16,7 @@ import type {
   SliceResult,
   PlaterSession,
   SpiralVaseNotice,
+  PlateImexModes,
   PlateSliderTicks,
   Scene,
   SelectablePrinter,
@@ -331,6 +332,8 @@ export interface AppState {
    * (`IMSlider::SetTicksValues` after `Preview::update_layers_slider_mode`).
    */
   plateTicks: PlateSliderTicks | null;
+  /** The edited printer/process IDEX/IQEX modes and choices; null until answered. */
+  plateImex: PlateImexModes | null;
   /** Why the last layer-tick load failed, shown by the status bar like the other action errors. */
   plateTicksError?: string;
   /** A tool worker failure, shown by the error notice. */
@@ -456,6 +459,7 @@ export const useApp = create<AppState>(() => ({
   installedFilaments: new Set(storedConfig.installedFilaments),
   printerPanel: null,
   plateTicks: null,
+  plateImex: null,
   nozzleCount: null,
   preview: DEFAULT_PREVIEW,
   gcodeWindow: storedConfig.gcodeWindow,

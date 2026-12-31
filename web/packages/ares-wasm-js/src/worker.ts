@@ -64,6 +64,7 @@ import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
+import { imexModesResult } from "./workerImex.js";
 import { handleConfigRuleRequest } from "./workerConfigRules.js";
 import { handleMeasure } from "./workerMeasure.js";
 import {
@@ -422,6 +423,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "platerPlateTicks":
       return plateTicksResult(request, sessions, catalogs);
+    case "platerPlateImexModes":
+      return imexModesResult(request, sessions, catalogs);
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
     case "platerUsesPlateName":

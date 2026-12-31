@@ -19,6 +19,7 @@ mod object_info;
 pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
 mod imex_mode;
+pub use imex_mode::{PlateImexModes, PlateImexState};
 mod import;
 pub(super) mod menu_commands;
 mod plates;
@@ -122,14 +123,8 @@ pub struct PlaterPlate {
     /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): bed type, print sequence,
     /// first/other-layers sequences or spiral mode is set on the plate.
     pub has_plate_settings: bool,
-    /// `PartPlate::get_imex_mode`: stored mode, `"primary"` when absent.
+    /// `PartPlate::get_imex_mode`: the plate's stored mode (`"primary"` when absent), kept for save.
     pub imex_mode: String,
-    /// `PartPlate::get_effective_imex_mode`: stored non-Primary mode else process mode.
-    pub imex_effective_mode: String,
-    /// `imex_mode_kind` of the effective mode: `primary`, `copy`, `mirror` or `custom`.
-    pub imex_kind: &'static str,
-    /// `PartPlate::has_imex_multimaterial_conflict`.
-    pub imex_conflict: bool,
 }
 
 /// One `GLCanvas3D.cpp:3647-3661` prime-tower relocation notice, queued for the web layer.

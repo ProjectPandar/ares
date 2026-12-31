@@ -112,10 +112,6 @@ pub(super) fn project_scene(project: &Project) -> Result<SceneData, SliceError> 
             instances: plate.instances().to_vec(),
             outside: Vec::new(),
             has_plate_settings: project.plate_has_settings(index),
-            imex_mode: "primary".to_owned(),
-            imex_effective_mode: "primary".to_owned(),
-            imex_kind: "primary".to_owned(),
-            imex_conflict: false,
         })
         .collect();
     project_scene_with_plates(project, plates, None, "3mf", BTreeMap::new())

@@ -17,9 +17,6 @@ struct Layout<'a> {
     filament_settings: Option<&'a ares_core::FilamentOptions>,
     #[serde(rename = "plateRuleValues")]
     plate_rule_values: std::collections::BTreeMap<String, String>,
-    /// `imex_plate_mode_choices`: Primary then each named mode once.
-    #[serde(rename = "imexModeChoices")]
-    imex_mode_choices: Vec<String>,
     #[serde(rename = "spiralVaseNotices", skip_serializing_if = "Vec::is_empty")]
     spiral_vase_notices: Vec<NoticeJson>,
     #[serde(rename = "wipeTowerNotices", skip_serializing_if = "Vec::is_empty")]
@@ -199,7 +196,6 @@ impl PlaterSession {
                 .then_some(&self.session.project().settings().filament),
             filament_slots,
             plate_rule_values,
-            imex_mode_choices: self.session.imex_mode_choices(),
             spiral_vase_notices,
             tower_notices,
         };

@@ -13,8 +13,8 @@ export function PlateImeModeMenu({
   onClose: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
-  const stored = useApp((state) => state.scene?.plates[plate]?.imexMode ?? "primary");
-  const choices = useApp((state) => state.scene?.imexModeChoices ?? ["primary"]);
+  const stored = useApp((state) => state.plateImex?.plates[plate]?.stored ?? "primary");
+  const choices = useApp((state) => state.plateImex?.choices ?? ["primary"]);
   useEffect(() => {
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.current?.contains(event.target as Node))

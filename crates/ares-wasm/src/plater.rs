@@ -19,6 +19,7 @@ mod custom_gcodes;
 mod filament;
 mod flushing_volumes;
 mod grouping;
+mod imex;
 mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
 mod export;
@@ -351,10 +352,6 @@ impl PlaterSession {
                         .expect("a listed plate"),
                 ),
                 has_plate_settings: plate.has_plate_settings,
-                imex_mode: plate.imex_mode.clone(),
-                imex_effective_mode: plate.imex_effective_mode.clone(),
-                imex_kind: plate.imex_kind.to_owned(),
-                imex_conflict: plate.imex_conflict,
                 // A pair whose instance "Delete" removed names nothing to show.
                 instances: plate
                     .instances

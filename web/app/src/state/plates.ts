@@ -95,7 +95,6 @@ function applyLayoutState(
       filamentSlots: layout.filamentSlots,
       filamentSettings: layout.filamentSettings,
       plateRuleValues: layout.plateRuleValues ?? scene!.plateRuleValues,
-      imexModeChoices: layout.imexModeChoices ?? scene!.imexModeChoices,
     },
     currentPlate,
     ...(layout.spiralVaseNotices?.length ? { spiralVasePrompt: layout.spiralVaseNotices } : {}),
@@ -233,7 +232,7 @@ export function nextPlateImexMode(choices: readonly string[], stored: string): s
 export async function setPlateImexMode(plate: number, mode: string) {
   const state = useApp.getState();
   if (!state.plater) return;
-  const stored = state.scene?.plates[plate]?.imexMode ?? "primary";
+  const stored = state.plateImex?.plates[plate]?.stored ?? "primary";
   const next = mode === "" || mode === "primary" ? "primary" : mode;
   if (stored === next) return;
   await runPlaterEdit((plater) => plater.setPlateImexMode(plate, mode), { snapshot: "set imex mode" });

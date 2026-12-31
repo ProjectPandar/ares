@@ -20,6 +20,8 @@ import type {
   LayerHeightProfileSettings,
   OptionMap,
   ParsedPresetBundle,
+  PlateImexModes,
+  PlateImexModesSettings,
   PlaterLayout,
   ProfileSelection,
   ProfileSliceOptions,
@@ -46,6 +48,11 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   async currentProfiles(overrides: Record<string, string | string[]> = {}): Promise<ParsedPresetBundle> {
     const request = worker.platerOverridesRequest("platerCurrentProfiles", this.sessionId, overrides);
     return (await this.request(request)) as ParsedPresetBundle;
+  }
+
+  /** The IDEX/IQEX plate modes from the edited presets or option overrides. */
+  async plateImexModes(settings?: PlateImexModesSettings): Promise<PlateImexModes> {
+    return (await this.request(worker.plateImexModesRequest(this.sessionId, settings))) as PlateImexModes;
   }
 
   /** `LayerRangeEditor::get_value`: parses one height range bound field, rejecting invalid text. */

@@ -221,14 +221,6 @@ export interface ScenePlate {
   locked?: boolean;
   /** `PartPlate::has_plate_settings`: bed type, print sequence, filament sequences or spiral mode is set. */
   hasPlateSettings?: boolean;
-  /** `PartPlate::get_imex_mode`: stored plate mode, `"primary"` when absent. */
-  imexMode?: string;
-  /** `PartPlate::get_effective_imex_mode`. */
-  imexEffectiveMode?: string;
-  /** `imex_mode_kind`: `primary`, `copy`, `mirror` or `custom`. */
-  imexKind?: string;
-  /** `PartPlate::has_imex_multimaterial_conflict`. */
-  imexConflict?: boolean;
   instances: [number, number, number][];
   /** Instances on the plate that are outside it (`instance_outside_set`); plater session scenes only. */
   outside?: [number, number, number][];
@@ -244,8 +236,6 @@ export interface PlaterLayout {
   filamentSettings?: OptionMap;
   /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
   plateRuleValues?: Record<string, string>;
-  /** `imex_plate_mode_choices`: Primary then each named mode once. */
-  imexModeChoices?: string[];
   /**
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
    * (`PartPlateList::rebuild_plates_after_arrangement`), so this order can differ from the scene's.
@@ -301,6 +291,23 @@ export type LayerHeightProfileSettings =
 
 /** The same two settings shapes for the slider's profile-dependent tooltip scripts. */
 export type PlateTicksSettings = LayerHeightProfileSettings;
+
+/** One plate's IDEX/IQEX state from the edited printer/process presets. */
+export interface PlateImexState {
+  stored: string;
+  effective: string;
+  kind: "primary" | "copy" | "mirror" | "custom";
+  conflict: boolean;
+}
+
+/** `Plater::select_plate_by_hover_id`'s IMEX query answer. */
+export interface PlateImexModes {
+  isImex: boolean;
+  choices: string[];
+  plates: PlateImexState[];
+}
+
+export type PlateImexModesSettings = LayerHeightProfileSettings;
 
 /**
  * One Scale or Size field edit (`GizmoObjectManipulation`): the axis, its new value (percent or
@@ -374,8 +381,6 @@ export interface Scene {
   wipeTower?: [number[], number[]];
   /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
   plateRuleValues?: Record<string, string>;
-  /** `imex_plate_mode_choices`: Primary then each named mode once. */
-  imexModeChoices?: string[];
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
   substitutedSettings?: string[];

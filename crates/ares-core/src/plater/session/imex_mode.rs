@@ -6,7 +6,28 @@ use crate::SliceError;
 use crate::arrangement::imex_zones::{
     IMEX_PRIMARY_MODE, find_active_tools, imex_mode_kind, imex_primary_tool_for_mode,
 };
+use crate::options::PrinterGCodeSourceOptions;
+use crate::project::Project;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
+use crate::{ConfigOverrides, ProfileRequest};
+
+/// One plate's IDEX/IQEX state, read from the edited printer and process presets.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlateImexState {
+    pub stored: String,
+    pub effective: String,
+    pub kind: &'static str,
+    pub conflict: bool,
+}
+
+/// `Plater::select_plate_by_hover_id`'s IMEX query: `is_imex`, the ordered choices and every
+/// plate's stored, effective, kind and conflict, composed from the edited presets.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlateImexModes {
+    pub is_imex: bool,
+    pub choices: Vec<String>,
+    pub plates: Vec<PlateImexState>,
+}
 
 impl PlaterSession {
     /// `PartPlate::set_imex_mode` (`PartPlate.cpp:489-499`): empty or `"primary"` erases the
@@ -45,99 +66,111 @@ impl PlaterSession {
             .to_owned())
     }
 
-    /// `PartPlate::get_effective_imex_mode` (`PartPlate.cpp:469-487`): the stored non-Primary
-    /// mode wins, else the process preset's `imex_parallel_mode`, else Primary.
-    pub fn plate_effective_imex_mode(&self, plate: usize) -> Result<String, SliceError> {
-        let stored = self.plate_imex_mode(plate)?;
-        if stored != IMEX_PRIMARY_MODE {
-            return Ok(stored);
-        }
-        let process = self
-            .project
+    /// The IMEX state from the session's own opened config (the CLI/project's config).
+    pub fn plate_imex_modes(&self) -> Result<PlateImexModes, SliceError> {
+        self.imex_modes_for_project(&self.project)
+    }
+
+    /// The IMEX state composed with `overrides` over the opened project config.
+    pub fn plate_imex_modes_with_overrides(
+        &self,
+        overrides: &ConfigOverrides,
+    ) -> Result<PlateImexModes, SliceError> {
+        self.with_session_project(overrides, |project| self.imex_modes_for_project(project))
+    }
+
+    /// The IMEX state composed from the selected presets and their edits.
+    pub fn plate_imex_modes_with_profiles<'a>(
+        &self,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<PlateImexModes, SliceError> {
+        self.with_profile_project(request, |project| self.imex_modes_for_project(project))
+    }
+
+    fn imex_modes_for_project(&self, project: &Project) -> Result<PlateImexModes, SliceError> {
+        let printer = &project.settings().printer.gcode;
+        let process_mode = project
             .settings()
             .process
             .object
             .imex_parallel_mode
             .0
-            .clone();
-        Ok(if process.is_empty() {
-            IMEX_PRIMARY_MODE.to_owned()
-        } else {
-            process
-        })
-    }
-
-    /// `imex_plate_mode_choices` (`IMEXHelpers.cpp:669-676`): Primary first, then each named mode
-    /// once in table order; empty names and repeated names are skipped.
-    pub fn imex_mode_choices(&self) -> Vec<String> {
-        let names = &self.project.settings().printer.gcode.imex_mode_names.0;
-        let mut choices = vec![IMEX_PRIMARY_MODE.to_owned()];
-        for name in names {
-            if !name.is_empty() && !choices.contains(name) {
-                choices.push(name.clone());
-            }
-        }
-        choices
-    }
-
-    /// `imex_mode_kind` (`IMEXHelpers.cpp:326-343`) of the plate's effective mode; Primary when
-    /// `is_imex` is off or the active tools cannot be resolved (`PartPlate.cpp:2676-2678`).
-    pub fn plate_imex_kind(&self, plate: usize) -> Result<&'static str, SliceError> {
-        let printer = &self.project.settings().printer.gcode;
-        if !printer.is_imex.0 {
-            return Ok("primary");
-        }
-        let mode = self.plate_effective_imex_mode(plate)?;
-        if mode == IMEX_PRIMARY_MODE {
-            return Ok("primary");
-        }
-        let tools = find_active_tools(
-            &printer.imex_mode_names.0,
-            &printer.imex_mode_active_tools.0,
-            &mode,
-        );
-        if tools.is_empty() || imex_primary_tool_for_mode(&tools) < 0 {
-            return Ok("primary");
-        }
-        Ok(imex_mode_kind(&tools).as_str())
-    }
-
-    /// `PartPlate::has_imex_multimaterial_conflict` (`PartPlate.cpp:1267-1324`): the effective
-    /// mode, the unexpanded plate filament list and the shared `Print::validate` rule.
-    pub fn plate_imex_conflict(&self, plate: usize) -> Result<bool, SliceError> {
-        let printer = &self.project.settings().printer.gcode;
-        if !printer.is_imex.0 {
-            return Ok(false);
-        }
-        let mode = self.plate_effective_imex_mode(plate)?;
-        if mode == IMEX_PRIMARY_MODE {
-            return Ok(false);
-        }
-        let config = DynamicPrintConfig::new(self.project.settings())?;
+            .as_str();
+        let config = DynamicPrintConfig::new(project.settings())?;
         // `get_extruders` reads the plate's cached `instance_outside_set`; `set_imex_mode`
         // (`PartPlate.cpp:489-499`) invalidates zones but not that cache, so the filament
-        // roster is the plate's contents, not what the new zones would exclude.
+        // roster is the plate's contents, not what the zones would exclude.
         let zones = vec![Default::default(); self.plates.plates.len()];
-        let used = self.plates.plate_extruders_with(
-            plate,
-            (&self.project, &config, &zones),
-            true,
-            false,
-        )?;
-        let used: Vec<usize> = used
-            .into_iter()
-            .filter(|&slot| slot > 0)
-            .map(|slot| (slot - 1) as usize)
-            .collect();
-        let mixed = self
-            .project
+        let mixed = project
             .documents()
             .project_settings_raw
             .get("filament_is_mixed");
-        Ok(
-            crate::print::validate::imex::has_imex_multimaterial_conflict(
-                printer, mixed, &used, &mode,
-            ),
-        )
+        let mut plates = Vec::with_capacity(self.plates.plates.len());
+        for index in 0..self.plates.plates.len() {
+            let stored = self.plate_imex_mode(index)?;
+            let effective = effective_imex_mode(&stored, process_mode);
+            let kind = imex_mode_kind_for(printer, &effective);
+            let used = self.plates.plate_extruders_with(
+                index,
+                (&self.project, &config, &zones),
+                true,
+                false,
+            )?;
+            let used: Vec<usize> = used
+                .into_iter()
+                .filter(|&slot| slot > 0)
+                .map(|slot| (slot - 1) as usize)
+                .collect();
+            let conflict = crate::print::validate::imex::has_imex_multimaterial_conflict(
+                printer, mixed, &used, &effective,
+            );
+            plates.push(PlateImexState {
+                stored,
+                effective,
+                kind,
+                conflict,
+            });
+        }
+        Ok(PlateImexModes {
+            is_imex: printer.is_imex.0,
+            choices: imex_mode_choices_for(printer),
+            plates,
+        })
     }
+}
+
+fn effective_imex_mode(stored: &str, process: &str) -> String {
+    if !stored.is_empty() && stored != IMEX_PRIMARY_MODE {
+        return stored.to_owned();
+    }
+    if process.is_empty() {
+        IMEX_PRIMARY_MODE.to_owned()
+    } else {
+        process.to_owned()
+    }
+}
+
+fn imex_mode_choices_for(printer: &PrinterGCodeSourceOptions) -> Vec<String> {
+    let mut choices = vec![IMEX_PRIMARY_MODE.to_owned()];
+    for name in &printer.imex_mode_names.0 {
+        if !name.is_empty() && !choices.contains(name) {
+            choices.push(name.clone());
+        }
+    }
+    choices
+}
+
+fn imex_mode_kind_for(printer: &PrinterGCodeSourceOptions, mode: &str) -> &'static str {
+    if !printer.is_imex.0 || mode == IMEX_PRIMARY_MODE {
+        return "primary";
+    }
+    let tools = find_active_tools(
+        &printer.imex_mode_names.0,
+        &printer.imex_mode_active_tools.0,
+        mode,
+    );
+    if tools.is_empty() || imex_primary_tool_for_mode(&tools) < 0 {
+        return "primary";
+    }
+    imex_mode_kind(&tools).as_str()
 }

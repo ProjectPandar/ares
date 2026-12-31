@@ -2,7 +2,7 @@
 
 use std::io::{Cursor, Read, Write};
 
-use ares_core::PlaterSession;
+use ares_core::{ConfigOverrides, PlaterSession};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const STANDARD: &[u8] = include_bytes!(
@@ -53,30 +53,36 @@ fn session(source: &[u8]) -> PlaterSession {
 #[test]
 fn process_mode_is_effective_on_a_primary_plate() {
     let session = session(PROCESS_COPY);
-    assert_eq!(session.plate_imex_mode(0).unwrap(), "primary");
-    assert_eq!(session.plate_effective_imex_mode(0).unwrap(), "copy");
-    assert_eq!(session.plate_imex_kind(0).unwrap(), "copy");
-    assert!(!session.plate_imex_conflict(0).unwrap());
+    let modes = session.plate_imex_modes().unwrap();
+    assert!(modes.is_imex);
+    assert_eq!(modes.choices, ["primary", "copy", "mirror"]);
+    assert_eq!(modes.plates[0].stored, "primary");
+    assert_eq!(modes.plates[0].effective, "copy");
+    assert_eq!(modes.plates[0].kind, "copy");
+    assert!(!modes.plates[0].conflict);
 }
 
 #[test]
 fn set_mode_stores_erases_and_resolves_the_effective_mode_and_kind() {
     let mut session = session(STANDARD);
-    assert_eq!(session.plate_imex_mode(0).unwrap(), "primary");
-    assert_eq!(session.plate_effective_imex_mode(0).unwrap(), "primary");
-    assert_eq!(session.plate_imex_kind(0).unwrap(), "primary");
-    assert!(!session.plate_imex_conflict(0).unwrap());
+    let modes = session.plate_imex_modes().unwrap();
+    assert_eq!(modes.plates[0].stored, "primary");
+    assert_eq!(modes.plates[0].effective, "primary");
+    assert_eq!(modes.plates[0].kind, "primary");
+    assert!(!modes.plates[0].conflict);
 
     assert!(session.set_plate_imex_mode(0, "mirror").unwrap());
-    assert_eq!(session.plate_imex_mode(0).unwrap(), "mirror");
-    assert_eq!(session.plate_effective_imex_mode(0).unwrap(), "mirror");
-    assert_eq!(session.plate_imex_kind(0).unwrap(), "mirror");
-    assert!(session.plate_imex_conflict(0).unwrap());
+    let modes = session.plate_imex_modes().unwrap();
+    assert_eq!(modes.plates[0].stored, "mirror");
+    assert_eq!(modes.plates[0].effective, "mirror");
+    assert_eq!(modes.plates[0].kind, "mirror");
+    assert!(modes.plates[0].conflict);
     assert!(!session.set_plate_imex_mode(0, "mirror").unwrap());
 
     assert!(session.set_plate_imex_mode(0, "primary").unwrap());
-    assert_eq!(session.plate_imex_mode(0).unwrap(), "primary");
-    assert_eq!(session.plate_imex_kind(0).unwrap(), "primary");
+    let modes = session.plate_imex_modes().unwrap();
+    assert_eq!(modes.plates[0].stored, "primary");
+    assert_eq!(modes.plates[0].kind, "primary");
     assert!(session.set_plate_imex_mode(0, "copy").unwrap());
     assert!(session.set_plate_imex_mode(0, "").unwrap());
     assert_eq!(session.plate_imex_mode(0).unwrap(), "primary");
@@ -95,12 +101,16 @@ fn choices_skip_empty_and_duplicate_names_and_unknown_mode_is_primary_kind() {
         |_| {},
     );
     let mut session = session(&source);
-    assert_eq!(session.imex_mode_choices(), ["primary", "copy", "mirror"]);
+    assert_eq!(
+        session.plate_imex_modes().unwrap().choices,
+        ["primary", "copy", "mirror"]
+    );
     assert!(session.set_plate_imex_mode(0, "unknown").unwrap());
-    assert_eq!(session.plate_imex_mode(0).unwrap(), "unknown");
-    assert_eq!(session.plate_effective_imex_mode(0).unwrap(), "unknown");
-    assert_eq!(session.plate_imex_kind(0).unwrap(), "primary");
-    assert!(session.plate_imex_conflict(0).unwrap());
+    let modes = session.plate_imex_modes().unwrap();
+    assert_eq!(modes.plates[0].stored, "unknown");
+    assert_eq!(modes.plates[0].effective, "unknown");
+    assert_eq!(modes.plates[0].kind, "primary");
+    assert!(modes.plates[0].conflict);
 }
 
 #[test]
@@ -115,7 +125,17 @@ fn mixed_slot_alone_conflicts_and_slot_list_is_not_expanded() {
     );
     let mut session = session(&source);
     session.set_plate_imex_mode(0, "copy").unwrap();
-    assert!(session.plate_imex_conflict(0).unwrap());
+    assert!(session.plate_imex_modes().unwrap().plates[0].conflict);
     session.set_plate_imex_mode(0, "primary").unwrap();
-    assert!(!session.plate_imex_conflict(0).unwrap());
+    assert!(!session.plate_imex_modes().unwrap().plates[0].conflict);
+}
+
+#[test]
+fn overrides_compose_the_edited_process_mode() {
+    let session = session(PROCESS_COPY);
+    let overrides = ConfigOverrides::from_json(br#"{"imex_parallel_mode":"mirror"}"#).unwrap();
+    let modes = session.plate_imex_modes_with_overrides(&overrides).unwrap();
+    assert_eq!(modes.plates[0].stored, "primary");
+    assert_eq!(modes.plates[0].effective, "mirror");
+    assert_eq!(modes.plates[0].kind, "mirror");
 }
