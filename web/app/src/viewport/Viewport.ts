@@ -76,10 +76,9 @@ export class Viewport {
   readonly section: ViewportSection;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
-  readonly #sinkingContour = new THREE.Mesh(
-    new THREE.BufferGeometry(),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
-  );
+  readonly #sinkingContours = new THREE.Group();
+  readonly #contourMeshes = new Map<string, THREE.Mesh>();
+  #hoveredContour: string | null = null;
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
     polygon: [
@@ -173,8 +172,7 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-    this.#sinkingContour.renderOrder = 2;
-    this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#viewWireframe, this.#sinkingContour);
+    this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#viewWireframe, this.#sinkingContours);
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
@@ -348,6 +346,7 @@ export class Viewport {
           instanceDragHit(this.#models, !!this.#edit && this.#models.visible, this.#gizmos, this.#selection, raycaster),
         previewed: (preview: DragPreview) => this.#dragPreviewed(preview),
         ended: (committed) => {
+          this.#restoreSinkingContours(committed);
           this.#placeGizmo();
           this.onCenterOfMassDrag?.({ kind: "end", committed });
         },
@@ -357,12 +356,38 @@ export class Viewport {
       () => this.#edit,
       signal,
     );
+    canvas.addEventListener(
+      "pointermove",
+      (event) => {
+        if (!this.#attached) return;
+        const rect = canvas.getBoundingClientRect();
+        const pointer = new THREE.Vector2(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -((event.clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(pointer, this.#camera);
+        const hit = raycaster.intersectObject(this.#models, true)[0];
+        let key: string | null = null;
+        if (hit?.object instanceof THREE.Mesh) {
+          const ref = hit.object.parent?.userData.ref as { object: number; instance: number } | undefined;
+          if (ref) key = `${ref.object}:${hit.object.userData.volumeIndex}:${ref.instance}`;
+        }
+        if (key !== this.#hoveredContour) {
+          this.#hoveredContour = key;
+          this.#updateContourDepth();
+          this.render();
+        }
+      },
+      { signal },
+    );
     this.#attached = true;
     this.#size = [0, 0];
     this.#syncCenterOfMass();
     this.#fitCanvas();
   }
   #dragPreviewed(preview: DragPreview) {
+    this.#previewSinkingContours(preview);
     this.#placeGizmo();
     this.onCenterOfMassDrag?.({
       kind: "preview",
@@ -594,18 +619,74 @@ export class Viewport {
     this.setSelected(this.#selection.object);
     this.#rebuildViewWireframe();
   }
-  /** World-space xyz triangles of the white sinking contour at z = 0.015. */
-  setSinkingContour(vertices: Float32Array | null) {
-    this.#sinkingContour.geometry.dispose();
-    const geometry = new THREE.BufferGeometry();
-    if (vertices && vertices.length > 0) {
-      geometry.setAttribute("position", new THREE.BufferAttribute(vertices, 3));
+  /** Core sinking contours, one mesh per volume instance; empty clears, null removes all. */
+  setSinkingContours(
+    contours: readonly { object: number; volume: number; instance: number; vertices: Float32Array }[] | null,
+  ) {
+    for (const mesh of this.#contourMeshes.values()) {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
     }
-    this.#sinkingContour.geometry = geometry;
-    this.#sinkingContour.visible = Boolean(vertices && vertices.length > 0);
+    this.#contourMeshes.clear();
+    this.#sinkingContours.clear();
+    for (const entry of contours ?? []) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(entry.vertices, 3));
+      const material = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geometry, material);
+      const key = `${entry.object}:${entry.volume}:${entry.instance}`;
+      mesh.userData.contour = key;
+      mesh.userData.preview = { object: entry.object, instance: entry.instance };
+      mesh.renderOrder = 2;
+      this.#contourMeshes.set(key, mesh);
+      this.#sinkingContours.add(mesh);
+    }
+    this.container.dataset.sinkingContours = String(this.#contourMeshes.size);
+    this.#updateContourDepth();
     this.render();
   }
-  /** `vertices` per volume, flat xyz triangles in world coordinates. */
+  #updateContourDepth() {
+    for (const [key, mesh] of this.#contourMeshes) {
+      const hovered = key === this.#hoveredContour;
+      mesh.renderOrder = hovered ? 1000 : 2;
+      const material = mesh.material as THREE.MeshBasicMaterial;
+      if (material.depthTest === hovered) material.depthTest = !hovered;
+    }
+  }
+  #previewSinkingContours(preview: DragPreview) {
+    const e = preview.delta.elements;
+    const translationOnly =
+      e[0] === 1 &&
+      e[1] === 0 &&
+      e[2] === 0 &&
+      e[4] === 0 &&
+      e[5] === 1 &&
+      e[6] === 0 &&
+      e[8] === 0 &&
+      e[9] === 0 &&
+      e[10] === 1 &&
+      e[14] === 0;
+    const [x, y] = [e[12], e[13]];
+    for (const mesh of this.#contourMeshes.values()) {
+      const target = mesh.userData.preview as { object: number; instance: number };
+      if (target.object !== preview.target.object || target.instance !== preview.target.instance) continue;
+      if (translationOnly) {
+        mesh.position.set(x, y, 0);
+        mesh.visible = true;
+      } else {
+        mesh.visible = false;
+      }
+    }
+    this.render();
+  }
+  #restoreSinkingContours(committed: boolean) {
+    if (committed) return;
+    for (const mesh of this.#contourMeshes.values()) {
+      mesh.position.set(0, 0, 0);
+      mesh.visible = true;
+    }
+    this.render();
+  }
   setMeasureSelection(selected: number[] | null) {
     this.#measure.setSelection(selected);
   }

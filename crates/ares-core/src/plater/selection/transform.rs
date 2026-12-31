@@ -33,6 +33,15 @@ impl SelectionKey {
     }
 }
 
+/// One volume instance's white sinking contour at the bed plane, flat xyz triangles in world coordinates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SinkingContour {
+    pub object: usize,
+    pub volume: usize,
+    pub instance: usize,
+    pub vertices: Vec<f32>,
+}
+
 /// `Selection::EMode`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SelectionMode {
@@ -159,25 +168,63 @@ impl PlaterSession {
         })
     }
 
-    /// The white sinking contours of the selected volumes at the bed plane, flat xyz
-    /// triangles in world coordinates (`GLVolume::SinkingContours::update`, `3DScene.cpp:146-185`).
-    pub fn sinking_contour(&self, keys: &[SelectionKey]) -> Result<Vec<f32>, SliceError> {
-        let keys = self.validate_selection_keys(keys)?;
+    /// All white sinking contours at the bed plane (`GLVolume::SinkingContours::update`,
+    /// `3DScene.cpp:146-185`): model parts whose transformed convex-hull box crosses the
+    /// sinking threshold, one entry per volume instance in object/instance/volume order.
+    pub fn sinking_contours(&self) -> Result<Vec<SinkingContour>, SliceError> {
+        let threshold = crate::plater::selection::SINKING_Z_THRESHOLD;
         let mut out = Vec::new();
-        for key in keys {
-            let object = &self.project.objects()[key.object];
-            let volume = &object.volumes()[key.volume];
-            let world = object.instances()[key.instance]
-                .transform()
-                .then(volume.transform());
-            let mesh = volume.mesh();
-            let vertices: Vec<[f32; 3]> = mesh
-                .vertices()
-                .iter()
-                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                .collect();
-            for point in crate::sinking_contour_band(&vertices, mesh.triangles(), world)? {
-                out.extend(point);
+        for (object_index, object) in self.project.objects().iter().enumerate() {
+            for (instance_index, instance) in object.instances().iter().enumerate() {
+                let instance = instance.transform();
+                for (volume_index, volume) in object.volumes().iter().enumerate() {
+                    if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
+                        continue;
+                    }
+                    let world = instance.then(volume.transform());
+                    let mesh = volume.mesh();
+                    let (min_z, max_z) = if let Some(hull) = mesh.convex_hull_3d() {
+                        let mut min_z = f64::MAX;
+                        let mut max_z = f64::MIN;
+                        for vertex in &hull.vertices {
+                            let z = world
+                                .transform_point(crate::Point3d::new(
+                                    f64::from(vertex[0]),
+                                    f64::from(vertex[1]),
+                                    f64::from(vertex[2]),
+                                ))
+                                .z;
+                            min_z = min_z.min(z);
+                            max_z = max_z.max(z);
+                        }
+                        (min_z, max_z)
+                    } else if let Some((min, max)) = mesh.transformed_bounding_box(world) {
+                        (min[2], max[2])
+                    } else {
+                        continue;
+                    };
+                    if !(min_z < threshold && max_z >= threshold) {
+                        continue;
+                    }
+                    let vertices: Vec<[f32; 3]> = mesh
+                        .vertices()
+                        .iter()
+                        .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                        .collect();
+                    let mut flat = Vec::new();
+                    for point in crate::sinking_contour_band(&vertices, mesh.triangles(), world)? {
+                        flat.extend(point);
+                    }
+                    if flat.is_empty() {
+                        continue;
+                    }
+                    out.push(SinkingContour {
+                        object: object_index,
+                        volume: volume_index,
+                        instance: instance_index,
+                        vertices: flat,
+                    });
+                }
             }
         }
         Ok(out)

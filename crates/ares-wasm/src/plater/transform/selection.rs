@@ -118,13 +118,29 @@ impl PlaterSession {
         .map_err(js_error)
     }
 
-    /// Flat xyz triangles of the white sinking contour of the selected volumes
-    /// (`GLVolume::SinkingContours::update`, `3DScene.cpp:146-185`), in world coordinates.
-    #[wasm_bindgen(js_name = sinkingContour)]
-    pub fn sinking_contour(&self, keys: Vec<u32>) -> Result<Vec<f32>, JsValue> {
-        self.session
-            .sinking_contour(&selection_keys(&keys)?)
-            .map_err(js_error)
+    /// Every sinking volume's white contour (`GLVolume::SinkingContours::update`, `3DScene.cpp:146-185`):
+    /// an array of `{object, volume, instance, vertices}` with `vertices` a Float32Array of xyz triangles.
+    #[wasm_bindgen(js_name = sinkingContours)]
+    pub fn sinking_contours(&self) -> Result<js_sys::Array, JsValue> {
+        let entries = self.session.sinking_contours().map_err(js_error)?;
+        let array = js_sys::Array::new();
+        for entry in entries {
+            let object = js_sys::Object::new();
+            let set = |key: &str, value: &JsValue| {
+                js_sys::Reflect::set(&object, &JsValue::from_str(key), value)
+            };
+            let fail = |value: JsValue| js_error(format!("{value:?}"));
+            set("object", &JsValue::from_f64(entry.object as f64)).map_err(&fail)?;
+            set("volume", &JsValue::from_f64(entry.volume as f64)).map_err(&fail)?;
+            set("instance", &JsValue::from_f64(entry.instance as f64)).map_err(&fail)?;
+            set(
+                "vertices",
+                &js_sys::Float32Array::from(entry.vertices.as_slice()).into(),
+            )
+            .map_err(&fail)?;
+            array.push(&object.into());
+        }
+        Ok(array)
     }
 
     #[wasm_bindgen(js_name = transformSelection)]

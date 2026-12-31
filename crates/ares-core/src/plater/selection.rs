@@ -23,7 +23,9 @@ pub(crate) const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
 mod transform;
 pub(in crate::plater) use transform::scale_relative;
 pub(super) use transform::selection_keys_of_instances;
-pub use transform::{SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation};
+pub use transform::{
+    SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation, SinkingContour,
+};
 
 pub(super) fn instance_transform(
     project: &Project,

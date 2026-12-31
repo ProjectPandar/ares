@@ -594,9 +594,8 @@ export type WorkerRequest =
     }
   | {
       id: number;
-      kind: "platerSinkingContour";
+      kind: "platerSinkingContours";
       sessionId: number;
-      keys: number[];
     }
   | {
       id: number;

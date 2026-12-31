@@ -168,6 +168,13 @@ export interface SceneVolume {
   partlyInside?: boolean;
 }
 
+export interface SinkingContour {
+  object: number;
+  volume: number;
+  instance: number;
+  vertices: Float32Array;
+}
+
 export interface SceneInstance {
   /** `[object_id, instance_id, loaded_label_id]` plate identity. */
   id: [number, number, number];

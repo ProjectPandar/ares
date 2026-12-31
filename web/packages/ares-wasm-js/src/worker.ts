@@ -394,9 +394,14 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handlePlaterQueries(request, sessions);
     case "platerSelectionGeometry":
       return [JSON.parse(session(request.sessionId).selectionGeometry(Uint32Array.from(request.keys))), []];
-    case "platerSinkingContour": {
-      const contour = session(request.sessionId).sinkingContour(Uint32Array.from(request.keys));
-      return [contour, [contour.buffer]];
+    case "platerSinkingContours": {
+      const contours = session(request.sessionId).sinkingContours() as {
+        object: number;
+        volume: number;
+        instance: number;
+        vertices: Float32Array;
+      }[];
+      return [contours, contours.map((entry) => entry.vertices.buffer)];
     }
     case "platerApplyConfigChange": {
       const plater = session(request.sessionId);

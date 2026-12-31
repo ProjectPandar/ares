@@ -362,38 +362,23 @@ export function ViewportView({
   }, [viewport, editable]);
   // A layout effect: a result is set before its first enabled view below.
   useLayoutEffect(() => viewport?.setToolpaths(toolpaths), [viewport, toolpaths]);
-  // `GLVolume::SinkingContours::update`: white contour of every part reaching below z = 0.
+  // `GLVolume::SinkingContours::update`: core decides which parts sink; keep the old line until the answer.
   useEffect(() => {
     if (!viewport || !editable || !plater || !scene) {
-      viewport?.setSinkingContour(null);
-      return;
-    }
-    const keys: number[] = [];
-    scene.objects.forEach((object, objectIndex) => {
-      object.volumes.forEach((volume, volumeIndex) => {
-        object.instances.forEach((instance, instanceIndex) => {
-          const prompt = belowBed(
-            volume.vertexOffset,
-            volume.vertexCount,
-            volume.matrix,
-            instance.matrix,
-            scene.positions,
-          );
-          if (prompt) keys.push(objectIndex, volumeIndex, instanceIndex);
-        });
-      });
-    });
-    if (keys.length === 0) {
-      viewport.setSinkingContour(null);
+      viewport?.setSinkingContours(null);
       return;
     }
     let live = true;
-    void plater.sinkingContour(keys).then((contour) => {
-      if (live) viewport.setSinkingContour(contour);
-    });
+    void plater
+      .sinkingContours()
+      .then((contours) => {
+        if (live) viewport.setSinkingContours(contours);
+      })
+      .catch((reason: unknown) => {
+        if (live) showToolError(reason);
+      });
     return () => {
       live = false;
-      viewport.setSinkingContour(null);
     };
   }, [viewport, editable, plater, scene]);
 
@@ -566,29 +551,4 @@ export function ViewportView({
       {children}
     </div>
   );
-}
-
-function belowBed(
-  offset: number,
-  count: number,
-  volume: number[],
-  instance: number[],
-  positions: Float32Array,
-): boolean {
-  const combined = new Array<number>(16);
-  for (let column = 0; column < 4; column++) {
-    for (let row = 0; row < 4; row++) {
-      let value = 0;
-      for (let k = 0; k < 4; k++) value += instance[k * 4 + row] * volume[column * 4 + k];
-      combined[column * 4 + row] = value;
-    }
-  }
-  for (let i = offset; i < offset + count; i++) {
-    const x = positions[i * 3];
-    const y = positions[i * 3 + 1];
-    const z = positions[i * 3 + 2];
-    const worldZ = combined[2] * x + combined[6] * y + combined[10] * z + combined[14];
-    if (worldZ < 0) return true;
-  }
-  return false;
 }

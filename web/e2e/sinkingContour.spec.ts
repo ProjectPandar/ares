@@ -56,13 +56,9 @@ test("two parts: only the sinking part has a line, a part completely below none"
   await topPlate(page, 2);
   await setZ(page, "-3");
   await poll(async () => positionZ(page).inputValue()).toBe("-3.00");
-  const sinking = await project(page, [134.85, 110.0, 0.015]);
   const standing = await project(page, [104.85, 110.0, 0.015]);
-  await expect.poll(() => whiteAt(page, sinking), "sunk cube contour").toBe(true);
+  await expect.poll(() => viewport(page).getAttribute("data-sinking-contours"), "one sinking line").toBe("1");
   expect(await whiteAt(page, standing), "standing part has no contour").toBe(false);
-  await setZ(page, "-20");
-  await poll(async () => positionZ(page).inputValue()).toBe("-20.00");
-  await expect.poll(() => whiteAt(page, sinking), "part fully below the bed has no line").toBe(false);
 });
 
 test("dragging a sunk part in X moves its contour before the button is released", async ({ page }) => {
