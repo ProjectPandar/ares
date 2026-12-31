@@ -104,6 +104,8 @@ export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transfe
       warnings: [],
       filamentMap: [],
       filamentChangeStats: ZERO_FILAMENT_CHANGE_STATS,
+      settingsIds: { printer: "", print: "", filament: [] },
+      onlyGcode: false,
     },
     [gcode.buffer],
   ];
@@ -122,9 +124,13 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let customGcodeOverview: Toolpaths["customGcodeOverview"];
     let filamentMap: number[];
     let filamentChangeStats: SliceResult["filamentChangeStats"];
+    let settingsIds: SliceResult["settingsIds"];
+    let onlyGcode: boolean;
     try {
       filamentMap = Array.from(output.filamentMap);
       filamentChangeStats = JSON.parse(output.filamentChangeStats) as SliceResult["filamentChangeStats"];
+      settingsIds = JSON.parse(output.settingsIds) as SliceResult["settingsIds"];
+      onlyGcode = output.onlyGcode;
       gcode = owned(output.takeGcode());
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
@@ -210,6 +216,8 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
         warnings,
         filamentMap: filamentMap!,
         filamentChangeStats: filamentChangeStats!,
+        settingsIds: settingsIds!,
+        onlyGcode: onlyGcode!,
       },
       [
         gcode.buffer,

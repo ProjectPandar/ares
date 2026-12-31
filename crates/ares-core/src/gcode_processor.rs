@@ -258,6 +258,13 @@ impl std::ops::AddAssign for FilamentChangeStatsSet {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+pub struct GCodeSettingsIds {
+    pub printer: String,
+    pub print: String,
+    pub filament: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GCodeProcessorResult {
     /// `GCodeProcessorResult::gcode_check_result` (`GCodeProcessor.hpp:178-185`).
@@ -267,6 +274,8 @@ pub struct GCodeProcessorResult {
     /// `Print::statistics_by_extruder()` (`Print.hpp:1027-1035`): single,
     /// best-for-flush and current grouping change statistics.
     pub filament_change_stats: FilamentChangeStatsSet,
+    /// `GCodeProcessorResult::settings_ids` (`GCodeProcessor.hpp:224-236`).
+    pub settings_ids: GCodeSettingsIds,
     pub moves: ChunkedMoves,
     pub path_conflict: Option<PathConflict>,
     pub spiral_vase_mode: bool,

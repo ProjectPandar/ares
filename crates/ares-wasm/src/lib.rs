@@ -11,6 +11,7 @@ mod heights_widths;
 mod layer_colors;
 mod model_file;
 mod moves;
+mod open_gcode;
 mod option_scopes;
 mod panic_hook;
 #[cfg(feature = "panic-probe")]
@@ -39,6 +40,7 @@ pub use direct_project::{
     slice_project_plate_processed_with_catalog_handle, slice_project_plate_with_catalog,
 };
 pub use moves::{SliceOutput, VertexBuffers, option_types};
+pub use open_gcode::open_gcode_processed;
 pub use option_scopes::option_scopes;
 pub use plater::{
     CenterOfMassPrepareData, PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,

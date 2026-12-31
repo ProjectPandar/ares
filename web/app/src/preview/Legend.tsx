@@ -8,6 +8,7 @@ import { CustomGCodeRows } from "./LegendCustomGCode";
 import { EstimationBrief, EstimationRows } from "./LegendEstimation";
 import { LegendFilamentGrouping } from "./LegendFilamentGrouping";
 import { OrcaIcon } from "../shell/icons";
+import { LegendSettings } from "./LegendSettings";
 import { SummaryRows } from "./LegendSummary";
 import { featureOptionCells, formatPercent, roleUsageCells } from "./legendRows";
 import { shortTime, timeDhms } from "./toolPositionFormat";
@@ -235,6 +236,7 @@ export function Legend({
             </ul>
           </>
         )}
+        <LegendSettings viewType={view.viewType} />
         <CustomGCodeRows rows={toolpaths.customGcodeOverview} />
       </div>
       <EstimationBrief estimation={toolpaths.estimation} featureType={featureType} useInches={useInches} />

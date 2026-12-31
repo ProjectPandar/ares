@@ -600,6 +600,11 @@ export class AresSlicer extends ConfigMethods {
     return this.#client.call({ kind: "sliceStl", input: input.slice(), options: JSON.stringify(options) });
   }
 
+  /** Opens a `.gcode` file for preview (`Plater::load_gcode`, `Plater.cpp:18215-18390`). */
+  openGcode(input: Uint8Array): Promise<SliceResult> {
+    return this.#client.call({ kind: "openGcode", input: input.slice() }) as Promise<SliceResult>;
+  }
+
   terminate(): void {
     this.#client.terminate();
   }

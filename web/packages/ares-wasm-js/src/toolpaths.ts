@@ -467,6 +467,10 @@ export interface SliceResult {
   filamentMap: number[];
   /** `Print::statistics_by_extruder()` (`Print.hpp:1027-1035`). */
   filamentChangeStats: FilamentChangeStatsSet;
+  /** `GCodeProcessorResult::settings_ids` (`GCodeProcessor.hpp:224-236`). */
+  settingsIds: { printer: string; print: string; filament: string[] };
+  /** True when the preview was opened from a `.gcode` file (`Plater::m_only_gcode`). */
+  onlyGcode: boolean;
   /** Preview data; `null` for `sliceStl`, which the engine does not record moves for yet. */
   toolpaths: Toolpaths | null;
   /** The non-fatal conflict found during path preparation, if any. */

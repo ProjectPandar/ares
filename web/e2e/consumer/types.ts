@@ -174,6 +174,8 @@ export const checks = [
         warnings: SlicingWarning[];
         filamentMap: number[];
         filamentChangeStats: FilamentChangeStatsSet;
+        settingsIds: { printer: string; print: string; filament: string[] };
+        onlyGcode: boolean;
       }
     >
   >(),

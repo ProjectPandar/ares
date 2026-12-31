@@ -361,6 +361,12 @@ fn complete_result(
         .iter()
         .map(|value| value.0)
         .collect();
+    let preset = &config.settings.project.preset;
+    processor_result.settings_ids = crate::gcode_processor::GCodeSettingsIds {
+        printer: preset.printer_settings_id.0.clone(),
+        print: preset.print_settings_id.0.clone(),
+        filament: preset.filament_settings_id.0.clone(),
+    };
     crate::StreamedGCode {
         bytes_written,
         warnings: Vec::new(),

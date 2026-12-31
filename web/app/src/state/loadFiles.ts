@@ -5,7 +5,8 @@
  * the geometry add path (`load_model_objects` via prepare/addGeometryFiles).
  */
 import { importFile } from "./actions";
-import { isStepFile, isThreeMfFile, unnamedProject } from "./modelFiles";
+import { isGcodeFile, isStepFile, isThreeMfFile, unnamedProject } from "./modelFiles";
+import { openGcodeFile } from "./gcodeOpen";
 import { addGeometryBatch, errorText, loadJobs, type GeometryInput, type LoadOptions } from "./loadGeometry";
 import { savedStepImportOptions } from "./stepImport";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
@@ -26,7 +27,7 @@ interface UndoStep {
 
 const LOAD_GEOMETRY_ONLY = 4;
 const OPEN_AS_PROJECT = 30;
-const SUPPORTED = /\.(3mf|stl|oltp|obj|amf|drc|step|stp|scad|zip)$/i;
+const SUPPORTED = /\.(3mf|stl|oltp|obj|amf|drc|step|stp|scad|zip|gcode)$/i;
 const encoder = new TextEncoder();
 const isZip = (path: string) => /\.zip$/i.test(path);
 
@@ -233,6 +234,10 @@ async function dispatchFiles(files: File[], origin: LoadOrigin) {
   if (!candidates.length) return;
   const labelNames = (supported.length ? supported : candidates).map(({ name }) => name);
   if (origin === "drop") candidates.sort(compareBytes);
+  if (candidates.length === 1 && isGcodeFile(candidates[0].name)) {
+    await openGcodeFile(candidates[0]);
+    return;
+  }
   const kind = modelType(candidates);
   const addLabel = origin === "drop" ? (candidates.length === 1 ? "Load File: " : "Load Files: ") : "Import Objects: ";
   const snapshot = `${addLabel}${labelNames.join(", ")}`;

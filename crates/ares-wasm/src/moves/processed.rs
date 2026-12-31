@@ -35,6 +35,8 @@ impl SliceOutput {
             custom_gcode_overview: Vec::new(),
             filament_map: output.result.filament_map.clone(),
             filament_change_stats: output.result.filament_change_stats,
+            settings_ids: output.result.settings_ids.clone(),
+            only_gcode: false,
         }
     }
 }

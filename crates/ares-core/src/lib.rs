@@ -10,6 +10,7 @@ mod extrusions;
 mod filament_mixer;
 mod fill;
 mod gcode_junction_deviation;
+mod gcode_open;
 mod gcode_power_loss_recovery;
 pub mod gcode_processor;
 mod gcode_sink;
@@ -57,6 +58,7 @@ pub use downward::{
     DownwardMachine, DownwardMachineLoad, compatible_downward_machines, load_downward_machine,
 };
 pub use extrusion_entity::ExtrusionRole;
+pub use gcode_open::open_gcode_preview;
 pub(crate) use gcode_processor::LayerFilaments;
 pub use gcode_processor::{
     GCodeProcessorResult, MoveVertex, PrintEstimatedStatistics, PrintStatistics, ProcessedGCode,

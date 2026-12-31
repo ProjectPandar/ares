@@ -1,6 +1,7 @@
 use crate::MoveBuffers;
 use ares_core::gcode_processor::{
-    ChunkedMoves, FilamentChangeStatsSet, GCodeCheckResult, PathConflict, PrintEstimatedStatistics,
+    ChunkedMoves, FilamentChangeStatsSet, GCodeCheckResult, GCodeSettingsIds, PathConflict,
+    PrintEstimatedStatistics,
 };
 use ares_vgcode::{
     CustomGCodeOverviewRow, FilamentLegend, MovesSlider, OptionType, SequentialView, ViewerImpl,
@@ -22,6 +23,8 @@ pub struct SliceOutput {
     pub(crate) custom_gcode_overview: Vec<CustomGCodeOverviewRow>,
     filament_map: Vec<i32>,
     filament_change_stats: FilamentChangeStatsSet,
+    settings_ids: GCodeSettingsIds,
+    only_gcode: bool,
 }
 
 mod processed;
@@ -86,6 +89,22 @@ impl SliceOutput {
     pub fn filament_change_stats(&self) -> String {
         serde_json::to_string(&self.filament_change_stats)
             .expect("FilamentChangeStatsSet serializes")
+    }
+    /// `GCodeProcessorResult::settings_ids` as JSON.
+    #[wasm_bindgen(getter, js_name = settingsIds)]
+    pub fn settings_ids(&self) -> String {
+        serde_json::to_string(&self.settings_ids).expect("GCodeSettingsIds serializes")
+    }
+
+    /// True when the preview was opened from a `.gcode` file (`Plater::m_only_gcode`).
+    #[wasm_bindgen(getter, js_name = onlyGcode)]
+    pub fn only_gcode(&self) -> bool {
+        self.only_gcode
+    }
+
+    pub fn with_only_gcode(mut self) -> Self {
+        self.only_gcode = true;
+        self
     }
 
     /// Core slicing and validation warnings as JSON.

@@ -18,6 +18,7 @@ import init, {
   parseLayerRangeBound,
   parsePresetBundle,
   openZipArchive,
+  openGcodeProcessed,
   placementScene,
   printConfigDef,
   processExtruderSwitch,
@@ -292,6 +293,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "sliceStl":
       replaceViewer();
       return stlResult(owned(await slice_stl(request.input, request.options)));
+    case "openGcode": {
+      replaceViewer();
+      return processedResult(openGcodeProcessed(request.input));
+    }
     case "exportPlateSlicedFile": {
       const archive = owned(await exportPlateSlicedFile(request.input, request.filename, request.gcode));
       return [archive, [archive.buffer]];
