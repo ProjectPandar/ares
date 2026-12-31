@@ -144,14 +144,6 @@ function ToolValues({
       {(isBrush || brush.tool === "triangle") && <PaintChecks />}
       {brush.tool === "fill" && (
         <>
-          <label className="paint-check">
-            <input
-              type="checkbox"
-              checked={brush.edgeDetection}
-              onChange={(event) => setBrush({ edgeDetection: event.target.checked })}
-            />
-            Edge detection
-          </label>
           {brush.edgeDetection && (
             <PaintSlider
               label="Smart fill angle"
@@ -163,11 +155,19 @@ function ToolValues({
               onChange={(smartFillAngle) => setBrush({ smartFillAngle })}
             />
           )}
+          <label className="paint-check">
+            <input
+              type="checkbox"
+              checked={brush.edgeDetection}
+              onChange={(event) => setBrush({ edgeDetection: event.target.checked })}
+            />
+            Edge detection
+          </label>
         </>
       )}
       {brush.tool === "heightRange" && (
         <PaintSlider
-          label="Height range"
+          label="Height range:"
           min={0.1}
           max={8}
           step={0.2}
@@ -179,7 +179,7 @@ function ToolValues({
       {brush.tool === "gapFill" && (
         <>
           <PaintSlider
-            label="Gap area"
+            label="Gap area:"
             min={0}
             max={5}
             step={0.2}

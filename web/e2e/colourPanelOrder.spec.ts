@@ -137,3 +137,53 @@ test("Done closes the panel like its gizmo button, keeping the painting and its 
   expect(viaDone.undone).toEqual(triangles(PAINTED));
   expect(viaDone.undone).toEqual(viaHead.undone);
 });
+
+test("Fill puts Smart fill angle above Edge detection and the labels keep their original punctuation", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await openColour(page);
+  const panel = colourPanel(page);
+  const tool = (name: string) =>
+    panel.getByRole("group", { name: "Tool type", exact: true }).getByRole("button", { name, exact: true });
+
+  await tool("Fill").click();
+  const angle = panel.getByText("Smart fill angle", { exact: true });
+  const edge = panel.getByText("Edge detection", { exact: true });
+  const angleBox = await box(angle);
+  const edgeBox = await box(edge);
+  expect(angleBox.y).toBeLessThan(edgeBox.y);
+
+  await tool("Height Range").click();
+  await expect(panel.getByText("Height range:", { exact: true })).toBeVisible();
+  await tool("Gap Fill").click();
+  await expect(panel.getByText("Gap area:", { exact: true })).toBeVisible();
+  await tool("Circle").click();
+  await expect(panel.getByText("Brush size", { exact: true })).toBeVisible();
+});
+
+test("Vertical and Horizontal check boxes keep the page's check box gap", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openColour(page);
+  const panel = colourPanel(page);
+  await panel
+    .getByRole("group", { name: "Tool type", exact: true })
+    .getByRole("button", { name: "Fill", exact: true })
+    .click();
+  const gap = (label: Locator) =>
+    label.evaluate((element) => {
+      const input = element.querySelector("input")!;
+      const text = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+      const range = document.createRange();
+      range.selectNodeContents(text!);
+      return range.getBoundingClientRect().left - input.getBoundingClientRect().right;
+    });
+  const edgeGap = await gap(panel.getByText("Edge detection", { exact: true }));
+  await panel
+    .getByRole("group", { name: "Tool type", exact: true })
+    .getByRole("button", { name: "Circle", exact: true })
+    .click();
+  const verticalGap = await gap(panel.getByText("Vertical", { exact: true }));
+  expect(verticalGap).toBeCloseTo(edgeGap, 1);
+  expect(verticalGap).toBeGreaterThanOrEqual(5);
+});
