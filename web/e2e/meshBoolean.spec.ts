@@ -37,12 +37,6 @@ const bblCrossing = editEntries(x1cProject, (entries) => {
     if (name.startsWith("3D/")) entries[name] = bytes;
   }
   entries["Metadata/model_settings.config"] = cross["Metadata/model_settings.config"];
-  // Mark thumbnails as an edited machine option so the preset refresh keeps the authored ", "-joined value;
-  // the native config comment normalizes legacy thumbnail definitions to that same spelling.
-  const settings = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
-  settings.thumbnails = "300x300/PNG, 300x300/PNG";
-  settings.different_settings_to_system = ["", "", "thumbnails"];
-  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(settings, null, 4));
 });
 
 const modifierCrossing = editEntries(crossing, (entries) => {
@@ -193,6 +187,45 @@ test("Mesh Boolean page picks two parts by click, applies one union and undoes i
   await expect(row(page, 0).getByRole("button", { name: "Select", exact: true })).toBeVisible();
 });
 
+test("Mesh Boolean page clears Part 2 when its part is chosen as Part 1", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openCrossing(page);
+  await pickBoth(page);
+  await row(page, 0).locator(".mesh-boolean-select").click();
+  await worldClick(page, OVERLAY);
+  await expect(row(page, 0).locator(".mesh-boolean-select")).toHaveText("1 selected");
+  await expect(row(page, 0).locator(".mesh-boolean-name")).toHaveText("overlay-box.stl");
+  await expect(row(page, 1).locator(".mesh-boolean-select")).toHaveText("Select");
+});
+
+test("Mesh Boolean page keeps asking for Part 2 after clearing Part 1", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openCrossing(page);
+  await worldClick(page, BASE);
+  await expect(row(page, 0).locator(".mesh-boolean-select")).toHaveText("1 selected");
+  await row(page, 0).locator(".mesh-boolean-clear").click();
+  await expect(row(page, 0).locator(".mesh-boolean-select")).toHaveText("Select");
+  await worldClick(page, OVERLAY);
+  await expect(row(page, 0).locator(".mesh-boolean-select")).toHaveText("Select");
+  await expect(row(page, 1).locator(".mesh-boolean-select")).toHaveText("1 selected");
+  await expect(row(page, 1).locator(".mesh-boolean-name")).toHaveText("overlay-box.stl");
+});
+
+test("Mesh Boolean page remembers Delete input across closing the tool", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openCrossing(page);
+  await panel(page).getByRole("tab", { name: "Difference", exact: true }).click();
+  await panel(page).getByLabel("Delete input", { exact: true }).check();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+  await page.keyboard.press("b");
+  await expect(panel(page)).toBeVisible();
+  await panel(page).getByRole("tab", { name: "Difference", exact: true }).click();
+  await expect(panel(page).getByLabel("Delete input", { exact: true })).toBeChecked();
+  await panel(page).getByRole("tab", { name: "Intersection", exact: true }).click();
+  await expect(panel(page).getByLabel("Delete input", { exact: true })).not.toBeChecked();
+});
+
 test("Mesh Boolean page applies difference with and without Delete input, and intersection", async ({ page }) => {
   test.setTimeout(240_000);
   await openCrossing(page);
@@ -249,7 +282,7 @@ test("Mesh Boolean page reports an open input as a warning and closing the tool 
 });
 
 test("Mesh Boolean page union saved project slices like OrcaSlicer as a whole", async ({ page }) => {
-  test.setTimeout(900_000);
+  test.setTimeout(300_000);
   const work = fresh(artifacts, "native");
   const input = `${work}crossing-x1c.3mf`;
   writeFileSync(input, bblCrossing);
