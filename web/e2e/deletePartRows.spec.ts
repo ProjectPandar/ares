@@ -1,0 +1,51 @@
+import { fileURLToPath } from "node:url";
+import { expect } from "@playwright/test";
+import { test } from "./failureDiagnostics";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const FIXTURE = `${root}tests/parity/belt-placement/ir3-v2-multipart-three-parts-one-slot.3mf`;
+
+test("list rows delete parts in row order, undo restores them, and the last solid part is refused", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(FIXTURE);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("button", { name: "Toggle parts" }).first().click();
+  const second = tree.getByRole("treeitem").filter({ hasText: "second-volume" });
+  const third = tree.getByRole("treeitem").filter({ hasText: "part-4" });
+  await expect(second).toBeVisible();
+  await second.click();
+  await page.keyboard.down("Control");
+  await third.click();
+  await page.keyboard.up("Control");
+  await page.keyboard.press("Delete");
+  await expect(second).toHaveCount(0);
+  await expect(third).toHaveCount(0);
+  await expect(tree.getByRole("treeitem").filter({ hasText: "cube10.stl" }).last()).toBeVisible();
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(second).toBeVisible();
+  await expect(third).toBeVisible();
+});
+
+test("the last solid part of a part+modifier object is refused with the original text", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByTestId("import-input")
+    .setInputFiles(`${root}tests/parity/belt-placement/ir3-v2-modifier-copies-slot2.3mf`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("button", { name: "Toggle parts" }).first().click();
+  const solid = tree.getByRole("treeitem").filter({ hasText: "cube10.stl" }).last();
+  await solid.click();
+  await page.keyboard.press("Delete");
+  await expect(page.getByRole("dialog")).toContainText("Deleting the last solid part is not allowed.");
+  await page.getByRole("button", { name: "OK" }).click();
+  await expect(solid).toBeVisible();
+});

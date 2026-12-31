@@ -58,6 +58,9 @@ export interface NoticeDialogState {
   title: string;
   text: string;
   resolve: () => void;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  onConfirm?: () => void;
 }
 
 export function allRowKeys(section: UnsavedSection): string[] {

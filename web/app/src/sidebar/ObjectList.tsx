@@ -65,12 +65,12 @@ function ObjectNode({
         aria-expanded={hasChildren ? open : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
         onClick={(event) =>
-          chooseFilamentTarget({ object: object.id }, cmdDown(event) || objectSelected ? "toggle" : "select")
+          chooseFilamentTarget({ object: object.id }, cmdDown(event) || objectSelected ? "toggle" : "select", "list")
         }
         onContextMenu={(event) => {
           // ObjectList's right click selects the item, then shows its menu.
           event.preventDefault();
-          chooseFilamentTarget({ object: object.id }, "context");
+          chooseFilamentTarget({ object: object.id }, "context", "list");
           setMenu({ at: [event.clientX, event.clientY] });
         }}
       >
@@ -136,11 +136,15 @@ function ObjectNode({
               });
             }}
             onClick={(event) =>
-              chooseFilamentTarget({ object: object.id, volume: volume.id }, cmdDown(event) ? "toggle" : "select")
+              chooseFilamentTarget(
+                { object: object.id, volume: volume.id },
+                cmdDown(event) ? "toggle" : "select",
+                "list",
+              )
             }
             onContextMenu={(event) => {
               event.preventDefault();
-              chooseFilamentTarget({ object: object.id, volume: volume.id }, "context");
+              chooseFilamentTarget({ object: object.id, volume: volume.id }, "context", "list");
               setMenu({ at: [event.clientX, event.clientY], volume: volume.id });
             }}
           >
@@ -208,11 +212,11 @@ function ObjectNode({
             aria-selected={selectedRow({ instance })}
             className={`object-row object-part${selectedRow({ instance }) ? " selected" : ""}`}
             onClick={(event) =>
-              chooseFilamentTarget({ object: object.id, instance }, cmdDown(event) ? "toggle" : "select")
+              chooseFilamentTarget({ object: object.id, instance }, cmdDown(event) ? "toggle" : "select", "list")
             }
             onContextMenu={(event) => {
               event.preventDefault();
-              chooseFilamentTarget({ object: object.id, instance }, "context");
+              chooseFilamentTarget({ object: object.id, instance }, "context", "list");
               setMenu({ at: [event.clientX, event.clientY], instance });
             }}
           >

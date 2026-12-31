@@ -24,9 +24,24 @@ export function NoticeDialog() {
       <div className="dialog-body" style={{ whiteSpace: "pre-wrap" }}>
         {notice.text}
       </div>
-      <form method="dialog" className="dialog-footer">
-        <button className="button primary" value="ok">
-          OK
+      <form
+        method="dialog"
+        className="dialog-footer"
+        onSubmit={(event) => {
+          if (
+            event.nativeEvent.submitter instanceof HTMLButtonElement &&
+            event.nativeEvent.submitter.value === "confirm"
+          )
+            notice.onConfirm?.();
+        }}
+      >
+        {notice.cancelLabel && (
+          <button className="button" value="cancel">
+            {notice.cancelLabel}
+          </button>
+        )}
+        <button className="button primary" value={notice.onConfirm ? "confirm" : "ok"}>
+          {notice.confirmLabel ?? "OK"}
         </button>
       </form>
     </dialog>

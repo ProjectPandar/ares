@@ -1,4 +1,4 @@
-import { deleteSelection } from "../state/clipboard";
+import { deletePartRows, deleteSelection } from "../state/clipboard";
 import { instanceEdits } from "./instanceEdits";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -191,6 +191,21 @@ export function ObjectMenu({
           }}
         >
           Rename
+        </button>
+      )}
+      {targets.some((item) => item.volume !== undefined) && object >= 0 && (
+        <button
+          type="button"
+          role="menuitem"
+          title="Delete the selected parts"
+          disabled={slicing}
+          onClick={() => {
+            onClose();
+            const volumeIds = [...new Set(targets.flatMap((item) => (item.volume === undefined ? [] : [item.volume])))];
+            void deletePartRows(object, volumeIds);
+          }}
+        >
+          Delete
         </button>
       )}
       <FilamentAssignment targets={targets} onClose={onClose} />

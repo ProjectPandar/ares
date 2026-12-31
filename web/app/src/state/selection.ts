@@ -47,7 +47,10 @@ export function selectedVolumeTriples(
     if (objectIndex < 0) continue;
     const object = scene.objects[objectIndex];
     const instances = target.instance !== undefined ? [target.instance] : object.instances.map((_, index) => index);
-    const volumes = target.volume !== undefined ? [target.volume] : object.volumes.map((_, index) => index);
+    const volumes =
+      target.volume !== undefined
+        ? [object.volumes.findIndex(({ id }) => id === target.volume)]
+        : object.volumes.map((_, index) => index);
     for (const instance of instances) {
       if (instance < 0 || instance >= object.instances.length) continue;
       for (const volume of volumes) {
@@ -72,7 +75,15 @@ function currentSelection() {
   return { scene, filamentSelection };
 }
 
+export type SelectionOrigin = "canvas" | "list";
+let selectionOrigin: SelectionOrigin = "canvas";
+export const getSelectionOrigin = () => selectionOrigin;
+export const setSelectionOrigin = (origin: SelectionOrigin) => {
+  selectionOrigin = origin;
+};
+
 export function selectTargets(targets: FilamentSelection[], active = targets.at(-1)) {
+  setSelectionOrigin("canvas");
   setSelectionMode(targets.some((target) => target.volume !== undefined) ? "volume" : "instance");
   useApp.setState({
     selectedObject: active?.object ?? null,
