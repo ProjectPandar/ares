@@ -1,3 +1,4 @@
+import { leaveQuestionShown } from "../state/autoBackup";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
@@ -95,6 +96,7 @@ export function Shell() {
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       if (isProjectUpToDate()) return;
+      leaveQuestionShown();
       event.preventDefault();
       event.returnValue = "";
     };

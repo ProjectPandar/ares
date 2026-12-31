@@ -6,7 +6,13 @@
 import { notifications } from "../notifications/center";
 import { currentPreferences } from "./preferenceActions";
 import { documentArguments } from "./presetSlice";
-import { backupPoint, isProjectChangedForBackup, isProjectUpToDateForBackup, markBackupSaved } from "./projectDirty";
+import {
+  backupPoint,
+  isProjectChangedForBackup,
+  isProjectUpToDate,
+  isProjectUpToDateForBackup,
+  markBackupSaved,
+} from "./projectDirty";
 import { clearBackup, setBackupFailureHandler, storeBackup } from "./backupStore";
 import { useApp } from "./store";
 
@@ -17,6 +23,34 @@ export const backupOwner = crypto.randomUUID();
 
 function holdLock() {
   void navigator.locks.request(`ares-backup/${backupOwner}`, () => new Promise<void>(() => {}));
+}
+
+/** Owners whose page was left on purpose; the next start deletes their backups (ARD 0145 decision 2). */
+const CLOSED_KEY = "ares.backupClosed";
+let leaveAsked = false;
+
+const closedOwners = () => JSON.parse(localStorage.getItem(CLOSED_KEY) ?? "[]") as string[];
+
+/** After "Stay" the next input takes the leave-question acknowledgement back. */
+export function leaveQuestionShown() {
+  leaveAsked = true;
+  const back = () => {
+    leaveAsked = false;
+  };
+  for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, back, { once: true, capture: true });
+}
+
+function markClosed(event: PageTransitionEvent) {
+  if (event.persisted || !(leaveAsked || isProjectUpToDate())) return;
+  localStorage.setItem(CLOSED_KEY, JSON.stringify([...closedOwners(), backupOwner]));
+}
+
+async function deleteClosedBackups() {
+  const closed = closedOwners();
+  if (closed.length === 0) return;
+  for (const owner of closed) await clearBackup(owner);
+  // Another tab may have closed in the meantime.
+  localStorage.setItem(CLOSED_KEY, JSON.stringify(closedOwners().filter((owner) => !closed.includes(owner))));
 }
 
 let started = false;
@@ -150,6 +184,8 @@ export function startAutoBackup() {
   lastTick = Date.now();
   lastEdit = Date.now();
   lastState = useApp.getState();
+  window.addEventListener("pagehide", markClosed);
+  void deleteClosedBackups().catch((error) => console.warn("Could not delete a closed backup", error));
   scheduleAt(lastTick + readInterval());
 }
 
