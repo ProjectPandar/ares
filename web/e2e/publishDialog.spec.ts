@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { strFromU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { installPrinters } from "./saveProjectSupport";
 
@@ -81,7 +81,7 @@ test("Publish 3MF follows the window: menu, shortcut, tabs, search, ticks and th
   await page.keyboard.press("Control+Shift+E");
   await expect(dialog(page)).toBeVisible();
   await dialog(page).getByRole("tab", { name: "Process", exact: true }).click();
-  await expect(dialog(page).getByRole("tab", { name: "Quality", exact: true })).toBeVisible();
+  await dialog(page).getByRole("tab", { name: "Quality", exact: true }).click();
   const layerRow = dialog(page).locator('[data-option="layer_height"]');
   await expect(layerRow.locator('input[type="checkbox"]')).toBeChecked();
   await search.fill("layer height");
@@ -114,4 +114,22 @@ test("Publish 3MF follows the window: menu, shortcut, tabs, search, ticks and th
   const expectedMetadata = publishedMetadata(original);
   for (const key of KEYS) expect(actualMetadata[key], key).toBe(expectedMetadata[key]);
   expect(Object.keys(unzipSync(downloaded)).sort()).toEqual(Object.keys(unzipSync(original)).sort());
+});
+
+test("dual-extruder inner tabs use the caller's Left and Right Extruder titles", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await installPrinters(page, "Bambu Lab H2D");
+  const source = `${repositoryRoot}tests/parity/master-extruder-id/stock-right-only.3mf`;
+  const entries = unzipSync(readFileSync(source));
+  const settings = "Metadata/project_settings.config";
+  entries[settings] = strToU8(JSON.stringify({ ...JSON.parse(strFromU8(entries[settings])), master_extruder_id: "2" }));
+  const project = info.outputPath("h2d-publish.3mf");
+  writeFileSync(project, zipSync(entries));
+  await page.getByTestId("import-input").setInputFiles(project);
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await fileMenu(page).getByRole("menuitem", { name: "Publish 3MF…", exact: true }).click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(dialog(page).getByRole("tab", { name: "Left Extruder", exact: true })).toBeVisible();
+  await expect(dialog(page).getByRole("tab", { name: "Right Extruder", exact: true })).toBeVisible();
 });
