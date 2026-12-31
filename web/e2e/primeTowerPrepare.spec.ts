@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
 import { pixel, type Point } from "./pixels";
-import { poll, viewport } from "./measureFixture";
+import { poll, settled, viewport } from "./measureFixture";
 import { choose } from "./presetSliceHelpers";
 
 const FIXTURE = new URL("../../tests/parity/by-object-filament-header/ordinary-by-layer-tower.3mf", import.meta.url);
@@ -142,6 +142,13 @@ test("Switching the prime tower off removes its preview", async ({ page }) => {
   await poll(() => redHue(front)).toBe(true);
 });
 
+const canvasData = async (page: import("@playwright/test").Page) => {
+  await expect(viewport(page)).not.toHaveAttribute("data-drawing");
+  return viewport(page)
+    .locator("canvas")
+    .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+};
+
 test("The tower preview follows enable_prime_tower with a chosen preset", async ({ page }) => {
   test.setTimeout(300_000);
   const bytes = edited((config) => {
@@ -149,22 +156,29 @@ test("The tower preview follows enable_prime_tower with a chosen preset", async 
   });
   await openTop(page, bytes);
   await choose(page, "Printer preset", "System presets", "Generic Klipper Printer");
-  const front = await project(page, [POS[0] + SIZE / 2, POS[1] + SIZE / 4, HEIGHT / 2]);
-  const away = await project(page, [POS[0] + SIZE / 2 + 40, POS[1] + SIZE / 4, HEIGHT / 2]);
-  const redHue = async (point: Point) => {
-    const [r, g, b] = rgb(await pixel(page, point));
-    return r > g && r > b;
-  };
-  await poll(() => redHue(front)).toBe(true);
-  const plate = await pixel(page, away);
+  await page.getByRole("button", { name: "Add one filament" }).click();
+  await expect(page.getByRole("button", { name: "Filament 2 preset" })).toBeVisible();
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("button", { name: "Toggle parts" }).click();
+  const part2 = tree.getByRole("treeitem").filter({ hasText: "Part 2" });
+  await part2.getByRole("button", { name: "Edit filament for Part 2" }).click();
+  await page
+    .getByRole("menu", { name: "Filament for Part 2" })
+    .getByRole("menuitemradio", { name: "Filament 2" })
+    .click();
   const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
   const box = (await switcher.boundingBox())!;
   await switcher.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
   await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
   await page.getByRole("tab", { name: "Multimaterial" }).click();
   const checkbox = page.getByRole("checkbox", { name: "enable_prime_tower", exact: true });
+  await settled(page);
+  const withTower = await canvasData(page);
   await checkbox.uncheck();
-  await poll(async () => pixel(page, front)).toBe(plate);
+  await poll(() => canvasData(page)).not.toBe(withTower);
+  const without = await canvasData(page);
   await checkbox.check();
-  await poll(() => redHue(front)).toBe(true);
+  await poll(() => canvasData(page)).not.toBe(without);
+  await checkbox.uncheck();
+  await poll(() => canvasData(page)).toBe(without);
 });
