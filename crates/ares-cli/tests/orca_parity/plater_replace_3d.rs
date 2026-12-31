@@ -86,7 +86,7 @@ fn replace_volume_with_model_copies_painting_by_triangle_number_without_keep_pai
     let loaded = read_model_file_geometry("cube10.stl", &bytes).unwrap();
     assert_eq!(
         session
-            .replace_volume_with_model(object, target, loaded, "cube10.stl", false)
+            .replace_volume_with_model((object, target), loaded, "cube10.stl", false)
             .unwrap(),
         ReplaceVolumeOutcome::Replaced
     );

@@ -82,7 +82,7 @@ impl PlaterSession {
         let loaded = handle.take_loaded()?;
         let outcome = self
             .session
-            .replace_volume_with_model(object, volume, loaded, filename, keep_painting)
+            .replace_volume_with_model((object, volume), loaded, filename, keep_painting)
             .map_err(super::js_error)?;
         Ok(match outcome {
             ares_core::ReplaceVolumeOutcome::Replaced => "replaced".to_owned(),

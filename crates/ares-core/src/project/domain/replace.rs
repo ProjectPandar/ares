@@ -45,8 +45,7 @@ impl Project {
     /// `replace_volume_with_stl`: swap the selected volume for the loaded model's single volume.
     pub(crate) fn replace_volume_with_model(
         &mut self,
-        object: usize,
-        volume_index: usize,
+        (object, volume_index): (usize, usize),
         loaded: &Project,
         filename: &str,
         keep_painting: bool,

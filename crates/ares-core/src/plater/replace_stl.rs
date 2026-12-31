@@ -10,23 +10,21 @@ impl PlaterSession {
     /// before changing anything when the new file has more than one volume.
     pub fn replace_volume_with_model(
         &mut self,
-        object: usize,
-        volume: usize,
+        target: (usize, usize),
         loaded: LoadedModelFile,
         filename: &str,
         keep_painting: bool,
     ) -> Result<ReplaceVolumeOutcome, SliceError> {
         let outcome = self.project.replace_volume_with_model(
-            object,
-            volume,
+            target,
             &loaded.project,
             filename,
             keep_painting,
         )?;
         if outcome == ReplaceVolumeOutcome::Replaced {
             self.paint_edits
-                .retain(|(object_id, _, _), _| *object_id != object as u32);
-            self.finish_object_edit(object);
+                .retain(|(object_id, _, _), _| *object_id != target.0 as u32);
+            self.finish_object_edit(target.0);
         }
         Ok(outcome)
     }
