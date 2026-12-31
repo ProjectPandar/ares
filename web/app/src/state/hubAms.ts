@@ -23,17 +23,9 @@ export async function syncPrinterAms(id: string) {
   const [values] = await catalog.presetValues("process", [process], [...supportKeys]);
   const support = (key: (typeof supportKeys)[number]) => Number(processDraft[key] ?? values[key] ?? 0);
   const state = {
-    flush_multiplier: [],
-    flush_volumes_vector: [],
-    flush_volumes_matrix: [],
-    filament_colour: [],
-    filament_multi_colour: [],
-    filament_colour_type: [],
-    filament_nozzle_map: [],
-    filament_volume_map: [],
     ...filamentProject,
     filaments,
-    filament_map: filamentMap?.map(Number) ?? filamentProject.filament_map ?? [],
+    filament_map: filamentMap?.map(Number) ?? filamentProject.filament_map,
     support_filament: support("support_filament"),
     support_interface_filament: support("support_interface_filament"),
   };

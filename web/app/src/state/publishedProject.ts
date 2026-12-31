@@ -53,13 +53,12 @@ export function publishedSelection(
 }
 
 /** The published branch of the import state: receiver selection, overlay drafts and report. */
-export async function publishedImport(
+export function publishedImport(
   opened: OpenedPresets | null,
   report: PublishedOpenReport | null,
   settings: ProjectSettings | null,
 ) {
   if (!opened || !report) return null;
-  await installPublishedProjectDocuments(opened);
   return {
     presetSelection: publishedSelection(opened, useApp.getState().presetSelection, settings),
     compatible: { status: "filtering" as const },
@@ -88,67 +87,62 @@ export async function finishPublishedImport(plater: PlaterSession, scene: Scene)
 }
 
 type ProjectImportOrigin = OpenedPresetDocument["origin"];
+type ProjectImportFile = {
+  input: Uint8Array;
+  filename: string;
+  parsed: ParsedPresetBundle;
+  origin: ProjectImportOrigin;
+};
 
 const projectImportFiles = new Map<ParsedPresetBundle, ProjectImportOrigin>();
 
-function addProjectImportFiles(
-  files: readonly { input: Uint8Array; filename: string; parsed: ParsedPresetBundle; origin: ProjectImportOrigin }[],
-) {
-  if (files.length === 0) return;
-  for (const file of files) projectImportFiles.set(file.parsed, file.origin);
-  addImportFiles(files);
-  useApp.setState(({ presetImports }) => ({
-    presetImports: [...presetImports, ...files.map(({ parsed }) => parsed)],
-  }));
-}
-
-export function installExternalPresetProfiles(profiles: readonly ImportedPreset[], bundle: ParsedPresetBundle) {
-  if (profiles.length === 0) return;
-  const encoder = new TextEncoder();
-  const files = profiles.map((profile) => {
-    const input = encoder.encode(JSON.stringify(profile));
-    const filename = `${profile.type}-${profile.name}.json`;
-    return { input, filename, parsed: { ...bundle, profiles: [profile] }, origin: "external" as const };
-  });
-  addProjectImportFiles(files);
-}
-
-export function clearProjectImportFiles(origin?: ProjectImportOrigin) {
-  const removed = new Set(
-    [...projectImportFiles]
-      .filter(([, fileOrigin]) => origin === undefined || fileOrigin === origin)
-      .map(([parsed]) => parsed),
-  );
+export function clearProjectImportFiles() {
+  const removed = new Set(projectImportFiles.keys());
   if (removed.size === 0) return;
-  for (const parsed of removed) projectImportFiles.delete(parsed);
+  projectImportFiles.clear();
   removeImportFiles(removed);
   useApp.setState(({ presetImports }) => ({
     presetImports: presetImports.filter((parsed) => !removed.has(parsed)),
   }));
 }
 
-async function installProjectPresetDocuments(documents: readonly OpenedPresetDocument[], origin?: ProjectImportOrigin) {
-  const selected = documents.filter((document) => origin === undefined || document.origin === origin);
-  if (selected.length === 0) return;
-  const files = await Promise.all(
-    selected.map(async (document) => {
-      const input = new TextEncoder().encode(document.document);
-      const filename = `${document.kind}-${document.name}.json`;
-      const parsed = await slicer.parsePresetBundle(input, filename);
-      return { input, filename, parsed, origin: document.origin };
-    }),
+async function parsePresetFile(
+  input: Uint8Array,
+  filename: string,
+  origin: ProjectImportOrigin,
+): Promise<ProjectImportFile> {
+  const parsed = await slicer.parsePresetBundle(input, filename);
+  return { input, filename, parsed, origin };
+}
+
+function parsePublishedDocument(document: OpenedPresetDocument) {
+  const input = new TextEncoder().encode(document.document);
+  return parsePresetFile(input, `${document.kind}-${document.name}.json`, document.origin);
+}
+
+function parseExternalProfile(profile: ImportedPreset) {
+  const input = new TextEncoder().encode(JSON.stringify(profile));
+  return parsePresetFile(input, `${profile.type}-${String(profile.name)}.json`, "external");
+}
+
+export async function preparePublishedImport(
+  opened: OpenedPresets,
+  externalProfiles: readonly ImportedPreset[],
+): Promise<ProjectImportFile[]> {
+  const documents = opened.documents
+    .filter((document) => document.origin === "project_embedded")
+    .map(parsePublishedDocument);
+  return Promise.all([...documents, ...externalProfiles.map(parseExternalProfile)]);
+}
+
+export function applyPublishedPresetFiles(files: readonly ProjectImportFile[]) {
+  const removed = new Set(
+    [...projectImportFiles].filter(([, origin]) => origin === "project_embedded").map(([parsed]) => parsed),
   );
-  addProjectImportFiles(files);
-}
-
-/** Installs the opened project's own and external preset documents as project imports. */
-export async function installOpenedProjectDocuments(opened: OpenedPresets | null) {
-  clearProjectImportFiles();
-  if (opened) await installProjectPresetDocuments(opened.documents);
-}
-
-/** Drops the previous project's embedded presets and installs the published detached ones. */
-export async function installPublishedProjectDocuments(opened: OpenedPresets) {
-  clearProjectImportFiles("project_embedded");
-  await installProjectPresetDocuments(opened.documents, "project_embedded");
+  for (const parsed of removed) projectImportFiles.delete(parsed);
+  if (removed.size > 0) removeImportFiles(removed);
+  for (const file of files) projectImportFiles.set(file.parsed, file.origin);
+  if (files.length > 0) addImportFiles(files);
+  const current = useApp.getState().presetImports;
+  return [...current.filter((parsed) => !removed.has(parsed)), ...files.map(({ parsed }) => parsed)];
 }

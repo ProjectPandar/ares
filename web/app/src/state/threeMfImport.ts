@@ -1,6 +1,5 @@
 import type { ImportedPreset, ProfileSelection, ThreeMfImportInfo } from "@ares-slicer/wasm";
 import { presetCatalog } from "./presetCatalog";
-import { installExternalPresetProfiles } from "./publishedProject";
 import { overrideTokens } from "./presetSlice";
 import { FILAMENT_LIBRARY } from "./presets";
 import { slicer } from "./slicer";
@@ -79,9 +78,10 @@ function withExternalName(profile: ImportedPreset, name: string): ImportedPreset
 export async function currentThreeMfRequest() {
   const state = useApp.getState();
   let currentCatalog: string | undefined;
+  let externalProfiles: ImportedPreset[] = [];
   let selection: ProfileSelection | null = null;
   const current = state.presetSelection;
-  let [catalogHandle, overrides] = await Promise.all([presetCatalog(), overrideTokens(state.overrides)]);
+  const [catalogHandle, overrides] = await Promise.all([presetCatalog(), overrideTokens(state.overrides)]);
   if (current?.process && current.filaments.length > 0 && current.filaments.every(Boolean)) {
     selection = { machine: current.printer, process: current.process, filaments: current.filaments };
   } else if (!current && state.plater && state.file) {
@@ -121,8 +121,7 @@ export async function currentThreeMfRequest() {
       // Plater::load_project resets the old project presets before selecting the incoming file's.
       // The auxiliary presets only supply geometry imports with the current settings.
       if (freshProfiles.length > 0) {
-        installExternalPresetProfiles(freshProfiles, bundle);
-        catalogHandle = await presetCatalog();
+        externalProfiles = freshProfiles;
         currentCatalog = JSON.stringify({
           ...catalog,
           imports: [...catalog.imports, { ...bundle, profiles: freshProfiles }],
@@ -135,12 +134,12 @@ export async function currentThreeMfRequest() {
       };
     }
   }
-  return { catalogHandle, overrides, selection, currentCatalog };
+  return { catalogHandle, overrides, selection, currentCatalog, externalProfiles };
 }
 
 export async function importThreeMf(bytes: Uint8Array, filename: string, strategy: number) {
-  const { catalogHandle, overrides, selection, currentCatalog } = await currentThreeMfRequest();
-  return slicer.importThreeMf(
+  const { catalogHandle, overrides, selection, currentCatalog, externalProfiles } = await currentThreeMfRequest();
+  const imported = await slicer.importThreeMf(
     bytes,
     filename,
     strategy,
@@ -154,4 +153,5 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
     },
     currentCatalog,
   );
+  return { ...imported, externalProfiles };
 }

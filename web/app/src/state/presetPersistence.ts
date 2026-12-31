@@ -12,7 +12,9 @@ const MIXED_TEXTS = [
 ] as const;
 
 /** The loaded project's arrays; omitted fields use the core's PrintConfig defaults. */
-export function projectFilamentState(settings: ProjectSettings | null): Partial<FilamentSlotState> {
+export function projectFilamentState(settings: ProjectSettings): Omit<FilamentSlotState, "filaments">;
+export function projectFilamentState(settings: ProjectSettings | null): Partial<Omit<FilamentSlotState, "filaments">>;
+export function projectFilamentState(settings: ProjectSettings | null): Partial<Omit<FilamentSlotState, "filaments">> {
   const values = { ...settings?.project, ...settings?.filament };
   const state: Partial<FilamentSlotState> = {};
   const entries = (key: string) => {

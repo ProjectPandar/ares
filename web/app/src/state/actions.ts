@@ -121,7 +121,10 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const previousPrinterBase = replacedPrinter
       ? (replacedPrinter.printerBase ?? (await printerBaseName(replacedPrinter.printer)))
       : "";
-    const publishedPatch = await publishedProject.publishedImport(opened, publishedOpen, scene.settings);
+    const publishedFiles =
+      publishedOpen && opened
+        ? await publishedProject.preparePublishedImport(opened, imported?.externalProfiles ?? [])
+        : null;
     if (!isCurrent()) {
       void plater?.free();
       pending = null;
@@ -129,6 +132,10 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     }
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
+    const publishedPatch =
+      publishedOpen && opened ? publishedProject.publishedImport(opened, publishedOpen, scene.settings) : null;
+    const appliedPresetImports =
+      publishedPatch && publishedFiles ? publishedProject.applyPublishedPresetFiles(publishedFiles) : null;
     const geometry = imported?.info.effective_strategy === "geometry";
     // The import replaces the scene; a replaced 3MF's project config, and the palette and flush data the selection
     // took from it, go with that scene as on New project (newProject below).
@@ -145,6 +152,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
           ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
           : {}),
       }),
+      ...(appliedPresetImports ? { presetImports: appliedPresetImports } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       sessionSettings: scene.settings ?? null,
@@ -186,7 +194,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) {
-      await publishedProject.installOpenedProjectDocuments(opened);
+      publishedProject.clearProjectImportFiles();
       if (scene.settings) saveProjectSelection(scene.settings);
       await selectPrinter(null);
       if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);

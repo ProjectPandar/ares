@@ -31,12 +31,13 @@ async fn import_three_mf_inner(
     let request: ImportOptions = serde_json::from_str(options_json).map_err(js_error)?;
     let options = ProfileSliceOptions::parse(&request.options).map_err(js_error)?;
     let overrides = options.overrides();
+    let catalog_json = request.current_catalog.as_deref().unwrap_or(catalog_json);
     let imported = ares_core::import_three_mf(
         input,
         LoadStrategy::from_bits_retain(request.strategy),
         ProfileSliceRequest {
             filename: &filename,
-            catalog_json: request.current_catalog.as_deref().unwrap_or(catalog_json),
+            catalog_json,
             selection_json,
             plate: options.plate,
             overrides: &overrides,
