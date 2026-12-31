@@ -1,69 +1,70 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { probedTowers } from "./platerOracle";
 
 test.use({ firstRunConfig: false });
-
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const SINGLE = `${root}tests/parity/planar-cut/clone-single.3mf`;
+const TOWER_SOURCE = `${root}tests/parity/acceleration-jerk-variants/endpoint-contact.3mf`;
 
-async function openProject(page: Page, withPresets: boolean) {
-  const config = withPresets
-    ? {
-        ...FIRST_RUN_CONFIG,
-        installedPrinters: { BBL: { "Bambu Lab A1 mini": ["0.4"] } },
-        installedFilaments: ["Bambu PLA Basic @BBL A1M"],
-        printer: "Bambu Lab A1 mini 0.4 nozzle",
-        printers: {
-          "Bambu Lab A1 mini 0.4 nozzle": {
-            filaments: ["Bambu PLA Basic @BBL A1M"],
-            process: "0.20mm Standard @BBL A1M",
-          },
-        },
-      }
-    : FIRST_RUN_CONFIG;
-  await page.addInitScript((record) => {
-    if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", record);
-  }, JSON.stringify(config));
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("import-input").setInputFiles(SINGLE);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+function towerFixture(directory: string) {
+  const path = `${directory}opened-overrides-tower.3mf`;
+  const entries = unzipSync(readFileSync(TOWER_SOURCE));
+  const key = "Metadata/project_settings.config";
+  const config = JSON.parse(strFromU8(entries[key])) as Record<string, unknown>;
+  Object.assign(config, {
+    enable_prime_tower: "1",
+    wipe_tower_wall_type: "rectangle",
+    wipe_tower_rotation_angle: "0",
+    wipe_tower_cone_angle: "0",
+    prime_tower_brim_width: "0",
+    prime_tower_width: "25",
+    wipe_tower_x: ["280"],
+    wipe_tower_y: ["100"],
+  });
+  entries[key] = strToU8(JSON.stringify(config));
+  writeFileSync(path, zipSync(entries));
+  return path;
 }
 
-const layerHeight = (page: Page) => page.getByRole("textbox", { name: "layer_height", exact: true });
-const processField = async (page: Page, name: string, value: string) => {
-  const field = page.getByRole("textbox", { name, exact: true });
-  await field.fill(value);
+const widthField = (page: Page) => page.getByRole("textbox", { name: "prime_tower_width", exact: true });
+
+test("an opened project without chosen presets applies a prime-tower width edit to the session and keeps the moved tower after reset", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(
+    (config) => {
+      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+    },
+    { ...FIRST_RUN_CONFIG, mode: "expert" },
+  );
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(towerFixture(info.outputDir + "/"));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  // PartPlate.cpp:4092-4150: margin 1, auto margin 15, tolerance 5; width 25 -> max x 298, stored 280 stays.
+  await expect.poll(() => probedTowers(page)).toEqual([[280], [100]]);
+  await expect(page.getByTestId("wipe-tower-notice")).toHaveCount(0);
+  const field = widthField(page);
+  await field.fill("60");
   await field.press("Enter");
   await field.blur();
-};
-
-test("an opened project without chosen presets sends a process edit to the session, resets it, and forgets it after presets", async ({
-  page,
-}) => {
-  test.setTimeout(240_000);
-  // Plater.cpp:21636-21815: every process edit calls Plater::on_config_change, so the session
-  // changes immediately; the row reset restores the opened project's own value; going through
-  // chosen presets and back restores the project's own settings and drops the edit.
-  await openProject(page, false);
-  await expect(layerHeight(page)).toHaveValue("0.2");
-  await processField(page, "layer_height", "0.12");
-  await expect(layerHeight(page)).toHaveValue("0.12");
-
-  const reset = page.getByRole("button", { name: /Reset layer_height/i });
-  if ((await reset.count()) > 0) await reset.first().click();
-  else {
-    await layerHeight(page).fill("0.2");
-    await layerHeight(page).press("Enter");
-    await layerHeight(page).blur();
-  }
-  await expect(layerHeight(page)).toHaveValue("0.2");
-
-  await page.getByRole("button", { name: "Process preset", exact: true }).click();
-  const list = page.getByRole("listbox", { name: "Process preset", exact: true });
-  const option = list.getByRole("option").first();
-  if ((await option.count()) > 0) await option.click();
-  await page.getByTestId("status").waitFor({ timeout: 60_000 });
-  await expect(layerHeight(page)).toHaveValue("0.2");
+  await expect(field).toHaveValue("60");
+  // width 60 -> max x 324 - 60 - 1 = 263; 280 > 263 + 5 -> moved to 324 - 60 - 15 = 249.
+  await expect.poll(() => probedTowers(page)).toEqual([[249], [100]]);
+  await expect(page.getByTestId("wipe-tower-notice")).toContainText(
+    "The prime tower on plate 1 no longer fits where it was placed, so it was moved to free space on the plate.",
+  );
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  const reset = page
+    .locator(".option-row")
+    .filter({ has: page.getByRole("textbox", { name: "prime_tower_width", exact: true }) })
+    .locator("button.option-reset");
+  await reset.click();
+  await expect(field).toHaveValue("25");
+  // The moved position is written into the project config, so resetting the width leaves it at 249.
+  await expect.poll(() => probedTowers(page)).toEqual([[249], [100]]);
 });
