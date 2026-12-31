@@ -143,13 +143,26 @@ test("e) save after c keeps the choices and reopening shows them", async ({ page
 });
 
 test("f) P3 missing printer has empty filament boxes", async ({ page }) => {
-  await openProject(page, P3);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
+  await wizard.getByRole("button", { name: "Confirm" }).click();
+  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+  await page
+    .getByTestId("import-input")
+    .setInputFiles({ name: "p3.3mf", mimeType: "application/octet-stream", buffer: readFileSync(P3) });
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(combo(page, "Printer preset")).toHaveText("Bambu Lab Not Installed 0.4 nozzle(p3.3mf)");
   await expect(combo(page, "Process preset")).toHaveText("0.20mm Standard @BBL X1C");
   for (let slot = 1; slot <= 3; slot++) await expect(combo(page, `Filament ${slot} preset`)).toHaveText("");
   await expect(status(page)).toHaveText("Ready to slice");
 });
 
+// tests/parity/opened-preset-selection/p2open-window.3mf is the original 2.5.5 window save:
+// p2-list.3mf opened, both objects moved with the arrow key, saved with the disk icon.
 test("g) untouched P2 with the list is saved like in the original window", async ({ page }) => {
   test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
