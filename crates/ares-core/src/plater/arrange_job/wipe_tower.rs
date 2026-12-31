@@ -200,6 +200,7 @@ impl PlaterSession {
         let filaments = config.option("filament_colour").strings().len();
         let need = config.option("timelapse_type").key() == "1"
             || config.option("enable_wrapping_detection").bool();
+        // Classic wipe towers are suppressed on a belt printer.
         if config.option("belt_printer").bool()
             || !(config.option("enable_prime_tower").bool() && (need || filaments > 1))
         {
@@ -281,6 +282,8 @@ impl PlaterSession {
             else {
                 continue;
             };
+            // `get_wipe_tower_info`: the box offset by the brim option twice, the stored position
+            // clamped onto the plate.
             let mut brim = config.option("prime_tower_brim_width").float() as f32;
             if brim < 0.0 {
                 brim = auto_brim_by_height(top);
@@ -312,6 +315,8 @@ impl PlaterSession {
         Ok(shown)
     }
 
+    /// `prepare_wipe_tower` for "Arrange all": each bed's shown tower, else the estimate when one
+    /// is needed.
     pub(super) fn prepare_wipe_tower(
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),

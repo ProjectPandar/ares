@@ -5,8 +5,8 @@ use super::arrange_job::brim_slab;
 use super::slice_tower_fit::tower_config;
 use crate::SliceError;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
+use crate::project_slice::gcode_emit::wipe_tower_estimate::config::get_at;
 
-/// What `GLVolumeCollection::load_wipe_tower_preview` (`3DScene.cpp:988-1053`) draws on a plate.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct PrimeTowerPreview {
     pub plate: usize,
@@ -41,36 +41,44 @@ impl PlaterSession {
             if footprint.depth < 0.01 {
                 continue;
             }
-            let height = if footprint.height == 0.0 {
-                0.1
+            let width = footprint.width as f32;
+            let depth = footprint.depth as f32;
+            let footprint_height = footprint.height as f32;
+            let height = if footprint_height == 0.0 {
+                0.1_f32
             } else {
-                footprint.height
+                footprint_height
             };
             let filaments =
                 self.plates
                     .plate_extruders(plate, (&self.project, &config, &zones), true)?;
             let origin = self.plates.plates[plate].origin;
             let pos = [
-                positions.0[plate] + origin[0],
-                positions.1[plate] + origin[1],
+                f64::from(get_at(&positions.0, plate) as f32 + origin[0] as f32),
+                f64::from(get_at(&positions.1, plate) as f32 + origin[1] as f32),
             ];
             let brim = brim_slab(
                 &config,
-                (footprint.width, footprint.depth, height),
-                footprint.brim_width,
+                (width, depth, height),
+                footprint.brim_width as f32,
                 is_bbl,
             )
             .map(|poly| {
                 poly.points()
                     .iter()
-                    .map(|p| [p.x() as f64 * 1e-6, p.y() as f64 * 1e-6])
+                    .map(|p| {
+                        [
+                            f64::from(p.x() as f32 * 1e-6),
+                            f64::from(p.y() as f32 * 1e-6),
+                        ]
+                    })
                     .collect()
             });
             out.push(PrimeTowerPreview {
                 plate,
                 position: pos,
                 rotation: config.option("wipe_tower_rotation_angle").float(),
-                size: [footprint.width, footprint.depth, height],
+                size: [f64::from(width), f64::from(depth), f64::from(height)],
                 filaments,
                 brim,
             });

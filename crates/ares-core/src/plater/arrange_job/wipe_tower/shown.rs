@@ -46,8 +46,8 @@ impl ShownTower {
 /// `None` under the scaled `EPSILON` area test (`its_make_rib_brim`).
 pub(in crate::plater) fn brim_slab(
     config: &DynamicPrintConfig,
-    (width, depth, height): (f64, f64, f64),
-    brim: f64,
+    (width, depth, height): (f32, f32, f32),
+    brim: f32,
     is_bbl: bool,
 ) -> Option<Polygon> {
     if brim <= 0.0 {
@@ -56,9 +56,9 @@ pub(in crate::plater) fn brim_slab(
     let outline = first_layer_outline(
         config,
         resolve_wipe_tower_type(config, is_bbl),
-        (width, depth, height),
+        (f64::from(width), f64::from(depth), f64::from(height)),
     );
-    let delta = (brim / 1e-6_f64) as i64 as f32;
+    let delta = (brim / 1e-6_f32) as i64 as f32;
     let grown = offset_paths(std::slice::from_ref(&outline), delta, JoinType::Miter, 3.0)
         .expect("brim outline");
     let slab = grown.first().unwrap_or(&outline);
@@ -77,12 +77,7 @@ pub(super) fn preview_box(
     }
     let height = if height == 0.0 { 0.1 } else { height };
     let (mut min, mut max, mut top) = ([0.0_f32; 2], [width, depth], height);
-    if let Some(slab) = brim_slab(
-        config,
-        (f64::from(width), f64::from(depth), f64::from(height)),
-        f64::from(brim),
-        is_bbl,
-    ) {
+    if let Some(slab) = brim_slab(config, (width, depth, height), brim, is_bbl) {
         for point in slab.points() {
             let (x, y) = (point.x() as f32 * 1e-6_f32, point.y() as f32 * 1e-6_f32);
             min = [min[0].min(x), min[1].min(y)];
