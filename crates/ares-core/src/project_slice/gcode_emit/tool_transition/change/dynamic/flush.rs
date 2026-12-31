@@ -50,6 +50,7 @@ pub(super) fn insert_flush(config: &mut Config, context: FlushContext<'_>) {
             // and `GCode::set_extruder` (`GCode.cpp:11184-11192`) falls back to
             // `0.f` when `flush_idx >= flush_matrix.size()`.
             let matrix = &full.project.print;
+
             let table = FlushTable::head(
                 &matrix.flush_volumes_matrix.0,
                 matrix.nozzle_diameter.0.len(),

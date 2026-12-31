@@ -8,7 +8,8 @@ pub(super) fn count_layer_extruders(distinct: &mut Vec<usize>, counts: &mut [usi
     distinct.sort_unstable();
     distinct.dedup();
     for extruder in distinct.iter().copied() {
-        counts[extruder] += 1;
+        let index = if extruder < counts.len() { extruder } else { 0 };
+        counts[index] += 1;
     }
 }
 

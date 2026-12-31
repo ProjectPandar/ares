@@ -6,7 +6,7 @@ use super::{super::hybrid::ExportDiagnostics, GCodeFlavor, ProcessorConfig};
 pub(super) struct FilamentChange<'a> {
     map: &'a [crate::options::OrcaInt],
     tools: ToolCommands,
-    physical: Option<usize>,
+    physical: Option<i32>,
     current: [Option<usize>; 64],
     last: [Option<usize>; 64],
     unloaded: bool,
@@ -48,11 +48,13 @@ impl<'a> FilamentChange<'a> {
     }
 
     pub(super) fn current_filament(&self) -> usize {
-        self.physical.and_then(|id| self.current[id]).unwrap_or(0)
+        self.physical
+            .and_then(|id| self.current[slot(id)])
+            .unwrap_or(0)
     }
 
     pub(super) fn extruder_id(&self) -> i32 {
-        self.physical.map_or(-1, |id| id as i32)
+        self.physical.unwrap_or(-1)
     }
 
     /// Returns the selected filament and the change's extra time.
@@ -105,8 +107,12 @@ impl<'a> FilamentChange<'a> {
         self.select(filament, diagnostics)
     }
 
+    fn raw_physical(&self, filament: usize) -> i32 {
+        self.map.get(filament).map_or(0, |id| id.0.wrapping_sub(1))
+    }
+
     pub(super) fn physical_for(&self, filament: usize) -> usize {
-        (self.map[filament].0 - 1) as usize
+        slot(self.raw_physical(filament))
     }
 
     fn select(
@@ -114,16 +120,17 @@ impl<'a> FilamentChange<'a> {
         filament: usize,
         diagnostics: Option<&ExportDiagnostics<'_>>,
     ) -> Option<(usize, f32)> {
-        let previous = self.physical.and_then(|id| self.current[id]);
+        let previous = self.physical.and_then(|id| self.current[slot(id)]);
         if previous == Some(filament) {
             return None;
         }
-        let next_physical = self.physical_for(filament);
+        let next_raw = self.raw_physical(filament);
+        let next_physical = slot(next_raw);
         if let Some(physical) = self.physical {
-            self.last[physical] = previous;
+            self.last[slot(physical)] = previous;
         }
         let mut extra = 0.0_f32;
-        if self.physical == Some(next_physical) {
+        if self.physical == Some(next_raw) {
             self.changes += 1;
             self.current[next_physical] = Some(filament);
             let unload = self.unload_time();
@@ -134,7 +141,7 @@ impl<'a> FilamentChange<'a> {
             self.total_load_time += self.load;
         } else {
             let initial = self.physical.is_none();
-            self.physical = Some(next_physical);
+            self.physical = Some(next_raw);
             if initial || self.last[next_physical].is_none() {
                 self.current[next_physical] = Some(filament);
                 self.unloaded = false;
@@ -163,7 +170,7 @@ impl<'a> FilamentChange<'a> {
     }
 
     pub(super) fn selection(&self) -> (usize, usize, usize) {
-        let physical = self.physical.unwrap_or(0);
+        let physical = slot(self.physical.unwrap_or(0));
         (
             physical,
             self.current[physical].unwrap_or(0),
@@ -184,6 +191,13 @@ impl<'a> FilamentChange<'a> {
 /// raw line's `substr(7)` when the line is longer than 5 characters;
 /// `stoi` skips leading whitespace and one optional sign and tolerates
 /// trailing junk, and ids outside `[0, filaments_count)` select nothing.
+fn slot(physical: i32) -> usize {
+    usize::try_from(physical)
+        .ok()
+        .filter(|&index| index < 64)
+        .unwrap_or(0)
+}
+
 fn m1020_filament(command: &str, code: &str, count: usize) -> Option<usize> {
     if !is_command(command, "M1020") || code.len() <= 5 {
         return None;
