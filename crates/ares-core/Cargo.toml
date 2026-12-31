@@ -106,3 +106,11 @@ path = "tests/user_filament_rules.rs"
 [[test]]
 name = "bed_shape"
 path = "tests/bed_shape.rs"
+
+[[test]]
+name = "preset_create"
+path = "tests/preset_create.rs"
+
+[[test]]
+name = "preset_create_printer"
+path = "tests/preset_create_printer.rs"

@@ -6,7 +6,7 @@ use serde_json::json;
 
 fn catalog() -> String {
     json!({"vendors": [], "imports": [{"profiles": [
-        {"type": "machine", "name": "Acme M 0.4 nozzle", "printer_settings_id": "Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme M", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "250x0", "250x250", "0x250"], "printable_height": "250"},
+        {"type": "machine", "name": "Acme M 0.4 nozzle", "printer_settings_id": "Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme M", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "250x0", "250x250", "0x250"], "printable_height": "250", "bed_custom_model": "src/a.stl", "bed_custom_texture": "src/b.svg"},
         {"type": "machine", "name": "Acme M 0.6 nozzle", "printer_settings_id": "Acme M 0.6 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme M", "printer_variant": "0.6", "nozzle_diameter": ["0.6"], "printable_area": ["0x0", "250x0", "250x250", "0x250"], "printable_height": "250"},
         {"type": "filament", "name": "Acme PLA @Acme M 0.4 nozzle", "filament_settings_id": ["Acme PLA @Acme M 0.4 nozzle"], "version": "2.5.5.0", "from": "User", "inherits": "", "filament_id": "GFAC01", "filament_vendor": ["Acme"], "filament_type": ["PLA"], "compatible_printers": ["Acme M 0.4 nozzle"]},
         {"type": "process", "name": "0.20mm Standard @Acme M 0.4 nozzle", "print_settings_id": "0.20mm Standard @Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "layer_height": "0.2", "initial_layer_print_height": "0.2", "line_width": "0.4", "initial_layer_line_width": "0.4", "outer_wall_line_width": "0.4", "inner_wall_line_width": "0.4", "top_surface_line_width": "0.4", "sparse_infill_line_width": "0.4", "internal_solid_infill_line_width": "0.4", "support_line_width": "0.4", "wall_loops": "2", "top_shell_layers": "5", "bottom_shell_layers": "3", "compatible_printers": ["Acme M 0.4 nozzle"]}
@@ -254,8 +254,10 @@ fn printer_plan_reports_each_upstream_refusal() {
     ]}]}).to_string();
     // CreatePresetsDialog.cpp:3460 existing system printer refuses creation with available nozzles.
     let message = printer_create_plan(&system, &nozzle_input())
-        .unwrap_err()
-        .to_string();
+        .unwrap()
+        .system_preset
+        .unwrap()
+        .message;
     assert!(
         message.starts_with("The system preset does not allow creation."),
         "{message}"
@@ -468,4 +470,60 @@ fn page2_sort_uses_f32_threshold_and_installed_nozzle_count() {
             "Acme M @ 0.6 nozzle"
         ]
     );
+}
+
+fn create_machine(catalog: &str, input: PrinterCreateInput) -> serde_json::Value {
+    let result = create_printer_presets(
+        catalog,
+        &CreatePrinterPresetsRequest {
+            input,
+            filament_sources: vec!["Acme PLA @Acme M 0.4 nozzle".into()],
+            process_sources: vec!["0.20mm Standard @Acme M 0.4 nozzle".into()],
+            process_template: true,
+            force_rewritten: false,
+            force_filament: false,
+            force_process: false,
+            timestamp: "2026-01-01 00:00:00".into(),
+        },
+    )
+    .unwrap();
+    if result.presets.is_empty() {
+        panic!(
+            "failures: {:?} {:?} {:?}",
+            result.filament_failures, result.process_failures, result.printer_failures
+        );
+    }
+    let names: Vec<_> = result
+        .presets
+        .iter()
+        .map(|p| (p.kind, p.name.clone()))
+        .collect();
+    result
+        .presets
+        .into_iter()
+        .find(|preset| preset.kind == "machine")
+        .unwrap_or_else(|| panic!("presets: {names:?}"))
+        .document
+}
+
+#[test]
+fn printer_creation_writes_custom_bed_files_and_nozzle_copies_source() {
+    let catalog = catalog();
+    let mut input = nozzle_input();
+    input.bed_custom_model = "0011223344556677/bed.stl".into();
+    input.bed_custom_texture = "0011223344556677/bed.svg".into();
+    let document = create_machine(&catalog, input);
+    assert_eq!(document["bed_custom_model"], "0011223344556677/bed.stl");
+    assert_eq!(document["bed_custom_texture"], "0011223344556677/bed.svg");
+
+    let mut nozzle = nozzle_input();
+    nozzle.create_nozzle = true;
+    nozzle.vendor = String::new();
+    nozzle.model = String::new();
+    nozzle.nozzle = "0.8".into();
+    nozzle.bed_custom_model = "other/x.stl".into();
+    nozzle.bed_custom_texture = "other/y.svg".into();
+    let copied = create_machine(&catalog, nozzle);
+    assert_eq!(copied["bed_custom_model"], "src/a.stl");
+    assert_eq!(copied["bed_custom_texture"], "src/b.svg");
 }
