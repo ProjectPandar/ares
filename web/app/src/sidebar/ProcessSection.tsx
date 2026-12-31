@@ -48,6 +48,20 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
   const editingObject = objectScope.file === file && objectScope.editing && !!object;
   const process =
     firstString(settings?.process, "print_settings_id") ?? firstString(settings?.project, "print_settings_id");
+  const projectNames = new Set<string>();
+  for (const bundle of imports) {
+    for (const profile of bundle.profiles) {
+      if (profile.type === "process" && profile.from === "project") projectNames.add(profile.name as string);
+    }
+  }
+  const projectGroup: PresetGroup = {
+    title: "Project presets",
+    presets: [...projectNames].map((name) => ({ name })),
+  };
+  const processGroups = (): PresetGroup[] => {
+    const base = compatibleGroups(compatible, "processes", importedNames(imports, "process"));
+    return projectGroup.presets.length ? [projectGroup, ...base] : base;
+  };
   return (
     // ParamsPanel top panel: the process tab's ModeSwitchButton (ParamsPanel.cpp:281).
     <Section
@@ -90,7 +104,7 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
             value={selection.process}
             changed={Object.keys(processDraft).length > 0}
             placeholder="Select a process preset"
-            groups={compatibleGroups(compatible, "processes", importedNames(imports, "process"))}
+            groups={processGroups()}
             onSelect={(name) => void selectProcess(name)}
           />
           {scene && presetSliceBlocker(selection, scene) && (
