@@ -55,3 +55,39 @@ fn mk3s_post_process_rejection() {
     // No G-code was produced.
     assert!(!output.join("plate_1.gcode").exists());
 }
+
+#[test]
+fn mk3s_post_process_rejection_log_line_matches_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let root = tempfile::Builder::new()
+        .prefix("mk3s-post-process-log-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    let fixture = crate::runner::repo_root()
+        .join(".generated-fixtures/tests/parity/validation/post-process-mk3s-postprocess.3mf");
+    let argv = [
+        "--arrange",
+        "0",
+        "--slice",
+        "0",
+        "--outputdir",
+        "out",
+        fixture.to_str().unwrap(),
+    ]
+    .map(std::ffi::OsString::from);
+    let native = crate::case_support::cli_no_check::run(runner.bin(), &root, "native", &argv);
+    let ares_bin = crate::case_support::cli_compatible_expression_group::stage_installed_cli(&root);
+    let ares = crate::case_support::cli_no_check::run(&ares_bin, &root, "ares", &argv);
+    assert_eq!(native.status.code(), Some(237), "{root:?}");
+    assert_eq!(ares.status.code(), Some(237), "{root:?}");
+    let native_log = std::fs::read(root.join("native/cwd/00000.log")).unwrap();
+    let ares_log = std::fs::read(root.join("ares/cwd/00000.log")).unwrap_or_default();
+    assert_eq!(
+        String::from_utf8_lossy(&ares_log),
+        String::from_utf8_lossy(&native_log),
+        "{root:?}"
+    );
+}
