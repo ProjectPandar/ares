@@ -5,9 +5,10 @@ import type { FilamentSlotEdit, FlushingVolumes, FlushingVolumesRoute, PresetCat
 import { extruderOverrides } from "./extruders";
 import { editFilamentSlots } from "./filamentAssignment";
 import { queueFilamentEdit } from "./filamentQueue";
+import { currentPreferences } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
 import { saveProjectSlots, saveSelection } from "./presetPersistence";
-import { overrideTokens, profileSliceRequest } from "./presetSlice";
+import { overrideTokens, presetEdits, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { sessionConfigApplied } from "./sessionConfig";
 import { type AppState, type PresetSelection, useApp } from "./store";
@@ -114,21 +115,53 @@ export async function recalculateFlushingVolumes(slot?: number, stillSelected = 
   saveSelection(recalculated);
 }
 
+/** The draft edits of the selected presets at the time an option recalculation starts. */
+export type OptionDrafts = Pick<AppState, "filamentDrafts" | "printerDraft" | "processDraft">;
+
 /** The `selection`'s flush data with the 1-based `slot`'s transitions recalculated, else every slot's. */
-export async function recalculatedProject(selection: PresetSelection, slot?: number) {
+export async function recalculatedProject(selection: PresetSelection, slot?: number, drafts?: OptionDrafts) {
   const project = selection.filamentProject;
   if (!project) return undefined;
+  const edits = drafts ? await presetEdits(drafts.filamentDrafts, drafts.printerDraft, selection.printer) : [];
   const overrides = await overrideTokens({
     ...(selection.bedType === undefined ? {} : { curr_bed_type: selection.bedType }),
     ...project,
+    ...(drafts ? drafts.processDraft : {}),
     ...extruderOverrides(selection, selection.filaments.length),
   });
   const stored = await (
     await presetCatalog()
   ).recalculateFlushingVolumes(
     { machine: selection.printer, process: selection.process ?? "", filaments: selection.filaments },
-    { seed: 0, placement: "none", overrides },
+    { seed: 0, placement: "none", ...(edits.length ? { preset_edits: edits } : {}), overrides },
     slot,
   );
   return { ...project, ...stored };
+}
+
+/**
+ * `Tab::on_value_change` after a long-retraction option edit (`Tab.cpp:2546-2571`): every slot's
+ * transitions are recalculated when `auto_calculate_flush == "all"`, with the edited preset value.
+ */
+export async function recalculateAfterOptionEdit() {
+  if (currentPreferences().autoCalculateFlush !== "all") return;
+  await queueFilamentEdit(async () => {
+    const state = useApp.getState();
+    const selection = state.presetSelection;
+    if (!selection) return;
+    const drafts: OptionDrafts = state;
+    const project = await recalculatedProject(selection, undefined, drafts);
+    const current = useApp.getState();
+    if (
+      !project ||
+      current.presetSelection !== selection ||
+      current.filamentDrafts !== drafts.filamentDrafts ||
+      current.printerDraft !== drafts.printerDraft ||
+      current.processDraft !== drafts.processDraft
+    )
+      return;
+    const recalculated = { ...selection, filamentProject: project };
+    useApp.setState({ presetSelection: recalculated });
+    saveSelection(recalculated);
+  });
 }

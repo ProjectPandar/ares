@@ -37,7 +37,7 @@ interface RowContext {
  * the whole vector with that slot replaced; the slot is modified when it differs from the original.
  */
 function bound(context: RowContext, def: ConfigOptionDef, index: number | undefined, modelTarget: boolean) {
-  const at = index === undefined ? undefined : (context.variantSlot ?? index);
+  const at = index === undefined ? context.slot : (context.variantSlot ?? index);
   const original = slotValue(context, def, at);
   const values = context.values[def.key];
   const edited = context.overrides?.[def.key];
