@@ -61,33 +61,103 @@ fn mk3s_post_process_rejection_log_line_matches_native() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
-    let root = tempfile::Builder::new()
-        .prefix("mk3s-post-process-log-")
-        .tempdir_in(crate::artifacts::root_from_env().unwrap())
-        .unwrap()
-        .keep();
-    let fixture = crate::runner::repo_root()
-        .join(".generated-fixtures/tests/parity/validation/post-process-mk3s-postprocess.3mf");
-    let argv = [
-        "--arrange",
-        "0",
-        "--slice",
-        "0",
-        "--outputdir",
-        "out",
-        fixture.to_str().unwrap(),
+    let repo = crate::runner::repo_root();
+    let fixture =
+        repo.join(".generated-fixtures/tests/parity/validation/post-process-mk3s-postprocess.3mf");
+    let cube = repo.join("tests/parity/cube10.stl");
+    let profiles = repo.join("OrcaSlicer/resources/profiles/Prusa");
+    let settings = [
+        profiles.join("machine/Prusa MK3S 0.4 nozzle.json"),
+        profiles.join("process/0.20mm Quality @MK3S.json"),
     ]
-    .map(std::ffi::OsString::from);
-    let native = crate::case_support::cli_no_check::run(runner.bin(), &root, "native", &argv);
-    let ares_bin = crate::case_support::cli_compatible_expression_group::stage_installed_cli(&root);
-    let ares = crate::case_support::cli_no_check::run(&ares_bin, &root, "ares", &argv);
-    assert_eq!(native.status.code(), Some(237), "{root:?}");
-    assert_eq!(ares.status.code(), Some(237), "{root:?}");
-    let native_log = std::fs::read(root.join("native/cwd/00000.log")).unwrap();
-    let ares_log = std::fs::read(root.join("ares/cwd/00000.log")).unwrap_or_default();
-    assert_eq!(
-        String::from_utf8_lossy(&ares_log),
-        String::from_utf8_lossy(&native_log),
-        "{root:?}"
-    );
+    .map(|path| path.to_string_lossy().into_owned())
+    .join(";");
+    let filament = profiles
+        .join("filament/Prusament PLA @MK3S.json")
+        .to_string_lossy()
+        .into_owned();
+    let fixture_arg = fixture.to_string_lossy().into_owned();
+    let cube_arg = cube.to_string_lossy().into_owned();
+    let os_args = |args: &[&str]| -> Vec<std::ffi::OsString> {
+        args.iter().map(std::ffi::OsString::from).collect()
+    };
+    let cases = vec![
+        (
+            "slice_0",
+            os_args(&[
+                "--arrange",
+                "0",
+                "--slice",
+                "0",
+                "--outputdir",
+                "out",
+                fixture_arg.as_str(),
+            ]),
+        ),
+        (
+            "slice_1",
+            os_args(&[
+                "--arrange",
+                "0",
+                "--slice",
+                "1",
+                "--outputdir",
+                "out",
+                fixture_arg.as_str(),
+            ]),
+        ),
+        (
+            "export_settings",
+            os_args(&["--export-settings", "out.json", fixture_arg.as_str()]),
+        ),
+        (
+            "load_settings",
+            os_args(&[
+                "--load-settings",
+                settings.as_str(),
+                "--load-filaments",
+                filament.as_str(),
+                "--arrange",
+                "0",
+                "--slice",
+                "0",
+                "--outputdir",
+                "out",
+                fixture_arg.as_str(),
+            ]),
+        ),
+        (
+            "two_inputs",
+            os_args(&[
+                "--arrange",
+                "0",
+                "--slice",
+                "0",
+                "--outputdir",
+                "out",
+                fixture_arg.as_str(),
+                cube_arg.as_str(),
+            ]),
+        ),
+    ];
+
+    for (name, argv) in &cases {
+        let root = tempfile::Builder::new()
+            .prefix(&format!("mk3s-post-process-log-{name}-"))
+            .tempdir_in(crate::artifacts::root_from_env().unwrap())
+            .unwrap()
+            .keep();
+        let native = crate::case_support::cli_no_check::run(runner.bin(), &root, "native", argv);
+        let ares_bin =
+            crate::case_support::cli_compatible_expression_group::stage_installed_cli(&root);
+        let ares = crate::case_support::cli_no_check::run(&ares_bin, &root, "ares", argv);
+        assert_eq!(
+            native.status.code(),
+            ares.status.code(),
+            "{name} exit code ({root:?})"
+        );
+        let native_log = std::fs::read(root.join("native/cwd/00000.log")).ok();
+        let ares_log = std::fs::read(root.join("ares/cwd/00000.log")).ok();
+        assert_eq!(native_log, ares_log, "{name} 00000.log ({root:?})");
+    }
 }

@@ -374,12 +374,7 @@ fn admit_first(
     {
         log_loaded_diagnostics(diagnostics, loaded);
     }
-    if let Err(error) = project.check_post_process(&context) {
-        if matches!(error, ares_core::SliceError::PostProcessNotSupported)
-            && let Some(log) = diagnostics
-        {
-            log.post_process_rejected(project.post_process_count());
-        }
+    if let Err(error) = crate::diagnostics::check_post_process(&project, &context, diagnostics) {
         let path = report.unwrap_or_else(|| Path::new("result.json"));
         let failure = slice_error_to_failure(
             error,

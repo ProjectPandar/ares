@@ -11,6 +11,8 @@ use reports::LoadingReports;
 
 use std::{cell::RefCell, ffi::OsString, fmt, fs, io::Write, path::Path};
 
+use ares_core::{CliPresetProject, SliceError, SlicerContext};
+
 use backup_path::settings_backup_path;
 pub(crate) use preset::tree_support_diagnostic;
 
@@ -440,4 +442,19 @@ impl DiagnosticLog {
         }
         fs::File::create(path).ok()
     }
+}
+
+/// The refusal of embedded post-processing scripts, with its log line (OrcaSlicer.cpp:1849-1853).
+pub(crate) fn check_post_process(
+    project: &CliPresetProject,
+    context: &SlicerContext<'_>,
+    log: Option<&mut DiagnosticLog>,
+) -> Result<(), SliceError> {
+    let checked = project.check_post_process(context);
+    if matches!(checked, Err(SliceError::PostProcessNotSupported))
+        && let Some(log) = log
+    {
+        log.post_process_rejected(project.post_process_count());
+    }
+    checked
 }

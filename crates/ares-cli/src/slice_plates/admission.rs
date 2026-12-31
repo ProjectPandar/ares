@@ -1,16 +1,17 @@
 use std::{path::Path, sync::Arc};
 
-use ares_core::{CliPresetProject, ConfigOverrides, SliceError, SlicerContext};
+use crate::diagnostics::DiagnosticLog;
+use ares_core::{CliPresetProject, ConfigOverrides, SlicerContext};
 
 use super::PlateOptions;
 use crate::failure::CliFailure;
 
 pub(super) fn admit(
-    args: &mut PlateOptions<'_>,
+    args: &PlateOptions<'_>,
     (input, preloaded): (Arc<Vec<u8>>, Option<CliPresetProject>),
     result_path: &Path,
     overrides: &ConfigOverrides,
-    context: &SlicerContext<'_>,
+    (context, diagnostics): (&SlicerContext<'_>, Option<&mut DiagnosticLog>),
 ) -> Result<CliPresetProject, CliFailure> {
     let map_err = |error| {
         CliFailure::positional_project_load_error(
@@ -28,14 +29,7 @@ pub(super) fn admit(
             CliPresetProject::open(input, args.allow_newer_file, filename).map_err(map_err)?
         }
     };
-    if let Err(error) = admitted.check_post_process(context) {
-        if matches!(error, SliceError::PostProcessNotSupported)
-            && let Some(log) = args.diagnostics.as_deref_mut()
-        {
-            log.post_process_rejected(admitted.post_process_count());
-        }
-        return Err(map_err(error));
-    }
+    crate::diagnostics::check_post_process(&admitted, context, diagnostics).map_err(map_err)?;
     crate::failure::reject_technology_mismatch(&admitted, overrides, args.input, result_path)?;
     let uptodate = args.uptodate || args.replacement_refresh_settings.is_some();
     admitted
