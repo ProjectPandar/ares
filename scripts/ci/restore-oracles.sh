@@ -195,6 +195,10 @@ env = {
 if "brim-ears" not in v or f"{v['brim-ears']}/bin/brim-ears-probe" not in checksums:
     raise SystemExit("pinned oracle image is missing a verified brim-ears observer")
 env["ARES_ORCA_BRIM_EARS_BIN"] = vpath("brim-ears", "bin/brim-ears-probe")
+config_rules_probe = "config-rules"
+if config_rules_probe not in v or f"{v[config_rules_probe]}/bin/config-rules-actions" not in checksums:
+    raise SystemExit("pinned oracle image is missing a verified config-rules observer")
+env["ARES_ORCA_CONFIG_RULES_BIN"] = vpath(config_rules_probe, "bin/config-rules-actions")
 
 if mode in ("official", "seeded"):
     probe = "three-mf-import"

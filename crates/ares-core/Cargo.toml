@@ -50,3 +50,4 @@ path = "tests/core_integration.rs"
 [[test]]
 name = "arrange"
 path = "tests/arrange/main.rs"
+

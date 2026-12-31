@@ -3,6 +3,7 @@ pub mod arrangement;
 pub mod brim_ears;
 mod brims;
 mod cad;
+pub mod config_rules;
 mod downward;
 mod extrusion_entity;
 mod extrusions;
@@ -40,6 +41,10 @@ mod stl;
 mod stod;
 
 pub use cad::CadImportOptions;
+pub use config_rules::{
+    ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts, ConfigRuleOutcome,
+    ConfigRulePage, PrinterRuleFacts, print_fff_rules,
+};
 pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
 
 pub use geometry::{ConvexHull3d, convex_hull_3d};
