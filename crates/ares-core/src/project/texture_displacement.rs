@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use super::{ProjectArchive, ProjectObject};
 
 mod canonical;
+mod typed;
 use canonical::canonicalize;
 
 pub(crate) const TEXTURE_DISPLACEMENT_MAX_LAYERS: usize = 8;
@@ -25,6 +26,20 @@ pub(crate) struct TextureDisplacement {
 }
 
 impl TextureDisplacement {
+    pub(crate) fn new_typed(
+        options: &crate::texture_displacement::TextureDisplacementOptions,
+        layers: &[crate::texture_displacement::TextureDisplacementLayer],
+        native_volume_id: u32,
+    ) -> Self {
+        let mut texture = Self {
+            json: Value::Object(Map::new()),
+            images: Vec::new(),
+            native_volume_id,
+        };
+        texture.replace(options, layers);
+        texture
+    }
+
     pub(crate) fn native_volume_id(&self) -> u32 {
         self.native_volume_id
     }

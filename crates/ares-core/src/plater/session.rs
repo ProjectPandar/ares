@@ -46,6 +46,8 @@ pub struct PlaterSession {
     /// (`GLGizmoPainterBase::update_from_model_object` / `update_model_object`): strokes update the selector and
     /// only `release_paint` serialises it into the annotation.
     pub(super) paint_selectors: super::paint::PaintSelectors,
+    /// Live texture-displacement selectors per model part and slot 0..7.
+    pub(super) texture_paint_selectors: BTreeMap<(u32, u32, u8), super::paint::LiveSelector>,
     pub(super) slot_changes: Vec<super::SlotEdit>,
     /// The slot edits of the opened project's own presets while others are selected.
     pub(super) project_slot_changes: Option<Vec<super::SlotEdit>>,
@@ -272,6 +274,7 @@ impl PlaterSession {
             filament_edits: BTreeMap::new(),
             paint_edits: BTreeMap::new(),
             paint_selectors: BTreeMap::new(),
+            texture_paint_selectors: BTreeMap::new(),
             slot_changes: Vec::new(),
             project_slot_changes: None,
             slot_remaps: Vec::new(),

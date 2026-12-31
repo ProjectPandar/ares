@@ -10,7 +10,7 @@ use crate::{Project, Transform3d};
 use std::collections::BTreeMap;
 
 /// `m_smart_fill_angle` (`GLGizmoPainterBase.hpp:299`) with edge detection on (`GLGizmoMmuSegmentation.hpp:126`).
-pub(super) const SMART_FILL_ANGLE: f32 = 30.;
+pub(crate) const SMART_FILL_ANGLE: f32 = 30.;
 
 fn paint_seed_points(
     project: &Project,

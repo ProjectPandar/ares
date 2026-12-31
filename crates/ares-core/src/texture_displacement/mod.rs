@@ -44,8 +44,8 @@ pub enum TextureProjectionMethod {
     Cylindrical,
     Spherical,
     Lscm,
-    ModelUv,
     ViewProjected,
+    ModelUv,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,9 +76,29 @@ impl TextureAdjustments {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextureIsland {
+    pub offset: [f32; 2],
+    pub rotation_deg: f32,
+    pub scale: f32,
+}
+
+impl Default for TextureIsland {
+    fn default() -> Self {
+        Self {
+            offset: [0.0, 0.0],
+            rotation_deg: 0.0,
+            scale: 1.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct TextureDisplacementLayer {
     pub slot: i32,
+    pub name: String,
+    pub path: String,
+    pub path_in_3mf: String,
     pub image_data: Option<Vec<u8>>,
     pub depth_mm: f32,
     pub tiling_scale: f32,
@@ -87,6 +107,9 @@ pub struct TextureDisplacementLayer {
     pub invert: bool,
     pub midlevel: f32,
     pub smoothing: f32,
+    pub edge_smoothing: bool,
+    pub edge_smoothing_amount: f32,
+    pub auto_connect_islands: bool,
     pub tile_enabled: bool,
     pub tile_method: TextureTileMethod,
     pub projection_method: TextureProjectionMethod,
@@ -97,12 +120,21 @@ pub struct TextureDisplacementLayer {
     pub preview_adjust: TextureAdjustments,
     pub blend_mode: TextureBlendMode,
     pub color_enabled: bool,
+    pub lscm_seam_angle_deg: f32,
+    pub island_padding_mm: f32,
+    pub lscm_seam_edges: Vec<(i32, i32)>,
+    pub islands: Vec<TextureIsland>,
+    pub island_groups: Vec<i32>,
+    pub lscm_uv_overrides: Vec<(i32, [f32; 2])>,
 }
 
 impl Default for TextureDisplacementLayer {
     fn default() -> Self {
         Self {
             slot: -1,
+            name: String::new(),
+            path: String::new(),
+            path_in_3mf: String::new(),
             image_data: None,
             depth_mm: 0.4,
             tiling_scale: 12.5,
@@ -111,6 +143,9 @@ impl Default for TextureDisplacementLayer {
             invert: false,
             midlevel: 0.0,
             smoothing: 0.0,
+            edge_smoothing: false,
+            edge_smoothing_amount: 0.5,
+            auto_connect_islands: true,
             tile_enabled: true,
             tile_method: TextureTileMethod::Repeat,
             projection_method: TextureProjectionMethod::Triplanar,
@@ -121,6 +156,12 @@ impl Default for TextureDisplacementLayer {
             preview_adjust: TextureAdjustments::default(),
             blend_mode: TextureBlendMode::Add,
             color_enabled: false,
+            lscm_seam_angle_deg: 30.0,
+            island_padding_mm: -1.0,
+            lscm_seam_edges: Vec::new(),
+            islands: Vec::new(),
+            island_groups: Vec::new(),
+            lscm_uv_overrides: Vec::new(),
         }
     }
 }

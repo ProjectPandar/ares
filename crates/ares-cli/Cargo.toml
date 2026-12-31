@@ -69,3 +69,7 @@ path = "tests/cli_loaded_filaments_refusal.rs"
 [[test]]
 name = "texture_bake"
 path = "tests/texture_bake.rs"
+
+[[test]]
+name = "texture_session"
+path = "tests/texture_session.rs"

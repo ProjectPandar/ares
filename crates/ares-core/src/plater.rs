@@ -117,6 +117,7 @@ mod snapshot;
 mod spiral_vase;
 mod split;
 mod stl_files;
+mod texture_displacement;
 pub use stl_files::{StlFile, StlImportOptions};
 pub(crate) mod transformation;
 
@@ -151,6 +152,9 @@ pub use slice::{
 pub(crate) use slice_tower_fit::{cli_shrink_tower_bounds, fit_slice_wipe_tower};
 pub use snapshot::PlaterSnapshot;
 pub use spiral_vase::{PlateSpiralMode, PlateSpiralModeChoice, SpiralVaseNotice};
+pub use texture_displacement::{
+    TextureBakeOutcome, TextureDisplacementBakeVolume, TextureLibraryEntry,
+};
 
 /// No edits: the loaded model as it is.
 pub(crate) static NO_EDITS: PlaterEdits = PlaterEdits::NONE;

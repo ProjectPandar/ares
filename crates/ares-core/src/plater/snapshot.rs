@@ -44,6 +44,7 @@ impl PlaterSession {
         self.filament_edits.clone_from(&snapshot.filament);
         self.paint_edits.clone_from(&snapshot.paint);
         self.paint_selectors.clear();
+        self.texture_paint_selectors.clear();
         self.slot_remaps.clone_from(&snapshot.slot_remaps);
         let shape = self.plates.shape_bounds();
         self.plates.clone_from(&snapshot.plates);

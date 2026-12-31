@@ -68,6 +68,8 @@ pub use point3d::Point3d;
 use saved_load::SavedLoadState;
 mod mesh_keys;
 mod precise_seam;
+mod texture_paint;
+mod texture_session;
 pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
 mod primitive_object;
@@ -401,6 +403,21 @@ impl ProjectVolume {
 
     pub fn mesh(&self) -> &ProjectMesh {
         &self.mesh
+    }
+
+    pub(crate) fn mesh_mut(&mut self) -> &mut ProjectMesh {
+        &mut self.mesh
+    }
+
+    pub(crate) fn set_baked_mesh(&mut self, mesh: ProjectMesh) {
+        self.mesh = mesh;
+        self.mesh_stat_reset = true;
+    }
+
+    pub(crate) fn texture_displacement_mut(
+        &mut self,
+    ) -> &mut Option<super::texture_displacement::TextureDisplacement> {
+        &mut self.texture_displacement
     }
 
     pub fn transform(&self) -> Transform3d {

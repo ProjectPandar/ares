@@ -253,6 +253,21 @@ impl Selector {
         }
     }
 
+    pub(crate) fn facet_states(&self) -> Vec<u8> {
+        self.face_neighbors
+            .iter()
+            .enumerate()
+            .map(|(root, _)| {
+                let triangle = self.triangles[root];
+                if triangle.splits() == 0 {
+                    triangle.state
+                } else {
+                    0
+                }
+            })
+            .collect()
+    }
+
     pub(crate) fn strict_facets(&self, state: u8) -> SelectedFacets {
         let mut export = StrictExport {
             triangles: Vec::new(),
