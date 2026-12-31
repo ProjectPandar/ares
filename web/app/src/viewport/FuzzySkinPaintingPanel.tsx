@@ -5,14 +5,16 @@ import { useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
 import { showToolError } from "../state/toolError";
 import { PaintActions } from "./PaintActions";
+import { PaintTools, type PaintToolEntry } from "./PaintTools";
+import { fuzzyShortcuts } from "./paintShortcuts";
 import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
 
-const TOOLS: [name: string, tool: "circle" | "sphere" | "triangle" | "fill"][] = [
-  ["Circle", "circle"],
-  ["Sphere", "sphere"],
-  ["Triangle", "triangle"],
-  ["Fill", "fill"],
+const TOOLS: PaintToolEntry<"circle" | "sphere" | "triangle" | "fill">[] = [
+  { name: "Circle", tool: "circle", icon: "circle_paint" },
+  { name: "Sphere", tool: "sphere", icon: "toolbar_modifier_sphere" },
+  { name: "Triangle", tool: "triangle", icon: "triangle_paint" },
+  { name: "Fill", tool: "fill", icon: "fill_paint" },
 ];
 
 /** GLGizmoFuzzySkin's window (`GLGizmoFuzzySkin.cpp:56-89, 200-355`): tools, smart fill angle, warning link. */
@@ -37,21 +39,7 @@ export function FuzzySkinPaintingPanel({ object, onClose }: { object: SceneObjec
       </header>
       <div className="dialog-body">
         <span id={`${titleId}-tool`}>Tool type</span>
-        <div className="paint-tools" role="group" aria-label="Tool type">
-          {TOOLS.map(([name, tool]) => (
-            <button
-              key={name}
-              type="button"
-              className="button"
-              title={name}
-              aria-label={name}
-              aria-pressed={brush.tool === tool}
-              onClick={() => useFuzzyBrush.setState({ tool })}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+        <PaintTools tools={TOOLS} selected={brush.tool} onSelect={(tool) => useFuzzyBrush.setState({ tool })} />
         {(brush.tool === "circle" || brush.tool === "sphere") && (
           <label className="paint-slider">
             <span>Brush size</span>
@@ -103,6 +91,7 @@ export function FuzzySkinPaintingPanel({ object, onClose }: { object: SceneObjec
           onClose={onClose}
           erase={() => run(eraseAllFuzzy(object.id))}
           eraseDisabled={!object.painted.fuzzy || slicing}
+          shortcuts={fuzzyShortcuts(brush.tool)}
         />
       </div>
     </section>

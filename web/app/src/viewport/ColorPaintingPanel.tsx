@@ -7,7 +7,9 @@ import { slotColours } from "../state/filamentColours";
 import { useApp } from "../state/store";
 import { showToolError } from "../state/toolError";
 import { PaintActions } from "./PaintActions";
+import { PaintTools, type PaintToolEntry } from "./PaintTools";
 import { FilamentsRow, RemapSection } from "./ColorPaintingRows";
+import { colorShortcuts } from "./paintShortcuts";
 import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
 
@@ -18,35 +20,14 @@ const limitNotice = (count: number) =>
 const EXTRUDERS_LIMIT = 32;
 
 /** The tool row (`GLGizmoMmuSegmentation.cpp:507-553`). */
-const TOOLS: [name: string, tool: PaintTool][] = [
-  ["Circle", "circle"],
-  ["Sphere", "sphere"],
-  ["Triangle", "triangle"],
-  ["Height Range", "heightRange"],
-  ["Fill", "fill"],
-  ["Gap Fill", "gapFill"],
+const TOOLS: PaintToolEntry<PaintTool>[] = [
+  { name: "Circle", tool: "circle", icon: "circle_paint" },
+  { name: "Sphere", tool: "sphere", icon: "toolbar_modifier_sphere" },
+  { name: "Triangle", tool: "triangle", icon: "triangle_paint" },
+  { name: "Height Range", tool: "heightRange", icon: "height_range" },
+  { name: "Fill", tool: "fill", icon: "fill_paint" },
+  { name: "Gap Fill", tool: "gapFill", icon: "gap_fill" },
 ];
-
-function ToolButtons({ selected, onSelect }: { selected: PaintTool; onSelect: (tool: PaintTool) => void }) {
-  return (
-    <>
-      <div className="paint-label">Tool type</div>
-      <div className="paint-tools" role="group" aria-label="Tool type">
-        {TOOLS.map(([name, tool]) => (
-          <button
-            key={name}
-            type="button"
-            className="button"
-            aria-pressed={selected === tool}
-            onClick={() => onSelect(tool)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
 
 function PaintSlider({
   label,
@@ -265,13 +246,15 @@ export function ColorPaintingPanel({ object, onClose }: { object: SceneObject; o
             setOpen(null);
           }}
         />
-        <ToolButtons selected={selectedTool} onSelect={(next) => useColorBrush.setState({ tool: next })} />
+        <div className="paint-label">Tool type</div>
+        <PaintTools tools={TOOLS} selected={selectedTool} onSelect={(next) => useColorBrush.setState({ tool: next })} />
         <ToolValues object={object} slicing={slicing} run={run} />
         <hr className="paint-separator" />
         <PaintActions
           onClose={onClose}
           erase={() => run(eraseAllPaint(object.id))}
           eraseDisabled={!object.painted.color || slicing}
+          shortcuts={colorShortcuts(selectedTool)}
         />
       </div>
     </section>

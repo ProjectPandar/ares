@@ -5,43 +5,20 @@ import { eraseAllSupport, type SupportTool, useSupportBrush } from "../state/sup
 import { useApp } from "../state/store";
 import { showToolError } from "../state/toolError";
 import { PaintActions } from "./PaintActions";
+import { PaintTools, type PaintToolEntry } from "./PaintTools";
+import { supportShortcuts } from "./paintShortcuts";
 import { usePaintTool } from "./usePaintTool";
 import { tabValues } from "../state/typedSettings";
 import "./supportPainting.css";
 
-const TOOLS: [name: string, tool?: SupportTool][] = [
-  ["Circle", "circle"],
-  ["Sphere", "sphere"],
-  ["Fill", "fill"],
-  ["Gap Fill", "gapFill"],
+const TOOLS: PaintToolEntry<SupportTool>[] = [
+  { name: "Circle", tool: "circle", icon: "circle_paint" },
+  { name: "Sphere", tool: "sphere", icon: "toolbar_modifier_sphere" },
+  { name: "Fill", tool: "fill", icon: "fill_paint" },
+  { name: "Gap Fill", tool: "gapFill", icon: "gap_fill" },
 ];
 
 /** GLGizmoFdmSupports' window (GLGizmoFdmSupports.cpp:205-491): tools, overhang filter, highlight and Erase all. */
-function SupportTools() {
-  const brush = useSupportBrush();
-  return (
-    <>
-      <span>Tool type</span>
-      <div className="paint-tools" role="group" aria-label="Tool type">
-        {TOOLS.map(([name, tool]) => (
-          <button
-            key={name}
-            type="button"
-            className="button"
-            title={name}
-            aria-label={name}
-            aria-pressed={tool !== undefined && brush.tool === tool}
-            disabled={!tool}
-            onClick={() => tool && useSupportBrush.setState({ tool })}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
-
 function SupportChecks() {
   const brush = useSupportBrush();
   return (
@@ -191,12 +168,14 @@ export function SupportPaintingPanel({ object, onClose }: { object: SceneObject;
         </div>
       </header>
       <div className="dialog-body">
-        <SupportTools />
+        <span>Tool type</span>
+        <PaintTools tools={TOOLS} selected={brush.tool} onSelect={(tool) => useSupportBrush.setState({ tool })} />
         <SupportValues />
         <PaintActions
           onClose={onClose}
           erase={() => run(eraseAllSupport(object.id))}
           eraseDisabled={!object.painted.support || slicing}
+          shortcuts={supportShortcuts(brush.tool)}
         >
           {brush.tool === "gapFill" && (
             <button

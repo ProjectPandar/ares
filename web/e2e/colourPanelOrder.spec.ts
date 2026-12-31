@@ -187,3 +187,93 @@ test("Vertical and Horizontal check boxes keep the page's check box gap", async 
   expect(verticalGap).toBeCloseTo(edgeGap, 1);
   expect(verticalGap).toBeGreaterThanOrEqual(5);
 });
+
+test("Tool buttons are 16 px icons in 24 px buttons in one row at 320 and 390 px", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openColour(page);
+  const panel = colourPanel(page);
+  const group = panel.getByRole("group", { name: "Tool type", exact: true });
+  const names = ["Circle", "Sphere", "Triangle", "Height Range", "Fill", "Gap Fill"];
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(group).toBeVisible();
+    const buttons = group.getByRole("button");
+    await expect(buttons).toHaveCount(6);
+    for (const name of names) await expect(group.getByRole("button", { name, exact: true })).toBeVisible();
+    const boxes = await buttons.evaluateAll((items) =>
+      items.map((item) => {
+        const button = item.getBoundingClientRect();
+        const icon = [...item.querySelectorAll("img.orca-icon")].find(
+          (image) => getComputedStyle(image).display !== "none",
+        );
+        const image = icon?.getBoundingClientRect();
+        return {
+          top: button.top,
+          width: button.width,
+          height: button.height,
+          icon: image ? [image.width, image.height] : null,
+        };
+      }),
+    );
+    expect(Math.max(...boxes.map(({ top }) => top)) - Math.min(...boxes.map(({ top }) => top))).toBeLessThan(1);
+    for (const item of boxes) {
+      expect(item.width).toBeCloseTo(24, 0);
+      expect(item.height).toBeCloseTo(24, 0);
+      expect(item.icon).toEqual([expect.closeTo(16, 0), expect.closeTo(16, 0)]);
+    }
+  }
+});
+
+test("Filament swatches name their shortcut key", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openColour(page);
+  const swatches = colourPanel(page).getByRole("group", { name: "Filaments", exact: true });
+  await expect(swatches.getByRole("button", { name: "Filament 1", exact: true })).toHaveAttribute(
+    "title",
+    "Shortcut Key 1",
+  );
+  await expect(swatches.getByRole("button", { name: "Filament 2", exact: true })).toHaveAttribute(
+    "title",
+    "Shortcut Key 2",
+  );
+});
+
+test("Help shows the active tool's shortcuts and changes with the tool", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openColour(page);
+  const panel = colourPanel(page);
+  const help = panel.getByRole("button", { name: "Shortcuts", exact: true });
+  const tip = panel.getByRole("tooltip");
+  await help.hover();
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("Left mouse button");
+  await expect(tip).toContainText("Paint");
+  await expect(tip).not.toContainText("Toggle Wireframe");
+  await expect(tip).not.toContainText("Gap area");
+  await panel
+    .getByRole("group", { name: "Tool type", exact: true })
+    .getByRole("button", { name: "Fill", exact: true })
+    .click();
+  await help.focus();
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("Smart fill angle");
+  await expect(tip).not.toContainText("Brush size");
+
+  const closeAndOpen = async (button: string, region: string) => {
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: button, exact: true }).click();
+    await expect(page.getByRole("region", { name: region, exact: true })).toBeVisible();
+  };
+  for (const [button, region, expected] of [
+    ["Support Painting", "Support Painting", "Enforce supports"],
+    ["Seam painting", "Seam painting", "Enforce seam"],
+    ["Paint-on fuzzy skin", "Paint-on fuzzy skin", "Add fuzzy skin"],
+  ] as const) {
+    await closeAndOpen(button, region);
+    const other = page.getByRole("region", { name: region, exact: true });
+    const otherHelp = other.getByRole("button", { name: "Shortcuts", exact: true });
+    await otherHelp.hover();
+    await expect(other.getByRole("tooltip")).toBeVisible();
+    await expect(other.getByRole("tooltip")).toContainText(expected);
+  }
+});

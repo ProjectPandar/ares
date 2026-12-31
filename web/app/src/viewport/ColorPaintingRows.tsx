@@ -23,6 +23,7 @@ export function FilamentsRow({
             className="filament-swatch"
             aria-label={`Filament ${filament}`}
             aria-pressed={selected === filament}
+            title={`Shortcut Key ${filament}`}
             style={swatchStyle(swatches[filament - 1])}
             onClick={() => onSelect(filament)}
           >
