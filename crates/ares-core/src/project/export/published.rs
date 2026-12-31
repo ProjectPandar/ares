@@ -46,7 +46,15 @@ pub(crate) fn export_published_3mf(
     for (key, value) in filtered {
         let token = match value.option_token(&key).map_err(SliceError::InvalidInput)? {
             Some(token) => token,
-            None if all_nil(&value) => "nil".to_owned(),
+            None if all_nil(&value) => {
+                let count = match &value {
+                    RawConfigValue::List(items) => items.len(),
+                    _ => 1,
+                };
+                std::iter::repeat_n("nil", count)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            }
             None => continue,
         };
         if token.contains('\n') {

@@ -676,6 +676,24 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerExportPublished3mf";
+      sessionId: number;
+      overrides: string;
+      published: string;
+      pictures?: PlatePictures;
+    }
+  | {
+      id: number;
+      kind: "platerExportPublished3mfWithProfiles";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+      published: string;
+      pictures?: PlatePictures;
+    }
+  | {
+      id: number;
       kind: "platerExportSlicedWithProfiles";
       sessionId: number;
       catalog: string | number;

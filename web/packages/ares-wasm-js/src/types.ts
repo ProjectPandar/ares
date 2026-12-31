@@ -400,6 +400,9 @@ export type FlushingVolumesRoute<Catalog = number> =
       options: ProfileSliceOptions;
     };
 
+/** How the published export is composed: as `saveProject` with `overrides`, or as `saveProjectWithProfiles`. */
+export type PublishedExportRoute<Catalog = number> = FlushingVolumesRoute<Catalog>;
+
 /** Selected preset names (`ProfileSelection`); filament order is the extruder order. */
 export interface ProfileSelection {
   machine: string;

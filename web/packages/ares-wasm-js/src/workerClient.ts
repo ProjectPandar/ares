@@ -9,6 +9,8 @@ import type {
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
+  PublishedExportRoute,
+  PublishedMaterialEntry,
   SlicingStatus,
   StlFile,
   StlImportOptions,
@@ -260,6 +262,33 @@ export function plateTicksRequest(sessionId: number, plate: number, settings?: L
 export function flushingVolumesRequest(sessionId: number, route: FlushingVolumesRoute<PresetCatalog>) {
   const wire = "catalog" in route ? { ...route, catalog: catalogRef(route.catalog) } : route;
   return { kind: "platerFlushingVolumes", sessionId, route: wire } as const;
+}
+
+export function publishedExportRequest(
+  sessionId: number,
+  route: PublishedExportRoute<PresetCatalog>,
+  publishedKeys: readonly string[],
+  materialEntries: readonly PublishedMaterialEntry[],
+  pictures?: import("./types.js").PlatePictures,
+) {
+  const payload = {
+    published: JSON.stringify([publishedKeys, materialEntries]),
+    ...(pictures ? { pictures } : {}),
+  };
+  if ("catalog" in route) {
+    return {
+      kind: "platerExportPublished3mfWithProfiles",
+      sessionId,
+      ...presetFields(route.catalog, route.selection, route.options),
+      ...payload,
+    } as const;
+  }
+  return {
+    kind: "platerExportPublished3mf",
+    sessionId,
+    overrides: JSON.stringify(route.overrides),
+    ...payload,
+  } as const;
 }
 
 export function stlBatchPayload(files: readonly StlFile[], choices: StlImportOptions) {

@@ -525,6 +525,12 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const [meta, pixels] = picturePayload(request.pictures);
       return bytesResult(session(request.sessionId).exportGeneric3mf(request.overrides, meta, pixels));
     }
+    case "platerExportPublished3mf": {
+      const [meta, pixels] = picturePayload(request.pictures);
+      return bytesResult(
+        session(request.sessionId).exportPublished3mf(request.overrides, request.published, meta, pixels),
+      );
+    }
     case "platerExportSliced": {
       const [meta, pixels] = picturePayload(request.pictures);
       const ids = request.plateIds ?? [];
@@ -570,6 +576,19 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         request.kind === "platerSaveProjectWithProfiles"
           ? target.saveProjectWithProfiles(presetHandle, selection, options, pictures)
           : target.exportGeneric3mfWithProfiles(presetHandle, selection, options, pictures),
+      );
+    }
+    case "platerExportPublished3mfWithProfiles": {
+      const { sessionId, catalog, selection, options, published } = request;
+      const [meta, pixels] = picturePayload(request.pictures);
+      const pictures = meta !== undefined && pixels !== undefined ? [meta, pixels] : undefined;
+      return bytesResult(
+        session(sessionId).exportPublished3mfWithProfiles(
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify([selection, options]),
+          published,
+          pictures,
+        ),
       );
     }
     case "platerPreview":
