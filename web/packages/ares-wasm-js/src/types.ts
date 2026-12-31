@@ -292,7 +292,7 @@ export type LayerHeightProfileSettings =
 /** The same two settings shapes for the slider's profile-dependent tooltip scripts. */
 export type PlateTicksSettings = LayerHeightProfileSettings;
 
-/** One plate's IDEX/IQEX state from the edited printer/process presets. */
+/** The printer preset's `imex_viz_theme`. */
 export type ImexVizTheme = "standard" | "deuteranopia" | "tritanopia" | "high_contrast";
 
 /** One IMEX zone rectangle in bed/world millimetres (`PartPlate::calc_imex_zones`). */
@@ -309,6 +309,7 @@ export interface PlateImexZones {
   margin: ImexRect[];
 }
 
+/** One plate's IDEX/IQEX state from the edited printer/process presets. */
 export interface PlateImexState {
   stored: string;
   effective: string;

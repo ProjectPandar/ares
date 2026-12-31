@@ -4,11 +4,7 @@ import type { BedShape } from "./bedShape";
 import { bedModelMaterial } from "./bedModel";
 import type { ViewportColors } from "./Viewport";
 
-/**
- * Every plate of the plate list at its grid origin (PartPlateList::render): the bed with its grid,
- * the current plate's outline in the accent colour, and each plate's index above its top-left
- * corner (`m_plate_idx_icon`, PartPlate::render_icons, PartPlate.cpp:1106-1207). The Bed3D origin axes stay at the first plate's origin.
- */
+/** The IMEX zone overlay input: the printer's `imex_viz_theme` and each plate's query rectangles. */
 export type ImexZonesOverlay = {
   theme: ImexVizTheme;
   plates: readonly (PlateImexZones | undefined)[];
@@ -23,6 +19,11 @@ export type BedBuildOptions = {
   imex?: ImexZonesOverlay;
 };
 
+/**
+ * Every plate of the plate list at its grid origin (PartPlateList::render): the bed with its grid,
+ * the current plate's outline in the accent colour, and each plate's index above its top-left
+ * corner (`m_plate_idx_icon`, PartPlate::render_icons, PartPlate.cpp:1106-1207). The Bed3D origin axes stay at the first plate's origin.
+ */
 export function buildPlates(
   shape: BedShape,
   origins: readonly (readonly [number, number])[],
@@ -35,9 +36,9 @@ export function buildPlates(
   texts?.begin();
   const xs = shape.polygon.map(([x]) => x);
   const ys = shape.polygon.map(([, y]) => y);
+  if (options.imex) applyImexTheme(materials, options.imex.theme);
   origins.forEach(([x, y], index) => {
     const outline = index === current ? materials.current : materials.outline;
-    if (options.imex) applyImexTheme(materials, options.imex.theme);
     const plate = buildBed(
       shape,
       materials,
