@@ -67,6 +67,8 @@ mod calibration_pressure_advance;
 #[cfg(test)]
 #[path = "calibration_retraction.rs"]
 mod calibration_retraction;
+mod calibration_vfa;
+mod calibration_vfa_saved;
 
 #[path = "calibration_temperature.rs"]
 mod calibration_temperature;
