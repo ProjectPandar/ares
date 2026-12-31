@@ -31,6 +31,10 @@ pub struct PlaterSession {
     pub(super) layer_height_brush: Option<crate::project_slice::BrushDraft>,
     pub(super) filament_edits: super::FilamentEdits,
     pub(super) paint_edits: super::PaintEdits,
+    /// Live `TriangleSelector` per model part/channel while its painting tool is open
+    /// (`GLGizmoPainterBase::update_from_model_object` / `update_model_object`): strokes update the selector and
+    /// only `release_paint` serialises it into the annotation.
+    pub(super) paint_selectors: super::paint::PaintSelectors,
     pub(super) slot_changes: Vec<super::SlotEdit>,
     /// The Add/Delete/Merge changes applied to the model's and the plates' slot references
     /// (`on_filaments_delete`, `PartPlate::on_filament_deleted`): model state, unlike the slot log.
@@ -234,6 +238,7 @@ impl PlaterSession {
             arrange_orders: BTreeMap::new(),
             filament_edits: BTreeMap::new(),
             paint_edits: BTreeMap::new(),
+            paint_selectors: BTreeMap::new(),
             slot_changes: Vec::new(),
             slot_remaps: Vec::new(),
             purge_mode: None,

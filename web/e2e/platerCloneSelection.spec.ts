@@ -135,7 +135,7 @@ async function expectLane(page: Page, info: TestInfo, lane: Lane, name: string) 
   if (name === "clone a painted object") {
     // The grafted paint_color facets ride the cloned mesh:
     // every object reports MMU segmentation painting.
-    expect(after.objects.map(({ mmPainted }) => mmPainted)).toEqual(after.objects.map(() => true));
+    expect(after.objects.map(({ painted }) => painted.color)).toEqual(after.objects.map(() => true));
   }
   expect(probeSliced(receipt), `${lane} ${name} probe slice`).toBe(true);
   const actual = await call<string>(page, "slice", 1);

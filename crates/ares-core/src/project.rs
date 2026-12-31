@@ -64,7 +64,7 @@ pub(crate) use domain::mixed_filament::{
 };
 pub(crate) use domain::stl_units::PlainInstance;
 pub use domain::{
-    CliModel, CliModelLoad, CliTransformTarget, ImportedStl, PlateMetadata, Point3d,
+    CliModel, CliModelLoad, CliTransformTarget, ImportedStl, PaintChannel, PlateMetadata, Point3d,
     PreciseSeamType, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject,
     ProjectVolume, ProjectVolumeType, StlUnit, apply_cli_transforms, pad_wipe_tower_positions,
 };

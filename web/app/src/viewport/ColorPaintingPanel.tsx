@@ -1,10 +1,18 @@
 import type { SceneObject } from "@ares-slicer/wasm";
 import { useEffect, useId, useState } from "react";
 import { eraseAllPaint, type PaintTool, useColorBrush } from "../state/colorPainting";
+import { applyGapFill, useGapFill } from "../state/gapFill";
 import { activeFilamentNames, remapFilaments } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { useApp } from "../state/store";
+import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import "./colorPainting.css";
+
+const limitNotice = (count: number) =>
+  `Filament count exceeds the maximum number that painting tool supports. Only the first ${count} filaments will be available in painting tool.`;
+
+/** The project window's filament-row limit (`GLGizmoMmuSegmentation.hpp:90-94`: `EnforcerBlockerType::ExtruderMax`, 32). */
+const EXTRUDERS_LIMIT = 32;
 
 /** The tool row (GLGizmoMmuSegmentation.cpp:507-553); the brushes, Height Range and Gap Fill are not ported. */
 const TOOLS: [name: string, tool?: PaintTool][] = [
@@ -13,7 +21,7 @@ const TOOLS: [name: string, tool?: PaintTool][] = [
   ["Triangle", "triangle"],
   ["Height Range"],
   ["Fill", "fill"],
-  ["Gap Fill"],
+  ["Gap Fill", "gapFill"],
 ];
 
 /**
@@ -28,15 +36,35 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
   const slicing = useApp((state) => state.slice.status === "slicing");
   const titleId = useId();
   const swatches = slotColours(selection, scene?.settings ?? null, scene?.filamentSlots);
-  // `init_extruders_data` (:110-123): the identity table, one entry per filament.
-  const identity = activeFilamentNames(selection, scene).map((_, index) => index + 1);
+  // `init_extruders_data` (:110-123): the identity table, one entry per filament, capped at `EXTRUDERS_LIMIT`
+  // in the Filaments row, remap sources and destinations (`:440-466`, `:1006-1096`).
+  const filamentCount = activeFilamentNames(selection, scene).length;
+  const identity = [...Array(Math.min(filamentCount, EXTRUDERS_LIMIT)).keys()].map((index) => index + 1);
   const [table, setTable] = useState(identity);
   const targets = table.length === identity.length ? table : identity;
   const [open, setOpen] = useState<number | null>(null);
   const mapping = targets.some((target, index) => target !== index + 1);
   const brush = useColorBrush();
-  // The window opens on the first filament (`init_extruders_data`) and on Triangle, the one ported brush.
-  useEffect(() => useColorBrush.setState({ filament: 1, tool: "triangle" }), []);
+  const gapArea = useGapFill((state) => state.gapArea);
+  useEffect(() => {
+    enterGizmo();
+    void useApp
+      .getState()
+      .plater?.beginPaintTool(object.id, "color")
+      .catch(() => undefined);
+    return () => {
+      void leaveGizmo("Color painting editing");
+      void useApp
+        .getState()
+        .plater?.closePaintTool(object.id, "color")
+        .catch(() => undefined);
+    };
+  }, [object.id]);
+  // `init_extruders_data` (v2.5.5 `6adcdcb1`): keep the selected filament while it is in range; reset to the first
+  // when a filament or mixed slot list change removes it.
+  useEffect(() => {
+    if (brush.filament > filamentCount) useColorBrush.setState({ filament: 1 });
+  }, [brush.filament, filamentCount]);
   return (
     <section className="popup color-painting" aria-labelledby={titleId}>
       <header className="dialog-header">
@@ -45,6 +73,11 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
         </div>
       </header>
       <div className="dialog-body">
+        {filamentCount > EXTRUDERS_LIMIT && (
+          <p className="paint-notice" role="status">
+            {limitNotice(EXTRUDERS_LIMIT)}
+          </p>
+        )}
         <div className="paint-filaments" role="group" aria-label="Filaments">
           {identity.map((filament) => (
             <button
@@ -74,10 +107,34 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
             </button>
           ))}
         </div>
+        {brush.tool === "gapFill" && (
+          <>
+            <label className="paint-slider">
+              <span>Gap area</span>
+              <input
+                type="range"
+                min="0"
+                max="5"
+                step="0.2"
+                value={gapArea}
+                onChange={(event) => useGapFill.setState({ gapArea: Number(event.target.value) })}
+              />
+              <span>{gapArea.toFixed(2)}</span>
+            </label>
+            <button
+              type="button"
+              className="button"
+              disabled={slicing}
+              onClick={() => void applyGapFill(object.id, "color")}
+            >
+              Apply
+            </button>
+          </>
+        )}
         <button
           type="button"
           className="button"
-          disabled={!object.mmPainted || slicing}
+          disabled={!object.painted.color || slicing}
           onClick={() => void eraseAllPaint(object.id)}
         >
           Erase all
@@ -85,27 +142,29 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
         <details aria-label="Remap filaments">
           <summary>Remap filaments</summary>
           <ul className="remap-filaments">
-            {object.usedFilaments.map((filament) => {
-              const to = targets[filament - 1];
-              return (
-                <li key={filament}>
-                  <button
-                    type="button"
-                    className="filament-swatch"
-                    aria-label={`Filament ${filament}`}
-                    aria-expanded={open === filament}
-                    title={to === filament ? undefined : `${filament} >> ${to}`}
-                    style={swatchStyle(swatches[filament - 1])}
-                    onClick={() => setOpen(open === filament ? null : filament)}
-                  >
-                    {filament}
-                    {to !== filament && (
-                      <span className="remap-bubble" style={swatchStyle(swatches[to - 1])} aria-hidden="true" />
-                    )}
-                  </button>
-                </li>
-              );
-            })}
+            {object.usedFilaments
+              .filter((filament) => filament <= EXTRUDERS_LIMIT)
+              .map((filament) => {
+                const to = targets[filament - 1];
+                return (
+                  <li key={filament}>
+                    <button
+                      type="button"
+                      className="filament-swatch"
+                      aria-label={`Filament ${filament}`}
+                      aria-expanded={open === filament}
+                      title={to === filament ? undefined : `${filament} >> ${to}`}
+                      style={swatchStyle(swatches[filament - 1])}
+                      onClick={() => setOpen(open === filament ? null : filament)}
+                    >
+                      {filament}
+                      {to !== filament && (
+                        <span className="remap-bubble" style={swatchStyle(swatches[to - 1])} aria-hidden="true" />
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
           </ul>
           <div className="remap-actions">
             <button

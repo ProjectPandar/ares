@@ -22,6 +22,8 @@ import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useColorPainting } from "./useColorPainting";
+import { useSupportPainting } from "./useSupportPainting";
+import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 
@@ -62,6 +64,9 @@ const GIZMO_KEYS: Record<string, GizmoMode> = {
   f: "flatten",
   c: "cut",
   e: "brimEars",
+  l: "supportPainting",
+  p: "seamPainting",
+  h: "fuzzyPainting",
 };
 
 export function ViewportView({
@@ -99,6 +104,8 @@ export function ViewportView({
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
   const resetGizmo = useCallback(() => setGizmo(null), []);
+  const gizmoRef = useRef<GizmoMode | null>(gizmo);
+  const previousGizmoRef = useRef<GizmoMode | null>(null);
   const gizmoOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
@@ -221,8 +228,34 @@ export function ViewportView({
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
-  useColorPainting(viewport, scene);
+  useEffect(() => {
+    if (!shown) return;
+    return registerGizmoRestorer((next) => {
+      const target = next as GizmoMode | null;
+      if (target === gizmoRef.current) return false;
+      gizmoRef.current = target;
+      setGizmo(target);
+      return true;
+    });
+  }, [shown]);
+  useEffect(() => {
+    gizmoRef.current = gizmo;
+    if (!shown) return;
+    setOpenGizmo(gizmo, previousGizmoRef.current);
+    previousGizmoRef.current = gizmo;
+  }, [gizmo, shown]);
+  const paintChannel =
+    gizmo === "supportPainting"
+      ? "support"
+      : gizmo === "seamPainting"
+        ? "seam"
+        : gizmo === "fuzzyPainting"
+          ? "fuzzy"
+          : "color";
+  const painting = gizmo === "mmuSegmentation" || paintChannel !== "color" || gizmo === "supportPainting";
+  useColorPainting(viewport, scene, painting, paintChannel);
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
+  useSupportPainting(viewport, scene, gizmo === "supportPainting");
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
   const drawn = useMemo(

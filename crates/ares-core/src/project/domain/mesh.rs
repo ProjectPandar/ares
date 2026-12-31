@@ -1,4 +1,6 @@
-use super::{super::model_settings::MeshStatistics, Point3d, ProjectVolume, Transform3d};
+use super::{
+    super::model_settings::MeshStatistics, PaintChannel, Point3d, ProjectVolume, Transform3d,
+};
 use crate::geometry::{ConvexHull3d, convex_hull_3d};
 use std::sync::Arc;
 
@@ -173,16 +175,38 @@ impl ProjectMesh {
         self.own_hull = None;
     }
 
-    pub(crate) fn has_painted_facets(&self) -> bool {
-        [
-            &self.supported_facets,
-            &self.mmu_segmentation_facets,
-            &self.fuzzy_skin_facets,
-            &self.seam_facets,
-        ]
-        .into_iter()
-        .any(|facets| !facets.mapping.is_empty() || !facets.codes.is_empty())
+    pub(crate) fn paint_annotation(
+        &self,
+        channel: PaintChannel,
+    ) -> &crate::project::facets_annotation::FacetsAnnotation {
+        match channel {
+            PaintChannel::Color => &self.mmu_segmentation_facets,
+            PaintChannel::Support => &self.supported_facets,
+            PaintChannel::Seam => &self.seam_facets,
+            PaintChannel::Fuzzy => &self.fuzzy_skin_facets,
+        }
     }
+
+    pub(crate) fn paint_annotation_mut(
+        &mut self,
+        channel: PaintChannel,
+    ) -> &mut crate::project::facets_annotation::FacetsAnnotation {
+        match channel {
+            PaintChannel::Color => &mut self.mmu_segmentation_facets,
+            PaintChannel::Support => &mut self.supported_facets,
+            PaintChannel::Seam => &mut self.seam_facets,
+            PaintChannel::Fuzzy => &mut self.fuzzy_skin_facets,
+        }
+    }
+
+    pub(crate) fn clear_painted_facets(&mut self) {
+        self.supported_facets = crate::project::facets_annotation::FacetsAnnotation::default();
+        self.mmu_segmentation_facets =
+            crate::project::facets_annotation::FacetsAnnotation::default();
+        self.fuzzy_skin_facets = crate::project::facets_annotation::FacetsAnnotation::default();
+        self.seam_facets = crate::project::facets_annotation::FacetsAnnotation::default();
+    }
+
     pub fn triangles(&self) -> &[[u32; 3]] {
         &self.geometry.triangles
     }
