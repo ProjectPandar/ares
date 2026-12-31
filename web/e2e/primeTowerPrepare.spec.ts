@@ -182,3 +182,34 @@ test("The tower preview follows enable_prime_tower with a chosen preset", async 
   await checkbox.uncheck();
   await poll(() => canvasData(page)).toBe(without);
 });
+
+test("Each tower pixel blends exactly once like the single original volume", async ({ page }) => {
+  test.setTimeout(300_000);
+  const bytes = edited((config) => {
+    config.filament_colour = ["#ff0000", "#0000ff"];
+  });
+  await openTop(page, bytes);
+  const local = async (u: number, v: number, z: number) =>
+    pixel(page, await project(page, [POS[0] + u, POS[1] + v, z]));
+  const red = await local(SIZE / 2, SIZE / 4, HEIGHT / 2);
+  const brim = await local(-1.5, SIZE / 4, 0.1);
+  const edge = await local(SIZE / 2, SIZE / 2 - 1, HEIGHT / 2);
+  expect(brim, `brim ${brim} vs red ${red}`).toBe(red);
+  expect(edge, `edge ${edge} vs red ${red}`).toBe(red);
+  const turned = edited((config) => {
+    config.filament_colour = ["#ff0000", "#0000ff"];
+    config.wipe_tower_rotation_angle = "30";
+  });
+  await openTop(page, turned);
+  const a = Math.PI / 6;
+  const at = async (u: number, v: number, z: number) =>
+    pixel(
+      page,
+      await project(page, [POS[0] + u * Math.cos(a) - v * Math.sin(a), POS[1] + u * Math.sin(a) + v * Math.cos(a), z]),
+    );
+  const red30 = await at(SIZE / 2, SIZE / 4, HEIGHT / 2);
+  const brim30 = await at(-1.5, SIZE / 4, 0.1);
+  const edge30 = await at(SIZE / 2, SIZE / 2 - 1, HEIGHT / 2);
+  expect(brim30, `30 brim ${brim30} vs red ${red30}`).toBe(red30);
+  expect(edge30, `30 edge ${edge30} vs red ${red30}`).toBe(red30);
+});
