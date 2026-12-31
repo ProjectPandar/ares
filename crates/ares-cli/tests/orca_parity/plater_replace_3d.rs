@@ -28,7 +28,7 @@ fn replace_volume_with_model_keeps_config_type_matrix_and_uses_the_new_offset() 
     let loaded = read_model_file_geometry("irregular-tetrahedron.stl", &bytes).unwrap();
     let new_offset = loaded.project().objects()[0].volumes()[0].mesh_offset();
     let outcome = session
-        .replace_volume_with_model(object, 0, loaded, "irregular-tetrahedron.stl", false)
+        .replace_volume_with_model((object, 0), loaded, "irregular-tetrahedron.stl", false)
         .unwrap();
     assert_eq!(outcome, ReplaceVolumeOutcome::Replaced);
     let item = &session.project().objects()[object];
