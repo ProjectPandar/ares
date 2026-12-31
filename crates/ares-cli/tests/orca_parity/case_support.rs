@@ -115,6 +115,9 @@ mod h2c_stock_nozzles;
 mod h2c_tower_return;
 #[path = "model_config_keys.rs"]
 mod model_config_keys;
+#[cfg(target_os = "linux")]
+#[path = "model_file_probe.rs"]
+mod model_file_probe;
 #[path = "part_source_metadata.rs"]
 mod part_source_metadata;
 #[path = "physical_layer_nominal_z.rs"]

@@ -33,6 +33,7 @@ pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::{center_vertices, materialize_meshes};
 mod import_scope;
 mod instance;
+pub(crate) mod model_file;
 pub(crate) use instance::InstancePvs;
 pub use instance::ProjectInstance;
 mod instance_copies;
@@ -336,6 +337,10 @@ impl ProjectVolume {
         &self.source_model_path
     }
 
+    pub(in crate::project) fn detach_mesh_geometry(&mut self) {
+        std::sync::Arc::make_mut(&mut self.mesh.geometry);
+    }
+
     pub fn mesh(&self) -> &ProjectMesh {
         &self.mesh
     }
@@ -390,6 +395,8 @@ impl ProjectVolume {
     pub(crate) fn reset_live_mesh_preparation(&mut self) {
         self.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
         self.mesh_preparation.component = self.transform;
+        self.mesh_preparation
+            .set_geometry(self.mesh.geometry.clone());
         self.mesh_preparation.key = self.id as i32;
     }
 }

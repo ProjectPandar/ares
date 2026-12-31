@@ -4,9 +4,12 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    FilamentOptions, Model, PrinterOptions, ProcessOptions, Project, ProjectInstance,
-    ProjectObject, ProjectRuntimeOptions, ProjectVolumeType, SliceError, Transform3d,
+    FilamentOptions, Model, ModelFileInfo, PrinterOptions, ProcessOptions, Project,
+    ProjectInstance, ProjectObject, ProjectRuntimeOptions, ProjectVolumeType, SliceError,
+    Transform3d,
 };
+mod model_file;
+pub use model_file::scene_from_bytes_named;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -20,6 +23,8 @@ struct SceneMetadata<'a> {
     substituted_settings: Vec<&'a str>,
     #[serde(rename = "filamentSlots", skip_serializing_if = "Option::is_none")]
     filament_slots: Option<ares_core::FilamentSlots>,
+    #[serde(rename = "modelFile", skip_serializing_if = "Option::is_none")]
+    model_file: Option<ModelFileInfo>,
 }
 
 #[derive(Serialize)]
@@ -146,8 +151,8 @@ impl SceneData {
 }
 
 #[wasm_bindgen(js_name = loadScene)]
-pub fn load_scene(input: Vec<u8>) -> Result<SceneData, JsValue> {
-    scene_from_bytes(&input).map_err(|error| JsValue::from_str(&error.to_string()))
+pub fn load_scene(input: Vec<u8>, filename: String) -> Result<SceneData, JsValue> {
+    scene_from_bytes_named(&filename, &input).map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
 pub fn scene_from_bytes(input: &[u8]) -> Result<SceneData, SliceError> {
@@ -169,11 +174,11 @@ pub(crate) fn project_scene_data(project: &Project) -> SceneData {
     project_scene(project)
 }
 
-fn cad_scene(project: &Project, format: &'static str) -> SceneData {
-    pack_project_scene(project, format, Vec::new(), None, false)
+pub(super) fn cad_scene(project: &Project, format: &'static str) -> SceneData {
+    pack_project_scene(project, format, Vec::new(), None, None)
 }
 
-fn project_scene(project: &Project) -> SceneData {
+pub(super) fn project_scene(project: &Project) -> SceneData {
     let plates = project
         .plates()
         .iter()
@@ -193,16 +198,17 @@ pub(crate) fn project_scene_with_plates(
     plates: Vec<ScenePlate>,
     filament_slots: Option<ares_core::FilamentSlots>,
 ) -> SceneData {
-    pack_project_scene(project, "3mf", plates, filament_slots, true)
+    pack_project_scene(project, "3mf", plates, filament_slots, None)
 }
 
-fn pack_project_scene(
+pub(super) fn pack_project_scene(
     project: &Project,
     format: &'static str,
     plates: Vec<ScenePlate>,
     filament_slots: Option<ares_core::FilamentSlots>,
-    include_settings: bool,
+    model_file: Option<ModelFileInfo>,
 ) -> SceneData {
+    let include_settings = format == "3mf";
     let (total_vertices, total_triangles) = project
         .objects()
         .iter()
@@ -275,6 +281,7 @@ fn pack_project_scene(
         filament_slots,
         objects,
         plates,
+        model_file,
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
@@ -313,6 +320,10 @@ pub(crate) fn instance_identity(instance: &ProjectInstance) -> [u32; 3] {
 }
 
 fn model_scene(model: &Model) -> SceneData {
+    model_scene_with_name(model, "model")
+}
+
+pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneData {
     let positions = model
         .triangles()
         .iter()
@@ -327,7 +338,7 @@ fn model_scene(model: &Model) -> SceneData {
         filament_slots: None,
         objects: vec![SceneObject {
             id: 1,
-            name: "model",
+            name: object_name,
             filament: None,
             enable_support: None,
             options: BTreeMap::new(),
@@ -358,6 +369,7 @@ fn model_scene(model: &Model) -> SceneData {
             is_cut: false,
         }],
         plates: Vec::new(),
+        model_file: None,
         settings: None,
     }
     .to_json();

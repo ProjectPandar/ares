@@ -3,6 +3,7 @@ import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { presetSliceBlocker } from "./presets";
+import { modelFileStem } from "./modelFiles";
 import { stlSessionOpened } from "./stlSession";
 import { useApp } from "./store";
 
@@ -21,7 +22,7 @@ export function saveProjectBlocker({
   if (!file || !scene || !scene.objects.length) return "Open or import a model to save a project.";
   if (
     scene.format !== "3mf" &&
-    file.kind === "single" &&
+    (file.kind === "single" || file.kind === "model") &&
     (!presetSelection || presetSliceBlocker(presetSelection, scene))
   ) {
     return "Select a printer, process, and filament before saving this STL as a project.";
@@ -52,7 +53,7 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
     const tokens = await overrideTokens(overrides);
     if (!stillOpen()) return;
     bytes =
-      file!.kind === "stl-batch" || file!.kind === "step"
+      file!.kind === "stl-batch" || file!.kind === "step" || file!.kind === "model"
         ? await plater!.saveProject(tokens)
         : await plater!.saveProjectWithProfiles(await presetCatalog(), FROM_PROJECT, {
             seed: 0,
@@ -61,7 +62,7 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
           });
   }
   if (!stillOpen()) return undefined;
-  const stem = file!.name.replace(/\.(3mf|stl|step|stp)$/i, "").replace(/[/\\\0]/g, "_");
+  const stem = modelFileStem(file!.name).replace(/[/\\\0]/g, "_");
   return { bytes, stem: stem || "Untitled" };
 }
 

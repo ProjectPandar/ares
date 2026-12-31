@@ -92,10 +92,25 @@ pub(crate) struct AmfRead {
 /// `load_amf`: `.amf` input selects ZIP extraction when the file starts with
 /// `PK`, otherwise parses XML. `Model::read_from_file` rejects an empty model.
 pub(crate) fn read(input: &[u8], filename: &str) -> Result<AmfRead, AmfLoadError> {
+    read_with_instances(input, filename, true)
+}
+
+/// `Model::read_from_file` with `LoadStrategy::LoadModel` (no default
+/// instances): constellation instances are kept, plain objects stay empty
+/// until `load_model_objects`.
+pub(crate) fn read_for_model_file(input: &[u8], filename: &str) -> Result<AmfRead, AmfLoadError> {
+    read_with_instances(input, filename, false)
+}
+
+fn read_with_instances(
+    input: &[u8],
+    filename: &str,
+    add_default_instances: bool,
+) -> Result<AmfRead, AmfLoadError> {
     let loaded = if input.starts_with(b"PK") {
-        read_archive(input, filename)?
+        read_archive(input, filename, add_default_instances)?
     } else {
-        xml::parse_xml(input, filename)?
+        xml::parse_xml(input, filename, add_default_instances)?
     };
     if loaded.objects.is_empty() {
         return Err(empty_error());
@@ -106,7 +121,11 @@ pub(crate) fn read(input: &[u8], filename: &str) -> Result<AmfRead, AmfLoadError
 /// `load_amf_archive` / `extract_model_from_archive`: the first entry whose
 /// name ends with `.amf` (case-insensitive) is parsed; missing entries leave
 /// an empty model, which `read` reports as empty.
-fn read_archive(input: &[u8], filename: &str) -> Result<AmfRead, AmfLoadError> {
+fn read_archive(
+    input: &[u8],
+    filename: &str,
+    add_default_instances: bool,
+) -> Result<AmfRead, AmfLoadError> {
     let mut archive = zip::ZipArchive::new(Cursor::new(input))
         .map_err(|_| AmfLoadError::logged("Unable to init zip reader"))?;
     for index in 0..archive.len() {
@@ -119,7 +138,7 @@ fn read_archive(input: &[u8], filename: &str) -> Result<AmfRead, AmfLoadError> {
         }
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).map_err(|_| load_error())?;
-        return xml::parse_xml(&bytes, filename);
+        return xml::parse_xml(&bytes, filename, add_default_instances);
     }
     Ok(AmfRead {
         objects: Vec::new(),
