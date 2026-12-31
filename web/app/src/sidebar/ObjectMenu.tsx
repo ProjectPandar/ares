@@ -196,6 +196,7 @@ export function ObjectMenu({
       )}
       <FilamentAssignment targets={targets} onClose={onClose} />
       <ObjectMenuVolumes targets={targets} volume={volume} objectId={objectId} disabled={busy} onClose={onClose} />
+      {volume !== undefined && <ObjectMenuProcessSettings selection={targets} disabled={busy} onClose={onClose} />}
       {wholeObject && flush?.object === object && flush.shown && (
         <ObjectFlushOptions object={object} onClose={onClose} />
       )}
@@ -228,7 +229,6 @@ export function ObjectMenu({
           >
             Clone
           </button>
-          <ObjectMenuParameterTable {...{ objectId, volume, disabled: slicing || targets.length !== 1, onClose }} />
           {/* MenuFactory::append_menu_item_delete (GUI_Factories.cpp:584-595). */}
           <button
             type="button"
@@ -355,6 +355,8 @@ export function ObjectMenu({
           >
             Auto Drop
           </button>
+          <ObjectMenuProcessSettings selection={targets} disabled={busy} onClose={onClose} />
+          <ObjectMenuParameterTable {...{ objectId, volume, disabled: slicing || targets.length !== 1, onClose }} />
         </>
       )}
       {drop.allVolumes && (
@@ -367,6 +369,9 @@ export function ObjectMenu({
           autoDrop={drop.volumeAutoDrop}
         />
       )}
+      {volume === undefined && targets.length > 1 && multiObjects.length <= 1 && (
+        <ObjectMenuProcessSettings selection={targets} disabled={busy} onClose={onClose} />
+      )}
       {parts && multiObjects.length <= 1 && (
         <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
       )}
@@ -375,7 +380,6 @@ export function ObjectMenu({
           <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />
           <SimplifyMenuItem objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
           <SmoothMeshMenuItem objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
-          <ObjectMenuProcessSettings objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
         </>
       )}
       <FixModelMenuItem
@@ -452,6 +456,7 @@ export function ObjectMenu({
           >
             Auto Drop
           </button>
+          <ObjectMenuProcessSettings selection={targets} disabled={busy} onClose={onClose} />
           <ObjectMenuAlignDistribute
             objects={multiObjects}
             instanceCount={multiInstanceCount}
