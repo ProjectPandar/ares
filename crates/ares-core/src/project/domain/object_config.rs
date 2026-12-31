@@ -87,7 +87,7 @@ impl Project {
                 None => Some(item.clone()),
                 Some(edited) => edited.as_ref().map(|value| Metadata {
                     key: item.key.clone(),
-                    value: value.clone(),
+                    value: serialized_option_text(&item.key, value),
                 }),
             })
             .collect();
@@ -95,11 +95,20 @@ impl Project {
             let value = value.as_ref()?;
             (!loaded.iter().any(|item| &item.key == key)).then(|| Metadata {
                 key: key.clone(),
-                value: value.clone(),
+                value: serialized_option_text(key, value),
             })
         }));
         metadata
     }
+}
+
+/// The memory keeps the caller's full value; the saved metadata and the
+/// object-tab view carry `ConfigOption::serialize()`'s six significant digits.
+fn serialized_option_text(key: &str, value: &str) -> String {
+    let Ok(decoded) = crate::options::decode_config_value_by_key(key, value) else {
+        return value.to_owned();
+    };
+    crate::options::encode_config_value_by_key(key, &decoded).unwrap_or_else(|_| value.to_owned())
 }
 
 impl ProjectObject {

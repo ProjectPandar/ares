@@ -41,6 +41,9 @@ mod cache_contract_tests;
 #[cfg(test)]
 #[path = "calibration_flow_rate.rs"]
 mod calibration_flow_rate;
+#[cfg(test)]
+#[path = "calibration_flow_rate_saved.rs"]
+mod calibration_flow_rate_saved;
 #[path = "calibration_flowrate_special_order.rs"]
 mod calibration_flowrate_special_order;
 #[cfg(test)]

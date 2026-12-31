@@ -11,8 +11,8 @@ use ares_core::{
 use serde_json::{Value, json};
 
 use super::calibration_pa_helpers::{
-    base_edits, combined_overrides, compare_pa_gcode, first_available_processor, merge_edits,
-    request, slice_overrides,
+    adapt_reference_label_ids, base_edits, combined_overrides, compare_pa_gcode,
+    first_available_processor, merge_edits, request, slice_overrides,
 };
 use super::calibration_temperature_prepare::{
     Presets, base_project, compare_geometry, presets, resources,
@@ -20,7 +20,7 @@ use super::calibration_temperature_prepare::{
 
 const FLOW_FILES: &str = "calib/filament_flow";
 
-fn model_file(linear: bool, pass: i32) -> &'static str {
+pub(super) fn model_file(linear: bool, pass: i32) -> &'static str {
     match (linear, pass) {
         (true, 1) => "Orca-LinearFlow.3mf",
         (true, 2) => "Orca-LinearFlow_fine.3mf",
@@ -30,7 +30,7 @@ fn model_file(linear: bool, pass: i32) -> &'static str {
     }
 }
 
-fn token(value: &Value) -> String {
+pub(super) fn token(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Array(items) => items
@@ -58,7 +58,7 @@ fn assert_token(actual: &str, expected: &str, label: &str, key: &str) {
     assert_eq!(actual, expected, "{label}: {key}");
 }
 
-fn run_probe(
+pub(super) fn run_probe(
     probe: &Path,
     linear: bool,
     pass: i32,
@@ -149,11 +149,9 @@ fn check_flow_objects(session: &PlaterSession, expected: &Value, label: &str) {
             let actual = options
                 .get(key)
                 .unwrap_or_else(|| panic!("{label}: object {index} missing {key}"));
-            assert_token(
-                actual,
-                &expected_token,
-                &format!("{label} object {index}"),
-                key,
+            assert_eq!(
+                actual, &expected_token,
+                "{label} object {index}: {key} serialized text"
             );
         }
     }
@@ -183,91 +181,6 @@ fn check_flow_edits(edits: &ares_core::CalibrationPresetEdits, expected: &Value,
         edits.filament.is_none(),
         "{label}: flow-rate preparation must not edit the filament preset"
     );
-}
-
-/// Model label IDs come from the ObjectBase allocation counter, which native
-/// carries across plater history while Ares fresh model reads allocate no
-/// history (docs/architecture/2026-11-11-3mf-instance-label-allocation.md).
-/// Keep Ares output as emitted and map only the reference's label IDs by
-/// their shared ascending position.
-fn adapt_reference_label_ids(expected: &[u8], actual: &[u8]) -> Vec<u8> {
-    let label_line = |bytes: &[u8]| -> Option<(Vec<String>, Vec<u8>)> {
-        let line = bytes
-            .split_inclusive(|&byte| byte == b'\n')
-            .find(|line| line.starts_with(b"; model label id: "))?;
-        let ids = line
-            .strip_prefix(b"; model label id: ")
-            .map(|rest| rest.strip_suffix(b"\n").unwrap_or(rest))?;
-        let tokens: Vec<String> = std::str::from_utf8(ids)
-            .unwrap()
-            .split(',')
-            .map(str::to_owned)
-            .collect();
-        assert!(
-            tokens
-                .iter()
-                .all(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())),
-            "invalid model label id line: {}",
-            String::from_utf8_lossy(line)
-        );
-        Some((tokens, line.to_vec()))
-    };
-    let Some((expected_ids, _)) = label_line(expected) else {
-        return expected.to_vec();
-    };
-    let Some((actual_ids, actual_line)) = label_line(actual) else {
-        return expected.to_vec();
-    };
-    assert_eq!(expected_ids.len(), actual_ids.len(), "model label count");
-    let map: std::collections::BTreeMap<&str, &str> = expected_ids
-        .iter()
-        .zip(&actual_ids)
-        .map(|(old, new)| (old.as_str(), new.as_str()))
-        .collect();
-    let replace_list = |prefix: &[u8], tokens: &[u8]| -> Vec<u8> {
-        let newline = tokens.ends_with(b"\n");
-        let tokens = if newline {
-            &tokens[..tokens.len() - 1]
-        } else {
-            tokens
-        };
-        let mut output = prefix.to_vec();
-        for (index, token) in tokens.split(|&byte| byte == b',').enumerate() {
-            if index != 0 {
-                output.push(b',');
-            }
-            let text = std::str::from_utf8(token).unwrap();
-            output.extend_from_slice(map.get(text).copied().unwrap_or(text).as_bytes());
-        }
-        if newline {
-            output.push(b'\n');
-        }
-        output
-    };
-    let mut adapted = Vec::with_capacity(expected.len());
-    for line in expected.split_inclusive(|&byte| byte == b'\n') {
-        if line.starts_with(b"; model label id: ") {
-            adapted.extend_from_slice(&actual_line);
-        } else if let Some(prefix) = line
-            .starts_with(b"; start printing object, unique label id: ")
-            .then_some(b"; start printing object, unique label id: ".as_slice())
-            .or_else(|| {
-                line.starts_with(b"; stop printing object, unique label id: ")
-                    .then_some(b"; stop printing object, unique label id: ".as_slice())
-            })
-        {
-            let tail = &line[prefix.len()..];
-            adapted.extend_from_slice(&replace_list(prefix, tail));
-        } else if (line.starts_with(b"; object ids of layer ")
-            || line.starts_with(b"; object ids of this layer"))
-            && let Some(split) = line.windows(2).position(|window| window == b": ")
-        {
-            adapted.extend_from_slice(&replace_list(&line[..split + 2], &line[split + 2..]));
-        } else {
-            adapted.extend_from_slice(line);
-        }
-    }
-    adapted
 }
 
 struct Case {
