@@ -420,3 +420,19 @@ fn a_filament_draft_may_carry_its_own_variant_column_list() {
         ["nozzle_temperature#0"]
     );
 }
+
+#[test]
+fn an_inherits_draft_is_not_named_dirty() {
+    let input = lifecycle_catalog().to_string();
+    let without = ConfigOverrides::default();
+    let with = ConfigOverrides::from_json(br#"{"inherits":""}"#).unwrap();
+    let expected =
+        ares_core::preset_dirty_options_deep(&input, "filament", "User Filament", &without, true)
+            .unwrap();
+    assert_eq!(
+        ares_core::preset_dirty_options_deep(&input, "filament", "User Filament", &with, true)
+            .unwrap(),
+        expected
+    );
+    assert!(!expected.contains(&"inherits".to_owned()));
+}
