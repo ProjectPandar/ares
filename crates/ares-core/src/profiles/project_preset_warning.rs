@@ -109,8 +109,8 @@ pub(crate) fn validate_project_presets(
         if column.is_empty() {
             continue;
         }
-        let keys =
-            crate::options::unescape_strings_cstyle(column).map_err(SliceError::InvalidInput)?;
+        let (keys, _) =
+            crate::options::model_config_deserialize::wire::decode_string_vector_prefix(column);
         for key in keys {
             if is_gcode_key(&key) {
                 modified.insert(key);

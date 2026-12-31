@@ -90,6 +90,24 @@ test("a project with modified filament G-code asks the Modified G-code question 
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 });
 
+test("an undecodable different_settings_to_system column still opens after the warning", async ({ page }, info) => {
+  const entries = unzipSync(readFileSync(X1C_TWO_SLOTS));
+  const configPath = "Metadata/project_settings.config";
+  const config = JSON.parse(strFromU8(entries[configPath])) as Record<string, unknown>;
+  config.different_settings_to_system = ["", 'filament_start_gcode;"broken', "", ""];
+  entries[configPath] = strToU8(JSON.stringify(config));
+  const project = info.outputPath("undecodable-column.3mf");
+  writeFileSync(project, zipSync(entries));
+  await seed(page, x1cConfig);
+  await page.getByTestId("project-input").setInputFiles(project);
+  const dialog = page.getByRole("dialog", { name: "Modified G-code", exact: true });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  await expect(dialog).toContainText("-filament_start_gcode");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+});
+
 test("closing the warning still loads the project", async ({ page }, info) => {
   const project = info.outputPath("closed-warning.3mf");
   modifiedGcodeProject(project);

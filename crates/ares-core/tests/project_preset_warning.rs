@@ -144,6 +144,28 @@ fn modified_gcode_keys_come_from_the_middle_filament_columns() {
 }
 
 #[test]
+fn undecodable_different_settings_keeps_keys_before_the_error() {
+    let bytes = project(json!({
+        "printer_settings_id": "Installed Printer",
+        "filament_settings_id": ["Installed PLA", "Installed PLA"],
+        "filament_diameter": ["1.75", "1.75"],
+        "different_settings_to_system": [
+            "",
+            "filament_start_gcode;\"broken",
+            "",
+            ""
+        ]
+    }));
+    assert_eq!(
+        warning(&bytes),
+        Some(ProjectPresetWarning {
+            kind: ProjectPresetWarningKind::ModifiedGcode,
+            names: vec!["filament_start_gcode".to_owned()]
+        })
+    );
+}
+
+#[test]
 fn printer_and_last_filament_columns_are_outside_the_upstream_gcode_loop() {
     let bytes = project(json!({
         "printer_settings_id": "Installed Printer",
