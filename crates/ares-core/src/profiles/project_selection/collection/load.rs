@@ -1,6 +1,10 @@
 use super::super::super::catalog::Catalog;
 use super::super::config::PresetConfig;
-use crate::{ProfileKind, SliceError, project::raw_settings::ProjectSettingsRaw};
+use crate::{
+    ProfileKind, SliceError,
+    profiles::catalog::{ProfileDocument, VendorChainHooks, resolve_vendor_chain},
+    project::raw_settings::ProjectSettingsRaw,
+};
 
 pub(in crate::profiles::project_selection) fn load_config(
     catalog: &Catalog,
@@ -10,8 +14,8 @@ pub(in crate::profiles::project_selection) fn load_config(
     let system = !catalog.is_user_scope(position);
     let mut config = PresetConfig::defaults(kind)?;
     let mut filament_id = String::new();
-    let layers = catalog.resolved_layers(position)?;
-    for layer in &layers {
+    let layers = catalog.resolved_layers_with_scope(position)?;
+    for (_, layer) in &layers {
         if let Some(value) = layer.fields.get("filament_id") {
             filament_id = value.token().unwrap_or_default();
         }
@@ -29,33 +33,32 @@ pub(in crate::profiles::project_selection) fn load_config(
         );
         return Ok((config, filament_id));
     }
-    for layer in layers {
-        let mut raw = ProjectSettingsRaw::default();
-        raw.extend(layer.fields.clone());
-        raw.handle_legacy();
-        if kind == ProfileKind::Machine {
-            // Config.cpp:1153 converts each preset file at load, before
-            // instantiation overlays it (PresetBundle.cpp:7828-7839): a bare
-            // authored `thumbnails` entry takes the layer's own
-            // `thumbnails_format`, or the PNG default when the layer carries
-            // none (PrintConfig.cpp:10046-10074).
-            raw.normalize_loaded_composites();
-        }
-        for (key, value) in raw.entries() {
-            if config.0.contains_key(key) {
-                config.0.insert(key.clone(), value.clone());
+    let allowed: std::collections::BTreeSet<String> =
+        config.0.entries().map(|(key, _)| key.clone()).collect();
+    let mut hooks = VendorChainHooks {
+        before: |_: &ProfileDocument, _: &mut ProjectSettingsRaw| Ok(()),
+        after: |_: &ProfileDocument, authored: &mut ProjectSettingsRaw, _: &ProjectSettingsRaw| {
+            if kind == ProfileKind::Machine {
+                authored.normalize_loaded_composites();
             }
-        }
-    }
+            let drop: Vec<String> = authored
+                .entries()
+                .map(|(key, _)| key.clone())
+                .filter(|key| !allowed.contains(key))
+                .collect();
+            for key in drop {
+                authored.remove(&key);
+            }
+            Ok(())
+        },
+        complete_levels: true,
+    };
+    resolve_vendor_chain(&layers, kind, &mut config.0, &mut hooks)?;
     config.set_string("inherits", String::new());
     config
         .0
         .normalize_wire_vector_shapes()
         .map_err(SliceError::InvalidInput)?;
-    // PresetCollection::load_presets pads each loaded preset's variant vectors
-    // (Preset.cpp:1930, 1944; extend_default_config_length, :313-370).
-    super::super::super::preset_normalization::extend_default_config_length(&mut config.0)?;
-    super::super::super::preset_normalization::normalize(&mut config.0, kind)?;
     Ok((config, filament_id))
 }
 
