@@ -274,5 +274,7 @@ mod zip_archive_reader;
 
 #[path = "mesh_boolean.rs"]
 mod mesh_boolean;
+#[path = "mesh_boolean_mirror.rs"]
+mod mesh_boolean_mirror;
 #[path = "plater_delete_volumes.rs"]
 mod plater_delete_volumes;

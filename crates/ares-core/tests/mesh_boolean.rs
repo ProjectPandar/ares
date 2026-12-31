@@ -99,14 +99,25 @@ fn three_operations_replace_source_and_choose_tool_deletion() {
         assert_eq!(part.id(), new_volume_id);
         assert_eq!(part.name(), name);
         assert_eq!(part.volume_type(), ProjectVolumeType::ModelPart);
-        assert_eq!(
-            session
-                .project()
-                .volume_options(0, new_volume)
-                .get("wall_loops")
-                .map(String::as_str),
-            Some("5")
-        );
+        if count == 1 {
+            assert_eq!(
+                session
+                    .project()
+                    .object_config(0)
+                    .get("wall_loops")
+                    .map(String::as_str),
+                Some("5")
+            );
+        } else {
+            assert_eq!(
+                session
+                    .project()
+                    .volume_options(0, new_volume)
+                    .get("wall_loops")
+                    .map(String::as_str),
+                Some("5")
+            );
+        }
         assert!(
             nearest(translation(part.transform()), offset),
             "{operation:?}: {:?}",
@@ -168,6 +179,25 @@ fn negative_tool_and_negative_source_keep_type_and_sort_order() {
         session.project().objects()[0].volumes()[0].volume_type(),
         ProjectVolumeType::ModelPart
     );
+
+    let mut session = PlaterSession::load(negative_source(&crossing())).unwrap();
+    let outcome = session
+        .mesh_boolean(request(MeshBooleanOperation::Difference, false, false))
+        .unwrap();
+    let MeshBooleanOutcome::Applied { new_volume, .. } = outcome else {
+        panic!("{outcome:?}");
+    };
+    let object = &session.project().objects()[0];
+    assert_eq!(new_volume, 1);
+    assert_eq!(
+        object.volumes()[0].volume_type(),
+        ProjectVolumeType::ModelPart
+    );
+    assert_eq!(
+        object.volumes()[1].volume_type(),
+        ProjectVolumeType::NegativeVolume
+    );
+    assert_eq!(object.volumes()[1].name(), "base-box.stl - difference");
 }
 
 #[test]

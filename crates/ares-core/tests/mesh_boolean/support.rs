@@ -104,6 +104,15 @@ pub(super) fn negative_tool(bytes: &[u8]) -> Vec<u8> {
     })
 }
 
+pub(super) fn negative_source(bytes: &[u8]) -> Vec<u8> {
+    rewrite_member(bytes, "Metadata/model_settings.config", |xml| {
+        xml.replace(
+            "<part id=\"1\" subtype=\"normal_part\">",
+            "<part id=\"1\" subtype=\"negative_part\">",
+        )
+    })
+}
+
 pub(super) fn transformed_source() -> Vec<u8> {
     // Rows: [0, 0.5, 0, 10], [1, 0, 0, 0], [0, 0, 1, 0]: rotation, mirror and y scale.
     let component = "0 1 0 0.5 0 0 0 0 1 10 0 0";
@@ -307,7 +316,9 @@ pub(super) fn painted_area(session: &PlaterSession, object: u32, volume: u32) ->
         .unwrap();
     facets
         .positions
-        .chunks_exact(9)
+        .as_chunks::<9>()
+        .0
+        .iter()
         .map(|t| {
             let a = [t[0] as f64, t[1] as f64, t[2] as f64];
             let b = [t[3] as f64, t[4] as f64, t[5] as f64];
