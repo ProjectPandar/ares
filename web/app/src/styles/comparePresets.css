@@ -130,3 +130,14 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* The Compare presets icon sits beside the settings-table button in the Process header. */
+.side-section-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.side-section-extra .compare-trigger {
+  width: 20px;
+  height: 20px;
+}

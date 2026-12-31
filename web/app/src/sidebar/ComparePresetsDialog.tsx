@@ -188,9 +188,12 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     let stale = false;
     void (async () => {
       const catalog = await presetCatalog();
-      const [machine, filament, process] = await Promise.all(
-        PRESET_TYPE_ORDER.map((kind) => catalog.presetNames(kind)),
-      );
+      const [printers, filament, process] = await Promise.all([
+        catalog.printers(),
+        catalog.presetNames("filament"),
+        catalog.presetNames("process"),
+      ]);
+      const machine = [...new Set(printers.map(({ name }) => name))].sort();
       if (!stale) setNames({ machine, filament, process });
     })();
     return () => {
