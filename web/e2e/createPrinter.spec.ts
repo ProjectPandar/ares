@@ -2,7 +2,8 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { addButton, fresh, mixedDialog, panel, project, openProject as openMixedProject } from "./mixedFilamentProject";
+import { addButton, mixedDialog, panel } from "./mixedFilamentProject";
+import { choose } from "./presetSliceHelpers";
 
 const fixture = `${fileURLToPath(new URL("../../", import.meta.url))}tests/parity/cube10.stl`;
 const status = (page: Page) => page.getByTestId("status");
@@ -275,16 +276,30 @@ test("Create Printer accepts own vendor/model/nozzle and refuses blocked charact
 
 test("creating a printer keeps a mixed filament slot", async ({ page }) => {
   test.setTimeout(300_000);
-  const work = fresh(fileURLToPath(new URL("../../target/web-e2e/create-printer-c0/", import.meta.url)), "c0");
-  const input = project(`${work}mixed.3mf`, () => {});
-  await openMixedProject(page, input);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
+  await wizard.getByRole("button", { name: "Confirm" }).click();
+  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+  await choose(page, "Printer preset", "System presets", "Bambu Lab X1 Carbon");
+  await page.getByTestId("import-input").setInputFiles(fixture);
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+  await choose(page, "Filament 2 preset", "System presets", "Bambu PETG Basic @BBL X1C");
   await addButton(page).click();
   await mixedDialog(page, "Add Mixed Filament").getByRole("button", { name: "OK", exact: true }).click();
   await expect(panel(page)).toContainText("1 50% + 2 50%");
+  const colour = (slot: number) =>
+    page.getByTestId(`filament-swatch-${slot}`).evaluate((el) => getComputedStyle(el).backgroundColor);
+  const [colour0, colour1] = [await colour(0), await colour(1)];
+
   const dialog = await openWizard(page, "Create Printer");
   await dialog.getByLabel("Printer Vendor", { exact: true }).selectOption("Bambulab");
-  await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Bambu Lab A1");
-  await dialog.getByLabel("Nozzle Diameter", { exact: true }).selectOption("0.6");
+  await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Bambu Lab X1 Carbon");
+  await dialog.getByLabel("Nozzle Diameter", { exact: true }).selectOption("0.4");
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   const vendor = dialog.getByLabel("Printer Preset Vendor");
   await expect(vendor.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
@@ -302,4 +317,5 @@ test("creating a printer keeps a mixed filament slot", async ({ page }) => {
   await expect(success).toBeVisible({ timeout: 60_000 });
   await success.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(panel(page)).toContainText("1 50% + 2 50%");
+  expect([await colour(0), await colour(1)]).toEqual([colour0, colour1]);
 });
