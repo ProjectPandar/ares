@@ -3,6 +3,26 @@
 Branch `w30/todo791-browser-threads-1231`, from `17f3021ac9`. Prototype only:
 no release code, no pinned toolchain change, no `.github` change.
 
+## Recommendation
+
+**Ship `wasm-opt -O3` first, then use one engine per plate for "Slice all"; do
+not ship the shared-memory threaded engine yet.** `wasm-opt -O3` is an
+independent, low-risk size win (6.1-6.3% raw wasm, 1.3-1.8% gzip, identical
+G-code, no time change) and brings the threaded engine under the 25 MiB limit
+(25.56 MB vs 26.21 MB) if it is ever adopted. One engine per plate gives the
+"Slice all" path a large gain on the stable toolchain with the existing
+engine A and no new wasm file; it is paid for in memory and repeated
+project/catalog loading. Shared-memory threads help a single plate only
+1.45-1.9x, need nightly `build-std`, and currently leave the engine hanging
+forever when all pool threads panic.
+
+| option | gain | build cost | release cost | memory cost | what breaks | order |
+|---|---|---|---|---|---|---|
+| `wasm-opt -O3` | 6.26% / 6.14% smaller raw wasm (A/D), 1.50% / 1.78% gzip; 0% time; identical G-code SHA-256 | add pinned binaryen 133 (nixpkgs) to devShell/CI image; one `wasm-opt` step in `build-wasm.mjs` after wasm-bindgen; no toolchain change | no runtime/code change; one build tool in CI | none | nothing observed; keep no `--fast-math` and keep SHA parity check | 1 |
+| one engine per plate (Slice all) | last plate 56.4→22.8 s (2.5x) and 31.2 s (1.8x) for 4 equal plates (1/2/4 Workers); 46.4→32.0 s (1.4x) / 27.1 s (1.7x) for 4 different plates; first plate 7.4 s at 4 Workers vs 29.1 s at 1 on different plates | none: JS orchestration only, normal engine A, stable toolchain, no new wasm | new per-plate Worker dispatch, per-Worker project/catalog copies and result merge; single-plate path unchanged | wasm 369→1475 MB (equal) / 784→1678 MB (different) at 1→4 Workers; RSS 1.25 GB baseline →2.47/2.56 GB | no shared state; a Worker crash/panic is contained to its plate(s); cancel terminates Workers and rejects pending; page must load project + catalog per Worker (catalog 1.1-1.6 s, project 4.7 s equal / 1.7-2.1 s different; worker ready 3.1-6.6 s) | 2 |
+| shared-memory threads (engine D) | 1.45-1.9x on 4 cores for a single engine (benchy 12.9→7.7 s, bunny 31.7→16.7 s, tree 20.8→14.2 s, normal 14.3→9.8 s) | nightly/`RUSTC_BOOTSTRAP=1` + `rust-src` + `-Zbuild-std`, wasm-bindgen-rayon 1.3.0, atomics/shared-memory linker flags; pinned toolchain change | second engine file (non-isolated/npm fallback) or replacing the engine and losing non-isolated users; worker `initThreadPool`; 27.24 MB > 25 MiB unless wasm-opt -O3 (25.56 MB) or TODO 741 | +5-10 MB wasm per engine; 46% waiting samples; +35% memory seen with the allocator experiment | panic in all 4 pool threads makes the next slice hang forever with no HardCrash; reload restores it but memory is freed only on reload; panic in one thread silently reduces the pool | 3 (after panic recovery and a toolchain decision) |
+
+
 ## 1. What the prototype needs: facts and sources
 
 Each row is a finding with the source that establishes it: a repository file or
@@ -264,3 +284,51 @@ nixpkgs binaryen 133, or a pinned prebuilt in the CI toolchain image and
 ares_wasm_bg.wasm` (no `--fast-math`); keep the G-code SHA parity check and
 the Pages 25 MiB check; O4 `--converge` is not worth its extra run time here.
 No release build change yet.
+
+
+## One engine per plate (no shared memory)
+
+Prototype: `web/packages/ares-wasm-js/scripts/engine-per-plate-proto.mjs`.
+Engine is the normal engine A (stable toolchain), one dedicated Worker per
+engine. Every Worker receives its own copy of the full project bytes and the
+full system catalog (`system-presets.json`, 22,134,758 bytes) plus the project
+filename and the plate ids the page hands it; the page dispatches plates
+dynamically to whichever Worker is free. Each Worker builds its own wasm
+module, parses the catalog (`PresetCatalog.fromJson`), loads the project and
+plate list (`new PlaterSession(bytes, filename)`) and composes its own config;
+no handle is shared between Workers. Bytes and catalog must be copied per
+Worker (a transferred buffer can only go to one Worker): the page copies the
+project bytes with `bytes.slice()` and structured-clones the catalog string.
+
+| payload / repeated work per Worker | four-equal | four-different |
+|---|---:|---:|
+| project bytes sent | 10,217,522 B | 3,686,155 B |
+| catalog JSON sent | 22,134,758 B | 22,134,758 B |
+| engine wasm instantiated | 25,964,640 B | 25,964,640 B |
+| worker init / catalog / project load median | 0.14 / 1.33 / 4.93 s | 0.13 / 1.20 / 1.69 s |
+| wasm memory at ready per Worker | 260.1 MB | 186.0 MB |
+
+Measurements on CPUs 24-27, 3 counted runs per cell with the clean `who-cpu`
+rule, loads 26-55 (machine load was not quiet despite the clean CPUs); thrown
+away runs: equal 1/2/4 Workers 5/2/1, different 3/3/1. `first`/`last` are ms
+from starting worker creation to the first/last plate result; worker ready is
+the median per-worker init+catalog+project-load time; memory is wasm high-water
+summed over live Workers; RSS is the Chrome process tree (baseline 1.25-1.28 GB
+before Workers). All plate G-code SHA-256 values equal the 1-Worker baseline
+(the "Slice all" sequential path) in every row.
+
+| project | Workers | first ms | last ms | worker ready ms (all ready) | wasm MB sum | RSS MB after (after terminate) | G-code = 1 Worker |
+|---|---:|---:|---:|---:|---:|---:|---|
+| four-equal | 1 | 19355 | 56447 | 6564 (6564) | 368.7 | 1599 (1269) | yes |
+| four-equal | 2 | 18410 | 31241 | 6129 (6138) | 737.4 | 1889 (1264) | yes |
+| four-equal | 4 | 21732 | 22777 | 6606 (8550) | 1474.8 | 2474 (1275) | yes |
+| four-different | 1 | 29069 | 46351 | 3133 (3133) | 783.7 | 1959 (1278) | yes |
+| four-different | 2 | 12389 | 27114 | 3257 (3293) | 1093.7 | 2301 (1264) | yes |
+| four-different | 4 | 7386 | 32045 | 4244 (5047) | 1677.8 | 2555 (1267) | yes |
+
+Per-plate G-code SHA-256 (equal/different): four-equal 07728e00dbb2,
+2ad24f51daf2, 03839249b17c, 72aaf3f4451a; four-different 17d2176da785,
+2ad24f51daf2, df4ad3c89634, c83856ec6498. Cancelling after 1.2 s with 4
+Workers terminated all Workers, rejected every pending plate with
+`Error: cancelled`, left no page error events, and returned RSS from 2426 MB
+during the slices to 1218 MB after 3 s; no plate completed before the cancel.
