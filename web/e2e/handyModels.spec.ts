@@ -76,5 +76,5 @@ test("Plate menu offers Add Handy models in source order and loads its model", a
   await expect(submenu.getByRole("menuitem")).toHaveText(labels);
   await submenu.getByRole("menuitem", { name: "Orca Badge", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await expect(page.getByTestId("object-list")).toContainText("OrcaBadge.3mf");
+  await expect(page.getByTestId("object-list")).toContainText("OrcaSlicer Badge Horizontal");
 });
