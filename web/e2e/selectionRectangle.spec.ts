@@ -2,9 +2,18 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { rectangleProject } from "./rectangleProject";
 import { pixel, type Point } from "./pixels";
+import { canvas, load, project, viewport } from "./cameraProjection";
 import { shownTab } from "./shownTab";
 
-const viewport = (page: Page) => shownTab(page).getByTestId("viewport");
+type Probe = {
+  objects: {
+    id: number;
+    name: string;
+    instances: { matrix: number[] }[];
+    volumes: { name: string; matrix: number[] }[];
+  }[];
+};
+
 const rows = (page: Page) => page.getByTestId("object-list").locator(".object-row:not(.plate-row)");
 const rectangle = (page: Page) => viewport(page).locator(".selection-rectangle");
 async function moveCenter(page: Page, row: number): Promise<Point> {

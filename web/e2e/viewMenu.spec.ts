@@ -135,4 +135,11 @@ test("Axes show the world origin on plate one and stay there after Add plate", a
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
   await page.getByRole("button", { name: "Fit to plate" }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
+  const isAxis = (square: string[]) =>
+    square.some((p) => {
+      const [r, g, b] = p.split(",").map(Number);
+      return r > 180 && g < 120 && b < 150;
+    });
+  expect(isAxis(await bedSquare(page, [10, 0, 0]))).toBe(true);
+  expect(isAxis(await bedSquare(page, [274, 0, 0]))).toBe(false);
 });
