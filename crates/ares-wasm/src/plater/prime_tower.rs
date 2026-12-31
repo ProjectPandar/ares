@@ -1,6 +1,8 @@
 use wasm_bindgen::prelude::*;
 
-use super::{PlaterSession, js_error};
+use ares_core::{GuiProfileSliceRequest, ProfileSliceRequest};
+
+use super::{PlaterSession, PresetCatalog, ProfileSliceOptions, js_error};
 
 #[wasm_bindgen]
 impl PlaterSession {
@@ -22,23 +24,24 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = primeTowerPreviewsWithProfiles)]
     pub fn prime_tower_previews_with_profiles(
         &self,
-        catalog: &crate::PresetCatalog,
+        catalog: &PresetCatalog,
         request_json: &str,
     ) -> Result<String, JsValue> {
         let (selection, options): (String, String) =
             serde_json::from_str(request_json).map_err(js_error)?;
-        let options = crate::ProfileSliceOptions::parse(&options).map_err(js_error)?;
+        let options = ProfileSliceOptions::parse(&options).map_err(js_error)?;
         let overrides = options.overrides();
-        prime_tower_json(self.session.prime_tower_previews_with_profiles(
-            crate::GuiProfileSliceRequest(crate::ProfileSliceRequest {
-                filename: &self.filename,
-                catalog_json: catalog.catalog_json(),
-                selection_json: &selection,
-                plate: None,
-                overrides: &overrides,
-                placement: ares_core::Placement::None,
-            }),
-        ))
+        prime_tower_json(
+            self.session
+                .prime_tower_previews_with_profiles(GuiProfileSliceRequest(ProfileSliceRequest {
+                    filename: &self.filename,
+                    catalog_json: catalog.catalog_json(),
+                    selection_json: &selection,
+                    plate: None,
+                    overrides: &overrides,
+                    placement: ares_core::Placement::None,
+                })),
+        )
     }
 }
 
