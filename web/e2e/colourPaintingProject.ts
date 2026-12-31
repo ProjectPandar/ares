@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { oraclePath, runParityNextest } from "./oracleEnv";
 import { savedGuiConfigLines } from "./platerOracle";
@@ -67,12 +68,7 @@ export const usedFilaments = (page: Page) =>
     .evaluateAll((buttons) => buttons.map((button) => Number(/\d+$/.exec(button.getAttribute("aria-label")!)![0])));
 
 export async function saveProject(page: Page, path: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
-  await download.saveAs(path);
+  await downloadProjectFile(page, path);
 }
 
 export async function sliceAndExport(page: Page, path: string) {

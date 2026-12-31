@@ -48,6 +48,8 @@ pub use model_file::{
     LoadedModelFile, ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint,
     ModelUnitScale, finish_model_file, leaf_name, read_model_file, uses_model_file,
 };
+mod geometry_file;
+pub use geometry_file::{read_model_file_geometry, read_step_geometry, read_three_mf_geometry};
 pub use settings_export::{
     SettingsArrange, export_project_settings, export_project_settings_with_catalog,
 };

@@ -104,7 +104,7 @@ fn browser_save_keeps_spiral_values_unnormalized() {
     }
     let bytes = output.finish().unwrap().into_inner();
     let session = ares_wasm::PlaterSession::from_bytes(bytes, "input.3mf".to_owned()).unwrap();
-    let saved = project_settings(&session.save_project(None).unwrap());
+    let saved = project_settings(&session.save_project(None, None, None).unwrap());
     for (key, expected) in [
         ("spiral_mode", Value::String("1".into())),
         ("wall_loops", Value::String("3".into())),

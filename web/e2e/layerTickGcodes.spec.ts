@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { test } from "./failureDiagnostics";
 import { layerTickGcodesProject } from "./layerTicksProject";
 import { expectLayerTicksOracle } from "./layerTicksOracle";
@@ -86,12 +87,7 @@ async function sliceAndExport(page: Page, work: string) {
 
 async function saveProject(page: Page, path: string) {
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
-  await download.saveAs(path);
+  await downloadProjectFile(page, path);
   return path;
 }
 

@@ -80,6 +80,8 @@ export interface StoredConfig {
   primitiveSize?: Record<string, string>;
   /** `enable_primitive_size_dialog`, seeded true (`AppConfig.cpp:708-710`). */
   enablePrimitiveSizeDialog?: boolean;
+  /** `save_project_choise` (`"yes"`/`"no"`): the remembered answer of `close_with_confirm`. */
+  saveProjectChoice?: "yes" | "no";
   /** The Pandar Hub of the Cloud menu; absent until a first sign-in. */
   cloud?: CloudConfig;
   /** `no_warn_mixed_sublayer_variable_layer` (ConfigManipulation.cpp:675). */
@@ -175,6 +177,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
       (isRecord(value.primitiveSize) &&
         Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&
     (value.enablePrimitiveSizeDialog === undefined || typeof value.enablePrimitiveSizeDialog === "boolean") &&
+    (value.saveProjectChoice === undefined || value.saveProjectChoice === "yes" || value.saveProjectChoice === "no") &&
     (value.shortcuts === undefined ||
       (isRecord(value.shortcuts) && Object.values(value.shortcuts).every((item) => typeof item === "string"))) &&
     (value.cloud === undefined || isCloudConfig(value.cloud)) &&

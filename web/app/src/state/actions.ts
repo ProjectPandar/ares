@@ -4,9 +4,12 @@ import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
 import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
+import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
+import { addRecentProject, recentError } from "./recentFiles";
+import { markProjectClean } from "./projectDirty";
 import {
   filamentPicksCommitted,
   installVendors,
@@ -202,6 +205,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       objectInfoLoad: scene?.objects[0]?.id ?? null,
     });
     pending = null;
+    if (strategy === 30) void addRecentProject(file.name, bytes).catch(recentError);
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
     if (!isCurrent()) return;
@@ -219,6 +223,10 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       await updatePrinterPanel();
       // Without a selection the open loads the project's own printer.
       if (isCurrent()) await seedNozzleCount();
+    }
+    if (isCurrent() && strategy === 30) {
+      useApp.setState({ projectFile: projectStem(file.name, "Untitled") });
+      markProjectClean();
     }
   } catch (error) {
     void pending?.free();
