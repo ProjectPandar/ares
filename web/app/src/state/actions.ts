@@ -207,12 +207,10 @@ export async function newProject() {
   cancelSessionImports();
   await filamentPicksCommitted();
   const { plater, presetSelection: selection, scene } = useApp.getState();
-  const filamentProject =
+  const savedProject =
     selection && !selection.filamentProject ? projectFilamentState(scene?.settings ?? null) : undefined;
   useApp.setState({
-    ...(selection
-      ? { presetSelection: filamentProject ? { ...selection, filamentProject } : selection }
-      : { compatible: null, printerPanel: null }),
+    ...(selection ? { presetSelection: selection } : { compatible: null, printerPanel: null }),
     file: null,
     scene: null,
     sessionSettings: null,
@@ -243,7 +241,7 @@ export async function newProject() {
     objectInfoLoad: null,
   });
   void plater?.free();
-  if (selection) await updateCompatible();
+  if (selection) await updateCompatible(savedProject);
 }
 export function selectObject(id: number | null) {
   setSelectionMode("instance");
