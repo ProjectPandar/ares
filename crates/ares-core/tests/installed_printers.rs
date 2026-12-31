@@ -385,3 +385,39 @@ fn installed_filaments_seed_only_the_visible_printers_default_materials() {
     assert_eq!(catalog.installed_filaments(&[]).unwrap(), expected);
     assert!(every.len() > expected.len(), "{every:?}");
 }
+
+#[test]
+fn library_filament_with_a_printer_list_claims_its_alias_for_that_printer() {
+    let catalog = json!({"vendors": [
+        {
+            "id": "OrcaFilamentLibrary",
+            "index": {"name": "OrcaFilamentLibrary", "filament_list": [
+                {"sub_path": "generic.json"}, {"sub_path": "specific.json"}
+            ]},
+            "files": {
+                "generic.json": {"type": "filament", "name": "COEX ABS @System", "from": "system", "instantiation": "true", "filament_id": "GFL00"},
+                "specific.json": {"type": "filament", "name": "COEX ABS @BBL X1C", "from": "system", "instantiation": "true", "filament_id": "GFL01", "compatible_printers": ["Bambu Lab X1 Carbon 0.4 nozzle"]}
+            }
+        },
+        {
+            "id": "BBL",
+            "index": {"name": "BBL", "machine_model_list": [{"name": "Bambu Lab X1 Carbon", "sub_path": "model.json"}, {"name": "Unnamed Printer", "sub_path": "model2.json"}], "machine_list": [{"sub_path": "printer.json"}, {"sub_path": "other.json"}], "process_list": [{"sub_path": "process.json"}]},
+            "files": {
+                "model.json": {"name": "Bambu Lab X1 Carbon", "nozzle_diameter": "0.4"},
+                "model2.json": {"name": "Unnamed Printer", "nozzle_diameter": "0.4"},
+                "printer.json": {"type": "machine", "name": "Bambu Lab X1 Carbon 0.4 nozzle", "from": "system", "instantiation": "true", "printer_model": "Bambu Lab X1 Carbon", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "256x0", "256x256", "0x256"]},
+                "other.json": {"type": "machine", "name": "Unnamed Printer 0.4 nozzle", "from": "system", "instantiation": "true", "printer_model": "Unnamed Printer", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "256x0", "256x256", "0x256"]},
+                "process.json": {"type": "process", "name": "0.20mm Standard @BBL X1C", "from": "system", "instantiation": "true", "layer_height": "0.2"}
+            }
+        }
+    ], "imports": []}).to_string();
+    let x1c =
+        ares_core::filter_compatible_presets(&catalog, "Bambu Lab X1 Carbon 0.4 nozzle", None)
+            .unwrap();
+    let x1c = serde_json::to_value(x1c).unwrap();
+    assert_eq!(x1c["filaments"], json!(["COEX ABS @BBL X1C"]));
+    let other =
+        ares_core::filter_compatible_presets(&catalog, "Unnamed Printer 0.4 nozzle", None).unwrap();
+    let other = serde_json::to_value(other).unwrap();
+    assert_eq!(other["filaments"], json!(["COEX ABS @System"]));
+}
