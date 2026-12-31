@@ -126,7 +126,7 @@ pub use plater::{
     FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FlushData, FlushNozzle,
     FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence,
     LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState,
-    PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType,
+    ObjectOrder, PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets, PartType,
     PlateFilamentGrouping, PlateGrouping, PlateSequences, PlateSpiralMode, PlateSpiralModeChoice,
     PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PositionEdit,
     PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,

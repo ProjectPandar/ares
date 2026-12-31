@@ -68,6 +68,16 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.addPlate();
     case "duplicatePlate":
       return session.duplicatePlate();
+    case "renameObject":
+      return session.renameObject(edit.object, edit.name);
+    case "renamePart":
+      return session.renamePart(edit.object, edit.volume, edit.name);
+    case "renamePlate":
+      return session.renamePlate(edit.plate, edit.name);
+    case "orderObjects":
+      return session.orderObjects(edit.order, edit.allPlates);
+    case "invalidateCut":
+      return session.invalidateCut(edit.object);
     case "deletePlate":
       return session.deletePlate(edit.index);
     case "lockPlate":

@@ -16,6 +16,7 @@ impl PlaterSession {
             .iter()
             .map(|plate| EditedPlate {
                 source: plate.source,
+                name: plate.name.clone(),
                 grouping: plate.grouping.clone(),
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,

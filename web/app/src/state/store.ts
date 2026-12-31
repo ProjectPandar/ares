@@ -184,6 +184,12 @@ export interface AppState {
   clipboardFilled: boolean;
   /** Open Clone dialog: the selected instances, or null. */
   cloneDialog: InstanceKey[] | null;
+  /** Open Rename dialog (`ObjectList::rename_item`), with the target object/part and current name. */
+  renameDialog: { object: number; volume?: number; name: string } | null;
+  /** Open Edit Plate Name dialog (`PlateNameEditDialog`). */
+  plateNameDialog: { plate: number; name: string } | null;
+  /** Illegal rename characters warning (`Plater::show_illegal_characters_warning`). */
+  renameMessage: string | null;
   importMessage?: string;
   selectedObject: number | null;
   /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
@@ -301,6 +307,9 @@ export const useApp = create<AppState>(() => ({
   coordinates: "world",
   clipboardFilled: false,
   cloneDialog: null,
+  renameDialog: null,
+  plateNameDialog: null,
+  renameMessage: null,
   overrides: {},
   processDraft: {},
   processBaseValues: null,

@@ -14,6 +14,7 @@ import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../s
 import { useApp } from "../state/store";
 import { sameTarget } from "../state/filamentAssignment";
 import { partsSelection } from "../state/partsSelection";
+import { invalidateCut } from "../state/menuCommands";
 import { FilamentAssignment } from "./FilamentAssignment";
 import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
@@ -69,8 +70,8 @@ export function ObjectMenu({
   onClose: () => void;
   /** Opens the "Set number of instances" dialog. */
   onCopies: () => void;
-  /** Opens the "Clone" dialog for the object at its scene index. */
-  onClone: (index: number) => void;
+  /** Opens the "Clone" dialog for the object or instance at its scene index. */
+  onClone: (index: number, instance?: number) => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const selected = useApp((state) => state.filamentSelection);
@@ -153,6 +154,40 @@ export function ObjectMenu({
         overflowY: "auto",
       }}
     >
+      {object >= 0 && sceneObjects?.[object]?.isCut === true && (
+        <button
+          type="button"
+          role="menuitem"
+          title="Invalidate cut info"
+          disabled={slicing}
+          onClick={() => {
+            onClose();
+            void invalidateCut(object);
+          }}
+        >
+          Invalidate cut info
+        </button>
+      )}
+      {volume !== undefined && targets.length === 1 && object >= 0 && (
+        <button
+          type="button"
+          role="menuitem"
+          title="Rename the selected part"
+          onClick={() => {
+            onClose();
+            const volumeIndex = sceneObjects?.[object]?.volumes.findIndex(({ id }) => id === volume) ?? -1;
+            useApp.setState({
+              renameDialog: {
+                object,
+                volume,
+                name: volumeIndex >= 0 ? sceneObjects![object].volumes[volumeIndex].name : "",
+              },
+            });
+          }}
+        >
+          Rename
+        </button>
+      )}
       <FilamentAssignment targets={targets} onClose={onClose} />
       <ObjectMenuVolumes targets={targets} volume={volume} objectId={objectId} disabled={busy} onClose={onClose} />
       {wholeObject && flush?.object === object && flush.shown && (
@@ -160,23 +195,33 @@ export function ObjectMenu({
       )}
       {volume === undefined && targets.length === 1 && (
         <>
-          {/* MenuFactory::append_menu_item_clone (GUI_Factories.cpp:2375-2385):
-              an object item only; an instance item's clone is deferred. */}
-          {instance === undefined && (
-            <button
-              type="button"
-              role="menuitem"
-              title="Clone the selected object"
-              aria-keyshortcuts="Control+K"
-              disabled={slicing || object < 0}
-              onClick={() => {
-                onClose();
-                onClone(object);
-              }}
-            >
-              Clone
-            </button>
-          )}
+          <button
+            type="button"
+            role="menuitem"
+            title="Rename the selected object"
+            onClick={() => {
+              onClose();
+              useApp.setState({
+                renameDialog: { object, name: sceneObjects?.[object]?.name ?? "" },
+              });
+            }}
+          >
+            Rename
+          </button>
+          {/* MenuFactory::append_menu_item_clone (GUI_Factories.cpp:2375-2385). */}
+          <button
+            type="button"
+            role="menuitem"
+            title={instance === undefined ? "Clone the selected object" : "Clone the selected instance"}
+            aria-keyshortcuts="Control+K"
+            disabled={slicing || object < 0}
+            onClick={() => {
+              onClose();
+              onClone(object, instance);
+            }}
+          >
+            Clone
+          </button>
           {/* MenuFactory::append_menu_item_delete (GUI_Factories.cpp:584-595). */}
           <button
             type="button"
