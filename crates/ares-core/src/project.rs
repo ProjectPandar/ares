@@ -1,8 +1,14 @@
 mod archive;
 pub use archive::{ArchiveBrowseEntry, ZipArchiveReader};
 mod brim_ear_points;
+mod cut_connector;
 pub use brim_ear_points::BrimPoint;
 mod cut_information;
+pub use cut_connector::{
+    CutConnector, CutConnectorAttributes, CutConnectorShape, CutConnectorStyle, CutConnectorType,
+};
+pub(crate) use cut_connector::{column_major, rotation_transform};
+pub(crate) use cut_information::CutIdentityUpdate;
 
 mod domain;
 pub(crate) use domain::assembly;
@@ -65,6 +71,7 @@ mod xml;
 
 pub use amf::AmfLoadError;
 pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};
+pub(crate) use domain::connector_unit_bounds;
 pub(crate) use domain::mixed_filament::{
     check_mixed_load, check_mixed_load_raw, embedded_mixed_metadata, inherits_group_warning,
 };
@@ -79,6 +86,7 @@ pub(crate) use domain::{
     CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,
     uses_plate_name,
 };
+pub(crate) use domain::{ContourCut, PartSelection};
 pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
 pub use export::{
     AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject,

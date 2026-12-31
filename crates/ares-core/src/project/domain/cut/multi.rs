@@ -129,6 +129,71 @@ impl CutState {
     }
 }
 
+/// `distribute_modifiers_from_object` (`CutUtils.cpp:394-420`) for `perform_by_contour`.
+pub(super) fn distribute_modifiers(
+    volumes: &[ProjectVolume],
+    parts: &[super::CutPartSelection],
+    instance_matrix: Transform3d,
+    upper: &mut Vec<ProjectVolume>,
+    lower: &mut Vec<ProjectVolume>,
+) {
+    let bounds = |volumes: &[ProjectVolume]| -> Option<([f64; 3], [f64; 3])> {
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        for volume in volumes {
+            extend_bounds(
+                &mut min,
+                &mut max,
+                instance_matrix.then(volume.transform),
+                volume,
+            );
+        }
+        min[0].is_finite().then_some((min, max))
+    };
+    let upper_bounds = bounds(upper);
+    let lower_bounds = bounds(lower);
+    let intersects = |bounds: Option<([f64; 3], [f64; 3])>, volume: &ProjectVolume| {
+        let Some((min, max)) = bounds else {
+            return false;
+        };
+        let mut vmin = [f64::INFINITY; 3];
+        let mut vmax = [f64::NEG_INFINITY; 3];
+        extend_bounds(
+            &mut vmin,
+            &mut vmax,
+            instance_matrix.then(volume.transform),
+            volume,
+        );
+        (0..3).all(|axis| max[axis] > vmin[axis] && min[axis] < vmax[axis])
+    };
+    for (volume, part) in volumes.iter().zip(parts) {
+        if !part.is_modifier {
+            continue;
+        }
+        if intersects(upper_bounds, volume) {
+            upper.push(volume.clone());
+        }
+        if intersects(lower_bounds, volume) {
+            lower.push(volume.clone());
+        }
+    }
+}
+
+fn extend_bounds(
+    min: &mut [f64; 3],
+    max: &mut [f64; 3],
+    matrix: Transform3d,
+    volume: &ProjectVolume,
+) {
+    for vertex in volume.mesh.vertices() {
+        let point = matrix.transform_point(*vertex);
+        for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
+            min[axis] = min[axis].min(value);
+            max[axis] = max[axis].max(value);
+        }
+    }
+}
+
 fn modifier_sides(
     placements: Option<[Option<CutPlacementChoice>; 2]>,
     (min_z, max_z): (f64, f64),
@@ -178,8 +243,8 @@ impl ProjectObject {
         let (from_cut, instance_to_cut) = plane.in_instance_frame(offset);
         let placements = match output {
             CutOutput::Separate(placements) => Some(placements),
-            CutOutput::Parts => None,
-            CutOutput::Groove(_) | CutOutput::Connectors(_) => unreachable!(),
+            CutOutput::Parts | CutOutput::Selection => None,
+            CutOutput::Groove(_, _) | CutOutput::Connectors(_) => unreachable!(),
         };
         let mut state = CutState {
             from_cut,
@@ -292,7 +357,6 @@ impl ProjectObject {
             id: object_id,
             backup_id: None,
             cut_identity: None,
-            multi_groove: false,
             volumes,
             import_instances,
             instances,

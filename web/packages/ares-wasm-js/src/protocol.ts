@@ -12,6 +12,7 @@ import type {
   InstanceKey,
   PrimitiveShape,
 } from "./types.js";
+import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
@@ -28,11 +29,25 @@ import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
+export type {
+  CutConnector,
+  CutConnectorValidation,
+  CutGrooveMetrics,
+  CutConnectorShape,
+  CutConnectorStyle,
+  CutConnectorType,
+  CutFrame,
+  CutPlaneCutLine,
+  CutPlaneDragMove,
+  CutPlaneDragRotate,
+  CutPlaneRequest,
+  CutPlaneResponse,
+  CutPlaneState,
+} from "./cutPlaneProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
 export type { LayerRangesEdit } from "./layerRangesProtocol.js";
 export type { DropEdit } from "./dropProtocol.js";
 export type { PlaterEdit } from "./protocolEdits.js";
-
 export type WorkerRequest =
   | { id: number; kind: "init"; wasmUrl: string; jsRunnerUrl?: string }
   | { id: number; kind: "printConfigDef" }
@@ -654,6 +669,7 @@ export type WorkerRequest =
       globalOverrides?: Record<string, string | string[]>;
     }
   | PlaterFixModelRequest
+  | CutPlaneRequest
   | {
       id: number;
       kind: "platerLayerHeightProfile";

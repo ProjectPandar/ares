@@ -40,19 +40,49 @@ impl CutConnectorKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct CutIdentity {
-    pub(super) id: u64,
+pub(crate) struct CutIdentity {
+    pub(crate) id: u64,
     checksum: u64,
     connector_count: u64,
 }
 
+/// Inputs of `GLGizmoCut3D::perform_cut` / `update_object_cut_id`
+/// (`GLGizmoCut.cpp:3555-3574,3630-3663`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CutIdentityUpdate {
+    pub(crate) keep_upper: bool,
+    pub(crate) keep_lower: bool,
+    pub(crate) create_dowels: bool,
+    pub(crate) dowels_count: usize,
+    pub(crate) invalidate_cut_info: bool,
+    pub(crate) connectors_added: usize,
+    pub(crate) fresh_id: u64,
+}
+
 impl CutIdentity {
-    pub(super) fn new(id: u64, connector_count: usize, pin_count: usize) -> Self {
-        Self {
-            id,
-            checksum: 2 + pin_count as u64,
-            connector_count: connector_count as u64,
+    pub(super) fn after_cut(source: Option<Self>, update: CutIdentityUpdate) -> Option<Self> {
+        let mut identity = source.unwrap_or_else(Self::invalid);
+        identity.connector_count += update.connectors_added as u64;
+        if !update.keep_upper || !update.keep_lower || update.invalidate_cut_info {
+            return (identity.id != 0).then_some(identity);
         }
+        if identity.id == 0 {
+            identity.id = update.fresh_id;
+        }
+        let mut count: i64 = -1;
+        if update.keep_upper {
+            count += 1;
+        }
+        if update.keep_lower {
+            count += 1;
+        }
+        if update.create_dowels {
+            count += update.dowels_count as i64;
+        }
+        if count > 0 {
+            identity.checksum += count as u64;
+        }
+        Some(identity)
     }
 
     fn invalid() -> Self {
@@ -61,6 +91,12 @@ impl CutIdentity {
             checksum: 1,
             connector_count: 0,
         }
+    }
+}
+
+impl ProjectObject {
+    pub(crate) fn cut_identity(&self) -> Option<CutIdentity> {
+        self.cut_identity
     }
 }
 

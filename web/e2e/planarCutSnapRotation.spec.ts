@@ -1,13 +1,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { Page, TestInfo } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { familyArchive, lanes, nativeMember } from "./planarCutDowelArchive";
-import { expectCutArchive, expectCutScene, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
+import { expectCutArchive, expectCutScene, exportedGeometry, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -39,33 +40,27 @@ function firstDifferentLine(actual: string, expected: string) {
   return null;
 }
 
-function rotationInput(info: TestInfo, angle: number) {
-  const input = info.outputPath(`snap-rotation-${angle}.json`);
-  writeFileSync(
-    input,
-    JSON.stringify({
-      name: `snap-rotation-${angle}`,
-      bed_z: 5,
-      snap_space_proportion: snap.spaceProportion,
-      snap_bulge_proportion: snap.bulgeProportion,
-      connectors: [
-        {
-          type: "Snap",
-          style: "Prism",
-          shape: "Circle",
-          center: [136.75, 135],
-          radius: snap.radius,
-          height: snap.depth,
-          radius_tolerance: snap.radiusTolerance,
-          height_tolerance: snap.heightTolerance,
-          z_angle: (angle * Math.PI) / 180,
-        },
-      ],
-    }),
-  );
-  return input;
+function requestFor(angle: number): CutRequest {
+  const plane = cutPlane();
+  return planeRequest({
+    plane,
+    snap: { space: snap.spaceProportion, bulge: snap.bulgeProportion },
+    connectors: [
+      connectorAt(plane, {
+        type: "snap",
+        style: "prism",
+        shape: "circle",
+        center: [136.75, 135],
+        radius: snap.radius,
+        height: snap.depth,
+        radius_tolerance: snap.radiusTolerance,
+        height_tolerance: snap.heightTolerance,
+        z_angle: (angle * Math.PI) / 180,
+      }),
+    ],
+    slice: false,
+  });
 }
-
 let server: PreviewServer;
 test.beforeAll(async () => {
   const outDir = `${test.info().project.outputDir}/planar-cut-snap-rotation-page`;
@@ -76,9 +71,9 @@ test.afterAll(async () => server?.close());
 
 test("Planar Cut Snap rotation preserves circular meshes and rotates transforms", async ({ page }, info) => {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_CONNECTOR_LIST_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca ordered connector-list cut probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "The ordered connector-list probe is required");
   test.skip(
@@ -89,8 +84,8 @@ test("Planar Cut Snap rotation preserves circular meshes and rotates transforms"
   await page.goto(server.resolvedUrls!.local[0]);
   await expect(page.getByTestId("ready")).toHaveText("ready", { timeout: 60_000 });
   for (const angle of [0, 45]) {
-    const { receipt, project } = nativeCut(probe!, fixture, `snap-rotation-${angle}`, info, rotationInput(info, angle));
-    expect(receipt).toMatchObject({ schema: 10, bed_z: 5, object_count: 2, volume_count: 4 });
+    const { receipt, project } = runCut(probe!, fixture, requestFor(angle), info);
+    expect(receipt).toMatchObject({ bed_z: 5, object_count: 2, volume_count: 4 });
     await call(page, "load", [...readFileSync(project)], `native-snap-rotation-${angle}.3mf`);
     const nativeArchive = await familyArchive(page, project);
     const identifyIds = nativeArchive.build.map(

@@ -13,7 +13,7 @@ selection, strict latency budgets, and versioned GHCR container images.
 | `.github/workflows/oracles-build.yml` | `workflow_dispatch`, `push: main` on oracle recipe/patch paths | Builds the 8 pinned OrcaSlicer v2.5.0 Nix oracle variants (cached by deterministic recipe tag), stages their deduplicated runtime closure + preset catalog into `ghcr.io/<owner>/<repo>/ci-oracles:<tag>`, and retains the latest 3 versions. |
 | `.github/workflows/toolchain-build.yml` | `workflow_dispatch`, `push: main` on `scripts/ci/toolchain-image.*` or `ci-toolchain.Dockerfile` | Builds and publishes SHA-256-verified `ghcr.io/<owner>/<repo>/ci-toolchain:base-<hash>` and `browsers-<hash>` images (Rust `1.99.0`, `cargo-nextest`, `wasm-bindgen`, pinned Bun canary, `hk`, Playwright). |
 
-The oracle image includes the source-pinned `cut-groove` observer used by the web Dovetail cases. The web shard restore exports its verified executable as `ARES_ORCA_CUT_GROOVE_BIN`.
+The oracle image includes the source-pinned `cut-plane` observer used by the web Cut and Dovetail cases. The web shard restore exports its verified executable as `ARES_ORCA_CUT_PLANE_BIN`.
 
 ## Non-Negotiable Rules & Latency Budgets
 

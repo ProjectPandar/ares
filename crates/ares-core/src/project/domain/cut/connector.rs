@@ -32,6 +32,16 @@ pub(super) fn square_mesh(top_radius: f32) -> CutMesh {
 
 // `its_make_cylinder` and `its_make_frustum`, centered on creation.
 pub(super) fn radial_mesh(top_radius: f32, sectors: u32) -> CutMesh {
+    let mut vertices = radial_vertices(top_radius, sectors);
+    // Model.cpp centers the mesh before the gizmo sets the connector transform.
+    center_vertices(&mut vertices);
+    CutMesh {
+        vertices,
+        triangles: radial_triangles(sectors),
+    }
+}
+
+pub(super) fn radial_vertices(top_radius: f32, sectors: u32) -> Vec<[f32; 3]> {
     let mut vertices = Vec::with_capacity((2 * sectors + 2) as usize);
     vertices.extend([
         [0.0, 0.0, 0.0],
@@ -39,12 +49,18 @@ pub(super) fn radial_mesh(top_radius: f32, sectors: u32) -> CutMesh {
         [0.0, 1.0, 0.0],
         [0.0, top_radius, 1.0],
     ]);
-    let mut triangles = Vec::with_capacity((4 * sectors) as usize);
     let angle_step = std::f64::consts::TAU / f64::from(sectors);
     for sector in 1..sectors {
         let angle = (f64::from(sector) * angle_step) as f32;
         let (sin, cos) = crate::scalar_math::sincosf::sin_cos(angle);
         vertices.extend([[-sin, cos, 0.0], [-sin * top_radius, cos * top_radius, 1.0]]);
+    }
+    vertices
+}
+
+fn radial_triangles(sectors: u32) -> Vec<[u32; 3]> {
+    let mut triangles = Vec::with_capacity((4 * sectors) as usize);
+    for sector in 1..sectors {
         let i = 3 + 2 * sector;
         triangles.extend([
             [0, i - 1, i - 3],
@@ -60,10 +76,5 @@ pub(super) fn radial_mesh(top_radius: f32, sectors: u32) -> CutMesh {
         [last, 2, 3],
         [last, last - 1, 2],
     ]);
-    // Model.cpp centers the mesh before the gizmo sets the connector transform.
-    center_vertices(&mut vertices);
-    CutMesh {
-        vertices,
-        triangles,
-    }
+    triangles
 }

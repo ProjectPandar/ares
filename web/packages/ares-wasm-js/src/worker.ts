@@ -61,6 +61,7 @@ import { handlePlaterSource } from "./workerPlaterSource.js";
 import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
+import { handleCutPlane } from "./workerCutPlane.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
 import { handleConfigRuleRequest } from "./workerConfigRules.js";
@@ -443,6 +444,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerObjectTableEdit":
     case "platerObjectTablePastePlan":
       return handleObjectTable(request, sessions);
+    case "platerCutPlane":
+      return handleCutPlane(request, sessions);
     case "platerShownArrangeSettings":
       return handlePlaterMisc(request, sessions);
     case "platerSetInstalledVendors":

@@ -16,6 +16,7 @@ import { zoomToBox } from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
 import { disposeGeometries } from "./dispose";
+import { CutPlaneOverlay } from "./cutPlane";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
@@ -121,6 +122,7 @@ export class Viewport {
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
   readonly #paintOverlay: PaintOverlay;
+  readonly cutPlane: CutPlaneOverlay;
   onPick?: (objectId: number | null) => void;
   onPickPlate?: (plate: number) => void;
   /** A right click without a drag where instances can be edited. */
@@ -176,6 +178,7 @@ export class Viewport {
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
+    this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
@@ -1211,6 +1214,7 @@ export class Viewport {
     this.#layerRangeHints.dispose();
     this.#gizmos.dispose();
     this.#paintOverlay.dispose();
+    this.cutPlane.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
     this.#centerOfMass.dispose();

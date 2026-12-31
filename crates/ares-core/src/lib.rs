@@ -135,11 +135,13 @@ pub use options::{
 };
 pub use options::{layer_range_accepts, object_accepts, part_accepts};
 pub use plater::{
-    ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,
-    CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
-    CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle, CutSnap, ExtruderSwitchTag,
-    FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget, FixModelFailure, FixModelReport,
-    FlushData, FlushNozzle, FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit,
+    ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry,
+    CutConnectorValidation, CutContourOptions, CutDowel, CutDowelShape, CutFrame, CutGroove,
+    CutGrooveCut, CutGrooveMetrics, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
+    CutPlacementChoice, CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate, CutPlaneState,
+    CutPlug, CutPlugShape, CutPlugStyle, CutSeparate, CutSnap, ExtruderSwitchTag, FilamentSlot,
+    FilamentSlotEdit, FilamentSlots, FilamentTarget, FixModelFailure, FixModelReport, FlushData,
+    FlushNozzle, FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit,
     LayerSequence, LayerSliderMode, NozzleCountDialog, NozzleCountPrinter, NozzleCountRow,
     NozzleCountState, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection, ObjectOrder,
     ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit, ObjectTableOutcome,
@@ -243,7 +245,8 @@ pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
     AmfLoadError, AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliModel,
     CliModelLoad, CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution,
-    CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange, LayerRangeBoundSide,
+    CustomGCodeInfo, CustomGCodeMode, CutConnector, CutConnectorAttributes, CutConnectorShape,
+    CutConnectorStyle, CutConnectorType, ImportedStl, LayerConfigRange, LayerRangeBoundSide,
     LoadStrategy, LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo,
     ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project,
     ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,

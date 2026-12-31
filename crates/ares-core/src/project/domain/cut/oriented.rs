@@ -4,37 +4,33 @@ use super::{
 };
 use crate::{CutOrientedConnector, SliceError};
 
+pub(super) struct ConnectorTools {
+    pub(super) tools: Vec<[ProjectVolume; 2]>,
+    pub(super) pins: Vec<ProjectObject>,
+}
+
+pub(super) struct ConnectorTarget<'a> {
+    pub(super) selected: &'a ProjectInstance,
+    pub(super) solid_ids: [u32; 2],
+    pub(super) object_id: u32,
+    pub(super) label: u32,
+}
+
 impl ProjectObject {
-    pub(super) fn cut_oriented_connectors(
+    pub(super) fn connector_tools(
         &self,
-        selected: &ProjectInstance,
-        halves: [CutPart; 2],
-        (connectors, plane, offset, from_cut, to_cut): (
-            &[CutOrientedConnector],
-            &CutPlane,
-            Point3d,
-            Transform3d,
-            Transform3d,
-        ),
-        (object_id, label): (u32, u32),
-    ) -> Result<Vec<Self>, SliceError> {
-        let solid_ids = halves.each_ref().map(|part| part.volume.id());
+        target: ConnectorTarget<'_>,
+        connectors: &[CutOrientedConnector],
+        (offset, from_cut, to_cut): (Point3d, Transform3d, Transform3d),
+    ) -> Result<ConnectorTools, SliceError> {
+        let ConnectorTarget {
+            selected,
+            solid_ids,
+            object_id,
+            label,
+        } = target;
         let pin_start = solid_ids[1] + 1 + connectors.len() as u32;
-        let mut halves = halves
-            .into_iter()
-            .enumerate()
-            .map(|(side, part)| {
-                let placement = if side == 0 {
-                    crate::CutPlacementChoice::PlaceOnCut
-                } else {
-                    crate::CutPlacementChoice::KeepOrientation
-                };
-                (
-                    placed_min_z(&part.volume, plane.placement(side, placement)),
-                    vec![part.volume],
-                )
-            })
-            .collect::<Vec<_>>();
+        let mut tools = Vec::with_capacity(connectors.len());
         let mut pins = Vec::new();
         for (index, &connector) in connectors.iter().enumerate() {
             let ordinal = index as u32 + 1;
@@ -46,7 +42,7 @@ impl ProjectObject {
                 CutOrientedConnector::TriangularDowel(_) => DowelProfile::Triangle,
                 _ => DowelProfile::Square,
             };
-            let tools = match connector {
+            let pair = match connector {
                 CutOrientedConnector::Plug(plug) => {
                     self.oriented_plug_volumes(plug, (offset, from_cut, &name, ids))
                 }
@@ -64,7 +60,7 @@ impl ProjectObject {
                         dowel.center[1] - offset.y,
                         dowel.center[2] - offset.z,
                     );
-                    let (tools, pin) = self.dowel_volumes(
+                    let (pair, pin) = self.dowel_volumes(
                         (dowel, dowel_profile),
                         (center, from_cut, Some(to_cut)),
                         &name,
@@ -76,11 +72,56 @@ impl ProjectObject {
                         (object_id + 2 + pin_index, label + 2 + pin_index),
                         dowel.depth_per_side,
                     ));
-                    tools
+                    pair
                 }
             };
-            for (side, ((min_z, volumes), tool)) in halves.iter_mut().zip(tools).enumerate() {
-                update_min_z(min_z, &tool, side, plane);
+            tools.push(pair);
+        }
+        Ok(ConnectorTools { tools, pins })
+    }
+
+    pub(super) fn cut_oriented_connectors(
+        &self,
+        selected: &ProjectInstance,
+        halves: [CutPart; 2],
+        (connectors, plane, offset, from_cut, to_cut): (
+            &[CutOrientedConnector],
+            &CutPlane,
+            Point3d,
+            Transform3d,
+            Transform3d,
+        ),
+        ((object_id, label), placement): ((u32, u32), crate::CutPlacement),
+    ) -> Result<Vec<Self>, SliceError> {
+        let solid_ids = halves.each_ref().map(|part| part.volume.id());
+        let mut halves = halves
+            .into_iter()
+            .enumerate()
+            .map(|(side, part)| {
+                let choice = if side == 0 {
+                    placement.upper
+                } else {
+                    placement.lower
+                };
+                (
+                    placed_min_z(&part.volume, plane.placement(side, choice)),
+                    vec![part.volume],
+                )
+            })
+            .collect::<Vec<_>>();
+        let ConnectorTools { tools, pins } = self.connector_tools(
+            ConnectorTarget {
+                selected,
+                solid_ids,
+                object_id,
+                label,
+            },
+            connectors,
+            (offset, from_cut, to_cut),
+        )?;
+        for tool in tools {
+            for (side, ((min_z, volumes), tool)) in halves.iter_mut().zip(tool).enumerate() {
+                update_min_z(min_z, &tool, side, plane, placement);
                 volumes.push(tool);
             }
         }
@@ -97,9 +138,9 @@ impl ProjectObject {
                         plane.placement(
                             side as usize,
                             if side == 0 {
-                                crate::CutPlacementChoice::PlaceOnCut
+                                placement.upper
                             } else {
-                                crate::CutPlacementChoice::KeepOrientation
+                                placement.lower
                             },
                         ),
                         min_z,
@@ -110,14 +151,20 @@ impl ProjectObject {
     }
 }
 
-fn update_min_z(min_z: &mut f64, tool: &ProjectVolume, side: usize, plane: &CutPlane) {
+fn update_min_z(
+    min_z: &mut f64,
+    tool: &ProjectVolume,
+    side: usize,
+    plane: &CutPlane,
+    placement: crate::CutPlacement,
+) {
     if tool.volume_type != ProjectVolumeType::ModelPart {
         return;
     }
-    let placement = if side == 0 {
-        crate::CutPlacementChoice::PlaceOnCut
+    let choice = if side == 0 {
+        placement.upper
     } else {
-        crate::CutPlacementChoice::KeepOrientation
+        placement.lower
     };
-    *min_z = (*min_z).min(placed_min_z(tool, plane.placement(side, placement)));
+    *min_z = (*min_z).min(placed_min_z(tool, plane.placement(side, choice)));
 }
