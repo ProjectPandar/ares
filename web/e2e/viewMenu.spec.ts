@@ -11,6 +11,7 @@ async function openMenu(page: Page) {
 }
 
 test("View menu rows toggle the viewport state", async ({ page }) => {
+  page.setDefaultTimeout(20_000);
   test.setTimeout(300_000);
   await openApp(page);
   await importAppFixture(page, "section-pixels.3mf", new Uint8Array(fixture()));
@@ -119,6 +120,7 @@ test("Gridlines switch changes one grid-line pixel and leaves the neighbour unch
 });
 
 test("Axes show the world origin on plate one and stay there after Add plate", async ({ page }) => {
+  page.setDefaultTimeout(20_000);
   await openApp(page);
   await importAppFixture(page, "section-pixels.3mf", new Uint8Array(fixture()));
   await poll(async () => (await uiProbe(page)).objects.length).toBe(2);

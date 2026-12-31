@@ -6,7 +6,7 @@
   flex-direction: column-reverse;
   align-items: center;
   gap: 4px;
-  z-index: 5;
+  z-index: 11;
 }
 .canvas-toolbar .section-panel {
   position: absolute;
@@ -43,6 +43,7 @@
 
 .canvas-toolbar .view-menu {
   position: absolute;
+  z-index: 12;
   left: 0;
   bottom: 40px;
   transform: none;
