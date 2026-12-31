@@ -2,8 +2,7 @@
  * IndexedDB store of incremental auto backups (`Format/bbs_3mf.cpp:9218-9580,9775-9880`):
  * one `ares-backup` database with owner records (`owners`, key = owner) and split members
  * (`members`, key = `[owner, name]`). One backup is one readwrite transaction over both stores.
- * Member bytes are stored as `Blob` so IndexedDB clones them by reference instead of copying
- * them on the main thread.
+ * Member bytes are stored as the worker's `Uint8Array`; `Blob` fails in WebKit private windows.
  */
 import { notifications } from "../notifications/center";
 
@@ -14,7 +13,7 @@ const MEMBERS = "members";
 export interface BackupOwnerRecord {
   owner: string;
   origin: string;
-  manifest: Blob;
+  manifest: Uint8Array;
   updatedAt: number;
   closed: boolean;
 }
@@ -22,8 +21,8 @@ export interface BackupOwnerRecord {
 export interface BackupWrite {
   owner: string;
   origin: string;
-  manifest: Uint8Array<ArrayBuffer>;
-  written: { name: string; bytes: Uint8Array<ArrayBuffer> }[];
+  manifest: Uint8Array;
+  written: { name: string; bytes: Uint8Array }[];
   removed: string[];
   updatedAt?: number;
 }
@@ -92,12 +91,12 @@ export async function storeBackup(write: BackupWrite): Promise<boolean> {
       owners.put({
         owner: write.owner,
         origin: write.origin,
-        manifest: new Blob([write.manifest]),
+        manifest: write.manifest,
         updatedAt: write.updatedAt ?? Date.now(),
         closed: false,
       });
       for (const member of write.written) {
-        members.put(new Blob([member.bytes]), [write.owner, member.name]);
+        members.put(member.bytes, [write.owner, member.name]);
       }
       for (const name of write.removed) members.delete([write.owner, name]);
     } catch (error) {
@@ -137,8 +136,7 @@ export async function readBackupMember(owner: string, name: string): Promise<Uin
     const transaction = db.transaction(MEMBERS, "readonly");
     const request = transaction.objectStore(MEMBERS).get([owner, name]);
     await done(transaction);
-    const value = request.result as Blob | undefined;
-    return value === undefined ? undefined : new Uint8Array(await value.arrayBuffer());
+    return request.result as Uint8Array | undefined;
   } finally {
     db.close();
   }

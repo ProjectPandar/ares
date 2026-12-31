@@ -4,7 +4,7 @@ import { chromiumLaunch as chromium } from "./e2e/chromiumLaunch";
 // Touch-emulated phones and tablets run the mobile flow and import interaction checks.
 const webkit = { executablePath: process.env.ARES_E2E_WEBKIT || undefined };
 const mobileSpecs = /mobile\.spec\.ts$/;
-const touchSpecs = [mobileSpecs, /importLoading\.spec\.ts$/];
+const touchSpecs = [mobileSpecs, /importLoading\.spec\.ts$/, /backupStore\.spec\.ts$/];
 const streamingSpec = /\/gcodeProcessorStreaming\.spec\.ts$/;
 // Specs that pack a workspace package (`bun pm pack` runs `prepack`, which empties its dist) or build
 // a page that imports one from its dist: one at a time, so no pack empties a dist another spec is
