@@ -42,6 +42,37 @@ fn cube(lo: [f32; 3], hi: [f32; 3]) -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
     (vertices, faces)
 }
 
+fn ring() -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
+    let outer = [[-5.0f32, -5.0], [5.0, -5.0], [5.0, 5.0], [-5.0, 5.0]];
+    let inner = [[-2.0f32, -2.0], [2.0, -2.0], [2.0, 2.0], [-2.0, 2.0]];
+    let mut vertices = Vec::new();
+    for z in [-5.0f32, 5.0] {
+        for p in outer.iter().chain(inner.iter()) {
+            vertices.push([p[0], p[1], z]);
+        }
+    }
+    let mut triangles = Vec::new();
+    for layer in 0..2 {
+        let base = layer * 8;
+        for i in 0..4 {
+            let next = (i + 1) % 4;
+            let o = base + i;
+            let on = base + next;
+            let h = base + 4 + i;
+            let hn = base + 4 + next;
+            if layer == 0 {
+                triangles.extend([[o, on, hn], [o, hn, h]]);
+            } else {
+                triangles.extend([[o, hn, on], [o, h, hn]]);
+            }
+            let top = 8;
+            triangles.extend([[o, on, on + top], [o, on + top, o + top]]);
+            triangles.extend([[h, hn + top, hn], [h, h + top, hn + top]]);
+        }
+    }
+    (vertices, triangles)
+}
+
 fn column_major(columns: [[f64; 3]; 3], translation: [f64; 3]) -> Transform3d {
     Transform3d::from_column_major([
         columns[0][0],
@@ -126,7 +157,7 @@ fn find_fixture_mesh() -> (Vec<[f32; 3]>, Vec<[u32; 3]>, Transform3d) {
 }
 
 fn cases() -> Vec<Case> {
-    let mut cases = Vec::with_capacity(6);
+    let mut cases = Vec::with_capacity(7);
     let (centered, cube_faces) = cube([-5.0, -5.0, -5.0], [5.0, 5.0, 5.0]);
     cases.push(Case {
         name: "cube-sunk-2mm".into(),
@@ -137,6 +168,16 @@ fn cases() -> Vec<Case> {
             [0.0, 0.0, -2.0],
         ),
         expected: Some(8),
+    });
+    cases.push(Case {
+        name: "ring-with-hole".into(),
+        vertices: ring().0,
+        triangles: ring().1,
+        world: column_major(
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            [0.0, 0.0, -2.0],
+        ),
+        expected: None,
     });
     let (mut fixture_vertices, fixture_triangles, fixture_world) = find_fixture_mesh();
     let fixture_world = shift_to_center(&mut fixture_vertices, fixture_world);
