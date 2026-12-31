@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { vendorProfiles } from "./filamentOracle";
 import { projectConfig } from "./settingsOracle";
+import { importPresets } from "./importPresets";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const orca = process.env.ORCA_SLICER_DIR ?? `${repositoryRoot}OrcaSlicer/`;
@@ -138,13 +139,10 @@ test("imported printer presets list the compatible processes and filaments", asy
   await expect(sliceButton).toBeEnabled();
 
   // MainFrame::load_config_file: File > Import > Import Configs.
-  await page
-    .getByTestId("preset-import-input")
-    .setInputFiles([expected.bundle, expected.filament].map((name) => `${repositoryRoot}tests/presets/${name}`));
-  // The input change starts importPresetFiles without waiting for it; the worker parses the files after.
-  const importResult = page.getByRole("dialog", { name: "Import result", exact: true });
-  await expect(importResult).toBeVisible();
-  await importResult.getByRole("button", { name: "OK", exact: true }).click();
+  await importPresets(
+    page,
+    [expected.bundle, expected.filament].map((name) => `${repositoryRoot}tests/presets/${name}`),
+  );
   await expect
     .poll(() => groupOptions(page, "Printer preset", "User presets"), { timeout: 30_000 })
     .toEqual([expected.printer]);

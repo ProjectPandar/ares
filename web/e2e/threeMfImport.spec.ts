@@ -6,6 +6,7 @@ import { pickProjectDrop, projectDropDialog } from "./projectDrop";
 import { unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { chooseHeldGeometryPreset, openHeldGeometryWithPresets } from "./heldGeometryPresets";
+import { importPresets } from "./importPresets";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/three-mf-import/`;
@@ -296,7 +297,8 @@ test("normal import opens a generated configless 3MF with selected presets", asy
       filament_diameter: [1.75],
     },
   ].map((profile) => ({ ...profile, version: "2.5.0.0" }));
-  await page.getByTestId("preset-import-input").setInputFiles(
+  await importPresets(
+    page,
     profiles.map((profile) => ({
       name: `${profile.name}.json`,
       mimeType: "application/json",
