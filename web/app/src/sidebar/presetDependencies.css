@@ -1,0 +1,49 @@
+.dependency-widget {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dependency-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.dependency-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dependency-filter .search {
+  flex: 1;
+  min-width: 0;
+}
+.dependency-link {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #009687;
+  cursor: pointer;
+  font: inherit;
+}
+.dependency-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 360px;
+  overflow: auto;
+}
+.dependency-option {
+  min-height: 28px;
+}
+@media (max-width: 600px) {
+  .dependency-dialog .dependency-option,
+  .dependency-dialog .dependency-link,
+  .dependency-dialog .dialog-footer .button {
+    min-height: 44px;
+  }
+  .dependency-dialog .dependency-option {
+    display: flex;
+    align-items: center;
+  }
+}

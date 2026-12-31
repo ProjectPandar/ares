@@ -5,6 +5,7 @@ import { useApp, type ViewMode } from "../state/store";
 import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } from "./dynamicFilamentList";
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
+import { CompatiblePresets } from "./CompatiblePresets";
 import { OptionControl, OptionField } from "./OptionField";
 import {
   ConfigRulesDialog,
@@ -30,6 +31,8 @@ interface RowContext {
   ruleEditWriter?: (key: string) => RuleChangeWriter;
   /** The object tab keeps Enable support's legacy checkbox name and Reset button. */
   supportReset?: boolean;
+  /** The active printer name for the dependency dialog's printer technology filter. */
+  printer?: string;
 }
 
 /**
@@ -96,6 +99,10 @@ function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): bo
 
 type RuleEditor = Pick<FieldRulesState, "fields" | "editOption">;
 
+function compatibilityAll(values: Record<string, unknown>, key: string, state?: Record<string, boolean>): boolean {
+  return state?.[key] ?? (Array.isArray(values[key]) ? values[key].length === 0 : true);
+}
+
 function Row({
   row,
   context,
@@ -103,6 +110,8 @@ function Row({
   defs,
   rules,
   modelTarget,
+  compatAll,
+  onCompatAll,
 }: {
   row: LayoutRow;
   context: RowContext;
@@ -110,6 +119,8 @@ function Row({
   defs: ReadonlyMap<string, ConfigOptionDef>;
   rules?: RuleEditor;
   modelTarget: boolean;
+  compatAll?: Record<string, boolean>;
+  onCompatAll?: (key: string, value: boolean) => void;
 }) {
   const readOnly = !context.overrides;
   switch (row.kind) {
@@ -168,6 +179,27 @@ function Row({
       );
     }
     default: {
+      if (row.kind === "widget" && (row.key === "compatible_printers" || row.key === "compatible_prints")) {
+        const def = defs.get(row.key);
+        const kind = row.key === "compatible_printers" ? "printers" : "prints";
+        const all = compatibilityAll(values, row.key, compatAll);
+        return (
+          <div className="option-row" data-option={row.key}>
+            <span className="option-label" title={def?.tooltip ?? undefined}>
+              {def?.label ?? row.key}
+            </span>
+            <CompatiblePresets
+              kind={kind}
+              value={values[row.key]}
+              printer={context.printer}
+              disabled={readOnly}
+              all={all}
+              onAllChange={(next) => onCompatAll?.(row.key, next)}
+              onWrite={context.onWrite && ((value) => context.onWrite!(row.key, value))}
+            />
+          </div>
+        );
+      }
       const def = defs.get(row.key);
       if (!def) {
         return (
@@ -184,14 +216,28 @@ function Row({
           </div>
         );
       }
+      const conditionKey =
+        def.key === "compatible_printers_condition"
+          ? "compatible_printers"
+          : def.key === "compatible_prints_condition"
+            ? "compatible_prints"
+            : null;
+      const conditionEnabled = conditionKey === null || compatibilityAll(values, conditionKey, compatAll);
+      const ruleDisabled = rules?.fields[row.key]?.enabled === false;
       return (
         <OptionField
           def={def}
           {...bound(context, def, row.index, modelTarget)}
           label={rules?.fields[row.key]?.label ?? row.label ?? def.label ?? ""}
           readOnly={readOnly || row.kind === "widget"}
-          disabled={optionLocked(def, values) || rules?.fields[row.key]?.enabled === false}
-          ruleReason={rules?.fields[row.key]?.enabled === false ? rules.fields[row.key].reason : undefined}
+          disabled={optionLocked(def, values) || ruleDisabled || !conditionEnabled}
+          ruleReason={
+            !conditionEnabled
+              ? 'Select "All" to edit the compatibility condition instead of using an explicit profile list.'
+              : ruleDisabled
+                ? rules.fields[row.key].reason
+                : undefined
+          }
           code={row.kind === "option" && row.code}
           full={row.kind === "option" && row.full}
           onEdit={
@@ -222,6 +268,8 @@ function Group({
   focusKey,
   rules,
   modelTarget,
+  compatAll,
+  onCompatAll,
 }: {
   group: LayoutGroup;
   context: RowContext;
@@ -230,6 +278,8 @@ function Group({
   focusKey?: string;
   rules?: RuleEditor;
   modelTarget: boolean;
+  compatAll?: Record<string, boolean>;
+  onCompatAll?: (key: string, value: boolean) => void;
 }) {
   const defs = useApp((state) => state.configDefs);
   // Lines hidden by the mode, dependency rules or missing config keys are skipped.
@@ -261,6 +311,8 @@ function Group({
             defs={defs}
             rules={rules}
             modelTarget={modelTarget}
+            compatAll={compatAll}
+            onCompatAll={onCompatAll}
           />
         ))}
       </div>
@@ -302,6 +354,12 @@ export function SettingsPages({
   const overrides = context?.overrides;
   const values = useMemo(() => (baseValues ? { ...baseValues, ...(overrides ?? {}) } : {}), [baseValues, overrides]);
   const [title, setTitle] = useState(pages[0].title);
+  const compatKey = JSON.stringify([values.compatible_printers, values.compatible_prints]);
+  const [compatState, setCompatState] = useState<{ key: string; values: Record<string, boolean> }>({
+    key: "",
+    values: {},
+  });
+  const compatAll = compatState.key === compatKey ? compatState.values : {};
   // Until the engine has loaded PrintConfigDef the (empty) tab lists every page.
   const shown = useMemo(
     () =>
@@ -403,6 +461,13 @@ export function SettingsPages({
             focusKey={focusKey}
             rules={ruleKind ? rules : undefined}
             modelTarget={modelTarget}
+            compatAll={compatAll}
+            onCompatAll={(key, value) =>
+              setCompatState((previous) => ({
+                key: compatKey,
+                values: { ...(previous.key === compatKey ? previous.values : {}), [key]: value },
+              }))
+            }
           />
         ))}
       {ruleKind && rules.error && (
