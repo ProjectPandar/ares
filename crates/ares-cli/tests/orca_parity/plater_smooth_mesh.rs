@@ -218,13 +218,8 @@ fn smooth_mesh_matches_original_probe() {
     assert!(ares_core::smooth_triangle_mesh(&invalid).is_err());
     let mut unused = cube();
     unused.vertices.push([9.0, 8.0, 7.0]);
-    assert_eq!(
-        ares_core::smooth_triangle_mesh(&unused)
-            .unwrap()
-            .vertices
-            .last(),
-        Some(&[9.0, 8.0, 7.0])
-    );
+    let smoothed = ares_core::smooth_triangle_mesh(&unused).unwrap();
+    assert_eq!(smoothed.vertices[8], [9.0, 8.0, 7.0]);
 }
 
 fn find_volume(session: &PlaterSession, object: u32, volume: u32) -> &ProjectVolume {
