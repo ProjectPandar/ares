@@ -276,6 +276,8 @@ export function SettingsDialog({
         )}
         <div className="stack process">
           <SettingsPages
+            key={printer ? "printer" : "filament"}
+            rememberAs={printer ? "printer" : "filament"}
             pages={printer && values ? printerPages(values) : printer ? PRINTER_PAGES : FILAMENT_PAGES}
             context={
               values && {

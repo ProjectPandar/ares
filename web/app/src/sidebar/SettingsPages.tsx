@@ -268,6 +268,9 @@ function Group({
   );
 }
 
+/** The page each settings tab selected last (`Tab::m_last_select_item`, Tab.cpp:7994-8000). */
+const rememberedPages = new Map<string, string>();
+
 /** A settings `Tab`: the page selector of the pages the mode shows plus the optgroups of the active `Page`. */
 export function SettingsPages({
   pages,
@@ -279,8 +282,11 @@ export function SettingsPages({
   ruleKind,
   focusPage,
   ruleWriter: explicitRuleWriter,
+  rememberAs,
 }: {
   pages: LayoutPage[];
+  /** Identity whose selected page this tab keeps across unmounts and scope switches. */
+  rememberAs: string;
   context: RowContext | null;
   empty?: string;
   /** The extruder switch, shown above a page with options bound to its slot. */
@@ -301,7 +307,11 @@ export function SettingsPages({
   const baseValues = context?.values;
   const overrides = context?.overrides;
   const values = useMemo(() => (baseValues ? { ...baseValues, ...(overrides ?? {}) } : {}), [baseValues, overrides]);
-  const [title, setTitle] = useState(pages[0].title);
+  const [title, setTitle] = useState(() => rememberedPages.get(rememberAs) ?? pages[0].title);
+  const selectTitle = (next: string) => {
+    rememberedPages.set(rememberAs, next);
+    setTitle(next);
+  };
   // Until the engine has loaded PrintConfigDef the (empty) tab lists every page.
   const shown = useMemo(
     () =>
@@ -344,8 +354,13 @@ export function SettingsPages({
     const target = searchTargetPage(shown, focusKey, focusPage);
     if (!target) return;
     appliedTitle.current = focusToken;
-    if (title !== target.title) queueMicrotask(() => setTitle(target.title));
-  }, [focusToken, focusKey, focusPage, shown, title]);
+    if (title !== target.title) {
+      queueMicrotask(() => {
+        rememberedPages.set(rememberAs, target.title);
+        setTitle(target.title);
+      });
+    }
+  }, [focusToken, focusKey, focusPage, shown, title, rememberAs]);
   const hasContext = context !== null;
   useEffect(() => {
     if (!hasContext || focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
@@ -382,7 +397,7 @@ export function SettingsPages({
             aria-selected={page === current}
             className={page === current ? "process-tab active" : "process-tab"}
             onClick={() => {
-              setTitle(page.title);
+              selectTitle(page.title);
               if (focusToken !== undefined) clearOptionJump(focusToken);
             }}
           >
