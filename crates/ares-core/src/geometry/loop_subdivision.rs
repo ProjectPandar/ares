@@ -41,10 +41,15 @@ fn face_vertex_adjacency(
     Ok((adjacency, offsets))
 }
 
+struct TriangleAdjacency {
+    neighbors: Vec<[i32; 3]>,
+    corners: Vec<[i32; 3]>,
+}
+
 fn triangle_triangle_adjacency(
     faces: &[[i32; 3]],
     vertex_count: usize,
-) -> Result<(Vec<[i32; 3]>, Vec<[i32; 3]>), SliceError> {
+) -> Result<TriangleAdjacency, SliceError> {
     let (adjacency, offsets) = face_vertex_adjacency(faces, vertex_count)?;
     let mut neighbors = vec![[-1i32; 3]; faces.len()];
     for (face_index, face) in faces.iter().enumerate() {
@@ -53,16 +58,8 @@ fn triangle_triangle_adjacency(
             let next = face[(corner + 1) % 3];
             let start = offsets[vertex as usize];
             let end = offsets[vertex as usize + 1];
-            for &neighbor in &adjacency[start..end] {
-                if neighbor == face_index {
-                    continue;
-                }
-                let other = faces[neighbor];
-                if other[0] == next || other[1] == next || other[2] == next {
-                    neighbors[face_index][corner] = neighbor as i32;
-                    break;
-                }
-            }
+            neighbors[face_index][corner] =
+                first_neighbor(face_index, next, faces, &adjacency[start..end]);
         }
     }
     let mut neighbor_corners = vec![[-1i32; 3]; faces.len()];
@@ -74,18 +71,36 @@ fn triangle_triangle_adjacency(
             if neighbor < 0 {
                 continue;
             }
-            let other = faces[neighbor as usize];
-            for other_corner in 0..3 {
-                let other_vertex = other[other_corner];
-                let other_next = other[(other_corner + 1) % 3];
-                if vertex == other_next && other_vertex == next {
-                    neighbor_corners[face_index][corner] = other_corner as i32;
-                    break;
-                }
-            }
+            neighbor_corners[face_index][corner] =
+                matching_corner(vertex, next, faces[neighbor as usize]);
         }
     }
-    Ok((neighbors, neighbor_corners))
+    Ok(TriangleAdjacency {
+        neighbors,
+        corners: neighbor_corners,
+    })
+}
+
+fn first_neighbor(face_index: usize, next: i32, faces: &[[i32; 3]], incident: &[usize]) -> i32 {
+    for &neighbor in incident {
+        if neighbor == face_index {
+            continue;
+        }
+        let other = faces[neighbor];
+        if other[0] == next || other[1] == next || other[2] == next {
+            return neighbor as i32;
+        }
+    }
+    -1
+}
+
+fn matching_corner(vertex: i32, next: i32, other: [i32; 3]) -> i32 {
+    for corner in 0..3 {
+        if vertex == other[(corner + 1) % 3] && other[corner] == next {
+            return corner as i32;
+        }
+    }
+    -1
 }
 
 fn sorted_adjacency_list(
@@ -131,23 +146,15 @@ fn sorted_adjacency_list(
             ));
         }
         let mut links = vec![[-1i32; 2]; ring.len()];
-        for index in 0..ring.len() {
-            let a = ring[index][0];
-            let b = ring[index][1];
-            let mut previous = -1i32;
-            for candidate in 0..ring.len() {
-                if ring[candidate][1] == a {
-                    previous = candidate as i32;
-                }
-            }
-            links[index][0] = previous;
-            let mut next = -1i32;
-            for candidate in 0..ring.len() {
-                if ring[candidate][0] == b {
-                    next = candidate as i32;
-                }
-            }
-            links[index][1] = next;
+        for (index, entry) in ring.iter().enumerate() {
+            links[index][0] = ring
+                .iter()
+                .rposition(|candidate| candidate[1] == entry[0])
+                .map_or(-1, |position| position as i32);
+            links[index][1] = ring
+                .iter()
+                .rposition(|candidate| candidate[0] == entry[1])
+                .map_or(-1, |position| position as i32);
         }
         let mut cursor = 0usize;
         for _ in 0..=ring.len() {
@@ -157,33 +164,53 @@ fn sorted_adjacency_list(
             }
         }
         if links[cursor][0] == -1 {
-            for slot in 0..ring.len() {
-                if slot < adjacency[vertex].len() {
-                    adjacency[vertex][slot] = ring[cursor][0];
-                }
-                let next = links[cursor][1];
-                if next != -1 {
-                    cursor = next as usize;
-                }
-            }
+            let cursor = fill_boundary_ring(ring, &links, cursor, &mut adjacency[vertex]);
             let last = adjacency[vertex].len() - 1;
             adjacency[vertex][last] = ring[cursor][1];
         } else {
-            for slot in 0..ring.len() {
-                if slot < adjacency[vertex].len() {
-                    adjacency[vertex][slot] = ring[cursor][0];
-                }
-                let next = links[cursor][1];
-                if next < 0 || next as usize >= ring.len() {
-                    return Err(SliceError::InvalidInput(
-                        "subdivision mesh is not manifold at a vertex".into(),
-                    ));
-                }
-                cursor = next as usize;
-            }
+            fill_closed_ring(ring, &links, cursor, &mut adjacency[vertex])?;
         }
     }
     Ok(adjacency)
+}
+
+fn fill_boundary_ring(
+    ring: &[[i32; 2]],
+    links: &[[i32; 2]],
+    mut cursor: usize,
+    adjacency: &mut Vec<i32>,
+) -> usize {
+    for slot in 0..ring.len() {
+        if slot < adjacency.len() {
+            adjacency[slot] = ring[cursor][0];
+        }
+        let next = links[cursor][1];
+        if next != -1 {
+            cursor = next as usize;
+        }
+    }
+    cursor
+}
+
+fn fill_closed_ring(
+    ring: &[[i32; 2]],
+    links: &[[i32; 2]],
+    mut cursor: usize,
+    adjacency: &mut Vec<i32>,
+) -> Result<usize, SliceError> {
+    for slot in 0..ring.len() {
+        if slot < adjacency.len() {
+            adjacency[slot] = ring[cursor][0];
+        }
+        let next = links[cursor][1];
+        if next < 0 || next as usize >= ring.len() {
+            return Err(SliceError::InvalidInput(
+                "subdivision mesh is not manifold at a vertex".into(),
+            ));
+        }
+        cursor = next as usize;
+    }
+    Ok(cursor)
 }
 
 /// Loop subdivision one level (`TriangleMeshDeal::smooth_triangle_mesh` / `igl::loop`).
@@ -208,7 +235,10 @@ pub fn smooth_triangle_mesh(mesh: &IndexedTriangleSet) -> Result<IndexedTriangle
             indices: Vec::new(),
         });
     }
-    let (neighbors, neighbor_corners) = triangle_triangle_adjacency(&faces, vertex_count)?;
+    let TriangleAdjacency {
+        neighbors,
+        corners: neighbor_corners,
+    } = triangle_triangle_adjacency(&faces, vertex_count)?;
     let adjacency = sorted_adjacency_list(&faces, vertex_count)?;
     let mut edge_ids = vec![[-1i32; 3]; faces.len()];
     let mut doubles = vec![[0i32; 3]; faces.len()];
@@ -223,11 +253,11 @@ pub fn smooth_triangle_mesh(mesh: &IndexedTriangleSet) -> Result<IndexedTriangle
             doubles[face_index][corner] = 0;
             let neighbor = neighbors[face_index][corner];
             if neighbor != -1 {
+                doubles[face_index][corner] = 1;
                 let other_corner = neighbor_corners[face_index][corner];
                 if other_corner >= 0 {
                     edge_ids[neighbor as usize][other_corner as usize] = counter;
                 }
-                doubles[face_index][corner] = 1;
             } else {
                 on_boundary[faces[face_index][corner] as usize] = 1;
                 on_boundary[faces[face_index][(corner + 1) % 3] as usize] = 1;

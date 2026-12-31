@@ -44,9 +44,9 @@ impl Project {
             let smoothed = match crate::smooth_triangle_mesh(&input) {
                 Ok(mesh) => mesh,
                 Err(_) => {
-                    if notice.is_none() {
-                        notice = Some(crate::plater::smooth_mesh_error_notice(&target.name));
-                    }
+                    notice.get_or_insert_with(|| {
+                        crate::plater::smooth_mesh_error_notice(&target.name)
+                    });
                     continue;
                 }
             };
