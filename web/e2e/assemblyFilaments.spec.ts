@@ -79,7 +79,6 @@ test("Prepare digit keys assign slots and the strip follows added slots and over
   await page.keyboard.press("2");
   await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(2);
   await page.keyboard.press("1");
-  await page.waitForTimeout(700);
   await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(1);
   await page.keyboard.press("2");
   await page.keyboard.press("1");
