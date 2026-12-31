@@ -53,9 +53,23 @@ fn native_tower(line: &str) -> Tower {
 
 fn ares_towers(project: &[u8]) -> Vec<Tower> {
     let bits = |value: f64| (value as f32).to_bits();
-    PlaterSession::load(project.to_vec())
-        .unwrap()
-        .prime_tower_previews()
+    let profiles = crate::runner::repo_root().join("OrcaSlicer/resources/profiles");
+    let catalog = serde_json::json!({
+        "vendors": [super::vendor(&profiles, "OrcaFilamentLibrary"), super::vendor(&profiles, "BBL")],
+        "imports": [],
+    });
+    let catalog_json = catalog.to_string();
+    let overrides = ares_core::ConfigOverrides::default();
+    let session = PlaterSession::load(project.to_vec()).unwrap();
+    session
+        .prime_tower_previews_with_profiles(ares_core::ProfileSliceRequest {
+            filename: "project.3mf",
+            catalog_json: &catalog_json,
+            selection_json: r#"{"from_project":true}"#,
+            plate: None,
+            overrides: &overrides,
+            placement: ares_core::Placement::None,
+        })
         .unwrap()
         .into_iter()
         .map(|tower| Tower {
