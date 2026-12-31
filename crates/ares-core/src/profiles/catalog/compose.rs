@@ -22,7 +22,8 @@ use crate::{
 
 mod helpers;
 use helpers::{
-    FILAMENT_GCODE_KEYS, PRINTER_GCODE_KEYS, insert_default_options, resize_empty_filament_gcodes,
+    FILAMENT_GCODE_KEYS, PRINTER_GCODE_KEYS, apply_edit, insert_default_options,
+    resize_empty_filament_gcodes,
 };
 
 impl Catalog {
@@ -251,18 +252,10 @@ impl Catalog {
             self.resolved_layers(position)?
         };
         if let Some(overrides) = edit {
-            let document = layers
+            let own = layers
                 .last_mut()
-                .expect("a resolved profile has at least its own layer")
-                .to_mut();
-            for (key, value) in overrides.raw_entries() {
-                document.fields.insert(key.clone(), value.clone());
-            }
-            document.inherits = None;
-            document.includes.clear();
-            document.legacy_normalized = true;
-            document.preserve_default_thumbnails = false;
-            document.source_label.clear();
+                .expect("a resolved profile has at least its own layer");
+            apply_edit(own.to_mut(), overrides);
         }
         // Preset.cpp:1925–1944 / PresetBundle.cpp:7827–7839 carry collection defaults
         // through resolved user and vendor presets.
