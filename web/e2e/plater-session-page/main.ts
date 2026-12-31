@@ -229,7 +229,7 @@ const plater = {
     instance: number,
     shape: "Cube" | "Cylinder" | "Sphere" | "Cone" | "Torus",
     size: number[],
-  ) => session.addPart(object, instance, shape, size, "modelPart"),
+  ) => session.addPart(object, instance, shape, size, "ModelPart"),
   async backup(overrides: Record<string, string | string[]> = {}) {
     const result = await session.backup(overrides);
     return {
