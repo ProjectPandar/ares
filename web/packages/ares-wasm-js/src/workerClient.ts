@@ -1,4 +1,5 @@
 import type { PresetCatalog } from "./presetCatalog.js";
+import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
 import type { RequestBody, WorkerRequest, WorkerResponse } from "./protocol.js";
 import type {
   AresSlicerOptions,
@@ -84,7 +85,7 @@ export class WorkerClient {
   send<T = unknown>(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<T> {
     if (this.#crash !== undefined) return Promise.reject(new Error(this.#crash));
     const id = this.#nextId++;
-    const request = { ...body, id } as WorkerRequest;
+    const request = { ...body, id } as WorkerRequest | ObjectTableWorkerRequest;
     const transfer =
       "inputs" in request
         ? request.inputs.map((input) => input.buffer)

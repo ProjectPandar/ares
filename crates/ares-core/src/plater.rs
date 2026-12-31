@@ -51,6 +51,13 @@ mod paint;
 mod paint_stroke;
 mod volume_config;
 pub use layer_height::LayerHeightProfileEdit;
+pub use object_table::{
+    ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit, ObjectTableOutcome,
+    ObjectTablePasteCell, ObjectTablePasteInput, ObjectTablePastePlan, ObjectTableRequest,
+    ObjectTableRow, ObjectTableRowRef, ObjectTableRowType, ObjectTableSideCategory,
+    ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot, ObjectTableSort,
+    ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING,
+};
 pub use paint::{PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets};
 pub use paint_stroke::closest_facet;
 mod lay_on_face;
@@ -76,6 +83,7 @@ mod instances;
 mod min_sphere;
 mod mirror;
 mod object_config;
+mod object_table;
 mod plate_grouping;
 mod plate_list;
 mod plate_lock;
