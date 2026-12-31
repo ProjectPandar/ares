@@ -93,13 +93,15 @@ impl ModelFileHandle {
         let format = info.format.word();
         let project = finish_model_file(loaded, decisions, preferred_orientation, [bed_x, bed_y])
             .map_err(crate::plater::js_error)?;
-        Ok(scene::pack_project_scene(
+        scene::pack_project_scene(
             &project,
             format,
             Vec::new(),
             None,
             Some(info),
-        ))
+            std::collections::BTreeMap::new(),
+        )
+        .map_err(crate::plater::js_error)
     }
 
     /// Finish with the selected printer/process/filament presets, returning

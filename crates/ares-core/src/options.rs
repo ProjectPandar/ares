@@ -50,6 +50,7 @@ pub(crate) use {
     project_runtime_options::ProjectRuntimeOptionsBuilder,
     project_settings::ProjectSettingsBuilder,
 };
+mod membership;
 pub(crate) mod project_config_views;
 mod project_deserialize;
 pub(crate) mod project_fdm_normalization;
@@ -95,6 +96,8 @@ pub use extruder_count::{effective_physical_extruder_map, has_multi_nozzle_extru
 pub(crate) use infill::ExtraSolidInfills;
 pub(crate) use legacy::handle_legacy;
 pub use legacy::{cli_scalar_uses_legacy, normalize_cli_scalar_operand};
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use membership::{layer_range_accepts, object_accepts, part_accepts};
 pub(crate) use model_config_deserialize::{
     deserialize_object_model_field, deserialize_region_model_field,
 };
@@ -114,7 +117,6 @@ pub(crate) use project_variants::{
     update_static_filament_maps,
 };
 pub use region_options::RegionOptionOverrides;
-#[cfg_attr(not(test), allow(unused_imports))]
 pub(crate) use region_options::{RegionBase, RegionOverrideSources, unescape_strings_cstyle};
 pub use support_different_extruders::DifferentExtrudersSupport;
 pub use update_multi_to_multi::{MultiToMulti2Update, MultiToMultiUpdate};

@@ -121,6 +121,7 @@ pub use options::{
     encode_config_value, encode_config_value_by_key, normalize_cli_scalar_operand,
     scalar_float_prefix, scalar_int_prefix,
 };
+pub use options::{layer_range_accepts, object_accepts, part_accepts};
 pub use plater::{
     ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,
     CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
@@ -212,15 +213,16 @@ pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
     AmfLoadError, AssembleExportRequest, CliAssembleExportRequest, CliModel, CliModelLoad,
     CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution, CustomGCodeInfo,
-    CustomGCodeMode, ImportedStl, LayerConfigRange, LoadStrategy, LoadedModelFile, MeshHealth,
-    ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint, ModelUnitScale,
-    PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance, ProjectMesh,
-    ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType, SavedPrinterIdentity,
-    SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange, StlArrangeOptions, StlExport,
-    StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d,
-    UpwardMachineInput, UpwardMachineSource, WindowStlExport, WindowStlFile, WindowStlTarget,
-    apply_cli_transforms, export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf,
-    export_cli_assemble_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
+    CustomGCodeMode, ImportedStl, LayerConfigRange, LayerRangeBoundSide, LoadStrategy,
+    LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint,
+    ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project,
+    ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
+    SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange,
+    StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo,
+    ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource, WindowStlExport,
+    WindowStlFile, WindowStlTarget, apply_cli_transforms, edit_layer_range_bound, export_3mf,
+    export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
+    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
     export_imported_stl_models_3mf_with_arrange_options,
@@ -231,9 +233,9 @@ pub use project::{
     export_stls_arranged_cli_with_source_paths, export_stls_arranged_from_imported,
     export_stls_with_presets, export_stls_with_source_paths, finish_model_file, import_three_mf,
     is_saved_project_input, leaf_name, load_project, pad_wipe_tower_positions, paint_summary,
-    paint_summary_json, print_object_id, project_config_substitutions, read_model_file,
-    replace_invalid_utf8, saved_project_is_bbl_family, saved_project_is_empty, uses_model_file,
-    validate_project_version, validate_stl_preset_stages,
+    paint_summary_json, parse_layer_range_bound, print_object_id, project_config_substitutions,
+    read_model_file, replace_invalid_utf8, saved_project_is_bbl_family, saved_project_is_empty,
+    uses_model_file, validate_project_version, validate_stl_preset_stages,
 };
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,

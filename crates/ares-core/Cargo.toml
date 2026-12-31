@@ -74,3 +74,7 @@ path = "tests/window_sliced_custom_gcode.rs"
 [[test]]
 name = "settings_search"
 path = "tests/settings_search.rs"
+
+[[test]]
+name = "model_settings_pages"
+path = "tests/model_settings_pages.rs"

@@ -7,6 +7,7 @@ import type { ArrangeSettings, CoordinateType, FilamentTarget, InstanceKey, Pain
 import type { PlaterAlignEdit } from "./alignProtocol.js";
 import type { MeasureEdit } from "./measureProtocol.js";
 import type { PrimitiveEdit } from "./primitiveProtocol.js";
+import type { LayerRangesEdit } from "./layerRangesProtocol.js";
 
 type Vec3 = [number, number, number];
 
@@ -28,6 +29,9 @@ export type PlaterEdit =
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
   | { op: "setObjectOption"; object: number; key: string; value: string | undefined }
   | { op: "resetObjectOptions"; object: number }
+  | { op: "setVolumeOption"; object: number; volume: number; key: string; value: string | undefined }
+  | { op: "resetVolumeOptions"; object: number; volume: number }
+  | LayerRangesEdit
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "remapFilaments"; object: number; targets: readonly number[] }
   | { op: "beginPaintTool"; object: number; channel: PaintChannel }

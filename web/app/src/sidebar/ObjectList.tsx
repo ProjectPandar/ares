@@ -1,5 +1,6 @@
 import type { Scene, SceneObject, ScenePlate, VolumeType } from "@ares-slicer/wasm";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { deleteLayerRangeSelection, selectLayerRange, selectLayerRangeRoot } from "../state/layerRanges";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
@@ -44,21 +45,25 @@ function ObjectNode({
   const [menu, setMenu] = useState<{ at: [number, number]; instance?: number; volume?: number } | null>(null);
   const [copies, setCopies] = useState(false);
   const selection = useApp((state) => state.filamentSelection);
+  const layerSelection = useApp((state) => state.layerRangeSelection);
   const selectedRow = (target: { volume?: number; instance?: number } = {}) =>
     selection.some((item) => sameTarget(item, { object: object.id, ...target }));
   const objectSelected = selectedRow() || (selection.length === 0 && selected);
   const index = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === object.id) ?? -1);
   const parts = object.volumes.length > 1 ? object.volumes : [];
   const printable = object.instances.some((instance) => instance.printable);
+  const ranges = object.layerConfigRanges ?? [];
   // ObjectDataViewModel's "Instances" node with an "Instance N" item each, for more than one.
   const instances = object.instances.length > 1 ? object.instances : [];
+  const hasChildren = parts.length > 0 || instances.length > 0 || ranges.length > 0;
+  const open = expanded || layerSelection?.object === object.id;
   return (
     <>
       <div
         role="treeitem"
         aria-selected={objectSelected}
         data-object-id={object.id}
-        aria-expanded={parts.length || instances.length ? expanded : undefined}
+        aria-expanded={hasChildren ? open : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
         onClick={(event) =>
           chooseFilamentTarget({ object: object.id }, cmdDown(event) || objectSelected ? "toggle" : "select")
@@ -71,7 +76,7 @@ function ObjectNode({
         }}
       >
         <button
-          className={`object-expander${parts.length || instances.length ? "" : " hidden"}`}
+          className={`object-expander${hasChildren ? "" : " hidden"}`}
           aria-label="Toggle parts"
           tabIndex={-1}
           onClick={(event) => {
@@ -115,7 +120,7 @@ function ObjectNode({
       {copies && index >= 0 && (
         <CopiesDialog object={index} count={object.instances.length} onClose={() => setCopies(false)} />
       )}
-      {expanded &&
+      {open &&
         parts.map((volume, volumeIndex) => (
           <div
             key={volume.id}
@@ -153,12 +158,50 @@ function ObjectNode({
             )}
           </div>
         ))}
-      {expanded && instances.length > 0 && (
+      {open && ranges.length > 0 && (
+        <div
+          role="treeitem"
+          aria-selected={layerSelection?.object === object.id && layerSelection.kind === "root"}
+          data-testid="layers-root"
+          className={`object-row object-part object-layer-root${layerSelection?.object === object.id && layerSelection.kind === "root" ? " selected" : ""}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            selectLayerRangeRoot(object.id);
+          }}
+        >
+          <span className="object-name">Layers</span>
+        </div>
+      )}
+      {open &&
+        ranges.map((range) => {
+          const selectedRange =
+            layerSelection?.object === object.id &&
+            layerSelection.kind === "range" &&
+            layerSelection.min === range.minZ &&
+            layerSelection.max === range.maxZ;
+          return (
+            <div
+              key={`${range.minZ}:${range.maxZ}`}
+              role="treeitem"
+              aria-selected={selectedRange}
+              data-testid="layer-range-row"
+              data-range={`${range.minZ}:${range.maxZ}`}
+              className={`object-row object-part object-layer-range${selectedRange ? " selected" : ""}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                selectLayerRange(object.id, range.minZ, range.maxZ);
+              }}
+            >
+              <span className="object-name">{`Range ${range.minZ.toFixed(2)}-${range.maxZ.toFixed(2)} (mm)`}</span>
+            </div>
+          );
+        })}
+      {open && instances.length > 0 && (
         <div role="treeitem" className="object-row object-part">
           <span className="object-name">Instances</span>
         </div>
       )}
-      {expanded &&
+      {open &&
         instances.map((_, instance) => (
           <div
             key={instance}
@@ -328,8 +371,17 @@ export function ObjectList() {
   // object.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!isShortcut(event) || cmdDown(event) || event.altKey) return;
-      const { scene: current, selectedObject, slice } = useApp.getState();
+      if (!isShortcut(event) || event.altKey) return;
+      if (cmdDown(event)) return;
+      const { scene: current, selectedObject, slice, layerRangeSelection } = useApp.getState();
+      if (layerRangeSelection) {
+        if (event.key === "Delete" || event.key === "Backspace") {
+          event.preventDefault();
+          void deleteLayerRangeSelection();
+          return;
+        }
+        return;
+      }
       const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
       if (event.key === "F2") {
         const selection = useApp.getState().filamentSelection;

@@ -4,6 +4,7 @@ import { useApp } from "../state/store";
 import { clearOptionJump } from "../state/warningLinks";
 import { FilamentSection } from "./FilamentSection";
 import { ObjectList } from "./ObjectList";
+import { ObjectLayersPanel } from "./ObjectLayersPanel";
 import { ObjectManipulation } from "./ObjectManipulation";
 import { PrinterSection } from "./PrinterSection";
 import { ProcessSection } from "./ProcessSection";
@@ -72,6 +73,7 @@ export function Sidebar() {
           extra={scene ? <span data-testid="object-count">{scene.objects.length}</span> : undefined}
         >
           <ObjectList />
+          <ObjectLayersPanel />
         </Section>
         <ObjectManipulation />
         <ProcessSection settings={settings} />

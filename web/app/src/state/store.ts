@@ -11,6 +11,7 @@ import type {
   InstalledPrinters,
   NozzleCountState,
   OptionMap,
+  OptionScopes,
   ParsedPresetBundle,
   SliceResult,
   PlaterSession,
@@ -37,6 +38,7 @@ import type { TypedSettings } from "./typedSettings";
 import type { ModelFilePrompt } from "./modelPrompt";
 import type { ModelFileQuestion } from "./modelFilePrompt";
 import type { PrimitivePrompt } from "./primitiveSize";
+import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 
 export type Theme = "dark" | "light";
 
@@ -48,6 +50,9 @@ export interface FixModelNotice {
 
 /** Settings visibility of ModeSwitchButton (`comSimple`..`comExpert`). */
 export type ViewMode = "simple" | "advanced" | "expert";
+
+/** What the last Copy/Cut put in the clipboard (`ObjectList::m_clipboard` vs Selection clipboard). */
+export type ClipboardKind = "none" | "objects" | "ranges";
 
 export type SliceState =
   | { status: "idle" }
@@ -133,6 +138,8 @@ export interface AppState {
   engineCrash?: string;
   /** `PrintConfigDef` by key, loaded with the engine. */
   configDefs: ReadonlyMap<string, ConfigOptionDef>;
+  /** Object, part and height range tab key scopes (`TabPrintModel::has_key`). */
+  optionScopes: OptionScopes | null;
   /** Settings mode (GUI_App `get_mode` / `save_mode`). */
   mode: ViewMode;
   /** Last `Field::show_error` message, at the field that raised it. */
@@ -193,9 +200,17 @@ export interface AppState {
   loadWarning?: string;
   /** Window STL export notifications (`Plater::export_stl`). */
   exportNotices?: string[];
+  /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
+  mixedSublayerWarning: boolean;
   filamentSelection: FilamentSelection[];
-  /** The worker clipboard holds a copied object selection (`Plater::can_paste_from_clipboard`). */
-  clipboardFilled: boolean;
+  /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
+  layerRangeSelection: LayerRangeSelection | null;
+  /** The two sidebar layer hint planes (`Selection::render_sidebar_layers_hints`). */
+  layerRangeHint: LayerRangeHint | null;
+  /** What was copied last; Paste and its enabled state follow it, not the current selection. */
+  clipboardKind: ClipboardKind;
+  /** Incremented when a Layers/range focus closes the open gizmo (`GLCanvas3D.cpp:6250-6256`). */
+  gizmoReset: number;
   /** Open Clone dialog: the selected instances, or null. */
   cloneDialog: InstanceKey[] | null;
   /** Open Rename dialog (`ObjectList::rename_item`), with the target object/part and current name. */
@@ -292,6 +307,7 @@ export const useApp = create<AppState>(() => ({
   theme: storedConfig.theme,
   engine: "loading",
   configDefs: new Map(),
+  optionScopes: null,
   mode: storedConfig.mode,
   fieldError: null,
   file: null,
@@ -317,11 +333,15 @@ export const useApp = create<AppState>(() => ({
   wipeTowerNotices: [],
   fixModelNotices: [],
   objectInfoLoad: null,
+  mixedSublayerWarning: false,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],
+  layerRangeSelection: null,
+  layerRangeHint: null,
   coordinates: "world",
-  clipboardFilled: false,
+  clipboardKind: "none",
+  gizmoReset: 0,
   cloneDialog: null,
   renameDialog: null,
   plateNameDialog: null,
@@ -358,6 +378,28 @@ export const useApp = create<AppState>(() => ({
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }
       : null,
 }));
+
+// A Layers/range selection is only valid while the other selection fields have not changed since:
+// any other selection change clears it here, in one place (`GLCanvas3D.cpp:6250-6256`).
+useApp.subscribe((state, previous) => {
+  const selectionChanged =
+    state.selectedObject !== previous.selectedObject ||
+    state.selectedInstance !== previous.selectedInstance ||
+    state.filamentSelection !== previous.filamentSelection;
+  if (
+    selectionChanged &&
+    state.layerRangeSelection !== null &&
+    state.layerRangeSelection === previous.layerRangeSelection
+  )
+    useApp.setState({ layerRangeSelection: null, layerRangeHint: null });
+});
+
+let previousPlater: PlaterSession | null = null;
+useApp.subscribe((state) => {
+  if (state.plater === previousPlater) return;
+  previousPlater = state.plater;
+  if (state.clipboardKind === "ranges") useApp.setState({ clipboardKind: "none" });
+});
 
 /** Sets the shared World/Object field choice (`GizmoObjectManipulation::set_coordinates_type`). */
 export function setCoordinateType(coordinates: CoordinateType) {

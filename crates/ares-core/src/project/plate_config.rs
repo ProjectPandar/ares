@@ -108,7 +108,7 @@ pub(super) fn apply_cli_filament_maps(
 
 /// The plate metadata keys OrcaSlicer deserializes into `PartPlate::config`
 /// (`bbs_3mf.cpp:4418-4565`); each maps to the owning settings group field.
-pub(super) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metadata: &[Metadata]) {
+pub(crate) fn apply_plate_config_overrides(settings: &mut ProjectSettings, metadata: &[Metadata]) {
     let mut bed_type = ProjectBedType::DefaultPlate;
     // PartPlate::init (PartPlate.cpp:264) sets the mode before applying saved metadata.
     settings.project.gcode.filament_map_mode = ProjectFilamentMapMode::AutoForFlush;
