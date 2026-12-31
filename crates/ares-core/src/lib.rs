@@ -18,6 +18,7 @@ pub mod gcode_thumbnails;
 mod generation;
 mod geometry;
 mod its_volume;
+pub mod measure;
 mod mesh_slicer;
 mod model;
 

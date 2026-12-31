@@ -5,6 +5,7 @@ import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks, TickType } from "./layerTicks.js";
 import type { ArrangeSettings, CoordinateType, FilamentTarget, InstanceKey, PaintChannel, ScaleEdit } from "./types.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
+import type { MeasureEdit } from "./measureProtocol.js";
 
 type Vec3 = [number, number, number];
 
@@ -21,6 +22,7 @@ export type PlaterEdit =
   | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }
+  | MeasureEdit
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
   | { op: "setObjectOption"; object: number; key: string; value: string | undefined }

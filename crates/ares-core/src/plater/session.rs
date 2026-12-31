@@ -15,8 +15,8 @@ mod import;
 mod plates;
 mod transform;
 use super::arrange_job;
-
 mod input;
+mod measure;
 pub(super) use input::SessionInput;
 
 pub struct PlaterSession {
@@ -70,6 +70,7 @@ pub struct PlaterSession {
     /// Active `GLGizmoBrimEars` editing cache.
     pub(crate) brim_ears: Option<crate::brim_ears::BrimEarsEdit>,
     pub(crate) brim_ears_prefs: crate::brim_ears::BrimEarsPrefs,
+    pub(super) measure: measure::MeasureState,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -255,6 +256,7 @@ impl PlaterSession {
             split_preview: None,
             brim_ears: None,
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
+            measure: measure::MeasureState::default(),
         }
     }
 

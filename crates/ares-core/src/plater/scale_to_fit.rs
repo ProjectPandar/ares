@@ -175,7 +175,8 @@ impl PlaterSession {
             key,
             ([s; 3], TransformationType::Relative),
             CoordinateType::World,
-        );
+        )
+        .expect("the fitted instance scales");
         offset[2] = -selection::selection_bounding_box(&self.project, key).0[2];
         self.translate_instance(key.0, key.1, offset)
             .expect("the fitted instance exists");

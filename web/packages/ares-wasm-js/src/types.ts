@@ -350,3 +350,66 @@ export interface ProfileSliceOptions {
    */
   placement?: "none" | "center";
 }
+
+/** A picked Measure feature's display label and world-space geometry. */
+export type Vec3 = [number, number, number];
+
+export interface MeasureFeatureView {
+  type: number;
+  sourceType: number;
+  label: string;
+  isCenter: boolean;
+  p1: [number, number, number] | null;
+  p2: [number, number, number] | null;
+  p3: [number, number, number] | null;
+  normal: [number, number, number] | null;
+  radius: number | null;
+  center: [number, number, number] | null;
+  outline: [number, number, number][][] | null;
+  triangles: [Vec3, Vec3, Vec3][] | null;
+  sourceFeature: MeasureFeatureView | null;
+}
+
+export interface MeasureDistanceDimension {
+  from: Vec3;
+  to: Vec3;
+  value: number;
+  label: string;
+  isInches: boolean;
+  canEditScale: boolean;
+}
+
+export interface MeasureAngleDimension {
+  center: Vec3;
+  e1: [Vec3, Vec3];
+  e2: [Vec3, Vec3];
+  radius: number;
+  radians: number;
+  coplanar: boolean;
+  label: string;
+}
+
+export interface MeasureDimension {
+  distance: MeasureDistanceDimension | null;
+  angle: MeasureAngleDimension | null;
+  xyz: Vec3 | null;
+}
+
+export interface MeasureRow {
+  label: string;
+  value: string;
+}
+
+/** The Measure tool window's selection and distance/angle table. */
+export interface MeasureState {
+  selection: [MeasureFeatureView | null, MeasureFeatureView | null];
+  rows: MeasureRow[];
+  canSetXyzDistance: boolean;
+  useInches: boolean;
+  units: string;
+  dimension: MeasureDimension;
+  bufferedDistance: Vec3 | null;
+  canEditScale: boolean;
+  hitVolumes: number;
+  showResetTip: boolean;
+}
