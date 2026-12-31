@@ -1,0 +1,119 @@
+import type { OptionMap, PresetKind } from "./types.js";
+import type { PresetInfo, PresetNameCheck } from "./presetCatalogTypes.js";
+import type { Call } from "./presetCatalogTypes.js";
+
+export class PresetCatalogBase {
+  protected readonly call: Call;
+  protected readonly catalogId: number;
+
+  /** @internal */
+  constructor(call: Call, catalogId: number) {
+    this.call = call;
+    this.catalogId = catalogId;
+  }
+
+  /** @internal The worker's id of this catalog. */
+  get workerId(): number {
+    return this.catalogId;
+  }
+
+  /**
+   * The `keys` of each named preset of `kind` as loaded (`inherits` applied,
+   * `PresetBundle.cpp:4885-4927`), in `names` order: the stored value of the
+   * nearest preset in the chain that sets a key, else the option's default
+   * text. Rejects an unknown name or key.
+   */
+  async presetValues(kind: PresetKind, names: string[], keys: string[]): Promise<OptionMap[]> {
+    return (await this.call({
+      kind: "catalogPresetValues",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      names,
+      keys,
+    })) as OptionMap[];
+  }
+
+  async presetConfig(kind: PresetKind, name: string): Promise<OptionMap> {
+    return (await this.call({
+      kind: "catalogPresetConfig",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+    })) as OptionMap;
+  }
+
+  async presetNameTaken(kind: PresetKind, name: string): Promise<boolean> {
+    return (await this.call({
+      kind: "catalogPresetNameTaken",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+    })) as boolean;
+  }
+
+  async presetCheckName(kind: PresetKind, name: string, selected?: string, context?: string): Promise<PresetNameCheck> {
+    return (await this.call({
+      kind: "catalogPresetCheckName",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      selected,
+      context,
+    })) as PresetNameCheck;
+  }
+
+  async presetInfo(kind: PresetKind, name: string): Promise<PresetInfo> {
+    return (await this.call({
+      kind: "catalogPresetInfo",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+    })) as PresetInfo;
+  }
+
+  async presetDeletePrompt(kind: PresetKind, name: string): Promise<{ allowed: boolean; message: string }> {
+    return (await this.call({
+      kind: "catalogPresetDeletePrompt",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+    })) as { allowed: boolean; message: string };
+  }
+
+  async presetDeleteReplacement(kind: PresetKind, name: string, installed: string[]): Promise<string | null> {
+    return (await this.call({
+      kind: "catalogPresetDeleteReplacement",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      installed: JSON.stringify(installed),
+    })) as string | null;
+  }
+
+  async presetTemperatureWarning(name: string, edits: Record<string, string | string[]>): Promise<string | null> {
+    return (await this.call({
+      kind: "catalogPresetTemperatureWarning",
+      catalogId: this.catalogId,
+      name,
+      edits: JSON.stringify(edits),
+    })) as string | null;
+  }
+
+  async presetCanDelete(kind: PresetKind, name: string): Promise<boolean> {
+    return (await this.call({
+      kind: "catalogPresetCanDelete",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+    })) as boolean;
+  }
+
+  async deletePreset(kind: PresetKind, name: string): Promise<boolean> {
+    return (await this.call({
+      kind: "catalogDeletePreset",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+    })) as boolean;
+  }
+}

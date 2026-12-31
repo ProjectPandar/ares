@@ -113,6 +113,8 @@ export type ModelFile =
 
 export interface PresetSelection {
   printer: string;
+  /** `get_preset_base` of the selected printer, the AppConfig key of its flow types. */
+  printerBase?: string;
   process?: string;
   /** Filament preset by slot; unset slots keep the project's. */
   filaments: string[];
@@ -239,6 +241,12 @@ export interface AppState {
   /** Process option edits on top of the project config. */
   overrides: ConfigOverrides;
   processDraft: ConfigOverrides;
+  /** Printer option edits on top of the selected printer preset. */
+  printerDraft: ConfigOverrides;
+  /** Filament option edits keyed by the edited preset name. */
+  filamentDrafts: Record<string, ConfigOverrides>;
+  /** Notice for skipped stored preset documents. */
+  presetLoadNotice: string | null;
   /** The chosen process preset's composed values shown by `ProcessSettings`. */
   processBaseValues: { process: string; values: OptionMap } | null;
   confirmProcessDiscard: ((discard: boolean) => void) | null;
@@ -367,6 +375,9 @@ export const useApp = create<AppState>(() => ({
   objectTable: null,
   overrides: {},
   processDraft: {},
+  printerDraft: {},
+  filamentDrafts: {},
+  presetLoadNotice: null,
   processBaseValues: null,
   confirmProcessDiscard: null,
   splitAutoDropPrompt: null,

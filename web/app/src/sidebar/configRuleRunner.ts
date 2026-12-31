@@ -292,7 +292,7 @@ export class RuleRunner {
           (!modelRule(this.#latest.kind) && JSON.stringify(value) === JSON.stringify(resolvedOriginal))
         )
           delete merged[key];
-        else if (Array.isArray(values[key]) && !Array.isArray(value))
+        else if (modelRule(this.#latest.kind) && Array.isArray(values[key]) && !Array.isArray(value))
           merged[key] = (values[key] as unknown[]).map((item, index) => (index === 0 ? value : item)) as OptionValue;
         else merged[key] = value;
         const outcome = await this.#evaluate(token, {

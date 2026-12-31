@@ -338,7 +338,8 @@ pub(crate) fn with_edited_profile_source<T>(
     let (composed, full_fff_config) = match composition {
         Composition::Cli => (catalog.catalog.compose(&selection)?, None),
         Composition::Gui => {
-            let (composed, groups) = super::project_selection::explicit(&catalog, &selection)?;
+            let (composed, groups) =
+                super::project_selection::explicit(&catalog, &selection, overrides.preset_edits())?;
             (composed, Some(groups))
         }
     };

@@ -171,8 +171,17 @@ mod preset_catalog_defaults;
 mod preset_catalog_handle;
 #[path = "preset_catalog_printers.rs"]
 mod preset_catalog_printers;
+#[path = "preset_delete_replacement.rs"]
+mod preset_delete_replacement;
+#[path = "preset_editor_corrections.rs"]
+mod preset_editor_corrections;
+
+#[path = "preset_edits.rs"]
+mod preset_edits;
 #[path = "preset_source_admission.rs"]
 mod preset_source_admission;
+#[path = "preset_transfer.rs"]
+mod preset_transfer;
 #[path = "printer_models.rs"]
 mod printer_models;
 #[path = "process_float_wire.rs"]

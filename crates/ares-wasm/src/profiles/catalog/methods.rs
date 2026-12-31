@@ -3,6 +3,10 @@ use serde_json::value::RawValue;
 
 use super::PresetCatalog;
 
+mod extra;
+#[cfg(test)]
+mod tests;
+
 const EMPTY_CATALOG: &str = r#"{"vendors":[],"imports":[]}"#;
 const VENDORS_PREFIX_LEN: usize = r#"{"vendors":["#.len();
 const EMPTY_IMPORTS_SUFFIX: &str = r#"],"imports":[]}"#;
@@ -114,6 +118,83 @@ impl CatalogJson {
         self.buf.push_str("]}");
         self.has_imports = true;
     }
+
+    pub(super) fn replace_profile(&mut self, kind: &str, name: &str, replacement: Option<&str>) {
+        self.ensure_structured();
+        let parsed: RawCatalogEnvelope<'_> =
+            serde_json::from_str(&self.buf).expect("validated catalog JSON");
+        let vendors: Vec<String> = parsed.vendors.iter().map(|v| v.get().to_owned()).collect();
+        let mut imports: Vec<String> = Vec::new();
+        let mut replaced = false;
+        for import in parsed.imports {
+            let mut value: serde_json::Value =
+                serde_json::from_str(import.get()).expect("validated import JSON");
+            let position = value
+                .get("profiles")
+                .and_then(serde_json::Value::as_array)
+                .and_then(|profiles| {
+                    profiles
+                        .iter()
+                        .position(|profile| import_matches_profile(profile, kind, name))
+                });
+            let Some(position) = position else {
+                imports.push(import.get().to_owned());
+                continue;
+            };
+            let matched = value
+                .get_mut("profiles")
+                .and_then(serde_json::Value::as_array_mut)
+                .map(|profiles| {
+                    profiles.retain(|profile| !import_matches_profile(profile, kind, name));
+                    position.min(profiles.len())
+                })
+                .unwrap_or(0);
+            replaced = true;
+            let Some(replacement) = replacement else {
+                let non_empty = value
+                    .get("profiles")
+                    .and_then(serde_json::Value::as_array)
+                    .is_some_and(|profiles| !profiles.is_empty());
+                imports.extend(non_empty.then(|| value.to_string()));
+                continue;
+            };
+            let replacement_value: serde_json::Value =
+                serde_json::from_str(replacement).expect("validated replacement bundle JSON");
+            let added = replacement_value
+                .get("profiles")
+                .and_then(serde_json::Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let Some(profiles) = value
+                .get_mut("profiles")
+                .and_then(serde_json::Value::as_array_mut)
+            else {
+                continue;
+            };
+            profiles.splice(matched..matched, added);
+            imports.push(value.to_string());
+        }
+        if let Some(replacement) = replacement
+            && !replaced
+        {
+            imports.push(replacement.to_owned());
+        }
+        let mut rebuilt = String::from(r#"{"vendors":["#);
+        rebuilt.push_str(&vendors.join(","));
+        let vendors_end = rebuilt.len();
+        rebuilt.push_str(r#"],"imports":["#);
+        rebuilt.push_str(&imports.join(","));
+        rebuilt.push_str("]}");
+        self.buf = rebuilt;
+        self.vendors_end = Some(vendors_end);
+        self.has_vendors = !vendors.is_empty();
+        self.has_imports = !imports.is_empty();
+    }
+}
+
+fn import_matches_profile(profile: &serde_json::Value, kind: &str, name: &str) -> bool {
+    profile.get("type").and_then(serde_json::Value::as_str) == Some(kind)
+        && profile.get("name").and_then(serde_json::Value::as_str) == Some(name)
 }
 
 impl PresetCatalog {
@@ -271,81 +352,5 @@ impl PresetCatalog {
     pub fn printers_json(&self) -> Result<String, String> {
         serde_json::to_string(&self.handle.printers())
             .map_err(|error| format!("printer listing cannot serialize: {error}"))
-    }
-
-    pub fn add_vendor_json(&mut self, vendor_json: &[u8]) -> Result<(), String> {
-        self.handle
-            .add_vendor(vendor_json)
-            .map_err(|e| e.to_string())?;
-        let trimmed = vendor_json
-            .strip_prefix(b"\xef\xbb\xbf")
-            .unwrap_or(vendor_json);
-        let text = std::str::from_utf8(trimmed)
-            .map_err(|error| format!("invalid vendor profile UTF-8: {error}"))?;
-        self.json.push_vendor(text);
-        Ok(())
-    }
-
-    pub fn add_import_json(&mut self, input: &[u8], filename: &str) -> Result<(), String> {
-        let bundle = ares_core::parse_preset_bundle(input, filename).map_err(|e| e.to_string())?;
-        let serialized = serde_json::to_string(&bundle)
-            .map_err(|error| format!("preset bundle result cannot serialize: {error}"))?;
-        self.handle
-            .add_import(input, filename)
-            .map_err(|e| e.to_string())?;
-        self.json.push_import(&serialized);
-        Ok(())
-    }
-
-    pub fn filter_compatible_json(
-        &self,
-        printer: &str,
-        process: Option<&str>,
-    ) -> Result<String, String> {
-        let filtered = self
-            .handle
-            .filter_compatible(printer, process)
-            .map_err(|error| error.to_string())?;
-        serde_json::to_string(&filtered)
-            .map_err(|error| format!("compatible preset result cannot serialize: {error}"))
-    }
-
-    pub fn printer_models_json(&self) -> Result<String, String> {
-        serde_json::to_string(&self.handle.printer_models())
-            .map_err(|error| format!("printer model listing cannot serialize: {error}"))
-    }
-
-    pub fn similar_printer_preset_json(
-        &self,
-        model: &str,
-        variant: &str,
-        current_name: &str,
-        current_variant: &str,
-    ) -> String {
-        let current = ares_core::CurrentPrinter {
-            name: current_name,
-            printer_variant: current_variant,
-        };
-        serde_json::to_string(&self.handle.similar_printer_preset(model, variant, current))
-            .unwrap_or_else(|_| "null".to_owned())
-    }
-
-    pub fn printer_preset_variant_json(&self, name: &str) -> String {
-        serde_json::to_string(&self.handle.printer_preset_variant(name))
-            .unwrap_or_else(|_| "null".to_owned())
-    }
-
-    pub fn printer_preset_of_variant_json(
-        &self,
-        variant: &str,
-        current_name: &str,
-        current_variant: &str,
-    ) -> String {
-        let current = ares_core::CurrentPrinter {
-            name: current_name,
-            printer_variant: current_variant,
-        };
-        serde_json::to_string(&self.handle.printer_preset_of_variant(variant, current))
-            .unwrap_or_else(|_| "null".to_owned())
     }
 }

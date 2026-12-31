@@ -3,30 +3,62 @@ import { DialogHeader } from "../shell/DialogHeader";
 import { presetCatalog } from "../state/presetCatalog";
 import { saveProcessAs } from "../state/presets";
 import { useApp } from "../state/store";
+import { developerMode, initialSaveName, presetNameContext, presetSaveContext, saveParent } from "./presetSaveContext";
 
 export function SaveProcessDialog({ source, onClose }: { source: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const imports = useApp((state) => state.presetImports);
   const vendors = useApp((state) => state.vendors);
   const [name, setName] = useState("");
+  const touched = useRef(false);
+  const [info, setInfo] = useState<import("@ares-slicer/wasm").PresetInfo>();
+  const [detach, setDetach] = useState(false);
+  const [project, setProject] = useState(false);
   const [validation, setValidation] = useState<{
     name: string;
     vendors: typeof vendors;
     imports: typeof imports;
+    status?: "valid" | "warning" | "invalid";
+    message?: string;
+    overwrite?: boolean;
+    project_embedded?: boolean;
     error?: string;
   }>();
   const [saveError, setSaveError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  useEffect(() => dialog.current!.showModal(), []);
+  useEffect(() => {
+    dialog.current!.showModal();
+    let stale = false;
+    void presetCatalog()
+      .then((catalog) => catalog.presetInfo("process", source))
+      .then((loaded) => {
+        if (stale) return;
+        setInfo(loaded);
+        setProject(loaded.project_embedded);
+        if (!touched.current) setName(initialSaveName(source, loaded));
+      });
+    return () => {
+      stale = true;
+    };
+  }, [source]);
   useEffect(() => {
     if (!name) return;
     let stale = false;
     void (async () => {
       try {
-        await (await presetCatalog()).processSaveAs(source, name, {});
-        if (!stale) setValidation({ name, vendors, imports });
+        const check = await (await presetCatalog()).presetCheckName("process", name, source, presetNameContext());
+        if (!stale)
+          setValidation({
+            name,
+            vendors,
+            imports,
+            status: check.status,
+            message: check.message,
+            overwrite: check.overwrite,
+            project_embedded: check.project_embedded,
+          });
       } catch (error) {
-        if (!stale) setValidation({ name, vendors, imports, error: (error as Error).message });
+        if (!stale) setValidation({ name, vendors, imports, status: "invalid", message: (error as Error).message });
       }
     })();
     return () => {
@@ -34,14 +66,24 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     };
   }, [name, source, imports, vendors]);
   const checked = validation?.name === name && validation.vendors === vendors && validation.imports === imports;
-  const message = saveError ?? (checked ? validation.error : undefined);
-  const valid = !!name && checked && !validation.error;
+  const existing = checked && validation?.overwrite === true;
+  const destination = existing ? validation?.project_embedded === true : project;
+  const invalid = !name || !checked || validation?.status === "invalid";
+  const message = saveError ?? (checked ? validation.message : undefined);
 
   async function save() {
     setBusy(true);
     setSaveError(undefined);
     try {
-      await saveProcessAs(source, name);
+      const context = presetSaveContext();
+      await saveProcessAs(source, name, {
+        overwrite: validation?.overwrite === true,
+        detach,
+        save_to_project: destination,
+        active_printer: context.printer,
+        active_process: context.process,
+        installed_filaments: context.installed,
+      });
       dialog.current?.close();
     } catch (error) {
       setSaveError((error as Error).message);
@@ -67,7 +109,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid && !busy) void save();
+          if (!invalid && !busy) void save();
         }}
       >
         <div className="dialog-body">
@@ -77,6 +119,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
               value={name}
               disabled={busy}
               onChange={(event) => {
+                touched.current = true;
                 setName(event.target.value);
                 setValidation(undefined);
                 setSaveError(undefined);
@@ -84,12 +127,48 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
             />
           </label>
           {message && <p role="alert">{message}</p>}
+          <fieldset className="option-radio-group">
+            <label className="option-check-target">
+              <input
+                type="radio"
+                name="save-process-destination"
+                checked={!destination}
+                disabled={busy || existing}
+                onChange={() => setProject(false)}
+              />
+              <span>User Preset</span>
+            </label>
+            <label className="option-check-target">
+              <input
+                type="radio"
+                name="save-process-destination"
+                checked={destination}
+                disabled={busy || existing}
+                onChange={() => setProject(true)}
+              />
+              <span>Preset Inside Project</span>
+            </label>
+          </fieldset>
+          {info && developerMode() && (
+            <div className="save-parent">
+              <label className="option-check-target">
+                <input
+                  type="checkbox"
+                  checked={detach}
+                  disabled={busy}
+                  onChange={(event) => setDetach(event.target.checked)}
+                />
+                <span>{saveParent(source, info) ? "Detach from parent" : "Save without parent"}</span>
+              </label>
+              <span className="save-parent-name">{saveParent(source, info) || "Unique preset"}</span>
+            </div>
+          )}
         </div>
         <footer className="dialog-footer">
           <button type="button" className="button" disabled={busy} onClick={() => dialog.current!.close()}>
             Cancel
           </button>
-          <button className="button primary" disabled={!valid || busy}>
+          <button className="button primary" disabled={invalid || busy}>
             OK
           </button>
         </footer>

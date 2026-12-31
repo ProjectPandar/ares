@@ -39,6 +39,17 @@ pub struct ConfigOverrides {
     /// `OrcaSlicer.cpp:4246`: the technology state written after the CLI values are recorded.
     printer_technology_state: Option<u8>,
     pub(crate) preset_bundle_error: Option<String>,
+    pub(crate) preset_bundle_available: bool,
+    /// Edits of a named preset applied to its resolved config before slots compose.
+    preset_edits: Vec<PresetEdit>,
+}
+
+/// One named preset's draft edits (`PresetBundle::full_fff_config` uses the edited copy per slot).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PresetEdit {
+    pub kind: crate::ProfileKind,
+    pub name: String,
+    pub overrides: ConfigOverrides,
 }
 
 impl Default for ConfigOverrides {
@@ -67,7 +78,8 @@ struct OverrideValue {
 #[serde(untagged)]
 enum OverrideEntry {
     Text(String),
-    List(Vec<String>),
+    Null,
+    List(Vec<Option<String>>),
 }
 
 impl ConfigOverrides {
@@ -81,6 +93,8 @@ impl ConfigOverrides {
             cli_print_option_keys: BTreeSet::new(),
             printer_technology_state: None,
             preset_bundle_error: None,
+            preset_bundle_available: true,
+            preset_edits: Vec::new(),
         }
     }
 
@@ -100,7 +114,11 @@ impl ConfigOverrides {
         for (key, entry) in entries {
             let tokens = match entry {
                 OverrideEntry::Text(text) => vec![text],
-                OverrideEntry::List(items) => items,
+                OverrideEntry::Null => vec!["nil".to_owned()],
+                OverrideEntry::List(items) => items
+                    .into_iter()
+                    .map(|item| item.unwrap_or_else(|| "nil".to_owned()))
+                    .collect(),
             };
             values.insert(key.clone(), validate_entry(&key, tokens, defer_strings)?);
         }
@@ -116,6 +134,17 @@ impl ConfigOverrides {
             .get(key)
             .and_then(|value| value.tokens.first())
             .map(String::as_str)
+    }
+
+    /// Attach named preset edits for the profile composition; they do not enter
+    /// the project-settings overrides themselves.
+    pub fn with_preset_edits(mut self, edits: Vec<PresetEdit>) -> Self {
+        self.preset_edits = edits;
+        self
+    }
+
+    pub(crate) fn preset_edits(&self) -> &[PresetEdit] {
+        &self.preset_edits
     }
 
     /// Decodes direct print options for subsequent [`Self::validate_cli_config`] validation.

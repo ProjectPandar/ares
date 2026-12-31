@@ -16,7 +16,7 @@ import {
   updateCompatible,
 } from "./presets";
 import { mayReplaceProcess } from "./processDraft";
-import { overrideTokens, sliceWithPresets } from "./presetSlice";
+import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import {
@@ -172,7 +172,9 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
         : selection && replacesProject && !geometry
           ? { ...selection, filamentProject: undefined }
           : selection,
-      ...(projectPresets ? { compatible: null, printerPanel: null, processDraft: {} } : {}),
+      ...(projectPresets
+        ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
+        : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       plater,
@@ -365,6 +367,13 @@ async function slicePlates(indices: number[]) {
       );
     try {
       let result: SliceResult;
+      const projectEdits = async () => {
+        const edits = await presetEdits();
+        return {
+          overrides: await overrideTokens(overrides),
+          ...(edits.length ? { preset_edits: edits } : {}),
+        };
+      };
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
@@ -372,7 +381,7 @@ async function slicePlates(indices: number[]) {
           allowMixTemp: currentPreferences().enableHighLowTempMixedPrinting,
         });
       } else if (plater) {
-        const tokens = await overrideTokens(overrides);
+        const scoped = await projectEdits();
         result = await plater.sliceWithProfiles(
           await presetCatalog(),
           FROM_PROJECT,
@@ -380,7 +389,7 @@ async function slicePlates(indices: number[]) {
             plate,
             seed: 0,
             placement: "none",
-            overrides: tokens,
+            ...scoped,
             render_thumbnails: true,
             allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
           },
