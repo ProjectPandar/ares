@@ -151,16 +151,30 @@ function blocked() {
   return !plater || restoring || arranging || slice.status === "slicing";
 }
 
+/** A name ending `!` is a selection-only snapshot (`snapshot_modifies_project`, UndoRedo.hpp:96). */
+const modifiesProject = (snapshot: Snapshot) => !snapshot.name?.endsWith("!");
+const before = (index: number) => {
+  for (let candidate = index - 1; candidate >= 0; candidate--)
+    if (modifiesProject(snapshots[candidate])) return candidate;
+  return -1;
+};
+const after = (index: number) => {
+  for (let candidate = index + 1; candidate < snapshots.length; candidate++)
+    if (modifiesProject(snapshots[candidate])) return candidate;
+  return -1;
+};
+
 /** `Plater::can_undo` / `can_redo` for the Edit menu. */
-export const canUndo = () => !blocked() && active > 0;
-export const canRedo = () => !blocked() && active + 1 < snapshots.length;
+export const canUndo = () => !blocked() && before(active) >= 0;
+export const canRedo = () => !blocked() && after(active) >= 0;
 
 export async function undo() {
   const { plater } = useApp.getState();
-  if (!plater || blocked() || active === 0) return;
+  if (!plater || blocked()) return;
   // Inside a gizmo the stack starts with its non-modifying EnteringGizmo snapshot.
   if (active === snapshots.length && active === gizmoFloor) return;
-  const target = active - 1;
+  const target = before(active);
+  if (target < 0) return;
   const pushed = active === snapshots.length;
   if (pushed) snapshots.push(capture());
   try {
@@ -176,8 +190,10 @@ export async function undo() {
 
 export async function redo() {
   const { plater } = useApp.getState();
-  if (!plater || blocked() || active + 1 >= snapshots.length) return;
-  await load(plater, active + 1);
+  if (!plater || blocked()) return;
+  const target = after(active);
+  if (target < 0) return;
+  await load(plater, target);
 }
 
 /** Drops the snapshot saved for an edit that failed before changing the plater. */

@@ -272,6 +272,9 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   addPlate(): Promise<PlaterLayout> {
     return this.edit({ op: "addPlate" });
   }
+  duplicatePlate(): Promise<PlaterLayout> {
+    return this.edit({ op: "duplicatePlate" });
+  }
 
   /**
    * Deletes the plate at 0-based `index` with its instances' assignment; later plates and their

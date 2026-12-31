@@ -15,6 +15,51 @@ impl PlaterSession {
         Ok(())
     }
 
+    /// "Duplicate Current Plate" (`Plater::duplicate_plate` -> `PartPlateList::duplicate_plate`,
+    /// `Plater.cpp:23698-23709`, `PartPlate.cpp:6712-6737`): a new plate copies every object with
+    /// an instance on the source plate, arms all of its instances on the new plate and translates
+    /// them by the plate-to-plate offset. Returns the new plate index.
+    pub fn duplicate_plate(&mut self) -> Result<usize, SliceError> {
+        let source = self.current_plate;
+        let mut positions = self.tower_positions();
+        super::arrange_job::check_positions_for_new_plate(&positions)?;
+        let new_index = self.plates.plates.len();
+        self.plates.create_plate(&mut Model(&mut self.project));
+        let old_origin = self.plates.plate_origin(source);
+        let new_origin = self.plates.plate_origin(new_index);
+        let offset = [new_origin[0] - old_origin[0], new_origin[1] - old_origin[1]];
+        let pairs: Vec<(usize, usize)> = self.plates.plates[source]
+            .instances
+            .iter()
+            .copied()
+            .collect();
+        let mut next_label = self.next_identify_id();
+        for (object, _) in pairs {
+            let source_instances = self.project.objects()[object].instances().len();
+            let new_object = self.project.append_fill_object(object, next_label);
+            next_label = next_label.saturating_add(source_instances as u32);
+            for instance in 0..source_instances {
+                self.plates.plates[new_index]
+                    .instances
+                    .insert((new_object, instance));
+                let mut rows = *self.project.objects()[new_object].instances()[instance]
+                    .transform()
+                    .as_matrix();
+                rows[0][3] += offset[0];
+                rows[1][3] += offset[1];
+                self.project.set_instance_transform(
+                    new_object,
+                    instance,
+                    crate::Transform3d::from_rows(rows),
+                );
+            }
+        }
+        let full = DynamicPrintConfig::new(self.project.settings())?;
+        self.place_new_towers(&full, &mut positions, new_index)?;
+        self.wipe_tower = Some(positions);
+        Ok(new_index)
+    }
+
     /// "Delete plate" (`PartPlateList::delete_plate`); a sole plate stays. In GUI mode the plate's
     /// tower position is erased where the vectors reach it (`PartPlate.cpp:6766-6781`).
     pub fn delete_plate(&mut self, index: usize) -> bool {

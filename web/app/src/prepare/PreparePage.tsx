@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { copyObjects, cutObjects, pasteClipboard } from "../state/clipboard";
 import { deleteAllObjects } from "../state/plates";
+import { selectAllPlates, selectCurrentPlateAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { redo, undo } from "../state/undoRedo";
 import { ViewportView } from "../viewport/ViewportView";
@@ -30,6 +31,13 @@ export function PreparePage({ shown, placed }: { shown: boolean; placed: Scene |
         if ((key === "c" || key === "x") && text && !text.isCollapsed) return;
         event.preventDefault();
         void (key === "c" ? copyObjects() : key === "x" ? cutObjects() : pasteClipboard());
+        return;
+      }
+      if (key === "a") {
+        if (!useApp.getState().scene?.objects.length) return;
+        event.preventDefault();
+        if (event.shiftKey) selectAllPlates();
+        else selectCurrentPlateAll();
         return;
       }
       if (event.shiftKey || key !== "d") return;

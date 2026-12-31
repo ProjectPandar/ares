@@ -66,6 +66,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.editFilamentSlots(JSON.stringify(edit.edit));
     case "addPlate":
       return session.addPlate();
+    case "duplicatePlate":
+      return session.duplicatePlate();
     case "deletePlate":
       return session.deletePlate(edit.index);
     case "lockPlate":

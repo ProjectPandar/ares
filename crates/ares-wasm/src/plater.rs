@@ -133,6 +133,12 @@ impl PlaterSession {
         self.session.add_plate().map_err(js_error)
     }
 
+    /// "Duplicate Current Plate" (`PartPlateList::duplicate_plate`).
+    #[wasm_bindgen(js_name = duplicatePlate)]
+    pub fn duplicate_plate(&mut self) -> Result<usize, JsValue> {
+        self.session.duplicate_plate().map_err(js_error)
+    }
+
     /// "Add instance" (`Plater::increase_instances`): `num` copies of the object's last instance.
     #[wasm_bindgen(js_name = increaseInstances)]
     pub fn increase_instances(&mut self, object: usize, num: usize) -> Result<(), JsValue> {
