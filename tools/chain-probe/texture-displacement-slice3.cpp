@@ -17,6 +17,78 @@
 #include <vector>
 #include <algorithm>
 #include <utility>
+#include <functional>
+#include <memory>
+#include <cmath>
+
+#include "oracle-deltae.inc"
+
+namespace Slic3r::GUI {
+using Vec3f = Slic3r::Vec3f;
+struct PrintableColor {
+    Vec3f rgb = Vec3f::Zero();
+    int a = 0, b = 0, num = 1, den = 1;
+    bool is_mix() const { return a != b; }
+    int a_percent() const { return int(std::lround(100.0 * double(num) / double(den))); }
+};
+using PaletteEntry = PrintableColor;
+using ColorQuantizeFn = std::function<int(const Vec3f &)>;
+constexpr int PALETTE_LUT_EDGE = 24;
+constexpr float PREFER_PURE_DE = 2.f;
+struct GLGizmoTextureDisplacement {
+    static ColorQuantizeFn make_palette_quantizer(const std::vector<PaletteEntry> &palette);
+};
+#include "oracle-palette.inc"
+}
+
+namespace Slic3r {
+std::vector<Vec3i32> its_face_neighbors(const indexed_triangle_set &its)
+{
+    const auto &indices = its.indices;
+    if (indices.empty()) return {};
+    std::vector<std::vector<uint32_t>> vertex_faces(its.vertices.size());
+    for (size_t f = 0; f < indices.size(); ++f)
+        for (int k = 0; k < 3; ++k) {
+            if (indices[f][k] >= 0 && size_t(indices[f][k]) < vertex_faces.size())
+                vertex_faces[size_t(indices[f][k])].push_back(uint32_t(f));
+        }
+    const int no_value = -1;
+    std::vector<Vec3i32> neighbors(indices.size(), Vec3i32(no_value, no_value, no_value));
+    for (size_t f = 0; f < indices.size(); ++f) {
+        for (int e = 0; e < 3; ++e) {
+            if (neighbors[f][e] != no_value) continue;
+            const int e0 = indices[f][e];
+            const int e1 = indices[f][(e + 1) % 3];
+            for (uint32_t other : vertex_faces[size_t(e0)]) {
+                if (other <= f) continue;
+                const auto &of = indices[other];
+                int vi = -1;
+                for (int k = 0; k < 3; ++k) if (of[k] == e1) vi = k;
+                if (vi < 0) continue;
+                if (e0 != of[(vi + 1) % 3]) continue;
+                if (neighbors[other][vi] != no_value) continue;
+                neighbors[f][e] = int(other);
+                neighbors[other][vi] = int(f);
+                break;
+            }
+        }
+    }
+    return neighbors;
+}
+std::vector<Vec3f> its_face_normals(const indexed_triangle_set &its)
+{
+    std::vector<Vec3f> out;
+    out.reserve(its.indices.size());
+    for (const auto &t : its.indices) {
+        const Vec3f &a = its.vertices[size_t(t[0])];
+        const Vec3f &b = its.vertices[size_t(t[1])];
+        const Vec3f &c = its.vertices[size_t(t[2])];
+        Vec3f n = (b - a).cross(c - b).normalized();
+        out.push_back(n.normalized());
+    }
+    return out;
+}
+}
 
 namespace Slic3r {
 #include "oracle-functions.inc"
@@ -586,6 +658,7 @@ int slice3_mode(int argc, char **argv) {
             layer.view_project_projective = u32() != 0;
             for (int i = 0; i < 12; ++i) layer.view_project_matrix[size_t(i)] = f32();
             layer.blend_mode = static_cast<TextureBlendMode>(u32());
+            layer.color_enabled = u32() != 0;
             layer.smoothing = f32();
             layer.preview_adjust.brightness = f32();
             layer.preview_adjust.contrast = f32();
@@ -608,12 +681,52 @@ int slice3_mode(int argc, char **argv) {
         }
         const bool has_anchor = u32() != 0;
         const double anchor_x = f64(), anchor_y = f64(), anchor_z = f64();
+        const bool want_color = u32() != 0;
+        auto read_palette = [&]() {
+            std::vector<GUI::PaletteEntry> out;
+            const uint32_t count = u32();
+            out.reserve(count);
+            for (uint32_t i = 0; i < count; ++i) {
+                GUI::PaletteEntry entry;
+                const float r = f32(), g = f32(), b = f32();
+                entry.rgb = Vec3f(r, g, b);
+                entry.a = i32();
+                entry.b = i32();
+                entry.num = i32();
+                entry.den = i32();
+                out.push_back(entry);
+            }
+            return out;
+        };
+        std::vector<GUI::PaletteEntry> palette;
+        std::vector<GUI::PaletteEntry> palette_pure;
+        int despeckle_passes = 0;
+        float min_color_region_mm2 = 0.f;
+        if (want_color) {
+            palette = read_palette();
+            const uint32_t has_pure = u32();
+            if (has_pure) palette_pure = read_palette();
+            despeckle_passes = i32();
+            min_color_region_mm2 = f32();
+        }
+        GUI::ColorQuantizeFn quantize = want_color ? GUI::GLGizmoTextureDisplacement::make_palette_quantizer(palette) : GUI::ColorQuantizeFn{};
+        GUI::ColorQuantizeFn quantize_pure = want_color && !palette_pure.empty() ? GUI::GLGizmoTextureDisplacement::make_palette_quantizer(palette_pure) : GUI::ColorQuantizeFn{};
         struct Prepared {
             DecodedHeightTexture tex;
             TextureDisplacementLayer layer;
             Vec3f center, axis;
             PaintTreeOpaque *region = nullptr;
         };
+        struct ColorPrepared {
+            DecodedHeightTexture tex;
+            TextureDisplacementLayer layer;
+            Vec3f center, axis;
+            PaintTreeOpaque *region = nullptr;
+            bool pure = false;
+        };
+        uint64_t out_refined = 0, out_budget = 0;
+        uint32_t out_limited = 0;
+        std::vector<uint8_t> out_color;
         struct SlotData {
             bool has_data = false;
             indexed_triangle_set patch;
@@ -703,6 +816,53 @@ int slice3_mode(int argc, char **argv) {
                     if (pr.region) texture_paint_tree_free(pr.region);
                 return base;
             }
+            std::vector<ColorPrepared> color_prepared;
+            if (want_color) {
+                for (const TextureDisplacementLayer *l : ordered) {
+                    if (!l->color_enabled) continue;
+                    if (!slot_data[l->slot].has_data) continue;
+                    const SlotData &sd = slot_data[l->slot];
+                    if (sd.patch.indices.empty()) continue;
+                    DecodedHeightTexture tex = decode_height_texture(*l);
+                    if (tex.empty() || !tex.has_color()) continue;
+                    Vec3f center, axis, avg;
+                    texture_displacement_patch_frame(sd.patch, vn, center, axis, avg);
+                    ColorPrepared cp{ tex, *l, center, axis, nullptr, false };
+                    if (area_3d(sd.patch) < 0.9999f * mesh_area) {
+                        const float *pv = reinterpret_cast<const float *>(sd.patch.vertices.data());
+                        std::vector<uint32_t> pi;
+                        pi.reserve(sd.patch.indices.size() * 3);
+                        for (const auto &t : sd.patch.indices) {
+                            pi.push_back(uint32_t(t[0]));
+                            pi.push_back(uint32_t(t[1]));
+                            pi.push_back(uint32_t(t[2]));
+                        }
+                        cp.region = texture_paint_tree_build(pv, uint32_t(sd.patch.vertices.size()), pi.data(), uint32_t(sd.patch.indices.size()));
+                    }
+                    if (!quantize_pure && false) cp.pure = false;
+                    cp.pure = quantize_pure && analyze_texture_detail(*l).flat_colors;
+                    color_prepared.push_back(cp);
+                }
+            }
+            const auto color_sampler = [&](const Vec3f &p, const Vec3f &n) -> int {
+                int result = -1;
+                for (const ColorPrepared &cp : color_prepared) {
+                    const float pf[3] = { p.x(), p.y(), p.z() };
+                    if (cp.region) {
+                        uint32_t hit = 0;
+                        float foot[3];
+                        const float d2 = texture_paint_tree_closest(cp.region, pf, &hit, foot);
+                        if (!(d2 >= 0.f && d2 <= 0.05f * 0.05f)) continue;
+                    }
+                    Vec3f rgb;
+                    if (sample_layer_color(cp.tex, cp.layer, p, n, rgb, cp.center, cp.axis, nullptr)) {
+                        const GUI::ColorQuantizeFn &q = (cp.pure && quantize_pure) ? quantize_pure : quantize;
+                        const int idx = q(rgb);
+                        if (idx >= 0) result = idx;
+                    }
+                }
+                return result;
+            };
             const auto combined = [&](const Vec3f &p, const Vec3f &n) -> float {
                 float total = 0.f;
                 bool any = false;
@@ -835,16 +995,66 @@ int slice3_mode(int argc, char **argv) {
             indexed_triangle_set oriented = base;
             if (flip_normals)
                 for (auto &t : oriented.indices) std::swap(t[1], t[2]);
+            TextureBake::ColorSampleFn color_fn;
+            if (want_color) color_fn = [&color_sampler](const Vec3f &p, const Vec3f &n) { return color_sampler(p, n); };
             TextureBake::PipelineResult result = TextureBake::run_pipeline(
-                TextureBake::to_soup(oriented, excluded), sample, settings, bounds, pmode, excluded);
+                TextureBake::to_soup(oriented, excluded), sample, settings, bounds, pmode, excluded,
+                TextureBake::PipelineProgressFn{}, nullptr, color_fn);
+            if (result.canceled || result.geometry.pos.empty()) {
+                texture_paint_tree_free(painted_tree);
+                for (Prepared &pr : prepared)
+                    if (pr.region) texture_paint_tree_free(pr.region);
+                for (ColorPrepared &cp : color_prepared)
+                    if (cp.region) texture_paint_tree_free(cp.region);
+                return indexed_triangle_set{};
+            }
+            out_refined = result.triangles_refined;
+            out_budget = result.triangles_budget;
+            out_limited = result.budget_limited ? 1u : 0u;
+            indexed_triangle_set out_mesh = TextureBake::to_indexed_triangle_set(
+                result.geometry, want_color ? &result.face_color : nullptr);
+            if (out_mesh.indices.empty()) {
+                texture_paint_tree_free(painted_tree);
+                for (Prepared &pr : prepared)
+                    if (pr.region) texture_paint_tree_free(pr.region);
+                for (ColorPrepared &cp : color_prepared)
+                    if (cp.region) texture_paint_tree_free(cp.region);
+                return base;
+            }
+            if (flip_normals)
+                for (auto &t : out_mesh.indices) std::swap(t[1], t[2]);
+            if (want_color) {
+                out_color.assign(out_mesh.indices.size(), 0);
+                float max_depth = 0.f;
+                for (const TextureDisplacementLayer &l : layers) max_depth = std::max(max_depth, std::abs(l.depth_mm));
+                const float relief_tol = max_depth + paint_tol;
+                std::vector<int> palette_indices(out_mesh.indices.size(), -1);
+                const std::vector<int> &face_mask = result.face_color;
+                const bool have_face_mask = face_mask.size() == out_mesh.indices.size();
+                for (size_t i = 0; i < out_mesh.indices.size(); ++i) {
+                    const stl_triangle_vertex_indices &t = out_mesh.indices[i];
+                    const Vec3f &a = out_mesh.vertices[size_t(t[0])];
+                    const Vec3f &b = out_mesh.vertices[size_t(t[1])];
+                    const Vec3f &c = out_mesh.vertices[size_t(t[2])];
+                    const Vec3f centroid = (a + b + c) / 3.f;
+                    Vec3f foot = centroid, base_n = Vec3f::UnitZ();
+                    const float d2 = painted_closest(centroid, &foot, &base_n);
+                    if (have_face_mask) {
+                        if (face_mask[i] == TextureBake::FACE_UNPAINTED) continue;
+                    } else if (!all_painted && d2 >= relief_tol * relief_tol) continue;
+                    palette_indices[i] = color_sampler(foot, base_n);
+                }
+                despeckle_triangle_colors(out_mesh, palette_indices, result.simplified ? 0 : despeckle_passes);
+                merge_small_color_regions(out_mesh, palette_indices, min_color_region_mm2);
+                for (size_t i = 0; i < out_mesh.indices.size(); ++i)
+                    if (palette_indices[i] >= 0)
+                        out_color[i] = uint8_t(std::min(palette_indices[i] + 1, 255));
+            }
             texture_paint_tree_free(painted_tree);
             for (Prepared &pr : prepared)
                 if (pr.region) texture_paint_tree_free(pr.region);
-            if (result.canceled || result.geometry.pos.empty()) return indexed_triangle_set{};
-            indexed_triangle_set out_mesh = TextureBake::to_indexed_triangle_set(result.geometry, nullptr);
-            if (out_mesh.indices.empty()) return base;
-            if (flip_normals)
-                for (auto &t : out_mesh.indices) std::swap(t[1], t[2]);
+            for (ColorPrepared &cp : color_prepared)
+                if (cp.region) texture_paint_tree_free(cp.region);
             return out_mesh;
         };
         const Transform3d frame = has_anchor ? texture_displacement_bake_frame(vtw, Vec3d(anchor_x, anchor_y, anchor_z))
@@ -872,6 +1082,13 @@ int slice3_mode(int argc, char **argv) {
             write_u32(out, static_cast<uint32_t>(t[0]));
             write_u32(out, static_cast<uint32_t>(t[1]));
             write_u32(out, static_cast<uint32_t>(t[2]));
+        }
+        if (want_color) {
+            out.write(reinterpret_cast<const char *>(&out_refined), 8);
+            out.write(reinterpret_cast<const char *>(&out_budget), 8);
+            write_u32(out, out_limited);
+            write_u32(out, static_cast<uint32_t>(out_color.size()));
+            out.write(reinterpret_cast<const char *>(out_color.data()), static_cast<std::streamsize>(out_color.size()));
         }
         return 0;
     }

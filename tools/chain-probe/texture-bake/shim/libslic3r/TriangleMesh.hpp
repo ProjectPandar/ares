@@ -16,5 +16,7 @@ struct indexed_triangle_set {
     std::vector<stl_triangle_vertex_indices> indices;
     std::vector<stl_vertex> vertices;
 };
+std::vector<Vec3i32> its_face_neighbors(const indexed_triangle_set &its);
+std::vector<Vec3f> its_face_normals(const indexed_triangle_set &its);
 }
 #endif

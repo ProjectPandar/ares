@@ -1,9 +1,11 @@
 //! `libslic3r/TextureDisplacement` slice 3: height image decode, sampling, projections, blending.
 
 pub(crate) mod build;
+mod color_ops;
 mod detail;
 mod frame;
 mod image;
+mod palette;
 mod png;
 mod sampling;
 mod types;
@@ -16,13 +18,18 @@ pub use frame::{
     texture_displacement_bake_frame, texture_displacement_patch_frame,
     texture_displacement_vertex_normals, texture_displacement_volume_to_world,
 };
+pub use palette::{
+    MixTarget, PaletteQuantizer, PrintableColor, make_palette, make_palette_quantizer, mix_targets,
+    palette_filaments, pick_mixes, rank_mixes, texture_color_palette,
+};
 pub use sampling::{
     LayerPoint, TexelTap, UvTransform, apply_uv_transform, blend_displacement, box_projection_axes,
     project_cylindrical, project_planar, project_spherical, project_uv_projective,
     sample_layer_color, sample_layer_height, triplanar_weights,
 };
 pub use types::{
-    BuildTextureDisplacementRequest, TextureDisplacementFacetsData, TextureDisplacementOptions,
+    BuildTextureDisplacementRequest, TextureBakeStats, TextureColorRequest,
+    TextureDisplacementFacetsData, TextureDisplacementOptions,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -10,7 +10,7 @@ mod features;
 mod ops;
 mod planes;
 mod polynomial;
-mod topology;
+pub(crate) mod topology;
 pub mod types;
 
 pub use assembly::get_assembly_action;

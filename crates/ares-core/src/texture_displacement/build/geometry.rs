@@ -8,8 +8,8 @@ use crate::texture_bake::IndexedTriangleSet;
 use super::super::frame::{texture_displacement_patch_frame, texture_displacement_vertex_normals};
 
 use super::super::{
-    BuildTextureDisplacementRequest, DecodedHeightTexture, LayerPoint, TextureDisplacementLayer,
-    decode_height_texture, sample_layer_height,
+    DecodedHeightTexture, LayerPoint, TextureDisplacementLayer, analyze_texture_detail,
+    decode_height_texture, sample_layer_color, sample_layer_height,
 };
 
 pub(super) type Vec3f = [f32; 3];
@@ -24,6 +24,11 @@ pub(super) fn cross3(a: Vec3f, b: Vec3f) -> Vec3f {
         a[2] * b[0] - a[0] * b[2],
         a[0] * b[1] - a[1] * b[0],
     ]
+}
+
+pub(super) fn normalized3(v: Vec3f) -> Option<Vec3f> {
+    let length = norm3(v);
+    (length > 0.0).then(|| [v[0] / length, v[1] / length, v[2] / length])
 }
 
 pub(super) fn norm3(v: Vec3f) -> f32 {
@@ -154,16 +159,27 @@ pub(super) struct PreparedLayer {
     pub(super) center: Vec3f,
     pub(super) axis: Vec3f,
     pub(super) region: Option<Region>,
+    pub(super) pure: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct PrepareMode {
+    pub(super) need_color: bool,
+    pub(super) quantize_pure_present: bool,
 }
 
 pub(super) fn prepare_layers(
     mesh: &ProjectMesh,
     base: &IndexedTriangleSet,
     slots: &[SlotPatch; 8],
-    request: &BuildTextureDisplacementRequest<'_>,
+    layers: &[TextureDisplacementLayer],
+    mode: PrepareMode,
 ) -> Vec<PreparedLayer> {
-    let mut ordered: Vec<&TextureDisplacementLayer> = request
-        .layers
+    let PrepareMode {
+        need_color,
+        quantize_pure_present,
+    } = mode;
+    let mut ordered: Vec<&TextureDisplacementLayer> = layers
         .iter()
         .filter(|layer| layer.slot >= 0 && (layer.slot as usize) < 8)
         .collect();
@@ -172,23 +188,28 @@ pub(super) fn prepare_layers(
     let mesh_area = area_3d(base);
     let mut prepared = Vec::new();
     for layer in ordered {
+        if need_color && !layer.color_enabled {
+            continue;
+        }
         let slot = &slots[layer.slot as usize];
         if !slot.has_data || slot.patch.indices.is_empty() {
             continue;
         }
         let tex = decode_height_texture(layer);
-        if tex.empty() {
+        if tex.empty() || (need_color && !tex.has_color()) {
             continue;
         }
         let (center, axis, _) = texture_displacement_patch_frame(&slot.patch, &normals);
         let region =
             (area_3d(&slot.patch) < 0.9999f32 * mesh_area).then(|| Region::new(&slot.patch));
+        let pure = need_color && quantize_pure_present && analyze_texture_detail(layer).flat_colors;
         prepared.push(PreparedLayer {
             tex,
             layer: layer.clone(),
             center,
             axis,
             region,
+            pure,
         });
     }
     let _ = mesh;
@@ -200,6 +221,24 @@ pub(super) fn layer_active(prep: &PreparedLayer, position: Vec3f) -> bool {
         Some(region) => region.contains(position),
         None => true,
     }
+}
+
+pub(super) fn sample_color_at(
+    prep: &PreparedLayer,
+    position: Vec3f,
+    normal: Vec3f,
+) -> Option<Vec3f> {
+    if !layer_active(prep, position) {
+        return None;
+    }
+    let point = LayerPoint {
+        position,
+        normal,
+        patch_center: prep.center,
+        patch_axis: prep.axis,
+        lscm_uv: None,
+    };
+    sample_layer_color(&prep.tex, &prep.layer, &point)
 }
 
 pub(super) fn sample_height(prep: &PreparedLayer, position: Vec3f, normal: Vec3f) -> f32 {

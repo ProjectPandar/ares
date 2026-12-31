@@ -7,11 +7,13 @@ use crate::project::facets_annotation::tree::{
     Node, any_triangle_in_radius_f32, build_tree, closest_facet_f32,
 };
 use crate::texture_bake::{
-    DisplaceBounds, IndexedTriangleSet, PipelineMode, PipelineRequest, PipelineSettings, TriSoup,
-    run_pipeline, to_indexed_triangle_set, to_soup,
+    ColorSampleFn, DisplaceBounds, FACE_UNPAINTED, IndexedTriangleSet, PipelineMode,
+    PipelineProgressFn, PipelineRequest, PipelineSettings, TriSoup, run_pipeline,
+    to_indexed_triangle_set, to_soup,
 };
 use crate::{Point3d, ProjectMesh};
 
+use super::color_ops::{despeckle_triangle_colors, merge_small_color_regions};
 use super::frame::texture_displacement_bake_frame;
 use super::{
     BuildTextureDisplacementRequest, TextureBlendMode, blend_displacement, recommend_v2_resolution,
@@ -19,8 +21,9 @@ use super::{
 
 mod geometry;
 use geometry::{
-    SlotPatch, Vec3f, area_3d_f64, compact_patch, compactify_vertices, cross3, layer_active, norm3,
-    prepare_layers, sample_height, slot_patch, sub3,
+    PrepareMode, SlotPatch, Vec3f, area_3d_f64, compact_patch, compactify_vertices, cross3,
+    layer_active, norm3, normalized3, prepare_layers, sample_color_at, sample_height, slot_patch,
+    sub3,
 };
 
 struct PaintedData {
@@ -29,21 +32,41 @@ struct PaintedData {
     tree: Vec<Node>,
 }
 
-fn painted_distance(data: &PaintedData, point: Vec3f) -> f32 {
+fn painted_closest(
+    data: &PaintedData,
+    point: Vec3f,
+    foot: Option<&mut Vec3f>,
+    normal: Option<&mut Vec3f>,
+) -> f32 {
     let mut hit_point = [0.0; 3];
-    closest_facet_f32(
+    let (distance, hit) = closest_facet_f32(
         &data.vertices,
         &data.indices,
         &data.tree,
         point,
         &mut hit_point,
-    )
-    .0
+    );
+    if let Some(out) = foot {
+        *out = hit_point;
+    }
+    if let Some(out) = normal {
+        let n = if hit < data.indices.len() {
+            let t = data.indices[hit];
+            let a = data.vertices[t[0] as usize];
+            let b = data.vertices[t[1] as usize];
+            let c = data.vertices[t[2] as usize];
+            normalized3(cross3(sub3(b, a), sub3(c, a))).unwrap_or([0.0, 0.0, 1.0])
+        } else {
+            [0.0, 0.0, 1.0]
+        };
+        *out = n;
+    }
+    distance
 }
 
 fn in_place_v2(
     input: &IndexedTriangleSet,
-    request: &BuildTextureDisplacementRequest<'_>,
+    request: &mut BuildTextureDisplacementRequest<'_>,
     flip_normals: bool,
 ) -> IndexedTriangleSet {
     let mut mesh = input.clone();
@@ -61,7 +84,16 @@ fn in_place_v2(
     );
     let slots: [SlotPatch; 8] =
         std::array::from_fn(|slot| slot_patch(&project_mesh, &request.facets.slots[slot]));
-    let prepared = prepare_layers(&project_mesh, &mesh, &slots, request);
+    let prepared = prepare_layers(
+        &project_mesh,
+        &mesh,
+        &slots,
+        request.layers,
+        PrepareMode {
+            need_color: false,
+            quantize_pure_present: false,
+        },
+    );
     if prepared.is_empty() {
         return mesh;
     }
@@ -93,6 +125,54 @@ fn in_place_v2(
         vertices: painted_pieces.vertices.clone(),
         indices: painted_pieces.indices.clone(),
     });
+    let want_color = request
+        .color
+        .as_ref()
+        .is_some_and(|color| color.out_triangle.is_some());
+    let quantize = request.color.as_ref().map(|color| color.quantize);
+    let quantize_pure = request.color.as_ref().and_then(|color| color.quantize_pure);
+    let despeckle_passes = request
+        .color
+        .as_ref()
+        .map_or(0, |color| color.despeckle_passes);
+    let min_color_region_mm2 = request
+        .color
+        .as_ref()
+        .map_or(0.0, |color| color.min_color_region_mm2);
+    let color_prepared = if want_color {
+        prepare_layers(
+            &project_mesh,
+            &mesh,
+            &slots,
+            request.layers,
+            PrepareMode {
+                need_color: true,
+                quantize_pure_present: quantize_pure.is_some(),
+            },
+        )
+    } else {
+        Vec::new()
+    };
+    let color_sampler = |position: Vec3f, normal: Vec3f| -> i32 {
+        let Some(quantize) = quantize else { return -1 };
+        let mut result = -1;
+        for prep in &color_prepared {
+            let Some(rgb) = sample_color_at(prep, position, normal) else {
+                continue;
+            };
+            let quantizer = if prep.pure {
+                quantize_pure.unwrap_or(quantize)
+            } else {
+                quantize
+            };
+            let index = quantizer(rgb);
+            if index >= 0 {
+                result = index;
+            }
+        }
+        result
+    };
+    let color_sample_ref: Option<&ColorSampleFn> = want_color.then_some(&color_sampler);
     let mut settings = PipelineSettings::default();
     let options = request.options;
     let auto_edge = options.v2_refine_mm <= 0.0;
@@ -139,7 +219,7 @@ fn in_place_v2(
     if pieces_area < included_area * (1.0 - 1e-4) {
         let painted = Arc::clone(&data);
         settings.painted = Some(Box::new(move |point: Vec3f| {
-            painted_distance(&painted, point) < 0.05f32 * 0.05
+            painted_closest(&painted, point, None, None) < 0.05f32 * 0.05
         }));
     }
     let all_painted = excluded.iter().all(|&e| e == 0);
@@ -199,19 +279,36 @@ fn in_place_v2(
         PipelineMode::Bake
     };
     let soup: TriSoup = to_soup(&oriented, &excluded);
-    let pipeline_request = PipelineRequest {
-        settings: &settings,
-        bounds: &bounds,
-        mode,
-        face_excluded: &excluded,
-        on_progress: None,
-        color_sample: None,
+    let mut result = {
+        let mut progress_cb = request.progress.as_deref_mut().map(|progress| {
+            move |_stage: &str, fraction: f64| -> bool {
+                let percent = (fraction * 100.0) as i32;
+                progress(percent.clamp(0, 99))
+            }
+        });
+        let on_progress: Option<&mut PipelineProgressFn<'_>> = progress_cb
+            .as_mut()
+            .map(|callback| callback as &mut PipelineProgressFn<'_>);
+        let pipeline_request = PipelineRequest {
+            settings: &settings,
+            bounds: &bounds,
+            mode,
+            face_excluded: &excluded,
+            on_progress,
+            color_sample: color_sample_ref,
+        };
+        run_pipeline(&soup, sample, pipeline_request)
     };
-    let result = run_pipeline(&soup, sample, pipeline_request);
     if result.canceled || result.geometry.pos.is_empty() {
         return IndexedTriangleSet::default();
     }
-    let mut out = to_indexed_triangle_set(&result.geometry, None);
+    if let Some(stats) = request.stats.as_deref_mut() {
+        stats.triangles_refined = result.triangles_refined;
+        stats.triangles_budget = result.triangles_budget;
+        stats.budget_limited = result.budget_limited;
+    }
+    let mut face_color = std::mem::take(&mut result.face_color);
+    let mut out = to_indexed_triangle_set(&result.geometry, Some(&mut face_color));
     if out.indices.is_empty() {
         return mesh;
     }
@@ -220,7 +317,72 @@ fn in_place_v2(
             t.swap(1, 2);
         }
     }
+    if want_color {
+        let mut out_color = vec![0u8; out.indices.len()];
+        let mut max_depth = 0.0f32;
+        for layer in request.layers {
+            max_depth = max_depth.max(layer.depth_mm.abs());
+        }
+        let relief_tol = max_depth + 0.05f32;
+        let mut palette = vec![-1i32; out.indices.len()];
+        let have_face_mask = face_color.len() == out.indices.len();
+        for (i, t) in out.indices.iter().enumerate() {
+            let a = out.vertices[t[0] as usize];
+            let b = out.vertices[t[1] as usize];
+            let c = out.vertices[t[2] as usize];
+            let centroid = [
+                (a[0] + b[0] + c[0]) / 3.0,
+                (a[1] + b[1] + c[1]) / 3.0,
+                (a[2] + b[2] + c[2]) / 3.0,
+            ];
+            let mut foot = centroid;
+            let mut base_normal = [0.0, 0.0, 1.0];
+            let d2 = painted_closest(&data, centroid, Some(&mut foot), Some(&mut base_normal));
+            if !color_face_allowed(
+                have_face_mask.then_some(face_color.as_slice()),
+                i,
+                all_painted,
+                d2,
+                relief_tol,
+            ) {
+                continue;
+            }
+            palette[i] = color_sampler(foot, base_normal);
+        }
+        let simplified = result.simplified;
+        despeckle_triangle_colors(
+            &out,
+            &mut palette,
+            if simplified { 0 } else { despeckle_passes },
+        );
+        merge_small_color_regions(&out, &mut palette, min_color_region_mm2);
+        for (i, &filament) in palette.iter().enumerate() {
+            if filament >= 0 {
+                out_color[i] = (filament + 1).min(255) as u8;
+            }
+        }
+        if let Some(out_triangle) = request
+            .color
+            .as_mut()
+            .and_then(|color| color.out_triangle.as_deref_mut())
+        {
+            *out_triangle = out_color;
+        }
+    }
     out
+}
+
+fn color_face_allowed(
+    face_mask: Option<&[i32]>,
+    index: usize,
+    all_painted: bool,
+    distance_sq: f32,
+    relief_tol: f32,
+) -> bool {
+    match face_mask {
+        Some(mask) => mask[index] != FACE_UNPAINTED,
+        None => all_painted || distance_sq < relief_tol * relief_tol,
+    }
 }
 
 fn is_approx_identity(m: &[[f64; 4]; 4]) -> bool {
@@ -239,7 +401,7 @@ fn is_approx_identity(m: &[[f64; 4]; 4]) -> bool {
 }
 
 pub fn build_texture_displacement(
-    request: &BuildTextureDisplacementRequest<'_>,
+    request: &mut BuildTextureDisplacementRequest<'_>,
 ) -> IndexedTriangleSet {
     let frame = texture_displacement_bake_frame(request.volume_to_world, request.anchor);
     if is_approx_identity(frame.as_matrix()) {

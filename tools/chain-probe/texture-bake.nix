@@ -42,8 +42,10 @@ pkgs.stdenv.mkDerivation ({
     cp ${./texture-bake/shim/libslic3r/libslic3r.h} libslic3r/libslic3r.h
     cp ${source}/src/libslic3r/PNGReadWrite.hpp libslic3r/PNGReadWrite.hpp
     cp ${source}/src/libslic3r/PNGReadWrite.cpp libslic3r/PNGReadWrite.cpp
-    sed -n '55,132p;134,431p;433,641p;643,746p;748,886p;1179,1185p;2163,2455p;2499,2518p;3549,3601p' \
+    sed -n '55,132p;134,431p;433,641p;643,746p;748,886p;1179,1185p;2163,2455p;2499,2518p;2563,2620p;2622,2712p;3549,3601p' \
       ${source}/src/libslic3r/TextureDisplacement.cpp > oracle-functions.inc
+    sed -n '148,215p' ${source}/src/slic3r/Utils/ColorSpaceConvert.cpp > oracle-deltae.inc
+    { sed -n '377,387p' ${source}/src/slic3r/GUI/Gizmos/GLGizmoTextureDisplacement.cpp; sed -n '6063,6113p' ${source}/src/slic3r/GUI/Gizmos/GLGizmoTextureDisplacement.cpp; } > oracle-palette.inc
     mkdir -p paint-shim/boost/log
     cp ${./texture-bake/shim/boost/log/trivial.hpp} paint-shim/boost/log/trivial.hpp
     REAL_FLAGS="-std=c++17 -O2 -DNDEBUG -ffp-contract=off -I paint-shim -I . -I ${source}/src -I ${source}/src/libslic3r -I ${source}/deps_src -I ${source}/deps_src/libigl -I ${boostDev}/include -I ${cerealDev}/include -I ${tbbDev}/include -I ${opensslDev}/include -I ${pkgs.eigen}/include/eigen3"

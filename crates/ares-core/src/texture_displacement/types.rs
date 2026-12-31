@@ -60,6 +60,21 @@ impl Default for TextureDisplacementFacetsData {
     }
 }
 
+pub struct TextureColorRequest<'a> {
+    pub quantize: &'a dyn Fn([f32; 3]) -> i32,
+    pub quantize_pure: Option<&'a dyn Fn([f32; 3]) -> i32>,
+    pub despeckle_passes: i32,
+    pub min_color_region_mm2: f32,
+    pub out_triangle: Option<&'a mut Vec<u8>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextureBakeStats {
+    pub triangles_refined: usize,
+    pub triangles_budget: usize,
+    pub budget_limited: bool,
+}
+
 pub struct BuildTextureDisplacementRequest<'a> {
     pub mesh: &'a IndexedTriangleSet,
     pub layers: &'a [super::TextureDisplacementLayer],
@@ -68,4 +83,7 @@ pub struct BuildTextureDisplacementRequest<'a> {
     pub volume_to_world: &'a Transform3d,
     pub resting_drop: f32,
     pub anchor: Option<[f64; 3]>,
+    pub color: Option<TextureColorRequest<'a>>,
+    pub stats: Option<&'a mut TextureBakeStats>,
+    pub progress: Option<&'a mut dyn FnMut(i32) -> bool>,
 }

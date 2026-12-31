@@ -124,6 +124,7 @@ fn write_layer(out: &mut Vec<u8>, layer: &TextureDisplacementLayer) {
         push_f32(out, m);
     }
     push_u32(out, layer.blend_mode as u32);
+    push_u32(out, u32::from(layer.color_enabled));
     push_f32(out, layer.smoothing);
     push_f32(out, layer.preview_adjust.brightness);
     push_f32(out, layer.preview_adjust.contrast);
@@ -315,7 +316,7 @@ fn slice3_build_matches_probe() {
         });
         let expected = run_probe(&probe, &["s4_build".into()], &input);
         let facets = facets_from_paint(&case.paint);
-        let request = BuildTextureDisplacementRequest {
+        let mut request = BuildTextureDisplacementRequest {
             mesh: &case.mesh,
             layers: &case.layers,
             facets: &facets,
@@ -323,8 +324,11 @@ fn slice3_build_matches_probe() {
             volume_to_world: &case.volume_to_world,
             resting_drop: case.resting_drop,
             anchor: case.anchor,
+            color: None,
+            stats: None,
+            progress: None,
         };
-        let result = build_texture_displacement(&request);
+        let result = build_texture_displacement(&mut request);
         let mut actual = Vec::new();
         mesh_bytes(&mut actual, &result);
         assert!(
