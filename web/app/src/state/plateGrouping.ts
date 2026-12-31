@@ -20,6 +20,8 @@ export interface GroupingInput {
   maps: number[];
   /** The 1-based filaments the plate uses (`get_extruders(true)`). */
   used: number[];
+  /** `Plater.cpp:23273-23300`: opened from the G-code viewer, OK re-slices after a change. */
+  reslice?: boolean;
 }
 
 /** FilamentMapDialog's first page: Custom for a Manual or Nozzle Manual plate (FilamentMapDialog.cpp:246-252). */
@@ -42,9 +44,10 @@ export async function openPlateGrouping(plate: number): Promise<GroupingInput> {
 }
 
 /** Opens the grouping dialog over the shell (placement notice's regroup link). */
-export async function openPlateGroupingDialog(plate: number): Promise<void> {
-  const input = await openPlateGrouping(plate);
-  useApp.setState({ plateGroupingDialog: input });
+export async function openPlateGroupingDialog(plate: number, reslice = false): Promise<void> {
+  if (useApp.getState().currentPlate !== plate) await selectPlate(plate);
+  const input = await readPlateGrouping(plate);
+  useApp.setState({ plateGroupingDialog: { ...input, reslice } });
 }
 
 /**
@@ -88,9 +91,13 @@ useApp.subscribe((state, previous) => {
  * read that follows confirms it. A changed mode or map invalidates the plate's slice alone
  * (`need_invalidate`); it takes no snapshot.
  */
-export async function writePlateGrouping(input: GroupingInput, mode: string, maps: readonly number[]) {
+export async function writePlateGrouping(
+  input: GroupingInput,
+  mode: string,
+  maps: readonly number[],
+): Promise<boolean> {
   const { plater, plateGrouping } = useApp.getState();
-  if (!plater) return;
+  if (!plater) return false;
   const manual = mode === "Manual";
   const realMaps = manual ? [...maps] : extruderState().storedMap.map(Number);
   if (plateGrouping?.plate === input.plate) {
@@ -98,10 +105,10 @@ export async function writePlateGrouping(input: GroupingInput, mode: string, map
     useApp.setState({ plateGrouping: shown });
   }
   await plater.setPlateFilamentGrouping(input.plate, mode, manual ? [...maps] : undefined);
-  if (useApp.getState().plater !== plater) return;
+  if (useApp.getState().plater !== plater) return false;
   const sameMaps =
     input.realMaps.length === maps.length && input.realMaps.every((value, index) => value === maps[index]);
-  if (input.mode === mode && sameMaps) return;
+  if (input.mode === mode && sameMaps) return false;
   useApp.setState(({ plateSlices, slice, currentPlate, plateGroupingRevision }) => {
     const kept = { ...plateSlices };
     delete kept[input.plate];
@@ -112,13 +119,18 @@ export async function writePlateGrouping(input: GroupingInput, mode: string, map
       ...(idle ? { slice: { status: "idle" as const } } : {}),
     };
   });
+  return true;
 }
 
 /**
  * The dialog's OK: the Auto page gives Auto For Flush, as Auto For Match needs a synced printer
  * (FilamentMapDialog.cpp:280-282); the Custom page gives Manual with its lists' maps (`on_ok`).
  */
-export async function applyPlateGrouping(input: GroupingInput, page: GroupingPage, custom: readonly number[]) {
+export async function applyPlateGrouping(
+  input: GroupingInput,
+  page: GroupingPage,
+  custom: readonly number[],
+): Promise<boolean> {
   const mode = page === "Custom" ? "Manual" : "Auto For Flush";
-  await writePlateGrouping(input, mode, page === "Custom" ? [...custom] : input.maps);
+  return writePlateGrouping(input, mode, page === "Custom" ? [...custom] : input.maps);
 }

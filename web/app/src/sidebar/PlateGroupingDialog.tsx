@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
+import { slicePlate } from "../state/actions";
 import { applyPlateGrouping, type GroupingInput, type GroupingPage, openingPage } from "../state/plateGrouping";
 import { useApp } from "../state/store";
 import { stringList } from "./options";
@@ -123,7 +124,12 @@ export function PlateGroupingDialog({ input, onClose }: { input: GroupingInput; 
           onClick={() => {
             setApplying(true);
             // The plate holds the grouping before the dialog is gone, so the next request reads it.
-            void applyPlateGrouping(input, page, maps).finally(close);
+            void applyPlateGrouping(input, page, maps)
+              .then((changed) => {
+                close();
+                if (input.reslice && changed) void slicePlate();
+              })
+              .finally(close);
           }}
         >
           OK

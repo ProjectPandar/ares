@@ -5,6 +5,7 @@ import { useApp, type PreviewView } from "../state/store";
 import { css, RangeRows, VIEW_TYPE_ITEMS, VIEW_TYPE_TITLES } from "./LegendRange";
 import { CustomGCodeRows } from "./LegendCustomGCode";
 import { EstimationBrief, EstimationRows } from "./LegendEstimation";
+import { LegendFilamentGrouping } from "./LegendFilamentGrouping";
 import { SummaryRows } from "./LegendSummary";
 import { featureOptionCells, formatPercent, roleUsageCells } from "./legendRows";
 import { shortTime, timeDhms } from "./toolPositionFormat";
@@ -226,6 +227,7 @@ export function Legend({
           </div>
         )}
       </div>
+      <LegendFilamentGrouping toolpaths={toolpaths} viewType={view.viewType} />
     </>
   );
 }
