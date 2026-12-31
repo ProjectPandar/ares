@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { openProject, saveProject, slicePlate, status } from "./mixedFilamentProject";
 import { expectNative } from "./presetDraftNative";
@@ -121,7 +121,7 @@ test("d) untouched P2 with the list slices like Native", async ({ page }) => {
   await expectNative(capture, P2_LIST, work);
 });
 
-test("e) save after c matches the original save and reopening keeps the boxes", async ({ page }) => {
+test("e) save after c keeps the choices and reopening shows them", async ({ page }) => {
   test.setTimeout(600_000);
   mkdirSync(artifacts, { recursive: true });
   const work = `${artifacts}e/`;
@@ -130,10 +130,6 @@ test("e) save after c matches the original save and reopening keeps the boxes", 
   await choose(page, "Filament 2 preset", "System presets", "Bambu PLA Matte @BBL X1C");
   const saved = `${work}saved.3mf`;
   const config = await saveProject(page, saved);
-  const entries = unzipSync(readFileSync(saved));
-  const original = unzipSync(readFileSync(P2_LIST));
-  original["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
-  writeFileSync(`${work}reference.3mf`, zipSync(entries));
   expect(config.filament_settings_id).toEqual(["P2 PLA", "Bambu PLA Matte @BBL X1C", "Bambu PLA Basic @BBL X1C"]);
   expect(config.layer_height).toBe("0.3");
   await openProject(page, saved);
@@ -152,4 +148,23 @@ test("f) P3 missing printer has empty filament boxes", async ({ page }) => {
   await expect(combo(page, "Process preset")).toHaveText("0.20mm Standard @BBL X1C");
   for (let slot = 1; slot <= 3; slot++) await expect(combo(page, `Filament ${slot} preset`)).toHaveText("");
   await expect(status(page)).toHaveText("Ready to slice");
+});
+
+test("g) untouched P2 with the list is saved like in the original window", async ({ page }) => {
+  test.setTimeout(300_000);
+  mkdirSync(artifacts, { recursive: true });
+  const work = `${artifacts}g/`;
+  mkdirSync(work, { recursive: true });
+  await openProject(page, P2_LIST);
+  const saved = `${work}saved.3mf`;
+  const config = await saveProject(page, saved);
+  const native = unzipSync(readFileSync(fixture("p2open-window.3mf")));
+  const read = (entries: Record<string, Uint8Array>, name: string) => JSON.parse(strFromU8(entries[name]));
+  const expected = read(native, "Metadata/project_settings.config");
+  const differing = Object.keys(expected).filter(
+    (key) => JSON.stringify(config[key]) !== JSON.stringify(expected[key]),
+  );
+  expect(differing).toEqual([]);
+  const embedded = "Metadata/filament_settings_1.config";
+  expect(read(unzipSync(readFileSync(saved)), embedded)).toEqual(read(native, embedded));
 });
