@@ -1,6 +1,10 @@
 //! `libslic3r/TextureDisplacement` slice 3: height image decode, sampling, projections, blending.
 
+mod detail;
+mod image;
 mod png;
+
+pub use detail::{analyze_texture_detail, recommend_v2_resolution};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextureTileMethod {
@@ -198,5 +202,67 @@ pub fn decode_height_texture(layer: &TextureDisplacementLayer) -> DecodedHeightT
     } else {
         return result;
     }
+    if !layer.preview_adjust.identity() {
+        result = image::apply_texture_adjustments(&result, &layer.preview_adjust);
+    }
+    if layer.smoothing > 0.0 {
+        let span = 0.05 * result.width.min(result.height) as f32;
+        let radius = layer.smoothing.clamp(0.0, 1.0) * span.min(48.0);
+        image::smooth_height_pixels(&mut result.pixels, result.width, result.height, radius);
+        if result.has_color() {
+            image::smooth_color_channels(&mut result, radius);
+        }
+    }
     result
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Transform3d {
+    pub matrix: [[f64; 4]; 4],
+}
+
+impl Default for Transform3d {
+    fn default() -> Self {
+        Self::identity()
+    }
+}
+
+impl Transform3d {
+    pub fn identity() -> Self {
+        Self {
+            matrix: [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ],
+        }
+    }
+
+    pub fn apply_point(&self, point: [f64; 3]) -> [f64; 3] {
+        let m = &self.matrix;
+        [
+            m[0][0] * point[0] + m[0][1] * point[1] + m[0][2] * point[2] + m[0][3],
+            m[1][0] * point[0] + m[1][1] * point[1] + m[1][2] * point[2] + m[1][3],
+            m[2][0] * point[0] + m[2][1] * point[1] + m[2][2] * point[2] + m[2][3],
+        ]
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextureDetail {
+    pub mean_gradient: f32,
+    pub sharp_fraction: f32,
+    pub pixels_per_edge: f32,
+    pub flat_share: f32,
+    pub flat_colors: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct V2Resolution {
+    pub edge_mm: f32,
+    pub budget_k: i32,
+    pub texel_mm: f32,
+    pub pixels_per_edge: f32,
+    pub budget_bound: bool,
 }

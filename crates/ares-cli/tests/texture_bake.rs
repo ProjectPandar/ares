@@ -22,6 +22,8 @@ mod relocate;
 mod repair;
 #[path = "texture_bake/slice3_decode.rs"]
 mod slice3_decode;
+#[path = "texture_bake/slice3_image.rs"]
+mod slice3_image;
 #[path = "texture_bake/subdivide.rs"]
 mod subdivide;
 #[path = "texture_bake/weld_mesh.rs"]

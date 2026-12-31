@@ -276,7 +276,9 @@ fn decode_image(bytes: &[u8], header: Header, bottom_up: bool, read_end: bool) -
             let prowbytes = pass_width * bpp;
             let mut prev = vec![0u8; prowbytes];
             for _ in 0..pass_height {
-                pass_rows.push(read_filtered_row(&raw, &mut pos, prowbytes, &mut prev, bpp)?);
+                pass_rows.push(read_filtered_row(
+                    &raw, &mut pos, prowbytes, &mut prev, bpp,
+                )?);
             }
         }
         for i in 0..height {

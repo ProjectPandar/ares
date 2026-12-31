@@ -79,6 +79,61 @@ int slice3_mode(int argc, char **argv) {
         }
         return 0;
     }
+    if (mode == "s3_v2_resolution") {
+        size_t pos = 0;
+        auto read_u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto read_f32 = [&]() -> float {
+            uint32_t b = read_u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        auto read_f64 = [&]() -> double {
+            uint64_t b = 0;
+            if (pos + 8 <= bytes.size()) std::memcpy(&b, bytes.data() + pos, 8);
+            pos += 8;
+            double v;
+            std::memcpy(&v, &b, 8);
+            return v;
+        };
+        const uint32_t nv = read_u32();
+        indexed_triangle_set mesh;
+        mesh.vertices.resize(nv);
+        for (Vec3f &v : mesh.vertices) {
+            v = Vec3f(read_f32(), read_f32(), read_f32());
+        }
+        const uint32_t nl = read_u32();
+        std::vector<TextureDisplacementLayer> layers(nl);
+        for (TextureDisplacementLayer &layer : layers) {
+            const uint32_t n = read_u32();
+            if (pos + n > bytes.size()) return 3;
+            auto data = std::make_shared<std::vector<unsigned char>>(bytes.begin() + pos, bytes.begin() + pos + n);
+            pos += n;
+            layer.image_data = data;
+            layer.tiling_scale = read_f32();
+        }
+        const uint32_t has_t = read_u32();
+        Transform3d t = Transform3d::Identity();
+        if (has_t != 0) {
+            Eigen::Matrix4d m;
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    m(r, c) = read_f64();
+            t.matrix() = m;
+        }
+        const V2Resolution r = recommend_v2_resolution(mesh, layers, t);
+        out.write(reinterpret_cast<const char *>(&r.edge_mm), 4);
+        write_u32(out, static_cast<uint32_t>(r.budget_k));
+        out.write(reinterpret_cast<const char *>(&r.texel_mm), 4);
+        out.write(reinterpret_cast<const char *>(&r.pixels_per_edge), 4);
+        write_u32(out, r.budget_bound ? 1u : 0u);
+        return 0;
+    }
     if (mode == "s3_decode_height" || mode == "s3_detail") {
         TextureDisplacementLayer layer;
         layer.image_data = std::make_shared<std::vector<unsigned char>>(bytes);
