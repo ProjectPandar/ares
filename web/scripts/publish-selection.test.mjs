@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 const { applyPublishSelection } = await import("../app/src/state/publishDialogSelection.ts");
+const { applySlotViews, slotViewValues } = await import("../app/src/state/publishDialogValues.ts");
 
 const row = (id, kind = "setting", ticked = false) => ({
   id,
@@ -124,5 +125,65 @@ describe("publish dialog remembered selection", () => {
     expect(state.materials[1].full).toBe(true);
     expect(state.materials[1].type).toBe(false);
     expect(state.materials[0].enable).toBe(false);
+  });
+});
+
+describe("publish slot view values", () => {
+  test("slot views carry the gradient range, curve and per-part fields", () => {
+    const values = slotViewValues([
+      {
+        preset: "Bambu PLA Basic @BBL X1C",
+        colour: "#112233",
+        colours: ["#112233"],
+        gradient: false,
+        isMixed: true,
+        mixedGradient: true,
+        mixedGradientRange: "0.2,0.8",
+        mixedGradientCurve: "0,0.15|1,0.85",
+        mixedGradientPerPart: true,
+        components: [1, 2],
+        percentages: [60, 40],
+      },
+    ]);
+    expect(values.filament_mixed_gradient).toEqual(["1"]);
+    expect(values.filament_mixed_gradient_range).toEqual(["0.2,0.8"]);
+    expect(values.filament_mixed_gradient_curve).toEqual(["0,0.15|1,0.85"]);
+    expect(values.filament_mixed_gradient_per_part).toEqual(["1"]);
+    expect(values.filament_mixed_components).toEqual(["1,2"]);
+    expect(values.filament_mixed_sublayer_ratios).toEqual(["0.6000,0.4000"]);
+  });
+});
+
+describe("publish slot view precedence", () => {
+  test("the session slot view replaces the opened file's gradient arrays", () => {
+    const merged = applySlotViews(
+      {
+        filament_mixed_gradient: ["1"],
+        filament_mixed_gradient_range: ["0.1,0.9"],
+        filament_mixed_gradient_curve: ["0,0.1|1,0.9"],
+        filament_mixed_gradient_per_part: ["1"],
+      },
+      [
+        {
+          preset: "Bambu PLA Basic @BBL X1C",
+          colour: "#112233",
+          colours: ["#112233"],
+          gradient: false,
+          isMixed: true,
+          mixedGradient: false,
+          mixedGradientRange: "",
+          mixedGradientCurve: "",
+          mixedGradientPerPart: false,
+          components: [1, 2],
+          percentages: [60, 40],
+        },
+      ],
+    );
+    expect(merged.filament_mixed_gradient).toEqual(["0"]);
+    expect(merged.filament_mixed_gradient_range).toEqual([""]);
+    expect(merged.filament_mixed_gradient_curve).toEqual([""]);
+    expect(merged.filament_mixed_gradient_per_part).toEqual(["0"]);
+    expect(merged.filament_mixed_components).toEqual(["1,2"]);
+    expect(merged.filament_mixed_sublayer_ratios).toEqual(["0.6000,0.4000"]);
   });
 });

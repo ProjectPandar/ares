@@ -59,6 +59,15 @@ test("gradient mixed page draws the gradient curve", async ({ page }, info) => {
   const gradient = dialog(page).locator('[data-kind="gradient"]');
   await expect(gradient).toBeVisible();
   await expect(gradient.locator("svg")).toBeVisible();
+  const samples = (await gradient.getAttribute("data-samples"))!.split(",").map(Number);
+  expect(samples).toHaveLength(257);
+  const d = await gradient.locator('path[data-curve="a"]').getAttribute("d");
+  const points = [...d!.matchAll(/[ML](-?[0-9.]+),(-?[0-9.]+)/g)].map((match) => [Number(match[1]), Number(match[2])]);
+  expect(points).toHaveLength(257);
+  for (const index of [0, 1, 64, 128, 255, 256]) {
+    expect(points[index]![0]).toBeCloseTo(20 + (index / 256) * 224, 2);
+    expect(points[index]![1]).toBeCloseTo(12 + (1 - samples[index]!) * 156, 2);
+  }
 });
 
 test("three component mixed page draws the triangle weights", async ({ page }, info) => {
@@ -110,4 +119,34 @@ test("warning dialog lists disabled and material-not-published components and fo
   expect(download.suggestedFilename()).toBe("alternating.published.3mf");
   await expect(warning(page)).toHaveCount(0);
   await expect(dialog(page)).toHaveCount(0);
+});
+
+test("warning follows the dark theme and Escape closes only the warning", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openMixed(page, MIXED);
+  await checkbox(page, "Enable").check();
+  await dialog(page).getByRole("tab", { name: "Bambu PLA Basic", exact: true }).first().click();
+  await checkbox(page, "Enable").uncheck();
+  await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+  await expect(warning(page)).toBeVisible();
+  const colours = await warning(page).evaluate((element) => {
+    const css = getComputedStyle(element);
+    return { background: css.backgroundColor, text: css.color };
+  });
+  expect(colours.background).not.toBe("rgb(255, 255, 255)");
+  const rgb = (value: string) => value.match(/\d+/g)!.slice(0, 3).map(Number);
+  const luminance = (channels: number[]) => {
+    const linear = channels.map((channel) => {
+      const value = channel / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
+  };
+  const background = luminance(rgb(colours.background));
+  const text = luminance(rgb(colours.text));
+  expect((Math.max(background, text) + 0.05) / (Math.min(background, text) + 0.05)).toBeGreaterThan(4.5);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(warning(page)).toHaveCount(0);
+  await expect(dialog(page)).toBeVisible();
 });
