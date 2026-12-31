@@ -68,3 +68,7 @@
   padding: 0 2px;
   pointer-events: auto;
 }
+
+.notifications[hidden] {
+  display: none;
+}
