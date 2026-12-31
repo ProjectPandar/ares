@@ -281,7 +281,6 @@ export function ObjectMenu({
           <ObjectMenuSeparateInstances
             object={object}
             objectId={objectId}
-            instance={instance}
             targets={targets}
             disabled={slicing || busy}
             onClose={onClose}
@@ -485,7 +484,6 @@ export function ObjectMenu({
           <ObjectMenuSeparateInstances
             object={object}
             objectId={objectId}
-            instance={instance}
             targets={targets}
             disabled={slicing || busy}
             onClose={onClose}

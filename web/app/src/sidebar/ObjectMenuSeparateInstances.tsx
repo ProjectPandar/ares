@@ -11,42 +11,23 @@ import { instanceEdits } from "./instanceEdits";
 export function ObjectMenuSeparateInstances({
   object,
   objectId,
-  instance,
   targets,
   disabled,
   onClose,
 }: {
   object: number;
   objectId: number;
-  instance?: number;
   targets: readonly (FilamentTarget & { instance?: number })[];
   disabled: boolean;
   onClose: () => void;
 }) {
   const sceneObject = useApp((state) => state.scene?.objects[object]);
   const count = sceneObject?.instances.length ?? 0;
-  const whole = targets.some(
-    (target) =>
-      target.object === objectId &&
-      target.volume === undefined &&
-      target.volume === undefined &&
-      !("instance" in target && target.instance !== undefined),
-  );
+  const own = targets.filter((target) => target.object === objectId && target.volume === undefined);
+  const whole = own.some((target) => target.instance === undefined);
   const instances = whole
     ? Array.from({ length: count }, (_, index) => index)
-    : [
-        ...new Set(
-          targets.flatMap((target) =>
-            target.object === objectId &&
-            target.volume === undefined &&
-            "instance" in target &&
-            typeof target.instance === "number"
-              ? [target.instance]
-              : [],
-          ),
-        ),
-      ];
-  if (!whole && instances.length === 0 && instance !== undefined) instances.push(instance);
+    : [...new Set(own.flatMap((target) => (typeof target.instance === "number" ? [target.instance] : [])))];
   const label = instances.length === count && count > 0 ? "Set as Individual Objects" : "Set as An Individual Object";
   return (
     <button

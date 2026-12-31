@@ -148,24 +148,41 @@ export function ViewportView({
           return;
         }
         setEmptyMenu(null);
-        const targetObject = useApp.getState().scene?.objects.find(({ id }) => id === hit.object);
-        const pickedInstance = targetObject && targetObject.instances.length > 1 ? hit.instance : undefined;
-        const pickedVolume = targetObject && targetObject.volumes.length > 1 ? hit.volume : undefined;
-        chooseFilamentTarget(
-          {
-            object: hit.object,
-            ...(pickedInstance === undefined ? {} : { instance: pickedInstance }),
-            ...(pickedVolume === undefined ? {} : { volume: pickedVolume }),
-          },
-          "context",
+        const state = useApp.getState();
+        const sceneObject = state.scene?.objects.find(({ id }) => id === hit.object);
+        const covering = state.filamentSelection.find(
+          (item) =>
+            item.object === hit.object &&
+            (item.instance === undefined || item.instance === hit.instance) &&
+            (item.volume === undefined || item.volume === hit.volume),
         );
+        if (covering) {
+          setMenu(
+            gizmoOpen.current
+              ? null
+              : {
+                  objectId: covering.object,
+                  ...(covering.instance === undefined ? {} : { instance: covering.instance }),
+                  ...(covering.volume === undefined ? {} : { volume: covering.volume }),
+                  at,
+                },
+          );
+          return;
+        }
+        const modifier = sceneObject?.volumes.find(({ id }) => id === hit.volume)?.type !== "ModelPart";
+        const chosen = modifier
+          ? { object: hit.object, instance: hit.instance, volume: hit.volume }
+          : sceneObject && sceneObject.instances.length > 1
+            ? { object: hit.object, instance: hit.instance }
+            : { object: hit.object };
+        chooseFilamentTarget(chosen, "context");
         setMenu(
           gizmoOpen.current
             ? null
             : {
-                objectId: hit.object,
-                ...(pickedInstance === undefined ? {} : { instance: pickedInstance }),
-                ...(pickedVolume === undefined ? {} : { volume: pickedVolume }),
+                objectId: chosen.object,
+                ...("instance" in chosen && chosen.instance !== undefined ? { instance: chosen.instance } : {}),
+                ...("volume" in chosen && chosen.volume !== undefined ? { volume: chosen.volume } : {}),
                 at,
               },
         );
