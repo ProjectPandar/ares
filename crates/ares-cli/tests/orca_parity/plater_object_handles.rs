@@ -304,7 +304,8 @@ fn selection_geometry_object_axes_follow_the_first_copy_and_list_each_move_axes(
         axes[0][row] * mean[0] + axes[1][row] * mean[1] + axes[2][row] * mean[2]
     });
     let size = std::array::from_fn::<f64, 3, _>(|axis| max[axis] - min[axis]);
-    let assert_geometry = |geometry: &ares_core::plater::SelectionGeometry| {
+    let identity_axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let assert_geometry = |geometry: &ares_core::plater::SelectionGeometry, reversed: bool| {
         for axis in 0..3 {
             assert!((geometry.center[axis] - center[axis]).abs() < 1e-9);
             assert!((geometry.size[axis] - size[axis]).abs() < 1e-9);
@@ -326,11 +327,11 @@ fn selection_geometry_object_axes_follow_the_first_copy_and_list_each_move_axes(
     let reversed = session
         .selection_geometry(&keys, CoordinateType::Object)
         .unwrap();
-    assert_geometry(&reversed);
+    assert_geometry(&reversed, false);
     let forward = session
         .selection_geometry(&[keys[1], keys[0]], CoordinateType::Object)
         .unwrap();
-    assert_geometry(&forward);
+    assert_geometry(&forward, true);
     // Mirroring copy B in X leaves its move axes rotation-only.
     session.mirror(0, 1, 0).unwrap();
     let mirrored = session

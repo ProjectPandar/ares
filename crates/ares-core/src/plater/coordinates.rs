@@ -76,7 +76,7 @@ fn oriented_box(project: &Project, key: InstanceKey, axes: &[[f64; 3]; 3]) -> ([
     (center, size(bbox))
 }
 
-pub(super) fn object_axes(project: &Project, key: InstanceKey) -> [[f64; 3]; 3] {
+pub(in crate::plater) fn object_axes(project: &Project, key: InstanceKey) -> [[f64; 3]; 3] {
     let transform = selection::instance_transform(project, key);
     columns(linear(
         transformation::without_scaling_factor(transform).without_translation(),
@@ -228,9 +228,7 @@ impl PlaterSession {
             CoordinateType::World => (identity, identity),
             CoordinateType::Object => (
                 object_axes(&self.project, key),
-                columns(linear(transformation::rotation_matrix(
-                    selection::instance_transform(&self.project, key),
-                ))),
+                move_axes(&self.project, key),
             ),
         };
         let (center, size) = oriented_box(&self.project, key, &axes);
@@ -245,11 +243,7 @@ impl PlaterSession {
     }
 }
 
-pub(crate) fn object_axes_for(project: &Project, key: InstanceKey) -> [[f64; 3]; 3] {
-    object_axes(project, key)
-}
-
-pub(crate) fn move_axes_for(project: &Project, key: InstanceKey) -> [[f64; 3]; 3] {
+pub(in crate::plater) fn move_axes(project: &Project, key: InstanceKey) -> [[f64; 3]; 3] {
     columns(linear(transformation::rotation_matrix(
         selection::instance_transform(project, key),
     )))

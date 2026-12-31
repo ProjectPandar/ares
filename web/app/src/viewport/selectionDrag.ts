@@ -104,22 +104,9 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
       }
     }
   }
-  const moveAxes = new Map<string, number[][]>();
-  const seenCopies = new Set<string>();
-  let copyIndex = 0;
-  for (const [object, , instance] of data.keys) {
-    const key = `${object}:${instance}`;
-    if (seenCopies.has(key)) continue;
-    seenCopies.add(key);
-    moveAxes.set(
-      key,
-      data.geometry.moveAxes[copyIndex++] ?? [
-        [1, 0, 0],
-        [0, 1, 0],
-        [0, 0, 1],
-      ],
-    );
-  }
+  const moveAxes = new Map<string, number[][]>(
+    data.keys.map(([object, , instance], index) => [`${object}:${instance}`, data.geometry.moveAxes[index]!]),
+  );
   const firstKey = data.keys[0]!;
   const firstTarget = { object: firstKey[0], instance: firstKey[2] };
   const firstEntry =
@@ -181,12 +168,9 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
         if (kind === "translate" && objectTranslation) {
           // Each copy moves by its `moveAxes` times the object displacement
           // (`Selection::translate`, `Selection.cpp:1283-1297`).
-          const axes = moveAxes.get(`${entry.object}:${entry.instance}`) ?? [
-            [1, 0, 0],
-            [0, 1, 0],
-            [0, 0, 1],
-          ];
+          const axes = moveAxes.get(`${entry.object}:${entry.instance}`);
           const d = [objectTranslation.x, objectTranslation.y, objectTranslation.z];
+          if (!axes) throw new Error("missing move axes for selected copy");
           for (let row = 0; row < 3; row += 1) {
             const shift = axes[0][row] * d[0] + axes[1][row] * d[1] + axes[2][row] * d[2];
             entry.group.matrix.elements[12 + row] += shift;

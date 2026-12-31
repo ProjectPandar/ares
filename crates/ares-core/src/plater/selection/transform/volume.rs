@@ -191,3 +191,48 @@ pub(super) fn translate_volume_object(
         })
         .collect()
 }
+
+/// `Selection::get_bounding_box_in_reference_system` (`Selection.cpp:1130-1206`): every
+/// selected volume's transformed convex hull vertex projected onto `axes`, min/max per axis.
+pub(super) fn selection_box_along(
+    project: &Project,
+    keys: &[SelectionKey],
+    axes: &[[f64; 3]; 3],
+) -> ([f64; 3], [f64; 3]) {
+    let mut min = [f64::MAX; 3];
+    let mut max = [f64::MIN; 3];
+    for key in keys {
+        let object = &project.objects()[key.object];
+        let volume = &object.volumes()[key.volume];
+        let world = object.instances()[key.instance]
+            .transform()
+            .then(volume.transform());
+        let mesh = volume.mesh();
+        let mut add = |vertex: [f64; 3]| {
+            let p = world.transform_point(Point3d::new(vertex[0], vertex[1], vertex[2]));
+            for axis in 0..3 {
+                let value = axes[axis][0] * p.x + axes[axis][1] * p.y + axes[axis][2] * p.z;
+                min[axis] = min[axis].min(value);
+                max[axis] = max[axis].max(value);
+            }
+        };
+        if let Some(hull) = mesh.convex_hull_3d() {
+            for vertex in &hull.vertices {
+                add([
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                ]);
+            }
+        } else {
+            for vertex in mesh.vertices() {
+                add([
+                    vertex.x as f32 as f64,
+                    vertex.y as f32 as f64,
+                    vertex.z as f32 as f64,
+                ]);
+            }
+        }
+    }
+    (min, max)
+}

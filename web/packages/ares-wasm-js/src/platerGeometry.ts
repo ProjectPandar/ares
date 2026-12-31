@@ -61,7 +61,7 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
   }
 
   /** The world-space selection box and bounding sphere of `keys` (`Selection::get_bounding_box` / `get_bounding_sphere`). */
-  async selectionGeometry(keys: readonly number[], coordinates: CoordinateType = "world"): Promise<SelectionGeometry> {
+  async selectionGeometry(keys: readonly number[], coordinates: CoordinateType): Promise<SelectionGeometry> {
     const request = {
       kind: "platerSelectionGeometry" as const,
       sessionId: this.sessionId,
