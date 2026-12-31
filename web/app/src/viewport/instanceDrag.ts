@@ -114,11 +114,6 @@ const UP = new THREE.Vector3(0, 0, 1);
 /** `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1968`): Selection::ensure_not_below_bed raises a previewed instance. */
 const SINKING_MIN_Z_THRESHOLD = 0.05;
 
-/** Model-part convex hull vertices in the instance group's local frame. */
-function modelPartHull(group: THREE.Object3D): THREE.Vector3[] {
-  return groupModelPartHull(group);
-}
-
 /** Exact world top of the drawn model-part meshes (`Selection::ensure_not_below_bed`). */
 function modelPartTop(group: THREE.Object3D, hull: () => THREE.Vector3[]): number {
   const cheap = new THREE.Box3();
@@ -181,7 +176,7 @@ export function attachInstanceDrag(
     }
     current.group.updateMatrixWorld(true);
     if (!current.gizmo || current.gizmo.kind === "axis") {
-      const maxZ = modelPartTop(current.group, () => (current.hull ??= modelPartHull(current.group)));
+      const maxZ = modelPartTop(current.group, () => (current.hull ??= groupModelPartHull(current.group)));
       if (maxZ < SINKING_MIN_Z_THRESHOLD) {
         current.group.matrix.elements[14] += SINKING_MIN_Z_THRESHOLD - maxZ;
         current.group.updateMatrixWorld(true);

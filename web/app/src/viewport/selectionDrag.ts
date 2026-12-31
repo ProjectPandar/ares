@@ -52,10 +52,6 @@ function groupRef(group: THREE.Object3D) {
   return ref ?? { object: -1, instance: -1 };
 }
 
-function modelPartRange(group: THREE.Object3D): [number, number] {
-  return groupModelPartRange(group);
-}
-
 function selectionIncludesGroup(data: SelectionDragData, group: THREE.Object3D) {
   const ref = groupRef(group);
   return data.keys.some((key) => key[0] === ref.object && key[2] === ref.instance);
@@ -78,7 +74,7 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
       object: ref.object,
       instance: ref.instance,
       matrix: group.matrix.clone(),
-      minZ: modelPartRange(group)[0],
+      minZ: groupModelPartRange(group)[0],
       autoDrop: data.autoDrop(ref.object, ref.instance),
     };
   });
@@ -134,7 +130,7 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
 
   const dropAfterTransform = () => {
     for (const entry of entries) {
-      const [minAfter] = modelPartRange(entry.group);
+      const [minAfter] = groupModelPartRange(entry.group);
       if (entry.autoDrop && (entry.minZ >= SINKING_Z_THRESHOLD || minAfter > SINKING_Z_THRESHOLD) && minAfter !== 0) {
         entry.group.matrix.elements[14] += -minAfter;
         entry.group.updateMatrixWorld(true);
@@ -144,7 +140,7 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
 
   const groundAfterMove = () => {
     for (const entry of entries) {
-      const [minZ, maxZ] = modelPartRange(entry.group);
+      const [minZ, maxZ] = groupModelPartRange(entry.group);
       if (maxZ < SINKING_MIN_Z_THRESHOLD) {
         entry.group.matrix.elements[14] += SINKING_MIN_Z_THRESHOLD - maxZ;
         entry.group.updateMatrixWorld(true);

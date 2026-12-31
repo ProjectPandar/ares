@@ -4,7 +4,8 @@ import { ConvexHull } from "three/addons/math/ConvexHull.js";
 const cache = new WeakMap<THREE.BufferGeometry, THREE.Vector3[]>();
 
 /**
- * Convex hull vertices of a mesh in its local frame (`GLVolume::convex_hull`), computed once per
+ * Convex hull vertices of a mesh in its local frame (`GLVolume::convex_hull`,
+ * `GLVolume::transformed_convex_hull_bounding_box`, `3DScene.cpp:488-493`), computed once per
  * geometry; selection boxes and drag previews transform these instead of every mesh vertex.
  */
 export function hullVertices(mesh: THREE.Mesh): readonly THREE.Vector3[] {
