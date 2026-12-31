@@ -1,0 +1,181 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "./failureDiagnostics";
+import { importAppFixture, openApp } from "./platerOpsOracle";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const COMBINED = "tests/parity/byobject-perobject-multi-copy-brim/combined-brim.3mf";
+const PAINTED = "tests/parity/painted-beam/painted-split-beam-on.3mf";
+const list = (page: Page) => page.getByTestId("object-list");
+
+const OBJECT = [
+  "Clone",
+  "Instances",
+  "-",
+  "Center",
+  "Drop",
+  "Transform",
+  "Align/Distribute",
+  "Modify",
+  "-",
+  "Delete",
+  "-",
+  "Add Part",
+  "Add Negative Part",
+  "Add Modifier",
+  "Add Support Blocker",
+  "Add Support Enforcer",
+  "Add Precise Seam",
+  "Height Range Modifier",
+  "Printable",
+  "Auto Drop",
+  "-",
+  "Edit Process Settings",
+  "Copy Process Settings",
+  "Paste Process Settings",
+  "Edit in Parameter Table",
+  "-",
+  "More",
+];
+const PART = [
+  "Center",
+  "Drop",
+  "Transform",
+  "Align/Distribute",
+  "Modify",
+  "-",
+  "Delete",
+  "-",
+  "Change Type",
+  "Change Filament",
+  "-",
+  "Edit Process Settings",
+  "Copy Process Settings",
+  "Paste Process Settings",
+  "Edit in Parameter Table",
+  "-",
+  "More",
+];
+const SELECTION = [
+  "Assemble",
+  "-",
+  "Center",
+  "Drop",
+  "Transform",
+  "Align/Distribute",
+  "Fix Model",
+  "-",
+  "Delete",
+  "-",
+  "Printable",
+  "Auto Drop",
+  "-",
+  "Edit Process Settings",
+  "Copy Process Settings",
+  "Paste Process Settings",
+  "-",
+  "More",
+];
+
+async function rows(menu: Locator) {
+  return menu
+    .locator(":scope > [role=menuitem], :scope > [role=menuitemcheckbox], :scope > [role=separator]")
+    .evaluateAll((nodes) =>
+      nodes.map((node) =>
+        node.getAttribute("role") === "separator"
+          ? "-"
+          : (node.querySelector(".menu-label")?.textContent ?? node.getAttribute("aria-label") ?? "").trim(),
+      ),
+    );
+}
+
+async function openObjectMenu(page: Page) {
+  await openApp(page);
+  await importAppFixture(page, "combined-brim.3mf", new Uint8Array(readFileSync(`${root}${COMBINED}`)));
+  await list(page).locator(".object-row[data-object-id]").first().click({ button: "right" });
+  return page.getByRole("menu", { name: "Object menu", exact: true });
+}
+
+test("object, part, selection and instance menus show the original rows and separators in order", async ({ page }) => {
+  test.setTimeout(300_000);
+  const objectMenu = await openObjectMenu(page);
+  expect(await rows(objectMenu)).toEqual(OBJECT);
+  await page.keyboard.press("Escape");
+
+  await openApp(page);
+  await importAppFixture(page, "painted-split-beam-on.3mf", new Uint8Array(readFileSync(`${root}${PAINTED}`)));
+  const row = list(page).locator(".object-row[data-object-id]").first();
+  if ((await list(page).locator(".object-part").count()) === 0)
+    await row.getByRole("button", { name: "Toggle parts" }).click();
+  await list(page)
+    .locator(".object-row.object-part")
+    .filter({ hasText: "base-box.stl" })
+    .first()
+    .click({ button: "right" });
+  expect(await rows(page.getByRole("menu", { name: "Object menu", exact: true }))).toEqual(PART);
+  await page.keyboard.press("Escape");
+
+  await openApp(page);
+  await importAppFixture(page, "combined-brim.3mf", new Uint8Array(readFileSync(`${root}${COMBINED}`)));
+  const objects = list(page).locator(".object-row[data-object-id]");
+  await objects.nth(0).click();
+  await objects.nth(1).click({ modifiers: ["Control"] });
+  await objects.nth(1).click({ button: "right" });
+  expect(await rows(page.getByRole("menu", { name: "Object menu", exact: true }))).toEqual(SELECTION);
+  await page.keyboard.press("Escape");
+
+  await openApp(page);
+  await importAppFixture(page, "combined-brim.3mf", new Uint8Array(readFileSync(`${root}${COMBINED}`)));
+  await list(page).locator(".object-row[data-object-id]").first().getByRole("button", { name: "Toggle parts" }).click();
+  await list(page).getByRole("treeitem", { name: "Instance 2", exact: true }).click({ button: "right" });
+  expect(await rows(page.getByRole("menu", { name: "Instance menu", exact: true }))).toEqual([
+    "Set as An Individual Object",
+  ]);
+});
+
+test("Instances, Transform, Modify and More open as submenus with the original rows", async ({ page }) => {
+  test.setTimeout(300_000);
+  const menu = await openObjectMenu(page);
+  for (const [label, expected] of [
+    [
+      "Instances",
+      [
+        "Add instance",
+        "Remove instance",
+        "Set number of instances...",
+        "Fill bed with instances...",
+        "-",
+        "Set as An Individual Object",
+      ],
+    ],
+    ["Transform", ["Mirror:", "Along X Axis", "Along Y Axis", "Along Z Axis", "-", "Scale to build volume"]],
+    [
+      "Modify",
+      ["Split:", "To Objects", "To Parts", "-", "Simplify Model", "Subdivision mesh (Lost color)", "-", "Fix Model"],
+    ],
+    ["More", ["Replace 3D file..."]],
+  ] as const) {
+    await menu.getByRole("menuitem", { name: label, exact: true }).click();
+    expect(await rows(page.getByRole("menu", { name: label, exact: true }))).toEqual(expected);
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("keyboard ArrowRight opens a submenu, ArrowLeft and Escape close only the submenu", async ({ page }) => {
+  test.setTimeout(300_000);
+  const menu = await openObjectMenu(page);
+  const instances = menu.getByRole("menuitem", { name: "Instances", exact: true });
+  await instances.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("menu", { name: "Instances", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Instances", exact: true })).toHaveCount(0);
+  await expect(menu).toBeVisible();
+  await instances.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("menu", { name: "Instances", exact: true })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("menu", { name: "Instances", exact: true })).toHaveCount(0);
+  await expect(menu).toBeVisible();
+});
