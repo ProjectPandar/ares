@@ -13,6 +13,9 @@ pub(crate) mod slice_project_support;
 mod adaptive_isolation;
 #[path = "adaptive_layer_height.rs"]
 mod adaptive_layer_height;
+#[path = "ams_flush_recalculation.rs"]
+mod ams_flush_recalculation;
+
 #[path = "arachne_default_prisms.rs"]
 mod arachne_default_prisms;
 #[path = "auto_orientation.rs"]
