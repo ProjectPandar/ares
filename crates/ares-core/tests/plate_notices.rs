@@ -260,7 +260,7 @@ async fn nozzle_filament_incompatible_warns_for_the_selected_preset_and_nozzle()
 async fn mixed_filament_broken_reports_invalid_or_mismatched_components() {
     let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
     let unused = overrides(
-        r##"{"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PLA","PLA","PLA"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,3"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
+        r##"{"flush_volumes_matrix":["0","280","280","280","0","280","280","280","0","0","280","280","280","0","280","280","280","0"],"flush_volumes_vector":["140","140","140","140","140","140"],"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PLA","PLA","PLA"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,3"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
     );
     let outcome = validate(&session, &unused).await;
     assert_eq!(
