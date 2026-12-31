@@ -3,6 +3,7 @@ import { test } from "./failureDiagnostics";
 import { pixel as readPixel, type Point } from "./pixels";
 import { project } from "./cameraProjection";
 import { load, settled, viewport } from "./viewportPage";
+import { shownTab } from "./shownTab";
 const rows = (page: Page) => page.getByTestId("object-list").locator(".object-row:not(.plate-row)");
 
 /** The drawn canvas RGB at a viewport-local point. */
