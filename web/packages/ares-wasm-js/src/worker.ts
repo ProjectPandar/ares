@@ -28,6 +28,7 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
+  validateWithProfilesProcessed,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
@@ -206,6 +207,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
       );
     }
+    case "validateWithProfiles": {
+      const { input, filename, catalog, selection, options } = request;
+      return [
+        JSON.parse(
+          validateWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
+        ),
+        [],
+      ];
+    }
     case "profileSettings": {
       const { input, filename, catalog, selection, options } = request;
       return [
@@ -360,6 +370,31 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       );
       keepPlateViewer(request.sessionId, request.plate);
       return result;
+    }
+    case "platerValidate":
+      return [
+        JSON.parse(
+          await session(request.sessionId).validateProcessed(
+            request.plate,
+            request.overrides,
+            request.allowMixTemp ?? false,
+          ),
+        ),
+        [],
+      ];
+    case "platerValidateWithProfiles": {
+      const { sessionId, catalog, selection, options, allowMixTemp } = request;
+      return [
+        JSON.parse(
+          await session(sessionId).validateWithProfilesProcessed(
+            catalogHandleFor(catalog, catalogs),
+            selection,
+            options,
+            allowMixTemp ?? false,
+          ),
+        ),
+        [],
+      ];
     }
     case "platerSliceWithProfiles": {
       const { sessionId, plate, catalog, selection, options } = request;

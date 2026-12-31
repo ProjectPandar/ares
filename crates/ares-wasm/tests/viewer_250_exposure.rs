@@ -49,6 +49,7 @@ fn translucent_filaments_rgba_colors_and_opacity_counts_are_exposed() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let mut vertices = output.take_vertices();
 
@@ -124,6 +125,7 @@ fn dim_previous_layers_state_and_time_mode_are_exposed() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let mut vertices = output.take_vertices();
 
@@ -200,6 +202,7 @@ fn packed_vec4_positions_hwa_and_radii_are_exposed() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let mut vertices = output.take_vertices();
     let count = vertices.count() as u32;
@@ -283,6 +286,7 @@ fn unset_color_range_returns_null_json_for_empty_or_hidden_ranges() {
         },
         print_statistics: Default::default(),
         archive: None,
+        prime_tower_outside: false,
     });
     let mut vertices = output.take_vertices();
     let hide_custom = !(1u32 << ares_vgcode::GCodeExtrusionRole::Custom.index());

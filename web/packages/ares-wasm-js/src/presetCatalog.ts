@@ -1,6 +1,6 @@
 import { PresetCatalogBase } from "./presetCatalogBase.js";
 import type { AmsSyncProject, AmsSyncRequest, AmsSyncResult, FilamentSlotState } from "./amsSync.js";
-import type { SliceResult } from "./toolpaths.js";
+import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type {
   CompatiblePresets,
   CurrentPrinter,
@@ -417,6 +417,20 @@ export class PresetCatalog extends PresetCatalogBase {
   /** Loads and pads this catalog's presets once in the worker (`PresetBundle::load_presets`). */
   async loadPresetBundle(): Promise<void> {
     await this.call({ kind: "loadPresetBundle", catalog: this.catalogId });
+  }
+
+  /** Checks a model with selected presets like `Print::validate` without slicing it. */
+  async validateWithProfiles(
+    input: Uint8Array,
+    filename: string,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    allowMixTemp = false,
+  ): Promise<ValidationOutcome> {
+    return (await this.call({
+      kind: "validateWithProfiles",
+      ...profilePayload(input, filename, this.catalogId, selection, { ...options, allow_mix_temp: allowMixTemp }),
+    })) as ValidationOutcome;
   }
 
   /** Slices a model with selected presets reusing this catalog handle directly in the worker. */

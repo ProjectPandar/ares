@@ -38,6 +38,7 @@ import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
+import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
 import { type SlicedPlate, useApp } from "./store";
 export { setMode, setTheme, showFieldError } from "./appearance";
 
@@ -294,7 +295,9 @@ export function selectObject(id: number | null) {
 }
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {
-  await slicePlates([useApp.getState().currentPlate]);
+  const { currentPlate, liveValidation } = useApp.getState();
+  if (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result)) return;
+  await slicePlates([currentPlate]);
 }
 /**
  * "Slice all" (Plater::priv::on_action_slice_all, Plater.cpp:10176-10197): selects and slices
@@ -419,6 +422,7 @@ async function slicePlates(indices: number[]) {
       setSliceResult(result, performance.now() - startedAt);
       useApp.setState(({ plateSlices, slice: done }) => ({
         plateSlices: { ...plateSlices, [index]: done as SlicedPlate },
+        liveValidation: liveValidationFromSlice({ plate: index, warnings: result.warnings }),
       }));
     } catch (error) {
       if (useApp.getState().file === file) {
@@ -432,11 +436,20 @@ async function slicePlates(indices: number[]) {
           error: (error as Error).message,
           warnings: failure?.warnings ?? [],
           ...(failure?.target === undefined ? {} : { target: failure.target }),
+          ...(failure?.validation ? { validation: true } : {}),
         };
-        useApp.setState(({ plateErrors }) => ({
-          slice: failed,
-          plateErrors: { ...plateErrors, [index]: failed },
-        }));
+        useApp.setState(({ plateErrors }) => {
+          const next = liveValidationFromSlice({
+            plate: index,
+            warnings: failure?.warnings ?? [],
+            ...(failure === undefined ? {} : { failure }),
+          });
+          return {
+            slice: failed,
+            plateErrors: { ...plateErrors, [index]: failed },
+            ...(next === undefined ? {} : { liveValidation: next }),
+          };
+        });
       }
       return;
     }

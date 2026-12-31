@@ -1,4 +1,7 @@
-use ares_core::{GenerationMetadata, PlaterSlice, ProfileSliceRequest};
+use ares_core::{
+    GenerationMetadata, PlaterSlice, PlaterValidation, ProfileSliceRequest, SlicerContext,
+    validate_plater_plate, validate_plater_with_profiles,
+};
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
@@ -41,6 +44,54 @@ impl PlaterSession {
             self.session.store_window_slice(plate_id, snapshot);
         }
         Ok(SliceOutput::from_processed(output).with_custom_gcodes(&self.custom_gcodes(plate)))
+    }
+
+    /// Live validation for plate `plate` (1-based; first when omitted): same validation
+    /// preparation as `sliceProcessed`, returned as `{warnings, error?}` JSON.
+    #[wasm_bindgen(js_name = validateProcessed)]
+    pub async fn validate_processed(
+        &self,
+        plate: Option<u32>,
+        overrides_json: Option<String>,
+        allow_mix_temp: Option<bool>,
+    ) -> Result<String, JsValue> {
+        let overrides = crate::parse_overrides(overrides_json.as_deref()).map_err(js_error)?;
+        let context = SlicerContext::new(0).with_allow_mix_temp(allow_mix_temp.unwrap_or(false));
+        let result = validate_plater_plate(
+            &self.session,
+            PlaterValidation {
+                plate,
+                overrides: &overrides,
+            },
+            context,
+        )
+        .await;
+        Ok(crate::warnings::validation_outcome_json(result))
+    }
+
+    /// Live validation with selected presets: same profile composition as
+    /// `sliceWithProfilesProcessed`, returned as `{warnings, error?}` JSON.
+    #[wasm_bindgen(js_name = validateWithProfilesProcessed)]
+    pub async fn validate_with_profiles_processed(
+        &self,
+        catalog: &PresetCatalog,
+        selection_json: String,
+        options_json: String,
+        allow_mix_temp: Option<bool>,
+    ) -> Result<String, JsValue> {
+        let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+        let overrides = options.overrides();
+        let request = ares_core::GuiProfileSliceRequest(ProfileSliceRequest {
+            filename: &self.filename,
+            catalog_json: catalog.catalog_json(),
+            selection_json: &selection_json,
+            plate: options.plate,
+            overrides: &overrides,
+            placement: options.placement(),
+        });
+        let context = SlicerContext::new(0).with_allow_mix_temp(allow_mix_temp.unwrap_or(false));
+        let result = validate_plater_with_profiles(&self.session, request, context).await;
+        Ok(crate::warnings::validation_outcome_json(result))
     }
 
     /// Slices a plate with selected presets; `options.plate` selects the plate.
