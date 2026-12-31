@@ -21,6 +21,7 @@ import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { AssemblyControl, clampRatio } from "./AssemblyControl";
+import { AssemblyFilaments } from "./AssemblyFilaments";
 import { ViewCube } from "./ViewCube";
 
 import { CanvasToolbar } from "./CanvasToolbar";
@@ -565,6 +566,7 @@ export function ViewportView({
         />
       )}
       <CanvasToolbar viewport={viewport} canvas={editable ? "prepare" : "preview"} />
+      {editable && assembleView && <AssemblyFilaments />}
       {editable && plater && !assembleView && (
         <PlaterToolbar
           gizmo={gizmo}
