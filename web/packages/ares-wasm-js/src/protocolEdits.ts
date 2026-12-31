@@ -1,6 +1,7 @@
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
+import type { CutPlacement, CutPlane } from "./types.js";
 import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks, TickType } from "./layerTicks.js";
 import type { ArrangeSettings, CoordinateType, FilamentTarget, InstanceKey, PaintChannel, ScaleEdit } from "./types.js";
@@ -19,6 +20,17 @@ export type PlaterEdit =
   | { op: "rotate"; object: number; instance: number; radians: Vec3 }
   | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
   | CutEdit
+  | {
+      op: "cutByContour";
+      object: number;
+      instance: number;
+      plane: CutPlane;
+      selected: boolean[];
+      placement?: CutPlacement;
+      keepUpper?: boolean;
+      keepLower?: boolean;
+      keepPaint?: boolean;
+    }
   | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit; coordinates: CoordinateType }
   | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }

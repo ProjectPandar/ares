@@ -75,6 +75,30 @@ export function cutObject(
   );
 }
 
+/** `GLGizmoCut3D::perform_cut` by contour (`Cut::perform_by_contour`, `CutUtils.cpp:450`). */
+export function cutObjectByContour(
+  object: number,
+  instance: number,
+  plane: CutFrame,
+  selected: readonly boolean[],
+  keepUpper: boolean,
+  keepLower: boolean,
+  placement: CutPlacement,
+) {
+  return performCut((plater) =>
+    plater.cutByContour(
+      object,
+      instance,
+      plane,
+      selected,
+      keepUpper,
+      keepLower,
+      placement,
+      keepPaintingAfterMeshChange(),
+    ),
+  );
+}
+
 /** `GLGizmoCut3D::perform_cut` with "Cut to parts" (`GLGizmoCut.cpp:3020, 3581-3598`). */
 export function cutObjectToParts(object: number, instance: number, plane: CutFrame) {
   return performCut((plater) =>

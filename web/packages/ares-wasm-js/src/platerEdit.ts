@@ -26,6 +26,14 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       const z = typeof plane === "number" ? plane : Number.NaN;
       return session.cut(object, instance, z, JSON.stringify({ ...result, plane: frame }));
     }
+    case "cutByContour": {
+      const { object, instance, plane, selected, placement, keepUpper, keepLower, keepPaint } = edit;
+      return session.cutByContour(
+        object,
+        instance,
+        JSON.stringify({ plane, selected, placement, keepUpper, keepLower, keepPaint }),
+      );
+    }
     case "setAbsoluteRotation":
       return session.setAbsoluteRotation(edit.object, edit.instance, edit.axis, edit.degrees);
     case "setScale":

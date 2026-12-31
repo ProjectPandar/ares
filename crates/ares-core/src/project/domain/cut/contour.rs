@@ -264,8 +264,9 @@ impl ProjectObject {
             upper.push(tool_upper);
             lower.push(tool_lower);
         }
-        let upper = merge_solid_parts(upper);
-        let lower = merge_solid_parts(lower);
+        let center_volume = !connectors.is_empty();
+        let upper = merge_solid_parts(upper, center_volume);
+        let lower = merge_solid_parts(lower, center_volume);
         let mut results = Vec::new();
         for (side, (volumes, choice)) in [
             (0usize, (upper, placement.upper)),

@@ -10,6 +10,8 @@ import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type {
   ArrangeSettings,
   CoordinateType,
+  CutPlacement,
+  CutPlane,
   ArrangeSettingsModel,
   FilamentTarget,
   InstanceKey,
@@ -123,6 +125,29 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement, keepPaint } : keepUpper;
     // CutArgs already pairs each cut result with its plane form.
     return this.edit({ op: "cut", object, instance, plane, result } as CutEdit);
+  }
+
+  cutByContour(
+    object: number,
+    instance: number,
+    plane: CutPlane,
+    selected: readonly boolean[],
+    keepUpper: boolean,
+    keepLower: boolean,
+    placement: CutPlacement,
+    keepPaint: boolean,
+  ): Promise<PlaterLayout> {
+    return this.edit({
+      op: "cutByContour",
+      object,
+      instance,
+      plane,
+      selected: [...selected],
+      placement,
+      keepUpper,
+      keepLower,
+      keepPaint,
+    });
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
