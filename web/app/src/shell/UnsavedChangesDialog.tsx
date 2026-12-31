@@ -406,156 +406,158 @@ function UnsavedChangesDialogBody({
           <p className="unsaved-header" style={{ whiteSpace: "pre-wrap" }}>
             {req.header}
           </p>
-          <table className="unsaved-table">
-            <thead>
-              <tr>
-                <th>
-                  {req.sections.reduce((sum, section) => sum + section.rows.length, 0) > 1 && (
-                    <SelectBox
-                      label="Select all changes"
-                      checked={allChecked}
-                      indeterminate={!allChecked && !noneChecked}
-                      onChange={toggleAll}
-                    />
-                  )}
-                  Settings
-                </th>
-                <th>Old Value</th>
-                <th>New Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {trees.map((tree) => {
-                const section = req.sections.find((entry) => tree.id === `type:${entry.id}`)!;
-                const typeKeys = section.rows.map((row) => row.key);
-                const typeState = states(section.id, typeKeys);
-                return [
-                  <tr key={tree.id} className="unsaved-type">
-                    <th colSpan={3}>
-                      {typeKeys.length > 1 && (
-                        <SelectBox
-                          label={`Select all ${tree.label}`}
-                          checked={typeState.checked}
-                          indeterminate={typeState.indeterminate}
-                          onChange={(checked) => toggleRows(section.id, typeKeys, checked)}
-                        />
-                      )}
-                      {tree.label}
-                    </th>
-                  </tr>,
-                  ...tree.pages.flatMap((page) => {
-                    const pageKeys = page.groups.flatMap((group) => group.rows.map((row) => row.key));
-                    const pageState = states(section.id, pageKeys);
-                    return [
-                      <tr key={page.id} className="unsaved-page">
-                        <th colSpan={3}>
-                          {pageKeys.length > 1 && (
-                            <SelectBox
-                              label={`Select all ${page.label}`}
-                              checked={pageState.checked}
-                              indeterminate={pageState.indeterminate}
-                              onChange={(checked) => toggleRows(section.id, pageKeys, checked)}
-                            />
-                          )}
-                          {page.label}
-                        </th>
-                      </tr>,
-                      ...page.groups.flatMap((group) => {
-                        const groupKeys = group.rows.map((row) => row.key);
-                        const groupState = states(section.id, groupKeys);
-                        return [
-                          <tr key={group.id} className="unsaved-group">
-                            <th colSpan={3}>
-                              {groupKeys.length > 1 && (
-                                <SelectBox
-                                  label={`Select all ${group.label}`}
-                                  checked={groupState.checked}
-                                  indeterminate={groupState.indeterminate}
-                                  onChange={(checked) => toggleRows(section.id, groupKeys, checked)}
-                                />
-                              )}
-                              {group.label}
-                            </th>
-                          </tr>,
-                          ...group.rows.map((row) => {
-                            const checked = selected[section.id]?.has(row.key) ?? false;
-                            const openCompare = () =>
-                              setCompare({ label: row.label, oldText: row.oldText, newText: row.newText });
-                            return (
-                              <tr
-                                key={row.id}
-                                className={`unsaved-row${checked ? "" : " unticked"}`}
-                                data-option={row.key}
-                                onContextMenu={(event) => {
-                                  if (!row.clipped) return;
-                                  event.preventDefault();
-                                  openCompare();
-                                }}
-                                onDoubleClick={() => {
-                                  if (row.clipped) openCompare();
-                                }}
-                              >
-                                <td className="unsaved-option-cell">
-                                  {row.key !== "extruders_count" && (
-                                    <SelectBox
-                                      label={row.label}
-                                      checked={checked}
-                                      indeterminate={false}
-                                      onChange={(value) => toggleRows(section.id, [row.key], value)}
-                                    />
-                                  )}
-                                  <span>{row.label}</span>
-                                  {row.clipped && (
-                                    <button
-                                      type="button"
-                                      className="button unsaved-compare"
-                                      title="Compare the full values"
-                                      aria-label="Compare the full values"
-                                      onClick={openCompare}
-                                    >
-                                      Compare the full values
-                                    </button>
-                                  )}
-                                </td>
-                                <td
-                                  className="unsaved-value unsaved-old"
-                                  title={row.clipped ? tooltipText(row.oldText) : undefined}
+          <div className="unsaved-list">
+            <table className="unsaved-table">
+              <thead>
+                <tr>
+                  <th>
+                    {req.sections.reduce((sum, section) => sum + section.rows.length, 0) > 1 && (
+                      <SelectBox
+                        label="Select all changes"
+                        checked={allChecked}
+                        indeterminate={!allChecked && !noneChecked}
+                        onChange={toggleAll}
+                      />
+                    )}
+                    Settings
+                  </th>
+                  <th>Old Value</th>
+                  <th>New Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                {trees.map((tree) => {
+                  const section = req.sections.find((entry) => tree.id === `type:${entry.id}`)!;
+                  const typeKeys = section.rows.map((row) => row.key);
+                  const typeState = states(section.id, typeKeys);
+                  return [
+                    <tr key={tree.id} className="unsaved-type">
+                      <th colSpan={3}>
+                        {typeKeys.length > 1 && (
+                          <SelectBox
+                            label={`Select all ${tree.label}`}
+                            checked={typeState.checked}
+                            indeterminate={typeState.indeterminate}
+                            onChange={(checked) => toggleRows(section.id, typeKeys, checked)}
+                          />
+                        )}
+                        <span className="unsaved-label">{tree.label}</span>
+                      </th>
+                    </tr>,
+                    ...tree.pages.flatMap((page) => {
+                      const pageKeys = page.groups.flatMap((group) => group.rows.map((row) => row.key));
+                      const pageState = states(section.id, pageKeys);
+                      return [
+                        <tr key={page.id} className="unsaved-page">
+                          <th colSpan={3}>
+                            {pageKeys.length > 1 && (
+                              <SelectBox
+                                label={`Select all ${page.label}`}
+                                checked={pageState.checked}
+                                indeterminate={pageState.indeterminate}
+                                onChange={(checked) => toggleRows(section.id, pageKeys, checked)}
+                              />
+                            )}
+                            <span className="unsaved-label">{page.label}</span>
+                          </th>
+                        </tr>,
+                        ...page.groups.flatMap((group) => {
+                          const groupKeys = group.rows.map((row) => row.key);
+                          const groupState = states(section.id, groupKeys);
+                          return [
+                            <tr key={group.id} className="unsaved-group">
+                              <th colSpan={3}>
+                                {groupKeys.length > 1 && (
+                                  <SelectBox
+                                    label={`Select all ${group.label}`}
+                                    checked={groupState.checked}
+                                    indeterminate={groupState.indeterminate}
+                                    onChange={(checked) => toggleRows(section.id, groupKeys, checked)}
+                                  />
+                                )}
+                                <span className="unsaved-label">{group.label}</span>
+                              </th>
+                            </tr>,
+                            ...group.rows.map((row) => {
+                              const checked = selected[section.id]?.has(row.key) ?? false;
+                              const openCompare = () =>
+                                setCompare({ label: row.label, oldText: row.oldText, newText: row.newText });
+                              return (
+                                <tr
+                                  key={row.id}
+                                  className={`unsaved-row${checked ? "" : " unticked"}`}
+                                  data-option={row.key}
+                                  onContextMenu={(event) => {
+                                    if (!row.clipped) return;
+                                    event.preventDefault();
+                                    openCompare();
+                                  }}
+                                  onDoubleClick={() => {
+                                    if (row.clipped) openCompare();
+                                  }}
                                 >
-                                  {row.oldColor ? (
-                                    <span
-                                      className="unsaved-swatch"
-                                      style={{ backgroundColor: row.oldColor }}
-                                      title={row.oldColor}
-                                    />
-                                  ) : (
-                                    shortValue(row.oldDisplay)
-                                  )}
-                                </td>
-                                <td
-                                  className="unsaved-value unsaved-new"
-                                  title={row.clipped ? tooltipText(row.newText) : undefined}
-                                >
-                                  {row.newColor ? (
-                                    <span
-                                      className="unsaved-swatch"
-                                      style={{ backgroundColor: row.newColor }}
-                                      title={row.newColor}
-                                    />
-                                  ) : (
-                                    shortValue(row.newDisplay)
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          }),
-                        ];
-                      }),
-                    ];
-                  }),
-                ];
-              })}
-            </tbody>
-          </table>
+                                  <td className="unsaved-option-cell">
+                                    {row.key !== "extruders_count" && (
+                                      <SelectBox
+                                        label={row.label}
+                                        checked={checked}
+                                        indeterminate={false}
+                                        onChange={(value) => toggleRows(section.id, [row.key], value)}
+                                      />
+                                    )}
+                                    <span className="unsaved-label">{row.label}</span>
+                                    {row.clipped && (
+                                      <button
+                                        type="button"
+                                        className="button unsaved-compare"
+                                        title="Compare the full values"
+                                        aria-label="Compare the full values"
+                                        onClick={openCompare}
+                                      >
+                                        Compare the full values
+                                      </button>
+                                    )}
+                                  </td>
+                                  <td
+                                    className="unsaved-value unsaved-old"
+                                    title={row.clipped ? tooltipText(row.oldText) : undefined}
+                                  >
+                                    {row.oldColor ? (
+                                      <span
+                                        className="unsaved-swatch"
+                                        style={{ backgroundColor: row.oldColor }}
+                                        title={row.oldColor}
+                                      />
+                                    ) : (
+                                      shortValue(row.oldDisplay)
+                                    )}
+                                  </td>
+                                  <td
+                                    className="unsaved-value unsaved-new"
+                                    title={row.clipped ? tooltipText(row.newText) : undefined}
+                                  >
+                                    {row.newColor ? (
+                                      <span
+                                        className="unsaved-swatch"
+                                        style={{ backgroundColor: row.newColor }}
+                                        title={row.newColor}
+                                      />
+                                    ) : (
+                                      shortValue(row.newDisplay)
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            }),
+                          ];
+                        }),
+                      ];
+                    }),
+                  ];
+                })}
+              </tbody>
+            </table>
+          </div>
           {error && <p role="alert">{error}</p>}
         </div>
         <footer className="dialog-footer">

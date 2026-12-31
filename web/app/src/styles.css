@@ -17,5 +17,6 @@
 @import "./styles/previewLegend.css";
 @import "./styles/dialogs.css";
 @import "./styles/comparePresets.css";
+@import "./styles/unsavedWindow.css";
 @import "./styles/dialogPanels.css";
 @import "./styles/preferences.css";
