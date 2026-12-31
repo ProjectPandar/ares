@@ -80,57 +80,158 @@ impl PlaterSession {
         Ok(DeleteVolumeOutcome::Deleted)
     }
 
-    /// Canvas/Delete key (`Selection::erase`, `Selection.cpp:1893-1996`): all parts of an
-    /// object selected delete the object; parts of several objects go in reversed
-    /// `(object, volume)` order; the first refusal ends the loop and deletions before it stay.
-    pub fn delete_selected_volumes(
+    /// Canvas/Delete key (`Selection::erase`, `Selection.cpp:1893-2005` and
+    /// `update_type` `:2317-2450`) over `(object, instance, volume)` triples.
+    /// One function for all callers; one refusal ends the loop and stays applied results.
+    pub fn delete_selection(
         &mut self,
-        selection: &[(usize, usize)],
+        selection: &[(usize, usize, usize)],
     ) -> Result<DeleteVolumeOutcome, SliceError> {
-        let unique: std::collections::BTreeSet<(usize, usize)> =
-            selection.iter().copied().collect();
-        let mut full_objects = if let Some(&(object, _)) = unique.first()
-            && unique.iter().all(|&(owner, _)| owner == object)
-            && self.project.objects().get(object).is_some_and(|item| {
-                item.volumes().len() == unique.len()
-                    && unique
-                        .iter()
-                        .enumerate()
-                        .all(|(expected, &(_, volume))| volume == expected)
-            }) {
-            std::collections::BTreeSet::from([object])
+        if selection.is_empty() {
+            return Err(SliceError::InvalidInput("no objects selected".to_owned()));
+        }
+        let mut unique = std::collections::BTreeSet::new();
+        for &(object, instance, volume) in selection {
+            let item =
+                self.project.objects().get(object).ok_or_else(|| {
+                    SliceError::InvalidInput(format!("there is no object {object}"))
+                })?;
+            if instance >= item.instances().len() {
+                return Err(SliceError::InvalidInput(format!(
+                    "no instance {instance} of object {object}"
+                )));
+            }
+            if volume >= item.volumes().len() {
+                return Err(SliceError::InvalidInput(format!(
+                    "no volume {volume} of object {object}"
+                )));
+            }
+            unique.insert((object, instance, volume));
+        }
+        let mut groups = std::collections::BTreeMap::<
+            usize,
+            std::collections::BTreeMap<usize, std::collections::BTreeSet<usize>>,
+        >::new();
+        for (object, instance, volume) in unique {
+            groups
+                .entry(object)
+                .or_default()
+                .entry(instance)
+                .or_default()
+                .insert(volume);
+        }
+        enum Action {
+            Object(usize),
+            Instance(usize, usize),
+            Volume(usize, usize),
+        }
+        let mut actions: Vec<(usize, usize, Action)> = Vec::new();
+        let total_selected: usize = groups
+            .values()
+            .flat_map(|instances| instances.values())
+            .map(|volumes| volumes.len())
+            .sum();
+        if groups.len() == 1 {
+            let (&object, instances) = groups.iter().next().unwrap();
+            let item = &self.project.objects()[object];
+            let volumes_count = item.volumes().len();
+            let instances_count = item.instances().len();
+            if total_selected == volumes_count * instances_count {
+                actions.push((object, 0, Action::Object(object)));
+            } else if instances.len() == 1 {
+                let (&instance, volumes) = instances.iter().next().unwrap();
+                if volumes.len() == volumes_count {
+                    actions.push((object, instance, Action::Instance(object, instance)));
+                } else {
+                    for &volume in volumes {
+                        actions.push((object, volume, Action::Volume(object, volume)));
+                    }
+                }
+            } else if instances.len() * volumes_count == total_selected {
+                for &instance in instances.keys() {
+                    actions.push((object, instance, Action::Instance(object, instance)));
+                }
+            } else if instances.len() == instances_count {
+                actions.push((object, 0, Action::Object(object)));
+            } else {
+                for &instance in instances.keys() {
+                    actions.push((object, instance, Action::Instance(object, instance)));
+                }
+            }
         } else {
-            std::collections::BTreeSet::new()
-        };
-        let mut deleted_objects = std::collections::BTreeSet::new();
-        for (object, volume) in unique.into_iter().rev() {
-            if deleted_objects.contains(&object) {
-                continue;
+            let all_complete = groups.iter().all(|(&object, instances)| {
+                let item = &self.project.objects()[object];
+                instances.len() == item.instances().len()
+                    && instances
+                        .values()
+                        .all(|volumes| volumes.len() == item.volumes().len())
+            });
+            if all_complete {
+                for &object in groups.keys() {
+                    actions.push((object, 0, Action::Object(object)));
+                }
+            } else {
+                for (&object, instances) in &groups {
+                    let item = &self.project.objects()[object];
+                    if item.instances().len() == 1 {
+                        let volumes = instances.values().next().unwrap();
+                        if volumes.len() == item.volumes().len() {
+                            actions.push((object, 0, Action::Object(object)));
+                        } else {
+                            for &volume in volumes {
+                                actions.push((object, volume, Action::Volume(object, volume)));
+                            }
+                        }
+                    } else if instances.len() == item.instances().len() {
+                        actions.push((object, 0, Action::Object(object)));
+                    } else {
+                        for &instance in instances.keys() {
+                            actions.push((object, instance, Action::Instance(object, instance)));
+                        }
+                    }
+                }
             }
-            if full_objects.remove(&object) {
-                self.delete_object(object)?;
-                deleted_objects.insert(object);
-                continue;
-            }
-            let outcome = self.delete_volume(object, volume)?;
-            if outcome != DeleteVolumeOutcome::Deleted {
-                return Ok(outcome);
+        }
+        actions.sort_by_key(|&(object, sub, _)| (object, sub));
+        for (_, _, action) in actions.into_iter().rev() {
+            match action {
+                Action::Object(object) => self.delete_object(object)?,
+                Action::Instance(object, instance) => self.delete_instance(object, instance)?,
+                Action::Volume(object, volume) => {
+                    let outcome = self.delete_volume(object, volume)?;
+                    if outcome != DeleteVolumeOutcome::Deleted {
+                        return Ok(outcome);
+                    }
+                }
             }
         }
         Ok(DeleteVolumeOutcome::Deleted)
     }
 
-    /// List rows (`ObjectList::remove`, `GUI_ObjectList.cpp:4490-4572`): row order; a refused
-    /// row is skipped and later rows still run.
+    /// List rows (`ObjectList::remove`, `GUI_ObjectList.cpp:4713-4766`): rows carry volume
+    /// ids; a row whose part disappeared after the last volume got a new id is skipped
+    /// silently. Returns only refusals, in row order.
     pub fn delete_volume_rows(
         &mut self,
-        rows: &[(usize, usize)],
+        object: usize,
+        volume_ids: &[u32],
     ) -> Result<Vec<DeleteVolumeOutcome>, SliceError> {
-        let mut outcomes = Vec::with_capacity(rows.len());
-        for &(object, volume) in rows {
-            outcomes.push(self.delete_volume(object, volume)?);
+        let mut refusals = Vec::new();
+        for &id in volume_ids {
+            let Some(index) = self
+                .project
+                .objects()
+                .get(object)
+                .and_then(|item| item.volumes().iter().position(|volume| volume.id() == id))
+            else {
+                continue;
+            };
+            let outcome = self.delete_volume(object, index)?;
+            if outcome != DeleteVolumeOutcome::Deleted {
+                refusals.push(outcome);
+            }
         }
-        Ok(outcomes)
+        Ok(refusals)
     }
 
     /// The plate menu's "Delete All" (`Selection::remove_curr_plate`, `Selection.cpp:507-525` at

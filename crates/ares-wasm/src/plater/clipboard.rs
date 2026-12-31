@@ -77,7 +77,31 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = deleteSelection)]
     pub fn delete_selection(&mut self, selection: Vec<usize>) -> Result<(), JsValue> {
         let selection = selection_pairs(selection)?;
-        self.session.delete_selection(&selection).map_err(js_error)
+        let mut triples = Vec::new();
+        for (object, instance) in selection {
+            let item = self
+                .session
+                .project()
+                .objects()
+                .get(object)
+                .ok_or_else(|| {
+                    js_error(SliceError::InvalidInput(format!(
+                        "there is no object {object}"
+                    )))
+                })?;
+            if instance >= item.instances().len() {
+                return Err(js_error(SliceError::InvalidInput(format!(
+                    "no instance {instance} of object {object}"
+                ))));
+            }
+            for volume in 0..item.volumes().len() {
+                triples.push((object, instance, volume));
+            }
+        }
+        self.session
+            .delete_selection(&triples)
+            .map(|_| ())
+            .map_err(js_error)
     }
 
     /// Paste from the clipboard (`Plater::paste_from_clipboard`).

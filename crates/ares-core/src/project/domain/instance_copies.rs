@@ -72,15 +72,14 @@ impl Project {
         volume: usize,
     ) -> Result<(), crate::SliceError> {
         let last_left = self.objects[object].volumes.len() == 2;
-        self.objects[object].delete_volume(volume)?;
-        if last_left {
+        let new_id = if last_left {
             let id = self.next_volume_id;
             self.next_volume_id += 1;
-            let volume = &mut self.objects[object].volumes[0];
-            volume.id = id;
-            volume.mesh_preparation.key = id as i32;
-        }
-        Ok(())
+            id
+        } else {
+            0
+        };
+        self.objects[object].delete_volume(volume, new_id)
     }
 
     /// `Model::delete_object(idx)`.
