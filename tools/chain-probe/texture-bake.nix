@@ -35,9 +35,13 @@ pkgs.stdenv.mkDerivation ({
     cp ${./texture-bake/shim/libslic3r/TriangleMesh.hpp} libslic3r/TriangleMesh.hpp
     cp ${./texture-bake/shim/libslic3r/libslic3r.h} libslic3r/libslic3r.h
     g++ -std=c++17 -O2 -DNDEBUG -ffp-contract=off \
-      -I . -I ${pkgs.eigen}/include/eigen3 -I ${tbbDev}/include \
+      -I . -I ${./texture-bake/shim} -I ${pkgs.eigen}/include/eigen3 -I ${tbbDev}/include \
       texture-bake.cpp libslic3r/TextureBake/TextureBakeIndex.cpp \
       libslic3r/TextureBake/TextureBakeMesh.cpp libslic3r/TextureBake/TextureBakeDisplace.cpp \
+      libslic3r/TextureBake/TextureBakeSubdivide.cpp libslic3r/TextureBake/TextureBakeRegularize.cpp \
+      libslic3r/TextureBake/TextureBakeRelocate.cpp libslic3r/TextureBake/TextureBakeFlip.cpp \
+      libslic3r/TextureBake/TextureBakeRepair.cpp libslic3r/TextureBake/TextureBakeDecimate.cpp \
+      libslic3r/TextureBake/TextureBakePipeline.cpp libslic3r/TextureBake/TextureBakeDebug.cpp \
       -L ${pkgs.onetbb}/lib -ltbb -Wl,-rpath,${pkgs.onetbb}/lib \
       -o texture-bake
     runHook postBuild

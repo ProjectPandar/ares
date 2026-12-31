@@ -4,6 +4,21 @@ pub(super) type Vec3f = [f32; 3];
 pub(super) type Vec3d = [f64; 3];
 
 #[inline]
+pub(super) fn add_f(a: Vec3f, b: Vec3f) -> Vec3f {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+#[inline]
+pub(super) fn scale_f(a: Vec3f, s: f32) -> Vec3f {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+
+#[inline]
+pub(super) fn dot_f(a: Vec3f, b: Vec3f) -> f32 {
+    (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
+}
+
+#[inline]
 pub(super) fn sub_f(a: Vec3f, b: Vec3f) -> Vec3f {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
@@ -68,6 +83,11 @@ pub(super) fn add_assign_d(a: &mut Vec3d, b: Vec3d) {
     a[0] += b[0];
     a[1] += b[1];
     a[2] += b[2];
+}
+
+#[inline]
+pub(super) fn dot_d(a: Vec3d, b: Vec3d) -> f64 {
+    (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
 }
 
 #[inline]

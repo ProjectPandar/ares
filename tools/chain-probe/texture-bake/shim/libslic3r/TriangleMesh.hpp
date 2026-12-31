@@ -7,6 +7,8 @@ namespace Slic3r {
 using Vec3i32 = Eigen::Matrix<int32_t, 3, 1, Eigen::DontAlign>;
 using Vec3f = Eigen::Matrix<float, 3, 1, Eigen::DontAlign>;
 using Vec3d = Eigen::Matrix<double, 3, 1, Eigen::DontAlign>;
+using Vec4d = Eigen::Matrix<double, 4, 1, Eigen::DontAlign>;
+using Transform3d = Eigen::Transform<double, 3, Eigen::Affine>;
 using stl_vertex = Eigen::Matrix<float, 3, 1, Eigen::DontAlign>;
 using stl_triangle_vertex_indices = Eigen::Matrix<int, 3, 1, Eigen::DontAlign>;
 struct indexed_triangle_set {

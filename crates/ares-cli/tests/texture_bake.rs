@@ -7,9 +7,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ares_core::texture_bake::{
-    DisplaceBounds, DisplaceSettings, IndexedTriangleSet, TriSoup, WELD_GRID_DECIMATION,
-    WELD_GRID_EXPORT, WELD_GRID_GEOMETRY, apply_displacement, to_indexed_triangle_set, to_soup,
-    weld_vertices,
+    DisplaceBounds, DisplaceSettings, FlipSettings, IndexedTriangleSet, PipelineMode,
+    PipelineSettings, RegularizeOptions, RelocateSettings, RepairOptions, TriSoup,
+    WELD_GRID_DECIMATION, WELD_GRID_EXPORT, WELD_GRID_GEOMETRY, apply_displacement,
+    clamp_below_bottom, count_area_slivers, count_edge_defects, decimate, flip_edges_to_height,
+    regularize_mesh, relocate_to_contours, resolve_t_junctions, run_pipeline, snap_bottom_to_flat,
+    subdivide, to_indexed_triangle_set, to_soup, weld_vertices,
 };
 
 const PROBE: &str = "ARES_TEXTURE_BAKE_BIN";
@@ -378,4 +381,893 @@ fn project_scene_export_keeps_texture_displacement() {
         }
     }
     assert!(painted, "paint_texture_0 survives the scene export");
+}
+
+fn bits64(value: f64) -> String {
+    format!("{:016x}", value.to_bits())
+}
+
+#[test]
+fn subdivide_matches_probe() {
+    let Some(probe) = probe() else {
+        return;
+    };
+    let (mesh, _) = fixture();
+    let base = to_soup(&mesh, &[]);
+    let excluded_soup = to_soup(&mesh, &[0, 1, 0, 1, 1]);
+    let excluded_faces = vec![0u8, 1, 0, 1, 1];
+    let cases = [
+        (6.0, false, false, 16_000_000, 0, 0),
+        (6.0, true, false, 16_000_000, 0, 0),
+        (4.5, false, true, 16_000_000, 0, 0),
+        (4.5, false, false, 6, 0, 0),
+        (4.5, false, false, 4, 0, 0),
+        (4.5, false, false, 16_000_000, 1, 1),
+        (4.5, false, false, 16_000_000, 2, 3),
+        (4.5, false, true, 16_000_000, 1, 2),
+        (4.5, true, true, 16_000_000, 2, 0),
+        (2.0, false, false, 16_000_000, 1, 1),
+        (6.0, false, true, 16_000_000, 1, 1),
+    ];
+    for (max_edge, fast, use_excluded, safety_cap, within_mode, progress_mode) in cases {
+        let soup = if use_excluded { &excluded_soup } else { &base };
+        let mut input = soup_bytes(soup);
+        if use_excluded {
+            input.extend_from_slice(&excluded_faces);
+        }
+        let args = vec![
+            "subdivide".into(),
+            bits64(max_edge),
+            u8::from(fast).to_string(),
+            u8::from(use_excluded).to_string(),
+            safety_cap.to_string(),
+            within_mode.to_string(),
+            progress_mode.to_string(),
+        ];
+        let expected = run_probe(&probe, &args, &input);
+        let mut progress_calls = 0;
+        let mut progress = |_fraction: f64, _triangles: usize, _longest: f64| -> bool {
+            progress_calls += 1;
+            match progress_mode {
+                0 => true,
+                1 => true,
+                2 => false,
+                _ => progress_calls < 2,
+            }
+        };
+        let within = |p: &[f64; 3], r: f64| -> bool {
+            match within_mode {
+                1 => p[0] < 4.0 + r * 0.1,
+                2 => p[2] > 2.0 - r * 0.05,
+                _ => true,
+            }
+        };
+        let result = subdivide(
+            soup,
+            max_edge,
+            if use_excluded { &excluded_faces } else { &[] },
+            fast,
+            safety_cap,
+            Some(&mut progress),
+            if within_mode != 0 {
+                Some(&within)
+            } else {
+                None
+            },
+        );
+        let mut bytes = soup_bytes(&result.geometry);
+        push_u32(&mut bytes, result.face_parent_id.len() as u32);
+        for id in &result.face_parent_id {
+            push_i32(&mut bytes, *id);
+        }
+        push_u32(&mut bytes, u32::from(result.safety_cap_hit));
+        assert_eq!(
+            bytes, expected,
+            "subdivide {max_edge} fast={fast} excluded={use_excluded} cap={safety_cap} within={within_mode} progress={progress_mode}"
+        );
+    }
+}
+
+#[test]
+fn regularize_matches_probe() {
+    let Some(probe) = probe() else {
+        return;
+    };
+    let (mesh, _) = fixture();
+    let soup = to_soup(&mesh, &[]);
+    let weighted = to_soup(&mesh, &[0, 1, 0, 1, 1]);
+    let parents = vec![0, 1, 2, 3, 4];
+    let cases: Vec<(f64, RegularizeOptions, bool, bool)> = vec![
+        (8.0, RegularizeOptions::default(), false, false),
+        (8.0, RegularizeOptions::default(), true, false),
+        (8.0, RegularizeOptions::default(), true, true),
+        (
+            20.0,
+            RegularizeOptions {
+                maxrounds: 3,
+                preserve_excluded: true,
+                ..RegularizeOptions::default()
+            },
+            true,
+            false,
+        ),
+        (
+            5.0,
+            RegularizeOptions {
+                aspect_threshold: 2.0,
+                slack: 2.0,
+                aggressive_slack: 5.0,
+                extreme_sliver_aspect: 4.0,
+                maxrounds: 2,
+                preserve_excluded: true,
+                ..RegularizeOptions::default()
+            },
+            true,
+            true,
+        ),
+        (
+            3.0,
+            RegularizeOptions {
+                slack: 1.0,
+                aggressive_slack: 2.0,
+                maxrounds: 1,
+                preserve_excluded: true,
+                ..RegularizeOptions::default()
+            },
+            true,
+            true,
+        ),
+    ];
+    for (max_edge, options, with_parent, weighted_soup) in cases {
+        let input_soup = if weighted_soup { &weighted } else { &soup };
+        let parent: &[i32] = if with_parent { &parents } else { &[] };
+        let mut input = soup_bytes(input_soup);
+        push_u32(&mut input, parent.len() as u32);
+        for id in parent {
+            push_i32(&mut input, *id);
+        }
+        let args = vec![
+            "regularize".into(),
+            bits64(max_edge),
+            bits64(options.aspect_threshold),
+            bits64(options.slack),
+            bits64(options.aggressive_slack),
+            bits64(options.extreme_sliver_aspect),
+            bits64(options.max_normal_delta_cos),
+            bits64(options.aggressive_normal_delta_cos),
+            bits64(options.sharp_edge_cos),
+            options.maxrounds.to_string(),
+            u8::from(options.preserve_excluded).to_string(),
+        ];
+        let expected = run_probe(&probe, &args, &input);
+        let result = regularize_mesh(input_soup, parent, max_edge, &options);
+        let mut bytes = soup_bytes(&result.geometry);
+        push_u32(&mut bytes, result.face_parent_id.len() as u32);
+        for id in &result.face_parent_id {
+            push_i32(&mut bytes, *id);
+        }
+        push_u32(&mut bytes, result.collapse_count as u32);
+        let stats = &result.reject_stats;
+        for value in [
+            stats.frozen,
+            stats.wing_count,
+            stats.link_condition,
+            stats.edge_cap,
+            stats.normal_change,
+            stats.degenerate,
+            stats.folded_apex,
+        ] {
+            push_u32(&mut bytes, value as u32);
+        }
+        assert_eq!(bytes, expected, "regularize {max_edge} {options:?}");
+    }
+}
+
+fn push_u64(out: &mut Vec<u8>, value: u64) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+fn grid_soup(n: usize) -> TriSoup {
+    let mut vertices = Vec::new();
+    for j in 0..=n {
+        for i in 0..=n {
+            let x = i as f32 * 10.0 / n as f32;
+            let y = j as f32 * 10.0 / n as f32;
+            let z = ((i * 3 + j * 5) % 4) as f32 * 0.25;
+            vertices.push([x, y, z]);
+        }
+    }
+    let mut indices = Vec::new();
+    for j in 0..n {
+        for i in 0..n {
+            let a = (j * (n + 1) + i) as u32;
+            let b = a + 1;
+            let c = a + (n + 1) as u32;
+            let d = c + 1;
+            indices.push([a, b, c]);
+            indices.push([b, d, c]);
+        }
+    }
+    to_soup(&IndexedTriangleSet { vertices, indices }, &[])
+}
+
+#[test]
+fn relocate_matches_probe() {
+    let Some(probe) = probe() else {
+        return;
+    };
+    let soup = grid_soup(3);
+    let nt = soup.pos.len() / 3;
+    let locked = (0..nt).map(|t| u8::from(t % 5 == 0)).collect::<Vec<_>>();
+    let cases = [
+        (RelocateSettings::default(), false, 0),
+        (RelocateSettings::default(), true, 0),
+        (
+            RelocateSettings {
+                iterations: 5,
+                max_move_fraction: 0.5,
+                min_gradient_fraction: 0.01,
+                contour_level: 0.35,
+                gradient_step_fraction: 0.1,
+            },
+            true,
+            0,
+        ),
+        (RelocateSettings::default(), false, 1),
+        (
+            RelocateSettings {
+                iterations: 1,
+                ..RelocateSettings::default()
+            },
+            true,
+            1,
+        ),
+    ];
+    for (settings, use_locked, sample_mode) in cases {
+        let mut input = soup_bytes(&soup);
+        if use_locked {
+            input.extend_from_slice(&locked);
+        }
+        let args = vec![
+            "relocate".into(),
+            settings.iterations.to_string(),
+            bits64(settings.max_move_fraction),
+            bits64(settings.min_gradient_fraction),
+            bits64(settings.contour_level),
+            bits64(settings.gradient_step_fraction),
+            u8::from(use_locked).to_string(),
+            sample_mode.to_string(),
+        ];
+        let expected = run_probe(&probe, &args, &input);
+        let result = relocate_to_contours(
+            &soup,
+            |p, sn, bn| {
+                if sample_mode == 1 {
+                    0.5
+                } else {
+                    probe_sample(p, sn, bn)
+                }
+            },
+            &settings,
+            if use_locked { &locked } else { &[] },
+        );
+        let mut bytes = soup_bytes(&result.geometry);
+        push_u32(&mut bytes, result.moved as u32);
+        push_u32(&mut bytes, result.rejected as u32);
+        assert_eq!(bytes, expected, "relocate {settings:?}");
+    }
+}
+
+#[test]
+fn flip_matches_probe() {
+    let Some(probe) = probe() else {
+        return;
+    };
+    let soup = grid_soup(3);
+    let nt = soup.pos.len() / 3;
+    let parent = vec![0i32; nt];
+    let locked = (0..nt).map(|t| u8::from(t % 4 == 0)).collect::<Vec<_>>();
+    let cases = [
+        (FlipSettings::default(), false, false, 0),
+        (FlipSettings::default(), true, false, 0),
+        (FlipSettings::default(), true, true, 0),
+        (
+            FlipSettings {
+                passes: 5,
+                min_gain_fraction: 0.005,
+                min_planar_cos: 0.9,
+            },
+            true,
+            true,
+            0,
+        ),
+        (
+            FlipSettings {
+                passes: 1,
+                ..FlipSettings::default()
+            },
+            false,
+            false,
+            1,
+        ),
+    ];
+    for (settings, use_parent, use_locked, sample_mode) in cases {
+        let mut input = soup_bytes(&soup);
+        push_u32(&mut input, if use_parent { parent.len() as u32 } else { 0 });
+        if use_parent {
+            for id in &parent {
+                push_i32(&mut input, *id);
+            }
+        }
+        if use_locked {
+            input.extend_from_slice(&locked);
+        }
+        let args = vec![
+            "flip".into(),
+            settings.passes.to_string(),
+            bits64(settings.min_gain_fraction),
+            bits64(settings.min_planar_cos),
+            u8::from(use_locked).to_string(),
+            sample_mode.to_string(),
+        ];
+        let expected = run_probe(&probe, &args, &input);
+        let result = flip_edges_to_height(
+            &soup,
+            if use_parent { &parent } else { &[] },
+            |p, sn, bn| {
+                if sample_mode == 1 {
+                    0.5
+                } else {
+                    probe_sample(p, sn, bn)
+                }
+            },
+            &settings,
+            if use_locked { &locked } else { &[] },
+        );
+        let mut bytes = soup_bytes(&result.geometry);
+        push_u32(&mut bytes, result.face_parent_id.len() as u32);
+        for id in &result.face_parent_id {
+            push_i32(&mut bytes, *id);
+        }
+        push_u32(&mut bytes, result.flipped as u32);
+        assert_eq!(bytes, expected, "flip {settings:?}");
+    }
+}
+
+#[test]
+fn repair_matches_probe() {
+    let Some(probe) = probe() else {
+        return;
+    };
+    let grid = grid_soup(3);
+    let mut t_junction = TriSoup {
+        pos: vec![
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [5.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [5.0, 5.0, 0.0],
+            [5.0, 5.0, 0.0],
+            [6.0, 5.0, 0.0],
+            [5.0, 6.0, 0.0],
+        ],
+        nrm: vec![[0.0, 0.0, 0.0]; 9],
+        exclude_weight: Vec::new(),
+    };
+    let _ = &mut t_junction;
+    let soups = [&grid, &t_junction];
+    for soup in soups {
+        for quant in [WELD_GRID_EXPORT, WELD_GRID_GEOMETRY] {
+            let input = soup_bytes(soup);
+            let expected = run_probe(&probe, &["defects".into(), bits64(quant)], &input);
+            let actual = count_edge_defects(soup, quant);
+            let mut bytes = Vec::new();
+            push_u32(&mut bytes, actual.open as u32);
+            push_u32(&mut bytes, actual.non_manifold as u32);
+            push_u32(&mut bytes, actual.triangles as u32);
+            assert_eq!(bytes, expected, "defects");
+            let expected = run_probe(&probe, &["slivers".into()], &input);
+            let mut bytes = Vec::new();
+            push_u32(&mut bytes, count_area_slivers(soup) as u32);
+            assert_eq!(bytes, expected, "slivers");
+        }
+        for color_present in [false, true] {
+            let colors: Vec<i32> = (0..soup.pos.len() / 3)
+                .map(|t| if t % 2 == 0 { 3 } else { 7 })
+                .collect();
+            let mut input = soup_bytes(soup);
+            if color_present {
+                push_u32(&mut input, colors.len() as u32);
+                for c in &colors {
+                    push_i32(&mut input, *c);
+                }
+            }
+            for max_iters in [0, 1, 4] {
+                let options = RepairOptions {
+                    max_iters,
+                    ..RepairOptions::default()
+                };
+                let args = vec![
+                    "repair".into(),
+                    bits64(options.weld_quant),
+                    bits64(options.on_seg_tol),
+                    options.max_iters.to_string(),
+                    u8::from(color_present).to_string(),
+                ];
+                let expected = run_probe(&probe, &args, &input);
+                let mut actual_colors = colors.clone();
+                let result = resolve_t_junctions(
+                    soup,
+                    &options,
+                    if color_present {
+                        Some(&mut actual_colors)
+                    } else {
+                        None
+                    },
+                );
+                let mut bytes = soup_bytes(&result);
+                push_u32(
+                    &mut bytes,
+                    if color_present {
+                        actual_colors.len() as u32
+                    } else {
+                        0
+                    },
+                );
+                if color_present {
+                    for c in &actual_colors {
+                        push_i32(&mut bytes, *c);
+                    }
+                }
+                assert_eq!(
+                    bytes, expected,
+                    "repair color={color_present} iters={max_iters}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn decimate_matches_probe() {
+    let Some(probe) = probe() else {
+        return;
+    };
+    let soup = grid_soup(3);
+    let nt = soup.pos.len() / 3;
+    let locked = (0..nt).map(|t| u8::from(t % 7 == 0)).collect::<Vec<_>>();
+    let colors: Vec<i32> = (0..nt).map(|t| (t % 3) as i32).collect();
+    let cases = [
+        (4usize, false, 0.005, false, false, 0),
+        (4, true, 0.005, false, false, 0),
+        (4, true, 0.005, true, false, 0),
+        (4, true, 0.5, true, true, 0),
+        (0, true, 0.005, true, true, 0),
+        (4, true, 0.005, false, false, 1),
+        (4, true, 0.005, false, false, 2),
+        (4, true, 0.005, false, false, 3),
+    ];
+    for (target, harvest_flat, harvest_tol, use_locked, use_color, progress_mode) in cases {
+        let mut input = soup_bytes(&soup);
+        if use_locked {
+            input.extend_from_slice(&locked);
+        }
+        if use_color {
+            push_u32(&mut input, colors.len() as u32);
+            for c in &colors {
+                push_i32(&mut input, *c);
+            }
+        }
+        let args = vec![
+            "decimate".into(),
+            target.to_string(),
+            u8::from(harvest_flat).to_string(),
+            bits64(harvest_tol),
+            u8::from(use_locked).to_string(),
+            u8::from(use_color).to_string(),
+            progress_mode.to_string(),
+        ];
+        let expected = run_probe(&probe, &args, &input);
+        let mut calls = 0;
+        let mut progress = |_fraction: f64| -> bool {
+            calls += 1;
+            match progress_mode {
+                0 | 1 => true,
+                2 => false,
+                _ => calls < 2,
+            }
+        };
+        let result = decimate(
+            &soup,
+            target,
+            harvest_flat,
+            harvest_tol,
+            if use_locked { &locked } else { &[] },
+            if progress_mode != 0 {
+                Some(&mut progress)
+            } else {
+                None
+            },
+            if use_color { &colors } else { &[] },
+        );
+        let mut bytes = soup_bytes(&result.geometry);
+        push_u32(&mut bytes, result.face_color.len() as u32);
+        for c in &result.face_color {
+            push_i32(&mut bytes, *c);
+        }
+        push_u32(&mut bytes, u32::from(result.locked_over_budget));
+        push_u32(&mut bytes, u32::from(result.target_cost_detail));
+        assert_eq!(
+            bytes, expected,
+            "decimate target={target} harvest={harvest_flat} locked={use_locked} color={use_color} progress={progress_mode}"
+        );
+    }
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "probe cases for pipeline modes and settings"
+)]
+#[test]
+fn pipeline_matches_probe() {
+    let Some(probe) = probe() else {
+        return;
+    };
+    let soup = grid_soup(3);
+    let nt = soup.pos.len() / 3;
+    let excluded = (0..nt).map(|t| u8::from(t % 5 == 0)).collect::<Vec<_>>();
+    struct Case {
+        mode: PipelineMode,
+        refine: f64,
+        regularize: bool,
+        relocate: bool,
+        flip: bool,
+        amplitude: f32,
+        use_excluded: bool,
+        max_triangles: usize,
+        harvest_flat: bool,
+        harvest_tol: f64,
+        preserve: bool,
+        clamp: bool,
+        bottom_snap: f64,
+        painted_mode: u32,
+        within_mode: u32,
+        color_mode: u32,
+        sample_mode: u32,
+        progress_mode: u32,
+        safety_cap: i32,
+    }
+    let cases = [
+        Case {
+            mode: PipelineMode::Bake,
+            refine: 5.0,
+            regularize: true,
+            relocate: false,
+            flip: true,
+            amplitude: 0.2,
+            use_excluded: false,
+            max_triangles: 750_000,
+            harvest_flat: true,
+            harvest_tol: 0.005,
+            preserve: true,
+            clamp: false,
+            bottom_snap: 0.1,
+            painted_mode: 0,
+            within_mode: 0,
+            color_mode: 0,
+            sample_mode: 0,
+            progress_mode: 0,
+            safety_cap: 16_000_000,
+        },
+        Case {
+            mode: PipelineMode::Bake,
+            refine: 5.0,
+            regularize: true,
+            relocate: true,
+            flip: true,
+            amplitude: 0.3,
+            use_excluded: true,
+            max_triangles: 750_000,
+            harvest_flat: true,
+            harvest_tol: 0.005,
+            preserve: true,
+            clamp: true,
+            bottom_snap: 0.2,
+            painted_mode: 1,
+            within_mode: 1,
+            color_mode: 1,
+            sample_mode: 0,
+            progress_mode: 1,
+            safety_cap: 16_000_000,
+        },
+        Case {
+            mode: PipelineMode::Export,
+            refine: 5.0,
+            regularize: true,
+            relocate: false,
+            flip: true,
+            amplitude: 0.2,
+            use_excluded: false,
+            max_triangles: 4,
+            harvest_flat: true,
+            harvest_tol: 0.005,
+            preserve: true,
+            clamp: false,
+            bottom_snap: 0.1,
+            painted_mode: 0,
+            within_mode: 0,
+            color_mode: 1,
+            sample_mode: 0,
+            progress_mode: 1,
+            safety_cap: 16_000_000,
+        },
+        Case {
+            mode: PipelineMode::Export,
+            refine: 5.0,
+            regularize: false,
+            relocate: false,
+            flip: false,
+            amplitude: 0.0,
+            use_excluded: true,
+            max_triangles: 750_000,
+            harvest_flat: true,
+            harvest_tol: 0.005,
+            preserve: true,
+            clamp: false,
+            bottom_snap: 0.0,
+            painted_mode: 0,
+            within_mode: 0,
+            color_mode: 0,
+            sample_mode: 1,
+            progress_mode: 1,
+            safety_cap: 16_000_000,
+        },
+        Case {
+            mode: PipelineMode::Bake,
+            refine: 5.0,
+            regularize: true,
+            relocate: false,
+            flip: true,
+            amplitude: 0.2,
+            use_excluded: false,
+            max_triangles: 750_000,
+            harvest_flat: true,
+            harvest_tol: 0.005,
+            preserve: true,
+            clamp: false,
+            bottom_snap: 0.1,
+            painted_mode: 0,
+            within_mode: 0,
+            color_mode: 0,
+            sample_mode: 0,
+            progress_mode: 2,
+            safety_cap: 16_000_000,
+        },
+        Case {
+            mode: PipelineMode::Bake,
+            refine: 5.0,
+            regularize: true,
+            relocate: false,
+            flip: true,
+            amplitude: 0.2,
+            use_excluded: false,
+            max_triangles: 750_000,
+            harvest_flat: true,
+            harvest_tol: 0.005,
+            preserve: true,
+            clamp: false,
+            bottom_snap: 0.1,
+            painted_mode: 0,
+            within_mode: 0,
+            color_mode: 0,
+            sample_mode: 0,
+            progress_mode: 4,
+            safety_cap: 16_000_000,
+        },
+        Case {
+            mode: PipelineMode::Export,
+            refine: 5.0,
+            regularize: true,
+            relocate: false,
+            flip: true,
+            amplitude: 0.2,
+            use_excluded: false,
+            max_triangles: 4,
+            harvest_flat: true,
+            harvest_tol: 0.005,
+            preserve: true,
+            clamp: false,
+            bottom_snap: 0.1,
+            painted_mode: 0,
+            within_mode: 0,
+            color_mode: 0,
+            sample_mode: 0,
+            progress_mode: 5,
+            safety_cap: 16_000_000,
+        },
+        Case {
+            mode: PipelineMode::Bake,
+            refine: 5.0,
+            regularize: false,
+            relocate: false,
+            flip: false,
+            amplitude: 0.0,
+            use_excluded: true,
+            max_triangles: 750_000,
+            harvest_flat: true,
+            harvest_tol: 0.005,
+            preserve: false,
+            clamp: false,
+            bottom_snap: 0.0,
+            painted_mode: 2,
+            within_mode: 2,
+            color_mode: 2,
+            sample_mode: 2,
+            progress_mode: 1,
+            safety_cap: 2,
+        },
+    ];
+    for case in cases {
+        let mut input = soup_bytes(&soup);
+        if case.use_excluded {
+            input.extend_from_slice(&excluded);
+        }
+        let settings = PipelineSettings {
+            refine_length: case.refine,
+            regularize: case.regularize,
+            relocate: case.relocate,
+            flip_edges: case.flip,
+            displace: DisplaceSettings {
+                amplitude: case.amplitude,
+                ..DisplaceSettings::default()
+            },
+            max_triangles: case.max_triangles,
+            harvest_flat: case.harvest_flat,
+            harvest_tol: case.harvest_tol,
+            preserve_untextured: case.preserve,
+            clamp_below_plate: case.clamp,
+            bottom_snap_tol: case.bottom_snap,
+            safety_cap: case.safety_cap,
+            painted: (case.painted_mode != 0).then(|| {
+                let mode = case.painted_mode;
+                Box::new(
+                    move |centroid: [f32; 3]| {
+                        if mode == 1 { centroid[0] < 5.0 } else { true }
+                    },
+                ) as Box<dyn Fn([f32; 3]) -> bool>
+            }),
+            paint_within: (case.within_mode != 0).then(|| {
+                let mode = case.within_mode;
+                Box::new(move |p: &[f64; 3], r: f64| {
+                    if mode == 1 {
+                        p[0] < 4.0 + r * 0.1
+                    } else {
+                        p[2] > 2.0 - r * 0.05
+                    }
+                }) as Box<dyn Fn(&[f64; 3], f64) -> bool>
+            }),
+            ..PipelineSettings::default()
+        };
+        let bounds = DisplaceBounds {
+            min: [0.0, 0.0, -1.0],
+            max: [0.0, 0.0, 10.0],
+        };
+        let mut params = Vec::new();
+        push_u32(&mut params, u32::from(case.mode == PipelineMode::Export));
+        push_u64(&mut params, case.refine.to_bits());
+        push_u32(&mut params, u32::from(case.regularize));
+        push_u64(&mut params, 1.1f64.to_bits());
+        push_u32(&mut params, u32::from(case.relocate));
+        push_u32(&mut params, u32::from(case.flip));
+        push_u32(&mut params, case.amplitude.to_bits());
+        push_u32(&mut params, 0);
+        push_u32(&mut params, settings.displace.bottom_angle_limit.to_bits());
+        push_u32(&mut params, settings.displace.top_angle_limit.to_bits());
+        push_u32(&mut params, u32::from(settings.displace.no_downward_z));
+        push_u32(&mut params, settings.displace.boundary_falloff.to_bits());
+        push_i32(&mut params, settings.displace.blend_normal_smoothing);
+        push_u32(&mut params, bounds.min[2].to_bits());
+        push_u32(&mut params, bounds.max[2].to_bits());
+        push_u64(&mut params, case.max_triangles as u64);
+        push_u32(&mut params, u32::from(case.harvest_flat));
+        push_u64(&mut params, case.harvest_tol.to_bits());
+        push_u32(&mut params, u32::from(case.preserve));
+        push_u32(&mut params, u32::from(case.clamp));
+        push_u64(&mut params, case.bottom_snap.to_bits());
+        push_i32(&mut params, case.safety_cap);
+        push_u32(&mut params, case.painted_mode);
+        push_u32(&mut params, case.within_mode);
+        push_u32(&mut params, case.color_mode);
+        push_u32(&mut params, case.sample_mode);
+        push_u32(&mut params, case.progress_mode);
+        input.extend_from_slice(&params);
+        let args = vec!["pipeline".into(), u8::from(case.use_excluded).to_string()];
+        let expected = run_probe(&probe, &args, &input);
+        let sample = |p: [f32; 3], sn: [f32; 3], bn: [f32; 3]| -> f32 {
+            match case.sample_mode {
+                1 => 0.5,
+                2 => p[2] / 10.0,
+                _ => probe_sample(p, sn, bn),
+            }
+        };
+        let color_sample = |centroid: [f32; 3], _normal: [f32; 3]| -> i32 {
+            match case.color_mode {
+                1 => {
+                    if centroid[0] > 5.0 {
+                        1
+                    } else {
+                        -1
+                    }
+                }
+                2 => 2,
+                _ => 0,
+            }
+        };
+        let mut calls = 0;
+        let mut progress = |stage: &str, fraction: f64| -> bool {
+            calls += 1;
+            match case.progress_mode {
+                0 | 1 => true,
+                2 => !(stage == "subdivide" && fraction > 0.0),
+                3 => stage != "regularize",
+                4 => stage != "align edges",
+                5 => stage != "decimate",
+                _ => calls < 3,
+            }
+        };
+        let result = run_pipeline(
+            &soup,
+            sample,
+            &settings,
+            &bounds,
+            case.mode,
+            if case.use_excluded { &excluded } else { &[] },
+            if case.progress_mode != 0 {
+                Some(&mut progress)
+            } else {
+                None
+            },
+            (case.color_mode != 0)
+                .then_some(&color_sample as &ares_core::texture_bake::ColorSampleFn<'_>),
+        );
+        let mut bytes = soup_bytes(&result.geometry);
+        push_u32(&mut bytes, result.face_color.len() as u32);
+        for c in &result.face_color {
+            push_i32(&mut bytes, *c);
+        }
+        push_u32(&mut bytes, result.face_parent_id.len() as u32);
+        for id in &result.face_parent_id {
+            push_i32(&mut bytes, *id);
+        }
+        push_u32(&mut bytes, u32::from(result.safety_cap_hit));
+        push_u32(&mut bytes, u32::from(result.locked_over_budget));
+        push_u32(&mut bytes, result.collapse_count as u32);
+        push_u32(&mut bytes, u32::from(result.canceled));
+        push_u32(&mut bytes, result.triangles_refined as u32);
+        push_u32(&mut bytes, result.triangles_budget as u32);
+        push_u32(&mut bytes, u32::from(result.budget_limited));
+        push_u32(&mut bytes, u32::from(result.simplified));
+        assert_eq!(
+            bytes,
+            expected,
+            "pipeline mode={:?} refine={} reg={} reloc={} flip={} excl={} painted={} within={} color={} sample={} progress={}",
+            case.mode,
+            case.refine,
+            case.regularize,
+            case.relocate,
+            case.flip,
+            case.use_excluded,
+            case.painted_mode,
+            case.within_mode,
+            case.color_mode,
+            case.sample_mode,
+            case.progress_mode
+        );
+    }
+    let mut clamped = soup;
+    clamp_below_bottom(&mut clamped, 0.5);
+    let _ = clamped;
+    let mut snapped = grid_soup(2);
+    let _ = snap_bottom_to_flat(&mut snapped, 0.0, 0.1);
 }
