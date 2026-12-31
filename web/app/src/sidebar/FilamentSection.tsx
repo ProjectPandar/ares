@@ -25,6 +25,7 @@ const FilamentDialog = lazy(() => import("./FilamentDialog").then((module) => ({
 export function FilamentSection({ settings, openTab }: { settings: ProjectSettings | null; openTab: OpenTab }) {
   const imports = useApp((state) => state.presetImports);
   const selection = useApp((state) => state.presetSelection);
+  const filamentDrafts = useApp((state) => state.filamentDrafts);
   const compatible = useApp((state) => state.compatible);
   const installed = useApp((state) => state.installedFilaments);
   const grouping = useApp((state) => state.preferences.groupFilamentPresets);
@@ -154,6 +155,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
             <PresetCombo
               label={`Filament ${index + 1} preset`}
               value={name}
+              changed={Object.keys(filamentDrafts[name] ?? {}).length > 0}
               groups={groups(index)}
               placeholder=""
               searchable={selection !== null}

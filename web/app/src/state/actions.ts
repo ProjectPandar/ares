@@ -104,6 +104,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);
     const [publishedOpen, opened] = await publishedProject.readPublishedOpen(plater);
     const published = Boolean(publishedOpen && opened);
+    const openedProject = Boolean(opened && imported?.info.effective_strategy === "project");
     const loadWarning =
       [
         publishedProject.publishedNotice(publishedOpen),
@@ -116,15 +117,14 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const arrange = plater ? await readArrangeSettings(plater) : null;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623); a published
     // project keeps the receiver selection and applies its overlay as edits of those presets.
-    const projectPresets = imported?.info.effective_strategy === "project" && !published;
-    const replacedPrinter = projectPresets ? useApp.getState().presetSelection : null;
+    const projectPresets = imported?.info.effective_strategy === "project" && !openedProject;
+    const replacedPrinter = openedProject || projectPresets ? useApp.getState().presetSelection : null;
     const previousPrinterBase = replacedPrinter
       ? (replacedPrinter.printerBase ?? (await printerBaseName(replacedPrinter.printer)))
       : "";
-    const publishedFiles =
-      publishedOpen && opened
-        ? await publishedProject.preparePublishedImport(opened, imported?.externalProfiles ?? [])
-        : null;
+    const publishedFiles = opened
+      ? await publishedProject.preparePublishedImport(opened, imported?.externalProfiles ?? [])
+      : null;
     if (!isCurrent()) {
       void plater?.free();
       pending = null;
@@ -132,8 +132,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     }
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
-    const publishedPatch =
-      publishedOpen && opened ? publishedProject.publishedImport(opened, publishedOpen, scene.settings) : null;
+    const publishedPatch = opened ? publishedProject.publishedImport(opened, publishedOpen, scene.settings) : null;
     const appliedPresetImports =
       publishedPatch && publishedFiles ? publishedProject.applyPublishedPresetFiles(publishedFiles) : null;
     const geometry = imported?.info.effective_strategy === "geometry";
@@ -198,8 +197,9 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       if (scene.settings) saveProjectSelection(scene.settings);
       await selectPrinter(null);
       if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
-    } else if (published && plater && opened) {
+    } else if (openedProject && plater) {
       await publishedProject.finishPublishedImport(plater, scene);
+      if (!published && isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
     } else if (!geometry && selection) await updateCompatible();
     else if (!selection) {
       await updatePrinterPanel();

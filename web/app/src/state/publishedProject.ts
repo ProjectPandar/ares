@@ -58,14 +58,13 @@ export function publishedImport(
   report: PublishedOpenReport | null,
   settings: ProjectSettings | null,
 ) {
-  if (!opened || !report) return null;
+  if (!opened) return null;
   return {
     presetSelection: publishedSelection(opened, useApp.getState().presetSelection, settings),
     compatible: { status: "filtering" as const },
     ...publishedDrafts(opened),
     publishedOpen: report,
-    projectName: "Untitled",
-    projectFile: null,
+    ...(report ? { projectName: "Untitled", projectFile: null } : {}),
   };
 }
 
