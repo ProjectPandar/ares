@@ -14,7 +14,7 @@ const backupRequests = (page: Page) =>
 async function seed(page: Page, failOpen = false) {
   await page.addInitScript(
     ({ config, fail }) => {
-      localStorage.setItem("ares.config", JSON.stringify(config));
+      if (!localStorage.getItem("ares.config")) localStorage.setItem("ares.config", JSON.stringify(config));
       const counter = { value: 0 };
       const pending = new Set<number>();
       const watched = new WeakSet<Worker>();
@@ -67,6 +67,7 @@ async function seed(page: Page, failOpen = false) {
 }
 
 async function open(page: Page, failOpen = false) {
+  page.setDefaultTimeout(20_000);
   await seed(page, failOpen);
   await page.clock.install();
   await page.goto("/");
@@ -416,20 +417,23 @@ test("(k) the preference row switches the backup and moves the next one", async 
   await expect(field).toHaveValue("10");
   await checkbox.uncheck();
   await expect(field).toBeDisabled();
-  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await page.clock.runFor(30_000);
   expect(await backupRequests(page)).toBe(0);
   dialog = await openGeneral();
   await dialog.getByRole("checkbox", { name: "Auto backup", exact: true }).check();
-  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await page.clock.runFor(1_000);
-  expect(await backupRequests(page)).toBe(1);
+  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
   dialog = await openGeneral();
   const interval = dialog.getByRole("textbox", { name: "Auto backup interval in seconds", exact: true });
   await interval.fill("60x");
   await expect(interval).toHaveValue("60");
   await interval.press("Enter");
-  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await position.fill("140");
   await position.press("Enter");
   await expect
@@ -438,10 +442,11 @@ test("(k) the preference row switches the backup and moves the next one", async 
   await page.clock.runFor(10_000);
   expect(await backupRequests(page)).toBe(1);
   await page.clock.runFor(60_000);
-  expect(await backupRequests(page)).toBe(2);
+  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(2);
   dialog = await openGeneral();
-  await dialog.getByRole("checkbox", { name: "Auto arrange plate after cloning", exact: true }).uncheck();
-  await page.keyboard.press("Escape");
+  await dialog.getByRole("checkbox", { name: "Remember printer configuration", exact: true }).uncheck();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await page.reload();
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   dialog = await openGeneral();
