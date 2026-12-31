@@ -109,3 +109,40 @@ function SaveProjectAsDialogOpen({
     </dialog>
   );
 }
+
+/** Startup restore question (Plater.cpp:8366-8395): Yes is focused, Escape does nothing. */
+export function RestoreBackupDialog() {
+  const prompt = useApp((state) => state.restorePrompt);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const yes = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (prompt && dialog.current && !dialog.current.open) {
+      dialog.current.showModal();
+      yes.current?.focus();
+    }
+  }, [prompt]);
+  if (!prompt) return null;
+  return (
+    <dialog
+      ref={dialog}
+      className="dialog"
+      role="alertdialog"
+      aria-labelledby="restore-backup-title"
+      onCancel={(event) => event.preventDefault()}
+      onKeyDown={(event) => event.key === "Escape" && event.preventDefault()}
+    >
+      <DialogHeader id="restore-backup-title" title="Ares - Restore" />
+      <div className="dialog-body">
+        <p>Previously unsaved items have been detected. Do you want to restore them?</p>
+      </div>
+      <div className="dialog-footer">
+        <button className="button" onClick={() => prompt(false)}>
+          No
+        </button>
+        <button ref={yes} className="button primary" onClick={() => prompt(true)}>
+          Yes
+        </button>
+      </div>
+    </dialog>
+  );
+}

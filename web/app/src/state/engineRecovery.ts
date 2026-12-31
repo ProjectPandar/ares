@@ -22,7 +22,7 @@ export async function restartEngine() {
  */
 export async function recoverSession() {
   const record = await takeRecovery();
-  if (!record) return;
+  if (!record) return false;
   const { file, printer } = record;
   if (file.kind === "single") await importFile(new File([file.bytes as Uint8Array<ArrayBuffer>], file.name));
   else if (file.kind === "model")
@@ -38,4 +38,5 @@ export async function recoverSession() {
     );
   }
   if (printer !== null && useApp.getState().presetSelection?.printer !== printer) await selectPrinter(printer);
+  return true;
 }

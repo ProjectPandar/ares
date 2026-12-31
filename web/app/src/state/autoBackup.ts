@@ -13,7 +13,13 @@ import {
   isProjectUpToDateForBackup,
   markBackupSaved,
 } from "./projectDirty";
-import { clearBackup, setBackupFailureHandler, storeBackup } from "./backupStore";
+import {
+  type BackupOwnerRecord,
+  clearBackup,
+  readBackupOwners,
+  setBackupFailureHandler,
+  storeBackup,
+} from "./backupStore";
 import { useApp } from "./store";
 
 const MESH_WAIT_MS = 3_000;
@@ -45,7 +51,7 @@ function markClosed(event: PageTransitionEvent) {
   localStorage.setItem(CLOSED_KEY, JSON.stringify([...closedOwners(), backupOwner]));
 }
 
-async function deleteClosedBackups() {
+async function deleteClosedBackups(): Promise<void> {
   const closed = closedOwners();
   if (closed.length === 0) return;
   for (const owner of closed) await clearBackup(owner);
@@ -60,6 +66,7 @@ let lastTick = Date.now();
 let lastEdit = Date.now();
 let waitDue: number | undefined;
 let lastState = useApp.getState();
+let closedDeletion: Promise<void> | undefined;
 
 function clearTimer() {
   if (timer !== undefined) clearTimeout(timer);
@@ -93,27 +100,43 @@ export function intervalChanged() {
   } else scheduleAt(due);
 }
 
-async function performBackup(): Promise<void> {
+export async function performBackup(): Promise<boolean> {
   const requested = backupPoint();
   const state = useApp.getState();
   const { file, plater, scene } = state;
-  if (!file || !plater || !scene) return;
+  if (!file || !plater || !scene) return false;
   const args = await documentArguments();
-  if (useApp.getState().plater !== plater || useApp.getState().file !== file) return;
+  if (useApp.getState().plater !== plater || useApp.getState().file !== file) return false;
   const patch =
     args.kind === "profiles"
       ? await plater.backupWithProfiles(args.catalog, args.profiles, args.request)
       : await plater.backup(args.overrides);
-  if (useApp.getState().plater !== plater || useApp.getState().file !== file) return;
+  if (useApp.getState().plater !== plater || useApp.getState().file !== file) return false;
   const saved = await storeBackup({
     owner: backupOwner,
-    origin: state.projectName ?? file.name,
+    origin: state.projectFile ?? "",
     manifest: patch.manifest,
     written: patch.written,
     removed: patch.removed,
     updatedAt: Date.now(),
   });
   if (saved) markBackupSaved(requested);
+  return saved;
+}
+
+/** Writes the current project's backup once (restore's backup_soon). */
+
+/** Runs `use` with the newest backup whose page is gone; its lock keeps other pages from offering it too. */
+export async function withRestoreCandidate(use: (owner: BackupOwnerRecord) => Promise<void>) {
+  await closedDeletion;
+  const owners = (await readBackupOwners()).sort((left, right) => right.updatedAt - left.updatedAt);
+  for (const owner of owners) {
+    const taken = await navigator.locks.request(`ares-backup/${owner.owner}`, { ifAvailable: true }, async (lock) => {
+      if (lock) await use(owner);
+      return lock !== null;
+    });
+    if (taken) return;
+  }
 }
 
 async function tick() {
@@ -185,7 +208,7 @@ export function startAutoBackup() {
   lastEdit = Date.now();
   lastState = useApp.getState();
   window.addEventListener("pagehide", markClosed);
-  void deleteClosedBackups().catch((error) => console.warn("Could not delete a closed backup", error));
+  closedDeletion = deleteClosedBackups().catch((error) => console.warn("Could not delete a closed backup", error));
   scheduleAt(lastTick + readInterval());
 }
 

@@ -130,13 +130,18 @@ export async function readBackupOwners(): Promise<BackupOwnerRecord[]> {
   }
 }
 
-export async function readBackupMember(owner: string, name: string): Promise<Uint8Array | undefined> {
+export async function readBackupMembers(owner: string): Promise<{ name: string; bytes: Uint8Array }[]> {
   const db = await openDb();
   try {
     const transaction = db.transaction(MEMBERS, "readonly");
-    const request = transaction.objectStore(MEMBERS).get([owner, name]);
+    const store = transaction.objectStore(MEMBERS);
+    const range = IDBKeyRange.bound([owner], [owner, []]);
+    const keyRequest = store.getAllKeys(range);
+    const valueRequest = store.getAll(range);
     await done(transaction);
-    return request.result as Uint8Array | undefined;
+    const keys = keyRequest.result as [string, string][];
+    const values = valueRequest.result as Uint8Array[];
+    return keys.map(([, name], index) => ({ name, bytes: values[index] }));
   } finally {
     db.close();
   }

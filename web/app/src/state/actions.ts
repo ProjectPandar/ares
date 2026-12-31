@@ -32,6 +32,7 @@ import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
+import { offerRestore } from "./restoreBackup";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
@@ -60,7 +61,7 @@ Promise.all([configDefs, optionScopes])
   .then(
     () => {
       useApp.setState({ engine: "ready" });
-      void recoverSession();
+      void recoverSession().then(offerRestore);
     },
     (error: Error) => useApp.setState({ engine: "error", engineError: error.message }),
   );

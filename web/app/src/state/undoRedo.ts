@@ -128,7 +128,8 @@ export function registerGizmoRestorer(restore: (gizmo: GizmoId) => boolean) {
 /** Current undo-stack position for a second baseline (auto backup). */
 export const undoStackPosition = () => active;
 /** Whether the shown state differs from `position` like `UndoRedo::Stack::project_modified`. */
-export function isUndoStackModifiedFrom(position: number): boolean {
+export function isUndoStackModifiedFrom(position: number | null): boolean {
+  if (position === null) return true;
   if (position === active) return false;
   const [begin, end] = position < active ? [position, active] : [active, position];
   return snapshots.slice(begin, end).some(modifiesProject);

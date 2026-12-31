@@ -167,6 +167,8 @@ export interface AppState {
   undoModified: boolean;
   /** The open `close_with_confirm` prompt and its answer callback. */
   closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
+  /** The startup restore question and its answer callback. */
+  restorePrompt: ((yes: boolean) => void) | null;
   /** The open Save As name prompt; null cancels. */
   saveAsPrompt: ((name: string | null) => void) | null;
   /** Recent project copies (metadata; bytes live in IndexedDB). */
@@ -386,6 +388,7 @@ export const useApp = create<AppState>(() => ({
   projectDirty: false,
   undoModified: false,
   closeProjectPrompt: null,
+  restorePrompt: null,
   saveAsPrompt: null,
   recentFiles: [],
   recentError: null,

@@ -24,7 +24,7 @@ export interface ProjectBaseline {
   filamentSettings: unknown;
   presets: string;
   projectConfig: string;
-  undoPosition: number;
+  undoPosition: number | null;
 }
 
 let savedBaseline: ProjectBaseline = emptyBaseline();
@@ -41,7 +41,7 @@ function emptyBaseline(): ProjectBaseline {
     filamentSettings: undefined,
     presets: "null",
     projectConfig: "{}",
-    undoPosition: 0,
+    undoPosition: null,
   };
 }
 
@@ -147,13 +147,20 @@ export function markBackupSaved(point: ProjectBaseline) {
   backupBaseline = point;
 }
 
+/** A restored backup is shown as changed: both baselines are empty. */
+export function markProjectUnsaved() {
+  savedBaseline = emptyBaseline();
+  backupBaseline = emptyBaseline();
+  refreshDirty();
+}
+
 export const markProjectClean = markProjectSaved;
 
 useApp.subscribe((state, previous) => {
   if (state.plater !== previous.plater || state.file !== previous.file) {
     const current = baseline(state);
     savedBaseline = current;
-    backupBaseline = current;
+    backupBaseline = { ...current, undoPosition: null };
     const projectName = state.file?.name ?? null;
     if (state.projectName !== projectName || state.projectFile !== null)
       useApp.setState({ projectName, projectFile: null });
