@@ -15,6 +15,9 @@ async function seed(page: Page, failOpen = false) {
     ({ config, fail }) => {
       localStorage.setItem("ares.config", JSON.stringify(config));
       const counter = { value: 0 };
+      const pending = new Set<number>();
+      const watched = new WeakSet<Worker>();
+      (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests = () => pending.size;
       (window as unknown as { aresBackupRequests: number }).aresBackupRequests = 0;
       const original = Worker.prototype.postMessage as unknown as (
         this: Worker,
@@ -22,6 +25,15 @@ async function seed(page: Page, failOpen = false) {
         transfer?: Transferable[],
       ) => void;
       Worker.prototype.postMessage = function (this: Worker, message: unknown, transfer?: Transferable[]) {
+        if (!watched.has(this)) {
+          watched.add(this);
+          this.addEventListener("message", (event) => {
+            const reply = event.data as { id?: number; status?: unknown } | null;
+            if (reply?.id !== undefined && !("status" in reply)) pending.delete(reply.id);
+          });
+        }
+        const id = (message as { id?: number } | null)?.id;
+        if (id !== undefined) pending.add(id);
         const kind = (message as { kind?: string } | null)?.kind;
         if (kind === "platerBackup" || kind === "platerBackupWithProfiles") {
           counter.value += 1;
@@ -171,16 +183,22 @@ test("(g) an edit during a running backup is backed up at the next interval", as
 test("(h) continuous edits delay a backup by at most 10 s", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
   const tree = page.getByTestId("object-list");
   await tree.getByRole("treeitem").nth(1).click();
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
-  await position.fill("120");
-  await position.press("Enter");
-  await page.clock.runFor(10_000);
-  for (let value = 121; value <= 127; value += 1) {
-    await page.clock.runFor(2_000);
-    await position.fill(String(value));
+  const edit = async (x: number) => {
+    await position.fill(String(x));
     await position.press("Enter");
-  }
-  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+    await expect
+      .poll(() =>
+        page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()),
+      )
+      .toBe(0);
+    await page.clock.runFor(2_000);
+  };
+  for (let second = 0; second < 14; second += 2) await edit(121 + second);
+  expect(await backupRequests(page)).toBe(0);
+  for (let second = 14; second < 22; second += 2) await edit(121 + second);
+  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
 });
