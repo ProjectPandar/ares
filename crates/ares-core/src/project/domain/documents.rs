@@ -26,10 +26,18 @@ pub struct PlateMetadata {
 
 impl PlateMetadata {
     pub(crate) fn new(id: u32, instances: Vec<[u32; 3]>) -> Self {
+        Self::new_with_assembly_settings(id, instances, ProjectSettingsRaw::default())
+    }
+
+    pub(super) fn new_with_assembly_settings(
+        id: u32,
+        instances: Vec<[u32; 3]>,
+        assembly_settings: ProjectSettingsRaw,
+    ) -> Self {
         Self {
             id,
             instances,
-            assembly_settings: ProjectSettingsRaw::default(),
+            assembly_settings,
         }
     }
 

@@ -249,7 +249,10 @@ fn resolve_arranged_model(
                 plates,
                 plate_settings,
                 ..
-            } => (model, plates, plate_settings, None),
+            } => {
+                let count = plates.len();
+                (model, plates, plate_settings, Some(count))
+            }
             ArrangedExportLayout::Stl { model, plates } => {
                 let count = plates.len();
                 (model, plates, Vec::new(), Some(count))

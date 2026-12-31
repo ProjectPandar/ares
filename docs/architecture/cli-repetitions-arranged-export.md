@@ -58,5 +58,5 @@
 ## Verification
 Parity tests run `--repetitions` with selected plates on the `backup-id-edges`
 fixtures and compare complete archives with Native in both lanes; the wider
-288-row matrix (`~/ares-evidence/coord/rel116/diag/ids2/cases.jsonl`) is
+288-row backup-id export matrix is
 rechecked after the branch.
