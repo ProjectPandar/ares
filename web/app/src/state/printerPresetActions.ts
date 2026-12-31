@@ -61,7 +61,7 @@ export async function deletePrinterPreset(name: string, attached: AttachedPreset
     ? ((await catalog.compatiblePrint(replacement, remembered.process).catch(() => null)) ?? undefined)
     : undefined;
   const leave = replacement
-    ? await confirmPrinterLeave(replacement, process, remembered.filaments)
+    ? await confirmPrinterLeave(replacement, process, remembered.filaments, false)
     : { allowed: true, processDraft: {}, filamentDrafts: {} };
   if (!leave.allowed) return;
   await deleteSavedPreset("machine", name);

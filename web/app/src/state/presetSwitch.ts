@@ -223,6 +223,7 @@ export async function confirmPrinterLeave(
   newPrinter: string | null,
   targetProcess: string | undefined,
   rememberedFilaments: readonly string[] | undefined,
+  askPrinterDraft = true,
 ): Promise<{
   allowed: boolean;
   processDraft: ConfigOverrides;
@@ -237,6 +238,19 @@ export async function confirmPrinterLeave(
   const oldPrinter = selection.printer ?? null;
   const destinationProcess = newPrinter === null ? null : (targetProcess ?? selection.process ?? null);
   const switchKind: SwitchKind = newPrinter === null ? "own" : "printer";
+  if (askPrinterDraft && selection.printer !== (newPrinter ?? null) && Object.keys(state.printerDraft).length > 0) {
+    const result = await askPresetLeave(
+      "machine",
+      selection.printer ?? "",
+      state.printerDraft,
+      newPrinter,
+      "own",
+      oldPrinter,
+      newPrinter,
+    );
+    if (result.action === "cancel")
+      return { allowed: false, processDraft: state.processDraft, filamentDrafts: state.filamentDrafts };
+  }
   if (Object.keys(processDraft).length > 0) {
     const result = await askPresetLeave(
       "process",
