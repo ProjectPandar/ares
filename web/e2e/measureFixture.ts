@@ -241,7 +241,15 @@ export async function selectBoth(page: Page) {
 
 export async function fitObjects(page: Page, name: "Top" | "Current plate" = "Top") {
   await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
-  await view(page, name);
+  if (name === "Current plate") currentView = "plate";
+  else await view(page, name);
+  await settled(page);
+}
+
+export async function fitAllObjects(page: Page, name: "Top" | "Current plate" = "Top") {
+  await page.keyboard.press("ControlOrMeta+a");
+  await fitObjects(page, name);
+  await page.keyboard.press("Escape");
   await settled(page);
 }
 

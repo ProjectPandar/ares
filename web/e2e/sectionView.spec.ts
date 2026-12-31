@@ -4,7 +4,7 @@ import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
 import { strToU8 } from "fflate";
 import {
   cube as cubeMesh,
-  fitObjects,
+  fitAllObjects,
   fixture,
   frontView,
   meshXml,
@@ -32,7 +32,7 @@ test("Section view toolbar panel cuts away the camera half, shows a cap and filt
   await openApp(page);
   await importAppFixture(page, "section-view.3mf", new Uint8Array(fixture()));
   await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
-  await fitObjects(page);
+  await fitAllObjects(page);
   const toolbar = page.getByRole("toolbar", { name: "Canvas toolbar" });
   await toolbar.getByRole("button", { name: "Section view button" }).click();
   const panel = page.getByRole("region", { name: "Section view" });
@@ -137,8 +137,8 @@ test("Section view draws the cut face in the original grey and follows scene edi
   await openApp(page);
   await importAppFixture(page, "section-pixels.3mf", new Uint8Array(sectionFixture()));
   await poll(async () => (await uiProbe(page)).objects.length).toBe(5);
+  await fitAllObjects(page);
   await frontView(page);
-  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await poll(async () => (await viewport(page).getAttribute("data-drawing")) === null).toBe(true);
 
   const at = async (point: [number, number, number]) => {
@@ -238,7 +238,7 @@ test("Bottom view hides the plate face and shows the cube through the grid", asy
   await openApp(page);
   await importAppFixture(page, "section-pixels.3mf", new Uint8Array(sectionFixture()));
   await poll(async () => (await uiProbe(page)).objects.length).toBe(5);
-  await fitObjects(page);
+  await fitAllObjects(page);
   await view(page, "Bottom");
   const at = async (point: [number, number, number]) => {
     const [x, y] = await screenPoint(page, point, SECTION_BOX);
@@ -261,7 +261,7 @@ test("Bottom view hides the plate face and shows the cube through the grid", asy
   expect(onLine).not.toBe(cubePixel);
   expect(beside).toBe(rgb(colors.bg));
   await view(page, "Top");
-  await fitObjects(page);
+  await fitAllObjects(page);
   const topLine = await pixel(page, await at([140, 110, 0]));
   const topCube = await pixel(page, await at([137, 107, 0]));
   expect(topLine).toBe(topCube);

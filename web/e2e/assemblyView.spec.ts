@@ -149,10 +149,9 @@ test("two-part object enables Assembly View", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeEnabled();
 });
 
-test("a single cube enables Assembly View; the empty plate disables it", async ({ page }) => {
+test("a single cube enables Assembly View", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeDisabled();
   await page.getByTestId("import-input").setInputFiles(CUBE);
   await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeEnabled();
 });
@@ -177,6 +176,7 @@ test("Delete All switches Assembly View off", async ({ page }) => {
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Delete All", exact: true }).click();
   await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "off");
+  await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeDisabled();
 });
 
 const STATE_ARTIFACTS = fileURLToPath(new URL("../../target/web-e2e/assembly-view/", import.meta.url));

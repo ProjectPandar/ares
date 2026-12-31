@@ -214,8 +214,9 @@ test("Measure resets on undo, position move and list delete; measures selected v
   await importAppFixture(page, "measure.3mf", new Uint8Array(fixture()));
   await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
   await expect(objects(page)).toHaveCount(2);
-  await objects(page).nth(0).click();
+  await selectBoth(page);
   await fitObjects(page);
+  await objects(page).nth(0).click();
 
   // The cube is not selected, so it is hidden and cannot be measured; a click beside the model
   // neither closes the tool nor changes the selection.
@@ -224,6 +225,9 @@ test("Measure resets on undo, position move and list delete; measures selected v
   await poll(() => selection(page, 0).textContent()).toBe("None");
   await expect(panel(page)).toBeVisible();
   await expect(objects(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await clickWorld(page, [127, 95, 0]); // the bed between the two objects
+  await expect(objects(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(panel(page)).toBeVisible();
 
   await clickWorld(page, D_TOP);
   await poll(() => selection(page, 0).textContent()).toBe("Plane");

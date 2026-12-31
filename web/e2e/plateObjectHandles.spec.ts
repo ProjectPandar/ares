@@ -331,10 +331,11 @@ async function expectHandlesStay(page: Page, name: string, rest: GizmoProbe, pre
 }
 
 /** During an Object Scale X drag the handles follow the box, and the release keeps them there. */
-async function expectScaleHandlesFollow(page: Page, name: string) {
+async function expectScaleHandlesFollow(page: Page, name: string, key?: string) {
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
   await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
+  if (key) await page.keyboard.press(key);
   await gizmoButton(page, "Scale").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
   const rest = (await shownGizmo(page))!;
@@ -366,9 +367,7 @@ test("Object Scale handles follow a copy whose offset is not its box centre duri
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   // About the bounding-sphere centre, the asymmetric prism's offset moves away from its box centre.
   await setField(page, "Rotate (relative)", "Z", "90");
-  // Seen from above, no other grabber lies in front of the turned prism's X one.
-  await page.keyboard.press("Control+1");
-  await expectScaleHandlesFollow(page, "off-centre prism");
+  await expectScaleHandlesFollow(page, "off-centre prism", "Control+1");
 });
 
 test("Object Scale handles follow a body drag during the drag and stay there after release", async ({ page }) => {
