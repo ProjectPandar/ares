@@ -234,7 +234,7 @@ pub(in crate::profiles) fn preset_export_document(
         .map(|parent| {
             let (config, _) = load_config(catalog, kind, parent)?;
             let name = catalog.document(parent).name.clone();
-            Ok((name, config))
+            Ok::<_, SliceError>((name, config))
         })
         .transpose()?;
     let (mut edited, filament_id) = load_config(catalog, kind, position)?;
