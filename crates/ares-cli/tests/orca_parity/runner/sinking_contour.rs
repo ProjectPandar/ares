@@ -324,16 +324,26 @@ fn sinking_contour_matches_libslic3r_probe() {
             );
         }
         let actual = sinking_contour_band(&case.vertices, &case.triangles, case.world).unwrap();
-        assert_eq!(actual.len(), expected.len(), "{}: vertex count", case.name);
-        for (vertex, (a, b)) in actual.iter().zip(expected.iter()).enumerate() {
+        let common = actual.len().min(expected.len());
+        for vertex in 0..common {
+            let (a, b) = (actual[vertex], expected[vertex]);
             let bits = |p: [f32; 3]| [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
             assert_eq!(
-                bits(*a),
-                bits(*b),
+                bits(a),
+                bits(b),
                 "{}: vertex {vertex} (triangle {}): actual {a:?} expected {b:?}",
                 case.name,
                 vertex / 3
             );
         }
+        assert_eq!(
+            actual.len(),
+            expected.len(),
+            "{}: vertex count (actual {} triangles, expected {}); first differing triangle {}",
+            case.name,
+            actual.len() / 3,
+            expected.len() / 3,
+            common / 3
+        );
     }
 }
