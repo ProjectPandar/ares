@@ -135,7 +135,7 @@ test("Axes show the world origin on plate one and stay there after Add plate", a
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Add plate", exact: true }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
-  await page.getByRole("button", { name: "Fit to plate" }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
   const isAxis = (square: string[]) =>
     square.some((p) => {

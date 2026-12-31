@@ -104,28 +104,6 @@ export function CanvasToolbar({
   ];
   return (
     <div className="canvas-toolbar" role="toolbar" aria-label="Canvas toolbar">
-      {menuOpen && (
-        <div className="popup view-menu" role="menu" aria-label="View menu">
-          {rows.map((row) => (
-            <button
-              key={row.key}
-              type="button"
-              role="menuitemcheckbox"
-              aria-checked={row.checked}
-              disabled={!row.enabled}
-              onClick={() => {
-                if (row.key === "centerOfMass") toggleCenterOfMass();
-                else {
-                  toggleViewMenu(row.key);
-                  if (row.key === "focusMode" && !view.focusMode) viewport?.zoomTo("plate");
-                }
-              }}
-            >
-              {row.label}
-            </button>
-          ))}
-        </div>
-      )}
       {panelOpen && (
         <section className="popup section-panel" aria-label="Section view">
           <details className="section-tips">
@@ -175,15 +153,39 @@ export function CanvasToolbar({
           <OrcaIcon name="canvas_zoom" themePair />
         </button>
       )}
-      <button
-        type="button"
-        className="button canvas-toolbar-button"
-        aria-label="View menu"
-        aria-expanded={menuOpen}
-        onClick={() => setMenuOpen(!menuOpen)}
-      >
-        <OrcaIcon name="canvas_menu" themePair />
-      </button>
+      <div className="canvas-toolbar-menu">
+        {menuOpen && (
+          <div className="popup view-menu" role="menu" aria-label="View menu">
+            {rows.map((row) => (
+              <button
+                key={row.key}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={row.checked}
+                disabled={!row.enabled}
+                onClick={() => {
+                  if (row.key === "centerOfMass") toggleCenterOfMass();
+                  else {
+                    toggleViewMenu(row.key);
+                    if (row.key === "focusMode" && !view.focusMode) viewport?.zoomTo("plate");
+                  }
+                }}
+              >
+                {row.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className="button canvas-toolbar-button"
+          aria-label="View menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          <OrcaIcon name="canvas_menu" themePair />
+        </button>
+      </div>
       <button
         type="button"
         className="button canvas-toolbar-button"
