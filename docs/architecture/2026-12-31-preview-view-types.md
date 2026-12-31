@@ -186,10 +186,19 @@ rounding at exact ties.
   `crates/ares-vgcode/src/viewer/custom_gcode_overview.rs:23-65` and
   `web/app/src/preview/LegendCustomGCode.tsx:10-34`. Same.
 - **Settings** (`GCodeViewer.cpp:5359-5416`): shown only when the preview was opened from a G-code
-  file (`m_only_gcode_in_preview`), only in Line Type or Tool, and only when printer/print/filament
-  settings ids exist; title `Settings`, rows `Printer:`, `Print settings:`, and `Filament:` (single
-  extruder) or `Filament N:` per used extruder. Ares has no opened-G-code preview path and no
-  Settings section: missing.
+  file (`m_only_gcode_in_preview`), only in Line Type or Tool (`:5370-5371`), and only when
+  printer/print/filament settings ids exist (`:5360-5368`); title `Settings` (`:5389`), rows
+  `Printer:` and `Print settings:` (`:5395-5404`), and `Filament:` when one extruder is used or
+  `Filament N:` per used extruder (`:5405-5414`), each value from `GCodeProcessorResult.settings_ids`
+  (`GCodeProcessor.cpp:3490-3499`). Opening a `.gcode` file parses its `; CONFIG_BLOCK_START` …
+  `; CONFIG_BLOCK_END` config (`Config.cpp:1406-1508`), processes it with `GCodeProcessor`
+  (`Plater.cpp:18317-18335`), keeps `only_gcode` (`:18300,18309`) and applies the same default-view
+  rule (`GCodeViewer.cpp:1286-1308`). **Ares rule:** `importFiles`/`dispatchFiles` accept `.gcode`
+  and call `slicer.openGcode` (`web/app/src/state/gcodeOpen.ts`), which parses the config block in
+  Rust (`crates/ares-core/src/gcode_open.rs`), processes the file with `open_gcode_preview` and
+  returns `SliceResult` with `onlyGcode=true` and `settingsIds`; the page renders
+  `LegendSettings` only in Line Type when `onlyGcode`, and only when the ids exist (`Legend.tsx`,
+  `LegendSettings.tsx`).
 - **Time Estimation / Total estimation footer** (`GCodeViewer.cpp:5489-5607`): title
   `Total estimation` in Line Type, `Time Estimation` otherwise; optional `[Normal mode]` suffix
   when mode times differ. Line Type adds `Total Filament:` `%.2f m  <compact weight>`,
