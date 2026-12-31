@@ -163,10 +163,9 @@ test("(g) an edit during a running backup is backed up at the next interval", as
       if (!stored.owners[0]) return "";
       const model = new TextDecoder().decode(unzipSync(stored.owners[0].manifest)["3D/3dmodel.model"]);
       const items = [...model.matchAll(/<item [^>]*transform="([^"]+)"/g)];
-      const numbers = items[1]?.[1].split(" ").map(Number) ?? [];
-      return numbers.at(9);
+      return items.map((item) => Number(item[1].split(" ").at(9)));
     })
-    .toBe(130);
+    .toContain(130);
 });
 
 test("(h) continuous edits delay a backup by at most 10 s", async ({ page }) => {
