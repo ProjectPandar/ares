@@ -110,6 +110,12 @@ for (const item of cases) {
       .or(dialog.getByRole("button", { name: "Cancel", exact: true }));
     await close.first().click();
     await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+    const guide = page.getByRole("dialog", { name: "Filament selection" });
+    if ((await guide.count()) > 0) {
+      const cancel = guide.getByRole("button", { name: /^(Cancel|Close)$/ });
+      await cancel.first().click();
+      await expect(guide).toHaveCount(0, { timeout: 20_000 });
+    }
     await page.getByRole("button", { name: "Settings panel", exact: true }).click();
     await expect(page.getByTestId("sidebar")).toHaveAttribute("data-open", "true");
   });
