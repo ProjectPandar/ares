@@ -575,3 +575,15 @@ The `config-rules` recipe also carries the filament-page spans of the same pinne
 and the filament branches of `Tab::on_value_change`) and calls them through
 `call: "filament_toggle" | "filament_update" | "filament_change"` with `filament_page` and
 `bed_type`. The recipe imports the shared `expat.nix`/`common.nix` (Expat 2.10.0).
+
+## Programs of the CI image
+
+`scripts/ci/oracles.tsv` lists every program of the CI image. A new program
+needs its recipe `<name>.nix` here and one row in that table: the build matrix,
+the image and the variables of the tests follow from the row.
+
+The recipe installs the program below `bin/`, writes the pinned commit to
+`share/<name>/source-pin` and leaves no reference to the source tree in the
+result (`nix-store -q --references`), otherwise the image carries the whole
+source. Tests can use the program after `oracles-build.yml` has built the image
+and its digest stands in `scripts/ci/oracle-image.env`.

@@ -16,7 +16,7 @@ const META_PART: &[u8] = include_bytes!("../../../../tests/parity/split-painting
 
 #[test]
 fn split_painting_matches_native_model_probe() {
-    let Some(probe) = probe_environment("split painting probe") else {
+    let Some(probe) = probe_environment() else {
         return;
     };
     for (fixture, bytes, modes) in [
@@ -57,7 +57,7 @@ fn check_painting_case(probe: &Probe, fixture: &str, bytes: &[u8], mode: &str, k
 
 #[test]
 fn split_metadata_matches_native_probe() {
-    let Some(probe) = probe_environment("split metadata probe") else {
+    let Some(probe) = probe_environment() else {
         return;
     };
     for (mode, objects) in [("objects", true), ("parts", false)] {
@@ -126,11 +126,8 @@ impl Probe {
     }
 }
 
-fn probe_environment(skip: &str) -> Option<Probe> {
-    let Some(binary) = std::env::var_os("ARES_ORCA_SPLIT_PAINTING_BIN").map(PathBuf::from) else {
-        eprintln!("SKIPPED: ARES_ORCA_SPLIT_PAINTING_BIN is unset; {skip} not executed");
-        return None;
-    };
+fn probe_environment() -> Option<Probe> {
+    let binary = crate::native_environment::binary("ARES_ORCA_SPLIT_PAINTING_BIN")?;
     let resources = std::env::var_os("ARES_ORCA_RESOURCES_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| crate::runner::repo_root().join("OrcaSlicer/resources"));

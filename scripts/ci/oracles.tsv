@@ -1,0 +1,49 @@
+# Reference programs built from OrcaSlicer v2.5.5 for the CI image, one per row.
+# A new program needs its recipe and a row here, nothing else.
+#
+# name      recipe tools/chain-probe/<name>.nix
+# lanes     one: built once; two: also built as <name>-seeded with ORCA_<NAME>_SEEDED=1 ORCA_REPLAY_SEED=0
+# program   file below bin/; every program except a complete orca-slicer also installs share/<any>/source-pin
+# variables read by the tests, separated by commas ("-": set by hand in restore-oracles.sh);
+#           a program with two lanes also gets ..._OFFICIAL_BIN and ..._SEEDED_BIN
+#
+# name                      lanes  program                            variables
+merged-oracle               one    orca-slicer                        -
+seed-replay                 one    orca-slicer                        -
+plate-custom-gcodes         one    orca-slicer                        ARES_PLATE_CUSTOM_GCODES_BIN
+preheat-move-durations      one    orca-slicer                        ARES_PREHEAT_MOVE_DURATIONS_BIN
+segment-colors              one    orca-slicer                        ARES_SEGMENT_COLOR_BIN
+preset-select               one    orca-slicer                        ARES_ORCA_PRESET_SELECT_BIN,ARES_ORCA_FILAMENT_REFRESH_BIN
+gcode-thumbnails            one    gcode-thumbnail-observer           ARES_GCODE_THUMBNAILS_BIN
+three-mf-import             one    three-mf-import                    ARES_ORCA_THREE_MF_IMPORT_BIN
+triangle-paint              one    triangle-paint                     ARES_TRIANGLE_PAINT_BIN
+cut-groove                  one    cut-groove                         ARES_ORCA_CUT_GROOVE_BIN
+brim-ears                   one    brim-ears-probe                    ARES_ORCA_BRIM_EARS_BIN
+config-rules                one    config-rules-actions               ARES_ORCA_CONFIG_RULES_BIN
+measure-probe               one    measure-probe                      ARES_ORCA_MEASURE_BIN
+model-file                  one    model-file-actions                 ARES_ORCA_MODEL_FILE_BIN
+primitives                  one    primitives-probe                   ARES_PRIMITIVES_BIN
+layer-ranges                one    layer-ranges-probe                 ARES_ORCA_LAYER_RANGES_BIN
+simplify-paint              one    simplify-paint                     ARES_SIMPLIFY_PAINT_BIN
+simplify-mesh               one    simplify-mesh                      ARES_SIMPLIFY_MESH_BIN
+toolpaths-obj               one    toolpaths-obj-actions              ARES_ORCA_TOOLPATHS_OBJ_BIN
+split                       two    split-actions                      ARES_ORCA_SPLIT_BIN
+split-painting              two    split-painting-actions             ARES_ORCA_SPLIT_PAINTING_BIN
+fix-model                   two    fix-model-actions                  ARES_ORCA_FIX_MODEL_BIN
+center                      two    center-actions                     ARES_ORCA_CENTER_BIN
+center-multi                two    center-multi-actions               ARES_ORCA_CENTER_MULTI_BIN
+drop                        two    drop-actions                       ARES_ORCA_DROP_BIN
+printable-auto-drop         two    printable-auto-drop-actions        ARES_ORCA_PRINTABLE_AUTO_DROP_BIN
+align-front                 two    align-front-actions                ARES_ORCA_ALIGN_FRONT_BIN
+align-back                  two    align-back-actions                 ARES_ORCA_ALIGN_BACK_BIN
+align-left-right            two    align-left-right-actions           ARES_ORCA_ALIGN_LEFT_RIGHT_BIN
+align-center                two    align-center-actions               ARES_ORCA_ALIGN_CENTER_BIN
+align-z                     two    align-z-actions                    ARES_ORCA_ALIGN_Z_BIN
+align-cross-plate           two    align-cross-plate-actions          ARES_ORCA_ALIGN_CROSS_PLATE_BIN
+align-centerz-distributez   two    align-centerz-distributez-actions  ARES_ORCA_ALIGN_CENTERZ_DISTRIBUTEZ_BIN
+align-to-plate              two    align-to-plate-actions             ARES_ORCA_ALIGN_TO_PLATE_BIN
+distribute                  two    distribute-actions                 ARES_ORCA_DISTRIBUTE_BIN
+extruder-clip               two    extruder-clip-actions              ARES_ORCA_EXTRUDER_CLIP_BIN
+clone-selection             two    clone-selection-actions            ARES_ORCA_CLONE_SELECTION_BIN
+export-stl                  two    export-stl-actions                 ARES_ORCA_EXPORT_STL_BIN
+export-3mf                  two    export-3mf-actions                 ARES_ORCA_EXPORT_3MF_BIN
