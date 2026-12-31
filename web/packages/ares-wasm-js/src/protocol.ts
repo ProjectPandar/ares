@@ -536,6 +536,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
   | { id: number; kind: "platerUsesPlateName"; sessionId: number }
+  | { id: number; kind: "platerCanSetInstanceToObject"; sessionId: number; object: number }
   | {
       id: number;
       kind: "platerPlateTicks";

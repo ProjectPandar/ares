@@ -354,6 +354,16 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "invalidateCut", object });
   }
 
+  /** `Plater::priv::can_set_instance_to_object` (`Plater.cpp:14898-14902`). */
+  async canSetInstanceToObject(object: number): Promise<boolean> {
+    return (await this.request({ kind: "platerCanSetInstanceToObject", sessionId: this.sessionId, object })) as boolean;
+  }
+
+  /** `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`). */
+  splitInstances(object: number, instances: readonly number[]): Promise<PlaterLayout> {
+    return this.edit({ op: "splitInstances", object, instances });
+  }
+
   /**
    * Deletes the plate at 0-based `index` with its instances' assignment; later plates and their
    * instances move up one place (`PartPlateList::delete_plate`). The sole plate stays.

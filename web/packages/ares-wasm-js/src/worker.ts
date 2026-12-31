@@ -394,6 +394,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handleBrimEars(request, sessions);
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
+    case "platerCanSetInstanceToObject":
+      return [session(request.sessionId).canSetInstanceToObject(request.object), []];
     case "platerCopyProcessSettings":
       return [
         JSON.parse(session(request.sessionId).copyProcessSettings(request.object, request.volume ?? undefined)),

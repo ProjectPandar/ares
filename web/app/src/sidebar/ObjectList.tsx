@@ -4,6 +4,7 @@ import { selectLayerRange, selectLayerRangeRoot } from "../state/layerRanges";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
 import { CopiesDialog } from "./CopiesDialog";
+import { InstanceMenu } from "./InstanceMenu";
 import { ObjectMenu } from "./ObjectMenu";
 import { PlateMenu } from "./PlateMenu";
 import { ObjectWarning } from "./ObjectWarning";
@@ -101,21 +102,42 @@ function ObjectNode({
           </span>
         )}
       </div>
-      {menu && (
-        <ObjectMenu
-          objectId={object.id}
-          instance={menu.instance}
-          volume={menu.volume}
-          position={menu.at}
-          onClose={() => setMenu(null)}
-          onCopies={() => setCopies(true)}
-          onClone={(cloneIndex, instance) =>
-            useApp.setState({
-              cloneDialog: instance === undefined ? objectInstanceKeys(cloneIndex) : [[cloneIndex, instance]],
-            })
-          }
-        />
-      )}
+      {menu &&
+        (() => {
+          const instanceTargets = selection.filter(
+            (item) => item.object === object.id && item.instance !== undefined && item.volume === undefined,
+          );
+          const sameInstances =
+            menu.instance !== undefined &&
+            selection.length > 0 &&
+            selection.every(
+              (item) => item.object === object.id && item.instance !== undefined && item.volume === undefined,
+            );
+          if (sameInstances && index >= 0)
+            return (
+              <InstanceMenu
+                object={index}
+                instances={instanceTargets.map((item) => item.instance!)}
+                position={menu.at}
+                onClose={() => setMenu(null)}
+              />
+            );
+          return (
+            <ObjectMenu
+              objectId={object.id}
+              instance={menu.instance}
+              volume={menu.volume}
+              position={menu.at}
+              onClose={() => setMenu(null)}
+              onCopies={() => setCopies(true)}
+              onClone={(cloneIndex, instance) =>
+                useApp.setState({
+                  cloneDialog: instance === undefined ? objectInstanceKeys(cloneIndex) : [[cloneIndex, instance]],
+                })
+              }
+            />
+          );
+        })()}
       {copies && index >= 0 && (
         <CopiesDialog object={index} count={object.instances.length} onClose={() => setCopies(false)} />
       )}

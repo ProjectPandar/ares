@@ -60,6 +60,21 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
+    /// `Plater::priv::can_set_instance_to_object` (`Plater.cpp:14898-14902`).
+    #[wasm_bindgen(js_name = canSetInstanceToObject)]
+    pub fn can_set_instance_to_object(&self, object: usize) -> bool {
+        self.session.can_set_instance_to_object(object)
+    }
+
+    /// `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`).
+    #[wasm_bindgen(js_name = splitInstances)]
+    pub fn split_instances(&mut self, object: usize, instances: &[u32]) -> Result<bool, JsValue> {
+        let selected: Vec<usize> = instances.iter().map(|&index| index as usize).collect();
+        self.session
+            .split_instances(object, &selected)
+            .map_err(js_error)
+    }
+
     /// `ObjectList::invalidate_cut_info_for_object` (`GUI_ObjectList.cpp:3729-3748`).
     #[wasm_bindgen(js_name = invalidateCut)]
     pub fn invalidate_cut(&mut self, object: usize) -> Result<bool, JsValue> {
