@@ -176,7 +176,7 @@ export function useEmbossEditor(onClose: () => void) {
   const reloadFromScene = async (active: EmbossTarget): Promise<SceneReloadResult> => {
     if (!plater || !canReload()) return "skipped";
     const stored = await plater.textVolumeSettings(active.object, active.volume);
-    if (!stored) return "skipped";
+    if (!stored) return "missing";
     if (!canReload()) return "skipped";
     await applyStored(stored);
     setError(null);
@@ -189,7 +189,10 @@ export function useEmbossEditor(onClose: () => void) {
     targetRef,
     canReload,
     reload: reloadFromScene,
-    onMissing: () => {},
+    onMissing: () => {
+      putTarget(null);
+      onClose();
+    },
   });
 
   useEffect(() => {

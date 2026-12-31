@@ -179,7 +179,7 @@ export function useSvgEditor(onClose: () => void) {
   const reloadFromScene = async (active: SvgTarget): Promise<SceneReloadResult> => {
     if (!plater || !canReload()) return "skipped";
     const fresh = await plater.svgVolumeSettings(active.object, active.volume);
-    if (!fresh) return "skipped";
+    if (!fresh) return "missing";
     if (!canReload()) return "skipped";
     putSettings(fresh);
     appliedRef.current = snapshot(fresh);
@@ -192,7 +192,10 @@ export function useSvgEditor(onClose: () => void) {
     targetRef,
     canReload,
     reload: reloadFromScene,
-    onMissing: () => {},
+    onMissing: () => {
+      putTarget(null);
+      onClose();
+    },
   });
 
   useEffect(() => {
