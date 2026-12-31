@@ -65,6 +65,9 @@ pub(crate) struct ProfileSliceOptions {
     /// Model placement (`--center` transform); "none" by default.
     #[serde(default)]
     placement: Option<String>,
+    /// `Print::set_check_multi_filaments_compatibility(!allow)` (`Print.hpp:1360`).
+    #[serde(default)]
+    pub(crate) allow_mix_temp: bool,
 }
 
 impl ProfileSliceOptions {
@@ -110,7 +113,9 @@ pub async fn slice_with_profiles_bytes(
         input,
         request,
         GenerationMetadata::default(),
-        SlicerContext::new(options.seed).with_render_thumbnails(options.render_thumbnails),
+        SlicerContext::new(options.seed)
+            .with_render_thumbnails(options.render_thumbnails)
+            .with_allow_mix_temp(options.allow_mix_temp),
     )
     .await
     .map_err(|error| error.to_string())
@@ -169,6 +174,7 @@ async fn slice_with_profiles_processed_with_custom_gcodes_bytes(
         SlicerContext::new(options.seed)
             .with_gui_path_conflict_check()
             .with_render_thumbnails(options.render_thumbnails)
+            .with_allow_mix_temp(options.allow_mix_temp)
             .with_validation_warning(&mut collect),
     )
     .await

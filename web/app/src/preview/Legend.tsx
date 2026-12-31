@@ -1,7 +1,7 @@
 import { lazy, type ReactNode, Suspense } from "react";
 import type { ColorRange, ExtrusionRole, MoveType, Toolpaths } from "@ares-slicer/wasm";
 import { EXTRUSION_ROLES, MOVE_TYPES } from "@ares-slicer/wasm";
-import type { PreviewView } from "../state/store";
+import { useApp, type PreviewView } from "../state/store";
 import { css, RangeRows, VIEW_TYPE_ITEMS, VIEW_TYPE_TITLES } from "./LegendRange";
 import { CustomGCodeRows } from "./LegendCustomGCode";
 import { EstimationBrief, EstimationRows } from "./LegendEstimation";
@@ -86,6 +86,7 @@ export function Legend({
   /** The G-code section of the slicing result, beside the estimation. */
   summary: ReactNode;
 }) {
+  const useInches = useApp((state) => state.useInches);
   const { optionTypes, moveTypeCounts, roleColors, optionColors, viewTypes, extrusionRoles, extrusionRoleTimes } =
     toolpaths;
   const stats = toolpaths.filamentLegend.stats;
@@ -97,7 +98,14 @@ export function Legend({
     const visible = ((view.visibleOptions >> id) & 1) === 1;
     const moveIndex = row.moves ? MOVE_TYPES.indexOf(row.moves) : -1;
     const cells = full
-      ? featureOptionCells(name, stats, total, moveIndex >= 0 ? moveTypeCounts[moveIndex] : 0, toolpaths.travelsTime)
+      ? featureOptionCells(
+          name,
+          stats,
+          total,
+          moveIndex >= 0 ? moveTypeCounts[moveIndex] : 0,
+          toolpaths.travelsTime,
+          useInches,
+        )
       : null;
     return [
       <li key={name}>
@@ -145,14 +153,14 @@ export function Legend({
         </label>
         {view.viewType === "ColorPrint" ? (
           <Suspense fallback={<p role="status">Loading filament legend…</p>}>
-            <FilamentRows legend={toolpaths.filamentLegend} estimation={toolpaths.estimation} />
+            <FilamentRows legend={toolpaths.filamentLegend} estimation={toolpaths.estimation} useInches={useInches} />
             <div className="legend-header legend-options-header" aria-hidden="true">
               <span>Options</span>
             </div>
             <ul className="legend-list legend-options">{options.flatMap((id) => optionRow(id, false))}</ul>
           </Suspense>
         ) : view.viewType === "Summary" ? (
-          <SummaryRows estimation={toolpaths.estimation} />
+          <SummaryRows estimation={toolpaths.estimation} useInches={useInches} />
         ) : !featureType ? (
           <>
             {VIEW_TYPE_TITLES[view.viewType] && <h4 className="legend-title">{VIEW_TYPE_TITLES[view.viewType]}</h4>}
@@ -177,7 +185,7 @@ export function Legend({
             <ul className="legend-list legend-roles legend-metrics">
               {Array.from(extrusionRoles, (id, index) => {
                 const hidden = (view.hiddenRoles >> id) & 1;
-                const usage = roleUsageCells(id, stats);
+                const usage = roleUsageCells(id, stats, useInches);
                 return (
                   <li key={id}>
                     <button
@@ -204,10 +212,15 @@ export function Legend({
         )}
         <CustomGCodeRows rows={toolpaths.customGcodeOverview} />
       </div>
-      <EstimationBrief estimation={toolpaths.estimation} featureType={featureType} />
+      <EstimationBrief estimation={toolpaths.estimation} featureType={featureType} useInches={useInches} />
       <div className="slice-result-stats">
         {summary}
-        <EstimationRows estimation={toolpaths.estimation} legend={toolpaths.filamentLegend} featureType={featureType} />
+        <EstimationRows
+          estimation={toolpaths.estimation}
+          legend={toolpaths.filamentLegend}
+          featureType={featureType}
+          useInches={useInches}
+        />
       </div>
     </>
   );

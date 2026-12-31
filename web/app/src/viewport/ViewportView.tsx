@@ -50,7 +50,7 @@ export function ViewportView({
   /** Its tab is shown: the canvas, its events and its keys are this view's. */
   shown: boolean;
   toolpaths?: Toolpaths | null;
-  /** Per-vertex RGB of `toolpaths` and its probe (`ViewColors`); `null` keeps `Toolpaths.colors`. */
+  /** Per-vertex RGBA of `toolpaths` and its probe (`ViewColors`); `null` keeps `Toolpaths.colors`. */
   colors?: Pick<ViewColors, "colors" | "colorsProbe"> | null;
   /** Enabled segments and option markers of `toolpaths`; the toolpaths stay hidden until the first. */
   enabled?: MovesView | null;
@@ -78,6 +78,7 @@ export function ViewportView({
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
+  const preferences = useApp((state) => state.preferences);
   const loaded = useApp((state) => state.scene);
   const selection = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
@@ -213,6 +214,8 @@ export function ViewportView({
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
+  useEffect(() => viewport?.setPreferences(preferences), [viewport, preferences]);
+  useEffect(() => viewport?.setPreview(!editable), [viewport, editable]);
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {

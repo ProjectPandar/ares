@@ -102,7 +102,7 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
     case "allPlatesStats":
-      return [JSON.parse(allPlatesStats(JSON.stringify(request.plates))), []];
+      return [JSON.parse(allPlatesStats(JSON.stringify(request.plates), request.useInches ?? false)), []];
     case "parseLayerRangeBound":
       return [parseLayerRangeBound(request.text), []];
     case "platerLayerRangePlan":
@@ -318,7 +318,12 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     }
     case "platerSlice": {
       const result = processedResult(
-        await session(request.sessionId).sliceProcessed(request.plate, request.overrides, reportStatus(request.id)),
+        await session(request.sessionId).sliceProcessed(
+          request.plate,
+          request.overrides,
+          request.allowMixTemp ?? false,
+          reportStatus(request.id),
+        ),
       );
       keepPlateViewer(request.sessionId, request.plate);
       return result;

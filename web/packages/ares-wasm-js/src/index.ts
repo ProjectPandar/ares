@@ -60,8 +60,8 @@ export class AresSlicer extends ConfigMethods {
   }
 
   /** Statistics of All Plates from the core slice results (`GCodeViewer.cpp:3452-3760`). */
-  allPlatesStats(plates: AllPlatesInput[]): Promise<AllPlatesStats> {
-    return this.#client.call({ kind: "allPlatesStats", plates });
+  allPlatesStats(plates: AllPlatesInput[], useInches = false): Promise<AllPlatesStats> {
+    return this.#client.call({ kind: "allPlatesStats", plates, useInches });
   }
 
   /** Preview facet count for a STEP CAD file (`Step::get_triangle_num`). */

@@ -8,6 +8,7 @@ import type {
   SliceResult,
   SlicingStatus,
 } from "@ares-slicer/wasm";
+import { currentPreferences } from "./preferenceActions";
 import { extruderOverrides } from "./extruders";
 import { presetCatalog } from "./presetCatalog";
 import { slicer } from "./slicer";
@@ -28,6 +29,7 @@ export async function profileRequest(
     plate,
     seed: 0,
     placement: scene.format === "3mf" ? "none" : "center",
+    allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
     overrides: includeOverrides && filamentProject ? await overrideTokens(filamentProject) : undefined,
   };
   return { selection: { machine: printer, process: process!, filaments }, options };

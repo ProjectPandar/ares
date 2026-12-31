@@ -15,6 +15,7 @@ impl PlaterSession {
         &mut self,
         plate: Option<u32>,
         overrides_json: Option<String>,
+        allow_mix_temp: bool,
         on_status: Option<js_sys::Function>,
     ) -> Result<SliceOutput, JsValue> {
         let overrides = crate::parse_overrides(overrides_json.as_deref()).map_err(js_error)?;
@@ -31,6 +32,7 @@ impl PlaterSession {
             GenerationMetadata::default(),
             crate::status::context(0, report.as_mut())
                 .with_gui_path_conflict_check()
+                .with_allow_mix_temp(allow_mix_temp)
                 .with_validation_warning(&mut collect),
         )
         .await
@@ -76,6 +78,7 @@ impl PlaterSession {
             crate::status::context(options.seed, report.as_mut())
                 .with_gui_path_conflict_check()
                 .with_render_thumbnails(options.render_thumbnails)
+                .with_allow_mix_temp(options.allow_mix_temp)
                 .with_validation_warning(&mut collect),
         )
         .await
