@@ -18,9 +18,16 @@ pub(super) fn main_model(
     loaded_metadata: &std::collections::BTreeMap<String, String>,
     cover_targets: &[Option<String>; 2],
     metadata_items: &[(String, String)],
+    minimal_published: bool,
 ) -> String {
     let mut out = format!("{DECL}{MODEL_OPEN_GENERIC}");
-    metadata::write(&mut out, loaded_metadata, metadata_items, cover_targets);
+    metadata::write(
+        &mut out,
+        loaded_metadata,
+        metadata_items,
+        cover_targets,
+        minimal_published,
+    );
     out.push_str(" <resources>\n");
     for object in objects {
         for (id, _, part) in object.meshes() {

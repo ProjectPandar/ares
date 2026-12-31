@@ -115,7 +115,7 @@ pub use options::{
     ProjectPrimeVolumeMode, ProjectPrintSourceOptions, ProjectRuntimeOptions, ProjectSettings,
     RammingParameters, RawOverhangFanThreshold, RegionOptionOverrides, RegionOptions,
     RetractLiftEnforce, RetractLiftEnforces, SliceOptions, SpaceTuple, ThumbnailDefinitions,
-    VariantStride, WipeTowerType, ZHopType, ZHopTypes,
+    VariantStride, WipeTowerType, ZHopType, ZHopTypes, is_printer_option_key,
 };
 pub use options::{
     BeltRotationAxis, FanDirection, FilamentPresetSourceOptions, ImexVizTheme,
@@ -189,10 +189,20 @@ pub use plater::{
     GroundFace, GroundFaceOutcome, OrientationCost, OrientationDiagnostic, OrientationReport,
 };
 pub use profiles::Placement;
+pub use profiles::published::{
+    PublishResolvedColumn, PublishablePrinterOption, PublishedSlotRequest,
+    collect_dirty_settings_keys, filter_published_config, normalize_filament_type,
+    publish_base_key, publish_filament_columns, publish_filament_columns_config,
+    publish_filament_local_to_file, publish_key_index, publish_match_variant,
+    publish_material_base_name, publish_mixed_keys, publish_normalize_material_entries,
+    publish_resolved_column, publish_structural_keys, publishable_printer_keys,
+    publishable_printer_retraction_options, publishable_printer_z_hop_options,
+    resolve_published_extruder_slot, resolve_published_extruder_slot_with,
+};
 pub use profiles::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
     AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice, OpenedOrigin, OpenedPreset,
-    OpenedPresets, OpenedValue, ProjectEmbeddedPreset,
+    OpenedPresetDocument, OpenedPresets, OpenedValue, ProjectEmbeddedPreset,
 };
 pub use profiles::{
     BundleMetadata, CliPresetProject, CliProfileSliceRequest, ComposedProfile, Composition,
@@ -242,11 +252,11 @@ pub use project::{
     LoadStrategy, LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo,
     ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project,
     ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
-    SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange,
-    StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo,
-    ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource, WindowStlExport,
-    WindowStlFile, WindowStlTarget, apply_cli_transforms, edit_layer_range_bound, export_3mf,
-    export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
+    PublishedExport, SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions,
+    SettingsArrange, StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision,
+    ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource,
+    WindowStlExport, WindowStlFile, WindowStlTarget, apply_cli_transforms, edit_layer_range_bound,
+    export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
     export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
@@ -257,13 +267,18 @@ pub use project::{
     export_saved_stl_project_from_project, export_sliced_3mf, export_stl,
     export_stls_arranged_cli_with_source_paths, export_stls_arranged_from_imported,
     export_stls_with_presets, export_stls_with_source_paths, finish_model_file, import_three_mf,
-    is_saved_project_input, leaf_name, load_project, pad_wipe_tower_positions, paint_summary,
-    paint_summary_json, parse_layer_range_bound, print_object_id, print_object_id_for_project,
-    project_config_substitutions, read_model_file, read_model_file_geometry, read_step_geometry,
-    read_three_mf_geometry, replace_invalid_utf8, saved_project_is_bbl_family,
-    saved_project_is_empty, uses_model_file, validate_project_version, validate_stl_preset_stages,
+    is_published_3mf_archive, is_saved_project_input, leaf_name, load_project,
+    pad_wipe_tower_positions, paint_summary, paint_summary_json, parse_layer_range_bound,
+    print_object_id, print_object_id_for_project, project_config_substitutions, read_model_file,
+    read_model_file_geometry, read_step_geometry, read_three_mf_geometry, replace_invalid_utf8,
+    saved_project_is_bbl_family, saved_project_is_empty, uses_model_file, validate_project_version,
+    validate_stl_preset_stages,
 };
-pub use project::{ArchiveBrowseEntry, ZipArchiveReader};
+pub use project::{
+    ArchiveBrowseEntry, PublishedConfig, PublishedExtruderLayout, PublishedMaterialEntry,
+    PublishedOpenReport, ZipArchiveReader, parse_published_metadata_pairs,
+    parse_published_metadata_pairs_with_substitutions,
+};
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
     CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, ResidentProjectOutput,

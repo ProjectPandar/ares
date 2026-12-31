@@ -2,20 +2,28 @@ use super::super::super::catalog::Catalog;
 use super::super::config::PresetConfig;
 use crate::{ProfileKind, SliceError, project::raw_settings::ProjectSettingsRaw};
 
-pub(in crate::profiles::project_selection) fn load_config(
+pub(in crate::profiles) fn filament_id(
+    catalog: &Catalog,
+    position: usize,
+) -> Result<String, SliceError> {
+    let mut id = String::new();
+    for layer in catalog.resolved_layers(position)? {
+        if let Some(value) = layer.fields.get("filament_id") {
+            id = value.token().unwrap_or_default();
+        }
+    }
+    Ok(id)
+}
+
+pub(in crate::profiles) fn load_config(
     catalog: &Catalog,
     kind: ProfileKind,
     position: usize,
 ) -> Result<(PresetConfig, String), SliceError> {
     let system = !catalog.is_user_scope(position);
     let mut config = PresetConfig::defaults(kind)?;
-    let mut filament_id = String::new();
+    let filament_id = filament_id(catalog, position)?;
     let layers = catalog.resolved_layers(position)?;
-    for layer in &layers {
-        if let Some(value) = layer.fields.get("filament_id") {
-            filament_id = value.token().unwrap_or_default();
-        }
-    }
     if !system {
         let resolved = crate::profiles::catalog::resolved_fields(catalog, position, kind)?;
         for (key, value) in resolved.entries() {
@@ -27,6 +35,7 @@ pub(in crate::profiles::project_selection) fn load_config(
             "inherits",
             catalog.leaf_inherits(position).unwrap_or_default(),
         );
+        super::super::super::preset_normalization::normalize(&mut config.0, kind)?;
         return Ok((config, filament_id));
     }
     for layer in layers {

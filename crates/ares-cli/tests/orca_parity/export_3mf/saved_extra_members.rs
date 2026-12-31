@@ -248,7 +248,8 @@ async fn browser_import_and_profile_save_keep_auxiliaries() {
     )
     .await
     .unwrap();
-    let session = PlaterSession::from_import_with_presets(imported, "input.3mf", &catalog).unwrap();
+    let session =
+        PlaterSession::from_import_with_presets(imported, "input.3mf", &catalog, &[]).unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_scene_auxiliaries(&saved);
 

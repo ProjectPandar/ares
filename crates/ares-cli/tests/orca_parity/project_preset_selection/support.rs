@@ -113,7 +113,12 @@ impl Case {
             },
         )
         .await?;
-        ares_core::PlaterSession::from_import_with_presets(imported, "selection.3mf", &self.catalog)
+        ares_core::PlaterSession::from_import_with_presets(
+            imported,
+            "selection.3mf",
+            &self.catalog,
+            &[],
+        )
     }
 
     pub fn artifact(&self, filename: &str) -> PathBuf {

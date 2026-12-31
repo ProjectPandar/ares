@@ -450,6 +450,12 @@ export interface ProfileSliceOptions {
   allow_mix_temp?: boolean;
 }
 
+/** Options of one 3MF import; `installed_filaments` is an import argument, not a slice option. */
+export interface ImportThreeMfOptions extends ProfileSliceOptions {
+  /** Installed filament names passed to a published-project open (`PresetBundle::load_installed_filaments`). */
+  installed_filaments?: string[];
+}
+
 /** A picked Measure feature's display label and world-space geometry. */
 export type Vec3 = [number, number, number];
 
@@ -534,4 +540,64 @@ export interface PlatePictures {
   /** 1-based plate ids in the order their view sets appear in `pixels`. */
   plates: number[];
   pixels: Uint8Array<ArrayBuffer>;
+}
+
+/** One value of an opened preset's dirty options (`OpenedValue`). */
+export type OpenedPresetValue = string | (string | null)[];
+
+/** One preset selected when a project opens (`OpenedPreset`). */
+export interface OpenedPreset {
+  name: string;
+  dirty: boolean;
+  dirty_options: string[];
+  values: Record<string, OpenedPresetValue>;
+  origin: "system" | "project_embedded" | "external" | "user";
+  inherits: string | null;
+  colour: string | null;
+  compatible: boolean;
+}
+
+/** One project-local preset document returned at open. */
+export interface OpenedPresetDocument {
+  kind: "machine" | "process" | "filament";
+  name: string;
+  origin: "system" | "project_embedded" | "external" | "user";
+  document: string;
+}
+
+/** `PresetBundle::load_config_model`'s selected presets (`OpenedPresets`). */
+export interface OpenedPresets {
+  printer: OpenedPreset;
+  process: OpenedPreset;
+  filaments: OpenedPreset[];
+  project_presets: { name: string; kind: "machine" | "process" | "filament"; parent: string | null }[];
+  documents: OpenedPresetDocument[];
+}
+
+/** One material entry of a published project (`PublishedMaterialEntry`). */
+export interface PublishedMaterialEntry {
+  filament_type: string;
+  filament_vendor: string;
+  filament_id: string;
+  setting_id: string;
+  preset_name: string;
+  slot: number;
+  keys: string[];
+  full: boolean;
+  full_keys: string[];
+  publish_type: boolean;
+  publish_type_value: string;
+  publish_color: boolean;
+  color: string;
+}
+
+/** The opened published-project report (`PublishedOpenReport`). */
+export interface PublishedOpenReport {
+  pending_published_keys: string[];
+  pending_material_keys: PublishedMaterialEntry[];
+  pending_legacy_process: boolean;
+  skipped_keys: string[];
+  material_replacements: string[];
+  mixed_slot_relocations: Record<string, number>;
+  notifications: string[];
 }

@@ -9,7 +9,13 @@ import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { withoutCliGroups } from "./platerExport";
 import { type NativeSelection, nativeSelection, PROJECT_CONFIG, presetSelectProbe } from "./presetSelectOracle";
-import { cstyle, openedSelection, withGuiProjectOptions, withSelectedPresets } from "./selectedPresetLines";
+import {
+  cstyle,
+  openedSelection,
+  setConfigLine,
+  withGuiProjectOptions,
+  withSelectedPresets,
+} from "./selectedPresetLines";
 import { nativeConfigDef } from "./settingsOracle";
 import { shownTab } from "./shownTab";
 
@@ -356,6 +362,25 @@ export function orcaPlate(
   writeFileSync(oracleGcode(project, plate, leg), gcode);
   const native = normalize(gcode, "OrcaSlicer");
   return selection ? withoutCliGroups(withSelectedPresets(native, selection), selection) : native;
+}
+
+/**
+ * Orca slicing plate `plate` of the browser's save `saved` as the window slices it once reopened. The save names its
+ * printer `<name>(<file>.3mf)`, which its print_compatible_printers lacks, and the Native CLI rejects that with -17
+ * (OrcaSlicer.cpp:2575-2620): it slices a copy without the list, whose config line then comes from the save.
+ */
+export function orcaSavedPlate(saved: string, plate: number, leg: "official" | "seeded"): string | null {
+  const entries = unzipSync(readFileSync(saved));
+  const text = strFromU8(entries[PROJECT_CONFIG]);
+  const config = JSON.parse(text) as Record<string, unknown>;
+  const copy = saved.replace(/\.3mf$/, "-command-line.3mf");
+  entries[PROJECT_CONFIG] = strToU8(JSON.stringify({ ...config, print_compatible_printers: [] }));
+  writeFileSync(copy, zipSync(entries));
+  const native = orcaPlate(copy, plate, leg);
+  if (native === null) return null;
+  const lines = withoutCliGroups(native, { full_fff_config: text }).split("\n");
+  setConfigLine(lines, "print_compatible_printers", cstyle(config.print_compatible_printers as string[]));
+  return lines.join("\n");
 }
 
 /**

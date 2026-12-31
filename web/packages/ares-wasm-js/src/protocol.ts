@@ -418,6 +418,7 @@ export type WorkerRequest =
       currentCatalog?: string;
       selection: string;
       options: string;
+      installed_filaments?: string[];
     }
   | {
       id: number;
@@ -515,6 +516,8 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
+  | { id: number; kind: "platerPublishedOpen"; sessionId: number }
+  | { id: number; kind: "platerOpenedPresets"; sessionId: number }
   | { id: number; kind: "platerCenterOfMass"; sessionId: number; densities: number[] }
   | {
       id: number;

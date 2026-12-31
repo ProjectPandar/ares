@@ -52,15 +52,21 @@ const projectConfig = (state: DirtyState) => {
 };
 
 function baseline(state: AppState) {
+  const publishedOpen = Boolean(state.publishedOpen) && state.projectFile === null;
   initialPresetSelection = state.presetSelection;
   initialOverrides = state.overrides;
-  initialProcessDraft = state.processDraft;
-  initialFilamentDrafts = state.filamentDrafts;
-  initialPrinterDraft = state.printerDraft;
+  initialProcessDraft = publishedOpen ? {} : state.processDraft;
+  initialFilamentDrafts = publishedOpen ? {} : state.filamentDrafts;
+  initialPrinterDraft = publishedOpen ? {} : state.printerDraft;
   initialFilamentSlots = state.scene?.filamentSlots;
   initialFilamentSettings = state.scene?.filamentSettings;
   initialPresets = presetNames(state);
-  initialProjectConfig = projectConfig(state);
+  initialProjectConfig = projectConfig({
+    ...state,
+    processDraft: initialProcessDraft,
+    filamentDrafts: initialFilamentDrafts,
+    printerDraft: initialPrinterDraft,
+  });
 }
 
 function changedFromBaseline(state: AppState) {

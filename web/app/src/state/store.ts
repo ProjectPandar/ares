@@ -13,6 +13,7 @@ import type {
   OptionMap,
   OptionScopes,
   ParsedPresetBundle,
+  PublishedOpenReport,
   SliceResult,
   PlaterSession,
   SpiralVaseNotice,
@@ -244,6 +245,8 @@ export interface AppState {
   objectInfoLoad: number | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
+  /** The opened published-project report and pending Publish selection (`Plater.cpp:9150-9262,9656-9690`). */
+  publishedOpen: PublishedOpenReport | null;
   /** Window STL export notifications (`Plater::export_stl`). */
   exportNotices?: string[];
   /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
@@ -410,6 +413,7 @@ export const useApp = create<AppState>(() => ({
   dismissedSimplifyNotices: [],
   wipeTowerNotices: [],
   fixModelNotices: [],
+  publishedOpen: null,
   objectInfoLoad: null,
   mixedSublayerWarning: false,
   selectedObject: null,

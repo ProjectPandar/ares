@@ -21,8 +21,11 @@ mod preset_normalization;
 mod project_refresh;
 mod project_selection;
 pub use project_refresh::{
-    OpenedOrigin, OpenedPreset, OpenedPresets, OpenedValue, ProjectEmbeddedPreset,
+    OpenedOrigin, OpenedPreset, OpenedPresetDocument, OpenedPresets, OpenedValue,
+    ProjectEmbeddedPreset,
 };
+pub mod published;
+pub(crate) use project_refresh::keys::is_printer_option_key as printer_option_key;
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
     SystemNames, apply_retained_preset_defaults, filament_definition_default_value,
@@ -52,7 +55,7 @@ mod fragment;
 mod inheritance;
 
 /// `Plater.cpp:1526-1535`, `PresetBundle.cpp:6145`: the window's sidebar keeps two empty AMS tables.
-fn window_ams_counts() -> [String; 2] {
+pub(crate) fn window_ams_counts() -> [String; 2] {
     ["1#0|4#0".to_owned(), "1#0|4#0".to_owned()]
 }
 
