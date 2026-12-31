@@ -1,0 +1,71 @@
+//! Layer options, facet paint data and the build request.
+
+use crate::texture_bake::IndexedTriangleSet;
+
+use super::Transform3d;
+
+#[derive(Clone, Debug)]
+pub struct TextureDisplacementOptions {
+    pub displace_border: bool,
+    pub smooth_enabled: bool,
+    pub smooth_strength: f32,
+    pub smooth_iterations: i32,
+    pub smooth_skip_border: bool,
+    pub pipeline_v2: bool,
+    pub v2_refine_mm: f32,
+    pub v2_regularize: bool,
+    pub v2_max_triangles_k: i32,
+    pub v2_relocate: bool,
+    pub v2_flip_edges: bool,
+    pub color_mix_enabled: bool,
+    pub color_despeckle: i32,
+    pub color_mix_count: i32,
+    pub active_slot: i32,
+    pub panel_mode: i32,
+}
+
+impl Default for TextureDisplacementOptions {
+    fn default() -> Self {
+        Self {
+            displace_border: true,
+            smooth_enabled: false,
+            smooth_strength: 0.3,
+            smooth_iterations: 2,
+            smooth_skip_border: true,
+            pipeline_v2: true,
+            v2_refine_mm: 0.0,
+            v2_regularize: false,
+            v2_max_triangles_k: -1,
+            v2_relocate: false,
+            v2_flip_edges: true,
+            color_mix_enabled: true,
+            color_despeckle: 2,
+            color_mix_count: 8,
+            active_slot: 0,
+            panel_mode: 0,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TextureDisplacementFacetsData {
+    pub painted: [Vec<u32>; 8],
+}
+
+impl Default for TextureDisplacementFacetsData {
+    fn default() -> Self {
+        Self {
+            painted: std::array::from_fn(|_| Vec::new()),
+        }
+    }
+}
+
+pub struct BuildTextureDisplacementRequest<'a> {
+    pub mesh: &'a IndexedTriangleSet,
+    pub layers: &'a [super::TextureDisplacementLayer],
+    pub facets: &'a TextureDisplacementFacetsData,
+    pub options: &'a TextureDisplacementOptions,
+    pub volume_to_world: &'a Transform3d,
+    pub resting_drop: f32,
+    pub anchor: Option<[f64; 3]>,
+}

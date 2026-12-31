@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ARES_PROBE_TRIANGLE_MESH_HPP_
+#define ARES_PROBE_TRIANGLE_MESH_HPP_
 #include "libslic3r.h"
 #include <vector>
 #include <Eigen/Core>
@@ -16,3 +17,4 @@ struct indexed_triangle_set {
     std::vector<stl_vertex> vertices;
 };
 }
+#endif

@@ -1,15 +1,28 @@
 //! `libslic3r/TextureDisplacement` slice 3: height image decode, sampling, projections, blending.
 
+pub(crate) mod build;
 mod detail;
+mod frame;
 mod image;
 mod png;
 mod sampling;
+mod transform;
+mod types;
 
+pub use build::build_texture_displacement;
 pub use detail::{analyze_texture_detail, recommend_v2_resolution};
+pub use frame::{
+    texture_displacement_bake_frame, texture_displacement_patch_frame,
+    texture_displacement_vertex_normals, texture_displacement_volume_to_world,
+};
 pub use sampling::{
     LayerPoint, TexelTap, UvTransform, apply_uv_transform, blend_displacement, box_projection_axes,
     project_cylindrical, project_planar, project_spherical, project_uv_projective,
     sample_layer_color, sample_layer_height, triplanar_weights,
+};
+pub use transform::Transform3d;
+pub use types::{
+    BuildTextureDisplacementRequest, TextureDisplacementFacetsData, TextureDisplacementOptions,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,39 +233,6 @@ pub fn decode_height_texture(layer: &TextureDisplacementLayer) -> DecodedHeightT
         }
     }
     result
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Transform3d {
-    pub matrix: [[f64; 4]; 4],
-}
-
-impl Default for Transform3d {
-    fn default() -> Self {
-        Self::identity()
-    }
-}
-
-impl Transform3d {
-    pub fn identity() -> Self {
-        Self {
-            matrix: [
-                [1.0, 0.0, 0.0, 0.0],
-                [0.0, 1.0, 0.0, 0.0],
-                [0.0, 0.0, 1.0, 0.0],
-                [0.0, 0.0, 0.0, 1.0],
-            ],
-        }
-    }
-
-    pub fn apply_point(&self, point: [f64; 3]) -> [f64; 3] {
-        let m = &self.matrix;
-        [
-            m[0][0] * point[0] + m[0][1] * point[1] + m[0][2] * point[2] + m[0][3],
-            m[1][0] * point[0] + m[1][1] * point[1] + m[1][2] * point[2] + m[1][3],
-            m[2][0] * point[0] + m[2][1] * point[1] + m[2][2] * point[2] + m[2][3],
-        ]
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

@@ -22,6 +22,8 @@ mod relocate;
 mod repair;
 #[path = "texture_bake/slice3_decode.rs"]
 mod slice3_decode;
+#[path = "texture_bake/slice3_frames.rs"]
+mod slice3_frames;
 #[path = "texture_bake/slice3_image.rs"]
 mod slice3_image;
 #[path = "texture_bake/slice3_layer_sampling.rs"]

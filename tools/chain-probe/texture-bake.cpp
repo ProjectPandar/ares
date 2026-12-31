@@ -94,7 +94,7 @@ static float probe_sample(const Vec3f &position, const Vec3f &smooth_normal, con
 int main(int argc, char **argv) {
     if (argc < 4) return 2;
     std::string mode = argv[1];
-    if (mode.rfind("s3_", 0) == 0)
+    if (mode.rfind("s3_", 0) == 0 || mode.rfind("s4_", 0) == 0)
         return slice3_mode(argc, argv);
     std::ifstream in(argv[2], std::ios::binary);
     if (!in) return 3;

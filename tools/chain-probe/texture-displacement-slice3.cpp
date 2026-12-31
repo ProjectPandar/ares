@@ -6,6 +6,8 @@
 #include <tbb/parallel_sort.h>
 #include "texture-displacement-slice3.hpp"
 #include "libslic3r/PNGReadWrite.hpp"
+#include "libslic3r/TextureBake/TextureBakePipeline.hpp"
+#include "libslic3r/TextureBake/TextureBakeMesh.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -13,6 +15,8 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <algorithm>
+#include <utility>
 
 namespace Slic3r {
 #include "oracle-functions.inc"
@@ -332,6 +336,310 @@ int slice3_mode(int argc, char **argv) {
             wf(covered ? color.x() : 0.f);
             wf(covered ? color.y() : 0.f);
             wf(covered ? color.z() : 0.f);
+        }
+        return 0;
+    }
+    if (mode == "s4_normals") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto f32 = [&]() -> float {
+            uint32_t b = u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        const uint32_t nv = u32();
+        indexed_triangle_set mesh;
+        mesh.vertices.resize(nv);
+        for (Vec3f &v : mesh.vertices) {
+            const float x = f32(), y = f32(), z = f32();
+            v = Vec3f(x, y, z);
+        }
+        const uint32_t nt = u32();
+        for (uint32_t i = 0; i < nt; ++i) {
+            const int a = int(u32()), b = int(u32()), c = int(u32());
+            mesh.indices.emplace_back(a, b, c);
+        }
+        const std::vector<Vec3f> normals = texture_displacement_vertex_normals(mesh);
+        write_u32(out, static_cast<uint32_t>(normals.size()));
+        for (const Vec3f &n : normals) {
+            out.write(reinterpret_cast<const char *>(&n[0]), 4);
+            out.write(reinterpret_cast<const char *>(&n[1]), 4);
+            out.write(reinterpret_cast<const char *>(&n[2]), 4);
+        }
+        return 0;
+    }
+    if (mode == "s4_patch_frame") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto f32 = [&]() -> float {
+            uint32_t b = u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        const uint32_t nv = u32();
+        indexed_triangle_set mesh;
+        mesh.vertices.resize(nv);
+        for (Vec3f &v : mesh.vertices) {
+            const float x = f32(), y = f32(), z = f32();
+            v = Vec3f(x, y, z);
+        }
+        const uint32_t nt = u32();
+        for (uint32_t i = 0; i < nt; ++i) {
+            const int a = int(u32()), b = int(u32()), c = int(u32());
+            mesh.indices.emplace_back(a, b, c);
+        }
+        const uint32_t nn = u32();
+        std::vector<Vec3f> normals(nn);
+        for (Vec3f &n : normals) {
+            const float x = f32(), y = f32(), z = f32();
+            n = Vec3f(x, y, z);
+        }
+        Vec3f center = Vec3f::Zero(), axis = Vec3f::Zero(), avg = Vec3f::Zero();
+        texture_displacement_patch_frame(mesh, normals, center, axis, avg);
+        for (int k = 0; k < 3; ++k) out.write(reinterpret_cast<const char *>(&center[k]), 4);
+        for (int k = 0; k < 3; ++k) out.write(reinterpret_cast<const char *>(&axis[k]), 4);
+        for (int k = 0; k < 3; ++k) out.write(reinterpret_cast<const char *>(&avg[k]), 4);
+        return 0;
+    }
+    if (mode == "s4_frames") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto f64 = [&]() -> double {
+            uint64_t b = 0;
+            if (pos + 8 <= bytes.size()) std::memcpy(&b, bytes.data() + pos, 8);
+            pos += 8;
+            double v;
+            std::memcpy(&v, &b, 8);
+            return v;
+        };
+        auto read_matrix = [&]() -> Transform3d {
+            Eigen::Matrix4d m;
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    m(r, c) = f64();
+            Transform3d t;
+            t.matrix() = m;
+            return t;
+        };
+        auto write_matrix = [&](const Transform3d &t) {
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c) {
+                    const double v = t.matrix()(r, c);
+                    out.write(reinterpret_cast<const char *>(&v), 8);
+                }
+        };
+        const Transform3d vtw = read_matrix();
+        const bool has_anchor = u32() != 0;
+        const double ax = f64(), ay = f64(), az = f64();
+        const Transform3d local = read_matrix();
+        const bool has_instance = u32() != 0;
+        const Transform3d instance = read_matrix();
+        const Transform3d frame = has_anchor ? texture_displacement_bake_frame(vtw, Vec3d(ax, ay, az))
+                                             : texture_displacement_bake_frame(vtw);
+        write_matrix(frame);
+        ModelInstance inst;
+        inst.matrix = instance;
+        ModelObject obj;
+        if (has_instance)
+            obj.instances.push_back(&inst);
+        ModelVolume mv;
+        mv.matrix = local;
+        mv.object = &obj;
+        const Transform3d vol_world = texture_displacement_volume_to_world(mv);
+        write_matrix(vol_world);
+        return 0;
+    }
+    if (mode == "s4_build") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto i32 = [&]() -> int32_t { return static_cast<int32_t>(u32()); };
+        auto f32 = [&]() -> float {
+            uint32_t b = u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        auto f64 = [&]() -> double {
+            uint64_t b = 0;
+            if (pos + 8 <= bytes.size()) std::memcpy(&b, bytes.data() + pos, 8);
+            pos += 8;
+            double v;
+            std::memcpy(&v, &b, 8);
+            return v;
+        };
+        auto vec2 = [&]() -> Vec2f { const float x = f32(), y = f32(); return Vec2f(x, y); };
+        auto vec3 = [&]() -> Vec3f { const float x = f32(), y = f32(), z = f32(); return Vec3f(x, y, z); };
+        const uint32_t nv = u32();
+        indexed_triangle_set mesh;
+        mesh.vertices.resize(nv);
+        for (Vec3f &v : mesh.vertices) v = vec3();
+        const uint32_t nt = u32();
+        for (uint32_t i = 0; i < nt; ++i) {
+            const int a = int(u32()), b = int(u32()), c = int(u32());
+            mesh.indices.emplace_back(a, b, c);
+        }
+        const uint32_t nl = u32();
+        std::vector<TextureDisplacementLayer> layers;
+        for (uint32_t li = 0; li < nl; ++li) {
+            const uint32_t n = u32();
+            if (pos + n > bytes.size()) return 3;
+            std::vector<unsigned char> png(bytes.begin() + static_cast<long>(pos), bytes.begin() + static_cast<long>(pos + n));
+            pos += n;
+            auto data = std::make_shared<std::vector<unsigned char>>(png.begin(), png.end());
+            TextureDisplacementLayer layer;
+            layer.image_data = data;
+            layer.slot = i32();
+            layer.depth_mm = f32();
+            layer.midlevel = f32();
+            layer.invert = u32() != 0;
+            layer.tiling_scale = f32();
+            layer.rotation_deg = f32();
+            layer.offset = vec2();
+            layer.tile_enabled = u32() != 0;
+            layer.tile_method = static_cast<TextureTileMethod>(u32());
+            layer.projection_method = static_cast<TextureProjectionMethod>(u32());
+            layer.view_project_right = vec3();
+            layer.view_project_up = vec3();
+            layer.view_project_projective = u32() != 0;
+            for (int i = 0; i < 12; ++i) layer.view_project_matrix[size_t(i)] = f32();
+            layer.blend_mode = static_cast<TextureBlendMode>(u32());
+            layer.smoothing = f32();
+            layer.preview_adjust.brightness = f32();
+            layer.preview_adjust.contrast = f32();
+            layer.preview_adjust.sharpness = f32();
+            layer.preview_adjust.blur = f32();
+            layer.preview_adjust.hue_deg = f32();
+            layers.push_back(layer);
+        }
+        const uint32_t has_regularize = u32() != 0, has_relocate = u32() != 0, has_flip = u32() != 0;
+        const float refine = f32();
+        const int32_t max_k = i32();
+        const float resting_drop = f32();
+        Transform3d vtw;
+        {
+            Eigen::Matrix4d m;
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    m(r, c) = f64();
+            vtw.matrix() = m;
+        }
+        auto build_in_place = [&](const indexed_triangle_set &base) -> indexed_triangle_set {
+            struct Prepared {
+                DecodedHeightTexture tex;
+                TextureDisplacementLayer layer;
+                Vec3f center, axis;
+            };
+            std::vector<const TextureDisplacementLayer *> ordered;
+            for (const auto &l : layers)
+                if (!l.empty() && l.slot >= 0 && l.slot < TEXTURE_DISPLACEMENT_MAX_LAYERS)
+                    ordered.push_back(&l);
+            std::sort(ordered.begin(), ordered.end(),
+                      [](const TextureDisplacementLayer *a, const TextureDisplacementLayer *b) { return a->slot < b->slot; });
+            const std::vector<Vec3f> vn = texture_displacement_vertex_normals(base);
+            std::vector<Prepared> prepared;
+            for (const TextureDisplacementLayer *l : ordered) {
+                DecodedHeightTexture tex = decode_height_texture(*l);
+                if (tex.empty()) continue;
+                Vec3f center, axis, avg;
+                texture_displacement_patch_frame(base, vn, center, axis, avg);
+                prepared.push_back({ tex, *l, center, axis });
+            }
+            if (prepared.empty()) return base;
+            const auto combined = [&](const Vec3f &p, const Vec3f &n) -> float {
+                float total = 0.f;
+                bool any = false;
+                for (const Prepared &pr : prepared) {
+                    const float h = sample_layer_height(pr.tex, pr.layer, p, n, pr.center, pr.axis, nullptr);
+                    const float sign = pr.layer.invert ? -1.f : 1.f;
+                    const float signed_h = (h - pr.layer.midlevel) * pr.layer.depth_mm * sign;
+                    total = blend_displacement(total, signed_h, any ? pr.layer.blend_mode : TextureBlendMode::Add);
+                    any = true;
+                }
+                return total;
+            };
+            const bool auto_edge = refine <= 0.f, auto_budget = max_k < 0;
+            const V2Resolution rec = (auto_edge || auto_budget) ? recommend_v2_resolution(base, layers, Transform3d::Identity()) : V2Resolution{};
+            TextureBake::PipelineSettings settings;
+            settings.refine_length = auto_edge ? std::max(0.05, double(rec.edge_mm)) : std::max(0.01f, refine);
+            settings.regularize = has_regularize;
+            settings.max_triangles = size_t(auto_budget ? std::max(0, rec.budget_k) : max_k) * 1000;
+            settings.harvest_tol = std::clamp(settings.refine_length / 32.0, 0.005, 0.05);
+            settings.preserve_untextured = true;
+            settings.clamp_below_plate = true;
+            settings.relocate = has_relocate;
+            settings.flip_edges = has_flip;
+            settings.displace.amplitude = 1.f;
+            settings.displace.symmetric = false;
+            settings.displace.bottom_angle_limit = 0.f;
+            settings.displace.top_angle_limit = 0.f;
+            settings.displace.blend_normal_smoothing = 32;
+            TextureBake::DisplaceBounds bounds;
+            bounds.min = bounds.max = base.vertices.empty() ? Vec3f::Zero() : base.vertices.front();
+            for (const Vec3f &v : base.vertices) {
+                bounds.min = bounds.min.cwiseMin(v);
+                bounds.max = bounds.max.cwiseMax(v);
+            }
+            bounds.min.z() -= resting_drop;
+            const auto sample = [&combined](const Vec3f &p, const Vec3f &, const Vec3f &bn) { return combined(p, bn); };
+            const std::vector<uint8_t> excluded(base.indices.size(), 0);
+            const TextureBake::PipelineMode pmode = settings.max_triangles > 0 ? TextureBake::PipelineMode::Export : TextureBake::PipelineMode::Bake;
+            TextureBake::PipelineResult result = TextureBake::run_pipeline(
+                TextureBake::to_soup(base, excluded), sample, settings, bounds, pmode, excluded);
+            if (result.canceled || result.geometry.pos.empty()) return indexed_triangle_set{};
+            indexed_triangle_set out_mesh = TextureBake::to_indexed_triangle_set(result.geometry, nullptr);
+            if (out_mesh.indices.empty()) return base;
+            return out_mesh;
+        };
+        const Transform3d frame = texture_displacement_bake_frame(vtw);
+        indexed_triangle_set result;
+        if (frame.matrix().isApprox(Transform3d::Identity().matrix())) {
+            result = build_in_place(mesh);
+        } else {
+            const Transform3d to_local = frame.inverse();
+            const bool mirrored = frame.linear().determinant() < 0.0;
+            indexed_triangle_set world = mesh;
+            for (Vec3f &v : world.vertices) v = (frame * v.cast<double>()).cast<float>();
+            if (mirrored)
+                for (auto &t : world.indices) std::swap(t[1], t[2]);
+            result = build_in_place(world);
+            if (!result.vertices.empty())
+                for (Vec3f &v : result.vertices) v = (to_local * v.cast<double>()).cast<float>();
+            if (mirrored)
+                for (auto &t : result.indices) std::swap(t[1], t[2]);
+        }
+        write_u32(out, static_cast<uint32_t>(result.vertices.size()));
+        for (const Vec3f &v : result.vertices) {
+            out.write(reinterpret_cast<const char *>(&v[0]), 4);
+            out.write(reinterpret_cast<const char *>(&v[1]), 4);
+            out.write(reinterpret_cast<const char *>(&v[2]), 4);
+        }
+        write_u32(out, static_cast<uint32_t>(result.indices.size()));
+        for (const auto &t : result.indices) {
+            write_u32(out, static_cast<uint32_t>(t[0]));
+            write_u32(out, static_cast<uint32_t>(t[1]));
+            write_u32(out, static_cast<uint32_t>(t[2]));
         }
         return 0;
     }
