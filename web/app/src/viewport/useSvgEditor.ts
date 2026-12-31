@@ -12,6 +12,7 @@ import { setSvgController } from "../state/svgController";
 import { useApp } from "../state/store";
 import { OPERATIONS, findInitialTarget, messageOf, type Operation } from "./embossEditorHelpers";
 import { useSvgFileActions } from "./useSvgFileActions";
+import { useEmbossSceneReload, type SceneReloadResult } from "./useEmbossSceneReload";
 
 interface Numeric {
   depth: number;
@@ -172,25 +173,27 @@ export function useSvgEditor(onClose: () => void) {
     return () => window.clearTimeout(timerRef.current);
   }, [ready, settings, drain]);
 
-  // Undo/redo reloads the model snapshot: refresh the window fields when no local edit is pending.
-  useEffect(() => {
-    const active = targetRef.current;
-    if (!scene || !ready || !active || runningRef.current || !settingsRef.current) return;
-    if (snapshot(settingsRef.current) !== appliedRef.current) return;
-    let cancelled = false;
-    void plater
-      ?.svgVolumeSettings(active.object, active.volume)
-      .then((fresh) => {
-        if (cancelled || !fresh || runningRef.current) return;
-        if (snapshot(settingsRef.current!) !== appliedRef.current) return;
-        putSettings(fresh);
-        appliedRef.current = snapshot(fresh);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [scene, ready, plater, putSettings]);
+  const canReload = () =>
+    !runningRef.current && !!settingsRef.current && snapshot(settingsRef.current) === appliedRef.current;
+
+  const reloadFromScene = async (active: SvgTarget): Promise<SceneReloadResult> => {
+    if (!plater || !canReload()) return "skipped";
+    const fresh = await plater.svgVolumeSettings(active.object, active.volume);
+    if (!fresh) return "skipped";
+    if (!canReload()) return "skipped";
+    putSettings(fresh);
+    appliedRef.current = snapshot(fresh);
+    return "loaded";
+  };
+
+  useEmbossSceneReload({
+    scene,
+    ready,
+    targetRef,
+    canReload,
+    reload: reloadFromScene,
+    onMissing: () => {},
+  });
 
   useEffect(() => {
     const active = target;

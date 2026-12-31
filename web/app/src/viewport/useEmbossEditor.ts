@@ -22,6 +22,7 @@ import {
 import { setEmbossController } from "../state/embossController";
 import { useApp } from "../state/store";
 import { OPERATIONS, findInitialTarget, messageOf, type Operation } from "./embossEditorHelpers";
+import { useEmbossSceneReload, type SceneReloadResult } from "./useEmbossSceneReload";
 
 /** State and edits of the open Emboss window, serialized behind one pending update. */
 export function useEmbossEditor(onClose: () => void) {
@@ -106,6 +107,36 @@ export function useEmbossEditor(onClose: () => void) {
     flushRef.current = flush;
   }, [flush]);
 
+  const applyStored = useCallback(
+    async (stored: TextVolumeSettings) => {
+      if (!plater) return;
+      const resolved = await ensureEmbossFont(plater, stored.style);
+      if (resolved) {
+        const normalized = withFontStyle(stored, resolved);
+        putSettings(normalized);
+        appliedRef.current = JSON.stringify(normalized);
+        putMetadata(resolved.metadata);
+        pendingRef.current = resolved;
+        setPendingPath(resolved.path);
+        unknownRef.current = null;
+        setUnknownMissing(null);
+      } else {
+        const missing = stored.style.path || stored.style.prop.faceName || "";
+        putSettings(stored);
+        appliedRef.current = JSON.stringify(stored);
+        unknownRef.current = missing;
+        setUnknownMissing(missing);
+        const similar = await ensureEmbossFont(plater, defaultEmbossSettings().style);
+        if (similar) {
+          pendingRef.current = similar;
+          setPendingPath(similar.path);
+          putMetadata(similar.metadata);
+        }
+      }
+    },
+    [plater, putSettings, putMetadata],
+  );
+
   useEffect(() => {
     if (started.current || !plater || !scene) return;
     started.current = true;
@@ -116,33 +147,14 @@ export function useEmbossEditor(onClose: () => void) {
         if (!start) throw new Error("Select a text volume to edit.");
         const stored = await plater.textVolumeSettings(start.object, start.volume);
         if (!stored) throw new Error("Select a text volume to edit.");
-        putSettings(stored);
-        const resolved = await ensureEmbossFont(plater, stored.style);
-        if (resolved) {
-          const normalized = withFontStyle(stored, resolved);
-          putSettings(normalized);
-          appliedRef.current = JSON.stringify(normalized);
-          putMetadata(resolved.metadata);
-          pendingRef.current = resolved;
-          setPendingPath(resolved.path);
-        } else {
-          const missing = stored.style.path || stored.style.prop.faceName || "";
-          unknownRef.current = missing;
-          setUnknownMissing(missing);
-          const similar = await ensureEmbossFont(plater, defaultEmbossSettings().style);
-          if (similar) {
-            pendingRef.current = similar;
-            setPendingPath(similar.path);
-            putMetadata(similar.metadata);
-          }
-        }
+        await applyStored(stored);
         setReady(true);
       } catch (failure) {
         setError(messageOf(failure));
         setReady(true);
       }
     })();
-  }, [plater, scene, putSettings, putMetadata]);
+  }, [plater, scene, applyStored]);
 
   useEffect(() => {
     if (!ready || !settings || unknownMissing) return;
@@ -157,6 +169,28 @@ export function useEmbossEditor(onClose: () => void) {
     }, 180);
     return () => window.clearTimeout(timerRef.current);
   }, [ready, settings, unknownMissing, drain]);
+
+  const canReload = () =>
+    !runningRef.current && targetRef.current !== null && JSON.stringify(settingsRef.current) === appliedRef.current;
+
+  const reloadFromScene = async (active: EmbossTarget): Promise<SceneReloadResult> => {
+    if (!plater || !canReload()) return "skipped";
+    const stored = await plater.textVolumeSettings(active.object, active.volume);
+    if (!stored) return "skipped";
+    if (!canReload()) return "skipped";
+    await applyStored(stored);
+    setError(null);
+    return "loaded";
+  };
+
+  useEmbossSceneReload({
+    scene,
+    ready,
+    targetRef,
+    canReload,
+    reload: reloadFromScene,
+    onMissing: () => {},
+  });
 
   useEffect(() => {
     const active = target;
