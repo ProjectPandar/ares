@@ -124,8 +124,9 @@ test("filament list hides uninstalled presets until Show all; printer changes up
   const leftProcess = (await box.getByRole("button", { name: "Left process preset", exact: true }).textContent())!;
   const leftFilament = (await box.getByRole("button", { name: "Left filament preset", exact: true }).textContent())!;
   await pickIn(box, "Right printer preset", "Creality Ender-3 0.4 nozzle");
-  await expect(rightProcess).not.toHaveText(leftProcess, { timeout: 30_000 });
-  await expect(rightFilament).not.toHaveText(leftFilament, { timeout: 30_000 });
+  await expect(box).toHaveAttribute("aria-busy", "false");
+  await expect(rightProcess).not.toHaveText(leftProcess);
+  await expect(rightFilament).not.toHaveText(leftFilament);
   await expect(rightPrinter).toHaveText("Creality Ender-3 0.4 nozzle");
   const crealityProcess = (await rightProcess.textContent())!;
   await box.getByTestId("compare-equal-machine").click();

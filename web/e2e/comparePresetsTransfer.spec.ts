@@ -56,6 +56,7 @@ test("Transfer shows controls after differences and copies only ticked values", 
   await expect(page.locator(".titlebar-title")).not.toContainText("*");
   const box = await openCompare(page);
   await pickIn(box, "Right process preset", OTHER);
+  await expect(box).toHaveAttribute("aria-busy", "false");
   await expect(box.getByTestId("compare-tree")).toBeVisible();
   const use = box.getByRole("checkbox", { name: "Transfer values from left to right", exact: true });
   await expect(use).toBeVisible();
@@ -144,6 +145,7 @@ test("dirty active preset disables Transfer until the right preset is the active
   await expect(height).toHaveValue("0.3");
   const box = await openCompare(page);
   await pickIn(box, "Right process preset", OTHER);
+  await expect(box).toHaveAttribute("aria-busy", "false");
   await expect(box.getByTestId("compare-tree")).toBeVisible();
   await box.getByRole("checkbox", { name: "Transfer values from left to right", exact: true }).check();
   const transfer = box.getByRole("button", { name: "Transfer", exact: true });

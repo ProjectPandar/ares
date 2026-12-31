@@ -39,9 +39,10 @@ test("long start G-code is shortened, complete in FullCompare and wraps at 320px
     .getByRole("listbox", { name: "Right printer preset", exact: true })
     .getByRole("option", { name: "Creality Ender-3 0.4 nozzle", exact: true })
     .click();
+  await expect(box).toHaveAttribute("aria-busy", "false");
   await expect(
     box.getByText('"Bambu Lab X1 Carbon 0.4 nozzle" vs "Creality Ender-3 0.4 nozzle"', { exact: true }),
-  ).toBeVisible({ timeout: 30_000 });
+  ).toBeVisible();
   const row = box.locator('[data-option="machine_start_gcode"]');
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("Start G-code");
@@ -77,4 +78,35 @@ test("long start G-code is shortened, complete in FullCompare and wraps at 320px
   await expect(full).toHaveCount(0);
   await row.click({ button: "right" });
   await expect(full).toBeVisible();
+});
+
+test("compare tree hides advanced vector rows in Simple and shows them in Advanced", async ({ page }) => {
+  await setup(page);
+  await page.getByTestId("sidebar").getByRole("button", { name: "Compare presets", exact: true }).click();
+  const box = page.getByRole("dialog", { name: "Compare presets", exact: true });
+  await box.getByRole("button", { name: "Left process preset", exact: true }).click();
+  await box
+    .getByRole("listbox", { name: "Left process preset", exact: true })
+    .getByRole("option", { name: "0.20mm Strength @BBL X1C", exact: true })
+    .click();
+  await expect(box).toHaveAttribute("aria-busy", "false");
+  await expect(box.getByText("Wall loops", { exact: true })).toBeVisible();
+  await expect(box.getByText("Other layers speed", { exact: true })).toHaveCount(0);
+  await box.locator("header button.close").click();
+  await expect(box).toHaveCount(0);
+  const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const slider = (await switcher.boundingBox())!;
+  await switcher.click({ position: { x: slider.width / 2, y: slider.height / 2 } });
+  await expect(switcher).toHaveAttribute("aria-valuetext", "Advanced settings");
+  await page.getByTestId("sidebar").getByRole("button", { name: "Compare presets", exact: true }).click();
+  await box.getByRole("button", { name: "Left process preset", exact: true }).click();
+  await box
+    .getByRole("listbox", { name: "Left process preset", exact: true })
+    .getByRole("option", { name: "0.20mm Strength @BBL X1C", exact: true })
+    .click();
+  await expect(box).toHaveAttribute("aria-busy", "false");
+  await expect(box.getByText("Other layers speed", { exact: true })).toBeVisible();
+  const inner = box.locator(".compare-option").filter({ has: page.getByText("Inner wall", { exact: true }) });
+  await expect(inner).toHaveCount(1);
+  await expect(inner).toContainText("300");
 });
