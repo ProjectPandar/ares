@@ -21,33 +21,40 @@ interface MeshBooleanState {
   running: boolean;
 }
 
-const INITIAL: MeshBooleanState = {
-  objectId: null,
-  source: null,
-  tool: null,
-  operation: "union",
-  deleteDifference: false,
-  deleteIntersection: false,
-  selecting: "source",
-  running: false,
-};
+// `on_set_state` (`GLGizmoMeshBoolean.cpp:195-196,204-205`) resets local bools, so the two member
+// flags keep their value for the whole program run, across closing, reopening and another object.
+let deleteDifference = false;
+let deleteIntersection = false;
 
-export const useMeshBoolean = create<MeshBooleanState>(() => ({ ...INITIAL }));
+function initialState(): MeshBooleanState {
+  return {
+    objectId: null,
+    source: null,
+    tool: null,
+    operation: "union",
+    deleteDifference,
+    deleteIntersection,
+    selecting: "source",
+    running: false,
+  };
+}
+
+export const useMeshBoolean = create<MeshBooleanState>(() => initialState());
 
 useApp.subscribe(({ plater }, previous) => {
-  if (plater !== previous.plater) useMeshBoolean.setState({ ...INITIAL });
+  if (plater !== previous.plater) useMeshBoolean.setState(initialState());
 });
 
 export function openMeshBoolean(objectId: number) {
-  useMeshBoolean.setState({ ...INITIAL, objectId });
+  useMeshBoolean.setState({ ...initialState(), objectId });
 }
 
 export function resetMeshBoolean() {
-  useMeshBoolean.setState({ ...INITIAL });
+  useMeshBoolean.setState(initialState());
 }
 
 export function closeMeshBoolean() {
-  useMeshBoolean.setState({ ...INITIAL });
+  useMeshBoolean.setState(initialState());
   notifications.closeType("mesh-boolean");
 }
 
@@ -56,6 +63,8 @@ export function setMeshBooleanOperation(operation: MeshBooleanOperation) {
 }
 
 export function setMeshBooleanDeleteInput(operation: "difference" | "intersection", checked: boolean) {
+  if (operation === "difference") deleteDifference = checked;
+  else deleteIntersection = checked;
   useMeshBoolean.setState(operation === "difference" ? { deleteDifference: checked } : { deleteIntersection: checked });
 }
 
@@ -68,24 +77,20 @@ export function selectMeshBooleanTool() {
 }
 
 export function clearMeshBooleanSource() {
-  useMeshBoolean.setState({ source: null, selecting: "source" });
+  useMeshBoolean.setState({ source: null });
 }
 
 export function clearMeshBooleanTool() {
-  useMeshBoolean.setState({ tool: null, selecting: "tool" });
+  useMeshBoolean.setState({ tool: null });
 }
 
-/** A click on a part picks source then tool; the same part twice clears the source (`set_tool_volume`). */
+/** A click on a part picks source then tool, like `GLGizmoMeshBoolean::gizmo_event`. */
 export function pickMeshBooleanVolume(objectId: number, volume: number) {
-  const state = useMeshBoolean.getState();
-  if (state.objectId !== objectId || state.running) return;
-  if (state.selecting === "source") {
-    useMeshBoolean.setState({ source: volume, selecting: "tool" });
-  } else if (state.source === volume) {
-    useMeshBoolean.setState({ source: null, tool: volume, selecting: "tool" });
-  } else {
-    useMeshBoolean.setState({ tool: volume });
-  }
+  const { objectId: open, running, selecting, source, tool } = useMeshBoolean.getState();
+  if (open !== objectId || running) return;
+  if (selecting === "source")
+    useMeshBoolean.setState({ source: volume, tool: tool === volume ? null : tool, selecting: "tool" });
+  else useMeshBoolean.setState({ tool: volume, source: source === volume ? null : source });
 }
 
 function toolDeletionMessage(outcome: MeshBooleanToolDeletion | null): string | null {

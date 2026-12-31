@@ -1,16 +1,20 @@
 import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
-import { disposeGeometries, disposeTree } from "./dispose";
+import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
+import { boxPositions } from "./selectionBox";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
 import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
 import { selectByRectangle } from "../state/selectionRectangle";
@@ -52,6 +56,7 @@ export class Viewport {
   readonly #wireframe = new THREE.Group();
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   readonly #meshBooleanFrames = new THREE.Group();
+  readonly #meshBooleanFrameMaterials: LineMaterial[] = [];
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -651,48 +656,50 @@ export class Viewport {
     this.render();
   }
 
-  /** The Mesh Boolean gizmo's part frames: white source and #009688 tool boxes. */
+  #clearMeshBooleanFrames() {
+    for (const child of this.#meshBooleanFrames.children) {
+      if (child instanceof LineSegments2) {
+        child.geometry.dispose();
+        (child.material as LineMaterial).dispose();
+      }
+    }
+    this.#meshBooleanFrames.clear();
+    this.#meshBooleanFrameMaterials.length = 0;
+  }
+
+  /** The Mesh Boolean gizmo's part frames: white source and #009688 tool corner brackets. */
   setMeshBooleanFrames(
     frames: readonly { min: [number, number, number]; max: [number, number, number]; color: number }[] | null,
   ) {
-    disposeTree(this.#meshBooleanFrames);
-    this.#meshBooleanFrames.clear();
+    this.#clearMeshBooleanFrames();
+    const resolution = this.#renderer.getDrawingBufferSize(new THREE.Vector2());
     for (const { min, max, color } of frames ?? []) {
-      const corners = [
-        [min[0], min[1], min[2]],
-        [max[0], min[1], min[2]],
-        [max[0], max[1], min[2]],
-        [min[0], max[1], min[2]],
-        [min[0], min[1], max[2]],
-        [max[0], min[1], max[2]],
-        [max[0], max[1], max[2]],
-        [min[0], max[1], max[2]],
-      ];
-      const edges = [
-        [0, 1],
-        [1, 2],
-        [2, 3],
-        [3, 0],
-        [4, 5],
-        [5, 6],
-        [6, 7],
-        [7, 4],
-        [0, 4],
-        [1, 5],
-        [2, 6],
-        [3, 7],
-      ];
-      const positions = new Float32Array(edges.length * 6);
-      edges.forEach(([a, b], index) => {
-        positions.set(corners[a]!, index * 6);
-        positions.set(corners[b]!, index * 6 + 3);
+      const positions = boxPositions(
+        {
+          min: new THREE.Vector3(min[0], min[1], min[2]),
+          max: new THREE.Vector3(max[0], max[1], max[2]),
+        },
+        new THREE.Matrix4(),
+        true,
+      );
+      const material = new LineMaterial({
+        color,
+        linewidth: 1.5,
+        worldUnits: false,
+        depthTest: true,
+        depthWrite: false,
+        depthFunc: THREE.LessEqualDepth,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+        transparent: true,
+        resolution: resolution.clone(),
       });
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-      const material = new THREE.LineBasicMaterial({ color, depthTest: false });
-      const line = new THREE.LineSegments(geometry, material);
-      line.renderOrder = 10;
+      const line = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), material);
+      line.frustumCulled = false;
+      line.renderOrder = 2;
       this.#meshBooleanFrames.add(line);
+      this.#meshBooleanFrameMaterials.push(material);
     }
     this.render();
   }
@@ -807,6 +814,10 @@ export class Viewport {
 
   #draw() {
     this.#dirty = false;
+    if (this.#meshBooleanFrameMaterials.length > 0) {
+      const resolution = this.#renderer.getDrawingBufferSize(new THREE.Vector2());
+      for (const material of this.#meshBooleanFrameMaterials) material.resolution.copy(resolution);
+    }
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
@@ -856,7 +867,7 @@ export class Viewport {
     this.#controls.dispose();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
-    disposeTree(this.#meshBooleanFrames);
+    this.#clearMeshBooleanFrames();
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();

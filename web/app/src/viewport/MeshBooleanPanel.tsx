@@ -22,13 +22,16 @@ const TABS: [MeshBooleanOperation, string][] = [
 export function MeshBooleanPanel({ onClose }: { onClose: () => void }) {
   const state = useMeshBoolean();
   const scene = useApp((store) => store.scene);
+  const blocked = useApp(
+    (store) => store.arranging || store.orienting || store.loadingFile || store.slice.status === "slicing",
+  );
   const object = scene?.objects.find(({ id }) => id === state.objectId);
   const name = (volume: number | null) =>
     volume === null ? "" : (object?.volumes.find(({ id }) => id === volume)?.name ?? "");
   const difference = state.operation === "difference";
   const intersection = state.operation === "intersection";
   const deleteInput = difference ? state.deleteDifference : state.deleteIntersection;
-  const enabled = state.source !== null && state.tool !== null && !state.running;
+  const enabled = state.source !== null && state.tool !== null && !state.running && !blocked;
   return (
     <section className="popup mesh-boolean-panel" aria-label="Mesh Boolean">
       <header className="dialog-header">

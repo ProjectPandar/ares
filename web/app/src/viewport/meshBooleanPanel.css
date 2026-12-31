@@ -27,7 +27,8 @@
     border-left: 0;
   }
 
-  & .mesh-boolean-tabs button.selected {
+  & .mesh-boolean-tabs button.selected,
+  & .mesh-boolean-tabs button:hover:not(:disabled) {
     border-color: var(--accent-fill);
     background: var(--accent-fill);
     color: var(--accent-text);
@@ -56,7 +57,8 @@
     font-size: 12px;
   }
 
-  & .mesh-boolean-select.selected {
+  & .mesh-boolean-select.selected,
+  & .mesh-boolean-select:hover:not(:disabled) {
     border-color: var(--accent-fill);
     background: var(--accent-fill);
     color: var(--accent-text);
@@ -91,7 +93,7 @@
   }
 
   & .mesh-boolean-operate {
-    width: 100%;
+    width: auto;
     min-height: 26px;
     margin-top: 4px;
   }
