@@ -12,7 +12,7 @@ pub use auto_orient::{
     OrientationDiagnostic, OrientationReport, auto_orient, auto_orient_mesh,
 };
 pub use auto_orient::{auto_orient_instance, auto_orient_object};
-pub use backup::{BackupMember, BackupPatch};
+pub use backup::{BackupMember, BackupPatch, backup_archive};
 mod align;
 pub use align::{
     AlignParent, AlignType, DistributeType, PartsAlign, PartsDistribute, PartsSelectionMode,

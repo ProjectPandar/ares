@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
 
 use super::{
-    BackupOutput, PackageMetadata, geometry, scene, scene::SceneLayout, write_package_with_members,
-    xml,
+    PackageMetadata, geometry, scene, scene::SceneLayout, write_package_with_members, xml,
 };
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{Project, SliceError};
+
+pub(in crate::project::export) type BackupOutput = (Vec<u8>, Vec<(String, Vec<u8>)>);
 
 pub(in crate::project::export) struct BackupMembers<'a> {
     pub wanted: &'a BTreeSet<String>,

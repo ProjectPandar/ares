@@ -1,16 +1,13 @@
 //! Headless branch of `bbs_3mf.cpp:6418`, `_save_model_to_file`.
 mod arranged;
 mod backup;
-pub(in crate::project::export) type BackupOutput = (Vec<u8>, Vec<(String, Vec<u8>)>);
 pub(in crate::project::export) type PackageInput<'a> =
     (&'a [geometry::Object], (Vec<u8>, &'a [(String, String)]));
-pub(in crate::project::export) use backup::BackupMembers;
 mod assemble;
 pub(crate) mod geometry;
 mod members;
 mod mesh_resources;
-mod package;
-pub(crate) use package::json_bed_type;
+pub(crate) mod package;
 use package::{EffectivePlate, SavedPlate};
 mod project_settings;
 mod saved_assets;
@@ -182,13 +179,17 @@ pub(in crate::project::export) fn write_package_with_members(
         cut_information,
     ): PackageMetadata<'_>,
     (scene, skip_model, split_model): (Option<&scene::SceneLayout<'_>>, bool, bool),
-    mut backup_members: Option<&mut BackupMembers<'_>>,
+    mut backup_members: Option<&mut backup::BackupMembers<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
         .as_mut()
         .and_then(|s| s.mesh_resources.take())
         .or(saved_sharing);
-    let objects = object_entries(objects, sharing.as_ref());
+    let objects = if backup_members.is_some() {
+        super::export::mesh_resources::backup_object_entries(objects)
+    } else {
+        object_entries(objects, sharing.as_ref())
+    };
     let skip_model = skip_model || sliced.as_ref().is_some_and(|sliced| sliced.skip_model);
     let svg_members = if skip_model {
         Vec::new()

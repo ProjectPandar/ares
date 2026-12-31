@@ -3,10 +3,9 @@
 //! changed `3D/Objects/*.model` members.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Cursor, Read, Write};
 
-use crate::{ConfigOverrides, PaintChannel, PlaterSession, ProfileRequest, SliceError};
+use crate::{ConfigOverrides, PlaterSession, ProfileRequest, SliceError};
 
 /// One split object member (`3D/Objects/<name>_<id>.model`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,10 +24,22 @@ pub struct BackupPatch {
 }
 
 #[derive(Clone, Debug)]
+pub(super) struct BackupVolumeState {
+    id: u32,
+    mesh: crate::ProjectMesh,
+}
+
+impl BackupVolumeState {
+    fn matches(&self, other: &Self) -> bool {
+        self.id == other.id && self.mesh.same_backup_content(&other.mesh)
+    }
+}
+
+#[derive(Clone, Debug)]
 pub(super) struct BackupObjectState {
     backup_id: u32,
     path: String,
-    fingerprint: u64,
+    volumes: Vec<BackupVolumeState>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -59,9 +70,24 @@ impl BackupState {
             };
             ids.insert(id, backup_id);
             let path = format!("3D/Objects/{}_{backup_id}.model", object.name());
-            let fingerprint = object_fingerprint(object);
+            let volumes: Vec<BackupVolumeState> = object
+                .volumes()
+                .iter()
+                .map(|volume| BackupVolumeState {
+                    id: volume.id(),
+                    mesh: volume.mesh().clone(),
+                })
+                .collect();
             let previous = self.objects.get(&id);
-            if previous.is_none_or(|old| old.path != path || old.fingerprint != fingerprint) {
+            let same_content = previous.is_some_and(|old| {
+                old.volumes.len() == volumes.len()
+                    && old
+                        .volumes
+                        .iter()
+                        .zip(&volumes)
+                        .all(|(left, right)| left.matches(right))
+            });
+            if previous.is_none() || previous.is_some_and(|old| old.path != path) || !same_content {
                 wanted.insert(path.clone());
             }
             if let Some(old) = previous
@@ -74,7 +100,7 @@ impl BackupState {
                 BackupObjectState {
                     backup_id,
                     path,
-                    fingerprint,
+                    volumes,
                 },
             );
         }
@@ -96,55 +122,14 @@ impl BackupState {
     }
 }
 
-fn object_fingerprint(object: &crate::ProjectObject) -> u64 {
-    let mut hash = DefaultHasher::new();
-    object.id().hash(&mut hash);
-    object.name().hash(&mut hash);
-    for volume in object.volumes() {
-        volume.id().hash(&mut hash);
-        volume.name().hash(&mut hash);
-        let kind = match volume.volume_type() {
-            crate::ProjectVolumeType::ModelPart => 0u8,
-            crate::ProjectVolumeType::NegativeVolume => 1,
-            crate::ProjectVolumeType::ParameterModifier => 2,
-            crate::ProjectVolumeType::SupportEnforcer => 3,
-            crate::ProjectVolumeType::SupportBlocker => 4,
-        };
-        kind.hash(&mut hash);
-        for value in volume.transform().to_column_major() {
-            value.to_bits().hash(&mut hash);
-        }
-        let mesh = volume.mesh();
-        for vertex in mesh.vertices() {
-            vertex.x.to_bits().hash(&mut hash);
-            vertex.y.to_bits().hash(&mut hash);
-            vertex.z.to_bits().hash(&mut hash);
-        }
-        for triangle in mesh.triangles() {
-            triangle.hash(&mut hash);
-        }
-        for channel in PaintChannel::ALL {
-            let paint = mesh.paint_annotation(channel);
-            paint.mapping.hash(&mut hash);
-            paint.codes.hash(&mut hash);
-        }
-    }
-    for instance in object.instances() {
-        for value in instance.transform().to_column_major() {
-            value.to_bits().hash(&mut hash);
-        }
-        instance.printable().hash(&mut hash);
-        instance.auto_drop().hash(&mut hash);
-    }
-    hash.finish()
-}
-
-fn merge_archive(manifest: &[u8], members: &[BackupMember]) -> Result<Vec<u8>, SliceError> {
+/// Merges a backup manifest and its members into one in-memory 3MF archive
+/// using stored entries (no deflate cost); the caller opens it as a project.
+pub fn backup_archive(manifest: &[u8], members: &[BackupMember]) -> Result<Vec<u8>, SliceError> {
     let mut archive = zip::ZipArchive::new(Cursor::new(manifest))
         .map_err(|error| SliceError::InvalidInput(format!("invalid backup manifest: {error}")))?;
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for index in 0..archive.len() {
         let mut file = archive.by_index(index).map_err(|error| {
             SliceError::InvalidInput(format!("invalid backup manifest: {error}"))
@@ -234,20 +219,9 @@ impl PlaterSession {
         })
     }
 
-    /// Restores a backup produced by [`Self::backup`] or
-    /// [`Self::backup_with_overrides`] into this session, replacing the
-    /// project with the loaded backup (the restore `LoadStrategy::Restore`
-    /// path); the restored project is left as the loaded project and the
-    /// backup tracking starts fresh.
-    pub fn restore_backup(
-        &mut self,
-        manifest: &[u8],
-        members: &[BackupMember],
-        _origin_name: &str,
-    ) -> Result<(), SliceError> {
-        let bytes = merge_archive(manifest, members)?;
-        let loaded = PlaterSession::load(bytes)?;
-        *self = loaded;
-        Ok(())
+    /// Drops the remembered backup members so the next backup writes every
+    /// member (used after the page could not store a member).
+    pub fn forget_backup(&mut self) {
+        self.backup = BackupState::default();
     }
 }
