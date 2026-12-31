@@ -183,3 +183,19 @@ the Ares rewrite slice, not including tests or GUI.
 The most useful first slice is therefore (1) project persistence, followed by
 (2) `TextureBake` primitives starting with `weld_vertices`/`to_soup`/
 `to_indexed_triangle_set` and `apply_displacement` (the step 3 probe slice).
+
+## Pipeline v2, the classic switch and edge smoothing
+
+`TextureDisplacementOptions::pipeline_v2` is stored in the 3MF JSON
+(`TextureDisplacement.cpp:5780, 5875`) and defaults to true. The classic
+`pipeline_v2 = false` path is not reachable in the window: its switch sits
+behind `static constexpr bool SHOW_PIPELINE_DEV_CONTROLS = false`
+(`GLGizmoTextureDisplacement.cpp:8609-8627`), so the default v2 build is the
+only path the port implements. `edge_smoothing`,
+`edge_smoothing_amount`, `smooth_enabled`, `smooth_strength`,
+`smooth_iterations` and `smooth_skip_border` act only in that classic path
+(`TextureDisplacement.cpp:3323, 3429`); they are read and written with the
+rest of the layer/options JSON but change nothing in the v2 bake.
+`smooth_mesh_vertices` (`TextureDisplacement.cpp:3615`) has a second caller,
+the "Smooth baked mesh now" button (`GLGizmoTextureDisplacement.cpp:6405`),
+which comes with the tool slice (E).

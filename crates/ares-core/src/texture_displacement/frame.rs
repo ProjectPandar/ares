@@ -2,7 +2,7 @@
 
 use crate::texture_bake::IndexedTriangleSet;
 
-use super::Transform3d;
+use crate::{Point3d, Transform3d};
 
 type Vec3f = [f32; 3];
 type Vec3d = [f64; 3];
@@ -125,11 +125,8 @@ pub fn texture_displacement_bake_frame(
     anchor: Option<Vec3d>,
 ) -> Transform3d {
     let a = anchor.unwrap_or_else(|| volume_to_world.translation());
-    let mut translation = Transform3d::identity();
-    translation.matrix[0][3] = -a[0];
-    translation.matrix[1][3] = -a[1];
-    translation.matrix[2][3] = -a[2];
-    translation.multiply(volume_to_world)
+    let translation = Transform3d::IDENTITY.pretranslated(Point3d::new(-a[0], -a[1], -a[2]));
+    translation.then(*volume_to_world)
 }
 
 pub fn texture_displacement_volume_to_world(
@@ -137,7 +134,7 @@ pub fn texture_displacement_volume_to_world(
     instance_matrix: Option<&Transform3d>,
 ) -> Transform3d {
     match instance_matrix {
-        Some(instance) => instance.multiply(volume_matrix),
+        Some(instance) => instance.then(*volume_matrix),
         None => *volume_matrix,
     }
 }

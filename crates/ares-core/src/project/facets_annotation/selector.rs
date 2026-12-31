@@ -97,6 +97,7 @@ impl Triangle {
 pub(crate) struct SelectedFacets {
     pub(crate) vertices: Vec<[f32; 3]>,
     pub(crate) triangles: Vec<[u32; 3]>,
+    pub(crate) source_triangles: Vec<usize>,
 }
 
 pub(crate) struct Selector {
@@ -147,23 +148,33 @@ fn decode_step(
     selector.triangles[index].state = if state > selector.max_state { 0 } else { state };
 }
 
+struct StrictExport {
+    triangles: Vec<[u32; 3]>,
+    sources: Vec<usize>,
+    pending: Vec<(usize, [Option<usize>; 3])>,
+}
+
 fn export_step(
     selector: &Selector,
     frame: (usize, [Option<usize>; 3]),
     state: u8,
-    output: &mut Vec<[u32; 3]>,
-    pending: &mut Vec<(usize, [Option<usize>; 3])>,
+    export: &mut StrictExport,
 ) {
     let (index, neighbors) = frame;
     let triangle = selector.triangles[index];
     if triangle.splits() == 0 {
         if triangle.state == state {
-            selector.split_tjoints(triangle.vertices, neighbors, output);
+            let before = export.triangles.len();
+            selector.split_tjoints(triangle.vertices, neighbors, &mut export.triangles);
+            export.sources.extend(std::iter::repeat_n(
+                triangle.source_triangle,
+                export.triangles.len() - before,
+            ));
         }
         return;
     }
     for child in (0..=triangle.splits()).rev() {
-        pending.push((
+        export.pending.push((
             triangle.children[child],
             selector.child_neighbors(triangle, neighbors, child),
         ));
@@ -243,14 +254,19 @@ impl Selector {
     }
 
     pub(crate) fn strict_facets(&self, state: u8) -> SelectedFacets {
-        let mut triangles = Vec::new();
-        let mut stack = Vec::new();
+        let mut export = StrictExport {
+            triangles: Vec::new(),
+            sources: Vec::new(),
+            pending: Vec::new(),
+        };
         for (root, &neighbors) in self.face_neighbors.iter().enumerate() {
-            stack.push((root, neighbors));
-            while let Some(frame) = stack.pop() {
-                export_step(self, frame, state, &mut triangles, &mut stack);
+            export.pending.push((root, neighbors));
+            while let Some(frame) = export.pending.pop() {
+                export_step(self, frame, state, &mut export);
             }
         }
+        let mut triangles = export.triangles;
+        let source_triangles = export.sources;
         // get_facets_strict retains vertices referenced by all selector leaves,
         // not just vertices referenced by this selected state.
         let mut referenced = vec![false; self.vertices.len()];
@@ -276,6 +292,7 @@ impl Selector {
         SelectedFacets {
             vertices,
             triangles,
+            source_triangles,
         }
     }
 
@@ -312,6 +329,7 @@ impl Selector {
         SelectedFacets {
             vertices,
             triangles,
+            source_triangles: Vec::new(),
         }
     }
 }

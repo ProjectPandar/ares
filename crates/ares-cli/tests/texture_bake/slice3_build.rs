@@ -2,10 +2,14 @@ use super::common::*;
 use super::slice3_image::make_texture;
 use ares_core::texture_bake::IndexedTriangleSet;
 use ares_core::texture_displacement::{
-    BuildTextureDisplacementRequest, TextureAdjustments, TextureBlendMode,
+    BuildTextureDisplacementRequest, FacetsAnnotation, TextureBlendMode,
     TextureDisplacementFacetsData, TextureDisplacementLayer, TextureDisplacementOptions,
-    TextureProjectionMethod, TextureTileMethod, Transform3d, build_texture_displacement,
+    TextureProjectionMethod, Transform3d, build_texture_displacement,
 };
+
+fn transform_rows(rows: [[f64; 4]; 4]) -> Transform3d {
+    Transform3d::from_column_major(std::array::from_fn(|index| rows[index % 4][index / 4]))
+}
 
 const BRUSH_CIRCLE_80: &str = include_str!("brush-circle-80.json");
 
@@ -24,10 +28,11 @@ fn mesh_bytes(out: &mut Vec<u8>, mesh: &IndexedTriangleSet) {
     }
 }
 
-fn push_matrix(out: &mut Vec<u8>, m: &[[f64; 4]; 4]) {
-    for row in m {
-        for value in row {
-            out.extend_from_slice(&value.to_le_bytes());
+fn push_matrix(out: &mut Vec<u8>, matrix: &Transform3d) {
+    let column_major = matrix.to_column_major();
+    for row in 0..4 {
+        for column in 0..4 {
+            out.extend_from_slice(&column_major[column * 4 + row].to_le_bytes());
         }
     }
 }
@@ -82,11 +87,15 @@ fn options() -> TextureDisplacementOptions {
 }
 
 fn facets_from_paint(paint: &[Vec<(u32, String)>; 8]) -> TextureDisplacementFacetsData {
-    let mut painted: [Vec<u32>; 8] = std::array::from_fn(|_| Vec::new());
-    for (slot, entries) in paint.iter().enumerate() {
-        painted[slot] = entries.iter().map(|(triangle, _)| *triangle).collect();
+    TextureDisplacementFacetsData {
+        slots: std::array::from_fn(|slot| {
+            FacetsAnnotation::from_triangle_strings(
+                paint[slot]
+                    .iter()
+                    .map(|(triangle, text)| (*triangle as usize, text.clone())),
+            )
+        }),
     }
-    TextureDisplacementFacetsData { painted }
 }
 
 fn write_layer(out: &mut Vec<u8>, layer: &TextureDisplacementLayer) {
@@ -123,15 +132,27 @@ fn write_layer(out: &mut Vec<u8>, layer: &TextureDisplacementLayer) {
     push_f32(out, layer.preview_adjust.hue_deg);
 }
 
-fn probe_input(
-    mesh: &IndexedTriangleSet,
-    paint: &[Vec<(u32, String)>; 8],
-    layers: &[TextureDisplacementLayer],
-    options: &TextureDisplacementOptions,
-    volume_to_world: &Transform3d,
+#[derive(Clone, Copy)]
+struct ProbeCase<'a> {
+    mesh: &'a IndexedTriangleSet,
+    paint: &'a [Vec<(u32, String)>; 8],
+    layers: &'a [TextureDisplacementLayer],
+    options: &'a TextureDisplacementOptions,
+    volume_to_world: &'a Transform3d,
     anchor: Option<[f64; 3]>,
     resting_drop: f32,
-) -> Vec<u8> {
+}
+
+fn probe_input(case: &ProbeCase<'_>) -> Vec<u8> {
+    let ProbeCase {
+        mesh,
+        paint,
+        layers,
+        options,
+        volume_to_world,
+        anchor,
+        resting_drop,
+    } = *case;
     let mut out = Vec::new();
     mesh_bytes(&mut out, mesh);
     for entries in paint {
@@ -152,7 +173,7 @@ fn probe_input(
     push_f32(&mut out, options.v2_refine_mm);
     push_i32(&mut out, options.v2_max_triangles_k);
     push_f32(&mut out, resting_drop);
-    push_matrix(&mut out, &volume_to_world.matrix);
+    push_matrix(&mut out, volume_to_world);
     push_u32(&mut out, u32::from(anchor.is_some()));
     let anchor = anchor.unwrap_or([0.0; 3]);
     for v in anchor {
@@ -185,7 +206,7 @@ fn case_a() -> Case {
         paint,
         layers: vec![gray_layer(0)],
         options: options(),
-        volume_to_world: Transform3d::identity(),
+        volume_to_world: Transform3d::IDENTITY,
         anchor: None,
         resting_drop: 0.0,
     }
@@ -205,7 +226,7 @@ fn json_paint(value: serde_json::Value, slot: usize, paint: &mut [Vec<(u32, Stri
 fn rotated_scaled() -> Transform3d {
     let c = 30f64.to_radians().cos();
     let s = 30f64.to_radians().sin();
-    Transform3d::from_matrix([
+    transform_rows([
         [c * 1.5, -s, 0.0, 20.0],
         [s * 1.5, c, 0.0, -10.0],
         [0.0, 0.0, 1.0, 5.0],
@@ -242,7 +263,7 @@ fn cases() -> Vec<Case> {
     result.push(e);
     let mut f = case_a();
     f.name = "f";
-    f.volume_to_world = Transform3d::from_matrix([
+    f.volume_to_world = transform_rows([
         [-1.0, 0.0, 0.0, 80.0],
         [0.0, 1.0, 0.0, 0.0],
         [0.0, 0.0, 1.0, 0.0],
@@ -283,15 +304,15 @@ fn cases() -> Vec<Case> {
 fn slice3_build_matches_probe() {
     let Some(probe) = probe() else { return };
     for case in cases() {
-        let input = probe_input(
-            &case.mesh,
-            &case.paint,
-            &case.layers,
-            &case.options,
-            &case.volume_to_world,
-            case.anchor,
-            case.resting_drop,
-        );
+        let input = probe_input(&ProbeCase {
+            mesh: &case.mesh,
+            paint: &case.paint,
+            layers: &case.layers,
+            options: &case.options,
+            volume_to_world: &case.volume_to_world,
+            anchor: case.anchor,
+            resting_drop: case.resting_drop,
+        });
         let expected = run_probe(&probe, &["s4_build".into()], &input);
         let facets = facets_from_paint(&case.paint);
         let request = BuildTextureDisplacementRequest {

@@ -93,11 +93,12 @@ pub fn recommend_v2_resolution(
     let mut bmin = [f64::MAX; 3];
     let mut bmax = [f64::MIN; 3];
     for vertex in &mesh.vertices {
-        let w = volume_to_world.apply_point([
+        let w = volume_to_world.transform_point(crate::Point3d::new(
             f64::from(vertex[0]),
             f64::from(vertex[1]),
             f64::from(vertex[2]),
-        ]);
+        ));
+        let w = [w.x, w.y, w.z];
         for axis in 0..3 {
             bmin[axis] = bmin[axis].min(w[axis]);
             bmax[axis] = bmax[axis].max(w[axis]);

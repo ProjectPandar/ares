@@ -2,7 +2,7 @@
 
 use crate::texture_bake::IndexedTriangleSet;
 
-use super::Transform3d;
+use super::{FacetsAnnotation, Transform3d};
 
 #[derive(Clone, Debug)]
 pub struct TextureDisplacementOptions {
@@ -49,13 +49,13 @@ impl Default for TextureDisplacementOptions {
 
 #[derive(Clone, Debug)]
 pub struct TextureDisplacementFacetsData {
-    pub painted: [Vec<u32>; 8],
+    pub slots: [FacetsAnnotation; 8],
 }
 
 impl Default for TextureDisplacementFacetsData {
     fn default() -> Self {
         Self {
-            painted: std::array::from_fn(|_| Vec::new()),
+            slots: std::array::from_fn(|_| FacetsAnnotation::default()),
         }
     }
 }

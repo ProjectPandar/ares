@@ -224,7 +224,7 @@ fn slice3_v2_resolution_matches_probe() {
     };
     let textures = [make_texture(4, 4, false), make_texture(37, 53, true)];
     let layer_specs = [(0, 12.5f32), (1, 7.25f32)];
-    for transform in [Transform3d::identity(), Transform3d::identity()] {
+    for transform in [Transform3d::IDENTITY, Transform3d::IDENTITY] {
         let mut input = Vec::new();
         push_u32(&mut input, mesh.vertices.len() as u32);
         for v in &mesh.vertices {
@@ -239,9 +239,10 @@ fn slice3_v2_resolution_matches_probe() {
             push_f32(&mut input, tiling_scale);
         }
         push_u32(&mut input, 1);
-        for row in &transform.matrix {
-            for value in row {
-                input.extend_from_slice(&value.to_le_bytes());
+        let column_major = transform.to_column_major();
+        for row in 0..4 {
+            for column in 0..4 {
+                input.extend_from_slice(&column_major[column * 4 + row].to_le_bytes());
             }
         }
         let expected = run_probe(&probe, &["s3_v2_resolution".into()], &input);

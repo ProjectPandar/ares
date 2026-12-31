@@ -1,10 +1,8 @@
 //! TriangleSelector.cpp::remap_painting (:2498-2617), TriangleCursor selection
 //! (:301-375, :970-1033, :1035-1094) and overlap tests (:3020-3037).
 
-mod tree;
-
-pub(crate) use self::tree::closest_facet;
-use self::tree::{build_tree, traverse, triangle_bounds_for};
+pub(crate) use super::super::tree::closest_facet;
+use super::super::tree::{build_tree, traverse, triangle_bounds_for};
 use super::{
     Selector, Triangle, Vector,
     cursor::{TOLERANCE, TriangleCursor, check_normal, segments_intersect_proj},

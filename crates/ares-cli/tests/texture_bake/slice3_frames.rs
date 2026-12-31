@@ -11,10 +11,11 @@ fn push_vec3(out: &mut Vec<u8>, v: [f32; 3]) {
     }
 }
 
-fn push_matrix(out: &mut Vec<u8>, m: &[[f64; 4]; 4]) {
-    for row in m {
-        for value in row {
-            out.extend_from_slice(&value.to_le_bytes());
+fn push_matrix(out: &mut Vec<u8>, matrix: &Transform3d) {
+    let column_major = matrix.to_column_major();
+    for row in 0..4 {
+        for column in 0..4 {
+            out.extend_from_slice(&column_major[column * 4 + row].to_le_bytes());
         }
     }
 }
@@ -39,7 +40,7 @@ fn mesh_input(out: &mut Vec<u8>, mesh: &IndexedTriangleSet) {
 }
 
 fn matrix_transform(m: &[[f64; 4]; 4]) -> Transform3d {
-    Transform3d { matrix: *m }
+    Transform3d::from_column_major(std::array::from_fn(|index| m[index % 4][index / 4]))
 }
 
 fn box_mesh(size: f32) -> IndexedTriangleSet {
@@ -110,22 +111,22 @@ type FrameCase<'a> = (
 fn verify_frame_case(probe: &Path, case: FrameCase<'_>) {
     let (volume_to_world, anchor, instance, local, ti) = case;
     let mut input = Vec::new();
-    push_matrix(&mut input, &volume_to_world.matrix);
+    push_matrix(&mut input, volume_to_world);
     push_u32(&mut input, u32::from(anchor.is_some()));
     let a: [f64; 3] = anchor.unwrap_or([0.0; 3]);
     for value in a {
         input.extend_from_slice(&value.to_le_bytes());
     }
-    push_matrix(&mut input, &local.matrix);
+    push_matrix(&mut input, local);
     push_u32(&mut input, u32::from(instance.is_some()));
-    let inst = instance.unwrap_or(Transform3d::identity());
-    push_matrix(&mut input, &inst.matrix);
+    let inst = instance.unwrap_or(Transform3d::IDENTITY);
+    push_matrix(&mut input, &inst);
     let expected = run_probe(probe, &["s4_frames".into()], &input);
     let frame = texture_displacement_bake_frame(volume_to_world, anchor);
     let vol_world = texture_displacement_volume_to_world(local, instance.as_ref());
     let mut actual = Vec::new();
     for t in [frame, vol_world] {
-        push_matrix(&mut actual, &t.matrix);
+        push_matrix(&mut actual, &t);
     }
     assert_eq!(
         actual,
@@ -173,7 +174,7 @@ fn slice3_normals_and_frames_match_probe() {
     }
 
     let transforms = [
-        Transform3d::identity(),
+        Transform3d::IDENTITY,
         matrix_transform(&[
             [2.0, 0.0, 0.0, 5.0],
             [0.0, 3.0, 0.0, -4.0],
@@ -190,7 +191,7 @@ fn slice3_normals_and_frames_match_probe() {
     for (ti, volume_to_world) in transforms.iter().enumerate() {
         for anchor in [None, Some([11.0, -7.0, 2.5])] {
             for (instance, local) in [
-                (None, Transform3d::identity()),
+                (None, Transform3d::IDENTITY),
                 (Some(transforms[1]), transforms[2]),
             ] {
                 verify_frame_case(&probe, (volume_to_world, anchor, instance, &local, ti));

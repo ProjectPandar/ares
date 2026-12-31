@@ -6,9 +6,10 @@ mod frame;
 mod image;
 mod png;
 mod sampling;
-mod transform;
 mod types;
 
+pub use crate::Transform3d;
+pub use crate::project::facets_annotation::FacetsAnnotation;
 pub use build::build_texture_displacement;
 pub use detail::{analyze_texture_detail, recommend_v2_resolution};
 pub use frame::{
@@ -20,7 +21,6 @@ pub use sampling::{
     project_cylindrical, project_planar, project_spherical, project_uv_projective,
     sample_layer_color, sample_layer_height, triplanar_weights,
 };
-pub use transform::Transform3d;
 pub use types::{
     BuildTextureDisplacementRequest, TextureDisplacementFacetsData, TextureDisplacementOptions,
 };

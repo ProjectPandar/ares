@@ -1,13 +1,13 @@
 //! AABBTreeIndirect.hpp: serial Tree over target faces for `remap_painting`.
 
-use super::super::Vector;
+pub(crate) type Vector = [f32; 3];
 
-pub(super) const UNUSED: usize = usize::MAX;
-pub(super) const INNER: usize = usize::MAX - 1;
-pub(super) type Aabb = [Vector; 2];
+pub(crate) const UNUSED: usize = usize::MAX;
+pub(crate) const INNER: usize = usize::MAX - 1;
+pub(crate) type Aabb = [Vector; 2];
 
 #[derive(Clone, Copy)]
-pub(super) struct Node {
+pub(crate) struct Node {
     index: usize,
     bounds: Aabb,
 }
@@ -26,7 +26,7 @@ fn triangle_bounds(a: Vector, b: Vector, c: Vector) -> Aabb {
     ]
 }
 
-pub(super) fn build_tree(vertices: &[Vector], faces: &[[u32; 3]]) -> Vec<Node> {
+pub(crate) fn build_tree(vertices: &[Vector], faces: &[[u32; 3]]) -> Vec<Node> {
     let mut input = faces
         .iter()
         .enumerate()
@@ -144,7 +144,7 @@ fn partition(input: &mut [Input], dimension: usize, mut left: usize, mut right: 
     }
 }
 
-pub(super) fn triangle_bounds_for(a: Vector, b: Vector, c: Vector) -> Aabb {
+pub(crate) fn triangle_bounds_for(a: Vector, b: Vector, c: Vector) -> Aabb {
     triangle_bounds(a, b, c)
 }
 
@@ -152,7 +152,7 @@ fn intersects(a: &Aabb, b: &Aabb) -> bool {
     (0..3).all(|axis| a[0][axis] <= b[1][axis] && b[0][axis] <= a[1][axis])
 }
 
-pub(super) fn traverse(nodes: &[Node], query: &Aabb, mut callback: impl FnMut(usize)) {
+pub(crate) fn traverse(nodes: &[Node], query: &Aabb, mut callback: impl FnMut(usize)) {
     if !nodes.is_empty() {
         traverse_recursive(nodes, 0, query, &mut callback);
     }
@@ -176,7 +176,7 @@ fn traverse_recursive(
     }
 }
 
-fn point_triangle_distance_sq(p: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+fn point_triangle_distance_sq64(p: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
     let sub = |u: [f64; 3], v: [f64; 3]| [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
     let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
     let closest_distance = |closest: [f64; 3]| {
@@ -229,7 +229,24 @@ fn point_triangle_distance_sq(p: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3]
     ])
 }
 
-fn contains(bounds: &Aabb, point: [f32; 3]) -> bool {
+pub(super) fn squared_exterior_distance_f32(bounds: &Aabb, point: [f32; 3]) -> f32 {
+    let mut distance = 0.0f32;
+    for axis in 0..3 {
+        let minimum = bounds[0][axis];
+        let maximum = bounds[1][axis];
+        let delta = if point[axis] < minimum {
+            minimum - point[axis]
+        } else if point[axis] > maximum {
+            point[axis] - maximum
+        } else {
+            0.0
+        };
+        distance += delta * delta;
+    }
+    distance
+}
+
+pub(super) fn contains(bounds: &Aabb, point: [f32; 3]) -> bool {
     (0..3).all(|axis| bounds[0][axis] <= point[axis] && point[axis] <= bounds[1][axis])
 }
 
@@ -274,7 +291,7 @@ impl Closest<'_> {
                 let v = self.vertices[vertex as usize];
                 [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])]
             });
-            let distance = point_triangle_distance_sq(self.point, a, b, c);
+            let distance = point_triangle_distance_sq64(self.point, a, b, c);
             return if distance < best_dist {
                 (distance, node.index)
             } else {
@@ -329,3 +346,6 @@ pub(crate) fn closest_facet(vertices: &[Vector], faces: &[[u32; 3]], point: [f32
     .visit(0, f64::INFINITY, 0)
     .1
 }
+
+mod closest_f32;
+pub(crate) use closest_f32::{any_triangle_in_radius_f32, closest_facet_f32};

@@ -4,6 +4,7 @@ use serde::{Deserialize, Deserializer, de::Error};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod selector;
+pub(crate) mod tree;
 
 pub(crate) const SELECTOR_MAX_STATE: u8 = 32;
 
@@ -105,7 +106,7 @@ fn leaf_state(code: u8, codes: &[u8], cursor: &mut usize) -> Option<u8> {
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct FacetsAnnotation {
+pub struct FacetsAnnotation {
     pub(crate) mapping: Vec<(usize, usize)>,
     pub(crate) codes: Vec<u8>,
     /// `ObjectWithTimestamp::timestamp`: changes with the data; 0 until the data is first set.
@@ -275,9 +276,7 @@ impl FacetsAnnotation {
 
     /// `Model::set_triangle_from_string` (Model.cpp:4138-4154): hex string
     /// characters are stored in reverse nibble order.
-    pub(crate) fn from_triangle_strings(
-        entries: impl IntoIterator<Item = (usize, String)>,
-    ) -> Self {
+    pub fn from_triangle_strings(entries: impl IntoIterator<Item = (usize, String)>) -> Self {
         let mut annotation = Self::default();
         for (triangle, text) in entries {
             if text.is_empty() {
