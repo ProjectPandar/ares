@@ -23,6 +23,7 @@ pub use assemble::{
     AssembleExportRequest, CliAssembleExportRequest, export_assembled_project_3mf,
     export_cli_assemble_3mf,
 };
+pub(crate) use saved_assets::archive_auxiliaries;
 pub use saved_presets::CliUnsliced3mf;
 pub(crate) use saved_presets::sliced_plate_instances;
 pub use scene::export_project_3mf;
@@ -139,7 +140,7 @@ type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
     Vec<SavedPlate>,
     Option<PlateImages>,
-    Vec<(String, Vec<u8>)>,
+    &'a [(String, Vec<u8>)],
     Vec<(String, Vec<u8>)>,
     Option<MeshResources>,
     Option<String>,
@@ -342,16 +343,26 @@ fn write_package(
         auxiliary.iter().map(|(name, _)| name.as_str()),
         one_plate,
     );
-    entries.extend(auxiliary);
+    let auxiliary_at = entries.len();
     entries.push(("_rels/.rels".to_owned(), relationships.into_bytes()));
     if sliced_output {
-        let stream = members::write_members(ZipWriter::new_stream(Vec::new()), entries)?;
+        let stream = members::write_members(
+            ZipWriter::new_stream(Vec::new()),
+            entries,
+            auxiliary,
+            auxiliary_at,
+        )?;
         let mut bytes = stream.into_inner();
         zip_records::write_native_fields(&mut bytes)?;
         Ok(bytes)
     } else {
-        members::write_members(ZipWriter::new(Cursor::new(Vec::new())), entries)
-            .map(Cursor::into_inner)
+        members::write_members(
+            ZipWriter::new(Cursor::new(Vec::new())),
+            entries,
+            auxiliary,
+            auxiliary_at,
+        )
+        .map(Cursor::into_inner)
     }
 }
 
