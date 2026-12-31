@@ -75,8 +75,13 @@ fn read_archive(
         XmlRole::Relationships,
     )?;
     let root = relationships.resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)?;
-    let graph =
-        graph::load(&mut archive, root, &relationships, None).map_err(|_| model_failure())?;
+    let graph = graph::load(&mut archive, root, &relationships, None).map_err(|error| {
+        if matches!(error, SliceError::EmptyInput) {
+            error
+        } else {
+            model_failure()
+        }
+    })?;
     if request.is_none()
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
         && is_bbl_family_metadata(&graph.root().document.metadata)
@@ -90,7 +95,7 @@ fn read_archive(
     // runs `PrusaFileParser`.
     let detector = request.is_some()
         && archive
-            .locate(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels")?)
+            .locate(&PackagePath::entry(b"3D/_rels/3dmodel.model.rels"))
             .is_none();
     let identity = ArchiveIdentity::from_metadata(&graph.root().document.metadata, detector);
     let slice_plates = if strategy.contains(LoadStrategy::LOAD_CONFIG)
@@ -107,7 +112,7 @@ fn read_archive(
         && strategy.contains(LoadStrategy::LOAD_CONFIG)
     {
         let generator_version = super::embedded_presets::generator_version(&graph);
-        super::embedded_presets::load(&mut archive, &paths, generator_version.as_deref())?
+        super::embedded_presets::load(&mut archive, generator_version.as_deref())?
     } else {
         Vec::new()
     };
@@ -127,8 +132,13 @@ fn read_archive(
         .flatten()
         .collect::<BTreeMap<_, _>>();
     let info = identity.info(strategy, config_loaded);
+    let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
     let mut model_settings = if identity.origin != ThreeMfOrigin::Prusa {
-        super::model_settings::load(&mut archive)?.unwrap_or_default()
+        match super::model_settings::load(&mut archive) {
+            Ok(settings) => settings.unwrap_or_default(),
+            Err(error) if root_is_bbl_family => return Err(error),
+            Err(_) => ModelSettings::default(),
+        }
     } else {
         ModelSettings::default()
     };
@@ -170,17 +180,16 @@ fn read_archive(
         return Err(model_failure());
     }
     if identity.origin != ThreeMfOrigin::Prusa && strategy.contains(LoadStrategy::LOAD_MODEL) {
-        crate::project::cut_information::load(&mut archive, &paths, &mut objects)?;
+        crate::project::cut_information::load(&mut archive, &mut objects)?;
     }
     crate::project::layer_config_ranges::load(
         &mut archive,
-        &paths,
         &mut objects,
         &mut config_substitutions,
     )?;
     ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
-    crate::project::layer_height_profiles::load(&mut archive, &paths, &mut objects)?;
-    crate::project::brim_ear_points::load(&mut archive, &paths, &mut objects)?;
+    crate::project::layer_height_profiles::load(&mut archive, &mut objects)?;
+    crate::project::brim_ear_points::load(&mut archive, &mut objects)?;
     let Some(request) = request else {
         let mut model = Project::from_stl_objects(filename, objects);
         if strategy.contains(LoadStrategy::LOAD_CONFIG) {
@@ -276,7 +285,7 @@ fn read_archive(
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.has_plate_records = !model.plates().is_empty();
     model.set_cli_loaded_cursor(saved_plate_count);
-    model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
+    model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive)?;
     Ok(ThreeMfImport {
         model,
         info,

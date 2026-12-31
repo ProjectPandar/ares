@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use super::numeric::{atof, atoi};
 use crate::SliceError;
 
-use super::{PackagePath, ProjectArchive, domain::ProjectObject};
+use super::{ProjectArchive, domain::ProjectObject};
 
 const PROFILE_PATH: &str = "Metadata/layer_heights_profile.txt";
 
@@ -39,18 +39,13 @@ pub(super) fn stored_members(
 
 pub(super) fn load(
     archive: &mut ProjectArchive<'_>,
-    paths: &BTreeSet<PackagePath>,
     objects: &mut [ProjectObject],
 ) -> Result<(), SliceError> {
-    let mut paths = paths
-        .iter()
-        .filter(|path| path.as_str().eq_ignore_ascii_case(PROFILE_PATH))
-        .collect::<Vec<_>>();
-    // bbs_3mf.cpp:1883-1898 processes members in archive order, case-insensitively.
-    paths.sort_by_key(|path| archive.entry_index(path));
     let mut profiles = BTreeMap::new();
-    for path in paths {
-        let bytes = archive.read(path)?;
+    for path in archive.matching_entries(PROFILE_PATH) {
+        let Ok(bytes) = archive.read_index(path) else {
+            continue;
+        };
         let text = String::from_utf8_lossy(&bytes);
         let text = text.strip_suffix('\n').unwrap_or(&text);
         for record in text.split('\n') {

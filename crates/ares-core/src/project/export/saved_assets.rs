@@ -8,6 +8,7 @@ use super::super::{
     },
     xml::{XmlRole, deserialize_xml},
 };
+use super::deferred;
 use crate::{Project, SliceError};
 
 mod images;
@@ -88,7 +89,7 @@ pub(super) fn cover_targets(
     archive: &mut ProjectArchive<'_>,
 ) -> Result<[Option<String>; 2], SliceError> {
     // bbs_3mf.cpp:5163–5166,1969–1970: copy cover relationship targets into model metadata.
-    let root = archive.read(&PackagePath::entry(b"_rels/.rels")?)?;
+    let root = archive.read(&PackagePath::entry(b"_rels/.rels"))?;
     let rels: Relationships = deserialize_xml(&root, XmlRole::Relationships)?;
     Ok([
         COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE,
@@ -106,6 +107,7 @@ pub(super) fn load(
     project: &Project,
     mut additional: Vec<PackagePath>,
 ) -> Result<SavedArchiveExtras, SliceError> {
+    let unsupported = || deferred("additional saved archive members");
     // The plates with images. Each of the four preview keys is read independently and may
     // point to any archive path or be absent (`bbs_3mf.cpp:2452-2462,4714-4729`).
     let mut owners = Vec::new();
@@ -128,16 +130,16 @@ pub(super) fn load(
     additional.sort_unstable_by_key(|path| archive.entry_index(path));
     let mut images = BTreeMap::new();
     let mut auxiliary = Vec::new();
+    let mut group_order = [None; 3];
     for path in additional {
-        let Ok(name) = archive.entry_name(&path) else {
-            continue;
-        };
+        let index = archive.entry_index(&path);
+        let name = path.as_str();
         if owners
             .iter()
             .any(|(_, paths)| paths.iter().flatten().any(|expected| *expected == name))
         {
             if let Some(bytes) = asset_bytes(archive, &path) {
-                images.insert(name, bytes);
+                images.insert(name.to_owned(), bytes);
             }
         } else if preview_index(&name.replace("_small.png", ".png")).is_some() {
             // Extracted but never read back (bbs_3mf.cpp:2124–2127,2452–2462): images without a
@@ -146,27 +148,35 @@ pub(super) fn load(
         } else if name.eq_ignore_ascii_case("Metadata/custom_gcode_per_layer.xml") {
             // Regenerated from loaded/modified plate custom G-codes on export
             // (`bbs_3mf.cpp:9079-9132`).
-        } else if is_regenerated_metadata(&name) {
+        } else if is_regenerated_metadata(name) {
             // Already loaded case-insensitively (`bbs_3mf.cpp:2015-2027`);
             // regenerated canonically on export (`:6687-6718`).
-        } else if crate::project::load::is_member(&name) {
+        } else if crate::project::load::is_member(name) {
             // Parsed into `ProjectDocuments::project_presets` and rewritten
             // through `save_to_json` (`bbs_3mf.cpp:2824-2918,8208-8245`);
             // invalid, empty and nameless members are skipped like Native.
         } else if name.eq_ignore_ascii_case(cut_information::PATH) {
             // Regenerated from loaded cut identity/connectors on export
             // (`bbs_3mf.cpp:7883-7944`).
-        } else if is_auxiliary_member(&name) {
-            // bbs_3mf.cpp:2924-2945,9136-9193: every nonempty file below the canonical
-            // Auxiliaries/ folder is extracted and written back with its relative path.
-            if let Some(bytes) = asset_bytes(archive, &path) {
-                auxiliary.push((name, bytes));
+        } else if let Some(group) = auxiliary_group(name) {
+            // bbs_3mf.cpp:9136–9189 walks directories breadth first. These picture
+            // paths have equal depth; first appearance orders sibling directories.
+            // Temporary extraction uses the raw name and needs the literal prefix
+            // (`:2936-2940`); a renamed spelling is parsed but produces no file.
+            if archive.raw_entry_name(index).contains("Auxiliaries/")
+                && let Some(bytes) = asset_bytes(archive, &path)
+            {
+                let first = *group_order[group].get_or_insert(index);
+                auxiliary.push((first, (name.to_owned(), bytes)));
             }
+        } else if is_unported_extracted_member(name) {
+            return Err(unsupported());
         } else {
             // Unknown / unsupported archive members are skipped on load
             // (`bbs_3mf.cpp:2132-2134`) and never written on export.
         }
     }
+    auxiliary.sort_by_key(|(group, _)| *group);
     let previews = owners
         .into_iter()
         // Arranging can leave fewer plates than the file has.
@@ -181,13 +191,52 @@ pub(super) fn load(
         .collect();
     Ok(SavedArchiveExtras {
         previews,
-        auxiliary,
+        auxiliary: auxiliary.into_iter().map(|(_, member)| member).collect(),
     })
 }
 
 fn asset_bytes(archive: &mut ProjectArchive<'_>, path: &PackagePath) -> Option<Vec<u8>> {
-    let bytes = archive.read(path).ok()?;
+    let bytes = archive.read_asset(path).ok()?;
     (!bytes.is_empty()).then_some(bytes)
+}
+
+fn auxiliary_group(name: &str) -> Option<usize> {
+    let (group, file) = name.strip_prefix("Auxiliaries/")?.split_once('/')?;
+    match group {
+        ".thumbnails"
+            if matches!(
+                file,
+                "thumbnail_3mf.png" | "thumbnail_middle.png" | "thumbnail_small.png"
+            ) =>
+        {
+            Some(0)
+        }
+        "Model Pictures" | "Profile Pictures" if !file.is_empty() && !file.contains('/') => {
+            Some(if group == "Model Pictures" { 1 } else { 2 })
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn is_regenerated_metadata(name: &str) -> bool {
+    name.eq_ignore_ascii_case("Metadata/layer_heights_profile.txt")
+        || name.eq_ignore_ascii_case("Metadata/layer_config_ranges.xml")
+        || name.eq_ignore_ascii_case("Metadata/brim_ear_points.txt")
+}
+
+fn is_unported_extracted_member(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("auxiliaries")
+        || lower.ends_with(".model")
+        || matches!(
+            lower.as_str(),
+            "metadata/orca_cad.bin" | "metadata/snaporca_cad.bin"
+        )
+        || lower.starts_with("metadata/texture_displacement/")
+        || (lower.starts_with("metadata/")
+            && (lower.ends_with(".gcode")
+                || lower.ends_with(".gcode.md5")
+                || lower.ends_with(".json")))
 }
 
 pub(crate) fn is_auxiliary_member(name: &str) -> bool {
@@ -200,9 +249,8 @@ pub(crate) fn archive_auxiliaries(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>
     paths.sort_unstable_by_key(|path| archive.entry_index(path));
     let mut auxiliary = Vec::new();
     for path in paths {
-        let Ok(name) = archive.entry_name(&path) else {
-            continue;
-        };
+        let index = archive.entry_index(&path);
+        let name = archive.raw_entry_name(index);
         if !is_auxiliary_member(&name) {
             continue;
         }
@@ -211,10 +259,4 @@ pub(crate) fn archive_auxiliaries(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>
         }
     }
     Ok(auxiliary)
-}
-
-pub(super) fn is_regenerated_metadata(name: &str) -> bool {
-    name.eq_ignore_ascii_case("Metadata/layer_heights_profile.txt")
-        || name.eq_ignore_ascii_case("Metadata/layer_config_ranges.xml")
-        || name.eq_ignore_ascii_case("Metadata/brim_ear_points.txt")
 }

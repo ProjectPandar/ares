@@ -34,6 +34,18 @@ impl ModelDocument<Option<serde::de::IgnoredAny>> {
     }
 }
 
+impl ModelDocument {
+    pub(crate) fn empty() -> Self {
+        Self {
+            unit: ModelUnit::default(),
+            required_extensions: String::new(),
+            metadata: Vec::new(),
+            resources: Resources::default(),
+            build: Build::default(),
+        }
+    }
+}
+
 impl<B> ModelDocument<B> {
     pub(crate) fn inherit_metadata_names(&mut self) {
         let mut current = String::new();
