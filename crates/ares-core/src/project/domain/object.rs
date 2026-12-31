@@ -62,34 +62,37 @@ impl ProjectObject {
     /// `ModelObject::delete_volume` (`Model.cpp:1470-1495`) plus the
     /// `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3071-3092`)
     /// settings transfer and `changed_object` (`:3109`, `Plater.cpp:22371-22377`).
+    /// `ModelVolume* v = this->volumes.front()` collapse in `ModelObject::delete_volume`
+    /// (`Model.cpp:1476-1490`): the last volume's matrix goes into every instance.
+    pub(crate) fn collapse_single_volume_into_instances(&mut self, new_volume_id: u32) {
+        let volume = &mut self.volumes[0];
+        let matrix = volume.transform();
+        for instance in &mut self.instances {
+            instance.transform = instance.transform.then(matrix);
+        }
+        volume.id = new_volume_id;
+        volume.set_transform(crate::Transform3d::IDENTITY);
+    }
+
     pub(crate) fn delete_volume(
         &mut self,
         index: usize,
         new_volume_id: u32,
     ) -> Result<(), crate::SliceError> {
-        let (matrix, options, slot) = if self.volumes.len() == 2 {
+        let (options, slot) = if self.volumes.len() == 2 {
             let remaining = &self.volumes[usize::from(index == 0)];
-            (
-                Some(remaining.transform()),
-                Some(remaining.part_options()?),
-                remaining.filament(),
-            )
+            (Some(remaining.part_options()?), remaining.filament())
         } else {
-            (None, None, None)
+            (None, None)
         };
         self.volumes.remove(index);
         if self.volumes.len() == 1 {
             let volume = &mut self.volumes[0];
-            volume.set_transform_and_preparation(crate::Transform3d::IDENTITY);
             volume.region_overrides = RegionOptionOverrides::default();
             volume.other_options.clear();
             volume.config_edits.clear();
-            volume.id = new_volume_id;
-            let matrix = matrix.unwrap();
+            self.collapse_single_volume_into_instances(new_volume_id);
             let options = options.unwrap();
-            for instance in &mut self.instances {
-                instance.transform = instance.transform.then(matrix);
-            }
             for (key, value) in &options {
                 self.set_option(key, Some(value))?;
             }

@@ -2,7 +2,7 @@
 
 use super::model_file::object_min_z;
 use super::painting::restore_painting;
-use super::{Point3d, Project, ProjectObject, ProjectVolume};
+use super::{Point3d, Project, ProjectVolume};
 use crate::SliceError;
 use std::sync::Arc;
 
@@ -27,16 +27,6 @@ fn scale_new_volume(volume: &mut ProjectVolume, factor: f32) {
     } else if factor == 1000.0 {
         volume.mark_converted_from_meters();
     }
-}
-
-fn collapse_volume_into_instances(item: &mut ProjectObject, id: u32) {
-    let volume = &mut item.volumes[0];
-    let matrix = volume.transform();
-    for instance in &mut item.instances {
-        instance.transform = instance.transform.then(matrix);
-    }
-    volume.id = id;
-    volume.set_transform(crate::Transform3d::IDENTITY);
 }
 
 impl Project {
@@ -114,8 +104,7 @@ impl Project {
         item.volumes.swap(volume_index, last);
         item.volumes.pop();
         if item.volumes.len() == 1 {
-            collapse_volume_into_instances(
-                item,
+            item.collapse_single_volume_into_instances(
                 collapse_id.expect("allocated for the last volume"),
             );
         }

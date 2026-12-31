@@ -25,9 +25,6 @@ fn replace_volume_with_model_keeps_config_type_matrix_and_uses_the_new_offset() 
     session
         .set_volume_option(object, 0, "sparse_infill_density", Some("40%"))
         .unwrap();
-    let old = session.project().objects()[object].volumes()[0].clone();
-    let old_offset = old.mesh_offset();
-    let old_matrix = old.transform();
     let bytes = std::fs::read(repo_root().join(TETRA)).unwrap();
     let loaded = read_model_file_geometry("irregular-tetrahedron.stl", &bytes).unwrap();
     let new_offset = loaded.project().objects()[0].volumes()[0].mesh_offset();
@@ -57,17 +54,11 @@ fn replace_volume_with_model_keeps_config_type_matrix_and_uses_the_new_offset() 
             .map(String::as_str),
         Some("4")
     );
-    let delta = [
-        new_offset[0] - old_offset[0],
-        new_offset[1] - old_offset[1],
-        new_offset[2] - old_offset[2],
-    ];
     assert_eq!(
         volume.transform().to_column_major(),
         ares_core::Transform3d::IDENTITY.to_column_major()
     );
     assert_eq!(volume.mesh_offset(), new_offset);
-    let _ = (old_offset, old_matrix, delta);
 }
 
 #[test]
