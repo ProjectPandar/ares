@@ -95,6 +95,9 @@ test("(b) moving an object stores the manifest and two members, and another tick
   await position.fill("120");
   await position.press("Enter");
   await page.clock.fastForward(10_000);
+  await expect
+    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
+    .toBe(true);
   await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
   const stored = await backupDb(page);
   expect(stored.owners[0]).toMatchObject({ origin: expect.any(String), closed: false });
@@ -113,9 +116,11 @@ test("(f) when the backup database fails, three ticks show one warning and Save 
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
   await position.fill("120");
   await position.press("Enter");
-  await page.clock.fastForward(30_000);
-  await expect(page.getByTestId("backup-warning")).toHaveCount(1);
-  expect(await backupRequests(page)).toBe(2);
+  for (const count of [1, 2, 3]) {
+    await page.clock.runFor(10_000);
+    await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(count);
+    await expect(page.getByTestId("backup-warning")).toHaveCount(1);
+  }
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
   const saveAs = page.getByRole("dialog", { name: "Save file as" });
