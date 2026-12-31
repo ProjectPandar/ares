@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { showToolError } from "../state/toolError";
+import { viewerProbesEnabled } from "./viewerProbe";
 import type {
   CoordinateType,
   InstanceFrame,
@@ -8,9 +9,9 @@ import type {
   SelectionTransformOperation,
 } from "@ares-slicer/wasm";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { ConvexHull } from "three/addons/math/ConvexHull.js";
 import type { GizmoHit } from "./gizmos";
 import { objectScaleMatrix } from "./handleFrame";
+import { groupModelPartHull } from "./hullPoints";
 import { grabberAxes, scaleRatio } from "./scaleGizmo";
 import {
   beginSelectionDrag,
@@ -52,7 +53,7 @@ export type SelectionHandlers = {
     keys: readonly SelectionKey[];
     single: boolean;
   } | null;
-  geometry: (keys: readonly number[]) => Promise<SelectionGeometry>;
+  geometry: (keys: readonly number[], coordinates: CoordinateType) => Promise<SelectionGeometry>;
   transform: (mode: SelectionMode, keys: readonly number[], operation: SelectionTransformOperation) => Promise<void>;
 };
 
@@ -114,35 +115,6 @@ const UP = new THREE.Vector3(0, 0, 1);
 /** `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1968`): Selection::ensure_not_below_bed raises a previewed instance. */
 const SINKING_MIN_Z_THRESHOLD = 0.05;
 
-/** Model-part convex hull vertices in the instance group's local frame. */
-function modelPartHull(group: THREE.Object3D): THREE.Vector3[] {
-  const points: THREE.Vector3[] = [];
-  const point = new THREE.Vector3();
-  const local = new THREE.Matrix4();
-  const toGroup = new THREE.Matrix4().copy(group.matrixWorld).invert();
-  group.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || node.userData.volumeType !== "ModelPart") return;
-    const positions = node.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (!positions) return;
-    local.multiplyMatrices(toGroup, node.matrixWorld);
-    for (let index = 0; index < positions.count; index++) {
-      points.push(point.fromBufferAttribute(positions, index).applyMatrix4(local).clone());
-    }
-  });
-  if (points.length < 4) return points;
-  const hull = new ConvexHull().setFromPoints(points);
-  if (hull.faces.length === 0) return points;
-  const vertices = new Set<THREE.Vector3>();
-  for (const face of hull.faces) {
-    let edge = face.edge;
-    do {
-      vertices.add(edge.head().point);
-      edge = edge.next;
-    } while (edge !== face.edge);
-  }
-  return vertices.size === 0 ? points : [...vertices];
-}
-
 /** Exact world top of the drawn model-part meshes (`Selection::ensure_not_below_bed`). */
 function modelPartTop(group: THREE.Object3D, hull: () => THREE.Vector3[]): number {
   const cheap = new THREE.Box3();
@@ -184,6 +156,7 @@ export function attachInstanceDrag(
   signal: AbortSignal,
 ) {
   let drag: Drag | null = null;
+  let showMatrices = false;
   const raycaster = new THREE.Raycaster();
   const ray = (event: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
@@ -205,7 +178,7 @@ export function attachInstanceDrag(
     }
     current.group.updateMatrixWorld(true);
     if (!current.gizmo || current.gizmo.kind === "axis") {
-      const maxZ = modelPartTop(current.group, () => (current.hull ??= modelPartHull(current.group)));
+      const maxZ = modelPartTop(current.group, () => (current.hull ??= groupModelPartHull(current.group)));
       if (maxZ < SINKING_MIN_Z_THRESHOLD) {
         current.group.matrix.elements[14] += SINKING_MIN_Z_THRESHOLD - maxZ;
         current.group.updateMatrixWorld(true);
@@ -222,6 +195,7 @@ export function attachInstanceDrag(
       if (event.button !== 0 || scene.blocked?.(event)) return;
       const pressed = scene.hit(ray(event));
       if (!pressed) return;
+      showMatrices = viewerProbesEnabled();
       const { gizmo, group } = pressed;
       const selectionData = scene.selection?.() ?? null;
       const selection =
@@ -271,7 +245,7 @@ export function attachInstanceDrag(
         drag.started = true;
         if (!drag.selection) handlers.start(drag.target);
       }
-      if (drag.selection) previewSelection(drag, canvas, scene);
+      if (drag.selection) previewSelection(drag, canvas, scene, showMatrices);
       else preview(drag);
     },
     { signal },
@@ -289,6 +263,7 @@ export function attachInstanceDrag(
     const handlers = edit();
     drag = null;
     delete canvas.dataset.dragMatrix;
+    delete canvas.dataset.dragMatrices;
     controls.enabled = true;
     if (cancel || !current.started || !handlers) {
       restoreDrag(current);
@@ -337,6 +312,11 @@ function selectionOperation(drag: Drag): SelectionTransformOperation {
       radians: gizmo.axis.toArray().map((component) => component * drag.angle) as Vec3,
     };
   }
+  if (gizmo?.kind === "axis" && gizmo.coordinates === "object") {
+    const displacement: Vec3 = [0, 0, 0];
+    displacement[gizmo.axisIndex] = drag.displacement.dot(gizmo.axis);
+    return { kind: "translate", displacement, coordinates: "object" };
+  }
   return {
     kind: "translate",
     displacement: drag.displacement.toArray() as Vec3,
@@ -345,7 +325,7 @@ function selectionOperation(drag: Drag): SelectionTransformOperation {
 }
 
 /** The selection drag's preview: the same world delta on every selected group or volume. */
-function previewSelection(drag: Drag, canvas: HTMLCanvasElement, scene: DragScene) {
+function previewSelection(drag: Drag, canvas: HTMLCanvasElement, scene: DragScene, showMatrices: boolean) {
   const selection = drag.selection;
   if (!selection) return;
   const { gizmo } = drag;
@@ -364,8 +344,31 @@ function previewSelection(drag: Drag, canvas: HTMLCanvasElement, scene: DragScen
     kind = "translate";
     delta = new THREE.Matrix4().makeTranslation(drag.displacement.x, drag.displacement.y, drag.displacement.z);
   }
-  const previewed = selection.preview.preview(kind, delta, rotation);
+  const objectTranslation =
+    kind === "translate" && gizmo?.kind === "axis" && gizmo.coordinates === "object"
+      ? (() => {
+          const local = new THREE.Vector3();
+          local.setComponent(gizmo.axisIndex, drag.displacement.dot(gizmo.axis));
+          return local;
+        })()
+      : undefined;
+  const previewed = selection.preview.preview(kind, delta, rotation, objectTranslation);
   canvas.dataset.dragMatrix = JSON.stringify(selection.preview.matrix().toArray());
+  if (showMatrices) {
+    canvas.dataset.dragMatrices = JSON.stringify(
+      selection.data.allGroups
+        .filter((group) =>
+          selection.data.keys.some(([object, , instance]) => {
+            const ref = group.userData.ref as { object: number; instance: number } | undefined;
+            return ref?.object === object && ref.instance === instance;
+          }),
+        )
+        .map((group) => {
+          group.updateWorldMatrix(true, false);
+          return group.matrix.toArray();
+        }),
+    );
+  }
   scene.previewed(previewed);
 }
 
@@ -437,7 +440,7 @@ function commit(drag: Drag, handlers: EditHandlers): Promise<void> {
   if (gizmo?.kind === "ring") {
     return handlers.rotate(target, gizmo.axis.toArray().map((component) => component * drag.angle) as Vec3);
   }
-  if (gizmo?.kind === "axis" && gizmo.coordinates === "object" && gizmo.frame) {
+  if (gizmo?.kind === "axis" && gizmo.coordinates === "object") {
     const scalar = drag.displacement.dot(gizmo.axis);
     const displacement: Vec3 = [0, 0, 0];
     displacement[gizmo.axisIndex] = scalar;

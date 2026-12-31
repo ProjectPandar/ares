@@ -45,6 +45,7 @@ uniform int printVolumeType;
 uniform vec4 printVolumeXY;
 uniform vec2 printVolumeZ;
 uniform bool printVolumeEnabled;
+uniform vec3 extruderPrintableHeights;
 varying vec2 vIntensity;
 varying vec3 vWorldPos;
 varying float vWorldNormalZ;
@@ -76,6 +77,12 @@ void main() {
   }
   if (any(lessThan(pvCheckMin, vec3(0.0))) || any(greaterThan(pvCheckMax, vec3(0.0))))
     color.rgb = mix(color.rgb, vec3(0.0), 0.3333);
+  if (extruderPrintableHeights.x >= 1.0) {
+    vec3 ephCheckMin = (vWorldPos - vec3(printVolumeXY.x, printVolumeXY.y, extruderPrintableHeights.y)) * 10000.0;
+    vec3 ephCheckMax = (vWorldPos - vec3(printVolumeXY.z, printVolumeXY.w, extruderPrintableHeights.z)) * 10000.0;
+    bool isOutPrintableHeight = all(greaterThan(ephCheckMin, vec3(1.0))) && all(lessThan(ephCheckMax, vec3(1.0)));
+    color.rgb = isOutPrintableHeight ? mix(color.rgb, vec3(0.0), 0.7) : color.rgb;
+  }
   gl_FragColor = vec4(vec3(vIntensity.y) + color.rgb * vIntensity.x, color.a);
 }
 `;
@@ -136,9 +143,10 @@ export interface PrintVolume {
   type: 0 | 1 | 2;
   xy: [number, number, number, number];
   z: [number, number];
+  heights: [number, number] | null;
 }
 
-const NO_PRINT_VOLUME: PrintVolume = { type: 2, xy: [0, 0, 0, 0], z: [0, 0] };
+const NO_PRINT_VOLUME: PrintVolume = { type: 2, xy: [0, 0, 0, 0], z: [0, 0], heights: null };
 
 /** One `gouraud` material (`GLCanvas3D.cpp:9770-9800`, `3DScene.cpp:1265-1358`). */
 export function gouraudMaterial(color: Rgba, transparent: boolean) {
@@ -154,6 +162,7 @@ export function gouraudMaterial(color: Rgba, transparent: boolean) {
       printVolumeXY: { value: new THREE.Vector4(...NO_PRINT_VOLUME.xy) },
       printVolumeZ: { value: new THREE.Vector2(...NO_PRINT_VOLUME.z) },
       printVolumeEnabled: { value: false },
+      extruderPrintableHeights: { value: new THREE.Vector3(0, 0, 0) },
     },
     transparent,
     clipping: true,

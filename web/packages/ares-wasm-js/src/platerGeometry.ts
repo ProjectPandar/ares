@@ -10,6 +10,7 @@ import type {
   SelectionGeometry,
   SelectionMode,
   SelectionTransformOperation,
+  SinkingContour,
 } from "./types.js";
 
 type Vec3 = [number, number, number];
@@ -60,13 +61,20 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
   }
 
   /** The world-space selection box and bounding sphere of `keys` (`Selection::get_bounding_box` / `get_bounding_sphere`). */
-  async selectionGeometry(keys: readonly number[]): Promise<SelectionGeometry> {
+  async selectionGeometry(keys: readonly number[], coordinates: CoordinateType): Promise<SelectionGeometry> {
     const request = {
       kind: "platerSelectionGeometry" as const,
       sessionId: this.sessionId,
       keys: [...keys],
+      coordinates,
     };
     return (await this.request(request)) as SelectionGeometry;
+  }
+
+  /** Every sinking volume's white contour, one entry per volume instance, xy z triangles in world coordinates. */
+  async sinkingContours(): Promise<SinkingContour[]> {
+    const request = { kind: "platerSinkingContours" as const, sessionId: this.sessionId };
+    return (await this.request(request)) as SinkingContour[];
   }
 
   /** Sets one Position coordinate in `coordinates` (the Position fields, `change_position_value`). */

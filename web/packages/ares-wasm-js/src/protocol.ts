@@ -591,6 +591,12 @@ export type WorkerRequest =
       kind: "platerSelectionGeometry";
       sessionId: number;
       keys: number[];
+      coordinates: CoordinateType;
+    }
+  | {
+      id: number;
+      kind: "platerSinkingContours";
+      sessionId: number;
     }
   | {
       id: number;

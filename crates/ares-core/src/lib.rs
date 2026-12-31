@@ -45,6 +45,7 @@ mod stod;
 pub use geometry::section_cut::{
     ClippingPlane, SectionCut, SectionCutOptions, SectionIsland, cut_mesh as cut_section_mesh,
 };
+pub use geometry::sinking_contour::sinking_contour_band;
 
 pub use cad::CadImportOptions;
 pub use config_rules::{

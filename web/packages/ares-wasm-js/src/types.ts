@@ -168,6 +168,13 @@ export interface SceneVolume {
   partlyInside?: boolean;
 }
 
+export interface SinkingContour {
+  object: number;
+  volume: number;
+  instance: number;
+  vertices: Float32Array;
+}
+
 export interface SceneInstance {
   /** `[object_id, instance_id, loaded_label_id]` plate identity. */
   id: [number, number, number];
@@ -271,6 +278,8 @@ export interface ScenePrintVolume {
   xyData: [number, number, number, number];
   /** [min z, max z]. */
   zData: [number, number];
+  /** First two `extruder_printable_height` values, when at least two exist. */
+  extruderPrintableHeights?: [number, number] | null;
 }
 
 export interface PlateSpiralMode {
@@ -351,6 +360,8 @@ export interface SelectionGeometry {
   size: [number, number, number];
   sphereCenter: [number, number, number];
   sphereRadius: number;
+  axes: [[number, number, number], [number, number, number], [number, number, number]];
+  moveAxes: [[number, number, number], [number, number, number], [number, number, number]][];
 }
 
 /** `ECoordinatesType` (`GUI_Geometry.hpp:7`) choices the web sends for one whole copy. */

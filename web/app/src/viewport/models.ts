@@ -97,11 +97,6 @@ export class ModelMaterials {
     this.#slopeNormalZ = normalZ;
   }
 
-  /** Support Painting's overhang highlight: `normal_z = -cos(angle)` (`GLGizmoFdmSupports.cpp:99, 229, 445`). */
-  setSlope(angleDeg: number | null) {
-    this.setSlopeNormalZ(angleDeg === null ? null : -Math.cos((Math.min(Math.max(angleDeg, 0), 90) * Math.PI) / 180));
-  }
-
   setPrintVolume(volume: PrintVolume) {
     this.#printVolume = volume;
     for (const material of this.#materials.values()) this.#applyPrintVolume(material);
@@ -111,6 +106,11 @@ export class ModelMaterials {
     material.uniforms.printVolumeType.value = this.#printVolume.type;
     material.uniforms.printVolumeXY.value.set(...this.#printVolume.xy);
     material.uniforms.printVolumeZ.value.set(...this.#printVolume.z);
+    material.uniforms.extruderPrintableHeights.value.set(
+      this.#printVolume.heights ? 2 : 0,
+      this.#printVolume.heights?.[0] ?? 0,
+      this.#printVolume.heights?.[1] ?? 0,
+    );
   }
 
   /** Per-mesh `gouraud` uniforms that depend on the volume transform and state. */
@@ -214,7 +214,7 @@ export function updateInstances(models: THREE.Group, scene: Scene): boolean {
 /** The core's `print_volume` JSON (`GLCanvas3D.cpp:9719-9745`) for the shader uniforms. */
 export function printVolumeFromScene(volume: ScenePrintVolume | undefined): PrintVolume {
   if (!volume) return NO_PRINT_VOLUME;
-  return { type: volume.type, xy: volume.xyData, z: volume.zData };
+  return { type: volume.type, xy: volume.xyData, z: volume.zData, heights: volume.extruderPrintableHeights ?? null };
 }
 
 /** Color Painting's states: NONE, then filaments 1 to `EnforcerBlockerType::ExtruderMax` (32). */

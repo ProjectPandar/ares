@@ -29,7 +29,7 @@ export function instanceEditHandlers(select: (object: number) => void): EditHand
         const state = selectionTransform(scene, filamentSelection);
         return state && !state.single ? { mode: state.mode, keys: state.keys, single: state.single } : null;
       },
-      geometry: (keys) => useApp.getState().plater!.selectionGeometry(keys),
+      geometry: (keys, coordinates) => useApp.getState().plater!.selectionGeometry(keys, coordinates),
       transform: async (mode, keys, operation) => {
         takeSnapshot();
         await transformSelection(mode, keys, operation);

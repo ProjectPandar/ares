@@ -38,6 +38,7 @@ pub(crate) struct ScenePrintVolume {
     pub(crate) kind: u8,
     pub(crate) xy_data: [f64; 4],
     pub(crate) z_data: [f64; 2],
+    pub(crate) extruder_printable_heights: Option<[f32; 2]>,
 }
 
 impl ScenePrintVolume {
@@ -64,6 +65,9 @@ impl ScenePrintVolume {
             kind,
             xy_data,
             z_data,
+            extruder_printable_heights: shading
+                .extruder_printable_heights
+                .map(|heights| [heights[0] as f32, heights[1] as f32]),
         }
     }
 }

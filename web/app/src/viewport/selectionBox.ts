@@ -5,6 +5,7 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { SelectionKey } from "../state/selectionTransform";
 import type { SelectionMode } from "../state/selectionMode";
+import { hullWorldPoints } from "./hullPoints";
 
 type Box = { min: THREE.Vector3; max: THREE.Vector3 };
 
@@ -21,7 +22,7 @@ function meshFor(models: THREE.Group, key: SelectionKey) {
   return undefined;
 }
 
-function corners(box: THREE.Box3): THREE.Vector3[] {
+function corners(box: Box): THREE.Vector3[] {
   const result: THREE.Vector3[] = [];
   for (let index = 0; index < 8; index += 1)
     result.push(
@@ -32,12 +33,6 @@ function corners(box: THREE.Box3): THREE.Vector3[] {
       ),
     );
   return result;
-}
-
-function localCorners(mesh: THREE.Mesh): THREE.Vector3[] {
-  const geometry = mesh.geometry as THREE.BufferGeometry;
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  return corners(geometry.boundingBox!).map((point) => point.applyMatrix4(mesh.matrixWorld));
 }
 
 function instanceAxes(models: THREE.Group, key: SelectionKey): [THREE.Vector3, THREE.Vector3, THREE.Vector3] {
@@ -61,7 +56,7 @@ export function orientedBox(
   const points: THREE.Vector3[] = [];
   for (const key of keys) {
     const mesh = meshFor(models, key);
-    if (mesh) points.push(...localCorners(mesh));
+    if (mesh) points.push(...hullWorldPoints(mesh));
   }
   if (points.length === 0) return null;
   const axes =
@@ -136,6 +131,7 @@ function boxPositions(box: Box, matrix: THREE.Matrix4, autoDrop: boolean): numbe
 export class SelectionBox {
   readonly #white: LineSegments2;
   readonly #yellow: LineSegments2;
+  probeCorners: number[] = [];
   readonly #whiteMaterial: LineMaterial;
   readonly #yellowMaterial: LineMaterial;
 
@@ -186,12 +182,19 @@ export class SelectionBox {
     if (!visible || !scene || !keys || keys.length === 0) {
       this.#white.visible = false;
       this.#yellow.visible = false;
+      this.probeCorners = [];
       return;
     }
     models.updateMatrixWorld(true);
     const selected = orientedBox(models, keys, coordinates);
     const autoDrop = keys.every((key) => scene.objects[key[0]]?.instances[key[2]]?.auto_drop !== false);
     const white: number[] = selected ? boxPositions(selected.box, selected.matrix, autoDrop) : [];
+    this.probeCorners = selected
+      ? corners(selected.box).flatMap((corner) => {
+          corner.applyMatrix4(selected.matrix);
+          return [corner.x, corner.y, corner.z];
+        })
+      : [];
     this.#white.geometry.dispose();
     this.#white.geometry = new LineSegmentsGeometry().setPositions(white);
     this.#white.visible = white.length > 0;

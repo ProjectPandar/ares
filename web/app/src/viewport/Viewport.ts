@@ -20,7 +20,7 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
-import { orientedBox, SelectionBox } from "./selectionBox";
+import { SelectionBox, orientedBox } from "./selectionBox";
 import { currentSelectionMode } from "../state/selectionMode";
 import { selectionTransform } from "../state/selectionTransform";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
@@ -60,6 +60,7 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
+import { SinkingContours } from "./sinkingContours";
 import { ViewportSection } from "./viewportSection";
 
 type CameraView = {
@@ -87,6 +88,7 @@ export class Viewport {
   readonly section: ViewportSection;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
+  readonly #sinkingContours = new SinkingContours();
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
     polygon: [
@@ -126,6 +128,7 @@ export class Viewport {
   #selectionTransform: SelectionTransformState | null = null;
   #selectionGeometry: SelectionGeometry | null = null;
   #selectionGeometryRequest = 0;
+  #selectionDragging = false;
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
@@ -188,7 +191,7 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-    this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#viewWireframe);
+    this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#viewWireframe, this.#sinkingContours);
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
@@ -364,6 +367,8 @@ export class Viewport {
           instanceDragHit(this.#models, !!this.#edit && this.#models.visible, this.#gizmos, this.#selection, raycaster),
         previewed: (preview: DragPreview) => this.#dragPreviewed(preview),
         ended: (committed) => {
+          this.#sinkingContours.end(committed);
+          this.#selectionDragging = false;
           this.#placeGizmo();
           this.onCenterOfMassDrag?.({ kind: "end", committed });
         },
@@ -373,12 +378,40 @@ export class Viewport {
       () => this.#edit,
       signal,
     );
+    canvas.addEventListener(
+      "pointermove",
+      (event) => {
+        if (this.#sinkingContours.size === 0 || event.buttons) return;
+        const rect = canvas.getBoundingClientRect();
+        const pointer = new THREE.Vector2(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -((event.clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(pointer, this.#camera);
+        const hit = raycaster.intersectObjects(this.#sinkingContours.pickRoots(this.#models), true)[0];
+        let target: { object: number; volume: number; instance: number } | null = null;
+        if (hit?.object instanceof THREE.Mesh) {
+          const ref = hit.object.parent?.userData.ref as { object: number; instance: number } | undefined;
+          if (ref)
+            target = { object: ref.object, volume: hit.object.userData.volumeIndex as number, instance: ref.instance };
+        }
+        const keys = target === null ? [] : (selectionTransform(this.#loadedScene, this.#selectionTargets)?.keys ?? []);
+        const selected =
+          target !== null &&
+          keys.some((key) => key[0] === target.object && key[1] === target.volume && key[2] === target.instance);
+        if (this.#sinkingContours.hover(target, selected)) this.render();
+      },
+      { signal },
+    );
     this.#attached = true;
     this.#size = [0, 0];
     this.#syncCenterOfMass();
     this.#fitCanvas();
   }
   #dragPreviewed(preview: DragPreview) {
+    this.#sinkingContours.preview(preview.target, preview.delta);
+    this.#selectionDragging = true;
     this.#placeGizmo();
     this.onCenterOfMassDrag?.({
       kind: "preview",
@@ -548,6 +581,7 @@ export class Viewport {
     this.#scene.remove(this.#bed);
     disposeGeometries(this.#bed);
     this.#bed = buildPlates(shape, origins, current, this.#plateMaterials, this.#overlays);
+    this.#bedView = undefined;
     this.#scene.add(this.#bed);
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
@@ -710,6 +744,13 @@ export class Viewport {
     const size = selected.box.max.clone().sub(selected.box.min);
     return [size.x, size.y, size.z];
   }
+  setSinkingContours(
+    contours: readonly { object: number; volume: number; instance: number; vertices: Float32Array }[] | null,
+  ) {
+    this.#sinkingContours.set(contours);
+    this.container.dataset.sinkingContours = String(this.#sinkingContours.size);
+    this.render();
+  }
 
   setMeasureSelection(selected: number[] | null) {
     this.#measure.setSelection(selected);
@@ -727,7 +768,28 @@ export class Viewport {
   #placeGizmo() {
     const visible = this.#edit && this.#models.visible;
     if (this.#selectionTransform) {
-      const geometry = visible ? this.#selectionGizmoGeometry() : null;
+      const base = visible ? this.#selectionGeometry : null;
+      let geometry = base;
+      if (base && this.#selectionDragging) {
+        const preview = orientedBox(this.#models, this.#selectionTransform.keys, this.#selection.coordinates);
+        if (preview) {
+          const axes = [0, 1, 2].map(
+            (column) =>
+              new THREE.Vector3().setFromMatrixColumn(preview.matrix, column).toArray() as [number, number, number],
+          ) as [[number, number, number], [number, number, number], [number, number, number]];
+          const center = new THREE.Vector3().setFromMatrixPosition(preview.matrix);
+          geometry = {
+            ...base,
+            center: [center.x, center.y, center.z],
+            size: [
+              preview.box.max.x - preview.box.min.x,
+              preview.box.max.y - preview.box.min.y,
+              preview.box.max.z - preview.box.min.z,
+            ],
+            axes,
+          };
+        }
+      }
       if (geometry) this.#gizmos.placeSelection(geometry, this.#scaleAxisEnabled());
       else this.#gizmos.place(null);
       this.render();
@@ -754,26 +816,6 @@ export class Viewport {
     }
     return meshes;
   }
-  #selectionGizmoGeometry(): SelectionGeometry | null {
-    const base = this.#selectionGeometry;
-    if (!base) return null;
-    if (this.#gizmos.mode === "rotate") return base;
-    const box = new THREE.Box3();
-    const meshes = this.#selectionMeshes();
-    if (meshes.length === 0) return base;
-    for (const mesh of meshes) {
-      mesh.updateWorldMatrix(true, false);
-      box.expandByObject(mesh, true);
-    }
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-    return {
-      center: [center.x, center.y, center.z],
-      size: [size.x, size.y, size.z],
-      sphereCenter: base.sphereCenter,
-      sphereRadius: base.sphereRadius,
-    };
-  }
   #refreshSelectionGizmo() {
     const selection = this.#edit?.selection?.state() ?? null;
     const request = ++this.#selectionGeometryRequest;
@@ -788,13 +830,15 @@ export class Viewport {
     this.#selectionGeometry = null;
     this.#gizmos.refresh(undefined, undefined, undefined, this.#selection.coordinates);
     this.#placeGizmo();
-    void this.#edit!.selection!.geometry(flatSelectionKeys(selection.keys))
+    void this.#edit!.selection!.geometry(flatSelectionKeys(selection.keys), this.#selection.coordinates)
       .then((geometry) => {
         if (request !== this.#selectionGeometryRequest) return;
         this.#selectionGeometry = geometry;
         this.#placeGizmo();
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        console.error(error);
+      });
   }
   #selectionDragData(): SelectionDragData | null {
     const selection = this.#edit?.selection;
@@ -1007,22 +1051,21 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
-  /** GLCanvas3D.cpp:11268-11281: plate view, then the selection, all volumes (assemble view) or the bed. */
+  /** GLCanvas3D.cpp:11268-11290: plate view direction, then bed or selected instance. */
   zoomFit() {
     this.setView("plate");
-    const box = new THREE.Box3();
-    this.#models.updateMatrixWorld(true);
-    const keys =
-      this.#selectionTransform?.keys ?? selectionTransform(this.#loadedScene, this.#selectionTargets)?.keys ?? [];
-    for (const mesh of this.#selectionMeshes(keys)) box.expandByObject(mesh, true);
-    const center = box.isEmpty() ? null : zoomToBox(this.#camera, box, "objects");
-    if (!center) {
-      this.zoomTo(this.#assembleView ? "objects" : "bed");
+    const group = this.#selection.group();
+    if (group) {
+      const box = new THREE.Box3().setFromObject(group);
+      const center = zoomToBox(this.#camera, box, "objects");
+      if (center) {
+        this.#controls.target.copy(center);
+        this.#controls.update();
+      }
+      this.render();
       return;
     }
-    this.#controls.target.copy(center);
-    this.#controls.update();
-    this.render();
+    this.zoomTo("bed");
   }
 
   #zoom(target: camera.ZoomTarget) {
@@ -1086,6 +1129,7 @@ export class Viewport {
       this.#plateMaterials,
       this.#overlays,
     );
+    this.#bedView = undefined;
     this.#scene.add(this.#bed);
     this.render();
   }
@@ -1112,6 +1156,9 @@ export class Viewport {
       mode: currentSelectionMode(),
       visible: this.#gizmos.mode === null,
     });
+    if (this.#selectionBox.probeCorners.length > 0)
+      this.container.dataset.selectionBox = JSON.stringify(this.#selectionBox.probeCorners);
+    else delete this.container.dataset.selectionBox;
     this.#objectLabels.update({
       models: this.#models,
       scene: boxScene,
@@ -1153,30 +1200,6 @@ export class Viewport {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();
     }
-    if (this.#assembleView && viewerProbesEnabled()) {
-      const rect = this.container.getBoundingClientRect();
-      const box = new THREE.Box3();
-      const center = new THREE.Vector3();
-      const points: { object: number; volume: number; x: number; y: number; selected: boolean }[] = [];
-      this.#models.traverse((mesh) => {
-        if (!(mesh instanceof THREE.Mesh) || !mesh.visible) return;
-        const object = mesh.userData.objectId as number | undefined;
-        const volume = mesh.userData.volumeId as number | undefined;
-        if (object === undefined || volume === undefined) return;
-        box.setFromObject(mesh).getCenter(center).project(this.#camera);
-        const selected = this.#selectionTargets.some(
-          (target) => target.object === object && (target.volume === undefined || target.volume === volume),
-        );
-        points.push({
-          object,
-          volume,
-          x: ((center.x + 1) / 2) * rect.width,
-          y: ((1 - center.y) / 2) * rect.height,
-          selected,
-        });
-      });
-      this.container.dataset.pickPoints = JSON.stringify(points);
-    } else delete this.container.dataset.pickPoints;
     for (const listener of this.#drawListeners) listener();
   }
 

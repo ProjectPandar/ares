@@ -447,6 +447,26 @@ export function ViewportView({
   }, [viewport, editable]);
   // A layout effect: a result is set before its first enabled view below.
   useLayoutEffect(() => viewport?.setToolpaths(toolpaths), [viewport, toolpaths]);
+  // `GLVolume::SinkingContours::update`: core decides which parts sink; keep the old line until the answer.
+  useEffect(() => {
+    if (!viewport || !editable || !plater || !scene) {
+      viewport?.setSinkingContours(null);
+      return;
+    }
+    let live = true;
+    void plater
+      .sinkingContours()
+      .then((contours) => {
+        if (live) viewport.setSinkingContours(contours);
+      })
+      .catch((reason: unknown) => {
+        if (live) showToolError(reason);
+      });
+    return () => {
+      live = false;
+    };
+  }, [viewport, editable, plater, scene]);
+
   // A new scene or slice result is re-framed: Prepare the plate, Preview the print.
   useEffect(() => {
     if (!viewport) return;

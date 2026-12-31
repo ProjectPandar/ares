@@ -5,8 +5,10 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
+import { normalize } from "./orcaGcode";
 import { expectNative } from "./presetDraftNative";
 import { openProject, saveProject, slicePlate, status } from "./mixedFilamentProject";
+import { choose } from "./presetSliceHelpers";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/preset-draft-slots/`;
@@ -103,3 +105,50 @@ test("H2D edits each filament preset separately and matches Native --slice 0 on 
   expect(densityLine(gcode)).toBe("1.4,1.37");
   await expectNative(capture, saved, work);
 });
+
+for (const [printer, ...filaments] of [
+  [
+    "Bambu Lab X1 Carbon",
+    "Bambu PLA Basic @BBL X1C",
+    "Bambu PETG HF @BBL X1C",
+    "Bambu ABS @BBL X1C",
+    "Bambu PLA Matte @BBL X1C",
+  ],
+  [
+    "Bambu Lab H2D",
+    "Bambu PLA Basic @BBL H2D",
+    "Bambu PETG HF @BBL H2D 0.4 nozzle",
+    "Bambu ABS @BBL H2D",
+    "Bambu PLA Matte @BBL H2D",
+  ],
+]) {
+  test(`a new project on ${printer} gives every slot its own filament's values, also after opening it again`, async ({
+    page,
+  }) => {
+    test.setTimeout(600_000);
+    const work = `${artifacts}new-${printer.split(" ").at(-1)}/`;
+    mkdirSync(work, { recursive: true });
+    await openProject(page, `${root}tests/parity/cube10.stl`);
+    await choose(page, "Printer preset", "System presets", printer);
+    for (const [index, filament] of filaments.entries()) {
+      const name = `Filament ${index + 1} preset`;
+      if (index > 0) await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+      await page.getByRole("button", { name, exact: true }).click();
+      await page
+        .getByRole("listbox", { name, exact: true })
+        .getByRole("option", { name: filament, exact: true })
+        .click();
+      await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+    }
+    await page.getByRole("button", { name: "Edit filament for cube10.stl", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "Filament 4", exact: true }).click();
+    const capture = `${work}plate_1.gcode`;
+    const gcode = await slicePlate(page, capture);
+    const saved = `${work}saved.3mf`;
+    await saveProject(page, saved);
+    await expectNative(capture, saved, work);
+    await openProject(page, saved);
+    const opened = await slicePlate(page, `${work}opened.gcode`);
+    expect(normalize(opened, "Ares")).toBe(normalize(gcode, "Ares"));
+  });
+}

@@ -1,5 +1,6 @@
 import type { SelectionGeometry, SelectionMode, SelectionTransformOperation } from "@ares-slicer/wasm";
 import * as THREE from "three";
+import { groupModelPartRange } from "./hullPoints";
 
 /** `SINKING_Z_THRESHOLD` (`Model.hpp:1781`, a float) and `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1968`). */
 const SINKING_Z_THRESHOLD = -0.001;
@@ -38,6 +39,7 @@ export type SelectionPreview = {
     kind: "translate" | "rotate" | "scale",
     delta: THREE.Matrix4,
     rotation: THREE.Vector3,
+    objectTranslation?: THREE.Vector3,
   ) => {
     target: { object: number; instance: number };
     delta: THREE.Matrix4;
@@ -49,28 +51,6 @@ export type SelectionPreview = {
 function groupRef(group: THREE.Object3D) {
   const ref = group.userData.ref as { object: number; instance: number } | undefined;
   return ref ?? { object: -1, instance: -1 };
-}
-
-function modelPartRange(group: THREE.Object3D): [number, number] {
-  let min = Infinity;
-  let max = -Infinity;
-  const point = new THREE.Vector3();
-  group.updateWorldMatrix(true, true);
-  group.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || node.userData.volumeType !== "ModelPart") return;
-    const positions = node.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (!positions) return;
-    for (let index = 0; index < positions.count; index++) {
-      point.fromBufferAttribute(positions, index).applyMatrix4(node.matrixWorld);
-      min = Math.min(min, point.z);
-      max = Math.max(max, point.z);
-    }
-  });
-  if (!Number.isFinite(min)) {
-    const z = group.matrix.elements[14];
-    return [z, z];
-  }
-  return [min, max];
 }
 
 function selectionIncludesGroup(data: SelectionDragData, group: THREE.Object3D) {
@@ -95,7 +75,7 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
       object: ref.object,
       instance: ref.instance,
       matrix: group.matrix.clone(),
-      minZ: modelPartRange(group)[0],
+      minZ: groupModelPartRange(group)[0],
       autoDrop: data.autoDrop(ref.object, ref.instance),
     };
   });
@@ -124,6 +104,9 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
       }
     }
   }
+  const moveAxes = new Map<string, number[][]>(
+    data.keys.map(([object, , instance], index) => [`${object}:${instance}`, data.geometry.moveAxes[index]!]),
+  );
   const firstKey = data.keys[0]!;
   const firstTarget = { object: firstKey[0], instance: firstKey[2] };
   const firstEntry =
@@ -151,7 +134,7 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
 
   const dropAfterTransform = () => {
     for (const entry of entries) {
-      const [minAfter] = modelPartRange(entry.group);
+      const [minAfter] = groupModelPartRange(entry.group);
       if (entry.autoDrop && (entry.minZ >= SINKING_Z_THRESHOLD || minAfter > SINKING_Z_THRESHOLD) && minAfter !== 0) {
         entry.group.matrix.elements[14] += -minAfter;
         entry.group.updateMatrixWorld(true);
@@ -161,7 +144,7 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
 
   const groundAfterMove = () => {
     for (const entry of entries) {
-      const [minZ, maxZ] = modelPartRange(entry.group);
+      const [minZ, maxZ] = groupModelPartRange(entry.group);
       if (maxZ < SINKING_MIN_Z_THRESHOLD) {
         entry.group.matrix.elements[14] += SINKING_MIN_Z_THRESHOLD - maxZ;
         entry.group.updateMatrixWorld(true);
@@ -172,11 +155,29 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
     }
   };
 
-  const apply = (kind: "translate" | "rotate" | "scale", delta: THREE.Matrix4, rotation: THREE.Vector3) => {
+  const apply = (
+    kind: "translate" | "rotate" | "scale",
+    delta: THREE.Matrix4,
+    rotation: THREE.Vector3,
+    objectTranslation?: THREE.Vector3,
+  ) => {
     restore();
     if (instanceMode) {
       for (const entry of selected) {
-        entry.group.matrix.multiplyMatrices(delta, entry.matrix);
+        entry.group.matrix.copy(entry.matrix);
+        if (kind === "translate" && objectTranslation) {
+          // Each copy moves by its `moveAxes` times the object displacement
+          // (`Selection::translate`, `Selection.cpp:1283-1297`).
+          const axes = moveAxes.get(`${entry.object}:${entry.instance}`);
+          const d = [objectTranslation.x, objectTranslation.y, objectTranslation.z];
+          if (!axes) throw new Error("missing move axes for selected copy");
+          for (let row = 0; row < 3; row += 1) {
+            const shift = axes[0][row] * d[0] + axes[1][row] * d[1] + axes[2][row] * d[2];
+            entry.group.matrix.elements[12 + row] += shift;
+          }
+        } else {
+          entry.group.matrix.multiplyMatrices(delta, entry.matrix);
+        }
         entry.group.updateMatrixWorld(true);
       }
       const type = syncType(kind, rotation);
@@ -221,8 +222,8 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
   };
 
   return {
-    preview: (kind, delta, rotation) => {
-      apply(kind, delta, rotation);
+    preview: (kind, delta, rotation, objectTranslation) => {
+      apply(kind, delta, rotation, objectTranslation);
       const matrix = firstEntry.group.matrix.clone();
       return {
         target: firstTarget,

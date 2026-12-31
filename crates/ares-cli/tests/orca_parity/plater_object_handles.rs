@@ -251,3 +251,111 @@ fn expect<T, E>(result: Result<T, E>) -> T {
         Err(_) => panic!("wasm binding returned an error"),
     }
 }
+
+#[test]
+fn plater_object_handles_selection_geometry_object_axes_follow_first_copy() {
+    use ares_core::plater::SelectionKey;
+    let c = FRAC_1_SQRT_2;
+    let mut session = load(SIBLINGS);
+    session
+        .translate_instance_in(0, 1, [0.0, 10.0, 0.0], CoordinateType::World)
+        .unwrap();
+    session
+        .rotate_instance(0, 0, [0.0, 0.0, FRAC_PI_4])
+        .unwrap();
+    let keys = [
+        SelectionKey {
+            object: 0,
+            volume: 0,
+            instance: 1,
+        },
+        SelectionKey {
+            object: 0,
+            volume: 0,
+            instance: 0,
+        },
+    ];
+    let axes = [[c, c, 0.0], [-c, c, 0.0], [0.0, 0.0, 1.0]];
+    let identity_axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    // Copy A is turned Rz45 at (90,110); copy B is unrotated at (130,120).
+    let corners: [[[f64; 3]; 8]; 2] = std::array::from_fn(|copy| {
+        std::array::from_fn(|index| {
+            let x = if index & 1 == 0 { -5.0 } else { 5.0 };
+            let y = if index & 2 == 0 { -5.0 } else { 5.0 };
+            let z = if index & 4 == 0 { -5.0 } else { 5.0 };
+            if copy == 0 {
+                [c * x - c * y + 90.0, c * x + c * y + 110.0, z + 5.0]
+            } else {
+                [x + 130.0, y + 120.0, z + 5.0]
+            }
+        })
+    });
+    let mut min = [f64::MAX; 3];
+    let mut max = [f64::MIN; 3];
+    for world in corners.iter().flatten() {
+        for (axis, direction) in axes.iter().enumerate() {
+            let value = direction[0] * world[0] + direction[1] * world[1] + direction[2] * world[2];
+            min[axis] = min[axis].min(value);
+            max[axis] = max[axis].max(value);
+        }
+    }
+    let mean = std::array::from_fn::<f64, 3, _>(|axis| 0.5 * (min[axis] + max[axis]));
+    let center = std::array::from_fn::<f64, 3, _>(|row| {
+        axes[0][row] * mean[0] + axes[1][row] * mean[1] + axes[2][row] * mean[2]
+    });
+    let size = std::array::from_fn::<f64, 3, _>(|axis| max[axis] - min[axis]);
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let assert_geometry = |geometry: &ares_core::plater::SelectionGeometry,
+                           expected_move_axes: [[[f64; 3]; 3]; 2]| {
+        assert!(
+            geometry
+                .center
+                .iter()
+                .zip(&center)
+                .all(|(&a, &b)| close(a, b))
+        );
+        assert!(geometry.size.iter().zip(&size).all(|(&a, &b)| close(a, b)));
+        assert!(
+            geometry
+                .axes
+                .iter()
+                .flatten()
+                .zip(axes.iter().flatten())
+                .all(|(&a, &b)| close(a, b))
+        );
+        assert_eq!(geometry.move_axes.len(), 2);
+        assert!(
+            geometry
+                .move_axes
+                .iter()
+                .flatten()
+                .flatten()
+                .zip(expected_move_axes.iter().flatten().flatten())
+                .all(|(&a, &b)| close(a, b))
+        );
+    };
+    // keys = [B, A]; move axes follow the requested key order, the box uses the first (lowest)
+    // selected volume's instance axes (copy A, Rz45).
+    for (requested, expected_move_axes) in [
+        (&keys, [identity_axes, axes]),
+        (&[keys[1], keys[0]], [axes, identity_axes]),
+    ] {
+        let geometry = session
+            .selection_geometry(requested, CoordinateType::Object)
+            .unwrap();
+        assert_geometry(&geometry, expected_move_axes);
+    }
+    // Mirroring copy B in X leaves its move axes rotation-only; B is requested first.
+    session.mirror(0, 1, 0).unwrap();
+    let mirrored = session
+        .selection_geometry(&keys, CoordinateType::Object)
+        .unwrap();
+    assert_eq!(mirrored.move_axes.len(), 2);
+    assert!(
+        mirrored.move_axes[0]
+            .iter()
+            .flatten()
+            .zip(identity_axes.iter().flatten())
+            .all(|(&a, &b)| close(a, b))
+    );
+}

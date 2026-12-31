@@ -369,6 +369,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             kind: 2,
             xy_data: [0.0; 4],
             z_data: [0.0; 2],
+            extruder_printable_heights: None,
         },
         settings: None,
     }
