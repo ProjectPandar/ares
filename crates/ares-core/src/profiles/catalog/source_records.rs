@@ -277,38 +277,15 @@ pub(in crate::profiles) fn resolved_fields(
     position: usize,
     kind: ProfileKind,
 ) -> Result<ProjectSettingsRaw, SliceError> {
-    let layers = catalog.resolved_layers_with_scope(position)?;
     let mut raw = ProjectSettingsRaw::default();
     raw.extend(super::super::project_refresh::default_preset_fields(kind)?);
-    for (scope, layer) in layers {
-        let inherited_user = scope == Scope::User
-            && layer
-                .inherits
-                .as_deref()
-                .is_some_and(|parent| !parent.is_empty());
-        let mut authored = ProjectSettingsRaw::default();
-        authored.extend(layer.fields.clone());
-        authored.handle_legacy();
-        authored
-            .normalize_authored_preset_vectors()
-            .map_err(SliceError::InvalidInput)?;
-        if inherited_user {
-            super::super::preset_merge::merge_inherited_preset(&mut raw, &authored, kind)?;
-            if kind == ProfileKind::Machine {
-                // Preset.cpp:355-371 pads inherited printer variant vectors and never truncates.
-                super::super::preset_normalization::complete_machine_variants(&mut raw, true)?;
-            }
-            super::super::preset_normalization::normalize(&mut raw, kind)?;
-            continue;
-        }
-        super::super::preset_normalization::replace_nil_from_defaults(&mut authored, &raw)?;
-        raw.extend_raw(&authored);
-        super::super::preset_normalization::extend_default_config_length(&mut raw)?;
-        if kind == ProfileKind::Machine && layer.instantiation.as_deref() != Some("false") {
-            super::super::preset_normalization::normalize_machine(&mut raw)?;
-        }
-    }
-    super::super::preset_normalization::normalize(&mut raw, kind)?;
+    let mut hooks = super::VendorChainHooks {
+        before: |_: &ProfileDocument, _: &mut ProjectSettingsRaw| Ok(()),
+        after: |_: &ProfileDocument, _: &mut ProjectSettingsRaw, _: &ProjectSettingsRaw| Ok(()),
+        complete_levels: true,
+    };
+    let layers = catalog.resolved_layers_with_scope(position)?;
+    super::resolve_vendor_chain(&layers, kind, &mut raw, &mut hooks)?;
     let default_keys = super::super::project_refresh::default_preset_fields_ref(kind)?;
     let invalid: Vec<String> = raw
         .entries()
