@@ -262,9 +262,6 @@ impl PlaterSession {
                 || options.snap.is_some()
                 || options.snaps.is_some()
                 || options.keep_as_parts.is_some()
-                || options.keep_upper.is_some()
-                || options.keep_lower.is_some()
-                || options.placement.is_some()
             {
                 return Err(js_error(
                     "groove and other cut options are mutually exclusive",
@@ -273,9 +270,20 @@ impl PlaterSession {
             let frame = options
                 .plane
                 .ok_or_else(|| js_error("a Dovetail cut requires a frame"))?;
+            let keep = [
+                options.keep_upper.unwrap_or(true),
+                options.keep_lower.unwrap_or(true),
+            ];
             return self
                 .session
-                .cut_with_groove(target, frame, groove, keep_paint)
+                .cut_with_groove(
+                    target,
+                    frame,
+                    groove,
+                    keep,
+                    options.placement.unwrap_or_default(),
+                    keep_paint,
+                )
                 .map_err(js_error);
         }
         if let Some(connectors) = options.connectors {

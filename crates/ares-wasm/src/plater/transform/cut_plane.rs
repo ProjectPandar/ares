@@ -1,6 +1,6 @@
 use ares_core::{
     CutConnector, CutConnectorAttributes, CutConnectorShape, CutConnectorStyle, CutConnectorType,
-    CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate,
+    CutFrame, CutGroove, CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate,
 };
 use wasm_bindgen::prelude::*;
 
@@ -161,6 +161,17 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = cutConnectorClear)]
     pub fn cut_connector_clear(&mut self) -> Result<(), JsValue> {
         self.session.cut_connector_clear().map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = cutGrooveMetrics)]
+    pub fn cut_groove_metrics(&self, frame: &str, groove: &str) -> Result<String, JsValue> {
+        let frame: CutFrame = serde_json::from_str(frame).map_err(js_error)?;
+        let groove: CutGroove = serde_json::from_str(groove).map_err(js_error)?;
+        let metrics = self
+            .session
+            .cut_groove_metrics(frame, groove)
+            .map_err(js_error)?;
+        serde_json::to_string(&metrics).map_err(js_error)
     }
 
     #[wasm_bindgen(js_name = cutPlaneValidation)]

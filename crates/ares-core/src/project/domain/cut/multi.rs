@@ -244,7 +244,7 @@ impl ProjectObject {
         let placements = match output {
             CutOutput::Separate(placements) => Some(placements),
             CutOutput::Parts | CutOutput::Selection => None,
-            CutOutput::Groove(_) | CutOutput::Connectors(_) => unreachable!(),
+            CutOutput::Groove(_, _) | CutOutput::Connectors(_) => unreachable!(),
         };
         let mut state = CutState {
             from_cut,

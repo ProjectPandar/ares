@@ -79,6 +79,9 @@ type CutResult =
 
 type CutWithGroove = {
   groove: CutGroove;
+  keepUpper?: boolean;
+  keepLower?: boolean;
+  placement?: CutPlacement;
   keepPaint?: boolean;
   connectors?: never;
   dowel?: never;
@@ -88,9 +91,6 @@ type CutWithGroove = {
   snap?: never;
   snaps?: never;
   keepAsParts?: never;
-  keepUpper?: never;
-  keepLower?: never;
-  placement?: never;
 };
 
 type CutWithStoredConnectors = {

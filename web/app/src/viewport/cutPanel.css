@@ -21,6 +21,10 @@
     color: var(--text-muted);
   }
 
+  & .cut-spacing-row {
+    color: var(--text-muted);
+  }
+
   & .cut-section-title {
     margin: 10px 0 4px;
     font-weight: 600;

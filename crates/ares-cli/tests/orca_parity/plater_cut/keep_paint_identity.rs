@@ -1,7 +1,8 @@
 //! `GLGizmoCut.cpp:3513-3663` cut identity rules.
 
 use ares_core::{
-    ConfigOverrides, CutFrame, CutGroove, CutPlug, CutPlugShape, CutPlugStyle, PlaterSession,
+    ConfigOverrides, CutFrame, CutGroove, CutPlacement, CutPlug, CutPlugShape, CutPlugStyle,
+    PlaterSession,
 };
 use serde_json::json;
 
@@ -150,6 +151,8 @@ fn cut_identity_connector_dowel_and_groove_re_cut_rules() {
                     count: 1,
                     gap: 10.0,
                 },
+                [true, true],
+                CutPlacement::default(),
                 false,
             )
             .unwrap();

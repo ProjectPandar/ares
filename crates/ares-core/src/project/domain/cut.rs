@@ -123,7 +123,7 @@ impl ProjectObject {
                 CutOutput::Separate(_) | CutOutput::Parts | CutOutput::Selection => {
                     self.cut_multi(instance, plane, output, (object_id, volume_id, label))
                 }
-                CutOutput::Groove(_) => Err(SliceError::InvalidInput(
+                CutOutput::Groove(_, _) => Err(SliceError::InvalidInput(
                     "Dovetail groove requires one solid volume and one instance".into(),
                 )),
                 CutOutput::Connectors(_) => Err(SliceError::InvalidInput(
@@ -139,11 +139,13 @@ impl ProjectObject {
         let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));
         let (from_cut, instance_to_cut) = plane.in_instance_frame(offset);
         let instance_linear = instance_matrix.without_translation();
-        if let CutOutput::Groove(groove) = output {
+        if let CutOutput::Groove(groove, placements) = output {
+            let rotations = [0usize, 1usize]
+                .map(|side| placements[side].map(|choice| plane.placement(side, choice)));
             return self.cut_groove(
                 selected,
                 volume,
-                (from_cut, groove),
+                (from_cut, groove, rotations),
                 (object_id, volume_id, label),
             );
         }
@@ -165,7 +167,7 @@ impl ProjectObject {
         let materialize = |part, id| CutPart::new(part, from_cut, volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
-            CutOutput::Groove(_) => unreachable!(),
+            CutOutput::Groove(_, _) => unreachable!(),
             CutOutput::Connectors(connectors) => {
                 let (count, name) = match connectors {
                     CutConnectors::Horizontal(entries, name) => (entries.len() as u32, name),

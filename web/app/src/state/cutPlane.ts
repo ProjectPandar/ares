@@ -5,6 +5,8 @@ import type {
   CutConnectorType,
   CutConnectorValidation,
   CutFrame,
+  CutGroove,
+  CutGrooveMetrics,
   CutPlaneCutLine,
   CutPlaneDragMove,
   CutPlaneDragRotate,
@@ -78,6 +80,8 @@ interface CutPlaneStore {
   setCenter(center: [number, number, number]): Promise<void>;
   setRotation(degrees: [number, number, number]): Promise<void>;
   reset(): Promise<void>;
+  resetCut(): Promise<void>;
+  grooveMetrics(frame: CutFrame, groove: CutGroove): Promise<CutGrooveMetrics | null>;
   flip(): Promise<void>;
   togglePart(origin: [number, number, number], direction: [number, number, number]): Promise<void>;
   shift(delta: number): Promise<void>;
@@ -182,6 +186,34 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
     reset: async () => {
       if (!get().state) return;
       await run("Reset cutting plane", () => useApp.getState().plater!.cutPlaneReset());
+    },
+    resetCut: async () => {
+      const plater = useApp.getState().plater;
+      const { state, connectors } = get();
+      if (!plater || !state) return;
+      const initial = same(state.center, state.initialCenter) && state.rotationDegrees.every((value) => value === 0);
+      const snapshot = !initial || connectors.length > 0;
+      if (snapshot) takeSnapshot("Reset Cut", true);
+      try {
+        set({ error: null });
+        let response = await plater.cutPlaneReset();
+        if (connectors.length > 0) response = await plater.cutConnectorClear();
+        apply(response);
+        set({ selected: [] });
+      } catch (error) {
+        if (snapshot) await discardSnapshot();
+        set({ error: (error as Error).message });
+      }
+    },
+    grooveMetrics: async (frame, groove) => {
+      const plater = useApp.getState().plater;
+      if (!plater || !get().state) return null;
+      try {
+        return await plater.cutPlaneGrooveMetrics(frame, groove);
+      } catch (error) {
+        set({ error: (error as Error).message });
+        return null;
+      }
     },
     flip: async () => {
       if (!get().state) return;

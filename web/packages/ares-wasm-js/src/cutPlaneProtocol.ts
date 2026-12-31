@@ -43,6 +43,11 @@ export interface CutConnector {
   bulgeProportion: number;
 }
 
+export interface CutGrooveMetrics {
+  width: number;
+  valid: boolean;
+}
+
 export interface CutConnectorValidation {
   invalid: number[];
   outsideContour: number;
@@ -94,7 +99,8 @@ export interface CutPlaneRequest {
     | { op: "connectorsReplace"; connectors: CutConnector[] }
     | { op: "connectorMove"; index: number; position: [number, number, number] }
     | { op: "connectorRemove"; index: number }
-    | { op: "connectorClear" };
+    | { op: "connectorClear" }
+    | { op: "grooveMetrics"; frame: CutFrame; groove: import("./publicExports.js").CutGroove };
   globalOverrides?: Record<string, string | string[]>;
 }
 
@@ -102,5 +108,6 @@ export type CutPlaneResponse = {
   state: CutPlaneState | null;
   connectors: CutConnector[];
   validation: CutConnectorValidation | null;
+  groove?: CutGrooveMetrics | null;
   accepted?: boolean;
 };

@@ -32,9 +32,11 @@ export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type {
   CutConnector,
   CutConnectorValidation,
+  CutGrooveMetrics,
   CutConnectorShape,
   CutConnectorStyle,
   CutConnectorType,
+  CutFrame,
   CutPlaneCutLine,
   CutPlaneDragMove,
   CutPlaneDragRotate,

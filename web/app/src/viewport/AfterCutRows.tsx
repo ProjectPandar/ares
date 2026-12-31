@@ -1,0 +1,173 @@
+function SideControls({
+  side,
+  keep,
+  place,
+  flip,
+  disabled,
+  lockKeep,
+  busy,
+  onKeep,
+  onPlace,
+  onFlip,
+}: {
+  side: "upper" | "lower";
+  keep: boolean;
+  place: boolean;
+  flip: boolean;
+  disabled: boolean;
+  lockKeep?: boolean;
+  busy: boolean;
+  onKeep: (value: boolean) => void;
+  onPlace: (value: boolean) => void;
+  onFlip: (value: boolean) => void;
+}) {
+  const label = side === "upper" ? "Upper part" : "Lower part";
+  const controlsDisabled = busy || disabled;
+  const keepDisabled = controlsDisabled || lockKeep;
+  return (
+    <div className="cut-part-row">
+      <span className="cut-part-label">{label}</span>
+      <label>
+        <input
+          type="checkbox"
+          aria-label={`Keep ${side} part`}
+          checked={keep}
+          disabled={keepDisabled}
+          onChange={(event) => onKeep(event.target.checked)}
+        />
+        Keep
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          aria-label={`Place on cut ${side} part`}
+          checked={place}
+          disabled={controlsDisabled || !keep}
+          onChange={(event) => onPlace(event.target.checked)}
+        />
+        Place on cut
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          aria-label={`Flip ${side} part`}
+          checked={flip}
+          disabled={controlsDisabled || !keep}
+          onChange={(event) => onFlip(event.target.checked)}
+        />
+        Flip
+      </label>
+    </div>
+  );
+}
+
+export interface SideChoice {
+  keep: boolean;
+  place: boolean;
+  flip: boolean;
+  onKeep: (value: boolean) => void;
+  onPlace: (value: boolean) => void;
+  onFlip: (value: boolean) => void;
+}
+
+export function AfterCutRows({
+  busy,
+  grooveMode,
+  hasConnectors,
+  selectionValid,
+  selectionOneObject,
+  keepAsParts,
+  connectorsDisabled,
+  resetDisabled,
+  canPerform,
+  lockKeep,
+  sideDisabled,
+  upper,
+  lower,
+  onAddConnectors,
+  onToggleParts,
+  onReset,
+  onPerform,
+  onClose,
+}: {
+  busy: boolean;
+  grooveMode: boolean;
+  hasConnectors: boolean;
+  selectionValid: boolean;
+  selectionOneObject: boolean;
+  keepAsParts: boolean;
+  connectorsDisabled: boolean;
+  resetDisabled: boolean;
+  canPerform: boolean;
+  lockKeep: boolean;
+  sideDisabled: boolean;
+  upper: SideChoice;
+  lower: SideChoice;
+  onAddConnectors: () => void;
+  onToggleParts: (checked: boolean) => void;
+  onReset: () => void;
+  onPerform: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <div className="cut-section-title">After cut</div>
+      <button type="button" className="button" disabled={connectorsDisabled} onClick={onAddConnectors}>
+        {hasConnectors ? "Edit connectors" : "Add connectors"}
+      </button>
+      <SideControls
+        side="upper"
+        keep={upper.keep}
+        place={upper.place}
+        flip={upper.flip}
+        disabled={sideDisabled}
+        lockKeep={lockKeep}
+        busy={busy}
+        onKeep={upper.onKeep}
+        onPlace={upper.onPlace}
+        onFlip={upper.onFlip}
+      />
+      <SideControls
+        side="lower"
+        keep={lower.keep}
+        place={lower.place}
+        flip={lower.flip}
+        disabled={sideDisabled}
+        lockKeep={lockKeep}
+        busy={busy}
+        onKeep={lower.onKeep}
+        onPlace={lower.onPlace}
+        onFlip={lower.onFlip}
+      />
+      <label className="cut-parts-toggle">
+        <input
+          type="checkbox"
+          aria-label="Cut to parts"
+          checked={keepAsParts}
+          disabled={busy || hasConnectors || selectionValid || grooveMode}
+          onChange={(event) => onToggleParts(event.target.checked)}
+        />
+        Cut to parts
+      </label>
+      <div className="cut-actions">
+        {!grooveMode && (
+          <button
+            type="button"
+            className="button"
+            disabled={resetDisabled}
+            title="Reset the cutting plane, remove connectors, and clear part assignments."
+            onClick={onReset}
+          >
+            Reset
+          </button>
+        )}
+        <button type="button" className="button" disabled={!canPerform || selectionOneObject} onClick={onPerform}>
+          Perform cut
+        </button>
+        <button type="button" className="button" disabled={busy} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </>
+  );
+}

@@ -107,9 +107,23 @@ export function cutObjectToParts(object: number, instance: number, plane: CutFra
 }
 
 /** `GLGizmoCut3D::perform_cut` in Dovetail mode (`Cut::perform_with_groove`). */
-export function cutObjectWithGroove(object: number, instance: number, plane: CutFrame, groove: CutGroove) {
+export function cutObjectWithGroove(
+  object: number,
+  instance: number,
+  plane: CutFrame,
+  groove: CutGroove,
+  keepUpper: boolean,
+  keepLower: boolean,
+  placement: CutPlacement,
+) {
   return performCut((plater) =>
-    plater.cut(object, instance, plane, { groove, keepPaint: keepPaintingAfterMeshChange() }),
+    plater.cut(object, instance, plane, {
+      groove,
+      keepUpper,
+      keepLower,
+      placement,
+      keepPaint: keepPaintingAfterMeshChange(),
+    }),
   );
 }
 

@@ -58,6 +58,7 @@ export type {
 export type {
   CutConnector,
   CutConnectorValidation,
+  CutGrooveMetrics,
   CutConnectorShape,
   CutConnectorStyle,
   CutConnectorType,

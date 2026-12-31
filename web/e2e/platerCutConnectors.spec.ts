@@ -140,8 +140,7 @@ test("Cut connector panel adds, edits, multi-selects, validates and cuts", async
   }
 });
 
-test("Cut Dovetail mode runs a groove cut", async ({ page }) => {
-  test.setTimeout(180_000);
+async function openDovetail(page: Page) {
   const name = "cut-prism.3mf";
   const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
   await openApp(page);
@@ -154,12 +153,67 @@ test("Cut Dovetail mode runs a groove cut", async ({ page }) => {
   await expect(panel).toBeVisible();
   await panel.getByLabel("Cut mode", { exact: true }).selectOption("groove");
   await expect(panel.getByLabel("Dovetail depth", { exact: true })).toBeVisible();
+  return panel;
+}
+
+test("Cut Dovetail mode runs a groove cut", async ({ page }) => {
+  test.setTimeout(180_000);
+  const panel = await openDovetail(page);
   await expect(panel.getByRole("button", { name: "Add connectors", exact: true })).toBeDisabled();
   await panel.getByLabel("Dovetail depth", { exact: true }).fill("1");
   await panel.getByLabel("Dovetail width", { exact: true }).fill("4");
   await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
   await expect(cutPanel(page)).toHaveCount(0);
   await expect.poll(async () => (await uiProbe(page)).objects.length).toBeGreaterThan(0);
+});
+
+test("Cut Dovetail mode starts from the camera pixel size and resets to it", async ({ page }) => {
+  test.setTimeout(180_000);
+  const panel = await openDovetail(page);
+  const depth = panel.getByLabel("Dovetail depth", { exact: true });
+  await expect(depth).not.toHaveValue("1.00");
+  const initialDepth = Number(await depth.inputValue());
+  const initialWidth = Number(await panel.getByLabel("Dovetail width", { exact: true }).inputValue());
+  expect(initialDepth).toBeGreaterThan(1);
+  expect(initialWidth).toBeGreaterThanOrEqual(initialDepth);
+  expect(initialWidth).toBeLessThanOrEqual(4 * initialDepth + 0.01);
+  await depth.fill("2");
+  await panel.getByRole("button", { name: "Reset Dovetail depth", exact: true }).click();
+  await expect(depth).toHaveValue(initialDepth.toFixed(2));
+  const width = panel.getByLabel("Dovetail width", { exact: true });
+  await width.fill("1.5");
+  await panel.getByRole("button", { name: "Reset Dovetail width", exact: true }).click();
+  await expect(width).toHaveValue(initialWidth.toFixed(2));
+});
+
+test("Cut Dovetail mode disables Cut to parts and hides Reset", async ({ page }) => {
+  test.setTimeout(180_000);
+  const panel = await openDovetail(page);
+  await expect(panel.getByLabel("Cut to parts", { exact: true })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Reset", exact: true })).toHaveCount(0);
+});
+
+test("Cut Dovetail mode disables Gap for one groove and shows Spacing", async ({ page }) => {
+  test.setTimeout(180_000);
+  const panel = await openDovetail(page);
+  const gap = panel.getByLabel("Dovetail gap", { exact: true });
+  await expect(gap).toBeDisabled();
+  await expect(panel.getByText("Spacing", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/^\d+\.\d{2}mm$/)).toBeVisible();
+  await panel.getByLabel("Dovetail count", { exact: true }).fill("2");
+  await expect(gap).toBeEnabled();
+  expect(Number(await gap.getAttribute("max"))).toBeGreaterThan(1);
+  await panel.getByLabel("Dovetail count", { exact: true }).fill("1");
+  await expect(gap).toBeDisabled();
+});
+
+test("Cut Dovetail mode warns about an invalid groove and disables Perform cut", async ({ page }) => {
+  test.setTimeout(180_000);
+  const panel = await openDovetail(page);
+  await panel.getByLabel("Dovetail flap angle", { exact: true }).fill("120");
+  await panel.getByLabel("Dovetail width", { exact: true }).fill("1");
+  await expect(panel.getByText("Warning: Cut plane with groove is invalid", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Perform cut", exact: true })).toBeDisabled();
 });
 
 test("Connector number fields keep typed digits and show two decimals", async ({ page }) => {
@@ -175,4 +229,28 @@ test("Connector number fields keep typed digits and show two decimals", async ({
   await expect.poll(async () => (await connectorProbe(page))[0]?.radius).toBeCloseTo(2.125, 5);
   await size.blur();
   await expect(size).toHaveValue("4.25");
+});
+
+test("Reset with connectors is one undo step", async ({ page }) => {
+  test.setTimeout(240_000);
+  const { panel, grabbers, at } = await openConnectorPanel(page);
+  const handles = (await grabbers())!;
+  await page.mouse.click(...at(handles.center));
+  await expect.poll(async () => (await connectorProbe(page)).length).toBe(1);
+  await panel.getByRole("button", { name: "Confirm connectors", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Edit connectors", exact: true })).toBeVisible();
+  const plane = async () =>
+    JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!) as {
+      center: [number, number, number];
+    };
+  const initial = await plane();
+  const movedZ = initial.center[2] + 1;
+  await panel.getByLabel("Cut position", { exact: true }).fill(String(movedZ));
+  await expect.poll(async () => (await plane()).center[2]).toBe(movedZ);
+  await panel.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect.poll(async () => (await plane()).center[2]).toBe(initial.center[2]);
+  await expect.poll(async () => (await connectorProbe(page)).length).toBe(0);
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await connectorProbe(page)).length).toBe(1);
+  await expect.poll(async () => (await plane()).center[2]).toBe(movedZ);
 });

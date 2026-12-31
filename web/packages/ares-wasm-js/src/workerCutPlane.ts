@@ -81,5 +81,12 @@ export function handleCutPlane(
     case "connectorClear":
       active.cutConnectorClear();
       return response(active);
+    case "grooveMetrics": {
+      const [base, transfer] = response(active);
+      const groove = JSON.parse(
+        active.cutGrooveMetrics(JSON.stringify(operation.frame), JSON.stringify(operation.groove)),
+      );
+      return [{ ...base, groove }, transfer];
+    }
   }
 }
