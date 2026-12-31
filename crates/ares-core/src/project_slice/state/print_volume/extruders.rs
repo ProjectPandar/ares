@@ -9,7 +9,7 @@ use super::object_state::ObjectStateOptions;
 use super::{BedShape, Circle, ObjectState, PrintVolume, SCENE_EPSILON};
 use crate::Nullable;
 use crate::bed_shape::classify::{fit_circle, is_scaled_rectangle};
-use crate::{Point2d, Point3d, ProjectSettings, ProjectVolume, Transform3d};
+use crate::{Point2d, ProjectSettings, ProjectVolume, Transform3d};
 
 pub(super) enum ExtruderShape {
     Rectangle { min: [f64; 2], max: [f64; 2] },

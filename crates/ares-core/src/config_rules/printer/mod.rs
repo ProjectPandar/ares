@@ -9,15 +9,16 @@ mod value_change;
 use crate::DynamicPrintConfig;
 use crate::config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleFacts, ConfigRuleOutcome, DialogAnswer,
-    DialogMessage, ValueChangeResult, ValueChangeState,
+    DialogMessage, RuleRun, ValueChangeResult, ValueChangeState,
 };
 
 pub use value_change::printer_change;
 
 /// Active printer settings page; `toggle_option` only affects the active page, `toggle_line`
 /// hides its line on every page.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PrinterRulePage {
+    #[default]
     BasicInformation,
     MachineGcode,
     Multimaterial,
@@ -55,12 +56,6 @@ pub struct PrinterRuleInput {
     pub page: PrinterRulePage,
     pub auto_calculate_flush: bool,
     pub active_extruder: i32,
-}
-
-impl Default for PrinterRulePage {
-    fn default() -> Self {
-        Self::BasicInformation
-    }
 }
 
 const EXTRUDER_PAGE_OPTIONS: &[&str] = &[
@@ -158,16 +153,12 @@ pub(super) fn apply_belt_tilt(config: &mut DynamicPrintConfig, state: &mut Value
 
 pub(crate) fn update_fff_and_toggle(
     config: &mut DynamicPrintConfig,
-    facts: &ConfigRuleFacts,
-    state: &mut ValueChangeState,
+    run: RuleRun,
     messages: &mut Vec<DialogMessage>,
     input: PrinterRuleInput,
-    answers: &[DialogAnswer],
-    checkboxes: &[bool],
 ) -> PrinterUpdateRun {
-    apply_belt_tilt(config, state);
-    let mut toggle =
-        toggle::Toggle::new(config, facts, state, messages, input, answers, checkboxes);
+    apply_belt_tilt(config, run.state);
+    let mut toggle = toggle::Toggle::new(config, run, messages, input);
     toggle.run();
     let answers_used = toggle.used_answers();
     let checkboxes_used = toggle.used_checkboxes();
@@ -182,12 +173,9 @@ pub(crate) fn update_fff_and_toggle(
 /// `Preset::set_num_extruders` vector resizing it triggers.
 pub fn printer_extruder_count(
     config: &mut DynamicPrintConfig,
-    facts: &ConfigRuleFacts,
-    state: &mut ValueChangeState,
+    run: RuleRun,
     input: PrinterRuleInput,
     extruder_count: usize,
-    answers: &[DialogAnswer],
-    checkboxes: &[bool],
 ) -> ConfigChangeOutcome {
     let initial = config.clone();
     if value::extruder_count(config) == extruder_count {
@@ -195,20 +183,12 @@ pub fn printer_extruder_count(
     }
     extruder_count::set_num_extruders(config, extruder_count);
     let mut messages = Vec::new();
-    let run = update_fff_and_toggle(
-        config,
-        facts,
-        state,
-        &mut messages,
-        input,
-        answers,
-        checkboxes,
-    );
+    let outcome = update_fff_and_toggle(config, run, &mut messages, input);
     let changes = value::final_changes(&initial, config);
     ConfigChangeOutcome {
         messages,
         fields: ConfigRuleOutcome {
-            calls: run.calls,
+            calls: outcome.calls,
             changes: changes.clone(),
         },
         changes,
@@ -227,32 +207,21 @@ pub fn printer_preset_loaded(config: &DynamicPrintConfig, state: &mut ValueChang
 /// `TabPrinter::update` -> `update_fff` + `toggle_options` (`Tab.cpp:7186-7254`).
 pub fn printer_update(
     config: &mut DynamicPrintConfig,
-    facts: &ConfigRuleFacts,
-    state: &mut ValueChangeState,
+    run: RuleRun,
     input: PrinterRuleInput,
     preset_loaded: bool,
-    answers: &[DialogAnswer],
-    checkboxes: &[bool],
 ) -> ConfigChangeOutcome {
     let initial = config.clone();
     if preset_loaded {
-        printer_preset_loaded(config, state);
+        printer_preset_loaded(config, run.state);
     }
     let mut messages = Vec::new();
-    let run = update_fff_and_toggle(
-        config,
-        facts,
-        state,
-        &mut messages,
-        input,
-        answers,
-        checkboxes,
-    );
+    let outcome = update_fff_and_toggle(config, run, &mut messages, input);
     let changes = value::final_changes(&initial, config);
     ConfigChangeOutcome {
         messages,
         fields: ConfigRuleOutcome {
-            calls: run.calls,
+            calls: outcome.calls,
             changes: changes.clone(),
         },
         changes,
@@ -277,12 +246,14 @@ pub fn printer_toggle_options(
     {
         let mut toggle = toggle::Toggle::new(
             config,
-            facts,
-            &mut state,
+            RuleRun {
+                facts,
+                state: &mut state,
+                answers,
+                checkboxes,
+            },
             &mut messages,
             input,
-            answers,
-            checkboxes,
         );
         toggle.run();
         calls = std::mem::take(&mut toggle.calls);

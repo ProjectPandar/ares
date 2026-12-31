@@ -26,51 +26,58 @@ fn build_config(case: &Case) -> Result<DynamicPrintConfig, String> {
             .set_deserialize_strict(key, value)
             .map_err(|error| format!("Rust rejected {key}={value}: {error}"))?;
     }
-    if let CaseCall::PrinterChange {
+    apply_printer_change(&mut config, case)?;
+    Ok(config)
+}
+
+fn change_index(pure: &str, suffix: usize, case: &Case, active_extruder: i32) -> usize {
+    if suffix != 0 {
+        return suffix;
+    }
+    match pure {
+        "retract_before_wipe" | "retract_after_wipe" | "long_retractions_when_cut" => {
+            case.facts.variant_index.max(0) as usize
+        }
+        "min_layer_height" | "max_layer_height" => active_extruder.max(0) as usize,
+        _ => suffix,
+    }
+}
+
+fn apply_printer_change(config: &mut DynamicPrintConfig, case: &Case) -> Result<(), String> {
+    let CaseCall::PrinterChange {
         opt_key,
         value,
         active_extruder,
         ..
     } = &case.call
-    {
-        let (pure, suffix) = match opt_key.split_once('#') {
-            Some((pure, suffix)) => (pure, suffix.parse::<usize>().ok()),
-            None => (*opt_key, None),
-        };
-        if let Some(suffix) = suffix.filter(|_| pure != *opt_key) {
-            let index = if suffix == 0 {
-                match pure {
-                    "retract_before_wipe" | "retract_after_wipe" | "long_retractions_when_cut" => {
-                        case.facts.variant_index.max(0) as usize
-                    }
-                    "min_layer_height" | "max_layer_height" => (*active_extruder).max(0) as usize,
-                    _ => suffix,
-                }
-            } else {
-                suffix
-            };
-            let wire = config.token(pure).unwrap_or("").to_owned();
-            let mut parts: Vec<String> = if wire.is_empty() {
-                vec![String::new()]
-            } else {
-                wire.split(',').map(str::to_owned).collect()
-            };
-            if parts.len() <= index {
-                let first = parts.first().cloned().unwrap_or_default();
-                parts.resize(index + 1, first);
-            }
-            parts[index] = (*value).to_owned();
-            let token = parts.join(",");
-            config
-                .set_deserialize_strict(pure, &token)
-                .map_err(|error| format!("Rust rejected {pure}={token}: {error}"))?;
-        } else {
-            config
-                .set_deserialize_strict(pure, value)
-                .map_err(|error| format!("Rust rejected {pure}={value}: {error}"))?;
-        }
+    else {
+        return Ok(());
+    };
+    let (pure, suffix) = match opt_key.split_once('#') {
+        Some((pure, suffix)) => (pure, suffix.parse::<usize>().ok()),
+        None => (*opt_key, None),
+    };
+    let Some(suffix) = suffix.filter(|_| pure != *opt_key) else {
+        return config
+            .set_deserialize_strict(pure, value)
+            .map_err(|error| format!("Rust rejected {pure}={value}: {error}"));
+    };
+    let index = change_index(pure, suffix, case, *active_extruder);
+    let wire = config.token(pure).unwrap_or("").to_owned();
+    let mut parts: Vec<String> = if wire.is_empty() {
+        vec![String::new()]
+    } else {
+        wire.split(',').map(str::to_owned).collect()
+    };
+    if parts.len() <= index {
+        let first = parts.first().cloned().unwrap_or_default();
+        parts.resize(index + 1, first);
     }
-    Ok(config)
+    parts[index] = (*value).to_owned();
+    let token = parts.join(",");
+    config
+        .set_deserialize_strict(pure, &token)
+        .map_err(|error| format!("Rust rejected {pure}={token}: {error}"))
 }
 
 pub(super) fn rust_outcome(case: &Case) -> Result<Outcome, String> {
@@ -214,16 +221,18 @@ pub(super) fn rust_outcome(case: &Case) -> Result<Outcome, String> {
             let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
             Ok(Outcome::Change(printer_change(
                 &mut config,
-                &case.facts,
-                &mut state,
+                RuleRun {
+                    facts: &case.facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes,
+                },
                 PrinterRuleInput {
                     page,
                     auto_calculate_flush: *auto_calculate_flush,
                     active_extruder: *active_extruder,
                 },
                 opt_key,
-                &answers,
-                checkboxes,
             )))
         }
         CaseCall::PrinterExtruderCount(count) => {
@@ -236,16 +245,18 @@ pub(super) fn rust_outcome(case: &Case) -> Result<Outcome, String> {
                 .collect::<Vec<_>>();
             Ok(Outcome::Change(printer_extruder_count(
                 &mut config,
-                &case.facts,
-                &mut state,
+                RuleRun {
+                    facts: &case.facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes: &count.checkboxes,
+                },
                 PrinterRuleInput {
                     page,
                     auto_calculate_flush: count.auto_calculate_flush,
                     active_extruder: count.active_extruder,
                 },
                 count.count,
-                &answers,
-                &count.checkboxes,
             )))
         }
         CaseCall::PrinterUpdate(update) => {
@@ -261,16 +272,18 @@ pub(super) fn rust_outcome(case: &Case) -> Result<Outcome, String> {
             state.belt_synced_tilt_y = update.belt_synced_tilt_y;
             Ok(Outcome::Change(printer_update(
                 &mut config,
-                &case.facts,
-                &mut state,
+                RuleRun {
+                    facts: &case.facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes: &update.checkboxes,
+                },
                 PrinterRuleInput {
                     page,
                     auto_calculate_flush: update.auto_calculate_flush,
                     active_extruder: update.active_extruder,
                 },
                 update.preset_loaded,
-                &answers,
-                &update.checkboxes,
             )))
         }
     }
