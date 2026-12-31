@@ -4,8 +4,8 @@ use crate::{
     ObjectRef, PrintValidationKind, ProcessPrintSequence, ProcessTimelapseType, Project,
     ProjectObject, ProjectVolumeType, SliceError, WarningLink,
     geometry::{
-        BoundingBox, CoordinateScale, JoinType, Point, Polygon, intersection_polygons_paths,
-        offset_paths,
+        BoundingBox, CoordinateScale, JoinType, Point, Polygon, fixed_gcc_sort_by,
+        intersection_polygons_paths, offset_paths,
     },
     print::{
         nozzle_diameters::NozzleDiameters,
@@ -17,6 +17,7 @@ use crate::{
 struct Instance<'a> {
     object: &'a ProjectObject,
     resolved_object: Option<&'a ResolvedProjectObject>,
+    object_index: usize,
     instance_index: usize,
     object_ref: ObjectRef,
     hull: Polygon,
@@ -151,8 +152,12 @@ pub(super) fn validate(
         inflated.push(hull);
     }
     let shrink = scale.scaled_delta(0.5 * radius + f64::from(skirt)) as i64;
-    for (index, instance) in instances.iter().enumerate() {
-        let mut limit = if index + 1 == instances.len() {
+    let mut vertical: Vec<(&Instance<'_>, Polygon)> = instances.iter().zip(inflated).collect();
+    fixed_gcc_sort_by(&mut vertical, |left, right| {
+        left.0.object_index < right.0.object_index
+    });
+    for (index, (instance, hull)) in vertical.iter().enumerate() {
+        let mut limit = if index + 1 == vertical.len() {
             settings.printer.remaining.printable_height.0
         } else {
             settings
@@ -161,10 +166,10 @@ pub(super) fn validate(
                 .extruder_clearance_height_to_lid
                 .0
         };
-        if let Some(bounds) = BoundingBox::from_polygon(&inflated[index]) {
+        if let Some(bounds) = BoundingBox::from_polygon(hull) {
             let min = bounds.min().y() + shrink;
             let max = bounds.max().y() - shrink;
-            if inflated[index + 1..].iter().any(|later| {
+            if vertical[index + 1..].iter().any(|(_, later)| {
                 BoundingBox::from_polygon(later)
                     .is_some_and(|later| max.min(later.max().y()) > min.max(later.min().y()))
             }) {
@@ -205,59 +210,52 @@ fn instances<'a>(
     resolved: &'a BoundedResolvedProjectConfig,
 ) -> Vec<Instance<'a>> {
     let mut output = Vec::new();
-    for (object, resolved_object, instance_index, instance) in
-        project.objects().iter().enumerate().flat_map(|(oi, obj)| {
-            let resolved_object = resolved
-                .objects
-                .iter()
-                .find(|candidate| candidate.source_object_index == oi);
-            obj.instances()
-                .iter()
-                .enumerate()
-                .map(move |(ii, inst)| (obj, resolved_object, ii, inst))
-        })
-    {
-        if !instance.is_printable() {
-            continue;
-        }
-        let transform = instance.transform();
-        let offset = transform.as_matrix();
-        let scale = CoordinateScale::Normal;
-        let translation = Point::new(
-            scale.scaled_delta(offset[0][3]) as i64,
-            scale.scaled_delta(offset[1][3]) as i64,
-        );
-        let mut min_z = f64::INFINITY;
-        let mut max_z = f64::NEG_INFINITY;
-        for volume in object
-            .volumes()
-            .iter()
-            .filter(|v| v.volume_type() == ProjectVolumeType::ModelPart)
-        {
-            let matrix = transform.then(volume.transform());
-            for vertex in volume.mesh().vertices() {
-                let p = matrix.transform_point(*vertex);
-                min_z = min_z.min(p.z);
-                max_z = max_z.max(p.z);
+    for resolved_object in &resolved.objects {
+        let object_index = resolved_object.source_object_index;
+        let object = &project.objects()[object_index];
+        for print_object in &resolved_object.print_objects {
+            for &instance_index in &print_object.instance_indices {
+                let instance = &object.instances()[instance_index];
+                let transform = instance.transform();
+                let offset = transform.as_matrix();
+                let scale = CoordinateScale::Normal;
+                let translation = Point::new(
+                    scale.scaled_delta(offset[0][3]) as i64,
+                    scale.scaled_delta(offset[1][3]) as i64,
+                );
+                let mut min_z = f64::INFINITY;
+                let mut max_z = f64::NEG_INFINITY;
+                for volume in object
+                    .volumes()
+                    .iter()
+                    .filter(|v| v.volume_type() == ProjectVolumeType::ModelPart)
+                {
+                    let matrix = transform.then(volume.transform());
+                    for vertex in volume.mesh().vertices() {
+                        let p = matrix.transform_point(*vertex);
+                        min_z = min_z.min(p.z);
+                        max_z = max_z.max(p.z);
+                    }
+                }
+                output.push(Instance {
+                    object,
+                    resolved_object: Some(resolved_object),
+                    object_index,
+                    instance_index,
+                    object_ref: ObjectRef::from_instance(object, instance),
+                    hull: crate::plater::convex_hull_2d(
+                        object,
+                        crate::plater::instance_hull_frame(transform),
+                    ),
+                    translation,
+                    max_z,
+                    height: max_z - min_z,
+                });
             }
         }
-        output.push(Instance {
-            object,
-            resolved_object,
-            instance_index,
-            object_ref: ObjectRef::from_instance(object, instance),
-            hull: crate::plater::convex_hull_2d(
-                object,
-                crate::plater::instance_hull_frame(transform),
-            ),
-            translation,
-            max_z,
-            height: max_z - min_z,
-        });
     }
     output
 }
-
 fn intersects(first: &Polygon, second: &Polygon) -> Result<bool, SliceError> {
     intersection_polygons_paths(std::slice::from_ref(first), std::slice::from_ref(second))
         .map(|paths| !paths.is_empty())
