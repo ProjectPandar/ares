@@ -339,3 +339,49 @@ test("the selection bar is hidden while a painting tool is open", async ({ page 
   await expect(page.getByRole("heading", { name: "Color Painting", exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Selection Mode", exact: true })).toBeVisible();
 });
+
+test("Explosion Ratio transforms parts, Ctrl+wheel steps and Return resets it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openProject(page, PAIR);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  const read = async () =>
+    JSON.parse((await host(page).getAttribute("data-assembly")) ?? "[]") as {
+      object: number;
+      instance: number;
+      volume: number;
+      matrix: number[];
+    }[];
+  const base = await read();
+  const probe = JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances"))!).probe as {
+    objects: { volumes: { matrix: number[] }[] }[];
+  };
+  const field = page.getByRole("spinbutton", { name: "Explosion Ratio", exact: true });
+  await expect(field).toHaveValue("1.00");
+  await field.fill("2");
+  await field.press("Enter");
+  await expect
+    .poll(async () => {
+      const parts = await read();
+      return parts.every((part, index) => {
+        const m = base[index]!.matrix;
+        const volume = probe.objects[part.object]!.volumes[part.volume]!.matrix;
+        const v = [volume[12]!, volume[13]!, volume[14]!];
+        const expected = [...m];
+        expected[12] = m[0]! * v[0]! + m[4]! * v[1]! + m[8]! * v[2]! + m[12]!;
+        expected[13] = m[1]! * v[0]! + m[5]! * v[1]! + m[9]! * v[2]! + m[13]!;
+        expected[14] = m[2]! * v[0]! + m[6]! * v[1]! + m[10]! * v[2]! + m[14]!;
+        return part.matrix.every((value, i) => Math.abs(value - expected[i]!) < 1e-6);
+      });
+    })
+    .toBe(true);
+  await host(page)
+    .locator("canvas")
+    .evaluate((canvas) => {
+      canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+  await expect(field).toHaveValue("2.01");
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(field).toHaveValue("1.00");
+});
