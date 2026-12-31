@@ -17,7 +17,7 @@ function overflowing(name: string) {
 }
 async function crashEngine(page: Page) {
   await page.clock.resume();
-  await page.getByRole("button", { name: "Slice plate" }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate" }).click();
   const dialog = page.getByRole("alertdialog", { name: "Slicing engine failed" });
   await expect(dialog).toBeVisible({ timeout: 120_000 });
   return dialog;
