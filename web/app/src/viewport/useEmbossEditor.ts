@@ -12,8 +12,6 @@ import {
   type EmbossTarget,
 } from "../state/embossText";
 import {
-  DEFAULT_EMBOSS_FONT,
-  addUserEmbossFont,
   ensureEmbossFont,
   listEmbossFonts,
   missingGlyphs,
@@ -24,6 +22,7 @@ import { setEmbossController } from "../state/embossController";
 import { useApp } from "../state/store";
 import { showToolError } from "../state/toolError";
 import { OPERATIONS, findInitialTarget, messageOf, type Operation } from "./embossEditorHelpers";
+import { useEmbossFonts } from "./useEmbossFonts";
 import { useEmbossSceneReload, type SceneReloadResult } from "./useEmbossSceneReload";
 
 /** State and edits of the open Emboss window, serialized behind one pending update. */
@@ -249,101 +248,6 @@ export function useEmbossEditor(onClose: () => void) {
     };
   }, [plater, settings, unknownMissing]);
 
-  const applyFont = (resolved: ResolvedEmbossFont, base = settingsRef.current) => {
-    if (!base) return;
-    putSettings(withFontStyle(base, resolved));
-    putMetadata(resolved.metadata);
-    pendingRef.current = resolved;
-    setPendingPath(resolved.path);
-    setError(null);
-  };
-
-  const resolvePath = async (path: string) => {
-    if (!plater || !settingsRef.current) return null;
-    return ensureEmbossFont(plater, { ...settingsRef.current.style, path });
-  };
-
-  const selectFont = async (path: string) => {
-    const resolved = await resolvePath(path);
-    if (!resolved) {
-      setError(`UnknownFont: ${path}`);
-      return;
-    }
-    if (unknownMissing) {
-      pendingRef.current = resolved;
-      setPendingPath(resolved.path);
-      putMetadata(resolved.metadata);
-    } else {
-      applyFont(resolved);
-    }
-  };
-
-  const addFont = async (file: File) => {
-    if (!plater) return;
-    try {
-      const resolved = await addUserEmbossFont(plater, file);
-      setFonts(await listEmbossFonts());
-      if (unknownMissing) {
-        pendingRef.current = resolved;
-        setPendingPath(resolved.path);
-        putMetadata(resolved.metadata);
-      } else {
-        applyFont(resolved);
-      }
-      setError(null);
-    } catch (failure) {
-      setError(messageOf(failure));
-    }
-  };
-
-  const applyPending = () => {
-    const pending = pendingRef.current;
-    if (!unknownMissing || !pending) return;
-    unknownRef.current = null;
-    setUnknownMissing(null);
-    applyFont(pending);
-  };
-
-  const familyEntries = (current: TextFontMetadata | null) =>
-    fonts.filter(
-      (entry) => current && entry.metadata && entry.metadata.faceName.toLowerCase() === current.faceName.toLowerCase(),
-    );
-
-  const toggleFaces = async (
-    choose: (entry: EmbossFontEntry, current: TextFontMetadata) => boolean,
-    fallback: Partial<TextFontProp>,
-  ) => {
-    const current = metadataRef.current;
-    const base = settingsRef.current;
-    if (!plater || !current || !base) return;
-    const entry = familyEntries(current).find((candidate) => choose(candidate, current));
-    if (entry) {
-      const resolved = await resolvePath(entry.path);
-      if (resolved)
-        applyFont(resolved, { ...base, style: { ...base.style, prop: { ...base.style.prop, ...fallback } } });
-      return;
-    }
-    putSettings({ ...base, style: { ...base.style, prop: { ...base.style.prop, ...fallback } } });
-  };
-
-  const toggleBold = async () => {
-    const current = metadataRef.current;
-    const base = settingsRef.current;
-    if (!current || !base) return;
-    if (base.style.prop.boldness !== null || current.bold)
-      await toggleFaces((entry, cur) => entry.metadata?.bold === false && cur.bold, { boldness: null });
-    else await toggleFaces((entry) => entry.metadata?.bold === true, { boldness: 20 });
-  };
-
-  const toggleItalic = async () => {
-    const current = metadataRef.current;
-    const base = settingsRef.current;
-    if (!current || !base) return;
-    if (base.style.prop.skew !== null || current.italic)
-      await toggleFaces((entry, cur) => entry.metadata?.italic === false && cur.italic, { skew: null });
-    else await toggleFaces((entry) => entry.metadata?.italic === true, { skew: 0.2 });
-  };
-
   const done = async () => {
     try {
       await flush();
@@ -351,14 +255,6 @@ export function useEmbossEditor(onClose: () => void) {
     } catch (failure) {
       setError(messageOf(failure));
     }
-  };
-
-  const reset = async () => {
-    if (!plater || !settings) return;
-    const defaults = defaultEmbossSettings(DEFAULT_EMBOSS_FONT);
-    const resolved = await ensureEmbossFont(plater, defaults.style);
-    if (!resolved) return;
-    applyFont(resolved, { ...settings, depth: defaults.depth, style: defaults.style });
   };
 
   const changeType = async (nextType: Operation) => {
@@ -377,6 +273,23 @@ export function useEmbossEditor(onClose: () => void) {
       setChangingType(false);
     }
   };
+
+  const { selectFont, addFont, applyPending, toggleBold, toggleItalic, reset } = useEmbossFonts({
+    plater,
+    fonts,
+    setFonts,
+    settings,
+    settingsRef,
+    metadataRef,
+    pendingRef,
+    unknownRef,
+    unknownMissing,
+    setUnknownMissing,
+    setPendingPath,
+    putSettings,
+    putMetadata,
+    setError,
+  });
 
   const prop = settings?.style.prop;
   const unknown = unknownMissing !== null;
