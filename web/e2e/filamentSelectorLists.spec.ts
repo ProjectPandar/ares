@@ -18,14 +18,18 @@ const status = (page: Page) => page.getByTestId("status");
 const process = (page: Page) => page.getByTestId("process-settings");
 async function openProject(page: Page, path: string) {
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 60_000,
+  });
   await page.getByTestId("import-input").setInputFiles(path);
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
 async function installBambuPrinters(page: Page) {
   await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({
+    timeout: 60_000,
+  });
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
   const wizard = page.getByRole("dialog", { name: "Printer Selection" });
@@ -46,7 +50,9 @@ async function featureTab(page: Page) {
 async function expertMode(page: Page) {
   const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
   const box = (await switcher.boundingBox())!;
-  await switcher.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await switcher.click({
+    position: { x: (box.width * 5) / 6, y: box.height / 2 },
+  });
   await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
 }
 
@@ -73,7 +79,9 @@ async function saveProject(page: Page, path: string) {
 
 async function sliceDownload(page: Page, path: string) {
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(status(page)).toContainText("Slice complete", { timeout: 300_000 });
+  await expect(status(page)).toContainText("Slice complete", {
+    timeout: 300_000,
+  });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
@@ -187,8 +195,18 @@ test("mixed filaments are offered for feature walls but not support or wipe-towe
 
   const support = await menu(page, "support_filament");
   await expect(support.list.getByRole("menuitemradio")).toHaveCount(3);
-  await expect(support.list.getByRole("menuitemradio", { name: "Filament 1: PLA", exact: true })).toBeVisible();
-  await expect(support.list.getByRole("menuitemradio", { name: "Filament 2: PLA", exact: true })).toBeVisible();
+  await expect(
+    support.list.getByRole("menuitemradio", {
+      name: "Filament 1: PLA",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    support.list.getByRole("menuitemradio", {
+      name: "Filament 2: PLA",
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(support.list.getByRole("menuitemradio", { name: /Filament 3/ })).toHaveCount(0);
   await expect(support.list.getByRole("menuitemradio", { name: /Mixed/i })).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -198,7 +216,10 @@ test("mixed filaments are offered for feature walls but not support or wipe-towe
   await featureTab(page);
   const wall = await menu(page, "outer_wall_filament_id");
   await expect(wall.list.getByRole("menuitemradio")).toHaveCount(4);
-  const mixed = wall.list.getByRole("menuitemradio", { name: "Filament 3: PLA", exact: true });
+  const mixed = wall.list.getByRole("menuitemradio", {
+    name: "Filament 3: PLA",
+    exact: true,
+  });
   await expect(mixed).toBeVisible();
   await expect(mixed.locator(".filament-swatch")).toHaveText("3");
   await expect(mixed.locator(".filament-swatch")).toHaveCSS("background-color", "rgb(150, 165, 59)");
@@ -219,7 +240,12 @@ test("mixed filaments are offered for feature walls but not support or wipe-towe
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(321);
   expect(bounds.y).toBeGreaterThanOrEqual(0);
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(641);
-  await expect(narrow.list.getByRole("menuitemradio", { name: "Filament 2: PLA", exact: true })).toBeVisible();
+  await expect(
+    narrow.list.getByRole("menuitemradio", {
+      name: "Filament 2: PLA",
+      exact: true,
+    }),
+  ).toBeVisible();
   mkdirSync(artifactRoot, { recursive: true });
   await page.screenshot({ path: `${artifactRoot}open-list-320.png` });
 });
@@ -268,7 +294,10 @@ test("support material entries show the core displayed filament type", async ({ 
   await openProject(page, project);
   await supportTab(page);
   const { list } = await menu(page, "support_interface_filament");
-  const support = list.getByRole("menuitemradio", { name: "Filament 2: Sup.PLA", exact: true });
+  const support = list.getByRole("menuitemradio", {
+    name: "Filament 2: Sup.PLA",
+    exact: true,
+  });
   await expect(support).toBeVisible({ timeout: 10_000 });
   await expect(support).toContainText("Sup.PLA");
 });
@@ -280,7 +309,11 @@ test("choosing a process preset and deleting a filament leaves Default and nothi
   const project = patchedProject(
     fixture("support-continuity/raft28-type1-smooth-tower.3mf"),
     info.outputPath("preset-delete.3mf"),
-    { support_filament: "2", support_interface_filament: "2", enable_support: "1" },
+    {
+      support_filament: "2",
+      support_interface_filament: "2",
+      enable_support: "1",
+    },
   );
   await installBambuPrinters(page);
   await page.getByTestId("import-input").setInputFiles(project);
@@ -290,11 +323,16 @@ test("choosing a process preset and deleting a filament leaves Default and nothi
   await expect(field(page, "support_filament")).toHaveAttribute("data-filament-value", "0");
   await expect(field(page, "support_interface_filament")).toHaveAttribute("data-filament-value", "0");
 
-  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  const printer = page.getByRole("button", {
+    name: "Printer preset",
+    exact: true,
+  });
   await printer.click();
   await page.getByRole("option", { name: "Bambu Lab X1 Carbon", exact: true }).click();
   await expect(printer).toHaveAttribute("title", "Bambu Lab X1 Carbon 0.4 nozzle", { timeout: 60_000 });
-  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
+    timeout: 60_000,
+  });
   await page.getByRole("button", { name: "Process preset", exact: true }).click();
   await page.getByRole("option", { name: "0.16mm Optimal @BBL X1C", exact: true }).click();
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText(
@@ -362,4 +400,103 @@ test("slicing and saving clamp support selectors and reset feature selectors for
   ]) {
     expect(String(saved[key]), key).toBe("0");
   }
+});
+
+function projectWith(source: string, out: string, edit: Record<string, unknown>, extra: Record<string, string> = {}) {
+  const entries = unzipSync(readFileSync(source));
+  const settings = JSON.parse(strFromU8(entries[PROJECT_CONFIG]!)) as Record<string, unknown>;
+  Object.assign(settings, edit);
+  entries[PROJECT_CONFIG] = strToU8(JSON.stringify(settings));
+  for (const [name, body] of Object.entries(extra)) entries[name] = strToU8(body);
+  writeFileSync(out, zipSync(entries));
+  return out;
+}
+
+test("opened projects list compatible, incompatible and excluded filaments", async ({ page }, info) => {
+  test.setTimeout(600_000);
+  const source = fixture("opened-preset-selection/p2-no-list.3mf");
+  const openWithBambu = async (path: string) => {
+    await installBambuPrinters(page);
+    await page.getByTestId("import-input").setInputFiles(path);
+    await expect(status(page)).toHaveText("Ready to slice", {
+      timeout: 60_000,
+    });
+  };
+
+  // Own printer whose parent is a Bambu printer: its parent's system filaments stay offered.
+  const own = projectWith(
+    source,
+    info.outputPath("own.3mf"),
+    {
+      printer_settings_id: "My X1C",
+      inherits_group: ["", "", "", "", "Bambu Lab X1 Carbon 0.4 nozzle"],
+    },
+    {
+      "Metadata/machine_settings_1.config": JSON.stringify({
+        from: "project",
+        name: "My X1C",
+        printer_settings_id: ["My X1C"],
+        inherits: "Bambu Lab X1 Carbon 0.4 nozzle",
+        version: "2.5.5.0",
+        printer_model: "Bambu Lab X1 Carbon",
+        printer_variant: "0.4",
+        nozzle_diameter: ["0.4"],
+        printable_area: ["0x0", "256x0", "256x256", "0x256"],
+      }),
+    },
+  );
+  await openWithBambu(own);
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveText("My X1C");
+  await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveText("P2 PLA");
+  await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
+  const ownList = page.getByRole("listbox", {
+    name: "Filament 1 preset",
+    exact: true,
+  });
+  await expect(
+    ownList.getByRole("group", { name: "Project presets" }).getByRole("option", { selected: true }),
+  ).toHaveText("P2 PLA");
+  await expect(ownList.getByRole("option", { name: "Bambu PLA Basic @BBL X1C", exact: true }).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // A project filament incompatible with the opened printer is not offered for this printer.
+  const incompatible = projectWith(source, info.outputPath("incompatible.3mf"), {
+    filament_settings_id: ["Bambu PETG Basic @BBL A1", "Bambu PLA Basic @BBL X1C", "Bambu PLA Basic @BBL X1C"],
+  });
+  await openWithBambu(incompatible);
+  await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
+  const incompatibleList = page.getByRole("listbox", {
+    name: "Filament 1 preset",
+    exact: true,
+  });
+  await expect(
+    incompatibleList.getByRole("option", {
+      name: "Bambu PETG Basic @BBL A1",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    incompatibleList.getByRole("option", { name: "Bambu PLA Basic @BBL X1C", exact: true }).first(),
+  ).toBeVisible();
+  const incompatibleOther = await incompatibleList
+    .getByRole("option")
+    .evaluateAll((options) =>
+      options.map((option) => option.textContent ?? "").filter((name) => name.endsWith("@BBL A1")),
+    );
+  expect(incompatibleOther).toEqual(["Bambu PETG Basic @BBL A1"]);
+  await page.keyboard.press("Escape");
+
+  // A library filament excluded for this printer is not offered; the vendor's preset is.
+  const excluded = projectWith(source, info.outputPath("excluded.3mf"), {
+    filament_settings_id: ["Bambu PLA Basic @BBL X1C", "Bambu PLA Basic @BBL X1C", "Bambu PLA Basic @BBL X1C"],
+  });
+  await openWithBambu(excluded);
+  await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
+  const excludedList = page.getByRole("listbox", {
+    name: "Filament 1 preset",
+    exact: true,
+  });
+  const excludedText = await excludedList.innerText();
+  expect(excludedText).not.toContain("COEX ABS @System");
+  await page.keyboard.press("Escape");
 });
