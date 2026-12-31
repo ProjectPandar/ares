@@ -43,7 +43,7 @@ fn processed_buffers_preserve_ids_and_owned_data() {
     let legend: serde_json::Value =
         serde_json::from_str(&vertices.filament_legend().unwrap()).unwrap();
     assert_eq!(legend["stats"]["totalFilamentChanges"], 0);
-    assert_eq!(legend["stats"]["moveTypeTimes"][0], 0);
+    assert_eq!(legend["stats"]["moveTypeTimes"][0], 0.0);
     assert_eq!(vertices.count(), 2);
     assert!(vertices.spiral_vase_mode());
     assert_eq!(
