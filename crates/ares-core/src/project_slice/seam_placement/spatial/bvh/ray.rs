@@ -1,5 +1,5 @@
 use super::super::super::mesh::Vec3;
-use super::{Bounds, BvhTriangle};
+use super::{BvhTriangle, RayBounds};
 
 #[derive(Clone, Copy)]
 pub(super) struct Ray {
@@ -39,28 +39,18 @@ impl Ray {
 }
 
 #[inline]
-pub(super) fn exact_near(bounds: Bounds, ray: &Ray, limit: f64) -> Option<f64> {
-    let min_f = [
-        f64::from(bounds.min.x),
-        f64::from(bounds.min.y),
-        f64::from(bounds.min.z),
-    ];
-    let max_f = [
-        f64::from(bounds.max.x),
-        f64::from(bounds.max.y),
-        f64::from(bounds.max.z),
-    ];
+pub(super) fn exact_near(bounds: RayBounds, ray: &Ray, limit: f64) -> Option<f64> {
     let (x0, x1) = if ray.neg_dir[0] {
-        (max_f[0], min_f[0])
+        (bounds.max[0], bounds.min[0])
     } else {
-        (min_f[0], max_f[0])
+        (bounds.min[0], bounds.max[0])
     };
     let mut near = (x0 - ray.origin_f64[0]) * ray.inverse_direction[0];
     let mut far = (x1 - ray.origin_f64[0]) * ray.inverse_direction[0];
     let (y0, y1) = if ray.neg_dir[1] {
-        (max_f[1], min_f[1])
+        (bounds.max[1], bounds.min[1])
     } else {
-        (min_f[1], max_f[1])
+        (bounds.min[1], bounds.max[1])
     };
     let y_near = (y0 - ray.origin_f64[1]) * ray.inverse_direction[1];
     let y_far = (y1 - ray.origin_f64[1]) * ray.inverse_direction[1];
@@ -74,9 +64,9 @@ pub(super) fn exact_near(bounds: Bounds, ray: &Ray, limit: f64) -> Option<f64> {
         far = y_far;
     }
     let (z0, z1) = if ray.neg_dir[2] {
-        (max_f[2], min_f[2])
+        (bounds.max[2], bounds.min[2])
     } else {
-        (min_f[2], max_f[2])
+        (bounds.min[2], bounds.max[2])
     };
     let z_near = (z0 - ray.origin_f64[2]) * ray.inverse_direction[2];
     if z_near > far {
@@ -96,11 +86,11 @@ pub(super) fn exact_near(bounds: Bounds, ray: &Ray, limit: f64) -> Option<f64> {
 }
 
 #[inline(always)]
-fn conservative_axis(span: (f32, f32), ray: &Ray, axis: usize, interval: &mut (f64, f64)) {
+fn conservative_axis(span: (f64, f64), ray: &Ray, axis: usize, interval: &mut (f64, f64)) {
     let (a, b) = if ray.neg_dir[axis] {
-        (f64::from(span.1), f64::from(span.0))
+        (span.1, span.0)
     } else {
-        (f64::from(span.0), f64::from(span.1))
+        (span.0, span.1)
     };
     let inverse = ray.inverse_direction[axis];
     let axis_near = (a - ray.origin_f64[axis]) * inverse;
@@ -120,11 +110,11 @@ fn conservative_axis(span: (f32, f32), ray: &Ray, axis: usize, interval: &mut (f
 }
 
 #[inline(always)]
-fn fast_axis<const AXIS: usize>(interval: &mut (f64, f64), span: (f32, f32), ray: &Ray) {
+fn fast_axis<const AXIS: usize>(interval: &mut (f64, f64), span: (f64, f64), ray: &Ray) {
     let (a, b) = if ray.neg_dir[AXIS] {
-        (f64::from(span.1), f64::from(span.0))
+        (span.1, span.0)
     } else {
-        (f64::from(span.0), f64::from(span.1))
+        (span.0, span.1)
     };
     let inverse = ray.inverse_direction[AXIS];
     let axis_near = (a - ray.origin_f64[AXIS]) * inverse;
@@ -138,36 +128,21 @@ fn fast_axis<const AXIS: usize>(interval: &mut (f64, f64), span: (f32, f32), ray
 }
 
 #[inline]
-pub(super) fn conservative_near(bounds: Bounds, ray: &Ray, limit: f64) -> Option<f64> {
+pub(super) fn conservative_near(bounds: RayBounds, ray: &Ray, limit: f64) -> Option<f64> {
     let (near, far) = if ray.has_zero_dir {
         let mut interval = (f64::NEG_INFINITY, f64::INFINITY);
-        conservative_axis((bounds.min.x, bounds.max.x), ray, 0, &mut interval);
-        conservative_axis((bounds.min.y, bounds.max.y), ray, 1, &mut interval);
-        conservative_axis((bounds.min.z, bounds.max.z), ray, 2, &mut interval);
+        conservative_axis((bounds.min[0], bounds.max[0]), ray, 0, &mut interval);
+        conservative_axis((bounds.min[1], bounds.max[1]), ray, 1, &mut interval);
+        conservative_axis((bounds.min[2], bounds.max[2]), ray, 2, &mut interval);
         interval
     } else {
         let mut interval = (f64::NEG_INFINITY, f64::INFINITY);
-        fast_axis::<0>(&mut interval, (bounds.min.x, bounds.max.x), ray);
-        fast_axis::<1>(&mut interval, (bounds.min.y, bounds.max.y), ray);
-        fast_axis::<2>(&mut interval, (bounds.min.z, bounds.max.z), ray);
+        fast_axis::<0>(&mut interval, (bounds.min[0], bounds.max[0]), ray);
+        fast_axis::<1>(&mut interval, (bounds.min[1], bounds.max[1]), ray);
+        fast_axis::<2>(&mut interval, (bounds.min[2], bounds.max[2]), ray);
         interval
     };
-    // Each slab endpoint rounds a subtraction of exact f32 coordinates followed
-    // by multiplication by the reciprocal shared with the per-triangle test. Each
-    // operation is within one f64 ulp, so the node's endpoint and max/min choice
-    // can differ from a contained triangle's by a few ulps of that magnitude.
-    // 64 f64::EPSILON dominates both that rounding and the endpoint selection.
-    let abs_near = near.abs();
-    let abs_far = far.abs();
-    let scale = if abs_near > abs_far {
-        abs_near
-    } else {
-        abs_far
-    };
-    let margin = 64.0 * f64::EPSILON * scale;
-    let lower = near - margin;
-    let upper = far + margin;
-    (lower < limit && upper > 0.0 && lower <= upper).then_some(lower)
+    (near < limit && far > 0.0 && near <= far).then_some(near)
 }
 
 #[inline]
