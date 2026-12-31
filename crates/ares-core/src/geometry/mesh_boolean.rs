@@ -8,17 +8,15 @@ mod convert;
 mod stack;
 mod types;
 
-pub use types::{
-    BooleanError, BooleanOp, BooleanPart, BooleanResult, BooleanStackOp, IndexedTriangleSet,
-};
+pub(crate) use types::{BooleanError, BooleanOp, BooleanPart, BooleanResult, BooleanStackOp};
 
 /// Applies one boolean operation to two closed meshes.
-pub fn boolean_pair(
-    a: &IndexedTriangleSet,
-    b: &IndexedTriangleSet,
+pub(crate) fn boolean_pair(
+    a: &crate::IndexedTriangleSet,
+    b: &crate::IndexedTriangleSet,
     op: BooleanOp,
 ) -> Result<BooleanResult, BooleanError> {
-    if a.is_empty() || b.is_empty() {
+    if a.indices.is_empty() || b.indices.is_empty() {
         return Err(BooleanError::Empty);
     }
     let a = convert::to_manifold(a, crate::Transform3d::IDENTITY)?;
@@ -31,7 +29,7 @@ pub fn boolean_pair(
 
 /// Applies an ordered CSG stack; `Push`/`Pop` carry the operation of the
 /// enclosing expression as in `CSGMesh.hpp`.
-pub fn evaluate(parts: &[BooleanPart]) -> Result<BooleanResult, BooleanError> {
+pub(crate) fn evaluate(parts: &[BooleanPart]) -> Result<BooleanResult, BooleanError> {
     let mesh = stack::evaluate(parts)?;
     Ok(BooleanResult { mesh })
 }

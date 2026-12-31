@@ -21,7 +21,7 @@ pub(crate) mod line_distance_tree;
 mod line_split;
 pub(crate) mod marching_squares;
 pub(crate) mod medial_axis;
-pub mod mesh_boolean;
+pub(crate) mod mesh_boolean;
 pub(crate) mod mesh_normals;
 pub(crate) mod mutable_polygon;
 pub(crate) mod point_hash_map;

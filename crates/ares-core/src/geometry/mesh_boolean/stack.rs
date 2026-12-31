@@ -2,18 +2,18 @@ use manifold_rust::manifold::Manifold;
 use manifold_rust::types::BooleanEngine;
 
 use super::convert;
-use super::types::{BooleanError, BooleanOp, BooleanPart, BooleanStackOp, IndexedTriangleSet};
+use super::types::{BooleanError, BooleanOp, BooleanPart, BooleanStackOp};
 
 type Frame = (Option<Manifold>, BooleanOp);
 
-pub(super) fn evaluate(parts: &[BooleanPart]) -> Result<IndexedTriangleSet, BooleanError> {
+pub(super) fn evaluate(parts: &[BooleanPart]) -> Result<crate::IndexedTriangleSet, BooleanError> {
     if parts.is_empty() {
         return Err(BooleanError::Empty);
     }
     let mut current: Option<Manifold> = None;
     let mut frames: Vec<Frame> = Vec::new();
     for part in parts {
-        let mesh = if part.mesh.is_empty() {
+        let mesh = if part.mesh.indices.is_empty() {
             None
         } else {
             Some(convert::to_manifold(&part.mesh, part.transform)?)

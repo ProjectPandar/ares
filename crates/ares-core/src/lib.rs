@@ -16,7 +16,7 @@ mod gcode_sink;
 mod gcode_spiral_vase;
 pub mod gcode_thumbnails;
 mod generation;
-pub mod geometry;
+mod geometry;
 mod its_volume;
 pub mod measure;
 mod mesh_slicer;
