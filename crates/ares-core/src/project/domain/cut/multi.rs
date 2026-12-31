@@ -51,7 +51,7 @@ impl CutState {
         if part.triangles.is_empty() {
             return None;
         }
-        let mut cut = CutPart::new(part, (self.from_cut, self.has_frame), volume, self.next_id);
+        let mut cut = CutPart::new(part, self.from_cut, volume, self.next_id);
         self.next_id += 1;
         if let Some(suffix) = suffix {
             cut.volume.name.push_str(suffix);
@@ -71,7 +71,7 @@ impl CutState {
             .mesh
             .vertices()
             .iter()
-            .map(|&point| cut_vertex(to_cut, point, self.has_frame))
+            .map(|&point| cut_vertex(to_cut, point))
             .collect();
         let [upper, lower] = cut_mesh(vertices, &triangles, 0.0)?;
         match self.placements {

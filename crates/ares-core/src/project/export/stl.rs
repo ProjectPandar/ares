@@ -199,7 +199,7 @@ pub fn export_imported_stl_models_3mf_with_arrange_options(
                     Vec::new(),
                     model.cut_information,
                 ),
-                (None, false),
+                (None, false, true),
             )
         },
     )
@@ -353,7 +353,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
                 Vec::new(),
                 model.cut_information,
             ),
-            (None, min_save),
+            (None, min_save, true),
         )
     })
 }

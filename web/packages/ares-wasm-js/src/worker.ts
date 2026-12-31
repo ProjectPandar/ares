@@ -38,6 +38,7 @@ import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf, postResponse, reportStatus } from "./workerErrors.js";
+import { bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
 import { sliceStlResult } from "./workerSlice.js";
@@ -355,9 +356,21 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
         JSON.stringify(request.press),
       );
     case "platerSaveProject": {
-      const project = session(request.sessionId).saveProject(request.overrides);
-      return [project, [project.buffer]];
+      const [meta, pixels] = picturePayload(request.pictures);
+      return bytesResult(session(request.sessionId).saveProject(request.overrides, meta, pixels));
     }
+    case "platerExportGeneric3mf": {
+      const [meta, pixels] = picturePayload(request.pictures);
+      return bytesResult(session(request.sessionId).exportGeneric3mf(request.overrides, meta, pixels));
+    }
+    case "platerExportSliced": {
+      const [meta, pixels] = picturePayload(request.pictures);
+      const ids = request.plateIds ?? [];
+      const plates = ids.map((id, index) => [id, request.gcodes?.[index] ?? new Uint8Array()]);
+      return bytesResult(session(request.sessionId).exportSlicedFile(request.overrides, plates, meta, pixels));
+    }
+    case "platerExportStl":
+      return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
     case "configRules":
@@ -373,14 +386,18 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
     case "chooseNozzleCount":
     case "platerFlushingVolumes":
       return [handleProjectOption(request, sessions, catalogs), []];
-    case "platerSaveProjectWithProfiles": {
+    case "platerSaveProjectWithProfiles":
+    case "platerExportGeneric3mfWithProfiles": {
       const { sessionId, catalog, selection, options } = request;
-      const project = session(sessionId).saveProjectWithProfiles(
-        catalogHandleFor(catalog, catalogs),
-        selection,
-        options,
+      const [meta, pixels] = picturePayload(request.pictures);
+      const pictures = meta !== undefined && pixels !== undefined ? [meta, pixels] : undefined;
+      const target = session(sessionId);
+      const presetHandle = catalogHandleFor(catalog, catalogs);
+      return bytesResult(
+        request.kind === "platerSaveProjectWithProfiles"
+          ? target.saveProjectWithProfiles(presetHandle, selection, options, pictures)
+          : target.exportGeneric3mfWithProfiles(presetHandle, selection, options, pictures),
       );
-      return [project, [project.buffer]];
     }
     case "platerPreview":
       return [activatePlateViewer(request.sessionId, request.plate), []];

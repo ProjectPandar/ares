@@ -3,6 +3,7 @@ mod geometry;
 mod helpers;
 mod repair;
 
+pub(crate) use helpers::write_binary;
 use helpers::*;
 pub(super) use repair::{Failure as RepairFailure, repair_volume};
 

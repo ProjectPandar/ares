@@ -12,7 +12,7 @@ impl PlaterSession {
     /// `onStatus(percent, text)` receives each slicing status (`PrintBase::set_status`).
     #[wasm_bindgen(js_name = sliceProcessed)]
     pub async fn slice_processed(
-        &self,
+        &mut self,
         plate: Option<u32>,
         overrides_json: Option<String>,
         on_status: Option<js_sys::Function>,
@@ -20,7 +20,8 @@ impl PlaterSession {
         let overrides = crate::parse_overrides(overrides_json.as_deref()).map_err(js_error)?;
         let mut report = on_status.as_ref().map(crate::status::report_to);
         let (collected, mut collect) = crate::warnings::ValidationCollector::new();
-        let output = ares_core::slice_plater_plate(
+        let plate_id = plate.unwrap_or_else(|| first_plate_id(&self.session));
+        let mut output = ares_core::slice_plater_plate(
             &self.session,
             PlaterSlice {
                 plate,
@@ -34,6 +35,9 @@ impl PlaterSession {
         )
         .await
         .map_err(|error| collected.failure(error).js_value())?;
+        if let Some(snapshot) = ares_core::WindowSliceSnapshot::take_from(&mut output) {
+            self.session.store_window_slice(plate_id, snapshot);
+        }
         Ok(SliceOutput::from_processed(output).with_custom_gcodes(&self.custom_gcodes(plate)))
     }
 
@@ -41,7 +45,7 @@ impl PlaterSession {
     /// `onStatus(percent, text)` receives each slicing status.
     #[wasm_bindgen(js_name = sliceWithProfilesProcessed)]
     pub async fn slice_with_profiles_processed(
-        &self,
+        &mut self,
         catalog: &PresetCatalog,
         selection_json: String,
         options_json: String,
@@ -61,7 +65,10 @@ impl PlaterSession {
             placement: options.placement(),
         });
         let (collected, mut collect) = crate::warnings::ValidationCollector::new();
-        let output = ares_core::slice_plater_with_profiles(
+        let plate_id = options
+            .plate
+            .unwrap_or_else(|| first_plate_id(&self.session));
+        let mut output = ares_core::slice_plater_with_profiles(
             &self.session,
             request,
             true,
@@ -73,7 +80,18 @@ impl PlaterSession {
         )
         .await
         .map_err(|error| collected.failure(error).js_value())?;
+        if let Some(snapshot) = ares_core::WindowSliceSnapshot::take_from(&mut output) {
+            self.session.store_window_slice(plate_id, snapshot);
+        }
         Ok(SliceOutput::from_processed(output)
             .with_custom_gcodes(&self.custom_gcodes(options.plate)))
     }
+}
+
+fn first_plate_id(session: &ares_core::PlaterSession) -> u32 {
+    session
+        .project()
+        .plates()
+        .first()
+        .map_or(1, |plate| plate.id())
 }

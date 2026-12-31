@@ -5,7 +5,9 @@
 //! CLI's `DynamicPrintConfig::validate` (`OrcaSlicer.cpp:4277-4282`) is not run.
 
 use super::PlaterSession;
-use crate::project_slice::{ProjectSource, slice_source};
+use crate::project_slice::{
+    ArchiveSource, ProjectSource, SavedArchiveConfig, slice_source_with_archive,
+};
 use crate::{
     ConfigOverrides, GenerationMetadata, ProcessedGCode, ProfileSliceRequest, SliceError,
     SlicerContext,
@@ -31,7 +33,7 @@ pub async fn slice_plater_plate(
     let context = context.with_gui_toolpath_outside_ok(true);
     let edits = session.edits_with_reloaded_towers()?;
     let input = session.source();
-    slice_source(
+    slice_source_with_archive(
         ProjectSource {
             filename: "",
             loaded: None,
@@ -63,6 +65,7 @@ pub async fn slice_plater_plate(
         metadata,
         true,
         context,
+        Some(ArchiveSource::saved(SavedArchiveConfig::Secure)),
     )
 }
 
@@ -87,6 +90,12 @@ pub async fn slice_plater_with_profiles<'a>(
         source.validate_print = validate_print;
         source.validate_post_process = validate_print && source.input.has_embedded_3mf();
         source.validate_config = false;
-        slice_source(source, metadata, true, context)
+        slice_source_with_archive(
+            source,
+            metadata,
+            true,
+            context,
+            Some(ArchiveSource::saved(SavedArchiveConfig::Secure)),
+        )
     })
 }

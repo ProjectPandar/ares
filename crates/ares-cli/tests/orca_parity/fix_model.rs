@@ -1,3 +1,4 @@
+#![cfg(target_os = "linux")]
 //! Fix Model wasm route against original 2.5.5 `--repair` on damaged meshes.
 
 use std::{ffi::OsString, fs, path::Path, process::Command};
@@ -69,7 +70,7 @@ fn check_case(runner: &OrcaRunner, name: &str, mesh: Mesh) {
             == 1,
         "{name}: outcome {report}"
     );
-    let saved = wasm.save_project(None).unwrap();
+    let saved = wasm.save_project(None, None, None).unwrap();
     let actual = read_mesh(&saved);
     let expected = read_mesh(&expected_bytes);
     assert_eq!(actual.0, expected.0, "{name}: repaired vertices {root:?}");
@@ -209,7 +210,7 @@ fn fix_model_window_rules_match_native_probe() {
             );
             assert!(native["after"][0]["min_z"].as_f64().unwrap().abs() < 1e-6);
         }
-        let saved = read_mesh(&wasm.save_project(None).unwrap());
+        let saved = read_mesh(&wasm.save_project(None, None, None).unwrap());
         let expected = read_mesh(&fs::read(&saved_native).unwrap());
         assert_eq!(
             saved.0, expected.0,
@@ -219,7 +220,7 @@ fn fix_model_window_rules_match_native_probe() {
             saved.1, expected.1,
             "{fixture} {mode} keep={keep}: saved triangles"
         );
-        let stats = mesh_stats(&wasm.save_project(None).unwrap());
+        let stats = mesh_stats(&wasm.save_project(None, None, None).unwrap());
         let native_stats = &native["reopened"][0]["volumes"][0]["mesh_stat"];
         for (key, value) in native_stats.as_object().unwrap() {
             assert_eq!(

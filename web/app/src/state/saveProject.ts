@@ -5,6 +5,7 @@ import { FROM_PROJECT } from "./projectPresets";
 import { presetSliceBlocker } from "./presets";
 import { modelFileStem } from "./modelFiles";
 import { stlSessionOpened } from "./stlSession";
+import { captureExportPlatePictures } from "../viewport/plateCapture";
 import { useApp } from "./store";
 
 export function saveProjectBlocker({
@@ -44,22 +45,25 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
   if (file !== selectedFile || saveProjectBlocker(state)) return;
   const stillOpen = () =>
     useApp.getState().file === file && useApp.getState().plater === plater && opening === stlSessionOpened();
+  const pictures = await captureExportPlatePictures("project");
+  if (!stillOpen()) return;
   let bytes: Uint8Array<ArrayBuffer>;
   if (presetSelection) {
     const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
     if (!stillOpen()) return;
-    bytes = await plater!.saveProjectWithProfiles(await presetCatalog(), profiles, request);
+    bytes = await plater!.saveProjectWithProfiles(await presetCatalog(), profiles, request, pictures);
   } else {
     const tokens = await overrideTokens(overrides);
     if (!stillOpen()) return;
     bytes =
       file!.kind === "stl-batch" || file!.kind === "step" || file!.kind === "model"
-        ? await plater!.saveProject(tokens)
-        : await plater!.saveProjectWithProfiles(await presetCatalog(), FROM_PROJECT, {
-            seed: 0,
-            placement: "none",
-            overrides: tokens,
-          });
+        ? await plater!.saveProject(tokens, pictures)
+        : await plater!.saveProjectWithProfiles(
+            await presetCatalog(),
+            FROM_PROJECT,
+            { seed: 0, placement: "none", overrides: tokens },
+            pictures,
+          );
   }
   if (!stillOpen()) return undefined;
   const stem = modelFileStem(file!.name).replace(/[/\\\0]/g, "_");
