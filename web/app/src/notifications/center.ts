@@ -83,7 +83,7 @@ export interface NotificationTimers {
 }
 
 const browserTimers: NotificationTimers = {
-  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs),
+  setTimeout: (callback, delayMs) => globalThis.setTimeout(callback, delayMs) as unknown as number,
   clearTimeout: (handle) => globalThis.clearTimeout(handle),
 };
 
