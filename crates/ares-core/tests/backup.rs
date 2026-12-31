@@ -122,10 +122,98 @@ fn restore_equals_the_edited_project_saved_normally() {
     let all = members(&[first, second.clone()]);
 
     let expected = session.save_project(&overrides).unwrap();
-    let mut restored = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
-    restored
-        .restore_backup(&second.manifest, &all, "two-plates.3mf")
-        .unwrap();
+    let archive = backup_archive(&second.manifest, &all).unwrap();
+    let restored = PlaterSession::load(archive).unwrap();
     let actual = restored.save_project(&overrides).unwrap();
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn deleting_the_first_object_still_restores_the_second_from_its_old_member() {
+    let mut session = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
+    let overrides = ConfigOverrides::default();
+    let first = session.backup_with_overrides(&overrides).unwrap();
+    session.delete_object(0).unwrap();
+    let second = session.backup_with_overrides(&overrides).unwrap();
+    assert_eq!(second.removed.len(), 1);
+    let remaining: Vec<BackupMember> = members(&[first])
+        .into_iter()
+        .filter(|member| !second.removed.contains(&member.name))
+        .collect();
+    let expected = session.save_project(&overrides).unwrap();
+    let archive = backup_archive(&second.manifest, &remaining).unwrap();
+    let restored = PlaterSession::load(archive).unwrap();
+    assert_eq!(restored.save_project(&overrides).unwrap(), expected);
+}
+
+#[test]
+fn adding_a_part_then_restoring_equals_the_normal_save() {
+    let mut session = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
+    let overrides = ConfigOverrides::default();
+    let first = session.backup_with_overrides(&overrides).unwrap();
+    session
+        .add_part(
+            (0, 0),
+            PrimitiveShape::Cube,
+            &[2.0, 2.0, 2.0],
+            PartType::ModelPart,
+        )
+        .unwrap();
+    let second = session.backup_with_overrides(&overrides).unwrap();
+    assert_eq!(second.written.len(), 1);
+    let all = members(&[first, second.clone()]);
+    let expected = session.save_project(&overrides).unwrap();
+    let archive = backup_archive(&second.manifest, &all).unwrap();
+    let restored = PlaterSession::load(archive).unwrap();
+    assert_eq!(restored.save_project(&overrides).unwrap(), expected);
+}
+
+#[test]
+fn moving_or_renaming_a_part_does_not_rewrite_its_member() {
+    let mut session = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
+    let overrides = ConfigOverrides::default();
+    session.backup_with_overrides(&overrides).unwrap();
+    session
+        .set_instance_position(
+            0,
+            0,
+            PositionEdit {
+                axis: 0,
+                value: 120.0,
+            },
+            CoordinateType::World,
+        )
+        .unwrap();
+    session.rename_part(0, 0, "renamed-part").unwrap();
+    let second = session.backup_with_overrides(&overrides).unwrap();
+    assert!(second.written.is_empty());
+    assert!(second.removed.is_empty());
+}
+
+#[test]
+fn renaming_an_object_writes_the_new_path_and_removes_the_old_one() {
+    let mut session = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
+    let overrides = ConfigOverrides::default();
+    let first = session.backup_with_overrides(&overrides).unwrap();
+    session.rename_object(0, "renamed-object").unwrap();
+    let second = session.backup_with_overrides(&overrides).unwrap();
+    assert_eq!(second.written.len(), 1);
+    assert_eq!(second.removed.len(), 1);
+    assert!(second.written[0].name.contains("renamed-object"));
+    assert!(
+        first
+            .written
+            .iter()
+            .any(|member| member.name == second.removed[0])
+    );
+}
+
+#[test]
+fn forgetting_the_backup_state_writes_every_member_again() {
+    let mut session = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
+    let overrides = ConfigOverrides::default();
+    session.backup_with_overrides(&overrides).unwrap();
+    session.forget_backup();
+    let second = session.backup_with_overrides(&overrides).unwrap();
+    assert_eq!(second.written.len(), 2);
 }
