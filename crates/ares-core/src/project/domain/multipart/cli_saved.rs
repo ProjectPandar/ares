@@ -4,7 +4,10 @@ use super::{
     PlateMetadata, Project, ProjectInstance,
     cli_stl::{CliModel, cli_used_filaments},
 };
-use crate::project::{domain::object_id::ObjectIdCounter, model_settings::PlateSettings};
+use crate::project::{
+    domain::{ProjectObject, ProjectVolume, object_id::ObjectIdCounter},
+    model_settings::{ObjectSettings, PlateSettings},
+};
 
 /// Plate records from the last `.3mf` in a CLI positional list (`OrcaSlicer.cpp:1758`,
 /// `bbs_3mf.cpp:2415-2423`): every `.3mf` clears and overwrites `plate_data_src`, while
@@ -65,6 +68,39 @@ impl Project {
         project.plates_custom_gcodes.clear();
         let count = models.len() as u32 + 1;
         let saved_object_ids: Vec<u32> = project.objects.iter().map(|object| object.id).collect();
+        let saved_volume_ids: Vec<Vec<u32>> = project
+            .objects
+            .iter()
+            .map(|object| object.volumes.iter().map(|volume| volume.id()).collect())
+            .collect();
+        let saved_mesh_keys: Vec<Vec<i32>> = project
+            .objects
+            .iter()
+            .map(|object| {
+                object
+                    .volumes
+                    .iter()
+                    .map(|volume| volume.mesh_sharing_key_value())
+                    .collect()
+            })
+            .collect();
+        let trailing_mesh_keys: Vec<Vec<Vec<i32>>> = models
+            .iter()
+            .map(|model| {
+                let mut objects = Vec::new();
+                model.clone().append(&mut objects);
+                objects
+                    .iter()
+                    .map(|object| {
+                        object
+                            .volumes()
+                            .iter()
+                            .map(|volume| volume.mesh_sharing_key_value())
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
         let saved_plates: Vec<Vec<[u32; 3]>> = project
             .plates
             .iter()
@@ -92,16 +128,16 @@ impl Project {
             labels.add_object_volumes(object.volumes.len());
             for volume in &mut object.volumes {
                 volume.id = volume_id;
-                volume.mesh_preparation.key = volume_id as i32;
                 volume_id += 1;
             }
             let mut identities = Vec::with_capacity(object.instances.len());
             for (i, instance) in object.instances.iter_mut().enumerate() {
-                // Every 3MF instance keeps the identifier it was saved with
-                // (`bbs_3mf.cpp:2498`, `Model.hpp:1437-1442`).
+                // Only the first plate record per object carries a loaded
+                // label (`bbs_3mf.cpp:5002`, applied at `:2498`); later
+                // instances use the merged model allocation.
                 let allocated = labels.add_instance();
                 let label = instance
-                    .saved_identify_id()
+                    .loaded_label_id()
                     .filter(|&id| id != 0)
                     .unwrap_or(allocated);
                 let identity = [object.id, i as u32, label];
@@ -118,12 +154,34 @@ impl Project {
             new_identities.push(identities);
         }
         let saved_count = saved_object_ids.len();
+        seed_trailing_sources(&mut objects, saved_count);
+        let mut next_mesh_key = 0_i32;
+        let key_groups = std::iter::once(saved_mesh_keys)
+            .chain(trailing_mesh_keys)
+            .flatten();
+        for (object, keys) in objects.iter_mut().zip(key_groups) {
+            remap_mesh_keys(object, keys, &mut next_mesh_key);
+        }
         project.objects = objects;
         let old_to_new: BTreeMap<u32, usize> = saved_object_ids
             .iter()
             .enumerate()
             .map(|(index, &id)| (id, index))
             .collect();
+        let saved_parts: BTreeMap<(u32, u32), u32> = saved_object_ids
+            .iter()
+            .zip(&saved_volume_ids)
+            .flat_map(|(&old_object, old_volumes)| {
+                let object = &project.objects[old_to_new[&old_object]];
+                old_volumes
+                    .iter()
+                    .zip(&object.volumes)
+                    .map(move |(&old_volume, volume)| ((old_object, old_volume), volume.id()))
+            })
+            .collect();
+        for entry in &mut project.documents_mut().model_settings.objects {
+            remap_settings_ids(entry, &old_to_new, &saved_parts);
+        }
         let mut plates: Vec<Vec<[u32; 3]>> = saved_plates
             .iter()
             .map(|instances| {
@@ -153,5 +211,62 @@ impl Project {
         labels.finish_merged_loaded(count, Some(0));
         project.cli_loaded_object_id = labels.value();
         project
+    }
+}
+
+fn seed_trailing_sources(objects: &mut [ProjectObject], saved_count: usize) {
+    for object in objects.iter_mut().skip(saved_count) {
+        let source_file = if object.source_model_path().is_empty() {
+            object.name().to_owned()
+        } else {
+            object.source_model_path().to_owned()
+        };
+        for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
+            seed_trailing_source(volume, &source_file, volume_index);
+        }
+    }
+}
+
+fn seed_trailing_source(volume: &mut ProjectVolume, source_file: &str, volume_index: usize) {
+    let source = &mut volume.source_provenance;
+    if source.input_file.is_empty() {
+        source.input_file = source_file.to_owned();
+        source.object_index = 0;
+        source.volume_index = volume_index as i32;
+    }
+}
+
+fn remap_mesh_keys(object: &mut ProjectObject, keys: Vec<i32>, next_key: &mut i32) {
+    let mut input_keys = BTreeMap::new();
+    for (volume, old_key) in object.volumes.iter_mut().zip(keys) {
+        let key = shared_key(&mut input_keys, next_key, old_key);
+        volume.set_mesh_sharing_key(key);
+    }
+}
+
+fn shared_key(keys: &mut BTreeMap<i32, i32>, next_key: &mut i32, old_key: i32) -> i32 {
+    if let Some(&key) = keys.get(&old_key) {
+        return key;
+    }
+    let key = *next_key;
+    *next_key += 1;
+    keys.insert(old_key, key);
+    key
+}
+
+fn remap_settings_ids(
+    entry: &mut ObjectSettings,
+    old_to_new: &BTreeMap<u32, usize>,
+    saved_parts: &BTreeMap<(u32, u32), u32>,
+) {
+    let old_id = entry.id;
+    let Some(&index) = old_to_new.get(&old_id) else {
+        return;
+    };
+    entry.id = index as u32 + 1;
+    for part in &mut entry.parts {
+        if let Some(&id) = saved_parts.get(&(old_id, part.id)) {
+            part.id = id;
+        }
     }
 }

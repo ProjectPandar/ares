@@ -1,7 +1,10 @@
 use super::super::super::super::Transform3d;
+use super::super::super::super::Transform3d;
 use super::super::Instance;
+use super::super::Instance;
+use crate::ProjectInstance;
 
-pub(super) fn saved_instance(instance: &crate::ProjectInstance) -> Instance {
+pub(super) fn saved_instance(instance: &ProjectInstance) -> Instance {
     let transform = instance.transform();
     let translation_only = transform.without_translation() == Transform3d::IDENTITY;
     let mut saved = if translation_only {

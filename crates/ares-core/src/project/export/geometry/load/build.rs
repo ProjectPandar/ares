@@ -1,4 +1,4 @@
-use super::super::plain_labels::fresh_volumes;
+use super::super::plain_labels::{PlainWriterMembers, fresh_volumes};
 use super::*;
 
 /// One retained build-item instance of a loaded plain object.
@@ -245,6 +245,7 @@ pub(crate) fn build_plain_load(
         mesh_resources,
         plates,
         project_presets,
+        writer_members: PlainWriterMembers::default(),
     })
 }
 
@@ -333,7 +334,26 @@ pub(in crate::project::export) fn finish_plain_load(
         .then(|| composed_settings(&project, overrides, options.uptodate))
         .transpose()?;
     let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects()));
-    build_plain_load(
+    let writer_members = PlainWriterMembers::from_project(&project)?;
+    if project.merged_saved_first {
+        let mut saved = super::super::saved_model((&project, &project), filename, false, true)?;
+        for object in &mut saved.objects {
+            object.backup_id = None;
+        }
+        let plates = super::super::saved_plates(&project).unwrap_or_default();
+        let mesh_resources = crate::project::export::MeshResources::for_project(&project, true);
+        let project_presets = project.documents().project_presets.clone();
+        return Ok(PlainLoad {
+            objects: saved.objects,
+            embedded,
+            settings,
+            mesh_resources,
+            plates,
+            project_presets,
+            writer_members,
+        });
+    }
+    let mut loaded = build_plain_load(
         project,
         PlainBuildInputs {
             filename,
@@ -348,5 +368,7 @@ pub(in crate::project::export) fn finish_plain_load(
             source_origins,
             saved_count,
         },
-    )
+    )?;
+    loaded.writer_members = writer_members;
+    Ok(loaded)
 }

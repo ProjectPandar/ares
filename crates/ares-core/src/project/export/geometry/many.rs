@@ -117,6 +117,20 @@ pub(crate) fn load_many_with_presets(
 
     let split_allocations = models.iter().map(crate::CliModel::split_allocations).sum();
     let mut project = crate::Project::from_cli_models_with_splits(models, split_allocations);
+    if saved_count > 0 {
+        for (position, object) in project
+            .objects_mut()
+            .iter_mut()
+            .enumerate()
+            .skip(saved_count)
+        {
+            let (source_file, source_object) = origins
+                .get(position)
+                .cloned()
+                .unwrap_or_else(|| (inputs[0].1.to_owned(), position as i32));
+            seed_trailing_object(object, (&source_file, source_object));
+        }
+    }
     let mut next_key = 0_i32;
     let mut object_index = 0_usize;
     for keys_in_input in &input_keys {
@@ -172,4 +186,31 @@ fn remap_sharing_key(
     *next_key += 1;
     remap.insert(old_key, key);
     key
+}
+
+fn seed_trailing_object(
+    object: &mut crate::ProjectObject,
+    (source_file, source_object): (&str, i32),
+) {
+    for (volume_index, volume) in object.volumes_mut().iter_mut().enumerate() {
+        seed_trailing_source(volume, source_file, source_object, volume_index);
+    }
+}
+
+fn seed_trailing_source(
+    volume: &mut crate::ProjectVolume,
+    source_file: &str,
+    source_object: i32,
+    volume_index: usize,
+) {
+    let source = &mut volume.source_provenance;
+    if source.input_file.is_empty() {
+        source.input_file = source_file.to_owned();
+    }
+    if source.object_index < 0 {
+        source.object_index = source_object;
+    }
+    if source.volume_index < 0 {
+        source.volume_index = volume_index as i32;
+    }
 }
