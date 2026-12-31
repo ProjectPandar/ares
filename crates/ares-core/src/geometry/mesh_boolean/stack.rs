@@ -21,14 +21,14 @@ pub(super) fn evaluate(parts: &[BooleanPart]) -> Result<crate::IndexedTriangleSe
             stack.push((None, part.op));
         }
         let top = stack.last_mut().expect("the root frame stays");
-        top.0 = combine(top.0, mesh, part.op)?;
+        top.0 = combine(top.0.take(), mesh, part.op)?;
         if part.stack == BooleanStackOp::Pop {
             if stack.len() < 2 {
                 return Err(BooleanError::Engine);
             }
             let (group, popop) = stack.pop().expect("checked above");
             let outer = stack.last_mut().expect("the root frame stays");
-            outer.0 = combine(outer.0, group, popop)?;
+            outer.0 = combine(outer.0.take(), group, popop)?;
         }
     }
     if stack.len() != 1 {

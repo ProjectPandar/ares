@@ -8,7 +8,7 @@ mod convert;
 mod stack;
 mod types;
 
-pub(crate) use types::{BooleanError, BooleanOp, BooleanPart, BooleanResult, BooleanStackOp};
+pub(crate) use types::{BooleanError, BooleanOp, BooleanPart, BooleanResult};
 
 /// Applies one boolean operation to two closed meshes.
 pub(crate) fn boolean_pair(
