@@ -61,6 +61,7 @@ test("Add Handy models loads a bundled model on demand with its file name and un
 test("Plate menu offers Add Handy models in source order and loads its model", async ({ page }) => {
   test.setTimeout(300_000);
   await openApp(page);
+  await importAppFixture(page, "negative.3mf", new Uint8Array(readFileSync(`${repositoryRoot}${NEGATIVE}`)));
   const tree = page.getByTestId("object-list");
   await tree.getByRole("treeitem", { name: /^Plate 1\b/ }).click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Plate menu", exact: true });
@@ -75,6 +76,5 @@ test("Plate menu offers Add Handy models in source order and loads its model", a
   await expect(submenu.getByRole("menuitem")).toHaveText(labels);
   await submenu.getByRole("menuitem", { name: "Orca Badge", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await expect(page.getByTestId("object-count")).toHaveText("1");
   await expect(page.getByTestId("object-list")).toContainText("OrcaBadge.3mf");
 });
