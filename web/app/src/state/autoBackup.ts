@@ -108,10 +108,7 @@ async function tick() {
   const now = Date.now();
   const interval = readInterval();
   if (interval === 0) return;
-  if (running) {
-    scheduleAt(lastTick + interval);
-    return;
-  }
+  if (running) return;
   const state = useApp.getState();
   if (state.slice.status === "slicing") {
     waitDue = undefined;
