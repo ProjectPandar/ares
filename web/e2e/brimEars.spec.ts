@@ -233,6 +233,28 @@ test("Brim Ears adds, moves, selects, deletes, warns and persists its points", a
   await expect.poll(async () => (await probe(page)).entries.length).toBe(0);
 });
 
+test("Brim Ears drag that leaves the 3D view ends where the button is released", async ({ page }) => {
+  test.setTimeout(300_000);
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const input = `${work}outside.3mf`;
+  writeFileSync(input, prismProject("1 0 0 0 1 0 0 0 1 110 110 0"));
+  await openBrimEars(page, input);
+  const model = await findModelPoint(page);
+  await addEarAt(page, model);
+  const from = await pagePoint(page, (await probe(page)).entries[0]);
+  const box = (await viewport(page).boundingBox())!;
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await expect.poll(async () => (await probe(page)).drag).toBe(0);
+  await page.mouse.move(box.x + box.width + 80, box.y + from[1], { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await probe(page)).drag).toBeNull();
+  const released = (await probe(page)).entries[0];
+  await page.mouse.move(box.x + from[0], box.y + from[1], { steps: 5 });
+  expect((await probe(page)).entries[0]).toEqual(released);
+});
+
 test("Brim Ears rectangle selection and min/max sliders", async ({ page }) => {
   test.setTimeout(300_000);
   rmSync(work, { recursive: true, force: true });
