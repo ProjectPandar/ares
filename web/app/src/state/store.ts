@@ -161,6 +161,7 @@ export interface AppState {
   projectName: string | null;
   /** The project's 3MF file stem (`get_project_filename`): null for a new project. */
   projectFile: string | null;
+  /** The opened project's own file where the browser can write it (File System Access API). */
   projectHandle: FileSystemFileHandle | null;
   /** ProjectDirtyStateManager's current dirty flag, for the title `*` and Save enablement. */
   projectDirty: boolean;

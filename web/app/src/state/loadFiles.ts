@@ -1,10 +1,10 @@
-import { pickProjectFile, writesFiles } from "./projectHandle";
 /**
  * `Plater::load_files`, `Plater::add_file` and `Plater::open_3mf_file`
  * (`Plater.cpp:8980-10510, 16692-16755, 18815-19190`): one file dispatcher for
  * open, import, Add Models and drops, with the five LoadFilesType branches and
  * the geometry add path (`load_model_objects` via prepare/addGeometryFiles).
  */
+import { pickProjectFile, writesFiles } from "./projectHandle";
 import { importFile } from "./actions";
 import { addRecentModelFiles, recentError } from "./recentFiles";
 import { isStepFile, isThreeMfFile, unnamedProject } from "./modelFiles";

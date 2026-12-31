@@ -66,6 +66,7 @@ export async function projectBytes(): Promise<
   return { bytes, stem: projectStem(file!.name, "Untitled"), point };
 }
 
+/** `Plater::save_project`'s message for a file it could not write (Plater.cpp:16385-16388). */
 const WRITE_FAILED =
   "Failed to save the project.\nPlease check whether the folder exists online or if other programs have the project file open.";
 
@@ -73,6 +74,7 @@ async function saveProjectNamed(name?: string, handle: FileSystemFileHandle | nu
   const file = useApp.getState().file;
   useApp.setState({ saveError: undefined });
   try {
+    // First, because the browser accepts the question only shortly after the click.
     if (handle && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") return false;
     const project = await projectBytes();
     if (!project) return false;
