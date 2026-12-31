@@ -4,8 +4,7 @@ use super::super::selection;
 use crate::calibration::max_flow;
 use crate::options::{Nullable, OrcaFloat};
 use crate::{
-    CalibMode, CalibParams, CalibrationPresetEdits, CutPlacement, CutPlacementChoice,
-    PlaterSession, ProfileSliceRequest, SliceError,
+    CalibMode, CalibParams, CalibrationPresetEdits, PlaterSession, ProfileSliceRequest, SliceError,
 };
 
 fn first_flow_ratio(values: &[Nullable<OrcaFloat>]) -> f64 {
@@ -75,13 +74,9 @@ impl PlaterSession {
         };
         let mut edits = self.project.apply_max_flow_calibration_settings()?;
         let height = max_flow::cut_height(params.start, params.end, params.step);
-        let placement = CutPlacement {
-            upper: CutPlacementChoice::KeepOrientation,
-            lower: CutPlacementChoice::KeepOrientation,
-        };
         let (min, max) = selection::instance_bounding_box(&self.project, (0, 0));
         if height < max[2] - min[2] {
-            self.cut_with_placement((0, 0), height, [false, true], placement)?;
+            super::cut_calibration(self, (0, 0), height, [false, true])?;
         }
         edits.merge(self.apply_belt_calibration_mode()?);
         let mm3_per_mm = max_flow::speed_scale(line_width, layer_height, flow_ratio)?;

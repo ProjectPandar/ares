@@ -7,7 +7,21 @@ mod pa_pattern;
 mod retraction;
 mod temperature;
 
-use crate::SliceError;
+use crate::{CutPlacement, CutPlacementChoice, PlaterSession, SliceError};
+
+/// Calibration tower cuts keep the retained half oriented like `Plater::cut_horizontal`.
+fn cut_calibration(
+    session: &mut PlaterSession,
+    target: (usize, usize),
+    height: f64,
+    keep: [bool; 2],
+) -> Result<(), SliceError> {
+    let placement = CutPlacement {
+        upper: CutPlacementChoice::KeepOrientation,
+        lower: CutPlacementChoice::KeepOrientation,
+    };
+    session.cut_with_placement(target, height, keep, placement)
+}
 
 pub(super) fn option_token<T: serde::Serialize>(
     key: &str,
