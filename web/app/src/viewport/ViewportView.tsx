@@ -388,6 +388,20 @@ export function ViewportView({
     return () => viewport.detach();
   }, [viewport, shown]);
 
+  useEffect(() => {
+    if (!viewport || !plater || !editable || !scene) return;
+    let cancelled = false;
+    void plater
+      .primeTowerPreviews()
+      .then((list) => {
+        if (!cancelled) viewport.setPrimeTowers(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [viewport, plater, editable, scene]);
+
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
   return (

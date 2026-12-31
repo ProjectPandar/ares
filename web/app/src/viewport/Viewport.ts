@@ -50,6 +50,7 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
+  readonly #primeTowers = new THREE.Group();
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
@@ -134,7 +135,7 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
+    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe, this.#primeTowers);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -754,6 +755,31 @@ export class Viewport {
   /** `is_layers_editing_enabled` (`GLCanvas3D.hpp:1087`): the layer-height tool keeps its clicks. */
   setLayerEditing(enabled: boolean) {
     this.#layerEditing = enabled;
+  }
+
+  /** `GLVolumeCollection::load_wipe_tower_preview` (3DScene.cpp:988-1053): prepare tower boxes. */
+  setPrimeTowers(
+    towers: { position: [number, number]; rotation: number; size: [number, number, number]; filaments: number[] }[],
+  ) {
+    for (const child of [...this.#primeTowers.children]) {
+      this.#primeTowers.remove(child);
+      if (child instanceof THREE.Mesh) {
+        child.geometry.dispose();
+        (child.material as THREE.Material).dispose();
+      }
+    }
+    for (const tower of towers) {
+      const [width, depth, height] = tower.size;
+      const material = this.#modelMaterials.get("ModelPart", false, tower.filaments[0] ?? 1).clone();
+      material.opacity = 0.66;
+      material.transparent = true;
+      material.depthWrite = false;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, depth, height), material);
+      mesh.position.set(tower.position[0] + width / 2, tower.position[1] + depth / 2, height / 2);
+      mesh.rotation.z = (tower.rotation * Math.PI) / 180;
+      this.#primeTowers.add(mesh);
+    }
+    this.render();
   }
 
   #draw() {
