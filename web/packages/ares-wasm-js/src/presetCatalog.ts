@@ -19,6 +19,7 @@ import type {
 import { profilePayload } from "./workerClient.js";
 import type {
   CloneFilamentPresetsRequest,
+  CloneFilamentPresetsResult,
   ClonePresetsResult,
   CreatePrinterPresetsRequest,
   PrinterCreateChoices,
@@ -35,6 +36,7 @@ import type {
 } from "./presetCatalogTypes.js";
 export type {
   CloneFilamentPresetsRequest,
+  CloneFilamentPresetsResult,
   ClonePresetsResult,
   CreatePrinterPresetsRequest,
   GeneratedPreset,
@@ -636,12 +638,12 @@ export class PresetCatalog extends PresetCatalogBase {
     })) as ClonePresetsResult;
   }
 
-  async cloneFilamentPresets(request: CloneFilamentPresetsRequest): Promise<ClonePresetsResult> {
+  async cloneFilamentPresets(request: CloneFilamentPresetsRequest): Promise<CloneFilamentPresetsResult> {
     return (await this.call({
       kind: "catalogCloneFilamentPresets",
       catalogId: this.catalogId,
       request: JSON.stringify(request),
-    })) as ClonePresetsResult;
+    })) as CloneFilamentPresetsResult;
   }
 
   /** Releases the worker's catalog. */

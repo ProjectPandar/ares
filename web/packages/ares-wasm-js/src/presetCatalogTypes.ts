@@ -111,7 +111,7 @@ export interface FilamentCloneRowResult {
   taken: string | null;
   skipped: boolean;
 }
-export interface ClonePresetsResult {
+export interface CloneFilamentPresetsResult {
   rows: FilamentCloneRowResult[];
 }
 export interface CustomFilament {

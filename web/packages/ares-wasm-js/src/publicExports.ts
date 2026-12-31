@@ -16,6 +16,7 @@ export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";
 export type {
   CloneFilamentPresetsRequest,
+  CloneFilamentPresetsResult,
   ClonePresetsResult,
   CreatePrinterPresetsRequest,
   CustomFilament,
