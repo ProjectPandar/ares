@@ -76,7 +76,7 @@ test("@ares-slicer/profiles mirrors OrcaSlicer resources/profiles as lazy per-ve
   const imagesDir = `${orca}/resources/images/`;
   for (const file of readdirSync(imagesDir).sort())
     if (
-      /^(?:(?:bbl_bed_|orca_bed_).*\.svg|bbl_cali_lines\.svg|(?:left|right)_extruder_only_area(?:_ch)?\.svg|plate_(?:close|orient|arrange|locked|unlocked|settings|settings_changed|set_filament_map|move_front|name_edit)(?:_hover)?(?:_dark)?\.svg)$/.test(
+      /^(?:(?:bbl_bed_|orca_bed_).*\.svg|bbl_cali_lines\.svg|(?:left|right)_extruder_only_area(?:_ch)?\.svg|(?:plate_(?:close|orient|arrange|locked|unlocked|settings|settings_changed|set_filament_map|move_front|name_edit|imex_(?:normal|copy|mirror|custom)_mode)(?:_hover)?(?:_dark)?\.svg|obj_warning\.svg))$/.test(
         file,
       )
     )
