@@ -7,6 +7,13 @@ const dir = "target/web-e2e/create-printer";
 async function shot(page: import("@playwright/test").Page, name: string) {
   const dialog = page.getByTestId("create-printer-dialog");
   await expect(dialog).toBeVisible();
+  const outside = await dialog.evaluate((node) => {
+    const right = node.getBoundingClientRect().right;
+    return [...node.querySelectorAll("input, select, button, span")]
+      .filter((child) => child.getBoundingClientRect().right > right)
+      .map((child) => child.getAttribute("aria-label") ?? child.textContent);
+  });
+  expect(outside, name).toEqual([]);
   await dialog.screenshot({ path: `${dir}/${name}.png` });
 }
 
@@ -65,7 +72,9 @@ test("page2-templates", async ({ page }) => {
   await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
   await model.selectOption({ index: 1 });
   await dialog.getByRole("radio", { name: "Create from Template" }).check();
-  await expect(dialog.getByRole("group", { name: "Filament Preset Template" })).toBeVisible({ timeout: 30_000 });
+  await expect(
+    dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox").first(),
+  ).toBeVisible({ timeout: 30_000 });
   await shot(page, "page2-templates");
 });
 
@@ -81,7 +90,9 @@ test("page2-current-printer", async ({ page }) => {
   await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
   await model.selectOption({ index: 1 });
   await dialog.getByRole("radio", { name: "Create Based on Current Printer" }).check();
-  await expect(dialog.getByRole("group", { name: "Filament Preset Template" })).toBeVisible({ timeout: 30_000 });
+  await expect(
+    dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox").first(),
+  ).toBeVisible({ timeout: 30_000 });
   await shot(page, "page2-current-printer");
 });
 
