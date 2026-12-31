@@ -542,7 +542,7 @@ export function ViewportView({
         />
       )}
       {scene && <CanvasToolbar viewport={viewport} canvas={editable ? "prepare" : "preview"} />}
-      {editable && plater && (
+      {editable && plater && !assembleView && (
         <PlaterToolbar
           gizmo={gizmo}
           viewport={viewport}

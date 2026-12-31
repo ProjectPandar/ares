@@ -48,14 +48,6 @@ import { useSeamBrush } from "../state/seamPainting";
 import { useFuzzyBrush } from "../state/fuzzyPainting";
 import { useColorBrush } from "../state/colorPainting";
 
-type CameraView = {
-  position: THREE.Vector3;
-  quaternion: THREE.Quaternion;
-  up: THREE.Vector3;
-  zoom: number;
-  target: THREE.Vector3;
-};
-
 import { PaintOverlay } from "./paintOverlay";
 import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
@@ -68,6 +60,14 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
 import { ViewportSection } from "./viewportSection";
+
+type CameraView = {
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  up: THREE.Vector3;
+  zoom: number;
+  target: THREE.Vector3;
+};
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
