@@ -269,7 +269,7 @@ impl Project {
         edits.process_scalar(
             self,
             "layer_height",
-            serde_json::Value::String(layer_height.to_string()),
+            scalar_token("layer_height", &layer_height)?,
         );
         edits.process_scalar(
             self,
@@ -279,7 +279,7 @@ impl Project {
         edits.process_scalar(
             self,
             "initial_layer_print_height",
-            serde_json::Value::String(first_layer_height.to_string()),
+            scalar_token("initial_layer_print_height", &first_layer_height)?,
         );
         edits.process_scalar(
             self,

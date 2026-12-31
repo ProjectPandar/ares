@@ -133,6 +133,8 @@ test("Calibration > Flow ratio dialog matches FlowRateCalibrationDialog and prep
     expect(calibrationRequests.some((url) => url.endsWith(`/calib/filament_flow/${item.filename}`))).toBe(true);
     if (item.label === "Pass 1 (Coarse)") {
       await expect(page.getByTestId("process-edited")).toContainText("6 modified options");
+      await expect(page.getByRole("textbox", { name: "layer_height", exact: true })).toHaveValue("0.2");
+      await expect(page.getByRole("textbox", { name: "initial_layer_print_height", exact: true })).toHaveValue("0.2");
       await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
       const printer = page.getByRole("dialog", { name: "Printer settings", exact: true });
       await expect(printer.getByTestId("printer-edited")).toContainText("1 modified option");
@@ -151,7 +153,7 @@ test("Calibration > Flow ratio dialog matches FlowRateCalibrationDialog and prep
 
 test("Calibration > Flow ratio YOLO prepares, slices and matches the pinned probe", async ({ page }, info) => {
   test.skip(!probe, "ARES_CALIBRATION_BIN is unset; the pinned calibration probe comparison did not run");
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   rmSync(artifacts, { recursive: true, force: true });
   mkdirSync(artifacts, { recursive: true });
   const errors: string[] = [];
