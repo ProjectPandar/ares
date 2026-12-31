@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
-import { workerAnswer } from "./frame";
+import { installWorkerTraffic, workerTraffic } from "./frame";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/first-frame/", import.meta.url));
@@ -34,6 +34,7 @@ const renders = (page: Page) => page.evaluate(() => (window as unknown as { rend
 // OrcaSlicer renders a changed canvas immediately, not on a display frame
 // (GLCanvas3D.cpp:4810-4811); the viewport must draw without animation frames.
 test("the viewport draws without animation frames, once per change", async ({ page }) => {
+  await installWorkerTraffic(page);
   await page.addInitScript(() => {
     const state = window as unknown as { renders: number };
     state.renders = 0;
@@ -76,9 +77,15 @@ test("the viewport draws without animation frames, once per change", async ({ pa
   expect((await renders(page)) - beforeRelease).toBe(1);
   await expect(viewport).not.toHaveAttribute("data-drawing");
 
-  // Nothing renders while nothing changes; the answered worker request is the barrier.
+  // Nothing renders while nothing changes: no worker request is outstanding, and several event-loop
+  // turns let any pending render fire while animation frames stay stalled.
+  await expect
+    .poll(async () => (await workerTraffic(page)).outstanding, { message: "worker requests answered" })
+    .toBe(0);
   const idle = await renders(page);
-  await workerAnswer(page);
+  await page.evaluate(async () => {
+    for (let turn = 0; turn < 5; turn++) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
   expect(await renders(page)).toBe(idle);
 
   // The Preview canvas is a new viewport; its first frame shows the toolpaths.

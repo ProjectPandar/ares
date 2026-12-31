@@ -4,7 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
-import { nextFrame } from "./frame";
+import { expectNoNewWorkerRequest, installWorkerTraffic, workerSettled } from "./frame";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/undo-redo/", import.meta.url));
@@ -97,6 +97,7 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
   test.setTimeout(300_000);
   rmSync(artifacts, { recursive: true, force: true });
   mkdirSync(artifacts, { recursive: true });
+  await installWorkerTraffic(page);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${FIXTURE}`);
@@ -139,8 +140,11 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
     await shown(page, `undo-${index}`);
   }
   // Nothing before the first edit.
-  await page.keyboard.press("ControlOrMeta+z");
-  await nextFrame(page);
+  await expectNoNewWorkerRequest(
+    page,
+    () => page.keyboard.press("ControlOrMeta+z"),
+    "no undo before the first edit posts no worker request",
+  );
   await expectShown(page, states[0], states, "no undo before the first edit");
 
   for (let index = 1; index < states.length; index++) {
@@ -148,8 +152,11 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
     await expect.poll(() => shown(page), `redo to state ${index}`).toEqual(states[index]);
     await shown(page, `redo-${index}`);
   }
-  await page.keyboard.press("ControlOrMeta+y");
-  await nextFrame(page);
+  await expectNoNewWorkerRequest(
+    page,
+    () => page.keyboard.press("ControlOrMeta+y"),
+    "no redo after the last state posts no worker request",
+  );
   expect(await shown(page)).toEqual(states.at(-1));
 
   // An undo invalidates the slice result.
@@ -164,14 +171,20 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
   await expect.poll(() => shown(page)).toEqual(states[3]);
   await page.keyboard.press("+");
   const branched = await edited(page, states[3], "branched");
-  await page.keyboard.press("ControlOrMeta+y");
-  await nextFrame(page);
+  await expectNoNewWorkerRequest(
+    page,
+    () => page.keyboard.press("ControlOrMeta+y"),
+    "no redo after a branch posts no worker request",
+  );
   expect(await shown(page)).toEqual(branched);
 
   // A focused field keeps the browser's own undo.
   await positionX.focus();
-  await page.keyboard.press("ControlOrMeta+z");
-  await nextFrame(page);
+  await expectNoNewWorkerRequest(
+    page,
+    () => page.keyboard.press("ControlOrMeta+z"),
+    "undo in a focused field posts no plater worker request",
+  );
   await positionX.blur();
   expect((await shown(page)).instances).toBe(branched.instances);
 
@@ -188,9 +201,15 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
   // The Preview tab has no plater undo or redo.
   const settled = (await shown(page)).instances;
   await page.getByRole("link", { name: "Preview" }).click();
-  await page.keyboard.press("ControlOrMeta+y");
-  await page.keyboard.press("ControlOrMeta+Shift+z");
-  await nextFrame(page);
+  await workerSettled(page);
+  await expectNoNewWorkerRequest(
+    page,
+    async () => {
+      await page.keyboard.press("ControlOrMeta+y");
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+    },
+    "undo and redo in Preview post no worker request",
+  );
   await page.getByRole("link", { name: "Prepare" }).click();
   expect((await shown(page)).instances).toBe(settled);
 
@@ -199,8 +218,11 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
   await chooseProjectDrop(page, "Open as project");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   const reloaded = await shown(page, "reloaded");
-  await page.keyboard.press("ControlOrMeta+z");
-  await nextFrame(page);
+  await expectNoNewWorkerRequest(
+    page,
+    () => page.keyboard.press("ControlOrMeta+z"),
+    "undo after a reload posts no worker request",
+  );
   expect((await shown(page)).instances).toBe(reloaded.instances);
 
   writeFileSync(

@@ -5,7 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import { chooseProjectDrop, discardProject } from "./projectDrop";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
-import { nextFrame } from "./frame";
+import { nextFrame, installWorkerTraffic, workerSettled } from "./frame";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const SINGLE = `${root}tests/parity/planar-cut/clone-single.3mf`;
@@ -141,11 +141,12 @@ function cylinder(radius: number, height: number, segments: number): Buffer {
 
 test("the newest loaded source wins when another open is already running", async ({ page }) => {
   test.setTimeout(300_000);
+  await installWorkerTraffic(page);
   await installRuleHold(page);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await expertMode(page);
-  await nextFrame(page);
+  await workerSettled(page);
   await hold(page, "open");
   const a = patched("open-a", { spiral_mode: "1", wall_loops: "2", wall_generator: "classic", detect_thin_wall: "1" });
   const b = patched("open-b", { spiral_mode: "0", wall_loops: "2", wall_generator: "arachne", detect_thin_wall: "1" });

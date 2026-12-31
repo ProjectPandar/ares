@@ -3,7 +3,7 @@
 // `Plater.cpp:15365-15373`, `GLGizmosManager.cpp:1479-1499`).
 import { expect, type Page } from "@playwright/test";
 import { fresh, openPainted, openRemap, saveProject, triangles } from "./colourPaintingProject";
-import { nextFrame } from "./frame";
+import { expectNoNewWorkerRequest, installWorkerTraffic } from "./frame";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
 
@@ -107,6 +107,7 @@ test("Undo past the opening closes the tool", async ({ page }) => {
 
 test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
   test.setTimeout(600_000);
+  await installWorkerTraffic(page);
   await openPainted(page);
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
   const rows = () => page.getByTestId("object-list").getByRole("treeitem").count();
@@ -121,8 +122,11 @@ test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
   await expect.poll(rows).toBe(before);
   await gizmoButton(page).click();
   await expect(panel(page)).toBeVisible();
-  await page.keyboard.press("Control+y");
-  await nextFrame(page);
+  await expectNoNewWorkerRequest(
+    page,
+    () => page.keyboard.press("Control+y"),
+    "redo in a freshly opened tool posts no worker request",
+  );
   expect(await rows()).toBe(before);
   await expect(panel(page)).toBeVisible();
 });

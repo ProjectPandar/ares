@@ -121,7 +121,7 @@ test("a cancelled Brim Ears opening is not an error", async ({ page }) => {
   await failNext(page, { kind: "platerBrimEars", op: "open", error: "late brim open", manual: true });
   await brimButton(page).click();
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "true");
-  await brimButton(page).evaluate((button) => (button as HTMLButtonElement).click());
+  await brimButton(page).click();
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "false");
   await deliver(page);
   await expect.poll(() => delivered(page)).toBe(1);
@@ -216,7 +216,7 @@ test("a cancelled painting tool opening is not an error", async ({ page }) => {
   const button = paintButton(page, "Support Painting");
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
-  await button.evaluate((element) => (element as HTMLButtonElement).click());
+  await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await deliver(page);
   await expect.poll(() => delivered(page)).toBe(1);

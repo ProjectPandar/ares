@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { nextFrame } from "./frame";
+import { expectNoNewWorkerRequest, installWorkerTraffic } from "./frame";
 import { shownTab } from "./shownTab";
 import { config, ready, seed } from "./dialog-design/app";
 import { test } from "./failureDiagnostics";
@@ -218,13 +218,17 @@ test("an imported STL is changed, Save asks for the name and New Project asks", 
 });
 
 test("Ctrl+S saves only a changed project and Ctrl+Shift+S asks for the name on a clean project", async ({ page }) => {
+  await installWorkerTraffic(page);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await openProject(page);
   const downloads: string[] = [];
   page.on("download", (download) => downloads.push(download.suggestedFilename()));
-  await page.keyboard.press("Control+s");
-  await nextFrame(page);
+  await expectNoNewWorkerRequest(
+    page,
+    () => page.keyboard.press("Control+s"),
+    "Ctrl+S on a clean project posts no worker request",
+  );
   expect(downloads).toEqual([]);
   await expect(page.locator(".titlebar-title")).toHaveText(`${projectName} - Ares`);
 

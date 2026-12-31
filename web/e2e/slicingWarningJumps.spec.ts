@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { chooseProjectDrop } from "./projectDrop";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
-import { nextFrame } from "./frame";
+import { installWorkerTraffic, waitValidationSettled, workerSettled, workerTraffic } from "./frame";
 import { oraclePath } from "./oracleEnv";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -232,6 +232,7 @@ test("loading another project clears the old jump", async ({ page }) => {
 });
 test("a jump focuses once and typing in other fields keeps focus and text", async ({ page }) => {
   test.setTimeout(300_000);
+  await installWorkerTraffic(page);
   const expected = bothLanes(BELT, 1, false);
   const text = expected.validation[0];
   await open(page, BELT);
@@ -250,13 +251,14 @@ test("a jump focuses once and typing in other fields keeps focus and text", asyn
   await brimWidth.click();
   await brimWidth.fill("");
   await brimWidth.pressSequentially("0.25");
-  await nextFrame(page);
+  await workerSettled(page);
   await expect(brimWidth).toBeFocused();
   await expect(brimWidth).toHaveValue("0.25");
   const positionX = page.getByRole("textbox", { name: "Position X", exact: true });
+  const validations = (await workerTraffic(page)).validations;
   await positionX.click();
   await positionX.fill("12.5");
-  await nextFrame(page);
+  await waitValidationSettled(page, validations);
   await expect(positionX).toBeFocused();
   await expect(positionX).toHaveValue("12.5");
 });
