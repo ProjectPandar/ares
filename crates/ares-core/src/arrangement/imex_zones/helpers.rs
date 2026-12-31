@@ -116,7 +116,6 @@ pub(crate) fn imex_primary_tool_for_mode(active_tools: &str) -> i32 {
 }
 
 /// `ImexGantryGroup` (`IMEXHelpers.hpp:515-521`).
-#[derive(Clone, Debug)]
 pub(crate) struct ImexGantryGroup {
     pub(crate) gantry_index: i32,
     pub(crate) representative_phys: i32,
@@ -126,7 +125,6 @@ pub(crate) struct ImexGantryGroup {
 }
 
 /// `ImexGantryGrouping` (`IMEXHelpers.hpp:523-528`).
-#[derive(Clone, Debug, Default)]
 pub(crate) struct ImexGantryGrouping {
     pub(crate) primary_phys: i32,
     pub(crate) primary_gantry: i32,

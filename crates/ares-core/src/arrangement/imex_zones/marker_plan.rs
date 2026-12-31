@@ -5,6 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::Serialize;
+
 use super::helpers::{
     ImexMirrorAxis, ImexRole, find_imex_mode_active_tools, group_imex_active_tools_by_gantry,
     imex_mirror_axis_for, resolve_filament_for_head,
@@ -16,7 +18,8 @@ use crate::arrangement::imex::BoundingBoxf;
 
 /// One secondary carriage (`GCodeViewer::ImexMarkerPlan::Carriage`, `GCodeViewer.hpp:256-265`)
 /// with its resolved 1-based filament slot.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImexMarkerCarriage {
     pub phys_head: i32,
     /// 1-based filament slot whose colour the marker/box draws; `None` for the unprintable colour.
@@ -31,7 +34,8 @@ pub struct ImexMarkerCarriage {
 
 /// `GCodeViewer::ImexMarkerPlan` (`GCodeViewer.hpp:250-272`): the primary carriage and its
 /// secondary carriages, in marker order.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImexMarkerPlan {
     pub carriages: Vec<ImexMarkerCarriage>,
     pub pri_head: i32,

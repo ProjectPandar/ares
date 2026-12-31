@@ -1,4 +1,4 @@
-use ares_core::{GuiProfileSliceRequest, PlateImexModes, ProfileSliceRequest};
+use ares_core::{GuiProfileSliceRequest, ImexMarkerPlan, PlateImexModes, ProfileSliceRequest};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -37,31 +37,6 @@ struct ImexGhostView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ImexMarkerCarriageView {
-    phys_head: i32,
-    filament: Option<i32>,
-    mirror_x: bool,
-    mirror_y: bool,
-    x_term: f64,
-    y_term: f64,
-    box_offset_x: f64,
-    box_offset_y: f64,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ImexMarkerPlanView {
-    carriages: Vec<ImexMarkerCarriageView>,
-    pri_head: i32,
-    pri_filament: Option<i32>,
-    pri_box_offset_x: f64,
-    pri_box_offset_y: f64,
-    box_wx: f64,
-    box_wy: f64,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct ImexPlateView {
     stored: String,
     effective: String,
@@ -70,7 +45,7 @@ struct ImexPlateView {
     head_filament_map: std::collections::BTreeMap<i32, i32>,
     zones: ImexZonesView,
     ghosts: Vec<ImexGhostView>,
-    markers: ImexMarkerPlanView,
+    markers: ImexMarkerPlan,
 }
 
 #[derive(Serialize)]
@@ -113,29 +88,7 @@ fn view(modes: PlateImexModes) -> String {
                         transform: ghost.transform.to_column_major(),
                     })
                     .collect(),
-                markers: ImexMarkerPlanView {
-                    carriages: plate
-                        .markers
-                        .carriages
-                        .into_iter()
-                        .map(|carriage| ImexMarkerCarriageView {
-                            phys_head: carriage.phys_head,
-                            filament: carriage.filament,
-                            mirror_x: carriage.mirror_x,
-                            mirror_y: carriage.mirror_y,
-                            x_term: carriage.x_term,
-                            y_term: carriage.y_term,
-                            box_offset_x: carriage.box_offset_x,
-                            box_offset_y: carriage.box_offset_y,
-                        })
-                        .collect(),
-                    pri_head: plate.markers.pri_head,
-                    pri_filament: plate.markers.pri_filament,
-                    pri_box_offset_x: plate.markers.pri_box_offset_x,
-                    pri_box_offset_y: plate.markers.pri_box_offset_y,
-                    box_wx: plate.markers.box_wx,
-                    box_wy: plate.markers.box_wy,
-                },
+                markers: plate.markers,
             })
             .collect(),
     };
