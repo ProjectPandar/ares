@@ -83,6 +83,17 @@ impl PreparationContext {
             .unwrap_or(settings.project.print.nozzle_diameter.0.len())
     }
 
+    /// Re-reads the project's current nozzle types after GUI slot edits were replayed onto it.
+    pub(crate) fn refresh_current(
+        &mut self,
+        raw: &ProjectSettingsRaw,
+        nozzle_count: usize,
+    ) -> Result<(), SliceError> {
+        self.current_nozzle_count = nozzle_count;
+        self.current_volume_types = nozzle_types::current_volume_types(raw, nozzle_count)?;
+        Ok(())
+    }
+
     pub(crate) fn palette_changed(&mut self) {
         self.colour_override = true;
     }
