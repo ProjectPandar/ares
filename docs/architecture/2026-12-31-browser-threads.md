@@ -201,3 +201,29 @@ medians. The prototype export `protoPanicInPoolThread()` calls
 | terminate during a slice (bunny) | pending promise rejects with `Ares worker terminated` (WorkerClient behavior); no page error events | yes: reload + startEngine slices benchy in 5.3-5.5 s, SHA equal A | RSS drops ~90-350 MB on terminate (1823→1737 / 1873→1523 MB); the 5 worker CDP targets keep the same IDs until reload; after reload all 5 target IDs are new and RSS is 1.57 GB |
 | panic in one pool thread | `protoPanicInPoolThread()` returns; page events are empty, no HardCrash; the next benchy slice still succeeds (5.86 s, SHA equal A) | yes after reload (5.25 s, SHA equal A) | RSS unchanged on the panic (1566→1566 MB); after the following slice 1495 MB; reload gives 1365 MB |
 | panic in all 4 pool threads | page events still empty, no HardCrash; the next benchy slice hangs (10 s timeout, no rejection) | yes: reload gives a working engine (5.25 s, SHA equal A) | RSS 1397 MB before reload, 1365 MB after reload; memory is freed only when the page reloads |
+
+## Waiting stages in the D profile
+
+From the clean D benchy trace above (load 70.4/72.9; profiled slice 9.40 s),
+aligning main-thread samples with all 4 pool workers in `Condvar::wait`: the
+wall time with all four pool workers waiting is 45.97% of the slice (main
+active during those samples 45.1%; the remaining 0.8% is both main and pool
+waiting). Stages running while the pool waits, as share of the 9.40 s slice:
+
+| stage while all 4 pool workers wait | share of wall |
+|---|---:|
+| loading (project XML/zip/model: expat, quick_xml, miniz, model_xml, options) | 15.61% |
+| G-code (all `gcode_emit`, including inline stage 2/3) | 6.72% |
+| allocator (std wasm spin lock + dlmalloc) | 4.66% |
+| quickhull | 2.85% |
+| seam placement (BVH build, short-edge collapse, alignment) | 2.02% |
+| mesh slicer | 1.34% |
+| other geometry (clipper2, voronoi, predicates) | 1.12% |
+| perimeters | 1.06% |
+| infill | 0.23% |
+| supports | 0.01% |
+| other serial work (viewer update/convert, options, misc) | 9.51% |
+
+Main waits for the pool in `rayon_core::latch::LockLatch::wait_and_reset`
+10.87% of all samples (54.4% of main-thread samples); each pool worker waits
+40.6% of its own samples in `Condvar::wait`.
