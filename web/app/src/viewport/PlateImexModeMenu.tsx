@@ -3,7 +3,7 @@ import { setPlateImexMode } from "../state/plates";
 import { useApp } from "../state/store";
 
 /** The IDEX/IQEX mode icon's right-click choices (`Plater.cpp:23626-23648`), with the stored mode checked. */
-export function PlateImeModeMenu({
+export function PlateImexModeMenu({
   plate,
   position,
   onClose,

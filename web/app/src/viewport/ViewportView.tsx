@@ -25,7 +25,7 @@ import { usePlateImexModes } from "../state/plateImex";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
-import { PlateImeModeMenu } from "./PlateImeModeMenu";
+import { PlateImexModeMenu } from "./PlateImexModeMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
 import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
 import { bedExcludeAreas, bedFromSettings } from "./bedShape";
@@ -528,7 +528,9 @@ export function ViewportView({
         />
       )}
       {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}
-      {imexMenu && <PlateImeModeMenu plate={imexMenu.plate} position={imexMenu.at} onClose={() => setImexMenu(null)} />}
+      {imexMenu && (
+        <PlateImexModeMenu plate={imexMenu.plate} position={imexMenu.at} onClose={() => setImexMenu(null)} />
+      )}
       {menu && (
         <ObjectMenu
           objectId={menu.objectId}
