@@ -19,23 +19,9 @@ export interface PrinterPanel {
   info: PrinterModelInfo;
   /** `PresetBundle::is_bbl_vendor` (PresetBundle.hpp:260, PresetBundle.cpp:612-640). */
   bbl: boolean;
-  /** The selected printer's PANEL_KEYS values; undefined for the project's own printer. */
+  /** The selected printer's rule/panel key values; undefined for the project's own printer. */
   options?: OptionMap;
 }
-
-/** Keys of a printer preset `printerPanel` reads. */
-export const PANEL_KEYS = [
-  "printer_model",
-  "printer_variant",
-  "nozzle_diameter",
-  "support_multi_bed_types",
-  "support_fast_purge_mode",
-  "extruder_max_nozzle_count",
-  "default_bed_type",
-  "extruder_type",
-  "extruder_variant_list",
-  "default_nozzle_volume_type",
-];
 
 export function printerPanel(
   values: OptionMap,

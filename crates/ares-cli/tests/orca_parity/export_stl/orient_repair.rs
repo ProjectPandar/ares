@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use super::default_placement::{inventory, report};
@@ -96,8 +96,13 @@ fn compare(label: &str, inputs: &[&str], outputs: &[&str], plural: bool, extra: 
                 "../filament.json",
             ])
             .args(&input_args);
-        let (status, stderr) =
-            super::run_inputs(&mut command, &dir, side, &input_args, &dir.join("tmp"));
+        let (status, stderr) = super::run_inputs(
+            command.as_std_mut(),
+            &dir,
+            side,
+            &input_args,
+            &dir.join("tmp"),
+        );
         assert_eq!(
             status,
             Some(0),

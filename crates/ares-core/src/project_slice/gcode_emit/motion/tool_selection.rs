@@ -113,16 +113,18 @@ pub(in crate::project_slice::gcode_emit) fn filament_config_index(
 }
 
 pub(in crate::project_slice::gcode_emit) fn active_filament_config_index(
-    state: &EmitState,
+    state: &mut EmitState,
     traversal: &PreparedPostClassicTraversal,
     filament: usize,
 ) -> usize {
-    filament_config_index(
+    let index = filament_config_index(
         traversal,
         state.layered_group.as_ref(),
         filament,
         state.config_layer,
-    )
+    );
+    log_missing_nozzle_group(state, filament, 5218);
+    index
 }
 
 /// `GCode::get_nozzle_config_index` (`GCode.cpp:5083`, `Print.cpp:5155-5190`).
@@ -147,22 +149,44 @@ pub(in crate::project_slice::gcode_emit) fn nozzle_config_index(
 }
 
 fn active_nozzle_config_index(
-    state: &EmitState,
+    state: &mut EmitState,
     traversal: &PreparedPostClassicTraversal,
     filament: usize,
 ) -> usize {
-    nozzle_config_index(
+    let index = nozzle_config_index(
         traversal,
         state.layered_group.as_ref(),
         filament,
         state.config_layer,
-    )
+    );
+    log_missing_nozzle_group(state, filament, 5168);
+    index
+}
+
+fn log_missing_nozzle_group(state: &mut EmitState, filament: usize, line: i32) {
+    let layer_id = i32::try_from(state.config_layer).unwrap_or(i32::MAX);
+    let missing = state.nozzle_group_result_failed
+        || state
+            .layered_group
+            .as_ref()
+            .is_some_and(|group| group.nozzle_for_filament(filament, layer_id).is_none());
+    if missing && state.missing_nozzle_group_logged.insert(filament) {
+        state
+            .saved_diagnostics
+            .push(crate::SavedProjectDiagnostic::MissingNozzleGroup {
+                filament,
+                layer: layer_id,
+                line,
+            });
+    }
 }
 
 fn apply_options(state: &mut EmitState, traversal: &PreparedPostClassicTraversal, filament: usize) {
+    let filament_index = active_filament_config_index(state, traversal, filament);
+    let process_index = active_nozzle_config_index(state, traversal, filament);
     let heads = HeadSlots {
-        process: active_nozzle_config_index(state, traversal, filament),
-        filament: active_filament_config_index(state, traversal, filament),
+        process: process_index,
+        filament: filament_index,
         extruder: state.extruders.active_config_index(),
         live: state.extruders.active_physical(),
         travel: state.travel_head,

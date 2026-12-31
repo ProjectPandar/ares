@@ -1,16 +1,18 @@
 import type { OptionMap } from "@ares-slicer/wasm";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { resetOverrides } from "../state/actions";
 import { normalizeFilamentSelectors } from "../state/filamentAssignment";
-import { presetCatalog } from "../state/presetCatalog";
+import { processEdits } from "../state/overrideEdits";
+import { importedNames, presetCatalog } from "../state/presetCatalog";
 import { presetValues } from "../state/presetSlice";
-import { presetSliceBlocker } from "../state/presets";
+import { deleteProcessPreset, presetSliceBlocker } from "../state/presets";
 import { type ModelFile, type PresetSelection, useApp } from "../state/store";
 import { decodeOptions } from "../state/typedSettings";
 import { ExtruderSwitch, useExtruderSwitch } from "./ExtruderSwitch";
 import { useFilamentSlotDescriptors } from "./filamentOptions";
 import { SaveProcessDialog } from "./SaveProcessDialog";
 import { SettingsPages } from "./SettingsPages";
+import { DialogHeader } from "../shell/DialogHeader";
 import { PROCESS_PAGES } from "./processLayout";
 
 type Fetched = {
@@ -119,8 +121,15 @@ export function ProcessSettings({
   const globalJump = optionJump?.scope === "process" && optionJump.objectId === undefined ? optionJump : undefined;
   const focusKey = globalJump?.optionKey;
   const focusToken = globalJump?.token;
-  const editedCount = Object.keys(overrides).length;
+  const focusPage = globalJump?.page;
+  const editedCount = processEdits(overrides).length;
   const [saving, setSaving] = useState(false);
+  const imports = useApp((state) => state.presetImports);
+  const [deletePrompt, setDeletePrompt] = useState<{ allowed: boolean; message: string } | null>(null);
+  const confirmDelete = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (deletePrompt && confirmDelete.current && !confirmDelete.current.open) confirmDelete.current.showModal();
+  }, [deletePrompt]);
   const { tags, tag, slot, select } = useExtruderSwitch(values);
   const filamentSlots = useFilamentSlotDescriptors();
   useEffect(() => {
@@ -148,7 +157,65 @@ export function ProcessSettings({
           Save As
         </button>
       )}
+      {process && importedNames(imports, "process").has(process) && (
+        <button
+          className="link-button"
+          type="button"
+          onClick={() => {
+            void presetCatalog()
+              .then((catalog) => catalog.presetDeletePrompt("process", process))
+              .then((prompt) => setDeletePrompt(prompt));
+          }}
+        >
+          Delete
+        </button>
+      )}
       {process && saving && <SaveProcessDialog source={process} onClose={() => setSaving(false)} />}
+      {deletePrompt && process && (
+        <dialog
+          ref={confirmDelete}
+          className="dialog"
+          aria-labelledby="delete-process-title"
+          onClose={() => setDeletePrompt(null)}
+          onCancel={(event) => {
+            event.preventDefault();
+            setDeletePrompt(null);
+          }}
+        >
+          <DialogHeader id="delete-process-title" title="Delete Preset" close={() => confirmDelete.current?.close()} />
+          <div className="dialog-body">
+            <p style={{ whiteSpace: "pre-line" }}>{deletePrompt.message}</p>
+          </div>
+          <footer className="dialog-footer">
+            {deletePrompt.allowed ? (
+              <>
+                <button
+                  type="button"
+                  className="button primary"
+                  autoFocus
+                  onClick={() => confirmDelete.current?.close()}
+                >
+                  No
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    confirmDelete.current?.close();
+                    void deleteProcessPreset(process);
+                  }}
+                >
+                  Yes
+                </button>
+              </>
+            ) : (
+              <button type="button" className="button primary" onClick={() => confirmDelete.current?.close()}>
+                OK
+              </button>
+            )}
+          </footer>
+        </dialog>
+      )}
       <SettingsPages
         pages={PROCESS_PAGES}
         empty={empty}
@@ -156,6 +223,8 @@ export function ProcessSettings({
         switcher={tags.length > 0 && <ExtruderSwitch tags={tags} tag={tag} select={select} />}
         focusKey={focusKey}
         focusToken={focusToken}
+        ruleKind="process"
+        focusPage={focusPage}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
 
@@ -48,9 +49,9 @@ const UNSELECTED: Item[] = [
   ["Paint-on fuzzy skin", "Paint-on fuzzy skin [H]", "toolbar_fuzzy_skin_paint", false, false],
   ["Texture displacement", "Texture displacement [D]", "toolbar_texture_displacement", false, false],
   ["Emboss", "Emboss [T]", "toolbar_text", false, false],
-  ["Measure", "Measure [U]", "toolbar_measure", false, false],
-  ["Assemble", "Assemble [Y]", "toolbar_assembly", false, false],
-  ["Brim Ears", "Brim Ears [E]", "toolbar_brimears", false, false],
+  ["Measure", "Measure:\nPlease select at least one object. [U]", "toolbar_measure", false, false],
+  ["Assemble", "Assemble:\nPlease select at least two volumes. [Y]", "toolbar_assembly", false, false],
+  ["Brim Ears", "Brim Ears:\nPlease select single object. [E]", "toolbar_brimears", false, false],
   "|",
   ["Assembly View", "Assembly View", "toolbar_assemble", false],
 ];
@@ -63,6 +64,10 @@ const SELECTED = UNSELECTED.map((item): Item => {
   if (name === "Variable layer height") return [name, tooltip, icon, true, false];
   if (["Move", "Rotate", "Scale", "Lay on Face", "Cut"].includes(name))
     return [name, `${name} [${name === "Lay on Face" ? "F" : name[0]}]`, icon, true, pressed];
+  if (["Support Painting", "Seam painting", "Paint-on fuzzy skin"].includes(name))
+    return [name, tooltip, icon, true, pressed];
+  if (name === "Measure") return [name, "Measure [U]", icon, true, pressed];
+  if (name === "Brim Ears") return [name, "Brim Ears [E]", icon, true, pressed];
   return item;
 });
 
@@ -279,7 +284,7 @@ test("the Prepare toolbar follows GLToolbar and GLGizmosManager and runs its ite
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), mainButton(page, "Add").click()]);
   expect(chooser.isMultiple()).toBe(true);
   await chooser.setFiles(`${repositoryRoot}${CUBE}`);
-  await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  await chooseProjectDrop(page, "Open as project");
   await expect.poll(async () => (await plates(page)).origins, { timeout: 60_000 }).toHaveLength(1);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 

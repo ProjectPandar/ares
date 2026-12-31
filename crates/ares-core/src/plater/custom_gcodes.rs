@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 use super::PlaterSession;
 use super::arrange_job::prepare::real_print_sequence;
 use crate::{
-    CustomGCodeInfo, CustomGCodeMode, ProcessPrintSequence, ProjectVolumeType, SliceError,
+    ConfigOverrides, CustomGCodeInfo, CustomGCodeMode, ProcessPrintSequence, ProfileRequest,
+    ProfileSliceRequest, ProjectVolumeType, SliceError,
 };
 
 /// The layer slider's state for a plate: the mode its committed ticks carry and
@@ -17,6 +18,9 @@ use crate::{
 pub struct LayerSliderMode {
     pub mode: CustomGCodeMode,
     pub can_change_colour: bool,
+    pub only_extruder: i32,
+    pub sequential: bool,
+    pub spiral_vase: bool,
 }
 
 impl PlaterSession {
@@ -47,7 +51,80 @@ impl PlaterSession {
                 CustomGCodeMode::SingleExtruder
             },
             can_change_colour: can_change_colour && !spiral_vase && !by_object,
+            only_extruder: only_extruder.unwrap_or(-1),
+            sequential: by_object,
+            spiral_vase,
         })
+    }
+
+    /// The slider's pause and template scripts from the same preset selection as slicing.
+    pub fn plate_slider_gcodes_with_profiles<'a>(
+        &self,
+        plate: usize,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<(LayerSliderMode, String, String), SliceError> {
+        let mode = self.plate_slider_mode(plate)?;
+        let composition = request.composition();
+        let request = ProfileSliceRequest {
+            plate: None,
+            placement: crate::Placement::None,
+            ..request.request()
+        };
+        if crate::profiles::entry::uses_project_selection(request.selection_json)? {
+            return Ok((
+                mode,
+                override_or(
+                    request.overrides.scalar("template_custom_gcode"),
+                    &self
+                        .project
+                        .settings()
+                        .printer
+                        .gcode
+                        .template_custom_gcode
+                        .0,
+                ),
+                override_or(
+                    request.overrides.scalar("machine_pause_gcode"),
+                    &self.project.settings().printer.gcode.machine_pause_gcode.0,
+                ),
+            ));
+        }
+        let model = crate::Project::from_stl_objects(request.filename, Vec::new());
+        let (template, pause) = crate::profiles::with_edited_profile_source(
+            crate::project_slice::ProjectInput::Model(&model, 1),
+            (request, composition),
+            &super::NO_EDITS,
+            |source| {
+                let project = crate::project_slice::load_profile_project(&source)?;
+                let gcode = &project.settings().printer.gcode;
+                Ok((
+                    gcode.template_custom_gcode.0.clone(),
+                    gcode.machine_pause_gcode.0.clone(),
+                ))
+            },
+        )?;
+        Ok((mode, template, pause))
+    }
+
+    /// The slider's pause and template scripts from the project's settings with `overrides`.
+    pub fn plate_slider_gcodes_with_overrides(
+        &self,
+        plate: usize,
+        overrides: &ConfigOverrides,
+    ) -> Result<(LayerSliderMode, String, String), SliceError> {
+        let mode = self.plate_slider_mode(plate)?;
+        let gcode = &self.project.settings().printer.gcode;
+        Ok((
+            mode,
+            override_or(
+                overrides.scalar("template_custom_gcode"),
+                &gcode.template_custom_gcode.0,
+            ),
+            override_or(
+                overrides.scalar("machine_pause_gcode"),
+                &gcode.machine_pause_gcode.0,
+            ),
+        ))
     }
 
     /// `PartPlate::get_extruders_without_support` (`PartPlate.cpp:3432-3449`)
@@ -115,4 +192,8 @@ impl PlaterSession {
         }
         Ok(plate as i32)
     }
+}
+
+fn override_or(override_value: Option<&str>, current: &str) -> String {
+    override_value.unwrap_or(current).to_owned()
 }

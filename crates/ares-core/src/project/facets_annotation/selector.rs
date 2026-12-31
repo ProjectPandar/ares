@@ -2,16 +2,23 @@
 
 use crate::{ProjectMesh, SliceError, mesh_slicer::index_mesh_edges};
 
+mod brush;
+mod brush_geometry;
 mod cursor;
+mod height_range;
 mod neighbors;
 mod paint;
+mod patch;
 mod remap;
+mod select;
 mod split;
 mod strict;
 
-pub(crate) use remap::remap_painting;
+pub(crate) use brush::{BrushCursor, BrushKind};
+pub(crate) use height_range::HeightRangeCursor;
+pub(crate) use remap::{closest_facet, remap_painting};
 
-type Vector = [f32; 3];
+pub(crate) type Vector = [f32; 3];
 
 fn sub(a: Vector, b: Vector) -> Vector {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -59,7 +66,7 @@ fn face_normal(vertices: &[[f32; 3]], face: [u32; 3]) -> Vector {
 }
 
 #[derive(Clone, Copy)]
-struct Triangle {
+pub(crate) struct Triangle {
     vertices: [u32; 3],
     source_triangle: usize,
     code: u8,
@@ -99,6 +106,7 @@ pub(crate) struct Selector {
     face_normals: Vec<Vector>,
     edge_limit_sqr: f32,
     old_cursor_radius_sqr: f32,
+    max_state: u8,
 }
 
 enum DecodeWork {
@@ -134,8 +142,9 @@ fn decode_step(
         pending.push(DecodeWork::Child(index, neighbors, triangle.splits()));
         return;
     }
-    selector.triangles[index].state =
-        super::leaf_state(code, codes, cursor).expect("validated facet state");
+    let state = super::leaf_state(code, codes, cursor).expect("validated facet state");
+    // TriangleSelector.cpp:1894-1900: states above the channel's max EBT become NONE.
+    selector.triangles[index].state = if state > selector.max_state { 0 } else { state };
 }
 
 fn export_step(
@@ -183,12 +192,21 @@ impl Selector {
             face_normals,
             edge_limit_sqr: 1.0,
             old_cursor_radius_sqr: 0.0,
+            max_state: super::SELECTOR_MAX_STATE,
         })
     }
 
     pub(crate) fn deserialize(
         mesh: &ProjectMesh,
         annotation: &super::FacetsAnnotation,
+    ) -> Result<Self, SliceError> {
+        Self::deserialize_limited(mesh, annotation, super::SELECTOR_MAX_STATE)
+    }
+
+    pub(crate) fn deserialize_limited(
+        mesh: &ProjectMesh,
+        annotation: &super::FacetsAnnotation,
+        max_state: u8,
     ) -> Result<Self, SliceError> {
         let mut selector = Self::from_geometry(
             mesh.vertices()
@@ -197,7 +215,18 @@ impl Selector {
                 .collect(),
             mesh.triangles(),
         )?;
+        selector.max_state = max_state;
         selector.decode(annotation);
+        Ok(selector)
+    }
+
+    pub(crate) fn deserialize_limited_with_edge_limit(
+        mesh: &ProjectMesh,
+        annotation: &super::FacetsAnnotation,
+        (max_state, edge_limit): (u8, f32),
+    ) -> Result<Self, SliceError> {
+        let mut selector = Self::deserialize_limited(mesh, annotation, max_state)?;
+        selector.edge_limit_sqr = edge_limit * edge_limit;
         Ok(selector)
     }
 
@@ -252,6 +281,18 @@ impl Selector {
 
     /// TriangleSelector.cpp1474–1493: ordinary leaves, in selector storage order.
     pub(crate) fn ordinary_facets(&self, state: u8) -> SelectedFacets {
+        let mut reachable = vec![false; self.triangles.len()];
+        let mut stack: Vec<_> = (0..self.face_neighbors.len()).collect();
+        while let Some(index) = stack.pop() {
+            if reachable[index] {
+                continue;
+            }
+            reachable[index] = true;
+            let triangle = self.triangles[index];
+            if triangle.splits() != 0 {
+                stack.extend(&triangle.children[..=triangle.splits()]);
+            }
+        }
         let mut mapping = vec![u32::MAX; self.vertices.len()];
         let mut vertices = Vec::new();
         let mut triangles = Vec::new();
@@ -263,17 +304,47 @@ impl Selector {
             }
             mapping[index]
         };
-        for triangle in self
-            .triangles
-            .iter()
-            .filter(|triangle| triangle.splits() == 0 && triangle.state == state)
-        {
-            triangles.push(triangle.vertices.map(&mut map_vertex));
+        for (index, triangle) in self.triangles.iter().enumerate() {
+            if reachable[index] && triangle.splits() == 0 && triangle.state == state {
+                triangles.push(triangle.vertices.map(&mut map_vertex));
+            }
         }
         SelectedFacets {
             vertices,
             triangles,
         }
+    }
+}
+
+impl Selector {
+    /// Painted leaves of states 1..=max_state grouped by state, for the viewport overlay; NONE leaves are drawn by
+    /// the part's own mesh, so only painted leaves are emitted. One reachable-tree walk, no state-0 output.
+    pub(crate) fn painted_facets(&self, max_state: u8) -> (Vec<u32>, Vec<f32>) {
+        let mut counts = vec![0u32; usize::from(max_state) + 1];
+        let mut buckets = vec![Vec::new(); usize::from(max_state) + 1];
+        let mut stack: Vec<usize> = (0..self.face_neighbors.len()).collect();
+        while let Some(index) = stack.pop() {
+            let triangle = self.triangles[index];
+            let splits = triangle.splits();
+            if splits != 0 {
+                stack.extend(&triangle.children[..=splits]);
+                continue;
+            }
+            if triangle.state == 0 || triangle.state > max_state {
+                continue;
+            }
+            let state = usize::from(triangle.state);
+            counts[state] += 1;
+            for vertex in triangle.vertices {
+                let point = self.vertices[vertex as usize];
+                buckets[state].extend_from_slice(&point);
+            }
+        }
+        let mut positions = Vec::with_capacity(buckets.iter().map(Vec::len).sum());
+        for bucket in buckets {
+            positions.extend(bucket);
+        }
+        (counts, positions)
     }
 }
 

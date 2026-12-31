@@ -22,48 +22,145 @@ pub(crate) struct Member {
     pub(super) bytes: Vec<u8>,
 }
 
+fn duplicate_placeholder(length: usize, counter: usize) -> String {
+    let digits = format!("{counter:x}");
+    let width = length.saturating_sub(1);
+    let mut candidate = String::with_capacity(length);
+    candidate.push('~');
+    if digits.len() > width {
+        candidate.push_str(&digits[digits.len() - width..]);
+    } else {
+        candidate.push_str(&"~".repeat(width - digits.len()));
+        candidate.push_str(&digits);
+    }
+    candidate
+}
+
 pub(crate) fn read_members(path: &Path) -> Vec<Member> {
-    let archive = fs::read(path).unwrap();
-    let mut zip = ZipArchive::new(Cursor::new(&archive)).unwrap();
-    // ZipArchive indexes by name and would silently collapse duplicates.
-    let mut next_central = zip.central_directory_start() as usize;
-    let members = (0..zip.len())
+    struct Raw {
+        name: String,
+        compression: CompressionMethod,
+        central_header: [u8; 8],
+        local_header: [u8; 6],
+        attributes: [u8; 8],
+        extra: Vec<u8>,
+        comment: String,
+        central: usize,
+        local: usize,
+    }
+    let mut archive = fs::read(path).unwrap();
+    let eocd = archive
+        .windows(4)
+        .rposition(|window| window == b"PK\x05\x06")
+        .expect("ZIP end of central directory");
+    let count = usize::from(u16::from_le_bytes(
+        archive[eocd + 10..eocd + 12].try_into().unwrap(),
+    ));
+    let mut central =
+        u32::from_le_bytes(archive[eocd + 16..eocd + 20].try_into().unwrap()) as usize;
+    let mut raw = Vec::with_capacity(count);
+    let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for _ in 0..count {
+        assert_eq!(&archive[central..central + 4], b"PK\x01\x02");
+        let compression =
+            match u16::from_le_bytes(archive[central + 10..central + 12].try_into().unwrap()) {
+                0 => CompressionMethod::STORE,
+                8 => CompressionMethod::DEFLATE,
+                method => panic!("unsupported ZIP compression method {method}"),
+            };
+        let name_len = usize::from(u16::from_le_bytes(
+            archive[central + 28..central + 30].try_into().unwrap(),
+        ));
+        let extra_len = usize::from(u16::from_le_bytes(
+            archive[central + 30..central + 32].try_into().unwrap(),
+        ));
+        let comment_len = usize::from(u16::from_le_bytes(
+            archive[central + 32..central + 34].try_into().unwrap(),
+        ));
+        let local =
+            u32::from_le_bytes(archive[central + 42..central + 46].try_into().unwrap()) as usize;
+        let name =
+            String::from_utf8(archive[central + 46..central + 46 + name_len].to_vec()).unwrap();
+        used.insert(name.clone());
+        let extra_start = central + 46 + name_len;
+        let comment_start = extra_start + extra_len;
+        let comment =
+            String::from_utf8(archive[comment_start..comment_start + comment_len].to_vec())
+                .unwrap();
+        assert_eq!(&archive[local..local + 4], b"PK\x03\x04");
+        let local_name_len = usize::from(u16::from_le_bytes(
+            archive[local + 26..local + 28].try_into().unwrap(),
+        ));
+        assert_eq!(
+            &archive[local + 30..local + 30 + local_name_len],
+            name.as_bytes()
+        );
+        raw.push(Raw {
+            name,
+            compression,
+            central_header: archive[central + 4..central + 12].try_into().unwrap(),
+            local_header: archive[local + 4..local + 10].try_into().unwrap(),
+            attributes: archive[central + 34..central + 42].try_into().unwrap(),
+            extra: archive[extra_start..extra_start + extra_len].to_vec(),
+            comment,
+            central,
+            local,
+        });
+        central += 46 + name_len + extra_len + comment_len;
+    }
+    assert!(
+        !archive[central..].starts_with(b"PK\x01\x02"),
+        "ZIP member omitted at the end of the central directory"
+    );
+    let mut archived_names: Vec<String> = raw.iter().map(|entry| entry.name.clone()).collect();
+    let mut patched = std::collections::HashSet::new();
+    let mut counter = 0_usize;
+    for (index, entry) in raw.iter().enumerate() {
+        if patched.insert(entry.name.clone()) {
+            continue;
+        }
+        let placeholder = loop {
+            let candidate = duplicate_placeholder(entry.name.len(), counter);
+            counter += 1;
+            if used.insert(candidate.clone()) {
+                break candidate;
+            }
+        };
+        let name = &entry.name;
+        let name_len = name.len();
+        assert_eq!(name_len, placeholder.len());
+        let local_name = entry.local + 30;
+        assert_eq!(&archive[local_name..local_name + name_len], name.as_bytes());
+        archive[local_name..local_name + name_len].copy_from_slice(placeholder.as_bytes());
+        let central_name = entry.central + 46;
+        assert_eq!(
+            &archive[central_name..central_name + name_len],
+            name.as_bytes()
+        );
+        archive[central_name..central_name + name_len].copy_from_slice(placeholder.as_bytes());
+        archived_names[index] = placeholder;
+    }
+    let mut zip = ZipArchive::new(Cursor::new(archive)).unwrap();
+    assert_eq!(zip.len(), raw.len());
+    (0..zip.len())
         .map(|index| {
-            let mut entry = zip.by_index(index).unwrap();
+            let mut file = zip.by_index(index).unwrap();
+            assert_eq!(file.name(), archived_names[index].as_str());
             let mut bytes = Vec::new();
-            entry.read_to_end(&mut bytes).unwrap();
-            let central = entry.central_header_start() as usize;
-            assert_eq!(central, next_central, "ZIP member omitted or out of order");
-            next_central = central
-                + 46
-                + [28, 30, 32]
-                    .into_iter()
-                    .map(|offset| {
-                        usize::from(u16::from_le_bytes(
-                            archive[central + offset..central + offset + 2]
-                                .try_into()
-                                .unwrap(),
-                        ))
-                    })
-                    .sum::<usize>();
-            let local = entry.header_start() as usize;
+            file.read_to_end(&mut bytes).unwrap();
+            let entry = &raw[index];
             Member {
-                name: entry.name().to_owned(),
-                compression: entry.compression(),
-                central_header: archive[central + 4..central + 12].try_into().unwrap(),
-                local_header: archive[local + 4..local + 10].try_into().unwrap(),
-                attributes: archive[central + 34..central + 42].try_into().unwrap(),
-                extra: entry.extra_data().unwrap_or_default().to_vec(),
-                comment: entry.comment().to_owned(),
+                name: entry.name.clone(),
+                compression: entry.compression,
+                central_header: entry.central_header,
+                local_header: entry.local_header,
+                attributes: entry.attributes,
+                extra: entry.extra.clone(),
+                comment: entry.comment.clone(),
                 bytes,
             }
         })
-        .collect();
-    assert!(
-        !archive[next_central..].starts_with(b"PK\x01\x02"),
-        "ZIP member omitted at the end of the central directory"
-    );
-    members
+        .collect()
 }
 
 fn is_plate_gcode(name: &str) -> bool {
@@ -155,7 +252,7 @@ pub(crate) fn exclude_wipe_tower_bbox(members: &mut [Member]) {
     }
 }
 
-pub(crate) fn compare_members(mut native: Vec<Member>, mut ares: Vec<Member>) {
+fn prepare_members(mut native: Vec<Member>, mut ares: Vec<Member>) -> (Vec<Member>, Vec<Member>) {
     let banner = Regex::new(
         r"(?m)^; generated by [^\r\n]+ on [0-9]{4}-[0-9]{2}-[0-9]{2} at [0-9]{2}:[0-9]{2}:[0-9]{2}$",
     )
@@ -166,6 +263,35 @@ pub(crate) fn compare_members(mut native: Vec<Member>, mut ares: Vec<Member>) {
     for members in [&mut native, &mut ares] {
         normalize_plate_gcodes(members, &banner);
     }
+    (native, ares)
+}
+
+pub(crate) fn compare_contents(native: Vec<Member>, ares: Vec<Member>) {
+    let (native, ares) = prepare_members(native, ares);
+    assert_eq!(native.len(), ares.len());
+    for (native, ares) in native.into_iter().zip(ares) {
+        assert_eq!(native.name, ares.name);
+        if native.bytes == ares.bytes
+            || object_record_permutation(&native.name, &native.bytes, &ares.bytes)
+        {
+            continue;
+        }
+        let mismatch = native
+            .bytes
+            .iter()
+            .zip(&ares.bytes)
+            .position(|(n, a)| n != a);
+        panic!(
+            "{} differs at byte {mismatch:?}: lengths Native {}, Ares {}",
+            native.name,
+            native.bytes.len(),
+            ares.bytes.len(),
+        );
+    }
+}
+
+pub(crate) fn compare_members(native: Vec<Member>, ares: Vec<Member>) {
+    let (native, ares) = prepare_members(native, ares);
     assert_eq!(native.len(), ares.len());
     for (native, ares) in native.into_iter().zip(ares) {
         assert_eq!(native.name, ares.name);

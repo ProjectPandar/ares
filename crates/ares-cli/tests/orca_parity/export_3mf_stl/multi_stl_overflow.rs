@@ -1,4 +1,5 @@
-use std::{ffi::OsString, fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{ffi::OsString, fs, path::Path};
 
 use super::super::{super::cli_no_check::run, ARCHIVE, archive_members};
 use crate::{

@@ -68,7 +68,7 @@ fn target_value(key: &str, token: &str) -> Value {
 
 fn object_value(project: &Project, object: usize, key: &str) -> Option<Value> {
     project
-        .object_options(object)
+        .object_config(object)
         .get(key)
         .and_then(|raw| decoded(key, raw))
 }
@@ -117,21 +117,21 @@ fn apply_config(
     overrides: &ConfigOverrides,
 ) -> Result<(), SliceError> {
     let global = global_process_config(project, overrides);
-    let object_options = project.object_options(object);
+    let object_config = project.object_config(object);
     let mut write = Vec::new();
     for (key, token) in NEW_CONF {
         let target = target_value(key, token);
         let global_matches =
             global.token(key).and_then(|raw| decoded(key, raw)) == Some(target.clone());
-        let object_has = object_options.contains_key(key);
+        let object_has = object_config.contains_key(key);
         let object_matches =
-            object_has && object_options.get(key).and_then(|raw| decoded(key, raw)) == Some(target);
+            object_has && object_config.get(key).and_then(|raw| decoded(key, raw)) == Some(target);
         if !global_matches || (object_has && !object_matches) {
             write.push((key, token));
         }
     }
     for (key, token) in write {
-        project.set_object_option(object, key, Some(token))?;
+        project.set_object_config(object, key, token)?;
     }
     Ok(())
 }

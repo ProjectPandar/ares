@@ -1,8 +1,21 @@
-import type { MovesSlider, MovesView, ViewColors, ViewRange, ViewerTextureOptions } from "./toolpaths.js";
+import type {
+  MovesSlider,
+  MovesView,
+  ToolpathsObjFile,
+  ViewColors,
+  ViewRange,
+  ViewerRenderSettings,
+  ViewerTextureOptions,
+} from "./toolpaths.js";
 import type { RequestBody } from "./protocol.js";
+import type { SlicingStatus } from "./types.js";
 
 export interface ViewerChannel {
-  call<T>(body: RequestBody): Promise<T>;
+  call<T>(
+    body: RequestBody,
+    onStatus?: (status: SlicingStatus) => void,
+    onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+  ): Promise<T>;
   send(body: RequestBody): Promise<unknown>;
 }
 
@@ -36,8 +49,36 @@ export class ViewerMethods {
    * (see `viewRange`), which the color ranges cover. Also returns the view's
    * color range for the legend.
    */
-  viewColors(viewType: string, visibleRoles: number, visibleOptions: number): Promise<ViewColors> {
-    return this.#client.call({ kind: "viewColors", viewType, visibleRoles, visibleOptions });
+  viewColors(
+    viewType: string,
+    visibleRoles: number,
+    visibleOptions: number,
+    settings: ViewerRenderSettings = {},
+  ): Promise<ViewColors> {
+    return this.#client.call({
+      kind: "viewColors",
+      viewType,
+      visibleRoles,
+      visibleOptions,
+      ...settings,
+    });
+  }
+
+  /**
+   * `GCodeViewer::can_export_toolpaths` (`GCodeViewer.cpp:2589-2598`): whether the
+   * current visible range contains an extrusion; asked once when the File menu opens.
+   */
+  canExportToolpaths(): Promise<boolean> {
+    return this.#client.call({ kind: "canExportToolpaths" });
+  }
+
+  /**
+   * File > Export toolpaths as OBJ (`GCodeViewer::export_toolpaths_to_obj`):
+   * the current viewer paths, colors and visible range as a deflate ZIP of
+   * `filename` and its `.mtl`; compressed pieces arrive through `onChunk`.
+   */
+  exportToolpathsObj(filename: string, onChunk: (chunk: Uint8Array<ArrayBuffer>) => void): Promise<ToolpathsObjFile> {
+    return this.#client.call({ kind: "exportToolpathsObj", filename }, undefined, onChunk);
   }
 
   /** From now on the worker packs `Toolpaths.textures` of each slice result, in rows of up to `maxTextureSize` texels. */
@@ -82,6 +123,7 @@ export class ViewerMethods {
     viewType: string,
     visibleRoles: number,
     visibleOptions: number,
+    settings: ViewerRenderSettings = {},
   ): Promise<MovesView> {
     const raw = await this.#client.call<
       Omit<MovesView, "colors"> & { colorKey?: string; colors?: Uint8Array<ArrayBuffer> }
@@ -92,6 +134,7 @@ export class ViewerMethods {
       visibleRoles,
       visibleOptions,
       cachedColors: true,
+      ...settings,
     });
     const { colorKey, colors, colorsProbe, ...rest } = raw;
     if (colorKey !== undefined) {

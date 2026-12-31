@@ -1,0 +1,33 @@
+/* The Support Painting gizmo window sits at the canvas's right, below the toolbar. */
+.popup.support-painting {
+  & .paint-slider {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 10px 0;
+  }
+  & .paint-slider > span:first-child {
+    grid-column: 1 / -1;
+  }
+  & .paint-slider input[type="number"] {
+    width: 64px;
+  }
+  & .paint-checks {
+    display: flex;
+    gap: 14px;
+    margin: 8px 0;
+  }
+  & .paint-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  & .paint-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 10px;
+  }
+}

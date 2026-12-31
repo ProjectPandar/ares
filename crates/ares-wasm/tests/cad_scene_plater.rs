@@ -43,12 +43,12 @@ fn scene_from_bytes_disambiguates_3mf_step_and_stl() {
 fn plater_session_loads_3mf_and_step_cleanly() {
     let three_mf = PlaterSession::from_bytes(THREE_MF.to_vec(), "time-cost.3mf".to_owned())
         .expect("3MF plater session");
-    let mut three_mf_scene = three_mf.scene();
+    let mut three_mf_scene = three_mf.scene().unwrap();
     assert!(!three_mf_scene.take_positions().is_empty());
 
     let step = PlaterSession::from_bytes(STEP_BOX.to_vec(), "bracket.step".to_owned())
         .expect("STEP plater session");
-    let mut step_scene = step.scene();
+    let mut step_scene = step.scene().unwrap();
     let step_meta: serde_json::Value = serde_json::from_str(&step_scene.metadata()).unwrap();
     assert_eq!(step_meta["objects"][0]["name"], "bracket.step");
     assert_eq!(step_meta["plates"].as_array().unwrap().len(), 1);
@@ -115,10 +115,13 @@ fn plater_session_from_step_honors_deflection_and_matches_preview_count() {
         .expect("fine STEP session");
 
     assert_eq!(
-        coarse_session.scene().take_indices().len() / 3,
+        coarse_session.scene().unwrap().take_indices().len() / 3,
         coarse_preview
     );
-    assert_eq!(fine_session.scene().take_indices().len() / 3, fine_preview);
+    assert_eq!(
+        fine_session.scene().unwrap().take_indices().len() / 3,
+        fine_preview
+    );
 
     // JSON wire shape mirrors `StepMeshDialog` (`filename`, `linearDeflection`, `angleDeflection`, `splitCompound`).
     let json_session = PlaterSession::from_step_json(
@@ -127,7 +130,7 @@ fn plater_session_from_step_honors_deflection_and_matches_preview_count() {
     )
     .expect("STEP session from JSON options");
     assert_eq!(
-        json_session.scene().take_indices().len() / 3,
+        json_session.scene().unwrap().take_indices().len() / 3,
         coarse_preview
     );
 

@@ -154,6 +154,7 @@ fn nozzle_bounds(
             .ok()
             .and_then(|index| index.checked_sub(1))
             .and_then(|index| settings.project.print.nozzle_diameter.0.get(index))
+            .or_else(|| settings.project.print.nozzle_diameter.0.first())
             .ok_or_else(|| SliceError::InvalidInput("invalid nozzle_diameter".to_owned()))?;
         minimum = minimum.min(diameter.0);
         maximum = maximum.max(diameter.0);

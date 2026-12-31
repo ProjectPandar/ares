@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import type { CadImportOptions } from "@ares-slicer/wasm";
 import { slicer } from "../state/slicer";
 import {
   importStepFile,
@@ -31,7 +32,15 @@ const toSlider = (value: number, step: number) => Math.max(1, Math.min(100, Math
  * OrcaSlicer `StepMeshDialog` (`OrcaSlicer/src/slic3r/GUI/StepMeshDialog.{hpp,cpp}`):
  * deflection sliders/inputs, split-compound toggle, live facet count preview, and default saving.
  */
-export function StepMeshDialog({ file, onClose }: { file: { name: string; bytes: Uint8Array }; onClose: () => void }) {
+export function StepMeshDialog({
+  file,
+  onClose,
+  onConfirm,
+}: {
+  file: { name: string; bytes: Uint8Array };
+  onClose: () => void;
+  onConfirm?: (file: { name: string; bytes: Uint8Array }, options: CadImportOptions) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [initial] = useState(savedStepImportOptions);
 
@@ -102,15 +111,16 @@ export function StepMeshDialog({ file, onClose }: { file: { name: string; bytes:
           ? preview.message
           : null;
 
-  const canSubmit = linear !== null && angle !== null && preview?.status !== "error";
+  const canSubmit = linear !== null && angle !== null && previewResult !== null && preview?.status !== "error";
 
   const confirm = () => {
-    if (linear === null || angle === null || preview?.status === "error") return;
+    if (linear === null || angle === null || previewResult === null || preview?.status === "error") return;
     const options = { linearDeflection: linear, angleDeflection: angle, splitCompound };
     if (saveDefault) saveStepImportDefaults(options);
     dialog.current!.close();
+    if (onConfirm) onConfirm(file, options);
+    else void importStepFile(file, options);
     onClose();
-    void importStepFile(file, options);
   };
 
   const close = () => dialog.current!.close();
@@ -119,6 +129,7 @@ export function StepMeshDialog({ file, onClose }: { file: { name: string; bytes:
     <dialog
       ref={dialog}
       className="dialog"
+      data-step-file={file.name}
       aria-labelledby="step-mesh-title"
       onClose={onClose}
       onKeyDown={(event) => {
@@ -246,11 +257,13 @@ export function StepMeshDialog({ file, onClose }: { file: { name: string; bytes:
           <div className="step-facet-row">
             <span>Number of triangular facets:</span>
             <strong data-testid="step-facet-count">
-              {preview === null
-                ? "Calculating, please wait..."
-                : preview.status === "ready"
-                  ? String(preview.count)
-                  : "—"}
+              {previewResult === null
+                ? "Loading STEP reader…"
+                : preview === null
+                  ? "Calculating, please wait..."
+                  : preview.status === "ready"
+                    ? String(preview.count)
+                    : "—"}
             </strong>
           </div>
 

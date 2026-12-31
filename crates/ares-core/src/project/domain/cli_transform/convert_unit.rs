@@ -1,6 +1,6 @@
-use std::sync::Arc;
-
-use super::super::{Point3d, Project, ProjectObject, ProjectVolumeType, StlUnit};
+use super::super::{
+    Project, ProjectObject, ProjectVolumeType, StlUnit, shared_mesh::scale_shared_volume,
+};
 
 const METERS_VOLUME_THRESHOLD: f64 = 0.008;
 const INCHES_VOLUME_THRESHOLD: f64 = 8.0;
@@ -80,81 +80,6 @@ fn scale_object_after_creation(objects: &mut [ProjectObject], object_index: usiz
     let factor = unit.millimeter_scale();
     let volume_count = objects[object_index].volumes.len();
     for volume_index in 0..volume_count {
-        let identity = objects[object_index].volumes[volume_index]
-            .mesh()
-            .geometry_identity();
-        scale_shared_geometry(objects, identity, factor);
-        let volume = &mut objects[object_index].volumes[volume_index];
-        volume.mesh.scale_own_hull(factor);
-        let matrix = volume.transform.to_column_major();
-        let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
-        let scale = f64::from(factor);
-        volume.transform = volume
-            .transform
-            .without_translation()
-            .pretranslated(Point3d::new(
-                offset.x * scale,
-                offset.y * scale,
-                offset.z * scale,
-            ));
-        match unit {
-            StlUnit::Meters => volume.source_provenance.converted_from_meters = true,
-            StlUnit::Inches => volume.source_provenance.converted_from_inches = true,
-        }
-        volume.mesh_preparation.component = volume.transform;
-        volume.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
-    }
-}
-
-/// Native mutates the shared `TriangleMesh` behind every volume's
-/// `shared_ptr`, so one visit scales shared stats and vertices for all
-/// volumes pointing at the same geometry; each volume keeps its own hull.
-fn scale_shared_geometry(objects: &mut [ProjectObject], identity: usize, factor: f32) {
-    let locations: Vec<(usize, usize)> = objects
-        .iter()
-        .enumerate()
-        .flat_map(|(object_index, object)| {
-            object
-                .volumes()
-                .iter()
-                .enumerate()
-                .filter_map(move |(volume_index, volume)| {
-                    (volume.mesh().geometry_identity() == identity)
-                        .then_some((object_index, volume_index))
-                })
-        })
-        .collect();
-    if locations.iter().any(|&(object_index, volume_index)| {
-        !objects[object_index].volumes[volume_index]
-            .mesh
-            .has_own_hull()
-    }) && let Some(hull) = {
-        let (object_index, volume_index) = locations[0];
-        objects[object_index].volumes[volume_index]
-            .mesh
-            .shared_hull_snapshot()
-    } {
-        for &(object_index, volume_index) in &locations {
-            let mesh = &mut objects[object_index].volumes[volume_index].mesh;
-            if !mesh.has_own_hull() {
-                mesh.set_own_hull(Arc::clone(&hull));
-            }
-        }
-    }
-    for &(object_index, volume_index) in &locations {
-        objects[object_index].volumes[volume_index]
-            .mesh
-            .scale_stats_volume(factor);
-    }
-    let (first_object, first_volume) = locations[0];
-    Arc::make_mut(&mut objects[first_object].volumes[first_volume].mesh.geometry).scale(factor);
-    let replacement = objects[first_object].volumes[first_volume]
-        .mesh
-        .geometry
-        .clone();
-    for &(object_index, volume_index) in &locations {
-        let volume = &mut objects[object_index].volumes[volume_index];
-        volume.mesh.geometry = replacement.clone();
-        volume.mesh_preparation.set_geometry(replacement.clone());
+        scale_shared_volume(objects, object_index, volume_index, factor);
     }
 }

@@ -68,6 +68,21 @@ pub fn print_object_id(objects: u32, volumes: u32, arranged: bool) -> u32 {
         + arranged_plate_object_offset(arranged)
 }
 
+/// First `PrintObject` ID for a loaded geometry project, including split copies.
+pub fn print_object_id_for_project(project: &Project, arranged: bool) -> u32 {
+    let objects = project.objects();
+    let volumes = objects
+        .iter()
+        .map(|object| object.volumes().len() as u32)
+        .sum();
+    let instances = objects
+        .iter()
+        .map(|object| object.instances().len() as u32 + object.split_allocation.unwrap_or(0))
+        .sum();
+    print_object_id_for_plates(objects.len() as u32, volumes, instances, 0)
+        + arranged_plate_object_offset(arranged)
+}
+
 pub(super) fn print_object_id_for_plates(
     objects: u32,
     volumes: u32,
@@ -97,4 +112,10 @@ pub(super) fn print_object_id_for_plates(
 // `Model original_model`, allocating Model and ModelWipeTower ObjectBase IDs.
 pub(in crate::project::export) fn arranged_plate_object_offset(arranged: bool) -> u32 {
     if arranged { 2 } else { 0 }
+}
+
+/// `PartPlateList::load_from_3mf_structure` recreates every saved plate and its
+/// `Print` (`PartPlate.cpp:8537-8605,6577-6605`), allocating 1 + (1 + 2) IDs per plate.
+pub(in crate::project::export) fn reloaded_plate_object_offset(saved_plates: u32) -> u32 {
+    saved_plates * 4
 }

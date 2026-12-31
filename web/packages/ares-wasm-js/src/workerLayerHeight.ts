@@ -1,0 +1,33 @@
+import type { PlaterSession, PresetCatalog } from "./wasm/ares_wasm.js";
+import type { WorkerRequest } from "./protocol.js";
+import { sessionFor } from "./platerEdit.js";
+import { catalogHandleFor } from "./workerCatalog.js";
+import { dropPlateViewers } from "./workerViewer.js";
+
+type LayerHeightRequest = Extract<WorkerRequest, { kind: "platerLayerHeightProfile" | "platerLayerHeightTexture" }>;
+
+export function handleLayerHeight(
+  request: LayerHeightRequest,
+  sessions: Map<number, PlaterSession>,
+  catalogs: Map<number, PresetCatalog>,
+): [unknown, Transferable[]] {
+  if (request.kind === "platerLayerHeightTexture") {
+    const texture = sessionFor(request.sessionId, sessions).layerHeightBrushTexture(request.object);
+    return [texture, [texture.buffer]];
+  }
+  const { sessionId, object, edit, settings } = request;
+  const active = sessionFor(sessionId, sessions);
+  const json = JSON.stringify(edit);
+  const profile =
+    "overrides" in settings
+      ? active.editLayerHeightProfile(object, json, settings.overrides)
+      : active.editLayerHeightProfileWithProfiles(
+          object,
+          json,
+          catalogHandleFor(settings.catalog, catalogs),
+          JSON.stringify([settings.selection, settings.options]),
+        );
+  if (edit.op === "adaptive" || edit.op === "smooth" || edit.op === "reset" || edit.op === "brushAccept")
+    dropPlateViewers(sessionId);
+  return [profile, [profile.buffer]];
+}

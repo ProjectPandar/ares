@@ -378,13 +378,17 @@ impl PlaterSession {
         Some(stats.state(volume_types))
     }
 
-    /// `onNozzleVolumeTypeSwitch` (MultiNozzleSync.cpp:307–317) after `extruder` switched to its
-    /// entry of `volume_types`: the extruder's total moves to a concrete type; Hybrid keeps the map.
+    /// `onNozzleVolumeTypeSwitch` (MultiNozzleSync.cpp:307–317): `recalculate` is the Preferences
+    /// dialog's `auto_calculate_flush == "all"` gate (`Tab.cpp:2607`).
     pub fn switch_nozzle_volume(
         &mut self,
         extruder: usize,
         volume_types: &[NozzleVolumeType],
+        recalculate: bool,
     ) -> Option<NozzleCountState> {
+        if recalculate {
+            self.recalculate_nozzle_flush(extruder, volume_types);
+        }
         let stats = self.nozzle_stats.as_mut()?;
         let volume = volume_type(volume_types, extruder);
         if volume != NozzleVolumeType::Hybrid {

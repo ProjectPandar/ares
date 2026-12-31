@@ -16,6 +16,7 @@ impl PlaterSession {
             .iter()
             .map(|plate| EditedPlate {
                 source: plate.source,
+                name: plate.name.clone(),
                 grouping: plate.grouping.clone(),
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,
@@ -83,12 +84,41 @@ impl PlaterSession {
                 .cloned()
                 .collect(),
             layer_height_profiles: self.layer_height_profiles(),
+            brim_points: self
+                .project
+                .objects()
+                .iter()
+                .enumerate()
+                .map(|(index, object)| {
+                    (object.id(), self.project.object_brim_points(index).to_vec())
+                })
+                .collect(),
             object_config: self
                 .project
                 .objects()
                 .iter()
                 .filter(|object| !object.config_edits.is_empty())
                 .map(|object| (object.id(), object.config_edits.clone()))
+                .collect(),
+            volume_config: self
+                .project
+                .objects()
+                .iter()
+                .flat_map(|object| {
+                    object
+                        .volumes()
+                        .iter()
+                        .filter(|volume| !volume.config_edits.is_empty())
+                        .map(move |volume| {
+                            ((object.id(), volume.id()), volume.config_edits.clone())
+                        })
+                })
+                .collect(),
+            layer_config_ranges: self
+                .project
+                .objects()
+                .iter()
+                .map(|object| (object.id(), object.layer_config_ranges().to_vec()))
                 .collect(),
             filament: self.filament_edits.clone(),
             paint: self.paint_edits.clone(),

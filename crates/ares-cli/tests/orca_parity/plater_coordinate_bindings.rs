@@ -46,7 +46,10 @@ fn web_object_coordinate_bindings_match_core_and_native() {
         CoordinateType::Object,
     )
     .unwrap();
-    assert_eq!(saved_core(&core), expect(wasm.save_project(None)));
+    assert_eq!(
+        saved_core(&core),
+        expect(wasm.save_project(None, None, None))
+    );
 
     let core_fields = core.scale_and_size(0, 0, CoordinateType::Object).unwrap();
     let wasm_fields = expect(wasm.scale_and_size(0, 0, "object"));
@@ -66,7 +69,10 @@ fn web_object_coordinate_bindings_match_core_and_native() {
         CoordinateType::Object,
     )
     .unwrap();
-    assert_eq!(saved_core(&core), expect(wasm.save_project(None)));
+    assert_eq!(
+        saved_core(&core),
+        expect(wasm.save_project(None, None, None))
+    );
 
     let scale = r#"{"axis":1,"value":120,"uniform":false}"#;
     expect(wasm.set_scale(0, 0, scale, "object"));
@@ -81,6 +87,9 @@ fn web_object_coordinate_bindings_match_core_and_native() {
         CoordinateType::Object,
     )
     .unwrap();
-    assert_eq!(saved_core(&core), expect(wasm.save_project(None)));
+    assert_eq!(
+        saved_core(&core),
+        expect(wasm.save_project(None, None, None))
+    );
     assert_plate_like_native("web-object-coordinates", &core, 1);
 }

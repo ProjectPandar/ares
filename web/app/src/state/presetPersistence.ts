@@ -1,4 +1,5 @@
 import type { FilamentSlotState, ProjectSettings, Scene } from "@ares-slicer/wasm";
+import { filamentNames, firstString } from "../sidebar/options";
 import { type PrinterSettings, saveConfig, storedConfig } from "./persistence";
 import { type PresetSelection, useApp } from "./store";
 
@@ -46,6 +47,20 @@ export function saveSelection(selection = useApp.getState().presetSelection, pal
     ...exportedProject(project),
   };
   saveConfig({ printer, printers: { ...storedConfig.printers, [printer]: settings } });
+}
+
+/** Plater::load_project exports the opened project's selection under its printer (Plater.cpp:16285). */
+export function saveProjectSelection(settings: ProjectSettings) {
+  const { printer, process, project } = settings;
+  const name = firstString(printer, "printer_settings_id") ?? firstString(project, "printer_settings_id");
+  if (!name) return;
+  const selection = {
+    process: firstString(process, "print_settings_id") ?? firstString(project, "print_settings_id"),
+    filaments: filamentNames(settings),
+    bedType: firstString(project, "curr_bed_type"),
+    ...exportedProject(projectFilamentState(settings)),
+  };
+  saveConfig({ printers: { ...storedConfig.printers, [name]: selection } });
 }
 
 /** The palette and flush data export_selections stores (PresetBundle.cpp:4264-4292). */
@@ -105,7 +120,13 @@ export function presetSliceBlocker(selection: PresetSelection, scene: Scene): st
   // An STL is centered like one model loaded on an empty plate (Plater.cpp:7149-7160); with more
   // objects OrcaSlicer looks for empty cells instead, which is not ported yet.
   const kind = useApp.getState().file?.kind;
-  if (scene.format !== "3mf" && scene.objects.length !== 1 && kind !== "stl-batch" && kind !== "step") {
+  if (
+    scene.format !== "3mf" &&
+    scene.objects.length !== 1 &&
+    kind !== "stl-batch" &&
+    kind !== "step" &&
+    kind !== "model"
+  ) {
     return "Placing more than one STL object on the plate needs arrange, which is not ported yet";
   }
   if (!selection.process) return "Select a process preset to slice";

@@ -8,8 +8,40 @@ pub(super) fn count_layer_extruders(distinct: &mut Vec<usize>, counts: &mut [usi
     distinct.sort_unstable();
     distinct.dedup();
     for extruder in distinct.iter().copied() {
-        counts[extruder] += 1;
+        let index = if extruder < counts.len() { extruder } else { 0 };
+        counts[index] += 1;
     }
+}
+
+/// `ToolOrdering::cal_most_used_extruder` (`ToolOrdering.cpp:955-981`):
+/// per physical extruder (`filament_map[f] - 1`), count the layers it
+/// appears on (distinct per layer); the highest index wins ties.
+pub(super) fn most_used_extruder(
+    layers: &[LayerTools],
+    map: &[crate::OrcaInt],
+    heads: usize,
+) -> usize {
+    let extruder_of = |filament: usize| -> usize {
+        map.get(filament)
+            .and_then(|id| id.0.checked_sub(1))
+            .and_then(|slot| usize::try_from(slot).ok())
+            .filter(|&slot| slot < heads)
+            .unwrap_or(0)
+    };
+    let mut counts = vec![0usize; heads];
+    let mut distinct = Vec::new();
+    for layer in layers {
+        distinct.clear();
+        distinct.extend(layer.extruders.iter().map(|f| extruder_of(*f)));
+        count_layer_extruders(&mut distinct, &mut counts);
+    }
+    let mut most_used = 0;
+    for (extruder, count) in counts.iter().enumerate().skip(1) {
+        if *count >= counts[most_used] {
+            most_used = extruder;
+        }
+    }
+    most_used
 }
 
 pub(super) fn collect(

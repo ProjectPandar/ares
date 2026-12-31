@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { chooseProjectDrop, pickProjectDrop, projectDropDialog } from "./projectDrop";
 import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
 import { withoutCliGroups } from "./platerExport";
@@ -127,9 +128,11 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
 
-  // Only .3mf/.stl/.step/.stp are importable; anything else is rejected before the worker.
+  // Unknown endings reach the named model loader, which reports the original text.
   await dropFiles(page, [{ name: "notes.txt", bytes: Buffer.from("not a model") }]);
-  await expect(status).toHaveText("Import failed: notes.txt is not a 3MF, STL, or STEP file");
+  await expect(status).toHaveText(
+    "Import failed: Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.",
+  );
   await dropFiles(page, [
     { name: "a.stl", bytes: readFileSync(cube) },
     { name: "b.stl", bytes: readFileSync(cube) },
@@ -139,21 +142,27 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Closing the multi-file question adds the objects separately with Auto-Drop as shown.
+  await expect(status).toHaveText("Ready to slice");
+  await expect(rows).toHaveCount(3);
 
-  // STL by drag-drop.
+  // STL by drag-drop adds to the open project.
   await dropFiles(page, [{ name: "cube10.stl", bytes: readFileSync(cube) }]);
   await expect(status).toHaveText("Ready to slice");
   // The first-run record stores a printer: the STL opens on its bed (Plater.cpp:7149-7160), under the
   // plate node like the project below (ObjectList::reload_all_plates).
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(4);
   await expect(rows.first()).toHaveText("Plate 1");
-  await expect(rows.nth(1)).toContainText("cube10");
+  await expect(rows.filter({ hasText: "cube10" })).toHaveCount(1);
 
   // Multi-object 3MF by drag-drop, dropped on the Preview page.
   await page.getByRole("link", { name: "Preview" }).click();
   await dropFiles(page, [{ name: "default-prisms.3mf", bytes: readFileSync(prisms) }]);
-  const dropDialog = page.getByRole("dialog", { name: "Load 3MF" });
-  await dropDialog.getByRole("button", { name: "Open as project", exact: true }).click();
+  const dropDialog = projectDropDialog(page);
+  await pickProjectDrop(dropDialog, "Open as project");
+  const question = page.getByRole("alertdialog", { name: "Ares - Save" });
+  await expect(question).toBeVisible();
+  await question.getByRole("button", { name: "No", exact: true }).click();
   await expect(page).toHaveURL(/#\/prepare$/);
   await expect(status).toHaveText("Ready to slice");
   // ObjectList::reload_all_plates: the plate node, then its objects.
@@ -326,10 +335,7 @@ test("geometry-only 3MF slicing keeps full_fff_config group lines", async ({ pag
   await page.getByTestId("import-input").setInputFiles(model);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await dropFiles(page, [{ name: "baseline.3mf", bytes: readFileSync(model) }]);
-  await page
-    .getByRole("dialog", { name: "Load 3MF" })
-    .getByRole("button", { name: "Import geometry only", exact: true })
-    .click();
+  await chooseProjectDrop(page, "Import geometry only");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByRole("button", { name: "Slice plate" }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 180_000 });
@@ -352,5 +358,5 @@ test("geometry-only 3MF slicing keeps full_fff_config group lines", async ({ pag
     }
   }
   expect(config.get("different_settings_to_system")).toBeUndefined();
-  expect(config.get("inherits_group")).toBeUndefined();
+  expect(config.get("inherits_group")).toBe('"0.20mm Standard @BBL X1C";;');
 });

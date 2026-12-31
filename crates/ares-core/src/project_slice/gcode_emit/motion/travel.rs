@@ -9,6 +9,7 @@ pub(super) use unretract::{unlift, unretract, unretract_with_extra};
 mod wipe_execute;
 mod wipe_path;
 mod wipe_sequence;
+pub(in crate::project_slice::gcode_emit) use retract_core::makerware_extruder_off;
 pub(super) use retract_core::plain_retract;
 pub(in crate::project_slice::gcode_emit) use wipe_sequence::gcode_comment;
 pub(in crate::project_slice::gcode_emit) use wipe_sequence::reset_e;
@@ -152,6 +153,8 @@ pub(in crate::project_slice::gcode_emit) fn retract_for_print_end(
     if retract_sequence_due(state) {
         retract_and_wipe_with(output, state, false);
         state.extruder.retracted = true;
+    } else {
+        makerware_extruder_off(output, state);
     }
     // `reset_e` runs unconditionally after the retract/wipe block
     // (`GCode.cpp:7674`), independent of whether anything retracted.
@@ -172,6 +175,8 @@ pub(super) fn retract_for_timelapse(output: &mut Vec<u8>, state: &mut EmitState)
     if retract_sequence_due(state) {
         retract_and_wipe(output, state);
         state.extruder.retracted = true;
+    } else {
+        makerware_extruder_off(output, state);
     }
     reset_e(output, state, false);
     // GCode.cpp:7674-7704 lifts even when retraction is already complete.
@@ -195,6 +200,8 @@ pub(super) fn retract_for_wrapping(output: &mut Vec<u8>, state: &mut EmitState) 
     if retract_sequence_due(state) {
         retract_and_wipe(output, state);
         state.extruder.retracted = true;
+    } else {
+        makerware_extruder_off(output, state);
     }
     reset_e(output, state, false);
     // The `needs_lift && can_lift` guards of the parent retract
@@ -237,7 +244,10 @@ pub(in crate::project_slice::gcode_emit) fn flush_pending_retract_wipe(
     {
         state.extruder.restart_extra = state.options.retract_restart_extra;
     }
-    if change_layer_retract && retract_sequence_due(state) {
+    if change_layer_retract
+        && (retract_sequence_due(state)
+            || state.options.gcode_flavor == crate::GCodeFlavor::MakerWare)
+    {
         wipe_sequence::retract_and_wipe_impl(output, state, true, suppressed_tail, false);
         state.extruder.retracted = if suppressed_tail {
             state.extruder.retracted_amount > 0.0
@@ -303,18 +313,25 @@ fn flush_pending_retract_eager_with(output: &mut Vec<u8>, state: &mut EmitState,
         // eligible — upstream keeps the previous layer's wipe path alive
         // across `change_layer` (`GCode.cpp:5713-5715`) even when the
         // remaining E distance is zero (`GCode.cpp:7659-7674`).
+        let mut retracted = false;
         if force {
             if wipe_eligible(state) {
                 retract_and_wipe(output, state);
+                retracted = true;
             } else if state.extruder.retracted_amount < effective_retraction_length(state) {
                 // No stored wipe path (`GCode.cpp:5205-5210`); the plain
                 // retraction emits the remaining length.
                 plain_retract(output, state);
+                retracted = true;
             }
             state.extruder.retracted = true;
         } else if retract_sequence_due(state) {
             retract_and_wipe(output, state);
             state.extruder.retracted = true;
+            retracted = true;
+        }
+        if !retracted {
+            makerware_extruder_off(output, state);
         }
     }
     if force || state.pending_layer_retract {

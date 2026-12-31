@@ -1,0 +1,151 @@
+.shortcuts-dialog {
+  --width: 720px;
+}
+
+.shortcuts-dialog-body {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 14px;
+  min-height: 360px;
+}
+
+.shortcuts-tabs {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--dialog-muted);
+}
+
+.shortcuts-tab {
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-dim);
+  text-align: left;
+  cursor: pointer;
+}
+
+.shortcuts-tab.active,
+.shortcuts-tab:hover {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.shortcuts-page {
+  min-width: 0;
+  overflow: auto;
+  max-height: 460px;
+  padding-right: 4px;
+}
+
+.shortcuts-caption {
+  margin: 0 0 10px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.shortcuts-section + .shortcuts-section {
+  margin-top: 12px;
+}
+
+.shortcuts-section h2 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.shortcuts-list > .shortcut-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 0;
+}
+
+.shortcuts-list > .shortcut-row + .shortcut-row {
+  border-top: 1px solid var(--border);
+}
+
+.shortcut-description {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.shortcut-browser-note {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.shortcut-chord {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shortcut-action {
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 2px 5px;
+}
+
+.shortcut-action:hover {
+  background: var(--dialog-muted);
+  color: var(--text);
+}
+
+.shortcut-lock {
+  font-size: 11px;
+  opacity: 0.6;
+  padding: 0 4px;
+}
+
+.shortcut-capture-box {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  margin: 12px 0;
+  font-weight: 600;
+  outline: none;
+}
+
+.shortcut-capture-status {
+  min-height: 42px;
+  white-space: pre-line;
+  color: var(--text-dim);
+}
+
+.shortcut-capture-status.error {
+  color: var(--dialog-danger-text);
+}
+
+.shortcut-dialog-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .shortcuts-dialog-body {
+    grid-template-columns: 1fr;
+  }
+  .shortcuts-tabs {
+    display: flex;
+    overflow-x: auto;
+  }
+}

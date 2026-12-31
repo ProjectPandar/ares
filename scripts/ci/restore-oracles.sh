@@ -128,10 +128,6 @@ def vpath(name: str, sub: str = "") -> str:
     full = f"{base}/{sub}" if sub else base
     return str(resolve(full))
 
-cut_groove_key = f"{v.get('cut-groove', '')}/bin/cut-groove"
-if "cut-groove" not in v or cut_groove_key not in checksums:
-    raise SystemExit("pinned oracle image is missing a verified cut-groove observer")
-
 merged_wrapped_key = f"{v['merged-oracle']}/bin/.orca-slicer-wrapped"
 seed_wrapped_key = f"{v['seed-replay']}/bin/.orca-slicer-wrapped"
 catalog_path = str(resolve(data["preset_catalog"]["catalog"]))
@@ -150,6 +146,7 @@ if not moonraker_pillow.is_dir():
     raise SystemExit(f"missing Moonraker Pillow directory: {moonraker_pillow}")
 
 env = {
+    "ARES_REQUIRE_ORCA": "1",
     "LC_ALL": "C",
     "LOCALE_ARCHIVE": locale_archive,
     "ORCA_LIB_CACHE": lib_cache,
@@ -175,7 +172,6 @@ env = {
     "ARES_MOONRAKER_LEGACY_METADATA_PY": str(moonraker_legacy),
     "ARES_MOONRAKER_PYTHON": sys.executable,
     "ARES_MOONRAKER_PILLOW_PATH": str(moonraker_pillow),
-    "ARES_PLATE_CUSTOM_GCODES_BIN": vpath("plate-custom-gcodes", "bin/orca-slicer"),
     "ARES_KSR_INITIALIZED_BIN": vpath("seed-replay", "bin/orca-slicer"),
     "ARES_KSR_INITIALIZED_BIN_SHA256": checksums[f"{v['seed-replay']}/bin/orca-slicer"],
     "ARES_KSR_INITIALIZED_NATIVE_BIN": vpath("seed-replay", "bin/.orca-slicer-wrapped"),
@@ -185,87 +181,31 @@ env = {
     "ARES_ORCA_SEEDED_NATIVE_BIN": vpath("seed-replay", "bin/.orca-slicer-wrapped"),
     "ARES_ORCA_SEEDED_NATIVE_SHA256": checksums[seed_wrapped_key],
     "ARES_ORCA_SEEDED_RESOURCES_DIR": vpath("seed-replay", "share/OrcaSlicer"),
-    "ARES_ORCA_CUT_GROOVE_BIN": vpath("cut-groove", "bin/cut-groove"),
 }
 
-if mode in ("official", "seeded"):
-    probe = "three-mf-import"
-    if probe not in v or f"{v[probe]}/bin/{probe}" not in checksums:
-        raise SystemExit("pinned oracle image is missing a verified 3MF import observer")
-    env["ARES_ORCA_THREE_MF_IMPORT_BIN"] = vpath(probe, f"bin/{probe}")
-    split_probe = "split" if mode == "official" else "split-seeded"
-    if split_probe not in v or f"{v[split_probe]}/bin/split-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {split_probe} observer")
-    env["ARES_ORCA_SPLIT_BIN"] = vpath(split_probe, "bin/split-actions")
-    center_probe = "center" if mode == "official" else "center-seeded"
-    if center_probe not in v or f"{v[center_probe]}/bin/center-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {center_probe} observer")
-    env["ARES_ORCA_CENTER_BIN"] = vpath(center_probe, "bin/center-actions")
-    drop_probe = "drop" if mode == "official" else "drop-seeded"
-    if drop_probe not in v or f"{v[drop_probe]}/bin/drop-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {drop_probe} observer")
-    env["ARES_ORCA_DROP_BIN"] = vpath(drop_probe, "bin/drop-actions")
-    printable_probe = "printable-auto-drop" if mode == "official" else "printable-auto-drop-seeded"
-    if printable_probe not in v or f"{v[printable_probe]}/bin/printable-auto-drop-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {printable_probe} observer")
-    env["ARES_ORCA_PRINTABLE_AUTO_DROP_BIN"] = vpath(printable_probe, "bin/printable-auto-drop-actions")
-    clone_probe = "clone-selection" if mode == "official" else "clone-selection-seeded"
-    if clone_probe not in v or f"{v[clone_probe]}/bin/clone-selection-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {clone_probe} observer")
-    env["ARES_ORCA_CLONE_SELECTION_BIN"] = vpath(clone_probe, "bin/clone-selection-actions")
-    center_multi_probe = "center-multi" if mode == "official" else "center-multi-seeded"
-    if center_multi_probe not in v or f"{v[center_multi_probe]}/bin/center-multi-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {center_multi_probe} observer")
-    env["ARES_ORCA_CENTER_MULTI_BIN"] = vpath(center_multi_probe, "bin/center-multi-actions")
-    align_front_probe = "align-front" if mode == "official" else "align-front-seeded"
-    if align_front_probe not in v or f"{v[align_front_probe]}/bin/align-front-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {align_front_probe} observer")
-    env["ARES_ORCA_ALIGN_FRONT_BIN"] = vpath(align_front_probe, "bin/align-front-actions")
-    align_back_probe = "align-back" if mode == "official" else "align-back-seeded"
-    if align_back_probe not in v or f"{v[align_back_probe]}/bin/align-back-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {align_back_probe} observer")
-    env["ARES_ORCA_ALIGN_BACK_BIN"] = vpath(align_back_probe, "bin/align-back-actions")
-    align_left_right_probe = "align-left-right" if mode == "official" else "align-left-right-seeded"
-    if align_left_right_probe not in v or f"{v[align_left_right_probe]}/bin/align-left-right-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {align_left_right_probe} observer")
-    env["ARES_ORCA_ALIGN_LEFT_RIGHT_BIN"] = vpath(align_left_right_probe, "bin/align-left-right-actions")
-    align_center_probe = "align-center" if mode == "official" else "align-center-seeded"
-    if align_center_probe not in v or f"{v[align_center_probe]}/bin/align-center-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {align_center_probe} observer")
-    env["ARES_ORCA_ALIGN_CENTER_BIN"] = vpath(align_center_probe, "bin/align-center-actions")
-    distribute_probe = "distribute" if mode == "official" else "distribute-seeded"
-    if distribute_probe not in v or f"{v[distribute_probe]}/bin/distribute-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {distribute_probe} observer")
-    env["ARES_ORCA_DISTRIBUTE_BIN"] = vpath(distribute_probe, "bin/distribute-actions")
-    align_z_probe = "align-z" if mode == "official" else "align-z-seeded"
-    if align_z_probe not in v or f"{v[align_z_probe]}/bin/align-z-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {align_z_probe} observer")
-    env["ARES_ORCA_ALIGN_Z_BIN"] = vpath(align_z_probe, "bin/align-z-actions")
-    align_cross_plate_probe = "align-cross-plate" if mode == "official" else "align-cross-plate-seeded"
-    if align_cross_plate_probe not in v or f"{v[align_cross_plate_probe]}/bin/align-cross-plate-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {align_cross_plate_probe} observer")
-    env["ARES_ORCA_ALIGN_CROSS_PLATE_BIN"] = vpath(align_cross_plate_probe, "bin/align-cross-plate-actions")
-    align_centerz_distributez_probe = "align-centerz-distributez" if mode == "official" else "align-centerz-distributez-seeded"
-    if align_centerz_distributez_probe not in v or f"{v[align_centerz_distributez_probe]}/bin/align-centerz-distributez-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {align_centerz_distributez_probe} observer")
-    env["ARES_ORCA_ALIGN_CENTERZ_DISTRIBUTEZ_BIN"] = vpath(align_centerz_distributez_probe, "bin/align-centerz-distributez-actions")
-    align_to_plate_probe = "align-to-plate" if mode == "official" else "align-to-plate-seeded"
-    if align_to_plate_probe not in v or f"{v[align_to_plate_probe]}/bin/align-to-plate-actions" not in checksums:
-        raise SystemExit(f"pinned oracle image is missing a verified {align_to_plate_probe} observer")
-    env["ARES_ORCA_ALIGN_TO_PLATE_BIN"] = vpath(align_to_plate_probe, "bin/align-to-plate-actions")
-    preset_probe = "preset-select"
-    if preset_probe not in v or f"{v[preset_probe]}/bin/orca-slicer" not in checksums:
-        raise SystemExit("pinned oracle image is missing a verified preset-select observer")
-    env["ARES_REQUIRE_ORCA"] = "1"
-    env["ARES_ORCA_PRESET_SELECT_BIN"] = vpath(preset_probe, "bin/orca-slicer")
-    env["ARES_ORCA_FILAMENT_REFRESH_BIN"] = vpath(preset_probe, "bin/orca-slicer")
-    thumbnail_probe = "gcode-thumbnails"
-    if thumbnail_probe not in v or f"{v[thumbnail_probe]}/bin/gcode-thumbnail-observer" not in checksums:
-        raise SystemExit("pinned oracle image is missing a verified gcode-thumbnails observer")
-    env["ARES_GCODE_THUMBNAILS_BIN"] = vpath(thumbnail_probe, "bin/gcode-thumbnail-observer")
-    env["ARES_GDB_BIN"] = vpath("gdb", "bin/gdb")
-    env["ARES_PREHEAT_MOVE_DURATIONS_BIN"] = vpath("preheat-move-durations", "bin/orca-slicer")
+def program(variant: str, name: str) -> str:
+    if variant not in v or f"{v[variant]}/bin/{name}" not in checksums:
+        raise SystemExit(f"pinned oracle image is missing a verified {variant} program")
+    return vpath(variant, f"bin/{name}")
 
+for line in Path(repo, "scripts/ci/oracles.tsv").read_text().splitlines():
+    if not line or line.startswith("#"):
+        continue
+    name, lanes, binary, variables = line.split()
+    if variables == "-":
+        continue
+    for variable in variables.split(","):
+        if lanes == "one":
+            env[variable] = program(name, binary)
+            continue
+        stem = variable.removesuffix("_BIN")
+        env[f"{stem}_OFFICIAL_BIN"] = program(name, binary)
+        env[f"{stem}_SEEDED_BIN"] = program(f"{name}-seeded", binary)
+        if mode != "web":
+            env[variable] = env[f"{stem}_{mode.upper()}_BIN"]
+
+if mode != "web":
+    env["ARES_GDB_BIN"] = vpath("gdb", "bin/gdb")
 if mode == "official":
     env["ARES_PARITY_LANE"] = "official"
     env["ARES_ORCA_BIN"] = f"{repo}/scripts/orca-parity.sh"
@@ -283,68 +223,13 @@ elif mode == "seeded":
     env["ARES_ORCA_REFERENCE_BINARY"] = vpath("seed-replay", "bin/.orca-slicer-wrapped")
     env["ARES_ORCA_RESOURCES_DIR"] = vpath("seed-replay", "share/OrcaSlicer")
 elif mode == "web":
-    env["ARES_REQUIRE_ORCA"] = "1"
     env["ARES_ORCA_BIN"] = f"{repo}/scripts/orca-parity.sh"
-    env["ARES_SEGMENT_COLOR_BIN"] = vpath("segment-colors", "bin/orca-slicer")
-    env["ARES_ORCA_PRESET_SELECT_BIN"] = vpath("preset-select", "bin/orca-slicer")
-    env["ARES_ORCA_FILAMENT_REFRESH_BIN"] = vpath("preset-select", "bin/orca-slicer")
     if appdir:
         env["ORCA_APPDIR"] = appdir
         env["ORCA_JOB_APPDIR"] = job_appdir or f"{appdir}-job"
         env["ARES_ORCA_NATIVE_BIN"] = f"{appdir}/bin/orca-slicer"
         env["ARES_ORCA_REFERENCE_BINARY"] = f"{appdir}/bin/orca-slicer"
         env["ARES_ORCA_RESOURCES_DIR"] = f"{appdir}/resources"
-
-if mode == "web" and ("split" not in v or "split-seeded" not in v or "center" not in v or "center-seeded" not in v or "drop" not in v or "drop-seeded" not in v or "center-multi" not in v or "center-multi-seeded" not in v or "align-front" not in v or "align-front-seeded" not in v or "align-back" not in v or "align-back-seeded" not in v or "align-left-right" not in v or "align-left-right-seeded" not in v or "align-center" not in v or "align-center-seeded" not in v or "distribute" not in v or "distribute-seeded" not in v or "align-z" not in v or "align-z-seeded" not in v or "extruder-clip" not in v or "extruder-clip-seeded" not in v or "align-cross-plate" not in v or "align-cross-plate-seeded" not in v or "align-centerz-distributez" not in v or "align-centerz-distributez-seeded" not in v or "align-to-plate" not in v or "align-to-plate-seeded" not in v or "printable-auto-drop" not in v or "printable-auto-drop-seeded" not in v or "clone-selection" not in v or "clone-selection-seeded" not in v):
-    raise SystemExit("pinned oracle image is missing split, center, drop, center-multi, align-front, align-back, align-left-right, align-center, distribute, align-z or extruder-clip or align-cross-plate or align-centerz-distributez or align-to-plate or printable-auto-drop or clone-selection observers")
-if "split" in v and "split-seeded" in v:
-    env["ARES_ORCA_SPLIT_OFFICIAL_BIN"] = vpath("split", "bin/split-actions")
-    env["ARES_ORCA_SPLIT_SEEDED_BIN"] = vpath("split-seeded", "bin/split-actions")
-if "center" in v and "center-seeded" in v:
-    env["ARES_ORCA_CENTER_OFFICIAL_BIN"] = vpath("center", "bin/center-actions")
-    env["ARES_ORCA_CENTER_SEEDED_BIN"] = vpath("center-seeded", "bin/center-actions")
-if "drop" in v and "drop-seeded" in v:
-    env["ARES_ORCA_DROP_OFFICIAL_BIN"] = vpath("drop", "bin/drop-actions")
-    env["ARES_ORCA_DROP_SEEDED_BIN"] = vpath("drop-seeded", "bin/drop-actions")
-if "printable-auto-drop" in v and "printable-auto-drop-seeded" in v:
-    env["ARES_ORCA_PRINTABLE_AUTO_DROP_OFFICIAL_BIN"] = vpath("printable-auto-drop", "bin/printable-auto-drop-actions")
-    env["ARES_ORCA_PRINTABLE_AUTO_DROP_SEEDED_BIN"] = vpath("printable-auto-drop-seeded", "bin/printable-auto-drop-actions")
-if "clone-selection" in v and "clone-selection-seeded" in v:
-    env["ARES_ORCA_CLONE_SELECTION_OFFICIAL_BIN"] = vpath("clone-selection", "bin/clone-selection-actions")
-    env["ARES_ORCA_CLONE_SELECTION_SEEDED_BIN"] = vpath("clone-selection-seeded", "bin/clone-selection-actions")
-if "center-multi" in v and "center-multi-seeded" in v:
-    env["ARES_ORCA_CENTER_MULTI_OFFICIAL_BIN"] = vpath("center-multi", "bin/center-multi-actions")
-    env["ARES_ORCA_CENTER_MULTI_SEEDED_BIN"] = vpath("center-multi-seeded", "bin/center-multi-actions")
-if "align-front" in v and "align-front-seeded" in v:
-    env["ARES_ORCA_ALIGN_FRONT_OFFICIAL_BIN"] = vpath("align-front", "bin/align-front-actions")
-    env["ARES_ORCA_ALIGN_FRONT_SEEDED_BIN"] = vpath("align-front-seeded", "bin/align-front-actions")
-if "align-back" in v and "align-back-seeded" in v:
-    env["ARES_ORCA_ALIGN_BACK_OFFICIAL_BIN"] = vpath("align-back", "bin/align-back-actions")
-    env["ARES_ORCA_ALIGN_BACK_SEEDED_BIN"] = vpath("align-back-seeded", "bin/align-back-actions")
-if "align-left-right" in v and "align-left-right-seeded" in v:
-    env["ARES_ORCA_ALIGN_LEFT_RIGHT_OFFICIAL_BIN"] = vpath("align-left-right", "bin/align-left-right-actions")
-    env["ARES_ORCA_ALIGN_LEFT_RIGHT_SEEDED_BIN"] = vpath("align-left-right-seeded", "bin/align-left-right-actions")
-if "align-center" in v and "align-center-seeded" in v:
-    env["ARES_ORCA_ALIGN_CENTER_OFFICIAL_BIN"] = vpath("align-center", "bin/align-center-actions")
-    env["ARES_ORCA_ALIGN_CENTER_SEEDED_BIN"] = vpath("align-center-seeded", "bin/align-center-actions")
-if "distribute" in v and "distribute-seeded" in v:
-    env["ARES_ORCA_DISTRIBUTE_OFFICIAL_BIN"] = vpath("distribute", "bin/distribute-actions")
-    env["ARES_ORCA_DISTRIBUTE_SEEDED_BIN"] = vpath("distribute-seeded", "bin/distribute-actions")
-if "align-z" in v and "align-z-seeded" in v:
-    env["ARES_ORCA_ALIGN_Z_OFFICIAL_BIN"] = vpath("align-z", "bin/align-z-actions")
-    env["ARES_ORCA_ALIGN_Z_SEEDED_BIN"] = vpath("align-z-seeded", "bin/align-z-actions")
-if "align-cross-plate" in v and "align-cross-plate-seeded" in v:
-    env["ARES_ORCA_ALIGN_CROSS_PLATE_OFFICIAL_BIN"] = vpath("align-cross-plate", "bin/align-cross-plate-actions")
-    env["ARES_ORCA_ALIGN_CROSS_PLATE_SEEDED_BIN"] = vpath("align-cross-plate-seeded", "bin/align-cross-plate-actions")
-if "align-centerz-distributez" in v and "align-centerz-distributez-seeded" in v:
-    env["ARES_ORCA_ALIGN_CENTERZ_DISTRIBUTEZ_OFFICIAL_BIN"] = vpath("align-centerz-distributez", "bin/align-centerz-distributez-actions")
-    env["ARES_ORCA_ALIGN_CENTERZ_DISTRIBUTEZ_SEEDED_BIN"] = vpath("align-centerz-distributez-seeded", "bin/align-centerz-distributez-actions")
-if "extruder-clip" in v and "extruder-clip-seeded" in v:
-    env["ARES_ORCA_EXTRUDER_CLIP_OFFICIAL_BIN"] = vpath("extruder-clip", "bin/extruder-clip-actions")
-    env["ARES_ORCA_EXTRUDER_CLIP_SEEDED_BIN"] = vpath("extruder-clip-seeded", "bin/extruder-clip-actions")
-if "align-to-plate" in v and "align-to-plate-seeded" in v:
-    env["ARES_ORCA_ALIGN_TO_PLATE_OFFICIAL_BIN"] = vpath("align-to-plate", "bin/align-to-plate-actions")
-    env["ARES_ORCA_ALIGN_TO_PLATE_SEEDED_BIN"] = vpath("align-to-plate-seeded", "bin/align-to-plate-actions")
 
 for k, val in sorted(env.items()):
     print(f"{k}={val}")

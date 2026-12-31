@@ -3,10 +3,12 @@
 //! the project config (4196-4216).
 
 use super::{
-    LoadedCatalog, PresetRecord,
+    LoadedCatalog, PresetConfig, PresetRecord,
     collection::Collection,
     groups::{self, FullFffGroups, Selected},
+    preset_editor::{draft, spec},
 };
+use crate::PresetEdit;
 use crate::{
     ProfileKind, ProfileSelection, SliceError, profiles::catalog::ComposedSelection,
     project::raw_settings::RawConfigValue,
@@ -18,28 +20,36 @@ use crate::{
 pub(in crate::profiles) fn compose(
     catalog: &LoadedCatalog,
     selection: &ProfileSelection,
+    edits: &[crate::PresetEdit],
 ) -> Result<(ComposedSelection, FullFffGroups), SliceError> {
-    let mut composed = catalog.catalog.compose(selection)?;
+    let mut composed = catalog.catalog.compose_with_edits(selection, edits)?;
     let processes = catalog.collection(ProfileKind::Process)?;
     let printers = catalog.collection(ProfileKind::Machine)?;
     let filaments = catalog.collection(ProfileKind::Filament)?;
-    let process = record(processes, composed.profile.process_name())?;
-    let printer = record(printers, composed.profile.machine_name())?;
-    let slots = composed
+    let process_record = record(processes, composed.profile.process_name())?;
+    let printer_record = record(printers, composed.profile.machine_name())?;
+    let slot_records = composed
         .profile
         .filament_names()
         .iter()
         .map(|name| record(filaments, name))
         .collect::<Result<Vec<_>, _>>()?;
+    let process_edited = edit_record(process_record, ProfileKind::Process, edits)?;
+    let printer_edited = edit_record(printer_record, ProfileKind::Machine, edits)?;
+    let slots_edited = slot_records
+        .iter()
+        .map(|preset| edit_record(preset, ProfileKind::Filament, edits))
+        .collect::<Result<Vec<_>, SliceError>>()?;
     // One filament reads the selected preset's parent (5640-5646); several read each slot's
-    // (5684-5708). Each selected preset is its own edited copy.
-    let filament_groups = if let [only] = slots.as_slice() {
-        vec![selected(filaments, only)?]
+    // (5684-5708). Each selected preset is its own edited copy; the parent stays unedited.
+    let filament_groups = if let [only] = slots_edited.as_slice() {
+        vec![selected(filaments, slot_records[0], only)?]
     } else {
-        slots
+        slots_edited
             .iter()
-            .map(|preset| {
-                let parent = groups::filament_parent(preset, slots[0], |name| {
+            .enumerate()
+            .map(|(index, preset)| {
+                let parent = groups::filament_parent(preset, slot_records[index], |name| {
                     filaments.find(name).map(|index| &filaments.records[index])
                 });
                 Ok(Selected {
@@ -53,15 +63,25 @@ pub(in crate::profiles) fn compose(
             .collect::<Result<Vec<_>, SliceError>>()?
     };
     let groups = FullFffGroups::collect(
-        &selected(processes, process)?,
+        &selected(processes, process_record, &process_edited)?,
         &filament_groups,
-        &selected(printers, printer)?,
+        &selected(printers, printer_record, &printer_edited)?,
     )
-    .holding(process, &slots, printer);
+    .holding(
+        &process_edited,
+        &slots_edited.iter().collect::<Vec<_>>(),
+        &printer_edited,
+    );
+    super::super::full_fff_config::apply_preset_values(
+        &mut composed.raw,
+        &process_edited,
+        &printer_edited,
+        &slots_edited.iter().collect::<Vec<_>>(),
+    )?;
     let settings = &mut composed.profile.settings;
     // 5636, 5679, 5821: each preset's filament_id, inherited along its chain (7793-7817).
     settings.project.gcode.filament_ids = crate::OrcaStrings(
-        slots
+        slots_edited
             .iter()
             .map(|preset| preset.filament_id.clone())
             .collect(),
@@ -87,23 +107,51 @@ pub(in crate::profiles) fn compose(
             )
         });
     composed.raw.insert("nozzle_volume_type".to_owned(), types);
+    // PresetBundle.cpp:6145: the plater's sidebar keeps two empty AMS count tables.
+    let ams_counts = super::super::window_ams_counts();
+    composed
+        .raw
+        .insert_strings("extruder_ams_count", &ams_counts);
     Ok((composed, groups))
 }
 
-/// A selected preset that is its own edited copy.
+/// A selected preset with its edited draft copy; the parent stays the unedited record.
 fn selected<'a>(
     collection: &'a Collection,
-    preset: &'a PresetRecord,
+    selected_record: &'a PresetRecord,
+    edited: &'a PresetRecord,
 ) -> Result<Selected<'a>, SliceError> {
-    let parent = groups::selected_parent(preset, preset, &collection.records, |name| {
+    let parent = groups::selected_parent(selected_record, edited, &collection.records, |name| {
         collection
             .find(name)
             .map(|index| &collection.records[index])
     });
     Ok(Selected {
-        preset,
-        different: groups::dirty_options(parent.map(|parent| &parent.config), &preset.config)?,
+        preset: edited,
+        different: groups::dirty_options(parent.map(|parent| &parent.config), &edited.config)?,
     })
+}
+
+fn edit_record(
+    preset: &PresetRecord,
+    kind: ProfileKind,
+    edits: &[PresetEdit],
+) -> Result<PresetRecord, SliceError> {
+    let Some(edit) = edits
+        .iter()
+        .find(|edit| edit.kind == kind && edit.name == preset.name)
+    else {
+        return Ok(preset.clone());
+    };
+    let spec = spec(match kind {
+        ProfileKind::Process => "process",
+        ProfileKind::Machine => "machine",
+        ProfileKind::Filament => "filament",
+    })?;
+    let (config, _): (PresetConfig, _) = draft(&spec, &preset.config, &edit.overrides, None)?;
+    let mut edited = preset.clone();
+    edited.config = config;
+    Ok(edited)
 }
 
 fn record<'a>(collection: &'a Collection, name: &str) -> Result<&'a PresetRecord, SliceError> {

@@ -325,7 +325,12 @@ impl<'a> EstimateSession<'a> {
             highest_bed_temperature: self.highest_bed_temperature,
             print_statistics: crate::PrintEstimatedStatistics {
                 total_filament_changes: self.filaments.changes,
+                total_extruder_changes: self.filaments.extruder_changes,
+                total_filament_load_time: self.filaments.total_load_time,
+                total_filament_unload_time: self.filaments.total_unload_time,
+                total_tool_change_time: self.filaments.total_tool_change_time,
                 total_travel_distance: recorder.travel_distance(),
+                total_travel_moves: recorder.travel_moves(),
                 ..self.used_filaments.finish(self.filaments.selection().1)
             },
             printable_area: self.printable_area,

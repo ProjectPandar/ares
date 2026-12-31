@@ -196,3 +196,88 @@ fn assert_rejected(directory: &std::path::Path) {
     assert_eq!(result["error_string"], MESSAGE, "{directory:?}");
     assert!(!directory.join("plate_1.gcode").exists(), "{directory:?}");
 }
+
+#[test]
+fn short_manual_filament_map_missing_used_slot_rejects() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let source = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/parity/filament-group-flush-mechanisms/x2d_pla_other_layers_ascending_custom_order.3mf"
+    ));
+    let project = rewrite_archive(source, |name, text| match name {
+        "Metadata/project_settings.config" => {
+            let mut settings: Value = serde_json::from_str(text).unwrap();
+            settings["filament_map"] = json!(["2"]);
+            settings["filament_map_mode"] = json!("Manual");
+            settings["prime_tower_skip_points"] = json!("0");
+            Some(settings.to_string())
+        }
+        "Metadata/model_settings.config" => Some(
+            text.replace(
+                r#"<metadata key="filament_maps" value="1 1 1" />"#,
+                r#"<metadata key="filament_maps" value="2" />"#,
+            )
+            .replace(
+                r#"<metadata key="filament_map_mode" value="Auto For Flush" />"#,
+                r#"<metadata key="filament_map_mode" value="Manual" />"#,
+            ),
+        ),
+        _ => None,
+    });
+    compare(&runner, &project, false, true);
+}
+
+#[test]
+fn short_manual_filament_map_cli_option_missing_used_slot_rejects() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let source = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/parity/filament-group-flush-mechanisms/x2d_pla_other_layers_ascending_custom_order.3mf"
+    ));
+    let root = runner.work_dir();
+    let input = root.join("short-cli.3mf");
+    fs::write(&input, source).unwrap();
+    let native_dir = root.join("short-cli-native");
+    let ares_dir = root.join("short-cli-ares");
+    fs::create_dir(&native_dir).unwrap();
+    fs::create_dir(&ares_dir).unwrap();
+    let native = stages::run_live(
+        runner.bin(),
+        [
+            "--slice",
+            "0",
+            "--filament-map",
+            "2",
+            "--filament-map-mode",
+            "Manual",
+            "--outputdir",
+            native_dir.to_str().unwrap(),
+            input.to_str().unwrap(),
+        ]
+        .map(str::to_owned),
+        stages::Stage::Slice,
+        root,
+    );
+    native.unwrap();
+    assert!(native_dir.join("plate_1.gcode").is_file(), "{root:?}");
+    let ares = Command::new(env!("CARGO_BIN_EXE_ares"))
+        .args([
+            "--slice",
+            "0",
+            "--filament-map",
+            "2",
+            "--filament-map-mode",
+            "Manual",
+            "--outputdir",
+        ])
+        .arg(&ares_dir)
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert_eq!(ares.status.code(), Some(0), "{root:?}");
+    assert!(ares_dir.join("plate_1.gcode").is_file(), "{root:?}");
+}

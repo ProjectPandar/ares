@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 
@@ -164,12 +165,22 @@ test("cantilever warnings show Native text and level, survive themes and 320 px,
   await expect(emptyNotice).toHaveAttribute("data-level", "serious");
   await expect(emptyNotice).toHaveAttribute("data-kind", "slicing");
 
-  // The notification region lets clicks through; only the close button takes them.
-  const behind = await page.evaluate(() => {
+  // A card catches the mouse for hover pause; only the gap between cards is click-through.
+  const card = await page.evaluate(() => {
     const text = document.querySelector("[data-testid=slice-warning] p")!;
     const box = text.getBoundingClientRect();
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return { inWarning: !!hit?.closest("[data-testid=slice-warning]") };
+  });
+  expect(card.inWarning).toBe(true);
+  const behind = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll("[data-testid=slice-warning]")].map((element) =>
+      element.getBoundingClientRect(),
+    );
+    const first = cards[0];
+    const second = cards[1];
+    const x = Math.min(first.left, second.left) + Math.min(first.width, second.width) / 2;
+    const y = (first.bottom + second.top) / 2;
     const hit = document.elementFromPoint(x, y);
     return { x, y, inWarning: !!hit?.closest("[data-testid=slice-warning]"), hit: hit?.tagName ?? null };
   });
@@ -260,7 +271,7 @@ test("two plates keep their own warnings and a cancelled slice leaves none", asy
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect.poll(() => relayResults(page)).toBe(1);
   await page.getByTestId("import-input").setInputFiles(BELT_BRIM);
-  await page.getByRole("button", { name: "Open as project", exact: true }).click();
+  await chooseProjectDrop(page, "Open as project");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(warnings(page)).toHaveCount(0);
   await deliverRelay(page);

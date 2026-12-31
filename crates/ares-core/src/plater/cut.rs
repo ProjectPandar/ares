@@ -43,6 +43,7 @@ pub struct CutFrame {
     pub rotation: [f64; 9],
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct CutPlane {
     center: Option<[f64; 2]>,
     z: f64,

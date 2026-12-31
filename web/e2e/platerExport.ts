@@ -65,11 +65,19 @@ function bedSize(config: Record<string, unknown>): [number, number, number] {
  * Returns `selection` with the exported project config:
  * - curr_bed_type is the printer's default_bed_type, which Sidebar::update_presets selects for a printer without a
  *   stored bed type (Plater.cpp:3880-3900, Preset.cpp:1140-1150), where the probe keeps the wizard's;
- * - nozzle_volume_type stays the session's, one entry per head from load_selections (PresetBundle.cpp:4196-4216).
+ * - nozzle_volume_type stays the session's, one entry per head from load_selections (PresetBundle.cpp:4196-4216);
+ * - the prime tower moves to `tower`, the default place on the new bed (PartPlateList::
+ *   set_default_wipe_tower_pos_for_plate, PartPlate.cpp:6372-6440); the probe has no plate list, so `tower` is what
+ *   the 2.5.5 window saves after the same choice.
  * The one-colour prime-tower rule (2531-2535, 4316-4343) is CLI::run's alone: the plater applies full_fff_config to
  * the print as it is (Plater.cpp:11429-11442), so the export keeps the session's enable_prime_tower.
  */
-export function switchedPlaterExport(selection: NativeSelection, opened: string, out: string): NativeSelection {
+export function switchedPlaterExport(
+  selection: NativeSelection,
+  opened: string,
+  out: string,
+  tower: { wipe_tower_x: string[]; wipe_tower_y: string[] },
+): NativeSelection {
   const entries = unzipSync(readFileSync(opened));
   const model = strFromU8(entries["3D/3dmodel.model"]);
   expect(model, "a BBL 3MF (bbs_3mf.cpp:4170-4186)").toMatch(/<metadata name="Application">(BambuStudio|OrcaSlicer)-/);
@@ -84,7 +92,7 @@ export function switchedPlaterExport(selection: NativeSelection, opened: string,
   ).toBe(true);
   const bedType = plater.default_bed_type as string;
   expect(bedType, "a default_bed_type (Preset.cpp:1142-1150)").not.toBe("");
-  const config = { ...plater, curr_bed_type: bedType };
+  const config = { ...plater, curr_bed_type: bedType, ...tower };
   entries[PROJECT_CONFIG] = strToU8(JSON.stringify(config));
   writeFileSync(out, zipSync(entries));
   return { ...selection, full_fff_config: JSON.stringify(config) };

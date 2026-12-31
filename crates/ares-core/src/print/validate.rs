@@ -22,7 +22,8 @@ mod support_warnings;
 mod tower;
 
 pub(super) use errors::{
-    into_validate_message, spiral_material_error, validation_error, validation_error_link,
+    into_validate_message, spiral_material_error, validation_error, validation_error_bed,
+    validation_error_link,
 };
 pub(crate) use identity::project_is_bbl;
 
@@ -52,7 +53,23 @@ pub fn validate_print(settings: &ProjectSettings, bbl_printer: bool) -> Result<(
     validate_layer_templates(settings, bbl_printer, 1).map_err(into_validate)?;
     bed_filament::validate(settings, bbl_printer, &usage.supported_used_filaments, 1)
         .map(|_| ())
-        .map_err(|(kind, message)| validation_error(settings, kind, message, 1))
+        .map_err(|failure| {
+            validation_error_bed(
+                settings,
+                failure.kind,
+                failure.message,
+                1,
+                failure.bed_filament,
+            )
+        })
+}
+
+pub(crate) fn placement_validation_error(
+    settings: &ProjectSettings,
+    plate: u32,
+    message: String,
+) -> SliceError {
+    validation_error(settings, PrintValidationKind::Generic, message, plate)
 }
 
 mod api;
@@ -225,7 +242,15 @@ pub(crate) fn validate_applied_project(
                 &resolved.usage.supported_used_filaments,
                 plate_number,
             )
-            .map_err(|(kind, message)| validation_error(settings, kind, message, plate_number))?,
+            .map_err(|failure| {
+                validation_error_bed(
+                    settings,
+                    failure.kind,
+                    failure.message,
+                    plate_number,
+                    failure.bed_filament,
+                )
+            })?,
         );
         if let Some(warning) = misc_warnings::precise_wall_warning(settings) {
             warnings.push(warning);

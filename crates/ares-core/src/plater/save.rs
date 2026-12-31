@@ -1,14 +1,51 @@
 use super::{NO_EDITS, PlaterSession};
+use crate::PlatePictures;
 use crate::project::Project;
-use crate::project::export::write_plater_project;
+use crate::project::export::{ProjectExportMode, ProjectExtras, write_plater_project};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{ConfigOverrides, Placement, ProfileRequest, ProfileSliceRequest, SliceError};
 
 impl PlaterSession {
     /// Saves the edited model and its project presets without slicing any plate.
     pub fn save_project(&self, overrides: &ConfigOverrides) -> Result<Vec<u8>, SliceError> {
+        self.save_project_with_pictures(overrides, None)
+    }
+
+    /// Saves the edited project with the GUI-rendered plate pictures.
+    pub fn save_project_with_pictures(
+        &self,
+        overrides: &ConfigOverrides,
+        pictures: Option<&PlatePictures>,
+    ) -> Result<Vec<u8>, SliceError> {
         self.with_session_project(overrides, |project| {
-            self.save_with_config(project.documents().project_settings_raw.clone())
+            self.save_with_config(
+                project,
+                project.documents().project_settings_raw.clone(),
+                ProjectExportMode::Project,
+                pictures,
+            )
+        })
+    }
+
+    /// File > `Export Generic 3MF...` (`Plater::export_core_3mf`): the
+    /// project archive with one unsplit `3D/3dmodel.model`.
+    pub fn export_generic_3mf(&self, overrides: &ConfigOverrides) -> Result<Vec<u8>, SliceError> {
+        self.export_generic_3mf_with_pictures(overrides, None)
+    }
+
+    /// Generic 3MF export with the GUI-rendered plate pictures.
+    pub fn export_generic_3mf_with_pictures(
+        &self,
+        overrides: &ConfigOverrides,
+        pictures: Option<&PlatePictures>,
+    ) -> Result<Vec<u8>, SliceError> {
+        self.with_session_project(overrides, |project| {
+            self.save_with_config(
+                project,
+                project.documents().project_settings_raw.clone(),
+                ProjectExportMode::Generic,
+                pictures,
+            )
         })
     }
 
@@ -17,12 +54,106 @@ impl PlaterSession {
         &self,
         request: impl ProfileRequest<'a>,
     ) -> Result<Vec<u8>, SliceError> {
+        self.save_project_with_profiles_and_pictures(request, None)
+    }
+
+    /// Saves the composed project archive with the GUI-rendered plate pictures.
+    pub fn save_project_with_profiles_and_pictures<'a>(
+        &self,
+        request: impl ProfileRequest<'a>,
+        pictures: Option<&PlatePictures>,
+    ) -> Result<Vec<u8>, SliceError> {
         self.with_profile_project(request, |project| {
-            self.save_with_config(project.documents().project_settings_raw.clone())
+            self.save_with_config(
+                project,
+                project.documents().project_settings_raw.clone(),
+                ProjectExportMode::Project,
+                pictures,
+            )
         })
     }
 
-    fn save_with_config(&self, mut raw: ProjectSettingsRaw) -> Result<Vec<u8>, SliceError> {
+    /// File > `Export Generic 3MF...` composed with the selected presets.
+    pub fn export_generic_3mf_with_profiles<'a>(
+        &self,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<Vec<u8>, SliceError> {
+        self.export_generic_3mf_with_profiles_and_pictures(request, None)
+    }
+
+    /// Generic 3MF export composed with the selected presets and rendered pictures.
+    pub fn export_generic_3mf_with_profiles_and_pictures<'a>(
+        &self,
+        request: impl ProfileRequest<'a>,
+        pictures: Option<&PlatePictures>,
+    ) -> Result<Vec<u8>, SliceError> {
+        self.with_profile_project(request, |project| {
+            self.save_with_config(
+                project,
+                project.documents().project_settings_raw.clone(),
+                ProjectExportMode::Generic,
+                pictures,
+            )
+        })
+    }
+
+    /// Stores the package facts and G-code of one successful session plate
+    /// slice for `File > Export plate sliced file...`.
+    pub fn store_window_slice(&mut self, plate: u32, snapshot: crate::WindowSliceSnapshot) {
+        self.window_slices.insert(plate, snapshot);
+    }
+
+    /// Window sliced-file export (`Plater::export_gcode_3mf`, `Plater.cpp:19666-19749`
+    /// at v2.5.5): reuses the stored slice snapshots of `plates` (1-based ids)
+    /// with the window `full_config_secure` settings, no re-slice.
+    pub fn export_gcode_3mf(
+        &self,
+        overrides: &ConfigOverrides,
+        plates: Vec<(u32, Vec<u8>)>,
+    ) -> Result<Vec<u8>, SliceError> {
+        self.export_gcode_3mf_with_pictures(overrides, plates, None)
+    }
+
+    /// Window sliced-file export with the GUI-rendered plate pictures.
+    pub fn export_gcode_3mf_with_pictures(
+        &self,
+        overrides: &ConfigOverrides,
+        plates: Vec<(u32, Vec<u8>)>,
+        pictures: Option<&PlatePictures>,
+    ) -> Result<Vec<u8>, SliceError> {
+        let mut gcodes: Vec<(u32, Vec<u8>)> = plates;
+        gcodes.sort_by_key(|(id, _)| *id);
+        let mut selected: Vec<(u32, &crate::WindowSliceSnapshot, Vec<u8>)> = Vec::new();
+        for (id, gcode) in gcodes {
+            if selected.iter().any(|(seen, _, _)| *seen == id) {
+                continue;
+            }
+            if let Some(snapshot) = self.window_slices.get(&id) {
+                selected.push((id, snapshot, gcode));
+            }
+        }
+        if selected.is_empty() {
+            return Err(SliceError::InvalidInput(
+                "sliced export requires a ready sliced plate".into(),
+            ));
+        }
+        self.with_session_project(overrides, |project| {
+            let raw =
+                self.window_project_settings(project.documents().project_settings_raw.clone())?;
+            let settings = crate::project::export::write_secure_project_settings(&raw)?;
+            crate::project::export::export_window_sliced_3mf(
+                self.project(),
+                settings,
+                selected,
+                pictures,
+            )
+        })
+    }
+
+    fn window_project_settings(
+        &self,
+        mut raw: ProjectSettingsRaw,
+    ) -> Result<ProjectSettingsRaw, SliceError> {
         let count = match raw.get("filament_colour") {
             Some(RawConfigValue::List(values)) => values.len(),
             _ => self
@@ -45,7 +176,30 @@ impl PlaterSession {
                 raw.insert_strings(key, &values);
             }
         }
-        write_plater_project(self.project(), &raw, Some(&self.plates()))
+        Ok(raw)
+    }
+
+    /// Writes the session's own model with the settings and project presets of `project`, the
+    /// copy composed from the presets (`Plater::export_3mf`, `Plater.cpp:20682-20690`).
+    fn save_with_config(
+        &self,
+        project: &Project,
+        raw: ProjectSettingsRaw,
+        mode: ProjectExportMode,
+        pictures: Option<&PlatePictures>,
+    ) -> Result<Vec<u8>, SliceError> {
+        let raw = self.window_project_settings(raw)?;
+        write_plater_project(
+            self.project(),
+            &raw,
+            Some(&self.plates()),
+            ProjectExtras {
+                mode,
+                pictures,
+                auxiliary: self.auxiliary(),
+                presets: &project.documents().project_presets,
+            },
+        )
     }
 }
 
@@ -77,6 +231,7 @@ impl PlaterSession {
         work: impl FnOnce(&Project) -> Result<T, SliceError>,
     ) -> Result<T, SliceError> {
         let composition = request.composition();
+        let catalog_json = request.request().catalog_json.to_owned();
         let request = ProfileSliceRequest {
             plate: None,
             placement: Placement::None,
@@ -88,6 +243,13 @@ impl PlaterSession {
             &NO_EDITS,
             |source| {
                 let mut project = crate::project_slice::load_profile_project(&source)?;
+                let embedded = crate::profiles::project_embedded_presets(&catalog_json)?;
+                let existing = &mut project.documents_mut().project_presets;
+                for preset in embedded {
+                    existing
+                        .retain(|entry| !(entry.kind == preset.kind && entry.name == preset.name));
+                    existing.push(preset);
+                }
                 project.apply_purge_mode(self.purge_mode);
                 project.apply_nozzle_stats(
                     self.nozzle_stats

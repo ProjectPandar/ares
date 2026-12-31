@@ -11,12 +11,13 @@ mod plate;
 mod plates;
 mod relationships;
 mod slice_info;
+mod unsplit;
 
 pub(super) use mesh_model::mesh_model;
 pub(super) use plate::plate_json;
 pub(super) use plates::write_metadata;
 pub(super) use relationships::{gcode_relationship, relationships, root_relationships};
-pub(super) use slice_info::slice_info;
+pub(super) use slice_info::{slice_info, slice_info_snapshot};
 
 const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const MODEL_OPEN: &str = concat!(
@@ -25,7 +26,7 @@ const MODEL_OPEN: &str = concat!(
     "xmlns:BambuStudio=\"http://schemas.bambulab.com/package/2021\" ",
     "xmlns:p=\"http://schemas.microsoft.com/3dmanufacturing/production/2015/06\" requiredextensions=\"p\">\n"
 );
-fn transform_3mf(transform: Transform3d, digits: usize) -> String {
+pub(super) fn transform_3mf(transform: Transform3d, digits: usize) -> String {
     let column_major = transform.to_column_major();
     let values = column_major
         .as_chunks::<4>()
@@ -70,7 +71,11 @@ pub(super) fn main_model(
     loaded_metadata: &std::collections::BTreeMap<String, String>,
     cover_targets: &[Option<String>; 2],
     metadata: &[(String, String)],
+    split_model: bool,
 ) -> String {
+    if !split_model {
+        return unsplit::main_model(objects, loaded_metadata, cover_targets, metadata);
+    }
     let mut out = format!("{DECL}{MODEL_OPEN}");
     metadata::write(&mut out, loaded_metadata, metadata, cover_targets);
     out.push_str(" <resources>\n");
@@ -181,8 +186,9 @@ pub(super) fn model_settings(
         }
         out.push_str("  </object>\n");
     }
+    let images = saved.1;
     if let Some(scene) = scene {
-        scene.write_plates(&mut out, objects);
+        scene.write_plates(&mut out, objects, images);
     } else {
         plates::write_package_plates(&mut out, objects, sliced, saved, skip_model);
     }

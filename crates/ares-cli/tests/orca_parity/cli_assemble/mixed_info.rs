@@ -132,3 +132,26 @@ fn assemble_accepts_step_input() {
     let report: serde_json::Value = serde_json::from_slice(&ares.files["result.json"]).unwrap();
     assert_eq!(report["return_code"], 0);
 }
+
+#[test]
+fn info_volume_matches_native_for_centered_saved_meshes() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for fixture in [
+        "pressure-equalizer-real-geometry/pe-high-precision.3mf",
+        "auto-brim-first-instance-height/first-instance-z-scaled.3mf",
+        "auto-brim-first-instance-height/second-instance-z-scaled.3mf",
+        "hole-to-polyhole/twisted-43-sincos.3mf",
+        "hole-to-polyhole/untwisted-fine-radius.3mf",
+    ] {
+        let bytes = fs::read(parity_fixture(fixture)).unwrap();
+        let (_tmp, n, a) = pair_dirs("mesh-volume");
+        write_pair(&n, &a, "input.3mf", &bytes);
+        let args = ["--info", "input.3mf"];
+        let native = run_native(&runner, &n, &args);
+        let ares = run_ares(&a, None, &args);
+        assert_eq!(native.code, Some(0), "{fixture}");
+        assert_equal_outputs(fixture, &native, &ares);
+    }
+}

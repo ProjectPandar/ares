@@ -41,6 +41,12 @@ export async function openPlateGrouping(plate: number): Promise<GroupingInput> {
   return readPlateGrouping(plate);
 }
 
+/** Opens the grouping dialog over the shell (placement notice's regroup link). */
+export async function openPlateGroupingDialog(plate: number): Promise<void> {
+  const input = await openPlateGrouping(plate);
+  useApp.setState({ plateGroupingDialog: input });
+}
+
 /**
  * Reads the current plate's grouping for the sidebar's panel. A dual-nozzle printer whose session is the
  * project's own has a plate to target; sidebar-picked presets keep their project-level grouping, which the
@@ -96,11 +102,15 @@ export async function writePlateGrouping(input: GroupingInput, mode: string, map
   const sameMaps =
     input.realMaps.length === maps.length && input.realMaps.every((value, index) => value === maps[index]);
   if (input.mode === mode && sameMaps) return;
-  useApp.setState(({ plateSlices, slice, currentPlate }) => {
+  useApp.setState(({ plateSlices, slice, currentPlate, plateGroupingRevision }) => {
     const kept = { ...plateSlices };
     delete kept[input.plate];
     const idle = input.plate === currentPlate && slice.status !== "slicing";
-    return { plateSlices: kept, ...(idle ? { slice: { status: "idle" as const } } : {}) };
+    return {
+      plateSlices: kept,
+      plateGroupingRevision: plateGroupingRevision + 1,
+      ...(idle ? { slice: { status: "idle" as const } } : {}),
+    };
   });
 }
 

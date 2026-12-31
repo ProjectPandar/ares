@@ -62,6 +62,7 @@ pub(super) fn append(
             state.total_layer_count,
             state.writer_temperatures,
             state.initial_filaments.non_support(),
+            state.filament_map_layers,
         ),
     )?;
     // `GCode.cpp:11150,11218-11335,11341,11348`: the per-call values are
@@ -132,7 +133,7 @@ pub(in crate::project_slice::gcode_emit) fn last_start_filament(source: &str) ->
 
 pub(in crate::project_slice::gcode_emit) fn type1_config(
     config: &mut value::Config,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     (old, filament): (Option<usize>, usize),
     context: timelapse::Context<'_>,
     print_z: f32,

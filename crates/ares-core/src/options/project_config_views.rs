@@ -14,6 +14,7 @@ pub(crate) struct ProjectConfigViews {
     pub(crate) applied_filament_map: Option<OrcaInts>,
     /// Exported in place of the default that `Print::apply` kept.
     pub(crate) given: Vec<GivenValue>,
+    pub(crate) saved_diagnostics: Vec<crate::SavedProjectDiagnostic>,
 }
 
 pub(crate) fn resolve_project_config_views(
@@ -53,5 +54,6 @@ fn build_views(
         runtime_gcode,
         applied_filament_map: None,
         given: Vec::new(),
+        saved_diagnostics: Vec::new(),
     })
 }

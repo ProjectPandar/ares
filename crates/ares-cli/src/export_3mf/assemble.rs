@@ -115,10 +115,14 @@ pub(super) async fn run_direct(
     let metadata = args.model_metadata();
     let mut completed: Vec<(u32, SlicedPlate)> = Vec::new();
     let (no_check, strict) = (args.slice_no_check(), args.strict_enabled());
+    let gcode = crate::diagnostics::GcodeRecorder::new(args.outputdir.clone());
+    let log_gcode = gcode.callback();
     let context = SlicerContext::new(0)
         .with_no_check(no_check)
         .with_allow_mix_temp(args.allow_mix_temp)
         .with_max_triangle_count(args.mtcpp.unwrap_or_default())
+        .with_tree_support_diagnostic(&crate::diagnostics::tree_support_diagnostic)
+        .with_gcode_diagnostic(&log_gcode)
         .with_orientation_diagnostic(&crate::orientation::print);
     let archive = export_cli_assemble_3mf(
         CliAssembleExportRequest {
@@ -136,6 +140,7 @@ pub(super) async fn run_direct(
             align_to_y_axis: args.arrange.align_to_y_axis,
             orient: args.effective_orient(),
             ensure_on_bed: args.ensure_on_bed == Some(true),
+            repair: args.repair == Some(true),
             selection: args.selection,
             min_save: args.min_save,
             uptodate: args.uptodate,
@@ -153,6 +158,16 @@ pub(super) async fn run_direct(
         },
     )
     .map_err(|error| {
+        gcode.flush(&mut args.diagnostics);
+        if matches!(error, ares_core::SliceError::InvalidValuesInProject(_)) {
+            return crate::failure::slice_error_to_failure(
+                error,
+                &version_report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+            .with_upward_report(std::mem::take(&mut upward_report));
+        }
         if matches!(error, SliceError::GroundFacePointMiss) {
             return crate::direct_stl::ground::point_miss_failure(
                 &version_report,
@@ -167,6 +182,7 @@ pub(super) async fn run_direct(
         )
         .with_upward_report(std::mem::take(&mut upward_report))
     })?;
+    gcode.flush(&mut args.diagnostics);
     pipe.export_milestones();
     if !archive::publish(output, &archive, &mut args.diagnostics) {
         return Err(

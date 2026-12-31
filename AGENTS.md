@@ -14,6 +14,7 @@ Split modules into multiple files when files grow too large. Start split when fi
 ### Workspace Crates
 
 Active workspace members:
+- `crates/ares-cad`: Leaf STEP/CAD reader and GLU-compatible tessellator with no dependency on `ares-core`; shared with native code and compiled alone as the lazy browser STEP module ([ARD-0143](docs/architecture/ard-0143-step-reader-wasm-module.md)).
 - `crates/ares-core`: Platform-neutral core slicing API crate. It owns the Rust rewrite of `libslic3r` concepts, slicer data models, option handling, and the async byte-in/options to byte-output API. It must run on WASM, Windows, macOS, and Linux without direct file I/O, UI, OpenGL, or terminal behavior.
 - `crates/ares-cli`: Command-line adapter crate. It owns argument parsing, filesystem input/output, and terminal-facing behavior while calling `ares-core` for slicing work.
 - `crates/ares-vgcode`: Rendering-neutral Rust rewrite of `OrcaSlicer/src/libvgcode` data. It owns G-code input data, path vertices, layer/range/color data, and role vocabulary for UI/viewer consumers, but must not contain OpenGL, native viewer runtime, filesystem, terminal, or slicer logic.

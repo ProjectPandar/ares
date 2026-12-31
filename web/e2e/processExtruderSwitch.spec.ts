@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
@@ -13,7 +14,7 @@ const h2c = "Bambu Lab H2C";
 const p1s = "Bambu Lab P1S";
 const h2cPreset = `${h2c} 0.4 nozzle`;
 const p1sPreset = `${p1s} 0.4 nozzle`;
-const h2cPla = "Bambu PLA Basic @BBL H2C 0.4 nozzle";
+const h2cPla = "Bambu PLA Basic @BBL H2C";
 const p1sPla = "Bambu PLA Basic @BBL P1S 0.4 nozzle";
 const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const h2cProject = fileURLToPath(new URL("../../tests/parity/h2c-startup-hotend.3mf", import.meta.url));
@@ -56,11 +57,7 @@ async function commit(field: Locator, text: string) {
 }
 
 async function saveProject(page: Page, path: string) {
-  await page.getByRole("button", { name: "File", exact: true }).click();
-  const item = page.getByRole("menuitem", { name: "Save Project", exact: true });
-  await expect(item).toBeEnabled();
-  const [download] = await Promise.all([page.waitForEvent("download"), item.click()]);
-  await download.saveAs(path);
+  await downloadProjectFile(page, path);
   return JSON.parse(strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG]));
 }
 

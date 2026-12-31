@@ -1,5 +1,6 @@
 //! Whole-G-code file-driven retained-filament checks (`OrcaSlicer.cpp:2701–2767,3510–3811`).
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use serde_json::json;
 

@@ -20,6 +20,11 @@
   border-radius: 6px;
   box-shadow: var(--shadow);
   font-size: 12px;
+  pointer-events: auto;
+}
+/* The object info line is informational: its pointer passes through to the viewport and slider. */
+[data-testid="object-info-notice"] {
+  pointer-events: none;
 }
 .notification.warning {
   border-left: 4px solid var(--warning);
@@ -48,11 +53,6 @@
   font: inherit;
   text-decoration: underline;
   pointer-events: auto;
-}
-.slice-warnings {
-  display: grid;
-  gap: 8px;
-  justify-items: end;
 }
 .notification p {
   margin: 0;

@@ -39,8 +39,18 @@ impl Transform3d {
         std::array::from_fn(|index| self.0[index % 4][index / 4])
     }
 
+    /// A transform from its column-major matrix (Three.js `Matrix4.toArray`).
+    pub fn from_column_major(values: [f64; 16]) -> Self {
+        Self([
+            [values[0], values[4], values[8], values[12]],
+            [values[1], values[5], values[9], values[13]],
+            [values[2], values[6], values[10], values[14]],
+            [values[3], values[7], values[11], values[15]],
+        ])
+    }
+
     pub(crate) fn parse_row_major(value: &str) -> Result<Self, SliceError> {
-        let values = parse_values::<16>(value, "row-major transform", true)?;
+        let values = parse_values::<16>(value, "row-major transform", false)?;
         Ok(Self([
             [values[0], values[1], values[2], values[3]],
             [values[4], values[5], values[6], values[7]],
@@ -96,6 +106,10 @@ impl Transform3d {
         transform
     }
 
+    pub(crate) fn translation(self) -> [f64; 3] {
+        [self.0[0][3], self.0[1][3], self.0[2][3]]
+    }
+
     pub fn without_translation(self) -> Self {
         let mut transform = self;
         transform.0[0][3] = 0.0;
@@ -119,6 +133,14 @@ impl Transform3d {
         transform.0[0][3] += translation.x;
         transform.0[1][3] += translation.y;
         transform.0[2][3] += translation.z;
+        transform
+    }
+
+    pub(crate) fn with_translation(self, translation: Point3d) -> Self {
+        let mut transform = self;
+        transform.0[0][3] = translation.x;
+        transform.0[1][3] = translation.y;
+        transform.0[2][3] = translation.z;
         transform
     }
 

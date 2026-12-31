@@ -4,7 +4,7 @@ use crate::project::domain::SliceInfoPlate;
 const PATH: &str = "Metadata/slice_info.config";
 
 pub(in crate::project) fn parse(archive: &mut ProjectArchive) -> Vec<SliceInfoPlate> {
-    let Ok(Some(bytes)) = super::read_optional(archive, PATH) else {
+    let Some(bytes) = super::read_located(archive, PATH) else {
         return Vec::new();
     };
     let mut reader = quick_xml::Reader::from_reader(bytes.as_slice());
@@ -39,6 +39,7 @@ pub(in crate::project) fn parse(archive: &mut ProjectArchive) -> Vec<SliceInfoPl
 fn finish(current: &mut Option<(SliceInfoPlate, usize, bool)>, plates: &mut Vec<SliceInfoPlate>) {
     if let Some((mut plate, count, valid)) = current.take() {
         plate.has_valid_filament_info = count > 0 && valid;
+        plate.filament_count = count;
         plates.push(plate);
     }
 }

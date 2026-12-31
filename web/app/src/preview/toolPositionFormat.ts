@@ -1,4 +1,5 @@
 import type { ToolMarker } from "@ares-slicer/wasm";
+import { OZ_TO_G } from "../state/units";
 
 const formats = new Map<number, Intl.NumberFormat>();
 
@@ -76,8 +77,9 @@ export function shortTime(time: string) {
             : "0s";
 }
 
-/** `format_compact_weight` (GCodeViewer.cpp:128-150), metric display. */
-export function compactWeight(grams: number) {
+/** `format_compact_weight` (GCodeViewer.cpp:228-249): grams in metric, ounces in imperial. */
+export function compactWeight(grams: number, useInches = false) {
+  if (useInches) return `${printf(grams / OZ_TO_G, 2)} oz`;
   const abs = Math.abs(grams);
   const [value, unit] = abs >= 1e6 ? [abs / 1e6, "t"] : abs >= 1000 ? [abs / 1000, "kg"] : [abs, "g"];
   return `${grams < 0 ? "-" : ""}${printf(value, 2)}${unit}`;

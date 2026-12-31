@@ -12,7 +12,7 @@ pub(super) fn validate_bare_metadata_identity(
     let mut root_set = BTreeSet::new();
     let mut roots = Vec::new();
     for item in &root.document.build.items {
-        let target_path = graph.component_target(root, item.path.as_deref())?;
+        let target_path = graph.component_target(root, item.path.as_deref());
         graph.object(&target_path, item.object_id)?;
 
         let identity = (target_path.clone(), item.object_id);
@@ -57,7 +57,7 @@ fn next_component(
     while let Some(component) = components.components.get(*component_index) {
         *component_index += 1;
         let target_path = if is_root {
-            graph.component_target(model, component.path.as_deref())?
+            graph.component_target(model, component.path.as_deref())
         } else {
             model.path.clone()
         };

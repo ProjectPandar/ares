@@ -13,12 +13,9 @@ parallel = ["dep:rayon"]
 crc32fast = "=1.5.0"
 miniz_oxide = "=0.8.9"
 num-traits = "=0.2.19"
+ares-cad = { workspace = true }
 boostvoronoi = { workspace = true }
 manifold-rust = { workspace = true }
-cadmpeg-codec-step = { workspace = true }
-cadmpeg-core = { workspace = true }
-cadmpeg-ir = { workspace = true }
-cadmpeg-tessellate = { workspace = true }
 draco-core = { workspace = true }
 quick-xml = { workspace = true }
 regex = { workspace = true }
@@ -41,6 +38,10 @@ tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [[test]]
+name = "model_file"
+path = "tests/model_file.rs"
+
+[[test]]
 name = "core_integration"
 path = "tests/core_integration.rs"
 
@@ -49,5 +50,37 @@ name = "arrange"
 path = "tests/arrange/main.rs"
 
 [[test]]
-name = "mesh_boolean"
-path = "tests/mesh_boolean.rs"
+name = "fix_model"
+path = "tests/fix_model.rs"
+
+[[test]]
+name = "split_painting"
+path = "tests/split_painting.rs"
+
+[[test]]
+name = "window_frames"
+path = "tests/window_frames.rs"
+
+[[test]]
+name = "plate_pictures"
+path = "tests/plate_pictures.rs"
+
+[[test]]
+name = "window_sliced_custom_gcode"
+path = "tests/window_sliced_custom_gcode.rs"
+
+[[test]]
+name = "settings_search"
+path = "tests/settings_search.rs"
+
+[[test]]
+name = "model_settings_pages"
+path = "tests/model_settings_pages.rs"
+
+[[test]]
+name = "object_table"
+path = "tests/object_table.rs"
+
+[[test]]
+name = "hidden_gcode_flavors"
+path = "tests/hidden_gcode_flavors.rs"

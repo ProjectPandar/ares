@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Run non-parity workspace tests for the selected crates (or all workspace crates
-# when RUST_CRATES=all), excluding the orca_parity integration test binary.
+# when RUST_CRATES=all). The parity shards run the test binaries that need OrcaSlicer.
 
 RUST_CRATES="${RUST_CRATES:-all}"
 TMP_ROOT="${RUNNER_TEMP:-/tmp}"
@@ -36,7 +36,7 @@ for pkg in meta["packages"]:
             has_lib = True
         if "bin" in kinds:
             has_bin = True
-        if "test" in kinds and target["name"] != "orca_parity":
+        if "test" in kinds and target["name"] not in {"orca_parity", "damaged_projects"}:
             if target["name"] not in seen_tests:
                 seen_tests.add(target["name"])
                 tests.extend(["--test", target["name"]])

@@ -82,6 +82,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     let enable_timelapse = context.enable_timelapse;
     let allow_rotations = context.cli_arrange_rotations;
     let allow_multicolor_oneplate = context.cli_allow_multicolor_oneplate;
+    let ensure_on_bed = context.cli_ensure_on_bed;
     let arrange = context.cli_arrange;
     let align = context.cli_align_to_y_axis;
     let placement = context.cli_placement();
@@ -130,7 +131,10 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                 profile,
                 Some(upward_report),
                 (false, None, false),
-                context.cli_bed_reduction(),
+                (
+                    context.cli_bed_reduction(),
+                    context.saved_project_diagnostic_callback(),
+                ),
             )?
         } else {
             state::load_project_source(
@@ -144,6 +148,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                     ..source_input
                 },
                 context.cli_bed_reduction(),
+                context.saved_project_diagnostic_callback(),
             )?
         };
         if let Some(report) = context.cli_bed_reduction()
@@ -275,6 +280,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                             }),
                             skip_objects,
                             repetitions,
+                            ensure_on_bed,
                         ),
                         input,
                         embedded_raw.as_ref(),
@@ -330,6 +336,7 @@ fn prepare_plates(
             project = crate::plater::fit_slice_wipe_tower(project, Some(plate), prep)?;
         }
     }
+    super::saved_diagnostics::flush(&mut project, context.saved_project_diagnostic_callback());
     if context.cli_precheck_enabled() {
         return Err(SliceError::CliPrecheckComplete);
     }
@@ -353,9 +360,9 @@ fn prepare_plates(
                 ..Default::default()
             };
             let mut metadata_report = SlicedPlate::default();
-            let state = state::apply_plate(
+            let mut state = state::apply_plate(
                 project.cli_plate_view(plate, loaded.plate.is_some())?,
-                (selected_printer, access),
+                (selected_printer, access, None),
                 validation,
                 Some((&loaded.preparation, overrides)),
                 |project| {
@@ -367,6 +374,10 @@ fn prepare_plates(
                     progress(plate, Some(&metadata_report));
                 },
             )?;
+            super::saved_diagnostics::flush_pending(
+                &mut state.project,
+                context.saved_project_diagnostic_callback(),
+            );
             let mut report = SlicedPlate::default();
             state.report(&mut report);
             progress(plate, Some(&report));

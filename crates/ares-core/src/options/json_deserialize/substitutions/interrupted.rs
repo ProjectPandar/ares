@@ -74,13 +74,10 @@ pub(super) fn interrupted_vector_value(
         _ => return Ok(None),
     };
     if kind == Kind::Strings {
-        let (prefix, error) = super::wire::decode_string_vector_prefix(&wire);
-        if error.is_some() {
-            return Ok(Some(RawConfigValue::List(
-                prefix.into_iter().map(RawConfigValue::Text).collect(),
-            )));
-        }
-        return Ok(None);
+        let (prefix, error) = wire::decode_string_vector_prefix(&wire);
+        return Ok(error.map(|_| {
+            RawConfigValue::List(prefix.into_iter().map(RawConfigValue::Text).collect())
+        }));
     }
     if kind == Kind::Enums {
         return Ok(interrupted_nonnullable_enum_vector(definition, &wire));
@@ -177,4 +174,43 @@ fn interrupted_nonnullable_enum_vector(
         prefix.push(RawConfigValue::Text(token.to_owned()));
     }
     None
+}
+
+pub(super) fn interrupted_floats_or_percents_value(
+    definition: &OptionDefinition,
+    value: &RawConfigValue,
+) -> Result<Option<RawConfigValue>, EmbeddedLoadError> {
+    use OptionValueKind as Kind;
+    if definition.kind != Kind::FloatsOrPercents
+        || option_metadata(definition.key).is_none_or(|metadata| metadata.nullable)
+    {
+        return Ok(None);
+    }
+    let token = match value {
+        RawConfigValue::Text(text) => Cow::Borrowed(text.as_str()),
+        RawConfigValue::List(items) if is_string_array(items) => Cow::Owned(
+            encode_array(definition.kind, items)
+                .map_err(|error| EmbeddedLoadError::Parse(error.to_owned()))?,
+        ),
+        _ => return Ok(None),
+    };
+    if token.contains('%')
+        && crate::options::legacy::erases_percentage_for_absolute_keys(definition.key)
+    {
+        return Ok(None);
+    }
+    let mut offset = 0;
+    for item in token.split_terminator(',') {
+        if item.trim() == "nil" {
+            return if offset == 0 {
+                Ok(Some(RawConfigValue::List(Vec::new())))
+            } else {
+                decode(definition.kind, &token[..offset - 1])
+                    .map(Some)
+                    .map_err(EmbeddedLoadError::Parse)
+            };
+        }
+        offset += item.len() + 1;
+    }
+    Ok(None)
 }

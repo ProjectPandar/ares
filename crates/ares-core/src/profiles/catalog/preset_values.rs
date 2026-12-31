@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{Catalog, invalid};
+use super::{Catalog, invalid, resolved_fields};
 use crate::SliceError;
-use crate::profiles::ProfileKind;
+use crate::options::registry::option_definition;
+use crate::profiles::{ProfileKind, project_refresh::keys::default_value};
 use crate::project::raw_settings::RawConfigValue;
 
 impl Catalog {
@@ -13,30 +14,47 @@ impl Catalog {
     /// (`PresetBundle.cpp:4885-4927`, `config = *default_config;
     /// config.apply(config_src)`), down the whole `inherits` chain. A root
     /// preset starts from the default preset (`:4919-4924`), so a key no
-    /// chain member sets has its `PrintConfigDef` default. The chain is
+    /// chain member sets has the default preset's value. The chain is
     /// resolved here rather than stored, so the
     /// `extend_default_config_length` vector padding (`:4928`) is not
-    /// applied.
+    /// applied. An inherited user preset uses the merged variant layout
+    /// (`Preset.cpp:1907-1914`).
     pub(in crate::profiles) fn resolved_values(
         &self,
         position: usize,
         keys: &[&str],
     ) -> Result<BTreeMap<String, RawConfigValue>, SliceError> {
+        if self.is_user_scope(position) && self.leaf_inherits(position).is_some() {
+            let raw = resolved_fields(self, position, self.records[position].kind)?;
+            return keys
+                .iter()
+                .map(|key| resolve_key(key, |key| raw.get(key).cloned()))
+                .collect();
+        }
         let layers = self.resolved_layers(position)?;
         keys.iter()
             .map(|key| {
-                let definition = crate::options::registry::option_definition(key)
-                    .ok_or_else(|| invalid(format!("unknown option '{key}'")))?;
-                let value = layers
-                    .iter()
-                    .rev()
-                    .find_map(|layer| layer.fields.get(*key))
-                    .cloned()
-                    .unwrap_or_else(|| RawConfigValue::Text(definition.default_value.to_owned()));
-                Ok(((*key).to_owned(), value))
+                resolve_key(key, |key| {
+                    layers
+                        .iter()
+                        .rev()
+                        .find_map(|layer| layer.fields.get(key))
+                        .cloned()
+                })
             })
             .collect()
     }
+}
+
+fn resolve_key(
+    key: &str,
+    lookup: impl FnOnce(&str) -> Option<RawConfigValue>,
+) -> Result<(String, RawConfigValue), SliceError> {
+    let value = match lookup(key) {
+        Some(value) if option_definition(key).is_some() => value,
+        _ => default_value(key)?.ok_or_else(|| invalid(format!("unknown option '{key}'")))?,
+    };
+    Ok((key.to_owned(), value))
 }
 
 /// `PresetCatalogHandle::preset_values` result: one resolved key map per
@@ -48,8 +66,8 @@ pub struct PresetValues(Vec<BTreeMap<String, RawConfigValue>>);
 
 impl super::PresetCatalogHandle {
     /// The resolved `keys` of each named selectable preset of `kind`, in
-    /// `names` order. A value is the stored document value of the nearest
-    /// chain member that sets the key, else the option's default text.
+    /// `names` order. A value is the resolved value of the key, else the
+    /// default preset's.
     /// Rejects a name that is not selectable or misses a parent (upstream
     /// never loads such a preset, `Preset.cpp:1685-1691`) and an unknown key.
     pub fn preset_values(

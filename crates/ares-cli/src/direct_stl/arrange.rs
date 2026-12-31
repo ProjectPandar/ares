@@ -100,6 +100,21 @@ impl DirectArrangeArgs {
         }
     }
 
+    pub(super) fn placement_for_model(
+        &self,
+        use_cli_arranger: bool,
+        bbl_like: bool,
+        repetitions: bool,
+    ) -> Placement {
+        if bbl_like && repetitions {
+            Placement::Arrange
+        } else if bbl_like && !self.forced() {
+            Placement::None
+        } else {
+            self.placement(use_cli_arranger)
+        }
+    }
+
     pub(super) fn placement(&self, use_cli_arranger: bool) -> Placement {
         if self.disabled() {
             Placement::None

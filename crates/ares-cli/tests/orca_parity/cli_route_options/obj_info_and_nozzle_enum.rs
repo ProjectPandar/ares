@@ -1,9 +1,9 @@
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeSet,
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{load_settings_cli::preset_files, runner::OrcaRunner};

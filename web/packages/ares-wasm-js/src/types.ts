@@ -14,6 +14,51 @@ export interface StlImportOptions {
   autoDrop: boolean;
 }
 
+/** The named model-file formats `Model::read_from_file` loads. */
+export type ModelFileFormat = "stl" | "oltp" | "obj" | "amf" | "drc";
+
+/** The scaling answer to the "Object too small" question. */
+export type ModelUnitScale = "meters" | "inches";
+
+/** Typed facts `readModelFile` reports; the app formats the window strings. */
+export interface ModelFileInfo {
+  format: ModelFileFormat;
+  objectNames: string[];
+  useInches: boolean;
+  zeroVolumeRemoved: number;
+  unitHint: ModelUnitScale | null;
+  multipart: boolean;
+  colorsDropped: boolean;
+  mustNotCenter: boolean;
+}
+
+/** One member of an opened ZIP archive listing (`FileArchiveDialog`). */
+export interface ZipArchiveEntry {
+  index: number;
+  name: string;
+  size: number;
+}
+
+/** Answers to the model-file questions (`Plater.cpp:9908-9964`). */
+export interface ModelFileDecisions {
+  unitScale?: ModelUnitScale | null;
+  mergeMultipart?: boolean;
+}
+
+/** One `Object too large` question (`ModelTooLarge`, `Plater.cpp:10377-10403`). */
+export interface GeometryQuestion {
+  object: number;
+  instance: number;
+  ratio: number;
+  scaleMesh: boolean;
+}
+
+/** A prepared geometry add with its size questions; pass the same object to `addGeometryFiles`. */
+export interface PreparedGeometry {
+  preparedId: number;
+  questions: GeometryQuestion[];
+}
+
 /** STEP tessellation and compound-splitting options (`OrcaSlicer/src/libslic3r/Format/STEP.hpp:57-61`). */
 export interface CadImportOptions {
   /** Maximum chordal deflection in mm (`0.001`..`0.1`, default `0.003`). */
@@ -25,6 +70,16 @@ export interface CadImportOptions {
 }
 
 /** Ares scene data returned by `loadScene` (GLCanvas3D volumes, 3DBed plate source). */
+export type PrimitiveShape = "Cube" | "Cylinder" | "Sphere" | "Cone" | "Disc" | "Torus";
+
+export type PartVolumeType =
+  "ModelPart" | "NegativeVolume" | "ParameterModifier" | "SupportBlocker" | "SupportEnforcer" | "PreciseSeam";
+
+export interface PrimitiveSizeField {
+  label: string;
+  value: number;
+}
+
 export type VolumeType = "ModelPart" | "NegativeVolume" | "ParameterModifier" | "SupportEnforcer" | "SupportBlocker";
 
 /** Column-major 4x4 affine matrix (Three.js `Matrix4.fromArray` order). */
@@ -34,6 +89,29 @@ export interface FilamentTarget {
   object: number;
   volume?: number;
 }
+
+/** Window STL export target: object id, optional volume id and instance index. */
+export interface WindowStlTarget {
+  object: number;
+  volume?: number;
+  instance?: number;
+}
+
+/** `PlaterSession.exportStl` result: bytes (STL or stored ZIP), file names and plater notices. */
+export interface WindowStlExportResult {
+  bytes: Uint8Array<ArrayBuffer>;
+  names: string[];
+  notices: string[];
+}
+
+/** The four facet-painting channels (`GLGizmoPainterBase` subclasses). */
+export type PaintChannel = "color" | "support" | "seam" | "fuzzy";
+
+/** Each channel's painting timestamp, as `ModelVolume::paint_timestamp`. */
+export type PaintTimestamps = Record<PaintChannel, number>;
+
+/** Whether any model part of the object has painting on each channel. */
+export type PaintedChannels = Record<PaintChannel, boolean>;
 
 /** One whole model instance: `Scene.objects[object].instances[instance]`. */
 export type InstanceKey = readonly [number, number];
@@ -67,16 +145,40 @@ export interface SceneVolume {
   indexCount: number;
   /** `ModelVolume::is_splittable`: the mesh holds a second disconnected patch. */
   splittable: boolean;
-  /** The Color Painting's timestamp: 0 unpainted as loaded, and a new value each time the painting changes. */
-  paintTimestamp: number;
+  /** The painting's timestamp per channel: 0 unpainted as loaded, and a new value each time that channel changes. */
+  paintTimestamps: PaintTimestamps;
+  /** The part tab's keys the volume holds, Orca-serialized (`ModelVolume::config`). */
+  options?: Record<string, string>;
+  /** `ModelVolume::is_precise_seam` subtype wire name. */
+  preciseSeam?: string;
+  isText?: boolean;
+  isSvg?: boolean;
+  /** `TriangleMeshStats::open_edges` (non-manifold edges). */
+  openEdges: number;
+  /** Sum of `TriangleMeshStats::repaired_errors` counters (saved/imported diagnostics). */
+  repairedErrors: number;
+  /** `get_warning_icon_name`: `obj_warning` icon shown. */
+  warning: boolean;
+  /** `get_mesh_errors_info` icon tooltip, exact 2.5.5 text. */
+  warningTooltip: string;
+  /** `get_mesh_errors_info(sidebar_info)` text inside `<Error>`. */
+  infoErrors: string;
 }
 
 export interface SceneInstance {
   /** `[object_id, instance_id, loaded_label_id]` plate identity. */
   id: [number, number, number];
+  /** The instance's identify_id in saved projects, exports, pick pictures and G-code labels. */
+  identifyId?: number;
   printable: boolean;
   auto_drop: boolean;
   matrix: Matrix4;
+}
+
+export interface LayerConfigRange {
+  minZ: number;
+  maxZ: number;
+  options: Record<string, string>;
 }
 
 export interface SceneObject {
@@ -84,25 +186,39 @@ export interface SceneObject {
   enableSupport?: boolean | null;
   /** The object tab's keys the object holds, Orca-serialized (`ModelObject::config`). */
   options?: Record<string, string>;
+  /** `ModelObject::layer_config_ranges`, in model order. */
+  layerConfigRanges?: LayerConfigRange[];
   id: number;
   name: string;
   volumes: SceneVolume[];
   instances: SceneInstance[];
   /** Color Painting's used filaments: model part base filaments and painted ones (`update_used_filaments`). */
   usedFilaments: number[];
-  /** `ModelObject::is_mm_painted`: a model part has Color Painting. */
-  mmPainted: boolean;
+  /** `ModelObject::is_*_painted` per paint channel. */
+  painted: PaintedChannels;
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
+  /** `ModelObject::layer_height_profile` has more than four values. */
+  hasVariableLayer?: boolean;
+  /** Object-level `get_object_stl_stats` health (all volumes summed). */
+  openEdges: number;
+  repairedErrors: number;
+  warning: boolean;
+  warningTooltip: string;
+  infoErrors: string;
 }
 
 export interface ScenePlate {
   id: number;
+  /** `PartPlate::get_plate_name`; empty when unset. */
+  name?: string;
   /** The plate's origin in the plater scene (`PartPlateList` grid); plater session scenes only. */
   origin?: [number, number];
   /** Whether the plate is locked (`PartPlate::is_locked`); plater session scenes only. */
   locked?: boolean;
   instances: [number, number, number][];
+  /** Instances on the plate that are outside it (`instance_outside_set`); plater session scenes only. */
+  outside?: [number, number, number][];
 }
 
 /** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */
@@ -113,15 +229,17 @@ export interface PlaterLayout {
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`), taken once per move. */
   wipeTowerNotices?: WipeTowerNotice[];
   filamentSettings?: OptionMap;
+  /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
+  plateRuleValues?: Record<string, string>;
   /**
    * Per scene object in model order, by `SceneObject.id`. An arrange sorts the model's objects
    * (`PartPlateList::rebuild_plates_after_arrangement`), so this order can differ from the scene's.
    */
   objects: (Pick<
     SceneObject,
-    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "mmPainted" | "options"
+    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options" | "layerConfigRanges"
   > & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamp">[];
+    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "options">[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
@@ -165,6 +283,9 @@ export type LayerHeightProfileEdit =
 
 export type LayerHeightProfileSettings =
   Record<string, string | string[]> | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions];
+
+/** The same two settings shapes for the slider's profile-dependent tooltip scripts. */
+export type PlateTicksSettings = LayerHeightProfileSettings;
 
 /**
  * One Scale or Size field edit (`GizmoObjectManipulation`): the axis, its new value (percent or
@@ -216,6 +337,13 @@ export interface ArrangeSettingsModel {
 /** OrcaSlicer option values keyed by config key, as serialized by ares-core. */
 export type OptionMap = Record<string, unknown>;
 
+/** Object tab, part tab and height range tab key scopes (`TabPrintModel::has_key`). */
+export interface OptionScopes {
+  object: string[];
+  part: string[];
+  heightRange: string[];
+}
+
 export interface ProjectSettings {
   printer: OptionMap;
   process: OptionMap;
@@ -224,11 +352,13 @@ export interface ProjectSettings {
 }
 
 export interface Scene {
-  format: "3mf" | "stl" | "step";
+  format: "3mf" | "stl" | "step" | "obj" | "amf" | "drc";
   objects: SceneObject[];
   plates: ScenePlate[];
   /** A plater session's tower positions (`PlaterLayout.wipeTower`) once an edit returned them. */
   wipeTower?: [number[], number[]];
+  /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
+  plateRuleValues?: Record<string, string>;
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
   substitutedSettings?: string[];
@@ -306,9 +436,103 @@ export interface ProfileSliceOptions {
    * string from `encodeConfigValues`, or one string per element of a vector option.
    */
   overrides?: Record<string, string | string[]>;
+  /** Draft edits of a named preset, applied to its resolved config before slots compose. */
+  preset_edits?: {
+    kind: "filament" | "process" | "machine";
+    name: string;
+    overrides: Record<string, string | string[]>;
+  }[];
   /**
    * `"center"` centers the model on the bed center (the `printable_area` bounding-box center) and
    * drops it to the bed, like the OrcaSlicer CLI's `--center`; `"none"` (default) slices it where it is.
    */
   placement?: "none" | "center";
+  /** `Print::set_check_multi_filaments_compatibility(!allow)` (`Print.hpp:1360`). */
+  allow_mix_temp?: boolean;
+}
+
+/** A picked Measure feature's display label and world-space geometry. */
+export type Vec3 = [number, number, number];
+
+export interface MeasureFeatureView {
+  type: number;
+  sourceType: number;
+  label: string;
+  isCenter: boolean;
+  p1: [number, number, number] | null;
+  p2: [number, number, number] | null;
+  p3: [number, number, number] | null;
+  normal: [number, number, number] | null;
+  radius: number | null;
+  center: [number, number, number] | null;
+  outline: [number, number, number][][] | null;
+  triangles: [Vec3, Vec3, Vec3][] | null;
+  sourceFeature: MeasureFeatureView | null;
+}
+
+export interface MeasureDistanceDimension {
+  from: Vec3;
+  to: Vec3;
+  value: number;
+  label: string;
+  isInches: boolean;
+  canEditScale: boolean;
+}
+
+export interface MeasureAngleDimension {
+  center: Vec3;
+  e1: [Vec3, Vec3];
+  e2: [Vec3, Vec3];
+  radius: number;
+  radians: number;
+  coplanar: boolean;
+  label: string;
+}
+
+export interface MeasureDimension {
+  distance: MeasureDistanceDimension | null;
+  angle: MeasureAngleDimension | null;
+  xyz: Vec3 | null;
+}
+
+export interface MeasureRow {
+  label: string;
+  value: string;
+}
+
+/** Flags of the Assembly face-face actions. */
+export interface MeasureAssemblyAction {
+  canSetToParallel: boolean;
+  canSetToCenterCoincidence: boolean;
+  hasParallelDistance: boolean;
+  canAroundCenterOfFaces: boolean;
+}
+
+/** The Measure/Assemble tool window's selection and distance/angle table. */
+export interface MeasureState {
+  selection: [MeasureFeatureView | null, MeasureFeatureView | null];
+  rows: MeasureRow[];
+  canSetXyzDistance: boolean;
+  xyzEnabled: [boolean, boolean, boolean];
+  useInches: boolean;
+  units: string;
+  dimension: MeasureDimension;
+  bufferedDistance: Vec3 | null;
+  canEditScale: boolean;
+  hitVolumes: number;
+  showResetTip: boolean;
+  tool: "measure" | "assemble";
+  assemblyMode: "face" | "point";
+  tip: string;
+  captions: [string, string];
+  warnings: string[];
+  sameModelObject: boolean;
+  parallelDistance: number;
+  assemblyAction: MeasureAssemblyAction | null;
+}
+
+export interface PlatePictures {
+  /** 1-based plate ids in the order their view sets appear in `pixels`. */
+  plates: number[];
+  pixels: Uint8Array<ArrayBuffer>;
 }

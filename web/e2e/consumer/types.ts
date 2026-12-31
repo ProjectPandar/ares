@@ -11,18 +11,20 @@ import {
   type PrinterModel,
   type CurrentPrinter,
   PresetCatalog,
+  type CenterOfMass,
   type ColorRange,
   type ConfigOverrides,
   type CoordinateType,
   type SlicingStatus,
+  type GCodeCheckResult,
   type Rgb,
   type ViewColors,
+  type ViewerRenderSettings,
   type ConfigValue,
   type CustomGCodeOverviewRow,
   EXTRUSION_ROLES,
   type ExtrusionRole,
   type ExtrusionRoleId,
-  type GCodeCheckResult,
   type Matrix4,
   MOVE_TYPES,
   type MoveType,
@@ -71,6 +73,7 @@ export const checks = [
     >
   >(),
   assert<Equal<ReturnType<AresSlicer["sliceProject"]>, Promise<SliceResult>>>(),
+  assert<Equal<Toolpaths["centerOfMass"], CenterOfMass>>(),
   assert<
     Equal<
       Parameters<AresSlicer["sliceWithProfiles"]>,
@@ -94,10 +97,16 @@ export const checks = [
     Equal<
       ProfileSliceOptions,
       {
+        allow_mix_temp?: boolean;
         plate?: number;
         seed: number;
         render_thumbnails?: boolean;
         overrides?: Record<string, string | string[]>;
+        preset_edits?: {
+          kind: "filament" | "process" | "machine";
+          name: string;
+          overrides: Record<string, string | string[]>;
+        }[];
         placement?: "none" | "center";
       }
     >
@@ -111,7 +120,7 @@ export const checks = [
   assert<
     Equal<
       Parameters<PlaterSession["slice"]>,
-      [number?, Record<string, string | string[]>?, ((status: SlicingStatus) => void)?]
+      [number?, Record<string, string | string[]>?, ((status: SlicingStatus) => void)?, { allowMixTemp?: boolean }?]
     >
   >(),
   assert<Equal<SlicingStatus, { percent: number; text: string }>>(),
@@ -149,7 +158,13 @@ export const checks = [
   assert<
     Equal<
       AresSlicerOptions,
-      { worker: Worker; wasmUrl: string | URL; jsRunnerUrl?: string | URL; onCrash?: (message: string) => void }
+      {
+        worker: Worker;
+        wasmUrl: string | URL;
+        stepWasmUrl?: string | URL;
+        jsRunnerUrl?: string | URL;
+        onCrash?: (message: string) => void;
+      }
     >
   >(),
   assert<
@@ -160,11 +175,12 @@ export const checks = [
         toolpaths: Toolpaths | null;
         pathConflict?: { objectNames: [string, string]; bottomZMm: number };
         gcodeCheckResult: GCodeCheckResult;
+        primeTowerOutside: boolean;
         warnings: SlicingWarning[];
       }
     >
   >(),
-  assert<Equal<Scene["format"], "3mf" | "stl" | "step">>(),
+  assert<Equal<Scene["format"], "3mf" | "stl" | "step" | "obj" | "amf" | "drc">>(),
   assert<Equal<Scene["positions"], Float32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["indices"], Uint32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["settings"], ProjectSettings | null>>(),
@@ -197,7 +213,7 @@ export const checks = [
       { label: "Pause" | "Template" | "Tool Change" | "Custom" | "Unknown"; layer: number; time: number }
     >
   >(),
-  assert<Equal<Parameters<AresSlicer["viewColors"]>, [string, number, number]>>(),
+  assert<Equal<Parameters<AresSlicer["viewColors"]>, [string, number, number, ViewerRenderSettings?]>>(),
   assert<Equal<ReturnType<AresSlicer["viewColors"]>, Promise<ViewColors>>>(),
   assert<Equal<ViewColors["colors"], Uint8Array<ArrayBuffer>>>(),
   assert<Equal<ViewColors["range"], ColorRange | null>>(),
@@ -213,7 +229,7 @@ export const checks = [
   assert<Equal<MovesSlider["thumbs"], [lower: number, higher: number]>>(),
   assert<Equal<MovesView["thumbs"], [lower: number, higher: number]>>(),
   assert<Equal<MovesSlider["gcodeIds"], Uint32Array<ArrayBuffer>>>(),
-  assert<Equal<Parameters<AresSlicer["movesHigher"]>, [number, string, number, number]>>(),
+  assert<Equal<Parameters<AresSlicer["movesHigher"]>, [number, string, number, number, ViewerRenderSettings?]>>(),
   assert<Equal<ReturnType<AresSlicer["movesHigher"]>, Promise<MovesView>>>(),
   assert<Equal<MovesView["range"], ViewRange>>(),
   assert<Equal<MovesView["segments"] | MovesView["options"], Uint32Array<ArrayBuffer>>>(),

@@ -1,8 +1,10 @@
 import type { PrintConfigDef } from "./configDef.js";
+import type { ConfigRulesRequest, ConfigRulesResult } from "./configRules.js";
+import type { SettingsSearchMatch } from "./settingsSearch.js";
 import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 import type { NozzleCountState } from "./nozzleCount.js";
 import type { PurgeModeState } from "./purgeMode.js";
-import type { ConfigValue, OptionMap } from "./types.js";
+import type { ConfigValue, OptionMap, OptionScopes } from "./types.js";
 import { type ViewerChannel, ViewerMethods } from "./viewerMethods.js";
 
 /** Option metadata and option value calls of `AresSlicer`. */
@@ -19,6 +21,16 @@ export class ConfigMethods extends ViewerMethods {
     return this.#client.call({ kind: "printConfigDef" });
   }
 
+  /** GUI settings search (Search.cpp/fts_fuzzy_match.h) over the catalog JSON built from config defs + layouts. */
+  searchSettings(catalogJson: string, query: string, mode: string, optionKind = "all"): Promise<SettingsSearchMatch[]> {
+    return this.#client.call({ kind: "settingsSearch", catalogJson, query, mode, optionKind });
+  }
+
+  /** Object tab, part tab and height range tab key scopes (`TabPrintModel::has_key`). */
+  optionScopes(): Promise<OptionScopes> {
+    return this.#client.call({ kind: "optionScopes" });
+  }
+
   /** `Preset::get_default_bed_type`, with an inherited hint and resolved catalog model ID. */
   resolveDefaultBedType(hint: string, modelId: string): Promise<string> {
     return this.#client.call({ kind: "resolveDefaultBedType", hint, modelId });
@@ -26,7 +38,10 @@ export class ConfigMethods extends ViewerMethods {
 
   /** Purge mode visibility for printer options without a plater session (Tab.cpp:6491–6510). */
   printerPurgeMode(printer: OptionMap): Promise<PurgeModeState> {
-    return this.#client.call({ kind: "printerPurgeMode", printer: JSON.stringify(printer) });
+    return this.#client.call({
+      kind: "printerPurgeMode",
+      printer: JSON.stringify(printer),
+    });
   }
 
   /** The extruder cards of printer options without a plater session: freshly seeded stats. */
@@ -40,12 +55,37 @@ export class ConfigMethods extends ViewerMethods {
 
   /** `DynamicPrintConfig::get_filament_type` displayed type for one filament slot. */
   filamentTypeDisplay(config: Record<string, unknown>, slot: number): Promise<string> {
-    return this.#client.call({ kind: "filamentTypeDisplay", config: JSON.stringify(config), slot });
+    return this.#client.call({
+      kind: "filamentTypeDisplay",
+      config: JSON.stringify(config),
+      slot,
+    });
   }
 
   /** The print tab's extruder switch tags and slots (Tab.cpp:8937–9097, 9279–9363). */
   processExtruderSwitch(input: ProcessExtruderSwitchInput): Promise<ProcessExtruderSwitch> {
-    return this.#client.call({ kind: "processExtruderSwitch", config: JSON.stringify(input) });
+    return this.#client.call({
+      kind: "processExtruderSwitch",
+      config: JSON.stringify(input),
+    });
+  }
+
+  /** Field states and change outcome of the OrcaSlicer 2.5.5 `ConfigManipulation` rules. */
+  evaluateConfigRules(request: ConfigRulesRequest): Promise<ConfigRulesResult> {
+    return this.#client.call({
+      kind: "configRules",
+      request: JSON.stringify(request),
+    });
+  }
+
+  /** Printer option keys the rules and printer panel read (owned by the core key list). */
+  configRulePrinterKeys(): Promise<string[]> {
+    return this.#client.call({ kind: "configRulePrinterKeys" });
+  }
+
+  /** Plate filament selectors and their defaults (owned by the core key list). */
+  configRulePlateFilamentSelectors(): Promise<{ key: string; defaultValue: number }[]> {
+    return this.#client.call({ kind: "configRulePlateFilamentSelectors" });
   }
 
   /**
@@ -55,7 +95,10 @@ export class ConfigMethods extends ViewerMethods {
    * Rejects on an unknown key or a malformed value, naming the entry.
    */
   decodeConfigValues(entries: readonly (readonly [key: string, serialized: string])[]): Promise<ConfigValue[]> {
-    return this.#client.call({ kind: "decodeConfigValues", entries: entries.map(([key, value]) => [key, value]) });
+    return this.#client.call({
+      kind: "decodeConfigValues",
+      entries: entries.map(([key, value]) => [key, value]),
+    });
   }
 
   /**
@@ -64,6 +107,9 @@ export class ConfigMethods extends ViewerMethods {
    * Rejects on an unknown key or a value of the wrong shape, naming the entry.
    */
   encodeConfigValues(entries: readonly (readonly [key: string, value: ConfigValue])[]): Promise<string[]> {
-    return this.#client.call({ kind: "encodeConfigValues", entries: entries.map(([key, value]) => [key, value]) });
+    return this.#client.call({
+      kind: "encodeConfigValues",
+      entries: entries.map(([key, value]) => [key, value]),
+    });
   }
 }

@@ -4,7 +4,8 @@
 #[path = "cli_saved_tower_defaults/empty_plate_tower.rs"]
 mod empty_plate_tower;
 
-use std::{fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{fs, path::Path};
 
 use serde_json::Value;
 use zip::{ZipWriter, write::SimpleFileOptions};

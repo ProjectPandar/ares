@@ -37,6 +37,9 @@
                     sink, &mut startup, first_group, (plr, transition_buf),
                     cooling::ResetToolState::from_writer(state),
                 );
+                // `GCode.cpp:4742-4744` (v2.5.0 :4707-4709): the belt band latch is
+                // per object, so the next copy opens its own band from the start.
+                state.belt_in_fan_band = false;
                 second_layer_done = false;
             }
             // GCode.cpp:4704–4737 resets the belt band, not m_last_layer_z.

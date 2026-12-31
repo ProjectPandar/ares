@@ -12,15 +12,14 @@ const USER_PRINTER = "My X1C 0.4 nozzle";
 
 /** Label, Ctrl key and the reason of an item the web cannot perform yet; "-" is a separator. */
 type Row = [label: string, key: string, reason: string] | "-";
-const WRITER = "Needs the 3MF project writer.";
-// MainFrame.cpp:3030-3183 and :3741-3779 in the order OrcaSlicer renders on macOS.
+// MainFrame.cpp:3037-3190 and :3748-3786 in the order OrcaSlicer renders on macOS.
 const FILE_ROWS: Row[] = [
   ["New Window", "", ""],
   ["New Project", "", ""],
   ["Open Project…", "O", ""],
-  ["Recent files", "", "Recent files are not kept in the browser yet."],
-  ["Save Project", "", "Open or import a model to save a project."],
-  ["Save Project as…", "", "Open or import a model to save a project."],
+  ["Recent files", "", "No recent files."],
+  ["Save Project", "S", "Open or import a model to save a project."],
+  ["Save Project as…", "Shift+S", "Open or import a model to save a project."],
   "-",
   ["Import", "", ""],
   ["Export", "", ""],
@@ -31,21 +30,19 @@ const FILE_ROWS: Row[] = [
 ];
 const IMPORT_ROWS: Row[] = [
   ["Import 3MF/STL…", "I", ""],
-  ["Import ZIP Archive…", "", "ZIP archives cannot be imported yet."],
+  ["Import ZIP Archive…", "", ""],
   ["Import Configs…", "", ""],
 ];
-const STL = "STL export is not available yet.";
-const DRC = "DRC export is not available yet.";
 const EXPORT_ROWS: Row[] = [
-  ["Export all objects as one STL…", "", STL],
-  ["Export all objects as STLs…", "", STL],
-  ["Export all objects as one DRC…", "", DRC],
-  ["Export all objects as DRCs…", "", DRC],
-  ["Export Generic 3MF…", "", WRITER],
-  ["Export plate sliced file…", "", WRITER],
-  ["Export all plate sliced file…", "", WRITER],
-  ["Export G-code…", "G", ""],
-  ["Export toolpaths as OBJ…", "", "Toolpath OBJ export is not available yet."],
+  ["Export all objects as one STL...", "", ""],
+  ["Export all objects as STLs...", "", ""],
+  ["Export all objects as one DRC…", "", ""],
+  ["Export all objects as DRCs…", "", ""],
+  ["Export Generic 3MF...", "", ""],
+  ["Export plate sliced file...", "G", ""],
+  ["Export all plate sliced file...", "", ""],
+  ["Export G-code...", "", ""],
+  ["Export toolpaths as OBJ…", "", "No toolpaths in the preview."],
   ["Export Preset Bundle…", "", "Preset bundle export is not available yet."],
 ];
 const SUBMENUS = ["Recent files", "Import", "Export"];
@@ -57,6 +54,7 @@ const ENABLED = [
   "Import",
   "Export",
   "Import 3MF/STL…",
+  "Import ZIP Archive…",
   "Import Configs…",
 ];
 
@@ -164,14 +162,13 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await page.keyboard.press("ArrowDown");
   const zip = item("Import", "Import ZIP Archive…");
   await expect(zip).toBeFocused();
-  await expect(zip).toHaveAccessibleDescription("ZIP archives cannot be imported yet.");
   await page.keyboard.press("ArrowLeft");
   await expect(menu("Import")).toHaveCount(0);
   await expect(item("File", "Import")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   // Nothing is sliced, so no Export item is enabled: the first one takes the focus.
-  await expect(item("Export", "Export all objects as one STL…")).toBeFocused();
+  await expect(item("Export", "Export all objects as one STL...")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu("Export")).toHaveCount(0);
   await expect(item("File", "Export")).toBeFocused();
@@ -212,14 +209,52 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await page.screenshot({ path: `${artifacts}export-menu.png` });
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
+  const slicedRows = FILE_ROWS.map((row) => {
+    if (row === "-") return row;
+    if (row[0] === "Save Project") return ["Save Project", "S", "No unsaved changes."] as Row;
+    if (row[0] === "Recent files") return ["Recent files", "", ""] as Row;
+    return row;
+  });
   expect(sliced).toEqual({
-    file: expected(FILE_ROWS, [...ENABLED, "Save Project", "Save Project as…", "Export G-code…"], mac),
+    file: expected(
+      slicedRows,
+      [
+        ...ENABLED,
+        "Recent files",
+        "Save Project as…",
+        "Export all objects as one STL...",
+        "Export all objects as STLs...",
+        "Export all objects as one DRC…",
+        "Export all objects as DRCs…",
+        "Export Generic 3MF...",
+        "Export plate sliced file...",
+        "Export all plate sliced file...",
+        "Export G-code...",
+        "Export toolpaths as OBJ…",
+      ],
+      mac,
+    ),
     import: expected(IMPORT_ROWS, ENABLED, mac),
-    export: expected(EXPORT_ROWS, [...ENABLED, "Export G-code…"], mac),
+    export: expected(
+      EXPORT_ROWS,
+      [
+        ...ENABLED,
+        "Export all objects as one STL...",
+        "Export all objects as STLs...",
+        "Export all objects as one DRC…",
+        "Export all objects as DRCs…",
+        "Export Generic 3MF...",
+        "Export plate sliced file...",
+        "Export all plate sliced file...",
+        "Export G-code...",
+        "Export toolpaths as OBJ…",
+      ],
+      mac,
+    ),
   });
 
-  // File › Export › Export G-code… saves what the side button saves.
-  const [fromMenu] = await Promise.all([page.waitForEvent("download"), pick(["Export", "Export G-code…"])]);
+  // File › Export › Export G-code... saves what the side button saves.
+  const [fromMenu] = await Promise.all([page.waitForEvent("download"), pick(["Export", "Export G-code..."])]);
   await expect(menu("File")).toHaveCount(0);
   expect(fromMenu.suggestedFilename()).toBe(button.suggestedFilename());
   expect(await sha256(fromMenu)).toBe(await sha256(button));
@@ -228,7 +263,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   // treats it as not enabled.
   await fileButton.click();
   await item("File", "Export").hover();
-  await item("Export", "Export plate sliced file…").click({ force: true });
+  await item("Export", "Export Preset Bundle…").click({ force: true });
   await expect(menu("Export")).toBeVisible();
   await status.click();
   expect(downloads).toEqual([button.suggestedFilename(), fromMenu.suggestedFilename()]);
@@ -262,15 +297,15 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   // presets and shows Prepare.
   await page.getByRole("link", { name: "Preview" }).click();
   await expect(page).toHaveURL(/#\/preview$/);
-  const discard = page.getByRole("alertdialog", { name: "Discard the current project?" });
+  const discard = page.getByRole("alertdialog", { name: "Ares - Save" });
   await pick(["New Project"]);
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(discard).toHaveCount(0);
   expect((await loaded(page)).objects).toEqual(project.objects);
-  await expect(page.locator(".titlebar-title")).toHaveText(project.title!);
+  await expect(page.locator(".titlebar-title")).toHaveText(`*${project.title}`);
   await pick(["New Project"]);
-  await discard.getByRole("button", { name: "Discard", exact: true }).click();
+  await discard.getByRole("button", { name: "No", exact: true }).click();
   await expect(discard).toHaveCount(0);
   await expect(page).toHaveURL(/#\/prepare$/);
   await expect(page.locator(".titlebar-title")).toHaveText("Ares");
@@ -295,7 +330,6 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
 
   // Import 3MF/STL… opens the import input.
   await pick(["New Project"]);
-  await discard.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.getByText("No objects", { exact: true })).toBeVisible();
   const imported = await chooser(["Import", "Import 3MF/STL…"]);
   expect(await imported.element().getAttribute("data-testid")).toBe("import-input");

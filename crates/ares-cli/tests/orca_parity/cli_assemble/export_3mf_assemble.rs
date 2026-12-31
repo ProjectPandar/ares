@@ -376,3 +376,34 @@ fn assemble_export_3mf_saved_without_arrange_refuses_ub3() {
         );
     }
 }
+
+#[test]
+fn assemble_saved_project_with_loaded_filaments_refreshes_values_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let (_settings, filament) = preset_paths();
+    let loaded = format!("{filament};{filament}");
+    let project = parity_fixture("bbl-layer-object-labels/two-object.3mf")
+        .display()
+        .to_string();
+    for (label, sliced, extra) in [
+        ("saved-load-filaments-unsliced", false, &[][..]),
+        ("saved-load-filaments-slice1", true, &["--slice", "1"][..]),
+    ] {
+        let mut args = vec![
+            "--debug",
+            "0",
+            "--assemble",
+            "--arrange",
+            "1",
+            "--export-3mf",
+            "out.3mf",
+            "--load-filaments",
+            &loaded,
+        ];
+        args.extend_from_slice(extra);
+        args.push(&project);
+        compare_export(&runner, label, &args, sliced);
+    }
+}

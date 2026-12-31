@@ -55,6 +55,7 @@ pub(super) fn append(
             start.layer_count,
             state.writer_temperatures,
             state.initial_filaments.non_support(),
+            state.filament_map_layers,
         ),
     )?;
     motion::refresh_writer_state(&mut config, state);

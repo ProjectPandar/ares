@@ -63,8 +63,9 @@ pub(super) fn load_with_upward(
             &refresh_args,
             &mut args.diagnostics,
         )?;
+        let first_name = crate::first_3mf::first_input_name(args);
         let models = admission.take_models_with_first(
-            Some(CliModel::Saved(Box::new(refreshed))),
+            Some(CliModel::first_open_project(refreshed, &first_name)),
             args,
             &report,
             has_presets.then_some(&presets),

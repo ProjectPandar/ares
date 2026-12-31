@@ -14,12 +14,12 @@
 //! - An unnamed printer matches no compatible printer (`OrcaSlicer.cpp:2958-3003`).
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeMap,
     fs,
     io::{Cursor, Read, Write},
     path::Path,
-    process::Command,
 };
 
 use serde_json::Value;

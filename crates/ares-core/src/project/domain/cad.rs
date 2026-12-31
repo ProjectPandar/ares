@@ -5,9 +5,10 @@ use super::{
     PlateMetadata, Point3d, Project, ProjectDocuments, ProjectInstance, ProjectModel,
     ProjectObject, ProjectVolume, SelectedProfile, Transform3d, object_id::ObjectIdCounter,
 };
+use ares_cad::{CadImportOptions, NamedMesh};
+
 use crate::{
-    ConfigOverrides, SliceError, SliceOptions,
-    cad::{self, CadImportOptions, NamedMesh},
+    ConfigOverrides, SliceError, SliceOptions, cad,
     options::flush_matrix::PreparationContext,
     project::{
         filament_sequence::FilamentSequences, model_settings::ModelSettings,
@@ -71,6 +72,7 @@ impl Project {
                 has_painted_layer_height_profile: false,
                 bbl_family_3mf: false,
                 cli_bbl_3mf: false,
+                amf_inches_seen: false,
                 preset_file_version: None,
                 model_metadata: Default::default(),
                 preset_selection: None,
@@ -121,7 +123,7 @@ impl Project {
         overrides: &ConfigOverrides,
     ) -> Result<(Self, PreparationContext), SliceError> {
         let (settings, raw, preparation) =
-            super::profile_input::compose_stl_settings(profile, overrides)?;
+            super::profile_input::compose_stl_settings(profile, overrides, false, false)?;
         let (volumes, ground_z) = cad::build_cad_volumes(filename, meshes)?;
         Ok((
             Self::from_cad_volumes(filename, volumes, ground_z, settings, raw),
@@ -136,7 +138,7 @@ impl Project {
         profile: SelectedProfile<'_>,
         overrides: &ConfigOverrides,
     ) -> Result<(Self, PreparationContext), SliceError> {
-        let meshes = crate::step::load_step_meshes(input, options)?;
+        let meshes = crate::step::read_step(input, options)?;
         Self::from_cad_meshes_with_profiles(filename, meshes, profile, overrides)
     }
 }

@@ -1,0 +1,41 @@
+{
+  "tools_colors": [
+    [
+      220,
+      40,
+      40,
+      255
+    ]
+  ],
+  "vertices": [
+    {
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "width": 0.5,
+      "height": 0.3,
+      "gcode_id": 1,
+      "layer_id": 0,
+      "type": 10,
+      "role": 1,
+      "extruder_id": 0,
+      "color_id": 0
+    },
+    {
+      "x": 66.00714111328125,
+      "y": 34.06111145019531,
+      "z": -39.326297760009766,
+      "width": 0.5,
+      "height": 0.3,
+      "gcode_id": 1,
+      "layer_id": 0,
+      "type": 10,
+      "role": 1,
+      "extruder_id": 0,
+      "color_id": 0
+    }
+  ],
+  "options": {
+    "top_layer_only": false
+  }
+}
