@@ -9,11 +9,16 @@ import type { AppState } from "./store";
 import { useApp } from "./store";
 import { markUndoStackSaved } from "./undoRedo";
 
-type DirtyState = Pick<AppState, "presetSelection" | "overrides" | "processDraft" | "scene" | "projectFile">;
+type DirtyState = Pick<
+  AppState,
+  "presetSelection" | "overrides" | "processDraft" | "filamentDrafts" | "printerDraft" | "scene" | "projectFile"
+>;
 
 let initialPresetSelection: AppState["presetSelection"];
 let initialOverrides: AppState["overrides"];
 let initialProcessDraft: AppState["processDraft"];
+let initialFilamentDrafts: AppState["filamentDrafts"];
+let initialPrinterDraft: AppState["printerDraft"];
 let initialFilamentSlots: unknown;
 let initialFilamentSettings: unknown;
 let initialPresets = "null";
@@ -34,6 +39,8 @@ const projectConfig = (state: DirtyState) => {
   return JSON.stringify({
     overrides: state.overrides,
     processDraft: state.processDraft,
+    filamentDrafts: state.filamentDrafts,
+    printerDraft: state.printerDraft,
     filamentProject: selection?.filamentProject ?? null,
     bedType: selection?.bedType ?? null,
     nozzleVolumeTypes: selection?.nozzleVolumeTypes ?? null,
@@ -48,6 +55,8 @@ function baseline(state: AppState) {
   initialPresetSelection = state.presetSelection;
   initialOverrides = state.overrides;
   initialProcessDraft = state.processDraft;
+  initialFilamentDrafts = state.filamentDrafts;
+  initialPrinterDraft = state.printerDraft;
   initialFilamentSlots = state.scene?.filamentSlots;
   initialFilamentSettings = state.scene?.filamentSettings;
   initialPresets = presetNames(state);
@@ -60,6 +69,8 @@ function changedFromBaseline(state: AppState) {
     presetsRefChanged ||
     state.overrides !== initialOverrides ||
     state.processDraft !== initialProcessDraft ||
+    state.filamentDrafts !== initialFilamentDrafts ||
+    state.printerDraft !== initialPrinterDraft ||
     state.scene?.filamentSlots !== initialFilamentSlots ||
     state.scene?.filamentSettings !== initialFilamentSettings;
   const presetDiff = Boolean(state.projectFile) && presetsRefChanged && presetNames(state) !== initialPresets;
