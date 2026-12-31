@@ -184,3 +184,37 @@ test("move front puts the clicked plate first and undo restores the old order", 
   await expect(page.getByRole("treeitem", { name: /Plate 1 \(Bracket plate\)/ })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("treeitem", { name: /Plate 2 \(Shim plate\)/ })).toBeVisible();
 });
+
+test("hovering the empty bed draws no frames and icon hover draws only when the icon changes", async ({ page }) => {
+  test.setTimeout(300_000);
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  const path = `${artifacts}hover-frames.3mf`;
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(path, saveProjectFixture());
+  await openFixture(page, path);
+  await settled(page);
+  await expect.poll(async () => (await icons(page)).length).toBeGreaterThan(0);
+  const box = (await viewport(page).locator("canvas").boundingBox())!;
+  await page.evaluate(() => {
+    const element = document.querySelector('[data-testid="viewport"]')!;
+    (window as unknown as { hoverDraws: number }).hoverDraws = 0;
+    new MutationObserver(() => {
+      if (element.hasAttribute("data-drawing")) (window as unknown as { hoverDraws: number }).hoverDraws += 1;
+    }).observe(element, { attributes: true, attributeFilter: ["data-drawing"] });
+  });
+  const draws = () => page.evaluate(() => (window as unknown as { hoverDraws: number }).hoverDraws);
+  await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.75);
+  await page.mouse.move(box.x + box.width * 0.36, box.y + box.height * 0.75);
+  await page.waitForTimeout(100);
+  expect(await draws()).toBe(0);
+  const deletePoint = await point(page, 0, "delete");
+  await page.mouse.move(deletePoint.x, deletePoint.y);
+  await expect.poll(draws).toBe(1);
+  await page.mouse.move(deletePoint.x + 1, deletePoint.y + 1);
+  await page.waitForTimeout(100);
+  expect(await draws()).toBe(1);
+  const orientPoint = await point(page, 0, "orient");
+  await page.mouse.move(orientPoint.x, orientPoint.y);
+  await expect.poll(draws).toBe(2);
+});
