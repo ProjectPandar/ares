@@ -438,69 +438,10 @@ export type WorkerRequest =
     }
   | {
       id: number;
-      kind: "platerCreateFromModelFileWithProfiles";
-      sessionId: number;
-      input: Uint8Array;
-      filename: string;
-      decisions: string;
-      catalog: string | number;
-      selection: string;
-      options: string;
-    }
-  | { id: number; kind: "platerCreateFromModelFiles"; sessionId: number; inputs: Uint8Array[]; batch: string }
-  | {
-      id: number;
-      kind: "platerCreateFromModelFilesWithProfiles";
-      sessionId: number;
-      inputs: Uint8Array[];
-      batch: string;
-      catalog: string | number;
-      selection: string;
-      options: string;
-    }
-  | {
-      id: number;
-      kind: "platerCreateWithProfiles";
-      sessionId: number;
-      input: Uint8Array;
-      filename: string;
-      catalog: string | number;
-      selection: string;
-      options: string;
-    }
-  | {
-      id: number;
-      kind: "platerCreateFromStlFiles";
-      sessionId: number;
-      inputs: Uint8Array[];
-      batch: string;
-    }
-  | {
-      id: number;
-      kind: "platerCreateFromStlFilesWithProfiles";
-      sessionId: number;
-      inputs: Uint8Array[];
-      batch: string;
-      catalog: string | number;
-      selection: string;
-      options: string;
-    }
-  | {
-      id: number;
       kind: "platerCreateFromStep";
       sessionId: number;
       input: Uint8Array;
       stepImport: string;
-    }
-  | {
-      id: number;
-      kind: "platerCreateFromStepWithProfiles";
-      sessionId: number;
-      input: Uint8Array;
-      stepImport: string;
-      catalog: string | number;
-      selection: string;
-      options: string;
     }
   | {
       id: number;

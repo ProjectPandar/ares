@@ -367,15 +367,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerCurrentProfiles":
       return [currentProfiles(request, sessions), []];
     case "platerCreate":
-    case "platerCreateWithProfiles":
-    case "platerCreateFromModelFileWithProfiles":
     case "platerCreateEmptyWithProfiles":
-    case "platerCreateFromModelFiles":
-    case "platerCreateFromModelFilesWithProfiles":
-    case "platerCreateFromStlFiles":
-    case "platerCreateFromStlFilesWithProfiles":
     case "platerCreateFromStep":
-    case "platerCreateFromStepWithProfiles":
     case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
     case "platerTakeSnapshot":

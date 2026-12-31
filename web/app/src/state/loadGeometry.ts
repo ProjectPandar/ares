@@ -18,7 +18,6 @@ import { presetCatalog } from "./presetCatalog";
 import { filamentPicksCommitted, installVendors, sessionRestored } from "./presets";
 import { overrideTokens } from "./presetSlice";
 import { currentThreeMfRequest, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
-import { rememberOpenedModelSession } from "./stlSession";
 import { slicer } from "./slicer";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -231,7 +230,6 @@ export async function addGeometryBatch(
         slice: { status: "idle" },
         loadWarning: undefined,
         wipeTowerNotices: [],
-        openingStlSession: false,
       });
       stateSet = true;
       await seedNozzleCount();
@@ -262,13 +260,7 @@ export async function addGeometryBatch(
     if (!layout || useApp.getState().plater !== activePlater) return false;
     const refreshed = await applyRefreshed(activePlater, layout, currentPlate);
     if (!refreshed) return false;
-    if (candidate && candidateFile) {
-      const state = useApp.getState();
-      if (state.presetSelection) {
-        rememberOpenedModelSession();
-      }
-      await loadArrangeSettings(candidate);
-    }
+    if (candidate && candidateFile) await loadArrangeSettings(candidate);
     const created = refreshed.objects.filter(({ id }) => !previous.has(id));
     useApp.setState({
       ...(candidateFile ? { file: candidateFile } : {}),

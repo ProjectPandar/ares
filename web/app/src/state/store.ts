@@ -219,8 +219,6 @@ export interface AppState {
   /** `scene.settings` options decoded for typed fields. */
   typedSettings: TypedSettings | null;
   loadingFile: boolean;
-  /** The first plater session of a loaded STL is opening (`openStlSession`): the model is loaded once it is placed. */
-  openingStlSession: boolean;
   loadError?: string;
   saveError?: string;
   /** Why the last toolpath OBJ export failed. */
@@ -411,7 +409,6 @@ export const useApp = create<AppState>(() => ({
   plateGroupingDialog: null,
   typedSettings: null,
   loadingFile: false,
-  openingStlSession: false,
   stepImport: null,
   archivePrompt: null,
   pendingImportFile: null,

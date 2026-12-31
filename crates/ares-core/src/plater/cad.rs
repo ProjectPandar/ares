@@ -52,45 +52,12 @@ impl PlaterSession {
         Ok(Self::with_stl_model(project))
     }
 
-    /// Browser model-file profile path from bytes (a later preset change).
-    pub fn load_model_file_with_profiles<'a>(
-        input: &[u8],
-        filename: &str,
-        request: impl ProfileRequest<'a>,
-    ) -> Result<Self, SliceError> {
-        let loaded = crate::read_model_file(filename, input)?;
-        Self::load_loaded_model_with_profiles(&loaded, request)
-    }
-
     pub fn load_step(
         input: &[u8],
         filename: &str,
         options: CadImportOptions,
     ) -> Result<Self, SliceError> {
         let project = crate::step::load_step_project(input, filename, options)?;
-        Ok(Self::with_cad_model(project))
-    }
-
-    pub async fn load_step_with_profiles<'a>(
-        input: &[u8],
-        filename: &str,
-        options: CadImportOptions,
-        request: impl ProfileRequest<'a>,
-    ) -> Result<Self, SliceError> {
-        let model = crate::step::load_step_project(input, filename, options)?;
-        Self::load_cad_model_with_profiles(model, request)
-    }
-
-    fn load_cad_model_with_profiles<'a>(
-        model: Project,
-        request: impl ProfileRequest<'a>,
-    ) -> Result<Self, SliceError> {
-        let project = crate::profiles::with_edited_profile_source(
-            crate::project_slice::ProjectInput::Model(&model, 1),
-            (request.request(), request.composition()),
-            &super::NO_EDITS,
-            |source| crate::project_slice::load_and_place(&source, source.profile.unwrap()),
-        )?;
         Ok(Self::with_cad_model(project))
     }
 

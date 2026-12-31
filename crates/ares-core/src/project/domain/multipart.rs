@@ -163,31 +163,6 @@ impl Project {
         Ok(Self::from_stl_objects(files[0].name, objects))
     }
 
-    /// Multi-file load (`Plater.cpp:9000-10075`): each named model is read
-    /// through the model-file boundary, then combined and placed like the
-    /// STL batch below.  Questions are answered by the caller's decisions
-    /// on the single-file route; the batch keeps the original raw model.
-    pub(crate) fn from_model_files(files: &[StlFile<'_>]) -> Result<Self, SliceError> {
-        if files.len() < 2 {
-            return Err(SliceError::InvalidInput(
-                "select at least two STL files".to_owned(),
-            ));
-        }
-        let mut objects = Vec::new();
-        for file in files {
-            let loaded = crate::read_model_file(file.name, file.bytes)?;
-            objects.extend(loaded.project.objects);
-        }
-        if objects.is_empty() {
-            return Err(SliceError::InvalidInput(
-                "The supplied file couldn't be read because it's empty.".to_owned(),
-            ));
-        }
-        let mut project = Self::from_stl_objects(files[0].name, objects);
-        super::model_file::normalize_identity(&mut project.objects, &mut project.models);
-        Ok(project)
-    }
-
     pub(crate) fn from_stl_objects(name: &str, objects: Vec<ProjectObject>) -> Self {
         Self::new(
             vec![ProjectModel::new(

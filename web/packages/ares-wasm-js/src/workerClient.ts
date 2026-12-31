@@ -12,8 +12,6 @@ import type {
   PublishedExportRoute,
   PublishedMaterialEntry,
   SlicingStatus,
-  StlFile,
-  StlImportOptions,
 } from "./types.js";
 import type { InstanceQuery } from "./platerSessionHandle.js";
 import { SliceFailureError } from "./toolpaths.js";
@@ -122,12 +120,7 @@ export class WorkerClient {
     if (this.#crash !== undefined) return Promise.reject(new Error(this.#crash));
     const id = this.#nextId++;
     const request = { ...body, id } as WorkerRequest | ObjectTableWorkerRequest;
-    const transfer =
-      "inputs" in request
-        ? request.inputs.map((input) => input.buffer)
-        : "input" in request
-          ? [request.input.buffer]
-          : [];
+    const transfer = "input" in request ? [request.input.buffer] : [];
     if ((request.kind === "sliceProject" || request.kind === "projectSessionReplace") && request.plugin) {
       transfer.push(request.plugin.wasm.buffer);
     }
@@ -289,11 +282,4 @@ export function publishedExportRequest(
     overrides: JSON.stringify(route.overrides),
     ...payload,
   } as const;
-}
-
-export function stlBatchPayload(files: readonly StlFile[], choices: StlImportOptions) {
-  return {
-    inputs: files.map(({ bytes }) => bytes.slice()),
-    batch: JSON.stringify({ names: files.map(({ name }) => name), ...choices }),
-  };
 }

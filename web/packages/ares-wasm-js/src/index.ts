@@ -17,13 +17,10 @@ import type {
   ZipArchiveEntry,
   ProfileSelection,
   ProfileSliceOptions,
-  ProjectPresetSelection,
   Scene,
-  StlFile,
-  StlImportOptions,
   ThreeMfImportInfo,
 } from "./types.js";
-import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
+import { profilePayload, WorkerClient } from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
 
 function modelDecisions(decisions: ModelFileDecisions) {
@@ -255,56 +252,6 @@ export class AresSlicer extends ConfigMethods {
     return this.#client.call({ kind: "zipArchiveClose", archiveId });
   }
 
-  /** Loads a named model file with presets and its question answers. */
-  createPlaterSessionFromModelFileWithProfiles(
-    input: Uint8Array,
-    filename: string,
-    decisions: ModelFileDecisions,
-    catalog: string | PresetCatalog,
-    selection: ProfileSelection,
-    options: ProfileSliceOptions,
-  ): Promise<PlaterSession> {
-    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
-    return this.#openSession((sessionId) => ({
-      kind: "platerCreateFromModelFileWithProfiles",
-      sessionId,
-      input: input.slice(),
-      filename,
-      decisions: JSON.stringify(modelDecisions(decisions)),
-      catalog: ref,
-      selection: JSON.stringify(selection),
-      options: JSON.stringify(options),
-    }));
-  }
-
-  /** Loads several named model files through the multipart batch path. */
-  createPlaterSessionFromModelFiles(files: readonly StlFile[], choices: StlImportOptions): Promise<PlaterSession> {
-    return this.#openSession((sessionId) => ({
-      kind: "platerCreateFromModelFiles",
-      sessionId,
-      ...stlBatchPayload(files, choices),
-    }));
-  }
-
-  /** Loads several named model files onto the selected printer's bed. */
-  createPlaterSessionFromModelFilesWithProfiles(
-    files: readonly StlFile[],
-    choices: StlImportOptions,
-    catalog: string | PresetCatalog,
-    selection: ProfileSelection,
-    options: ProfileSliceOptions,
-  ): Promise<PlaterSession> {
-    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
-    return this.#openSession((sessionId) => ({
-      kind: "platerCreateFromModelFilesWithProfiles",
-      sessionId,
-      ...stlBatchPayload(files, choices),
-      catalog: ref,
-      selection: JSON.stringify(selection),
-      options: JSON.stringify(options),
-    }));
-  }
-
   /**
    * Slices one plate of a 3MF project (first plate when omitted). `overrides`
    * are user edits applied over the project config, by option key: a
@@ -482,55 +429,6 @@ export class AresSlicer extends ConfigMethods {
     return this.#openSession((sessionId) => ({ kind: "platerCreate", sessionId, input: input.slice(), filename }));
   }
 
-  /**
-   * Loads a model with selected presets into an editable plater session, the bed and plates from
-   * the composed config: an STL lands on the bed centre as on an empty plate when
-   * `options.placement` is "center" (`Plater::priv::load_model_objects`). Arguments and
-   * rejections are those of `sliceWithProfiles`.
-   */
-  createPlaterSessionWithProfiles(
-    input: Uint8Array,
-    filename: string,
-    catalog: string | PresetCatalog,
-    selection: ProfileSelection | ProjectPresetSelection,
-    options: ProfileSliceOptions,
-  ): Promise<PlaterSession> {
-    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
-    return this.#openSession((sessionId) => ({
-      kind: "platerCreateWithProfiles",
-      sessionId,
-      ...profilePayload(input, filename, ref, selection, options),
-    }));
-  }
-
-  /** Loads every named STL through the core's multipart load policy. */
-  createPlaterSessionFromStlFiles(files: readonly StlFile[], choices: StlImportOptions): Promise<PlaterSession> {
-    return this.#openSession((sessionId) => ({
-      kind: "platerCreateFromStlFiles",
-      sessionId,
-      ...stlBatchPayload(files, choices),
-    }));
-  }
-
-  /** Loads the complete STL batch onto the selected printer's bed. */
-  createPlaterSessionFromStlFilesWithProfiles(
-    files: readonly StlFile[],
-    choices: StlImportOptions,
-    catalog: string | PresetCatalog,
-    selection: ProfileSelection,
-    options: ProfileSliceOptions,
-  ): Promise<PlaterSession> {
-    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
-    return this.#openSession((sessionId) => ({
-      kind: "platerCreateFromStlFilesWithProfiles",
-      sessionId,
-      ...stlBatchPayload(files, choices),
-      catalog: ref,
-      selection: JSON.stringify(selection),
-      options: JSON.stringify(options),
-    }));
-  }
-
   /** Loads a STEP CAD file with tessellation options (`Model::read_from_step`). */
   createPlaterSessionFromStep(
     input: Uint8Array,
@@ -542,27 +440,6 @@ export class AresSlicer extends ConfigMethods {
       sessionId,
       input: input.slice(),
       stepImport: JSON.stringify({ filename, ...cadOptions }),
-    }));
-  }
-
-  /** Loads a STEP CAD file with tessellation options onto the selected printer's bed. */
-  createPlaterSessionFromStepWithProfiles(
-    input: Uint8Array,
-    filename: string,
-    cadOptions: CadImportOptions,
-    catalog: string | PresetCatalog,
-    selection: ProfileSelection,
-    options: ProfileSliceOptions,
-  ): Promise<PlaterSession> {
-    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
-    return this.#openSession((sessionId) => ({
-      kind: "platerCreateFromStepWithProfiles",
-      sessionId,
-      input: input.slice(),
-      stepImport: JSON.stringify({ filename, ...cadOptions }),
-      catalog: ref,
-      selection: JSON.stringify(selection),
-      options: JSON.stringify(options),
     }));
   }
 

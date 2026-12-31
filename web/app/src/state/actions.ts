@@ -24,7 +24,6 @@ import {
 import { saveProjectSelection, withoutProject } from "./presetPersistence";
 import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
-import { stlSessionOpened } from "./stlSession";
 import {
   beginSessionImport,
   cancelSessionImports,
@@ -336,8 +335,6 @@ async function slicePlates(indices: number[]) {
     exportError: undefined,
     saveError: undefined,
   });
-  const opened = stlSessionOpened();
-  await opened;
   await filamentPicksCommitted();
   const { file, scene, overrides, processDraft, presetSelection, plater } = useApp.getState();
   if (!file || !scene || (presetSelection && presetSliceBlocker(presetSelection, scene))) {
@@ -349,7 +346,6 @@ async function slicePlates(indices: number[]) {
     return (
       current.file !== file ||
       current.overrides !== overrides ||
-      stlSessionOpened() !== opened ||
       (presetSelection && (current.presetSelection !== presetSelection || current.processDraft !== processDraft))
     );
   };

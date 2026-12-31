@@ -2,7 +2,6 @@ import type { Scene } from "@ares-slicer/wasm";
 import { useEffect, useMemo } from "react";
 import { presetSliceBlocker } from "../state/presets";
 import { applySessionConfig } from "../state/sessionConfig";
-import { openStlSession } from "../state/stlSession";
 import { useApp } from "../state/store";
 
 /**
@@ -38,13 +37,10 @@ export function usePlacedScene(): Scene | null {
     };
     if (!current()) return;
     const openPlater = state.plater;
-    if (openPlater) {
-      const isCurrent = () =>
-        !stale && current() && useApp.getState().plater === openPlater && useApp.getState().file === file;
-      void applySessionConfig(openPlater, model, selection, isCurrent).catch(() => undefined);
-    } else if (selection) {
-      void openStlSession(file, model, selection).catch(() => undefined);
-    }
+    if (!openPlater) return;
+    const isCurrent = () =>
+      !stale && current() && useApp.getState().plater === openPlater && useApp.getState().file === file;
+    void applySessionConfig(openPlater, model, selection, isCurrent).catch(() => undefined);
     return () => {
       stale = true;
     };

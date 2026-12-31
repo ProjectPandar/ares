@@ -4,7 +4,6 @@ import { download, gcodeFileName } from "./gcodeExport";
 import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
-import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
 import { sliceReadyForPrint } from "./sliceCheck";
 import { useApp } from "./store";
@@ -57,9 +56,7 @@ export async function exportStl(
   multiStls = false,
   selection: readonly WindowStlTarget[] | null = targets,
 ) {
-  const opening = stlSessionOpened();
   const selectedFile = useApp.getState().file;
-  await opening;
   const state = useApp.getState();
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   const plater = state.plater;
@@ -83,9 +80,7 @@ export async function exportStl(
 
 /** File > Export Generic 3MF (`Plater::export_core_3mf`): one unsplit root model. */
 export async function exportGeneric3mf() {
-  const opening = stlSessionOpened();
   const selectedFile = useApp.getState().file;
-  await opening;
   const state = useApp.getState();
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   const { file, plater } = state;
@@ -161,9 +156,7 @@ export function canExportSlicedFile(state: WindowExportState, all: boolean): boo
 
 /** File > Export plate sliced file... / Export all plate sliced file... (`Plater::export_gcode_3mf`). */
 export async function exportSlicedFile(all: boolean) {
-  const opening = stlSessionOpened();
   const selectedFile = useApp.getState().file;
-  await opening;
   const state = useApp.getState();
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   if (!canExportSlicedFile(state, all)) return;

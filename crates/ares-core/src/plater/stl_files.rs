@@ -41,31 +41,6 @@ impl PlaterSession {
         Ok(Self::with_stl_model(project))
     }
 
-    pub fn load_model_files(
-        files: &[StlFile<'_>],
-        options: StlImportOptions,
-    ) -> Result<Self, SliceError> {
-        let mut project = Project::from_model_files(files)?;
-        project.place_stl_files(options);
-        Ok(Self::with_stl_model(project))
-    }
-
-    pub async fn load_model_files_with_profiles<'a>(
-        files: &[StlFile<'_>],
-        options: StlImportOptions,
-        request: impl ProfileRequest<'a>,
-    ) -> Result<Self, SliceError> {
-        let model = Project::from_model_files(files)?;
-        let mut project = crate::profiles::with_edited_profile_source(
-            crate::project_slice::ProjectInput::Model(&model, 1),
-            (request.request(), request.composition()),
-            &super::NO_EDITS,
-            |source| crate::project_slice::load_profile_project(&source),
-        )?;
-        project.place_stl_files(options);
-        Ok(Self::with_stl_model(project))
-    }
-
     /// Opens an empty plater session with the selected presets, for one geometry load on an empty page.
     pub fn load_empty_with_profiles<'a>(
         request: impl ProfileRequest<'a>,

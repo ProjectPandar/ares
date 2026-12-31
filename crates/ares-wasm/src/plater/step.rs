@@ -1,12 +1,11 @@
 //! STEP CAD input transport with tessellation options (`Model::read_from_step`,
 //! `OrcaSlicer/src/slic3r/GUI/StepMeshDialog.{hpp,cpp}`).
 
-use ares_core::{CadImportOptions, ProfileSliceRequest, SliceError};
+use ares_core::{CadImportOptions, SliceError};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
-use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -57,35 +56,4 @@ pub fn create_plater_session_from_step(
     import_json: String,
 ) -> Result<PlaterSession, JsValue> {
     PlaterSession::from_step_json(&input, &import_json).map_err(js_error)
-}
-
-/// Loads a STEP file with `StepMeshDialog` options and selected presets onto the printer's bed.
-#[wasm_bindgen(js_name = createPlaterSessionFromStepWithProfiles)]
-pub fn create_plater_session_from_step_with_profiles(
-    input: Vec<u8>,
-    import_json: String,
-    catalog: &PresetCatalog,
-    selection_json: String,
-    options_json: String,
-) -> Result<PlaterSession, JsValue> {
-    let (filename, cad_options) = StepImportJson::parse(&import_json).map_err(js_error)?;
-    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
-    let overrides = options.overrides();
-    let request = ares_core::GuiProfileSliceRequest(ProfileSliceRequest {
-        filename: &filename,
-        catalog_json: catalog.catalog_json(),
-        selection_json: &selection_json,
-        plate: options.plate,
-        overrides: &overrides,
-        placement: options.placement(),
-    });
-    let session = crate::poll_ready(ares_core::PlaterSession::load_step_with_profiles(
-        &input,
-        &filename,
-        cad_options,
-        request,
-    ))
-    .map_err(js_error)?
-    .map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
 }

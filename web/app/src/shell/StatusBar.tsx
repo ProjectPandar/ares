@@ -20,7 +20,6 @@ export function StatusBar() {
     loadError,
     importMessage,
     loadingFile,
-    openingStlSession,
     arranging,
     arrangeError,
     orienting,
@@ -35,7 +34,7 @@ export function StatusBar() {
   if (engineCrash) message = engineCrash;
   else if (engine === "loading") message = "Loading slicing engine…";
   else if (engine === "error") message = `Engine failed: ${engineError}`;
-  else if (loadingFile || openingStlSession) message = "Loading model…";
+  else if (loadingFile) message = "Loading model…";
   else if (loadError) message = `Import failed: ${loadError}`;
   else if (saveError) message = `Save Project failed: ${saveError}`;
   else if (plateTicksError) message = `Layer ticks failed: ${plateTicksError}`;
@@ -67,12 +66,9 @@ export function StatusBar() {
         className={error ? "status-message error" : message === blocker ? "status-message warning" : "status-message"}
         data-testid="status"
       >
-        {(slice.status === "slicing" ||
-          loadingFile ||
-          openingStlSession ||
-          arranging ||
-          orienting ||
-          engine === "loading") && <span className="spinner" />}
+        {(slice.status === "slicing" || loadingFile || arranging || orienting || engine === "loading") && (
+          <span className="spinner" />
+        )}
         {message}
         {progress && (
           <progress className="slice-progress" data-testid="slice-progress" max={100} value={progress.percent} />

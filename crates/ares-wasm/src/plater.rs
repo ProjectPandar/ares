@@ -48,7 +48,6 @@ mod save;
 mod settings;
 mod simplify;
 pub(super) use settings::SettingsJson;
-mod model_files;
 mod slice;
 mod snapshot;
 mod spiral_vase;
@@ -59,15 +58,8 @@ mod transform;
 mod volume_config;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
 
-pub use model_files::{
-    create_plater_session_from_model_file_with_profiles, create_plater_session_from_model_files,
-    create_plater_session_from_model_files_with_profiles,
-};
-pub use step::{create_plater_session_from_step, create_plater_session_from_step_with_profiles};
-pub use stl_files::{
-    create_plater_session_empty_with_profiles, create_plater_session_from_stl_files,
-    create_plater_session_from_stl_files_with_profiles,
-};
+pub use step::create_plater_session_from_step;
+pub use stl_files::create_plater_session_empty_with_profiles;
 
 pub use center_of_mass::CenterOfMassPrepareData;
 pub use clipboard::PlaterClipboard;
@@ -78,32 +70,6 @@ pub struct PlaterSession {
     session: ares_core::PlaterSession,
     /// The loaded file's name, for preset slicing (`ProfileSliceRequest::filename`).
     filename: String,
-}
-
-/// Loads a model with selected presets into a plater session: an STL lands on the bed centre
-/// as on an empty plate when `options.placement` is "center" (`Plater::priv::load_model_objects`).
-#[wasm_bindgen(js_name = createPlaterSessionWithProfiles)]
-pub fn create_plater_session_with_profiles(
-    input: Vec<u8>,
-    filename: String,
-    catalog: &PresetCatalog,
-    selection_json: String,
-    options_json: String,
-) -> Result<PlaterSession, JsValue> {
-    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
-    let overrides = options.overrides();
-    let request = ares_core::GuiProfileSliceRequest(ProfileSliceRequest {
-        filename: &filename,
-        catalog_json: catalog.catalog_json(),
-        selection_json: &selection_json,
-        plate: options.plate,
-        overrides: &overrides,
-        placement: options.placement(),
-    });
-    let session = crate::poll_ready(ares_core::PlaterSession::load_with_profiles(input, request))
-        .map_err(js_error)?
-        .map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
 }
 
 #[wasm_bindgen]

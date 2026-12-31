@@ -5,7 +5,6 @@ import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, presetEdits, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { presetSliceBlocker } from "./presets";
-import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
 import { markProjectSaved } from "./projectDirty";
 import { addRecentProject, recentError } from "./recentFiles";
@@ -40,14 +39,11 @@ export function saveProjectBlocker({
  * undefined when the project changed meanwhile.
  */
 export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; stem: string } | undefined> {
-  const opening = stlSessionOpened();
   const selectedFile = useApp.getState().file;
-  await opening;
   const state = useApp.getState();
   const { file, scene, plater } = state;
   if (file !== selectedFile || saveProjectBlocker(state)) return;
-  const stillOpen = () =>
-    useApp.getState().file === file && useApp.getState().plater === plater && opening === stlSessionOpened();
+  const stillOpen = () => useApp.getState().file === file && useApp.getState().plater === plater;
   const pictures = await captureExportPlatePictures("project");
   // Upstream's filament events have ended before Save runs.
   await filamentPicksCommitted();

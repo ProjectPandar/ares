@@ -141,31 +141,6 @@ impl PlaterSession {
         Self::load_detected(input)
     }
 
-    /// Loads a model with selected presets onto an empty plate, centered on the bed and dropped
-    /// when `request.placement` asks (`Plater::priv::load_model_objects`); the composed
-    /// `printable_area` sizes the plates.
-    pub async fn load_with_profiles<'a>(
-        input: Vec<u8>,
-        request: impl crate::ProfileRequest<'a>,
-    ) -> Result<Self, SliceError> {
-        let mut project = crate::profile_placed_project(&input, request).await?;
-        let mut auxiliary = Vec::new();
-        match crate::InputFormat::detect(&input) {
-            crate::InputFormat::ThreeMf => {
-                project.ensure_window_on_bed(false);
-                project.seed_missing_part_sources(request.request().filename);
-                auxiliary = crate::project::export::archive_auxiliaries(&input)?;
-            }
-            crate::InputFormat::Step | crate::InputFormat::Stl | crate::InputFormat::Unknown => {
-                project.center_window_volumes();
-                project.ensure_window_on_bed(false);
-            }
-        }
-        let mut session = Self::with_project(input, project).with_auxiliary(auxiliary);
-        session.reload_wipe_tower_positions()?;
-        Ok(session)
-    }
-
     pub(super) fn from_source(input: SessionInput, project: Project) -> Self {
         let (size, height) = project.merged_saved_plate_size.map_or_else(
             || {

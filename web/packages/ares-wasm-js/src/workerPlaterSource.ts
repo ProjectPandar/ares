@@ -1,15 +1,8 @@
 import {
   PlaterSession,
   type PresetCatalog,
-  createPlaterSessionWithProfiles,
   createPlaterSessionFromStep,
-  createPlaterSessionFromStepWithProfiles,
-  createPlaterSessionFromStlFiles,
-  createPlaterSessionFromStlFilesWithProfiles,
-  createPlaterSessionFromModelFileWithProfiles,
   createPlaterSessionEmptyWithProfiles,
-  createPlaterSessionFromModelFiles,
-  createPlaterSessionFromModelFilesWithProfiles,
 } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
 import { freeSnapshots, sessionFor } from "./platerEdit.js";
@@ -28,18 +21,7 @@ function replaceSession(sessions: Map<number, PlaterSession>, sessionId: number,
 type Request = Extract<
   WorkerRequest,
   {
-    kind:
-      | "platerCreate"
-      | "platerCreateWithProfiles"
-      | "platerCreateFromModelFileWithProfiles"
-      | "platerCreateEmptyWithProfiles"
-      | "platerCreateFromModelFiles"
-      | "platerCreateFromModelFilesWithProfiles"
-      | "platerCreateFromStlFiles"
-      | "platerCreateFromStlFilesWithProfiles"
-      | "platerCreateFromStep"
-      | "platerCreateFromStepWithProfiles"
-      | "platerProfileSettings";
+    kind: "platerCreate" | "platerCreateEmptyWithProfiles" | "platerCreateFromStep" | "platerProfileSettings";
   }
 >;
 
@@ -52,29 +34,7 @@ export function handlePlaterSource(
     case "platerCreate":
       replaceSession(sessions, request.sessionId, new PlaterSession(request.input, request.filename));
       return;
-    case "platerCreateWithProfiles": {
-      const { sessionId, input, filename, catalog, selection, options } = request;
-      replaceSession(
-        sessions,
-        sessionId,
-        createPlaterSessionWithProfiles(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
-      );
-      return;
-    }
-    case "platerCreateFromModelFileWithProfiles": {
-      const { sessionId, input, filename, decisions, catalog, selection, options } = request;
-      replaceSession(
-        sessions,
-        sessionId,
-        createPlaterSessionFromModelFileWithProfiles(
-          input,
-          JSON.stringify({ filename, decisions, options }),
-          catalogHandleFor(catalog, catalogs),
-          selection,
-        ),
-      );
-      return;
-    }
+
     case "platerCreateEmptyWithProfiles": {
       const { sessionId, catalog, selection, options } = request;
       replaceSession(
@@ -84,60 +44,11 @@ export function handlePlaterSource(
       );
       return;
     }
-    case "platerCreateFromModelFiles":
-      replaceSession(sessions, request.sessionId, createPlaterSessionFromModelFiles(request.inputs, request.batch));
-      return;
-    case "platerCreateFromModelFilesWithProfiles": {
-      const { sessionId, inputs, batch, catalog, selection, options } = request;
-      replaceSession(
-        sessions,
-        sessionId,
-        createPlaterSessionFromModelFilesWithProfiles(
-          inputs,
-          batch,
-          catalogHandleFor(catalog, catalogs),
-          selection,
-          options,
-        ),
-      );
-      return;
-    }
-    case "platerCreateFromStlFiles":
-      replaceSession(sessions, request.sessionId, createPlaterSessionFromStlFiles(request.inputs, request.batch));
-      return;
-    case "platerCreateFromStlFilesWithProfiles": {
-      const { sessionId, inputs, batch, catalog, selection, options } = request;
-      replaceSession(
-        sessions,
-        sessionId,
-        createPlaterSessionFromStlFilesWithProfiles(
-          inputs,
-          batch,
-          catalogHandleFor(catalog, catalogs),
-          selection,
-          options,
-        ),
-      );
-      return;
-    }
+
     case "platerCreateFromStep":
       replaceSession(sessions, request.sessionId, createPlaterSessionFromStep(request.input, request.stepImport));
       return;
-    case "platerCreateFromStepWithProfiles": {
-      const { sessionId, input, stepImport, catalog, selection, options } = request;
-      replaceSession(
-        sessions,
-        sessionId,
-        createPlaterSessionFromStepWithProfiles(
-          input,
-          stepImport,
-          catalogHandleFor(catalog, catalogs),
-          selection,
-          options,
-        ),
-      );
-      return;
-    }
+
     case "platerProfileSettings": {
       const { sessionId, catalog, selection, options } = request;
       return JSON.parse(

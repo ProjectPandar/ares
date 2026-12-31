@@ -9,7 +9,6 @@ import { overrideTokens } from "./presetSlice";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
-import { rememberOpenedModelSession } from "./stlSession";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
 
 async function modelProfileRequest(selection: PresetSelection) {
@@ -116,9 +115,6 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       loadWarning,
       wipeTowerNotices: [],
     });
-    if (plater && nextSelection) {
-      rememberOpenedModelSession();
-    }
     candidate = null;
     await handOffPreviousSession(plater, previous, Boolean(nextSelection));
     if (!isCurrent()) return;

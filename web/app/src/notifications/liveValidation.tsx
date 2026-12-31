@@ -19,14 +19,7 @@ type ValidationUpdate = LiveValidationUpdate<ValidationOutcome>;
 type LiveState = AppState;
 
 const validationActive = (state: LiveState): boolean => {
-  if (
-    state.engine !== "ready" ||
-    !state.file ||
-    !state.scene ||
-    state.loadingFile ||
-    state.openingStlSession ||
-    state.printerSelectionPending
-  ) {
+  if (state.engine !== "ready" || !state.file || !state.scene || state.loadingFile || state.printerSelectionPending) {
     return false;
   }
   if (state.scene.objects.length === 0) return false;
@@ -134,7 +127,6 @@ function useLiveValidationRunner() {
         return (
           state.engine === "ready" &&
           !state.loadingFile &&
-          !state.openingStlSession &&
           !state.printerSelectionPending &&
           state.slice.status !== "slicing"
         );
