@@ -74,6 +74,10 @@ mod config_string_vector_quoting;
 #[path = "../prime_tower_preview.rs"]
 mod prime_tower_preview;
 
+// Dragged prime towers against the Native clamp.
+#[path = "../prime_tower_clamp.rs"]
+mod prime_tower_clamp;
+
 // The plater session's public slice entries against Native `--slice <plate>`.
 #[path = "../plater_session.rs"]
 mod plater_session;
