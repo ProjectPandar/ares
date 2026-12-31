@@ -45,7 +45,7 @@ fn cube() -> IndexedTriangleSet {
     ];
     IndexedTriangleSet {
         vertices: v.into_iter().map(|p| p.map(f32::from)).collect(),
-        indices: t.into_iter().map(|f| f.map(u32::from)).collect(),
+        indices: t.into_iter().map(|f| f.map(|v| v as u32)).collect(),
     }
 }
 
@@ -219,7 +219,7 @@ fn smooth_mesh_matches_original_probe() {
     assert!(ares_core::smooth_triangle_mesh(&invalid).is_err());
 }
 
-fn volume(session: &PlaterSession, object: u32, volume: u32) -> &ProjectVolume {
+fn find_volume(session: &PlaterSession, object: u32, volume: u32) -> &ProjectVolume {
     &session
         .project()
         .objects()
@@ -246,8 +246,8 @@ fn model_parts(session: &PlaterSession, object: u32) -> Vec<(u32, u32)> {
         .collect()
 }
 
-fn paint(session: &mut PlaterSession, object: u32, volume: u32, channel: PaintChannel, state: u32) {
-    let target = volume_inner(session, object, volume);
+fn paint(session: &mut PlaterSession, object: u32, volume: u32, channel: PaintChannel, state: u8) {
+    let target = find_volume(session, object, volume);
     let triangle = target.mesh().triangles()[0];
     let hit = triangle.map(|index| {
         let point = target.mesh().vertices()[index as usize];
@@ -265,10 +265,6 @@ fn paint(session: &mut PlaterSession, object: u32, volume: u32, channel: PaintCh
     session.release_paint(object, channel).unwrap();
 }
 
-fn volume_inner(session: &PlaterSession, object: u32, volume: u32) -> &ProjectVolume {
-    volume(session, object, volume)
-}
-
 #[test]
 fn smooth_mesh_whole_object_painting_and_keep_painting() {
     for keep in [false, true] {
@@ -279,12 +275,12 @@ fn smooth_mesh_whole_object_painting_and_keep_painting() {
         assert!(parts.len() >= 2);
         let (first, first_faces) = parts[0];
         paint(&mut session, object, first, PaintChannel::Color, 4);
-        assert!(volume(&session, object, first).is_painted(PaintChannel::Color));
+        assert!(find_volume(&session, object, first).is_painted(PaintChannel::Color));
         let result = session.smooth_mesh(object, None, keep).unwrap();
         assert_eq!(result, None);
         for (volume_id, faces) in &parts {
             assert_eq!(
-                volume(&session, object, *volume_id)
+                find_volume(&session, object, *volume_id)
                     .mesh()
                     .triangles()
                     .len() as u32,
@@ -293,13 +289,16 @@ fn smooth_mesh_whole_object_painting_and_keep_painting() {
             );
         }
         assert_eq!(
-            volume(&session, object, first).is_painted(PaintChannel::Color),
+            find_volume(&session, object, first).is_painted(PaintChannel::Color),
             keep,
             "keep_painting={keep}: painting survived"
         );
         assert_eq!(
             first_faces * 4,
-            volume(&session, object, first).mesh().triangles().len() as u32
+            find_volume(&session, object, first)
+                .mesh()
+                .triangles()
+                .len() as u32
         );
     }
 }
@@ -317,14 +316,20 @@ fn smooth_mesh_part_selection_keeps_other_parts_and_painting() {
     let result = session.smooth_mesh(object, Some(second), false).unwrap();
     assert_eq!(result, None);
     assert_eq!(
-        volume(&session, object, second).mesh().triangles().len() as u32,
+        find_volume(&session, object, second)
+            .mesh()
+            .triangles()
+            .len() as u32,
         second_faces * 4
     );
     assert_eq!(
-        volume(&session, object, first).mesh().triangles().len() as u32,
+        find_volume(&session, object, first)
+            .mesh()
+            .triangles()
+            .len() as u32,
         first_faces
     );
-    assert!(volume(&session, object, first).is_painted(PaintChannel::Color));
+    assert!(find_volume(&session, object, first).is_painted(PaintChannel::Color));
 }
 
 #[test]
@@ -337,7 +342,7 @@ fn smooth_mesh_cut_object_keeps_cut_information() {
     let result = session.smooth_mesh(object, None, false).unwrap();
     assert_eq!(result, None);
     assert_eq!(
-        volume_inner(&session, object, volume)
+        find_volume(&session, object, volume)
             .mesh()
             .triangles()
             .len() as u32,
