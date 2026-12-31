@@ -14,6 +14,7 @@ type Vec3 = [number, number, number];
 /** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
 export type PlaterEdit =
   | { op: "autoOrient"; selectedObject: number | null; currentPlate: number | null }
+  | { op: "movePrimeTower"; plate: number; bounds: [[number, number], [number, number]]; position: [number, number] }
   | { op: "translate"; object: number; instance: number; displacement: Vec3; coordinates: CoordinateType }
   | { op: "setPosition"; object: number; instance: number; axis: 0 | 1 | 2; value: number; coordinates: CoordinateType }
   | { op: "rotate"; object: number; instance: number; radians: Vec3 }

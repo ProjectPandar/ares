@@ -50,7 +50,7 @@ import { handleConfigValues } from "./workerConfigValues.js";
 import { handlePlaterQueries } from "./workerPlaterQueries.js";
 import { sceneResult } from "./workerScene.js";
 import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
-import { primeTowerPreviewsResult } from "./workerPrimeTower.js";
+import { clampPrimeTowerResult, primeTowerPreviewsResult } from "./workerPrimeTower.js";
 import type { WorkerRequest } from "./protocol.js";
 import { startWorker } from "./workerQueue.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
@@ -395,6 +395,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handleBrimEars(request, sessions);
     case "platerPrimeTowerPreviews":
       return primeTowerPreviewsResult(request, sessions);
+    case "platerClampPrimeTower":
+      return clampPrimeTowerResult(request, sessions);
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
     case "platerEdit":

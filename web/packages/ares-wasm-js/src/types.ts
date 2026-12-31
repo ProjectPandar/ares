@@ -544,4 +544,6 @@ export interface PrimeTowerPreview {
   size: [number, number, number];
   filaments: number[];
   brim: [number, number][] | null;
+  /** Minimum and maximum of body and brim in tower coordinates. */
+  bounds: [[number, number], [number, number]];
 }

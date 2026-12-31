@@ -9,6 +9,22 @@ export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
     ) as PrimeTowerPreview[];
   }
 
+  /** Where the plate's tower stops when it is dragged to `position` (scene coordinates). */
+  async clampPrimeTower({ plate, bounds }: PrimeTowerPreview, position: [number, number]): Promise<[number, number]> {
+    const [x, y] = (await this.request({
+      kind: "platerClampPrimeTower",
+      sessionId: this.sessionId,
+      plate,
+      bounds,
+      position,
+    })) as Float64Array;
+    return [x!, y!];
+  }
+
+  movePrimeTower({ plate, bounds }: PrimeTowerPreview, position: [number, number]): Promise<PlaterLayout> {
+    return this.edit({ op: "movePrimeTower", plate, bounds, position });
+  }
+
   async measureOpen(
     selected: number[],
     useInches: boolean,

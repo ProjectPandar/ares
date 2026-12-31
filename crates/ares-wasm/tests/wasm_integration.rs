@@ -16,6 +16,8 @@ mod estimation;
 mod motion_attributes;
 #[path = "move_buffers.rs"]
 mod move_buffers;
+#[path = "prime_tower_move.rs"]
+mod prime_tower_move;
 #[path = "prime_tower_preview.rs"]
 mod prime_tower_preview;
 #[path = "print_validation.rs"]
