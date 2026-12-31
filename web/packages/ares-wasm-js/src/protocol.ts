@@ -645,5 +645,7 @@ export type WorkerRequest =
       dimBrightness?: number;
       translucent?: boolean;
     }
+  | { id: number; kind: "canExportToolpaths" }
+  | { id: number; kind: "exportToolpathsObj"; filename: string }
   | MeasureWorkerRequest;
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";

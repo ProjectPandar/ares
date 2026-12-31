@@ -100,7 +100,17 @@ test("auto flush off keeps the flushing matrix on a flow switch", async ({ page 
     );
   });
   await page.reload();
-  await openProject(page, legalProject(info.outputPath("legal-off.3mf")));
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await expect(wizard).toBeVisible({ timeout: 60_000 });
+  await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
+  await wizard.getByRole("button", { name: "Next", exact: true }).click();
+  const filamentStep = page.getByRole("dialog", { name: "Filament Selection", exact: true });
+  await expect(filamentStep).toBeVisible({ timeout: 60_000 });
+  await filamentStep.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(filamentStep).toHaveCount(0, { timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(legalProject(info.outputPath("legal-off.3mf")));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await flow(page).selectOption("High Flow");
   expect(await savedMatrix(page, info.outputPath("off.3mf"))).toEqual([0, 140, 140, 0, 0, 140, 140, 0]);
 });

@@ -195,6 +195,9 @@ env = {
 if "measure-probe" not in v or f"{v['measure-probe']}/bin/measure-probe" not in checksums:
     raise SystemExit("pinned oracle image is missing a verified measure-probe observer")
 env["ARES_ORCA_MEASURE_BIN"] = vpath("measure-probe", "bin/measure-probe")
+if "toolpaths-obj" not in v or f"{v['toolpaths-obj']}/bin/toolpaths-obj-actions" not in checksums:
+    raise SystemExit("pinned oracle image is missing a verified toolpaths-obj observer")
+env["ARES_ORCA_TOOLPATHS_OBJ_BIN"] = vpath("toolpaths-obj", "bin/toolpaths-obj-actions")
 
 if "brim-ears" not in v or f"{v['brim-ears']}/bin/brim-ears-probe" not in checksums:
     raise SystemExit("pinned oracle image is missing a verified brim-ears observer")
