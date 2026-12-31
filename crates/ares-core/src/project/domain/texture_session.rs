@@ -123,8 +123,19 @@ impl Project {
         object_id: u32,
         slot: i32,
     ) -> Result<Option<&'static str>, SliceError> {
-        let (mut layers, options) = self.texture_layers_and_options(object_id)?;
+        let (mut layers, mut options) = self.texture_layers_and_options(object_id)?;
         layers.retain(|layer| layer.slot != slot);
+        if options.active_slot == slot {
+            let mut remaining: Vec<i32> = layers.iter().map(|layer| layer.slot).collect();
+            remaining.sort_unstable();
+            let next = remaining
+                .get(remaining.partition_point(|&value| value < slot))
+                .or_else(|| remaining.last())
+                .copied();
+            if let Some(next) = next {
+                options.active_slot = next;
+            }
+        }
         let (object_index, _) = self.texture_volume_indices(object_id)?;
         if (0..8).contains(&slot) {
             clear_texture_slot(&mut self.objects[object_index].volumes, slot as usize);
@@ -134,7 +145,12 @@ impl Project {
     }
 
     fn swap_texture_slots(&mut self, object_id: u32, a: i32, b: i32) -> Result<(), SliceError> {
-        let (mut layers, options) = self.texture_layers_and_options(object_id)?;
+        let (mut layers, mut options) = self.texture_layers_and_options(object_id)?;
+        if options.active_slot == a {
+            options.active_slot = b;
+        } else if options.active_slot == b {
+            options.active_slot = a;
+        }
         for layer in &mut layers {
             if layer.slot == a {
                 layer.slot = b;
