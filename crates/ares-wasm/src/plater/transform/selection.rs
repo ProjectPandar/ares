@@ -118,6 +118,15 @@ impl PlaterSession {
         .map_err(js_error)
     }
 
+    /// Flat xyz triangles of the white sinking contour of the selected volumes
+    /// (`GLVolume::SinkingContours::update`, `3DScene.cpp:146-185`), in world coordinates.
+    #[wasm_bindgen(js_name = sinkingContour)]
+    pub fn sinking_contour(&self, keys: Vec<u32>) -> Result<Vec<f32>, JsValue> {
+        self.session
+            .sinking_contour(&selection_keys(&keys)?)
+            .map_err(js_error)
+    }
+
     #[wasm_bindgen(js_name = transformSelection)]
     pub fn transform_selection(
         &mut self,

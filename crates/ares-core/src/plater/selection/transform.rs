@@ -159,6 +159,30 @@ impl PlaterSession {
         })
     }
 
+    /// The white sinking contours of the selected volumes at the bed plane, flat xyz
+    /// triangles in world coordinates (`GLVolume::SinkingContours::update`, `3DScene.cpp:146-185`).
+    pub fn sinking_contour(&self, keys: &[SelectionKey]) -> Result<Vec<f32>, SliceError> {
+        let keys = self.validate_selection_keys(keys)?;
+        let mut out = Vec::new();
+        for key in keys {
+            let object = &self.project.objects()[key.object];
+            let volume = &object.volumes()[key.volume];
+            let world = object.instances()[key.instance]
+                .transform()
+                .then(volume.transform());
+            let mesh = volume.mesh();
+            let vertices: Vec<[f32; 3]> = mesh
+                .vertices()
+                .iter()
+                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                .collect();
+            for point in crate::sinking_contour_band(&vertices, mesh.triangles(), world)? {
+                out.extend(point);
+            }
+        }
+        Ok(out)
+    }
+
     fn notify_volume_move(&mut self, keys: &[SelectionKey]) {
         for object in selected_objects(keys) {
             let instances = self.project.objects()[object].instances().len();
