@@ -487,22 +487,11 @@ fn create_machine(catalog: &str, input: PrinterCreateInput) -> serde_json::Value
         },
     )
     .unwrap();
-    if result.presets.is_empty() {
-        panic!(
-            "failures: {:?} {:?} {:?}",
-            result.filament_failures, result.process_failures, result.printer_failures
-        );
-    }
-    let names: Vec<_> = result
-        .presets
-        .iter()
-        .map(|p| (p.kind, p.name.clone()))
-        .collect();
     result
         .presets
         .into_iter()
         .find(|preset| preset.kind == "machine")
-        .unwrap_or_else(|| panic!("presets: {names:?}"))
+        .expect("machine preset")
         .document
 }
 
