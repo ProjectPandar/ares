@@ -63,6 +63,8 @@ pub(super) fn export(
     let load_slicedata = crate::slice_cache::load_payload(args.slice_load_slicedata());
     let fallbacks = std::cell::RefCell::new(Vec::new());
     let log_slicedata = |event| fallbacks.borrow_mut().push(event);
+    let gcode = crate::diagnostics::GcodeRecorder::new(args.outputdir.clone());
+    let log_gcode = gcode.callback();
     if args.uptodate {
         args.diagnostics
             .variant_misses(None, (presets.settings, presets.loaded_sources));
@@ -84,6 +86,7 @@ pub(super) fn export(
         .with_cli_path_conflict_check()
         .with_cli_warning_admission(strict)
         .with_validation_warning(&mut log_warning)
+        .with_gcode_diagnostic(&log_gcode)
         .with_cli_arrange_mode(args.arrange.core_mode())
         .with_cli_arrange_rotations(args.arrange.allow_rotations)
         .with_cli_align_to_y_axis(args.arrange.align_to_y_axis)
@@ -127,6 +130,7 @@ pub(super) fn export(
         },
         context,
     );
+    gcode.flush(&mut args.diagnostics);
     for event in fallbacks.into_inner() {
         args.diagnostics.slicedata_load_fallback(event);
     }

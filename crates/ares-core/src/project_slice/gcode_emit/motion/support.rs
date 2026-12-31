@@ -3,8 +3,11 @@
 use super::{EmitState, LayerGeometry, features::PathProperties, local_cursor, path};
 use crate::{
     ExtrusionRole, FloatOrPercent,
-    geometry::CoordinateScale,
-    project_slice::support_material::{SupportExtrusionEntity, SupportExtrusionPath},
+    geometry::{CoordinateScale, Point},
+    project_slice::{
+        perimeters::classic::shortest_path::{ChainEntity, chain_and_reorder_entities_const},
+        support_material::{SupportExtrusionEntity, SupportExtrusionPath},
+    },
 };
 
 #[derive(Clone, Copy)]
@@ -21,62 +24,103 @@ pub(in crate::project_slice::gcode_emit) struct LayerAreas<'a> {
     pub(in crate::project_slice::gcode_emit) tree_base: Option<&'a [crate::geometry::ExPolygon]>,
 }
 
+#[derive(Clone)]
+enum SupportRef<'a> {
+    Borrowed(&'a SupportExtrusionEntity),
+    Owned(SupportExtrusionEntity),
+}
+
+impl SupportRef<'_> {
+    fn entity(&self) -> &SupportExtrusionEntity {
+        match self {
+            Self::Borrowed(entity) => entity,
+            Self::Owned(entity) => entity,
+        }
+    }
+}
+
+impl ChainEntity for SupportRef<'_> {
+    fn first_point(&self) -> Point {
+        self.entity().first_point()
+    }
+
+    fn last_point(&self) -> Point {
+        self.entity().last_point()
+    }
+
+    fn can_reverse(&self) -> bool {
+        self.entity().can_reverse()
+    }
+
+    fn reverse(&mut self) {
+        let mut owned = self.entity().clone();
+        owned.reverse();
+        *self = Self::Owned(owned);
+    }
+
+    fn is_loop(&self) -> bool {
+        self.entity().is_loop()
+    }
+}
+
+fn selected_by_role(selected_role: ExtrusionRole, role: ExtrusionRole) -> bool {
+    role == selected_role
+        || (selected_role == ExtrusionRole::Mixed && role != ExtrusionRole::Ironing)
+        || (matches!(
+            selected_role,
+            ExtrusionRole::Mixed | ExtrusionRole::SupportMaterialInterface
+        ) && role == ExtrusionRole::Ironing)
+}
+
 pub(in crate::project_slice::gcode_emit) fn emit(
     output: &mut Vec<u8>,
-    (entities, selected_role): (&mut Vec<SupportExtrusionEntity>, ExtrusionRole),
-    phase: super::shared_reversals::EmissionPhase<'_>,
+    (entities, selected_role): (&[SupportExtrusionEntity], ExtrusionRole),
+    geometry: LayerGeometry<'_>,
     state: &mut EmitState,
 ) -> Result<(), crate::SliceError> {
-    let geometry = phase.geometry;
     let short_paths = ShortPathSpeeds::new(&state.options, geometry.scale);
-    let (selected, mut remaining): (Vec<_>, Vec<_>) =
-        std::mem::take(entities).into_iter().partition(|entity| {
-            let role = entity.role();
-            role == selected_role
-                || (selected_role == ExtrusionRole::Mixed && role != ExtrusionRole::Ironing)
-                || (matches!(
-                    selected_role,
-                    ExtrusionRole::Mixed | ExtrusionRole::SupportMaterialInterface
-                ) && role == ExtrusionRole::Ironing)
-        });
-    let (mut ordinary, mut ironing): (Vec<_>, Vec<_>) = selected
-        .into_iter()
-        .partition(|entity| entity.role() != ExtrusionRole::Ironing);
-    // Native Mixed excludes ironing; the caller dispatches ironing last.
+    // `GCode.cpp:9094-9101`: collect matching entities in stored order.
+    let mut ordinary = Vec::new();
+    let mut ironing = Vec::new();
+    for entity in entities {
+        let role = entity.role();
+        if !selected_by_role(selected_role, role) {
+            continue;
+        }
+        let reference = SupportRef::Borrowed(entity);
+        if role == ExtrusionRole::Ironing {
+            ironing.push(reference);
+        } else {
+            ordinary.push(reference);
+        }
+    }
+    // `GCode.cpp:9107-9108`, `ShortestPath.cpp:1513-1528`: chain call-local
+    // reversed clones; the shared support layer keeps its stored order and
+    // orientations for every later instance or ironing call.
     for (group, selected_role) in [
-        (&mut ordinary, selected_role),
-        (&mut ironing, ExtrusionRole::Ironing),
+        (ordinary.as_slice(), selected_role),
+        (ironing.as_slice(), ExtrusionRole::Ironing),
     ] {
-        // GCode.cpp:6199-6201 — extrude_support chains the SHARED
-        // support_fills entities in place (no_sort false), so reversals
-        // persist to later islands/instances of the same source object.
-        state.shared_reversals.chain_support(
-            phase.reversal,
-            group,
-            local_cursor(state, geometry),
-            geometry.scale,
-        );
-        // GCode::extrude_support (GCode.cpp:9036–9040) also scopes the
+        // GCode::extrude_support (GCode.cpp:9060-9143) also scopes the
         // precision of the XY travels and retractions between paths.
         let previous = std::mem::replace(
             &mut state.force_standard_precision,
             selected_role != ExtrusionRole::Ironing,
         );
-        let result = group.iter().try_for_each(|entity| {
-            emit_entity(
-                output,
-                entity,
-                (selected_role, short_paths),
-                geometry,
-                state,
-            )
-        });
+        let start = local_cursor(state, geometry);
+        let result =
+            chain_and_reorder_entities_const(group, start, geometry.scale).try_for_each(|entity| {
+                emit_entity(
+                    output,
+                    entity.entity(),
+                    (selected_role, short_paths),
+                    geometry,
+                    state,
+                )
+            });
         state.force_standard_precision = previous;
         result?;
     }
-    ordinary.append(&mut ironing);
-    ordinary.append(&mut remaining);
-    *entities = ordinary;
     Ok(())
 }
 
