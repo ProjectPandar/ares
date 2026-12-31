@@ -3,6 +3,7 @@ import { unzipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
+import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = "tests/parity/custom-gcode-overview/two-plates.3mf";
@@ -89,7 +90,7 @@ const backupDb = (page: Page) =>
         updatedAt: number;
         closed: boolean;
       }[],
-      members: (members.result as Uint8Array[]).map((member) => member.byteLength),
+      members: (members.result as Uint8Array[]).map((member) => Array.from(member)),
     };
   });
 
@@ -201,4 +202,52 @@ test("(h) continuous edits delay a backup by at most 10 s", async ({ page }) => 
   expect(await backupRequests(page)).toBe(0);
   for (let second = 14; second < 22; second += 2) await edit(121 + second);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
+});
+
+test("(c) painting one object writes only this object's member", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page);
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("treeitem").nth(1).click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill("120");
+  await position.press("Enter");
+  await page.clock.runFor(10_000);
+  await expect
+    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
+    .toBe(true);
+  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  const before = await backupDb(page);
+  expect(before.members).toHaveLength(2);
+  const toolbar = page.getByRole("toolbar", { name: "Gizmos" });
+  const paint = toolbar.getByRole("button", { name: "Support Painting", exact: true });
+  await paint.click();
+  const viewport = shownTab(page).getByTestId("viewport");
+  await expect
+    .poll(async () => JSON.parse((await viewport.getAttribute("data-gizmo")) ?? "{}").mode)
+    .toBe("supportPainting");
+  const { corners } = JSON.parse((await viewport.getAttribute("data-gizmo"))!) as { corners: [number, number][] };
+  const point = [0, 1].map((axis) => (corners[7][axis] + corners[4][axis] + corners[5][axis]) / 3) as [number, number];
+  const canvas = (await viewport.locator("canvas").boundingBox())!;
+  await page.mouse.click(canvas.x + point[0], canvas.y + point[1]);
+  await paint.click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
+    .toBe(0);
+  await page.clock.runFor(10_000);
+  await page.clock.runFor(10_000);
+  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(2);
+  await expect
+    .poll(async () => {
+      const now = await backupDb(page);
+      return now.members.filter((member, index) => JSON.stringify(member) !== JSON.stringify(before.members[index]))
+        .length;
+    })
+    .toBe(1);
+  const after = await backupDb(page);
+  const changed = after.members.find(
+    (member, index) => JSON.stringify(member) !== JSON.stringify(before.members[index]),
+  )!;
+  const model = new TextDecoder().decode(new Uint8Array(changed));
+  expect(model).toContain("paint_supports");
 });
