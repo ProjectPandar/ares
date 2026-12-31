@@ -162,14 +162,7 @@ fn lifted_travel_descends_after_xy_at_the_target() {
         fixture_rel,
         "lift-ares",
     );
-    let without_estimate = |gcode: &str| {
-        normalize(gcode)
-            .lines()
-            .filter(|line| !line.starts_with("; estimated first layer printing time"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-    assert_eq!(without_estimate(&ares), without_estimate(&native));
+    assert_eq!(normalize(&ares), normalize(&native));
     assert!(native.contains("G1 Z.6 F9000\nG1 X"));
     assert!(native.contains("\nG1 Z.2\n"));
 }

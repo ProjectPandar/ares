@@ -323,7 +323,7 @@ impl Project {
                 SliceError::InvalidInput(format!("merged project settings are invalid: {error}"))
             })?
             .resolve();
-        let nozzle_count = resolved.project.print.nozzle_diameter.0.len().max(1);
+        let nozzle_count = preparation.extruder_count(&resolved).max(1);
         let volume_types = crate::options::nozzle_types::normalize_cli_volume_types(
             &mut merged,
             overrides,

@@ -93,6 +93,26 @@ fn arrange_hull_bare_gui_routes_match_native_message() {
     }
 }
 
+#[test]
+fn arrange_hull_empty_outline_repetitions_slice_matches_native_refusal() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    for file in [
+        "arrange-hull/duplicate-minimal.3mf",
+        "planar-cut/split-flat-two-sheets.3mf",
+    ] {
+        let input = fs::read(repo_root().join("tests/parity").join(file)).unwrap();
+        compare_case(
+            &runner,
+            file,
+            "repetitions2-slice1",
+            &["--repetitions", "2", "--slice", "1"],
+            &input,
+        );
+    }
+}
+
 fn check_bare_gui_route(runner: &OrcaRunner, file: &str, route: &[&str], input: &[u8]) {
     let (native, ares, _) = run_pair(runner, "bare-gui", route, input);
     assert_eq!(native.status.code(), Some(1), "{file} {route:?}");

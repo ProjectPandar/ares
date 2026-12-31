@@ -176,3 +176,61 @@ fn off_bed_stored_tower_moves_before_slicing_like_native() {
         .unwrap();
     assert_eq!(processed.gcode, api, "processed entry at {:?}", case.root);
 }
+
+#[test]
+fn extruder_printable_height_rejects_like_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let project =
+        include_bytes!("../../../../tests/parity/printable-height-low/extruder-height.3mf");
+    let root = tempfile::Builder::new()
+        .prefix("extruder-printable-height-")
+        .tempdir_in(crate::artifacts::root_from_env().unwrap())
+        .unwrap()
+        .keep();
+    fs::write(root.join("input.3mf"), project).unwrap();
+    fs::create_dir(root.join("native")).unwrap();
+    let native = stages::run(
+        runner.bin(),
+        [
+            "--slice".to_owned(),
+            "1".to_owned(),
+            "--outputdir".to_owned(),
+            "native".to_owned(),
+            "--extruder-printable-height=1,1".to_owned(),
+            "input.3mf".to_owned(),
+        ],
+        stages::Stage::Slice,
+        &root,
+    )
+    .unwrap_err();
+    assert_eq!(
+        native.captured.as_ref().unwrap().code,
+        Some(if cfg!(unix) { 190 } else { -66 })
+    );
+    let native_result: Value =
+        serde_json::from_slice(&fs::read(root.join("native/result.json")).unwrap()).unwrap();
+    assert_eq!(native_result["return_code"], -66);
+    fs::create_dir(root.join("ares")).unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_ares"))
+        .current_dir(&root)
+        .args([
+            "--slice",
+            "1",
+            "--outputdir",
+            "ares",
+            "--extruder-printable-height=1,1",
+            "input.3mf",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(
+        output.status.code(),
+        Some(if cfg!(unix) { 190 } else { -66 })
+    );
+    let result_path = root.join("ares/result.json");
+    let ares_result: Value = serde_json::from_slice(&fs::read(&result_path).unwrap()).unwrap();
+    assert_eq!(ares_result["return_code"], native_result["return_code"]);
+    assert_eq!(ares_result["error_string"], native_result["error_string"]);
+}

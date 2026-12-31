@@ -21,11 +21,11 @@ impl PlaterSession {
     pub(super) fn arrange_saved_plate(
         &mut self,
         plate: usize,
-        options: (bool, Option<bool>, Option<bool>),
+        options: (bool, Option<bool>, Option<bool>, bool),
         duplicate_count: u32,
         prepared_full: Option<&DynamicPrintConfig>,
     ) -> Result<SavedPlateAttempt, SliceError> {
-        let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis) = options;
+        let (allow_rotations, allow_multicolor_oneplate, align_to_y_axis, need_skip) = options;
         let duplicate_active = duplicate_count > 0;
         self.plates.plates[plate].locked = false;
         // OrcaSlicer.cpp:5817: `partplate_list.select_plate(plate_to_slice - 1)`.
@@ -58,7 +58,7 @@ impl PlaterSession {
         let (tower, drop_tower_warning) = self.saved_plate_tower(
             plate,
             &full,
-            params.is_seq_print && items.len() > 1,
+            (params.is_seq_print && items.len() > 1, need_skip),
             &mut positions,
         )?;
         if drop_tower_warning {
@@ -134,7 +134,7 @@ impl PlaterSession {
         &self,
         plate: usize,
         config: &DynamicPrintConfig,
-        sequential_multi_object: bool,
+        (sequential_multi_object, need_skip): (bool, bool),
         (xs, ys): &mut super::super::TowerPositions,
     ) -> Result<(Option<ArrangePolygon>, bool), SliceError> {
         let printer = self.project.settings();
@@ -147,12 +147,23 @@ impl PlaterSession {
             return Ok((None, false));
         };
         let zones = self.plates.imex_zones(&self.project, config);
-        let extruders = self
-            .plates
-            .plate_extruders_under_cli(plate, (&self.project, config), true);
+        let saved_filaments = if need_skip {
+            0
+        } else {
+            self.project
+                .slice_info_plate(plate)
+                .map_or(0, |info| info.filament_count)
+        };
+        let filament_count = if saved_filaments == 0 {
+            self.plates
+                .plate_extruders_under_cli(plate, (&self.project, config), true)
+                .len()
+        } else {
+            saved_filaments
+        };
         let wrapping = config.option("enable_wrapping_detection").bool()
             && !printer.printer.gcode.wrapping_exclude_area.0.is_empty();
-        if extruders.len() <= 1 && !smooth && !wrapping {
+        if filament_count <= 1 && !smooth && !wrapping {
             return Ok((None, true));
         }
         let towers = Towers {
@@ -164,8 +175,7 @@ impl PlaterSession {
         };
         // `PartPlate.cpp:4502-4512`: duplicated pairs are not in the stale
         // outside set, so the footprint counts every selected-plate object.
-        let footprint =
-            towers.footprint(plate, extruders.len(), self.project.is_cli_assembled())?;
+        let footprint = towers.footprint(plate, filament_count, self.project.is_cli_assembled())?;
         let (width, depth, brim) = (
             footprint.width as f32,
             footprint.depth as f32,

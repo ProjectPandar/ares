@@ -90,11 +90,16 @@ impl DiagnosticLog {
 
 /// Writes tree-support warnings to stdout in native emission order.
 pub(crate) fn tree_support_diagnostic(event: ares_core::TreeSupportDiagnostic) {
-    use ares_core::TreeSupportDiagnostic::{NotPrecalculatedPlaceableAreas, PotentiallyLostBranch};
+    use ares_core::TreeSupportDiagnostic::{
+        NotPrecalculatedCollision, NotPrecalculatedPlaceableAreas, PotentiallyLostBranch,
+    };
     match event {
         NotPrecalculatedPlaceableAreas { radius, layer } => println!(
             "Error: Not precalculated Placeable areas requested, radius {radius}, layer {layer}, critical: 0"
         ),
+        NotPrecalculatedCollision => {
+            println!("Error: Not precalculated Collision requested., critical: 0")
+        }
         PotentiallyLostBranch => println!("Error: Potentially lost branch!, critical: 1"),
     }
 }
