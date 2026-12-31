@@ -2,7 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-fn collect_filament_fields(value: &Value, names: &mut Vec<String>, types: &mut BTreeSet<String>) {
+pub(super) fn collect_filament_fields(
+    value: &Value,
+    names: &mut Vec<String>,
+    types: &mut BTreeSet<String>,
+) {
     if let Some(name) = value["name"].as_str() {
         names.push(name.to_owned());
     }
@@ -16,7 +20,7 @@ fn collect_filament_fields(value: &Value, names: &mut Vec<String>, types: &mut B
     }
 }
 
-fn diff_group_maps(
+pub(super) fn diff_group_maps(
     core_map: &BTreeMap<String, BTreeSet<String>>,
     orig_map: &BTreeMap<String, BTreeSet<String>>,
     bad: &mut Vec<String>,
@@ -36,7 +40,7 @@ fn diff_group_maps(
     }
 }
 
-fn diff_mixed_maps(
+pub(super) fn diff_mixed_maps(
     core_bm: &BTreeMap<String, BTreeSet<String>>,
     orig_bm: &BTreeMap<String, BTreeSet<String>>,
     bad: &mut Vec<String>,
@@ -63,7 +67,7 @@ fn diff_mixed_maps(
     }
 }
 
-fn add_list_files(
+pub(super) fn add_list_files(
     vendor_dir: &std::path::Path,
     list: &str,
     index: &Value,
