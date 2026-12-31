@@ -39,6 +39,7 @@ export type SelectionPreview = {
     kind: "translate" | "rotate" | "scale",
     delta: THREE.Matrix4,
     rotation: THREE.Vector3,
+    objectTranslation?: THREE.Vector3,
   ) => {
     target: { object: number; instance: number };
     delta: THREE.Matrix4;
@@ -151,11 +152,36 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
     }
   };
 
-  const apply = (kind: "translate" | "rotate" | "scale", delta: THREE.Matrix4, rotation: THREE.Vector3) => {
+  const apply = (
+    kind: "translate" | "rotate" | "scale",
+    delta: THREE.Matrix4,
+    rotation: THREE.Vector3,
+    objectTranslation?: THREE.Vector3,
+  ) => {
     restore();
     if (instanceMode) {
       for (const entry of selected) {
-        entry.group.matrix.multiplyMatrices(delta, entry.matrix);
+        entry.group.matrix.copy(entry.matrix);
+        if (kind === "translate" && objectTranslation) {
+          // Each copy moves by its own instance rotation times the object displacement
+          // (`Selection::translate`, `Selection.cpp:1283-1297`).
+          const e = entry.matrix.elements;
+          const columns = [
+            [e[0], e[1], e[2]],
+            [e[4], e[5], e[6]],
+            [e[8], e[9], e[10]],
+          ].map((column) => {
+            const length = Math.hypot(column[0], column[1], column[2]);
+            return length > 0 ? column.map((value) => value / length) : column;
+          });
+          const d = [objectTranslation.x, objectTranslation.y, objectTranslation.z];
+          for (let row = 0; row < 3; row += 1) {
+            const shift = columns[0][row] * d[0] + columns[1][row] * d[1] + columns[2][row] * d[2];
+            entry.group.matrix.elements[12 + row] += shift;
+          }
+        } else {
+          entry.group.matrix.multiplyMatrices(delta, entry.matrix);
+        }
         entry.group.updateMatrixWorld(true);
       }
       const type = syncType(kind, rotation);
@@ -200,8 +226,8 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
   };
 
   return {
-    preview: (kind, delta, rotation) => {
-      apply(kind, delta, rotation);
+    preview: (kind, delta, rotation, objectTranslation) => {
+      apply(kind, delta, rotation, objectTranslation);
       const matrix = firstEntry.group.matrix.clone();
       return {
         target: firstTarget,

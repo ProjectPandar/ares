@@ -298,7 +298,11 @@ export class Gizmos {
   }
 
   /** Places the open gizmo on a whole selection's world box and bounding sphere. */
-  placeSelection(geometry: SelectionGeometry, scaleAxisEnabled: boolean) {
+  placeSelection(
+    geometry: SelectionGeometry,
+    scaleAxisEnabled: boolean,
+    axes: [THREE.Vector3, THREE.Vector3, THREE.Vector3] = AXES,
+  ) {
     if (this.#group) {
       this.scene.remove(this.#group);
       disposeTree(this.#group);
@@ -332,11 +336,11 @@ export class Gizmos {
       const frame = {
         center,
         half: size.clone().multiplyScalar(0.5),
-        axes: AXES,
+        axes,
       };
       const built = buildMoveGizmo(frame, pixel);
       this.#group = built.gizmo;
-      this.#axes = AXES;
+      this.#axes = axes;
       NAMES.forEach((name, index) => (handles[name] = built.tips[index]));
     } else if (this.mode === "rotate") {
       const built = buildRotateGizmo(sphere, pixel);
@@ -350,11 +354,11 @@ export class Gizmos {
       const frame = {
         center,
         half: size.clone().multiplyScalar(0.5),
-        axes: AXES,
+        axes,
       };
       const built = buildScaleGizmo(frame, pixel, scaleAxisEnabled);
       this.#group = built.gizmo;
-      this.#axes = AXES;
+      this.#axes = axes;
       this.#scale = {
         at: built.at,
         bottom: built.bottom,

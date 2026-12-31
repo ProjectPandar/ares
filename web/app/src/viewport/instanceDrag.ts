@@ -308,6 +308,11 @@ function selectionOperation(drag: Drag): SelectionTransformOperation {
       radians: gizmo.axis.toArray().map((component) => component * drag.angle) as Vec3,
     };
   }
+  if (gizmo?.kind === "axis" && gizmo.coordinates === "object") {
+    const displacement: Vec3 = [0, 0, 0];
+    displacement[gizmo.axisIndex] = drag.displacement.dot(gizmo.axis);
+    return { kind: "translate", displacement, coordinates: "object" };
+  }
   return {
     kind: "translate",
     displacement: drag.displacement.toArray() as Vec3,
@@ -335,7 +340,15 @@ function previewSelection(drag: Drag, canvas: HTMLCanvasElement, scene: DragScen
     kind = "translate";
     delta = new THREE.Matrix4().makeTranslation(drag.displacement.x, drag.displacement.y, drag.displacement.z);
   }
-  const previewed = selection.preview.preview(kind, delta, rotation);
+  const objectTranslation =
+    kind === "translate" && gizmo?.kind === "axis" && gizmo.coordinates === "object"
+      ? (() => {
+          const local = new THREE.Vector3();
+          local.setComponent(gizmo.axisIndex, drag.displacement.dot(gizmo.axis));
+          return local;
+        })()
+      : undefined;
+  const previewed = selection.preview.preview(kind, delta, rotation, objectTranslation);
   canvas.dataset.dragMatrix = JSON.stringify(selection.preview.matrix().toArray());
   scene.previewed(previewed);
 }
@@ -408,7 +421,7 @@ function commit(drag: Drag, handlers: EditHandlers): Promise<void> {
   if (gizmo?.kind === "ring") {
     return handlers.rotate(target, gizmo.axis.toArray().map((component) => component * drag.angle) as Vec3);
   }
-  if (gizmo?.kind === "axis" && gizmo.coordinates === "object" && gizmo.frame) {
+  if (gizmo?.kind === "axis" && gizmo.coordinates === "object") {
     const scalar = drag.displacement.dot(gizmo.axis);
     const displacement: Vec3 = [0, 0, 0];
     displacement[gizmo.axisIndex] = scalar;

@@ -643,7 +643,7 @@ export class Viewport {
     const visible = this.#edit && this.#models.visible;
     if (this.#selectionTransform) {
       const geometry = visible ? this.#selectionGizmoGeometry() : null;
-      if (geometry) this.#gizmos.placeSelection(geometry, this.#scaleAxisEnabled());
+      if (geometry) this.#gizmos.placeSelection(geometry, this.#scaleAxisEnabled(), this.#selectionObjectAxes());
       else this.#gizmos.place(null);
       this.render();
       return;
@@ -651,6 +651,21 @@ export class Viewport {
     const group = visible ? this.#selection.group() : undefined;
     this.#gizmos.place(group ?? null);
     this.render();
+  }
+  #selectionObjectAxes(): [THREE.Vector3, THREE.Vector3, THREE.Vector3] {
+    const world = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)] as [
+      THREE.Vector3,
+      THREE.Vector3,
+      THREE.Vector3,
+    ];
+    if (this.#selection.coordinates !== "object") return world;
+    const key = this.#selectionTransform?.keys[0];
+    const matrix = key ? this.#loadedScene?.objects[key[0]]?.instances[key[2]]?.matrix : undefined;
+    if (!key || !matrix) return world;
+    const axes = [0, 1, 2].map((column) =>
+      new THREE.Vector3(matrix[column * 4], matrix[column * 4 + 1], matrix[column * 4 + 2]).normalize(),
+    ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    return axes;
   }
   #scaleAxisEnabled() {
     return this.#selectionTransform?.mode === "volume" && this.#selectionTransform.keys.length === 1;
