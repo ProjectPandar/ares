@@ -73,6 +73,78 @@ test("the three window-baked projects bake and save equal to the real window's f
   }
 });
 
+test("the Standard panel has the window's Paint row, one tool row, layer heading and DragNumber fields", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  await expect(panel.getByRole("button", { name: "Grid", exact: true })).toBeVisible({ timeout: 60_000 });
+  const box = async (locator: ReturnType<Page["locator"]>) => {
+    await expect(locator).toBeVisible();
+    const value = await locator.boundingBox();
+    expect(value, await locator.evaluate((element) => element.outerHTML)).not.toBeNull();
+    return value!;
+  };
+  // Row 1: Paint, into <layer>, plus, minus on one line; the plus/minus icons keep their circles.
+  const paintRow = panel.locator(".texture-row-paint");
+  const paintLabel = paintRow.getByText("Paint", { exact: true });
+  const into = paintRow.getByText(/^into /);
+  const plus = paintRow.getByRole("button", { name: "Paint", exact: true });
+  const minus = paintRow.getByRole("button", { name: "Erase", exact: true });
+  const row1 = await Promise.all([paintLabel, into, plus, minus].map(box));
+  for (const item of row1)
+    expect(Math.abs(item.y + item.height / 2 - (row1[0].y + row1[0].height / 2))).toBeLessThan(4);
+  expect(row1[0].x).toBeLessThan(row1[1].x);
+  expect(row1[1].x).toBeLessThan(row1[2].x);
+  expect(row1[2].x).toBeLessThan(row1[3].x);
+  for (const button of [plus, minus]) {
+    const natural = await button
+      .locator("img")
+      .last()
+      .evaluate((image: HTMLImageElement) => image.naturalWidth);
+    expect(natural).toBeGreaterThan(0);
+  }
+  // Row 2: brush, select whole, erase whole, size field, circle, sphere on one line.
+  const tools = panel.locator(".texture-row-tools");
+  const row2 = await Promise.all(
+    [
+      tools.getByRole("button", { name: "Brush", exact: true }),
+      tools.getByRole("button", { name: "Select whole model", exact: true }),
+      tools.getByRole("button", { name: "Erase whole model", exact: true }),
+      tools.getByLabel("Brush size", { exact: true }),
+      tools.getByRole("button", { name: "Circle", exact: true }),
+      tools.getByRole("button", { name: "Sphere", exact: true }),
+    ].map(box),
+  );
+  for (const item of row2)
+    expect(Math.abs(item.y + item.height / 2 - (row2[0].y + row2[0].height / 2))).toBeLessThan(6);
+  // Heading with count, layer row without a second depth summary.
+  const layersHeading = panel.getByText("Texture layers", { exact: true });
+  const count = panel.getByText("1 / 8", { exact: true });
+  const head = await Promise.all([layersHeading, count].map(box));
+  expect(Math.abs(head[0].y - head[1].y)).toBeLessThan(6);
+  expect(head[1].x).toBeGreaterThan(head[0].x);
+  const card = panel.locator(".texture-layer-card");
+  await expect(card).toContainText("Grid");
+  await expect(card).not.toContainText("0.400 mm");
+  await expect(panel.getByRole("button", { name: "Edit Depth", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit Tile size", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit Rotation", exact: true })).toBeVisible();
+  await expect(panel.locator('input[type="range"]')).toHaveCount(0);
+  // Footer: Bake then Close on the right, note below.
+  const bake = panel.getByRole("button", { name: "Bake", exact: true });
+  const close = panel.getByRole("button", { name: "Close", exact: true });
+  const note = panel.locator(".texture-note");
+  const footer = await Promise.all([bake, close, note].map(box));
+  const panelBox = await box(panel);
+  expect(footer[0].x).toBeGreaterThan(panelBox.x + panelBox.width / 2);
+  expect(footer[0].x).toBeLessThan(footer[1].x);
+  expect(Math.abs(footer[0].y - footer[1].y)).toBeLessThan(2);
+  expect(footer[2].y).toBeGreaterThanOrEqual(Math.max(footer[0].y + footer[0].height, footer[1].y + footer[1].height));
+});
+
 test("a new cube takes a picture, depth, brush stroke, bakes, and undoes step by step", async ({ page }) => {
   test.setTimeout(600_000);
   page.setDefaultTimeout(30_000);
