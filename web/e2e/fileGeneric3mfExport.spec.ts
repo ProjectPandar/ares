@@ -237,7 +237,10 @@ for (const lane of lanes) {
       for (const name of order) {
         const actualBytes = Buffer.from(unpacked[name]);
         if (name === PROJECT_CONFIG) {
-          expect(JSON.parse(actualBytes.toString("utf8")), `${path} ${name}`).toEqual(expectedProject);
+          const sorted = Object.fromEntries(
+            Object.entries(expectedProject).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+          );
+          expect(actualBytes.toString("utf8"), `${path} ${name}`).toBe(`${JSON.stringify(sorted, null, "\t")}\n`);
           continue;
         }
         const expectedBytes = Buffer.from(expected.members.get(name)!);
