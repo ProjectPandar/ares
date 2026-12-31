@@ -8,6 +8,7 @@ import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { oraclePath, runParityNextest } from "./oracleEnv";
 import { savedGuiConfigLines } from "./platerOracle";
+import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 /**
@@ -80,6 +81,21 @@ export async function sliceAndExport(page: Page, path: string) {
 }
 
 /** Every `<triangle>` element of the project's object models, in model-file order. */
+/** The painted timestamps per object volume: a value that changes whenever that paint channel changes. */
+export async function paintStamps(page: Page) {
+  const data = JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances")) ?? "{}");
+  return JSON.stringify(
+    (data.probe?.objects ?? []).flatMap((object: { volumes?: { paintTimestamps?: unknown }[] }) =>
+      (object.volumes ?? []).map((volume) => volume.paintTimestamps ?? null),
+    ),
+  );
+}
+
+/** Waits for the next paint edit or undo/redo to change the scene's paint timestamps. */
+export async function expectPaintChanged(page: Page, before: string) {
+  await expect.poll(() => paintStamps(page), { timeout: 30_000 }).not.toBe(before);
+}
+
 export function triangles(project: string) {
   const entries = unzipSync(readFileSync(project));
   return Object.keys(entries)
