@@ -140,7 +140,7 @@ export async function checkFilamentView(page: Page, moves: Move[], gcode: string
   await expect(footer.getByTestId("filament-changes")).toHaveText(/^Filament change times: \d+$/);
   await expect(footer.getByTestId("tool-changes")).toHaveText(/^Tool changes: \d+$/);
   await expect(footer.getByTestId("filament-cost")).toHaveText(/^Cost: \d+\.\d{2}$/);
-  const colorOptions = page.getByTestId("legend").locator(".legend-options [data-option]");
+  const colorOptions = page.getByTestId("slice-summary").locator(".legend-options [data-option]");
   await expect(colorOptions.locator(".legend-label")).toHaveText(expected.options);
   expect(await canvasDigest(page), "Filament must recolor the toolpaths").not.toBe(featureType);
   await page.screenshot({ path: `${artifacts}preview-view-ColorPrint.png` });
