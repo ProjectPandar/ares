@@ -90,3 +90,7 @@ path = "tests/hidden_gcode_flavors.rs"
 [[test]]
 name = "mixed_gradient_preview"
 path = "tests/mixed_gradient_preview.rs"
+
+[[test]]
+name = "mixed_gradient_ramp"
+path = "tests/mixed_gradient_ramp.rs"
