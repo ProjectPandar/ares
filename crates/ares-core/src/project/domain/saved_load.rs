@@ -122,9 +122,7 @@ impl Project {
         let plate_count = self.plates.len().max(self.cli_saved_plate_count as usize);
         let fallback_plates = (0..plate_count)
             .filter(|&plate| {
-                self.documents
-                    .slice_plates
-                    .get(plate)
+                self.slice_info_plate(plate)
                     .is_none_or(crate::project::domain::SliceInfoPlate::requires_fallback)
             })
             .count();
