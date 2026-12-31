@@ -12,6 +12,12 @@ export interface CompareTreeItem {
   pages: ComparePage[];
 }
 
+interface CheckState {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
 const ROOT_ICON: Record<PresetKind, string> = { machine: "printer", filament: "spool", process: "cog" };
 const optionId = (kind: PresetKind, page: string, group: string, key: string) =>
   `${kind}\u0000${page}\u0000${group}\u0000${key}`;
@@ -24,15 +30,7 @@ function optionIds(items: readonly CompareTreeItem[]): string[] {
   );
 }
 
-function Check({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
+function Check({ label, checked, onChange }: CheckState) {
   return (
     <input
       type="checkbox"
@@ -40,6 +38,44 @@ function Check({
       checked={checked}
       onChange={(event) => onChange(event.target.checked)}
     />
+  );
+}
+
+function ContainerRow({
+  className,
+  label,
+  icon,
+  open,
+  onToggle,
+  check,
+}: {
+  className: string;
+  label: string;
+  icon?: string;
+  open: boolean;
+  onToggle: () => void;
+  check?: CheckState;
+}) {
+  const button = (
+    <button type="button" className="compare-toggle" aria-expanded={open} onClick={onToggle}>
+      <span className="compare-caret">{open ? "\u25be" : "\u25b8"}</span>
+      {icon && <OrcaIcon name={icon} size={14} />}
+      <span>{label}</span>
+    </button>
+  );
+  return (
+    <tr className={`${className}${check && !check.checked ? " unticked" : ""}`}>
+      {check ? (
+        <>
+          <td className="compare-check">
+            <Check {...check} />
+          </td>
+          <td colSpan={3}>{button}</td>
+        </>
+      ) : (
+        <th colSpan={3}>{button}</th>
+      )}
+    </tr>
   );
 }
 
@@ -96,10 +132,12 @@ function OptionRow({
 export function CompareTree({
   items,
   transferMode = false,
+  busy = false,
   onSelectionChange,
 }: {
   items: CompareTreeItem[];
   transferMode?: boolean;
+  busy?: boolean;
   onSelectionChange?: (selected: Record<PresetKind, string[]>) => void;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -138,13 +176,21 @@ export function CompareTree({
       return next;
     });
   const idsFor = (prefix: string) => optionIds(items).filter((id) => id.startsWith(prefix));
-  const allChecked = (prefix: string) => {
+  const someTicked = (prefix: string) => {
     const ids = idsFor(prefix);
     return ids.length === 0 || ids.some((id) => checked.has(id));
   };
+  const rowCheck = (prefix: string, label: string): CheckState | undefined =>
+    transferMode
+      ? {
+          label,
+          checked: someTicked(prefix),
+          onChange: (on) => setMany(idsFor(prefix), on),
+        }
+      : undefined;
   return (
     <>
-      <div className="compare-tree-wrap">
+      <div className="compare-tree-wrap" aria-busy={busy}>
         <table
           className={`compare-tree${transferMode ? " compare-transfer" : ""}`}
           aria-label="Preset comparison"
@@ -168,134 +214,44 @@ export function CompareTree({
             {items.map((item) => {
               const rootKey = `${item.kind}:root`;
               const rootPrefix = `${item.kind}\u0000`;
-              const rootChecked = allChecked(rootPrefix);
               return [
-                <tr key={rootKey} className={`compare-root${rootChecked ? "" : " unticked"}`}>
-                  {transferMode ? (
-                    <>
-                      <td className="compare-check">
-                        <Check
-                          label={`${item.left} vs ${item.right}`}
-                          checked={rootChecked}
-                          onChange={(on) => setMany(idsFor(rootPrefix), on)}
-                        />
-                      </td>
-                      <td colSpan={3}>
-                        <button
-                          type="button"
-                          className="compare-toggle"
-                          aria-expanded={open(rootKey)}
-                          onClick={() => toggle(rootKey)}
-                        >
-                          <span className="compare-caret">{open(rootKey) ? "\u25be" : "\u25b8"}</span>
-                          <OrcaIcon name={ROOT_ICON[item.kind]} size={14} />
-                          <span>{`"${item.left}" vs "${item.right}"`}</span>
-                        </button>
-                      </td>
-                    </>
-                  ) : (
-                    <th colSpan={3}>
-                      <button
-                        type="button"
-                        className="compare-toggle"
-                        aria-expanded={open(rootKey)}
-                        onClick={() => toggle(rootKey)}
-                      >
-                        <span className="compare-caret">{open(rootKey) ? "\u25be" : "\u25b8"}</span>
-                        <OrcaIcon name={ROOT_ICON[item.kind]} size={14} />
-                        <span>{`"${item.left}" vs "${item.right}"`}</span>
-                      </button>
-                    </th>
-                  )}
-                </tr>,
+                <ContainerRow
+                  key={rootKey}
+                  className="compare-root"
+                  label={`"${item.left}" vs "${item.right}"`}
+                  icon={ROOT_ICON[item.kind]}
+                  open={open(rootKey)}
+                  onToggle={() => toggle(rootKey)}
+                  check={rowCheck(rootPrefix, `"${item.left}" vs "${item.right}"`)}
+                />,
                 ...(open(rootKey)
                   ? item.pages.flatMap((page) => {
                       const pageKey = `${item.kind}:page:${page.title}`;
                       const pagePrefix = `${item.kind}\u0000${page.title}\u0000`;
-                      const pageChecked = allChecked(pagePrefix);
                       return [
-                        <tr key={pageKey} className={`compare-page${pageChecked ? "" : " unticked"}`}>
-                          {transferMode ? (
-                            <>
-                              <td className="compare-check">
-                                <Check
-                                  label={page.title}
-                                  checked={pageChecked}
-                                  onChange={(on) => setMany(idsFor(pagePrefix), on)}
-                                />
-                              </td>
-                              <td colSpan={3}>
-                                <button
-                                  type="button"
-                                  className="compare-toggle"
-                                  aria-expanded={open(pageKey)}
-                                  onClick={() => toggle(pageKey)}
-                                >
-                                  <span className="compare-caret">{open(pageKey) ? "\u25be" : "\u25b8"}</span>
-                                  {page.icon && <OrcaIcon name={page.icon} size={14} />}
-                                  <span>{page.title}</span>
-                                </button>
-                              </td>
-                            </>
-                          ) : (
-                            <th colSpan={3}>
-                              <button
-                                type="button"
-                                className="compare-toggle"
-                                aria-expanded={open(pageKey)}
-                                onClick={() => toggle(pageKey)}
-                              >
-                                <span className="compare-caret">{open(pageKey) ? "\u25be" : "\u25b8"}</span>
-                                {page.icon && <OrcaIcon name={page.icon} size={14} />}
-                                <span>{page.title}</span>
-                              </button>
-                            </th>
-                          )}
-                        </tr>,
+                        <ContainerRow
+                          key={pageKey}
+                          className="compare-page"
+                          label={page.title}
+                          icon={page.icon}
+                          open={open(pageKey)}
+                          onToggle={() => toggle(pageKey)}
+                          check={rowCheck(pagePrefix, page.title)}
+                        />,
                         ...(open(pageKey)
                           ? page.groups.flatMap((group) => {
                               const groupKey = `${pageKey}:group:${group.title}`;
                               const groupPrefix = `${pagePrefix}${group.title}\u0000`;
-                              const groupChecked = allChecked(groupPrefix);
                               return [
-                                <tr key={groupKey} className={`compare-group${groupChecked ? "" : " unticked"}`}>
-                                  {transferMode ? (
-                                    <>
-                                      <td className="compare-check">
-                                        <Check
-                                          label={group.title}
-                                          checked={groupChecked}
-                                          onChange={(on) => setMany(idsFor(groupPrefix), on)}
-                                        />
-                                      </td>
-                                      <td colSpan={3}>
-                                        <button
-                                          type="button"
-                                          className="compare-toggle"
-                                          aria-expanded={open(groupKey)}
-                                          onClick={() => toggle(groupKey)}
-                                        >
-                                          <span className="compare-caret">{open(groupKey) ? "\u25be" : "\u25b8"}</span>
-                                          <OrcaIcon name={group.icon} size={14} />
-                                          <span>{group.title}</span>
-                                        </button>
-                                      </td>
-                                    </>
-                                  ) : (
-                                    <th colSpan={3}>
-                                      <button
-                                        type="button"
-                                        className="compare-toggle"
-                                        aria-expanded={open(groupKey)}
-                                        onClick={() => toggle(groupKey)}
-                                      >
-                                        <span className="compare-caret">{open(groupKey) ? "\u25be" : "\u25b8"}</span>
-                                        <OrcaIcon name={group.icon} size={14} />
-                                        <span>{group.title}</span>
-                                      </button>
-                                    </th>
-                                  )}
-                                </tr>,
+                                <ContainerRow
+                                  key={groupKey}
+                                  className="compare-group"
+                                  label={group.title}
+                                  icon={group.icon}
+                                  open={open(groupKey)}
+                                  onToggle={() => toggle(groupKey)}
+                                  check={rowCheck(groupPrefix, group.title)}
+                                />,
                                 ...(open(groupKey)
                                   ? group.rows.map((row) => {
                                       const id = optionId(item.kind, page.title, group.title, row.key);

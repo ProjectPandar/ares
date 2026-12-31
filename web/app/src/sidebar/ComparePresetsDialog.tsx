@@ -81,6 +81,7 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
   const systemPrinters = useApp((state) => state.systemPrinters);
   const installed = useApp((state) => state.installedFilaments);
   const defs = useApp((state) => state.configDefs);
+  const mode = useApp((state) => state.mode);
   const printerDraft = useApp((state) => state.printerDraft);
   const processDraft = useApp((state) => state.processDraft);
   const filamentDrafts = useApp((state) => state.filamentDrafts);
@@ -101,7 +102,7 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     left: null,
     right: null,
   });
-  const [results, setResults] = useState<Record<PresetKind, PresetCompare> | null>(null);
+  const [results, setResults] = useState<{ key: string; value: Record<PresetKind, PresetCompare> } | null>(null);
   const [useForTransfer, setUseForTransfer] = useState(false);
   const [selectedOptions, setSelectedOptions] = useState<Record<PresetKind, string[]>>({
     machine: [],
@@ -109,6 +110,7 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     process: [],
   });
   const [hoverInfo, setHoverInfo] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
   const sideSeq = useRef({ left: 0, right: 0 });
   const machineNames = useMemo(() => {
     const names = [...systemPrinters.map(({ name }) => name), ...importedNames(imports, "machine")];
@@ -144,8 +146,11 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
       stale = true;
     };
   }, [showAll, left, right]);
+  const compareKey = PRESET_TYPE_ORDER.map((kind) => `${left[kind]}\u0000${right[kind]}`).join("|");
+  const busy = updating || results?.key !== compareKey;
   useEffect(() => {
     let stale = false;
+    const key = compareKey;
     void (async () => {
       const catalog = await presetCatalog();
       const state = useApp.getState();
@@ -170,15 +175,16 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
           return [kind, await catalog.comparePresets(kind, left[kind], right[kind], edited)] as const;
         }),
       );
-      if (!stale) setResults(Object.fromEntries(entries) as Record<PresetKind, PresetCompare>);
+      if (!stale) setResults({ key, value: Object.fromEntries(entries) as Record<PresetKind, PresetCompare> });
     })();
     return () => {
       stale = true;
     };
-  }, [left, right]);
+  }, [left, right, compareKey]);
 
+  const values = results?.value;
   const status = (kind: PresetKind): Status => {
-    const result = results?.[kind];
+    const result = values?.[kind];
     if (!result) return "equal";
     if (result.message) return "question";
     return result.different ? "not_equal" : "equal";
@@ -195,19 +201,19 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
   };
   const tree: CompareTreeItem[] = useMemo(
     () =>
-      results
+      values
         ? PRESET_TYPE_ORDER.map((kind) => ({
             kind,
             left: left[kind],
             right: right[kind],
-            pages: comparePages(kind, results[kind], defs),
-          })).filter((item) => results[item.kind].different)
+            pages: comparePages(kind, values[kind], defs, mode),
+          })).filter((item) => values[item.kind].different)
         : [],
-    [results, left, right, defs],
+    [values, left, right, defs, mode],
   );
   let bottom = "";
   for (const kind of PRESET_TYPE_ORDER) {
-    const result = results?.[kind];
+    const result = values?.[kind];
     if (!result) continue;
     if (result.message) bottom = result.message;
     else if (!result.different) bottom = "";
@@ -242,19 +248,25 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     const sequence = ++sideSeq.current[side];
     const previous = side === "left" ? left : right;
     let next = { ...previous, [kind]: name };
-    if (kind !== "filament")
+    if (kind !== "filament") {
+      setUpdating(true);
       next = await updateCompatibility(kind, previous, next, [...useApp.getState().installedFilaments]);
+    }
     if (sideSeq.current[side] !== sequence) return;
     (side === "left" ? setLeft : setRight)(next);
+    if (kind !== "filament") setUpdating(false);
   };
   const makeEqual = async (kind: PresetKind) => {
     const sequence = ++sideSeq.current.right;
     const previous = right;
     let next = { ...previous, [kind]: left[kind] };
-    if (kind !== "filament")
+    if (kind !== "filament") {
+      setUpdating(true);
       next = await updateCompatibility(kind, previous, next, [...useApp.getState().installedFilaments]);
+    }
     if (sideSeq.current.right !== sequence) return;
     setRight(next);
+    if (kind !== "filament") setUpdating(false);
   };
   const sideCombo = (kind: PresetKind, side: "left" | "right") => {
     const selected = side === "left" ? left[kind] : right[kind];
@@ -275,6 +287,7 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
       ref={dialog}
       className="dialog compare-dialog"
       aria-labelledby="compare-presets-title"
+      aria-busy={busy}
       onClose={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -295,7 +308,7 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
               data-testid={`compare-equal-${kind}`}
               data-status={status(kind)}
               aria-label={`Make ${KIND_NAME[kind]} presets equal`}
-              title={results?.[kind]?.message ?? undefined}
+              title={values?.[kind]?.message ?? undefined}
               onClick={() => void makeEqual(kind)}
             >
               <OrcaIcon name={STATUS_ICON[status(kind)]} size={16} />
@@ -312,6 +325,7 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
             key={tree.map((item) => `${item.kind}:${item.left}:${item.right}`).join("|")}
             items={tree}
             transferMode={useForTransfer}
+            busy={busy}
             onSelectionChange={setSelectedOptions}
           />
         )}
