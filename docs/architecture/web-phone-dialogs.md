@@ -1,0 +1,59 @@
+# Phone dialogs, popups and tool panels
+
+Inventory of every modal, popup and tool panel reachable from the page. "Tested" means covered by
+`web/e2e/dialogs.mobile.spec.ts` at 390 x 844 with the phone touch profile (`pixel`).
+
+| Window / panel | Finger opener | Source | Tested |
+|---|---|---|---|
+| Printer settings | sidebar → Edit printer settings | sidebar/SettingsDialog.tsx | yes |
+| Filament settings | sidebar → Filament 1 actions → Edit | sidebar/SettingsDialog.tsx | yes |
+| Filament selection | sidebar → Set filaments to use | sidebar/FilamentDialog.tsx | yes |
+| Create Filament | Filament selection → Custom Filaments → Create New | sidebar/CreateFilamentDialog.tsx | yes |
+| Create Printer | sidebar → Printer preset → Create Printer | sidebar/CreatePrinterDialog.tsx | yes |
+| Create Nozzle | sidebar → Printer preset → Create Nozzle for Existing Printer | sidebar/CreatePrinterDialog.tsx | yes |
+| Flushing volumes | sidebar → Flushing volumes | sidebar/FlushingVolumesDialog.tsx | yes |
+| Save preset (process/filament/printer) | sidebar → Save As | sidebar/SaveProcessDialog.tsx, SaveFilamentDialog.tsx | yes (process) |
+| Color Picker | sidebar → filament swatch | sidebar/ColourPickerDialog.tsx | yes |
+| Preferences | Help menu → Preferences | shell/PreferencesDialog.tsx | no |
+| Keyboard Shortcuts | Help menu → Keyboard Shortcuts | shell/ShortcutsDialog.tsx | no |
+| Shortcut capture | Keyboard Shortcuts → edit a shortcut | shell/ShortcutCaptureDialog.tsx, ShortcutQuestionDialog.tsx | no |
+| About Ares | Help menu → About Ares | shell/AboutDialog.tsx | no |
+| Object/Part Settings | sidebar → View all object's settings | shell/ObjectTableDialog.tsx | no |
+| Object process settings | sidebar → Object process settings | sidebar/ProcessSection.tsx, ProcessSettings.tsx | no |
+| Plate Settings / layer ranges | plate menu → Plate settings | sidebar/PlateSettingsDialog.tsx, LayerRanges.tsx | no |
+| Plate name | plate menu → Rename plate | shell/PlateNameDialog.tsx | no |
+| Plate grouping | plate menu → Plate grouping | sidebar/PlateGroupingDialog.tsx | no |
+| Bed Shape | Printer settings → Set... | shell/BedShapeDialog.tsx | no |
+| Clone | object menu → Clone | sidebar/CloneDialog.tsx | no |
+| Copies | object menu → Add/Remove instance | sidebar/CopiesDialog.tsx | no |
+| Primitive size | object menu → Add primitive | shell/PrimitiveSizeDialog.tsx | no |
+| Rename | object menu → Rename | shell/RenameDialog.tsx | no |
+| Step mesh | object menu → Split to objects | shell/StepMeshDialog.tsx | no |
+| Mixed Filament | sidebar → Add Mixed Filament | sidebar/MixedFilamentDialog.tsx | no |
+| Nozzle count | printer menu → Nozzle count | sidebar/NozzleCountDialog.tsx | no |
+| Purge mode | sidebar → Purge mode | sidebar/PurgeModeButton.tsx | no |
+| Plate filament sequence | Plate Settings → custom sequence | sidebar/LayerRanges.tsx | no |
+| Delete preset confirmations | sidebar → Delete | sidebar/ProcessSettings.tsx, SettingsDialog.tsx | no |
+| Mixed sublayer / field rules | object menu → mixed sublayer / rule editor | shell/MixedSublayerDialog.tsx, sidebar/fieldRules.tsx | no |
+| File archive / project drop | File menu → open archive; drop project | shell/FileArchiveDialog.tsx, ProjectDropDialog.tsx | no |
+| Project / unsaved changes / compare | File menu → close/new; edit preset then switch | shell/ProjectDialogs.tsx, UnsavedChangesDialog.tsx | no |
+| Preset save names | Save As with several presets | shell/PresetSaveNamesDialog.tsx | no |
+| Notice / engine crash / part message | app errors or unsupported parts | shell/NoticeDialog.tsx, EngineCrashDialog.tsx, PartMessageDialog.tsx | no |
+| Model file prompts | open model with missing parts/options | shell/ModelFilePromptDialog.tsx, ModelFileQuestionDialog.tsx | no |
+| Print host | Print host menu | shell/PrintHostDialogs.tsx | no |
+| Spiral vase | object menu → Spiral vase | shell/SpiralVaseDialog.tsx | no |
+| Split auto drop / split message | object menu → Split | shell/SplitAutoDropDialog.tsx, SplitMessageDialog.tsx | no |
+| Arrange | toolbar Arrange | viewport/ArrangeMenu.tsx | no |
+| Layer height | toolbar layer slider | viewport/LayerHeightPopup.tsx | no |
+| Cut | object toolbar Cut | viewport/CutPanel.tsx | no |
+| Simplify | object toolbar Simplify | viewport/SimplifyPanel.tsx | no |
+| Brim ears | object toolbar Brim ears | viewport/brimEars/BrimEarsPanel.tsx | no |
+| Measure | object toolbar Measure | viewport/measure/MeasurePanel.tsx | no |
+| Assembly | object toolbar Assembly | viewport/measure/AssemblyTool.tsx | no |
+| Color painting | object toolbar Color painting | viewport/ColorPaintingPanel.tsx | no |
+| Seam painting | object toolbar Seam painting | viewport/SeamPaintingPanel.tsx | no |
+| Support painting | object toolbar Support painting | viewport/SupportPaintingPanel.tsx | no |
+| Fuzzy skin | object toolbar Fuzzy skin | viewport/FuzzySkinPaintingPanel.tsx | no |
+| Setup wizard | first run | wizard/SetupWizard.tsx, FilamentPage.tsx | no |
+| Layer tick dialogs | preview layer tick | preview/LayerTickDialogs.tsx | no |
+| All plates stats | preview stats | preview/AllPlatesStats.tsx | no |

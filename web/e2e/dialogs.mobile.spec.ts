@@ -69,6 +69,41 @@ async function start(page: Page) {
 
 /** Every window of the sidebar and how a finger gets there. */
 const windows: Record<string, (page: Page) => Promise<Locator>> = {
+  preferences: async (page) => {
+    await button(page, "Help");
+    await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
+    return dialog(page, "Preferences");
+  },
+  "keyboard-shortcuts": async (page) => {
+    await button(page, "Help");
+    await page.getByRole("menuitem", { name: "Keyboard Shortcuts", exact: true }).click();
+    return dialog(page, "Keyboard Shortcuts");
+  },
+  about: async (page) => {
+    await button(page, "Help");
+    await page.getByRole("menuitem", { name: "About Ares", exact: true }).click();
+    return dialog(page, "About Ares");
+  },
+  "object-table": async (page) => {
+    await button(page, "View all object's settings");
+    return dialog(page, "Object/Part Settings");
+  },
+  "object-print-settings": async (page) => {
+    await button(page, "Object process settings");
+    return page.getByTestId("process-settings");
+  },
+  "plate-settings": async (page) => {
+    await page.getByRole("button", { name: "Plate settings", exact: true }).click();
+    return dialog(page, "Plate Settings");
+  },
+  "cut-panel": async (page) => {
+    await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
+    return page.locator(".cut-panel");
+  },
+  "move-panel": async (page) => {
+    await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Move", exact: true }).click();
+    return page.getByTestId("process-settings");
+  },
   "printer-settings": async (page) => {
     await button(page, "Edit printer settings");
     return dialog(page, "Printer settings");
