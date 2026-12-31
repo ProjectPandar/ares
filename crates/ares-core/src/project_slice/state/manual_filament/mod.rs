@@ -78,21 +78,13 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
         .filter_map(|id| usize::try_from(id).ok()?.checked_sub(1))
         .filter(|&slot| slot < count)
         .any(|slot| {
-            // OrcaSlicer.cpp:6900 guards only the printable mask length; a used
-            // filament missing from a short filament_map does not print.
+            // OrcaSlicer.cpp:6900 guards only the printable mask length; a filament
+            // the map leaves out prints with nozzle 1, as in the final map (OrcaSlicer.cpp:6955-6957).
             let Some(mask) = masks.get(slot) else {
                 return false;
             };
-            let Some(extruder) = map_values.get(slot) else {
-                return true;
-            };
-            // Invalid map entries are handled by the existing map validation.
-            (1..=physical_count as i32).contains(&extruder.0)
-                && (mask.0 as u32)
-                    .checked_shr(extruder.0 as u32 - 1)
-                    .unwrap_or(0)
-                    & 1
-                    == 0
+            let head = map_values.get(slot).map_or(1, |extruder| clamp(extruder.0));
+            (mask.0 as u32).checked_shr(head as u32 - 1).unwrap_or(0) & 1 == 0
         });
     if rejected {
         return Err(SliceError::FilamentNotSupportedByMappedExtruder { plate_index });

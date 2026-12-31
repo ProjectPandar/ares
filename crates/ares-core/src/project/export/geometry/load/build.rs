@@ -103,6 +103,11 @@ pub(crate) fn build_plain_load(
     let mut objects = Vec::with_capacity(loaded.len());
     for (position, loaded_object) in loaded.into_iter().enumerate() {
         let saved_object = position < saved_count;
+        let use_provenance = saved_object
+            || loaded_object
+                .source_model_path()
+                .to_ascii_lowercase()
+                .ends_with(".amf");
         let source = plain_loaded_object(
             loaded_object,
             ground && !published && !saved_object && !bbl_family,
@@ -112,14 +117,17 @@ pub(crate) fn build_plain_load(
             let mut part = model_part(volume);
             part.mesh.paint_seam = volume.mesh().seam_facets.clone();
             part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
+            let amf_provenance_offset =
+                use_provenance && volume.source_provenance.offset != [None, None, None];
             if fresh.contains(&(loaded_object.id(), index))
                 || !volume.source_provenance.input_file.is_empty()
+                || amf_provenance_offset
             {
                 part.mesh.source_offset = source_offset(volume, obj_offsets);
             }
             part.metadata
                 .extend(volume.source_provenance.unit_metadata());
-            if saved_object && !volume.source_provenance.input_file.is_empty() {
+            if use_provenance && !volume.source_provenance.input_file.is_empty() {
                 part.source_file
                     .clone_from(&volume.source_provenance.input_file);
                 part.source_object = volume.source_provenance.object_index;
@@ -296,7 +304,11 @@ pub(in crate::project::export) fn finish_plain_load(
         project.apply_project_config(settings, overrides, false)?;
     }
     // OrcaSlicer.cpp:1969-1978 grounds the objects at load, before the transforms.
-    if ground {
+    let amf_grounded = filename.to_ascii_lowercase().ends_with(".amf")
+        && embedded.is_none()
+        && source_origins.is_none()
+        && saved_count == 0;
+    if ground && !amf_grounded {
         if ground_from == 0 {
             project.ensure_import_objects_on_bed();
         } else {

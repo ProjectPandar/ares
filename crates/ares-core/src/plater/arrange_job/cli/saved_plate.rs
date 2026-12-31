@@ -30,7 +30,6 @@ impl PlaterSession {
         self.plates.plates[plate].locked = false;
         // OrcaSlicer.cpp:5817: `partplate_list.select_plate(plate_to_slice - 1)`.
         self.project.set_partplate_curr_index(plate as u32);
-        let settings = self.project.settings();
         let sequence =
             super::super::prepare::real_print_sequence(&self.project, &self.plates, plate);
         let defaults = cli_settings(self);
@@ -41,9 +40,13 @@ impl PlaterSession {
             align_to_y_axis: align_to_y_axis.unwrap_or(defaults.align_to_y_axis),
             ..defaults
         };
-        let mut params =
-            super::super::params::arrange_params(settings, arrange_settings, 0.0, Some(sequence));
-        let config = super::super::params::arrange_config(settings)?;
+        let mut params = super::super::params::arrange_params(
+            self.project.settings(),
+            arrange_settings,
+            0.0,
+            Some(sequence),
+        );
+        let config = super::super::params::arrange_config(self.project.settings())?;
         let full = match prepared_full {
             Some(full) => full.clone(),
             None => super::super::full_config(&self.project)?,
@@ -52,23 +55,31 @@ impl PlaterSession {
         let (keys, mut items): (Vec<_>, Vec<_>) = prepared.selected.into_iter().unzip();
         let duplicate_single_object = duplicate_active && items.len() as u32 == duplicate_count + 1;
         let mut positions = self.tower_positions();
-        let tower = self.saved_plate_tower(
+        let (tower, drop_tower_warning) = self.saved_plate_tower(
             plate,
             &full,
             params.is_seq_print && items.len() > 1,
             &mut positions,
         )?;
+        if drop_tower_warning {
+            self.project
+                .push_saved_project_diagnostic(crate::SavedProjectDiagnostic::ArrangeDropWipeTower);
+        }
         let has_tower = tower.is_some();
         let tower_positions = has_tower.then(|| positions.clone());
         let mut fixed: Vec<_> = tower.into_iter().collect();
         fixed.extend(super::super::exclusion_items(
-            settings,
+            self.project.settings(),
             &full,
             plate as i32 + 1,
             0,
         ));
-        params.excluded_regions =
-            super::super::exclusion_items(settings, &full, 1, (1.0 / SCALING_FACTOR) as i64);
+        params.excluded_regions = super::super::exclusion_items(
+            self.project.settings(),
+            &full,
+            1,
+            (1.0 / SCALING_FACTOR) as i64,
+        );
         update_arrange_items(&mut items, &mut fixed, &config, &mut params);
         let bed = Bed::from_points(&get_shrink_bedpts(&config, &params));
         arrange(&mut items, &fixed, &bed, &params);
@@ -125,15 +136,15 @@ impl PlaterSession {
         config: &DynamicPrintConfig,
         sequential_multi_object: bool,
         (xs, ys): &mut super::super::TowerPositions,
-    ) -> Result<Option<ArrangePolygon>, SliceError> {
+    ) -> Result<(Option<ArrangePolygon>, bool), SliceError> {
         let printer = self.project.settings();
         let smooth = config.option("timelapse_type").key() == "1";
         if printer.printer.remaining.belt_printer.0 || (sequential_multi_object && !smooth) {
-            return Ok(None);
+            return Ok((None, false));
         }
         let (Some(x), Some(y)) = (xs.get(plate).or(xs.first()), ys.get(plate).or(ys.first()))
         else {
-            return Ok(None);
+            return Ok((None, false));
         };
         let zones = self.plates.imex_zones(&self.project, config);
         let extruders = self
@@ -142,7 +153,7 @@ impl PlaterSession {
         let wrapping = config.option("enable_wrapping_detection").bool()
             && !printer.printer.gcode.wrapping_exclude_area.0.is_empty();
         if extruders.len() <= 1 && !smooth && !wrapping {
-            return Ok(None);
+            return Ok((None, true));
         }
         let towers = Towers {
             plates: &self.plates,
@@ -176,15 +187,18 @@ impl PlaterSession {
             point(x + width + brim, y + depth + brim),
             point(x - brim, y + depth + brim),
         ]);
-        Ok(Some(ArrangePolygon {
-            poly: ExPolygon::new(contour, Vec::new()),
-            bed_idx: 0,
-            rotation: f64::from(config.option("wipe_tower_rotation_angle").float() as f32),
-            name: "WipeTower".to_owned(),
-            is_virt_object: true,
-            is_wipe_tower: true,
-            priority: 1,
-            ..ArrangePolygon::default()
-        }))
+        Ok((
+            Some(ArrangePolygon {
+                poly: ExPolygon::new(contour, Vec::new()),
+                bed_idx: 0,
+                rotation: f64::from(config.option("wipe_tower_rotation_angle").float() as f32),
+                name: "WipeTower".to_owned(),
+                is_virt_object: true,
+                is_wipe_tower: true,
+                priority: 1,
+                ..ArrangePolygon::default()
+            }),
+            false,
+        ))
     }
 }

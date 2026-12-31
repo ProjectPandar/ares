@@ -2,8 +2,10 @@ mod config;
 mod layer;
 pub(in crate::project_slice::gcode_emit) use layer::{LayerBegin, begin_layer};
 mod object_labels;
+mod origin_boundary;
 mod placeholders;
 pub(in crate::project_slice::gcode_emit) use object_labels::*;
+pub(in crate::project_slice::gcode_emit) use origin_boundary::OriginBoundary;
 mod travel;
 pub(in crate::project_slice::gcode_emit) use travel::begin_path_travel;
 
@@ -45,24 +47,6 @@ pub(in crate::project_slice::gcode_emit) struct PathScratch {
     pub(in crate::project_slice::gcode_emit) containment_cache: super::path::ContainmentCache,
 }
 
-#[derive(Clone)]
-pub(in crate::project_slice::gcode_emit) struct OriginBoundary {
-    pub(in crate::project_slice::gcode_emit) slices: std::rc::Rc<[crate::geometry::ExPolygon]>,
-    pub(in crate::project_slice::gcode_emit) chunk_spacing: f32,
-    pub(in crate::project_slice::gcode_emit) router_spacing: f32,
-    pub(in crate::project_slice::gcode_emit) scale: crate::geometry::CoordinateScale,
-}
-
-impl Default for OriginBoundary {
-    fn default() -> Self {
-        Self {
-            slices: std::rc::Rc::from([]),
-            chunk_spacing: 0.0,
-            router_spacing: 0.0,
-            scale: crate::geometry::CoordinateScale::Normal,
-        }
-    }
-}
 #[derive(Default)]
 pub(in crate::project_slice::gcode_emit) struct EmitState {
     pub(in crate::project_slice::gcode_emit) path_scratch: PathScratch,
@@ -117,6 +101,10 @@ pub(in crate::project_slice::gcode_emit) struct EmitState {
         crate::project_slice::gcode_emit::machine::first_filaments::InitialFilaments,
     pub(in crate::project_slice::gcode_emit) layered_group:
         Option<super::super::tool_ordering::layered_group::LayeredNozzleGroupResult>,
+    pub(in crate::project_slice::gcode_emit) missing_nozzle_group_logged:
+        std::collections::BTreeSet<usize>,
+    pub(in crate::project_slice::gcode_emit) nozzle_group_result_failed: bool,
+    pub(in crate::project_slice::gcode_emit) saved_diagnostics: Vec<crate::SavedProjectDiagnostic>,
     pub(in crate::project_slice::gcode_emit) installed_layer_heads: Option<i32>,
     pub(in crate::project_slice::gcode_emit) filament_map_layers: bool,
     pub(in crate::project_slice::gcode_emit) offset: (f64, f64),

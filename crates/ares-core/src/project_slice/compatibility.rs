@@ -79,6 +79,9 @@ pub(crate) struct LoadedPresetNames {
     pub filament_indices: Vec<usize>,
     /// One diff string per loaded filament file, in loaded order.
     pub filament_different: Vec<String>,
+    /// Config names of the non-empty `--load-filaments` files in file order
+    /// (`load_filaments_set` at `OrcaSlicer.cpp:2448`).
+    pub loaded_filament_names: Vec<String>,
 }
 
 impl LoadedPresetNames {

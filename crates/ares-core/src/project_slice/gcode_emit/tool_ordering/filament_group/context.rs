@@ -80,6 +80,28 @@ impl Context {
             .iter()
             .map(|count| usize::try_from(*count).expect("validated nozzle count"))
             .collect::<Vec<_>>();
+        let nominal_volumes = std::array::from_fn(|head| {
+            settings
+                .project
+                .gcode
+                .nozzle_volume_type
+                .0
+                .get(head)
+                .copied()
+                .unwrap_or_default()
+        });
+        let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, heads);
+        let volumes = nominal_volumes.map(|volume| volume as i32);
+        let nozzle_groups = inventory.expand(&print.nozzle_diameter);
+        if nozzle_groups.is_empty() {
+            // ToolOrdering.cpp:1712-1713 throws before mixed-slot grouping checks.
+            return Err(SliceError::slicing(
+                settings,
+                input.plate_index,
+                "No valid nozzle found. Please check nozzle count.",
+                super::super::super::export_started(settings),
+            ));
+        }
         // ToolOrdering.cpp:1763–1764 selects the path before resolving inventory.
         let multiple_nozzles = maxima.iter().any(|count| *count > 1);
         let mode = settings.project.gcode.filament_map_mode;
@@ -104,18 +126,6 @@ impl Context {
             && mode == ProjectFilamentMapMode::AutoForFlush
             && heads > 1
             && !used.iter().any(|&id| mixed.bools().get(id) == Some(&true));
-        let nominal_volumes = std::array::from_fn(|head| {
-            settings
-                .project
-                .gcode
-                .nozzle_volume_type
-                .0
-                .get(head)
-                .copied()
-                .unwrap_or_default()
-        });
-        let inventory = Inventory::resolve(&config, nominal_volumes, &maxima, heads);
-        let volumes = nominal_volumes.map(|volume| volume as i32);
         let manual_extruders = if manual_multi_nozzle {
             settings
                 .project
@@ -136,16 +146,6 @@ impl Context {
             .iter()
             .map(|volume| volume.0)
             .collect();
-        let nozzle_groups = inventory.expand(&print.nozzle_diameter);
-        if nozzle_groups.is_empty() {
-            // ToolOrdering.cpp:1640–1644 throws immediately after build_nozzle_list.
-            return Err(SliceError::slicing(
-                settings,
-                input.plate_index,
-                "No valid nozzle found. Please check nozzle count.",
-                super::super::super::export_started(settings),
-            ));
-        }
         if multiple_nozzles
             && mode == ProjectFilamentMapMode::AutoForMatch
             && (input.is_bbl || heads == 1)

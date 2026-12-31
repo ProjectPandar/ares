@@ -206,7 +206,7 @@ fn build_scoped(
             seed_extruder,
         },
     )?;
-    finish_layers(traversal, collected, (true, seeded), None)
+    finish_layers(traversal, collected, seeded, None)
 }
 
 /// One call of the by-object export loop (`GCode.cpp:4669-4695`): the cached

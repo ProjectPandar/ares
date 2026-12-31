@@ -57,6 +57,7 @@ pub(crate) fn project_for_3mf_export_with_plate(
                 process_sets_bed_type: false,
                 filament_indices: Vec::new(),
                 filament_different: Vec::new(),
+                loaded_filament_names: Vec::new(),
             },
         )
     } else {

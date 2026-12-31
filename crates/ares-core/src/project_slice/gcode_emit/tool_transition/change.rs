@@ -133,7 +133,7 @@ pub(in crate::project_slice::gcode_emit) fn last_start_filament(source: &str) ->
 
 pub(in crate::project_slice::gcode_emit) fn type1_config(
     config: &mut value::Config,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     (old, filament): (Option<usize>, usize),
     context: timelapse::Context<'_>,
     print_z: f32,

@@ -17,7 +17,7 @@ use crate::project_slice::{
 };
 
 pub(super) struct FlushContext<'a> {
-    pub state: &'a motion::EmitState,
+    pub state: &'a mut motion::EmitState,
     pub traversal: &'a PreparedPostClassicTraversal,
     pub old: Option<usize>,
     pub filament: usize,

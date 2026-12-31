@@ -35,7 +35,7 @@ pub fn arranged_instance_placements(
             Some(&model.documents().project_settings_raw),
         )
     } else {
-        (ProjectInput::Model(&model), None)
+        (ProjectInput::Model(&model, 1), None)
     };
     with_load_settings_source((input, &[], embedded_raw), request, None, true, |source| {
         let mut source = ProjectSource {
@@ -48,7 +48,7 @@ pub fn arranged_instance_placements(
             profile,
             None,
             (arrange_options.0, arrange_options.1, false),
-            None,
+            (None, None),
         )?;
         if has_presets {
             crate::project_slice::run_preset_stages(
@@ -65,6 +65,9 @@ pub fn arranged_instance_placements(
                 continue;
             }
             let (vertices, faces) = placed_object_geometry(object);
+            if vertices.is_empty() || faces.is_empty() {
+                continue;
+            }
             placements.push(ArrangedInstancePlacement {
                 source_index: object.id() as usize - 1,
                 name: object.name().to_owned(),

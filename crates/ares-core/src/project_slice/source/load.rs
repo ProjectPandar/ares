@@ -26,6 +26,7 @@ impl<'a> ProjectInput<'a> {
         match self {
             Self::ReplacementCliBytes { repetitions, .. }
             | Self::SavedCliBytes { repetitions, .. } => repetitions,
+            Self::Model(_, repetitions) => repetitions,
             _ => 1,
         }
     }
@@ -47,7 +48,7 @@ impl<'a> ProjectInput<'a> {
             }
             Self::Assembly(assembly) => assembly.archive().is_some(),
             Self::ImportedThreeMf(..) | Self::SavedModel(..) => true,
-            Self::Model(_)
+            Self::Model(..)
             | Self::LoadedModel(..)
             | Self::ImportedStl(_)
             | Self::ImportedObj(_)
@@ -132,7 +133,7 @@ impl<'a> ProjectInput<'a> {
                 }
                 crate::project::assembly::AssemblySource::Model(model)
                 | crate::project::assembly::AssemblySource::List(model, _) => {
-                    let (mut project, preparation) = Self::Model(model).load(
+                    let (mut project, preparation) = Self::Model(model, 1).load(
                         overrides,
                         refresh,
                         system_catalog,
@@ -188,7 +189,7 @@ impl<'a> ProjectInput<'a> {
                     model.prepare_import_slice(overrides)
                 }
             }
-            Self::Model(model) => {
+            Self::Model(model, _) => {
                 if refresh.is_some() {
                     return Err(crate::SliceError::InvalidInput(
                         "project preset refresh requires a 3MF input".to_owned(),

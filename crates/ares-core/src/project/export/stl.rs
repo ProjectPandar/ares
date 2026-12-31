@@ -140,7 +140,7 @@ pub fn export_imported_stl_models_3mf_with_arrange_options(
     };
     let merged = crate::Project::from_cli_stl_models(models.to_vec());
     with_load_settings_source(
-        (ProjectInput::Model(&merged), &[], None),
+        (ProjectInput::Model(&merged, 1), &[], None),
         request,
         None,
         false,
@@ -286,7 +286,7 @@ pub fn export_imported_stl_models_3mf_with_custom_gcodes(
     let input = if single {
         ProjectInput::ImportedStl(&models[0])
     } else {
-        ProjectInput::Model(base.as_ref().unwrap())
+        ProjectInput::Model(base.as_ref().unwrap(), 1)
     };
     with_load_settings_source((input, &[], None), request, None, false, |source| {
         let source = ProjectSource {
