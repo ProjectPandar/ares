@@ -267,6 +267,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).invalidValues()), []];
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
+    case "platerUsesPlateName":
+      return [session(request.sessionId).usesPlateName(), []];
     case "platerPlateTicks":
       return plateTicksResult(request, sessions, catalogs);
     case "platerEdit":

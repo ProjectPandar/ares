@@ -257,6 +257,20 @@ impl Project {
                         value: id_text,
                     });
             }
+            if let Some(entry) = settings
+                .metadata
+                .iter_mut()
+                .rfind(|item| item.key == "plater_name")
+            {
+                entry.value.clone_from(&plate.name);
+            } else if !plate.name.is_empty() {
+                settings
+                    .metadata
+                    .push(crate::project::model_settings::Metadata {
+                        key: "plater_name".to_owned(),
+                        value: plate.name.clone(),
+                    });
+            }
             if let Some(grouping) = &plate.grouping {
                 grouping.apply(&mut settings.metadata);
             }

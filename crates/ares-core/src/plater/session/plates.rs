@@ -93,6 +93,7 @@ impl PlaterSession {
             .enumerate()
             .map(|(index, plate)| PlaterPlate {
                 origin: self.plates.plate_origin(index),
+                name: plate.name.clone(),
                 instances: plate.instances.iter().copied().collect(),
                 source: plate.source,
                 grouping: plate.grouping.clone(),

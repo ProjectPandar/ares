@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { deletePlateObjects } from "../state/plates";
+import { autoOrient, deletePlateObjects } from "../state/plates";
 import { selectAllPlates, selectCurrentPlateAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { AddModelsItem } from "./AddModelsItem";
 import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
+import { OrderByMenu } from "./OrderByMenu";
 
 /**
  * The object list's plate menu (MenuFactory::create_plate_menu, GUI_Factories.cpp:1958), as far as
@@ -23,6 +24,8 @@ export function PlateMenu({
   // `!plate->get_objects().empty()`: PartPlate::get_objects is the model's objects (PartPlate.hpp:477).
   const hasObjects = useApp((state) => (state.scene?.objects.length ?? 0) > 0);
   const plateCount = useApp((state) => state.scene?.plates.length ?? 0);
+  const plateName = useApp((state) => state.scene?.plates[plate]?.name ?? "");
+  const currentPlateHasObjects = useApp((state) => (state.scene?.plates[plate]?.instances.length ?? 0) > 0);
   const slicing = useApp((state) => state.slice.status === "slicing");
   useEffect(() => {
     const close = (event: Event) => {
@@ -68,6 +71,31 @@ export function PlateMenu({
       >
         Select All Plates
       </button>
+      <div role="separator" className="menu-separator" />
+      <button
+        type="button"
+        role="menuitem"
+        title="Edit the plate name"
+        onClick={() => {
+          onClose();
+          useApp.setState({ plateNameDialog: { plate, name: plateName } });
+        }}
+      >
+        Edit Plate Name
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        title="Auto rotate current plate"
+        disabled={slicing || !currentPlateHasObjects}
+        onClick={() => {
+          onClose();
+          void autoOrient(true);
+        }}
+      >
+        Auto Rotate
+      </button>
+      <OrderByMenu plate={plate} disabled={slicing} onClose={onClose} />
       <div role="separator" className="menu-separator" />
       <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
       <AddModelsItem disabled={slicing} onClose={onClose} />

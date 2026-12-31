@@ -76,6 +76,11 @@ function applySelectedLayout(layout: PlaterLayout, currentPlate: number) {
   applyLayoutState(layout, currentPlate, useApp.getState().scene!.objects, undefined, false);
 }
 
+/** Applies a layout that leaves every plate's slice result as it was. */
+export function applyLayoutKeepingSlices(layout: PlaterLayout, currentPlate: number) {
+  applyLayoutState(layout, currentPlate, useApp.getState().scene!.objects, undefined, false);
+}
+
 function applyLayoutState(
   layout: PlaterLayout,
   currentPlate: number,
@@ -227,7 +232,7 @@ export async function autoOrient(currentPlateOnly = false) {
       ? null
       : scene.objects.findIndex(({ id }) => id === selectedObject);
   if (!currentPlateOnly && object === -1) return;
-  takeSnapshot("Auto Orient");
+  takeSnapshot("Orient");
   useApp.setState({ orienting: true, orientError: undefined });
   try {
     const layout = await plater.autoOrient(object, currentPlateOnly ? currentPlate : null);

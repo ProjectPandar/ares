@@ -38,6 +38,11 @@ export type PlaterEdit =
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }
   | { op: "duplicatePlate" }
+  | { op: "renameObject"; object: number; name: string }
+  | { op: "renamePart"; object: number; volume: number; name: string }
+  | { op: "renamePlate"; plate: number; name: string }
+  | { op: "orderObjects"; order: "name" | "filament" | "height" | "size"; allPlates: boolean }
+  | { op: "invalidateCut"; object: number }
   | { op: "deletePlate"; index: number }
   | { op: "lockPlate"; index: number; locked: boolean }
   | { op: "setPlateTicks"; plate: number; ticks: PlateTicks; eventType?: TickType }

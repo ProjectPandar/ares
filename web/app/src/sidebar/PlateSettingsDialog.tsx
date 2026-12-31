@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
+import { renamePlate } from "../state/menuCommands";
 import { applyPlateSequences, layer, type SequenceInput, valid } from "../state/plateSequences";
 import { applyPlateSpiralMode } from "../state/spiralVase";
 import { FilamentOrder } from "./FilamentOrder";
@@ -108,6 +109,7 @@ export function PlateSettingsDialog({ input, onClose }: { input: SequenceInput; 
   const [first, setFirst] = useState(input.first);
   const [othersCustom, setOthersCustom] = useState(input.othersCustom);
   const [ranges, setRanges] = useState(input.ranges);
+  const [plateName, setPlateName] = useState(input.name);
   const [spiralChoice, setSpiralChoice] = useState<SequenceInput["spiralChoice"]>(input.spiralChoice);
   const [asking, setAsking] = useState(false);
   const [invalid, setInvalid] = useState(false);
@@ -126,6 +128,7 @@ export function PlateSettingsDialog({ input, onClose }: { input: SequenceInput; 
     setApplying(true);
     void applyPlateSequences(input.plate, sequences)
       .then(() => (spiral === null ? undefined : applyPlateSpiralMode(input.plate, spiral)))
+      .then(() => renamePlate(input.plate, plateName))
       .finally(close);
   };
   const confirm = () => {
@@ -152,6 +155,16 @@ export function PlateSettingsDialog({ input, onClose }: { input: SequenceInput; 
       >
         <DialogHeader id="plate-settings-title" title="Plate Settings" close={close} />
         <div className="dialog-body">
+          <div className="plate-settings-row">
+            <label htmlFor="plate-name">Plate name</label>
+            <input
+              id="plate-name"
+              type="text"
+              maxLength={250}
+              value={plateName}
+              onChange={(event) => setPlateName(event.target.value)}
+            />
+          </div>
           <div className="plate-settings-row">
             <label htmlFor="plate-spiral-mode">Spiral vase</label>
             <select

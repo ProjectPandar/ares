@@ -96,6 +96,8 @@ pub(crate) struct SceneInstance {
 #[derive(Serialize)]
 pub(crate) struct ScenePlate {
     pub(crate) id: u32,
+    /// `PartPlate::get_plate_name`; empty when unset.
+    pub(crate) name: String,
     /// The plate's origin in the plater scene; plater sessions only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<[f64; 2]>,
@@ -176,8 +178,10 @@ pub(super) fn project_scene(project: &Project) -> SceneData {
     let plates = project
         .plates()
         .iter()
-        .map(|plate| ScenePlate {
+        .enumerate()
+        .map(|(index, plate)| ScenePlate {
             id: plate.id(),
+            name: project.plate_name(index).to_owned(),
             origin: None,
             locked: None,
             instances: plate.instances().to_vec(),
