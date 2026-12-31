@@ -200,7 +200,11 @@ fn read_archive(
             model.set_plate_settings(model_settings.plates);
         }
         model.set_cli_loaded_cursor(saved_plate_count);
-        return Ok(ThreeMfImport { model, info });
+        return Ok(ThreeMfImport {
+            model,
+            info,
+            auxiliary: Vec::new(),
+        });
     };
     let mut raw = match info.effective_strategy {
         // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
@@ -273,7 +277,11 @@ fn read_archive(
     model.has_plate_records = !model.plates().is_empty();
     model.set_cli_loaded_cursor(saved_plate_count);
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive, &paths)?;
-    Ok(ThreeMfImport { model, info })
+    Ok(ThreeMfImport {
+        model,
+        info,
+        auxiliary: Vec::new(),
+    })
 }
 
 // Plater.cpp:9451–9622: only a geometry load uses the current preset composition.

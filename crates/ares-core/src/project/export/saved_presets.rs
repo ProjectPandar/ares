@@ -301,7 +301,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 &loaded_metadata,
                 saved_plates,
                 None,
-                Vec::new(),
+                &[],
                 writer_members.stored_members,
                 loaded.mesh_resources,
                 None,

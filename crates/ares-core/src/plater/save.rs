@@ -1,7 +1,7 @@
 use super::{NO_EDITS, PlaterSession};
 use crate::PlatePictures;
 use crate::project::Project;
-use crate::project::export::{ProjectExportMode, write_plater_project};
+use crate::project::export::{ProjectExportMode, ProjectExtras, write_plater_project};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{ConfigOverrides, Placement, ProfileRequest, ProfileSliceRequest, SliceError};
 
@@ -182,7 +182,16 @@ impl PlaterSession {
         pictures: Option<&PlatePictures>,
     ) -> Result<Vec<u8>, SliceError> {
         let raw = self.window_project_settings(raw)?;
-        write_plater_project(self.project(), &raw, Some(&self.plates()), mode, pictures)
+        write_plater_project(
+            self.project(),
+            &raw,
+            Some(&self.plates()),
+            ProjectExtras {
+                mode,
+                pictures,
+                auxiliary: self.auxiliary(),
+            },
+        )
     }
 }
 

@@ -1,21 +1,20 @@
 use std::collections::BTreeMap;
 
 use super::super::{
-    PackagePath, ProjectArchive, cut_information,
+    ArchiveLimits, PackagePath, ProjectArchive, cut_information,
     relationships::{
         COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE, COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE,
         Relationships,
     },
     xml::{XmlRole, deserialize_xml},
 };
-use super::deferred;
 use crate::{Project, SliceError};
 
 mod images;
 mod preview;
 mod unsliced;
 pub(super) use images::{ImageChanges, PlateImages, PlatePreviews, PreviewSlot};
-pub(super) use unsliced::{drop_unreachable_splits, unsliced_admitted};
+pub(super) use unsliced::drop_unreachable_splits;
 
 pub(super) const AUXILIARY_COVER: &str = "Auxiliaries/.thumbnails/thumbnail_3mf.png";
 
@@ -107,7 +106,6 @@ pub(super) fn load(
     project: &Project,
     mut additional: Vec<PackagePath>,
 ) -> Result<SavedArchiveExtras, SliceError> {
-    let unsupported = || deferred("additional saved archive members");
     // The plates with images. Each of the four preview keys is read independently and may
     // point to any archive path or be absent (`bbs_3mf.cpp:2452-2462,4714-4729`).
     let mut owners = Vec::new();
@@ -130,14 +128,17 @@ pub(super) fn load(
     additional.sort_unstable_by_key(|path| archive.entry_index(path));
     let mut images = BTreeMap::new();
     let mut auxiliary = Vec::new();
-    let mut group_order = [None; 3];
     for path in additional {
-        let name = archive.entry_name(&path)?;
+        let Ok(name) = archive.entry_name(&path) else {
+            continue;
+        };
         if owners
             .iter()
             .any(|(_, paths)| paths.iter().flatten().any(|expected| *expected == name))
         {
-            images.insert(name, read_nonempty(archive, &path)?);
+            if let Some(bytes) = asset_bytes(archive, &path) {
+                images.insert(name, bytes);
+            }
         } else if preview_index(&name.replace("_small.png", ".png")).is_some() {
             // Extracted but never read back (bbs_3mf.cpp:2124–2127,2452–2462): images without a
             // plate record, and small images, which the export makes from the primary
@@ -155,19 +156,17 @@ pub(super) fn load(
         } else if name.eq_ignore_ascii_case(cut_information::PATH) {
             // Regenerated from loaded cut identity/connectors on export
             // (`bbs_3mf.cpp:7883-7944`).
-        } else if let Some(group) = auxiliary_group(&name) {
-            // bbs_3mf.cpp:9136–9189 walks directories breadth first. These picture
-            // paths have equal depth; first appearance orders sibling directories.
-            let first = *group_order[group].get_or_insert_with(|| archive.entry_index(&path));
-            auxiliary.push((first, (name, read_nonempty(archive, &path)?)));
-        } else if is_unported_extracted_member(&name) {
-            return Err(unsupported());
+        } else if is_auxiliary_member(&name) {
+            // bbs_3mf.cpp:2924-2945,9136-9193: every nonempty file below the canonical
+            // Auxiliaries/ folder is extracted and written back with its relative path.
+            if let Some(bytes) = asset_bytes(archive, &path) {
+                auxiliary.push((name, bytes));
+            }
         } else {
             // Unknown / unsupported archive members are skipped on load
             // (`bbs_3mf.cpp:2132-2134`) and never written on export.
         }
     }
-    auxiliary.sort_by_key(|(group, _)| *group);
     let previews = owners
         .into_iter()
         // Arranging can leave fewer plates than the file has.
@@ -182,61 +181,40 @@ pub(super) fn load(
         .collect();
     Ok(SavedArchiveExtras {
         previews,
-        auxiliary: auxiliary.into_iter().map(|(_, member)| member).collect(),
+        auxiliary,
     })
 }
 
-fn read_nonempty(
-    archive: &mut ProjectArchive<'_>,
-    path: &PackagePath,
-) -> Result<Vec<u8>, SliceError> {
-    let bytes = archive.read(path)?;
-    if bytes.is_empty() {
-        return Err(deferred("empty saved image"));
-    }
-    Ok(bytes)
+fn asset_bytes(archive: &mut ProjectArchive<'_>, path: &PackagePath) -> Option<Vec<u8>> {
+    let bytes = archive.read(path).ok()?;
+    (!bytes.is_empty()).then_some(bytes)
 }
 
-fn auxiliary_group(name: &str) -> Option<usize> {
-    let (group, file) = name.strip_prefix("Auxiliaries/")?.split_once('/')?;
-    match group {
-        ".thumbnails"
-            if matches!(
-                file,
-                "thumbnail_3mf.png" | "thumbnail_middle.png" | "thumbnail_small.png"
-            ) =>
-        {
-            Some(0)
+pub(crate) fn is_auxiliary_member(name: &str) -> bool {
+    name.starts_with("Auxiliaries/")
+}
+
+pub(crate) fn archive_auxiliaries(input: &[u8]) -> Result<Vec<(String, Vec<u8>)>, SliceError> {
+    let mut archive = ProjectArchive::open(input, ArchiveLimits::PROJECT)?;
+    let mut paths: Vec<_> = archive.paths().cloned().collect();
+    paths.sort_unstable_by_key(|path| archive.entry_index(path));
+    let mut auxiliary = Vec::new();
+    for path in paths {
+        let Ok(name) = archive.entry_name(&path) else {
+            continue;
+        };
+        if !is_auxiliary_member(&name) {
+            continue;
         }
-        "Model Pictures" | "Profile Pictures"
-            if !file.contains('/')
-                && file
-                    .strip_suffix(".webp")
-                    .is_some_and(|stem| !stem.is_empty()) =>
-        {
-            Some(if group == "Model Pictures" { 1 } else { 2 })
+        if let Some(bytes) = asset_bytes(&mut archive, &path) {
+            auxiliary.push((name, bytes));
         }
-        _ => None,
     }
+    Ok(auxiliary)
 }
 
 pub(super) fn is_regenerated_metadata(name: &str) -> bool {
     name.eq_ignore_ascii_case("Metadata/layer_heights_profile.txt")
         || name.eq_ignore_ascii_case("Metadata/layer_config_ranges.xml")
         || name.eq_ignore_ascii_case("Metadata/brim_ear_points.txt")
-}
-
-fn is_unported_extracted_member(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    lower.starts_with("auxiliaries")
-        || lower.ends_with(".model")
-        || matches!(
-            lower.as_str(),
-            "metadata/orca_cad.bin" | "metadata/snaporca_cad.bin"
-        )
-        || lower.starts_with("metadata/texture_displacement/")
-        || (lower.starts_with("metadata/")
-            && (lower.ends_with(".gcode")
-                || lower.ends_with(".gcode.md5")
-                || lower.ends_with(".json")))
 }

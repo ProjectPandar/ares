@@ -8,14 +8,18 @@ use crate::{PresetCatalogHandle, SliceError};
 /// Full multi-plate STL model and per-plate geometric instance lists captured
 /// before single-plate slicing (`OrcaSlicer.cpp:8070-8110`, `bbs_3mf.cpp:8450-8540`).
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ArrangedExportLayout {
-    pub(crate) model: SavedModel,
-    pub(crate) plates: Vec<Vec<(usize, u32, u32)>>,
-    plate_settings: Vec<EffectivePlate>,
-    plate_count: Option<usize>,
-    stored_members: Vec<(String, Vec<u8>)>,
-    saved_sharing: bool,
-    mesh_resources: Option<MeshResources>,
+pub(crate) enum ArrangedExportLayout {
+    Saved {
+        model: SavedModel,
+        plates: Vec<Vec<(usize, u32, u32)>>,
+        plate_settings: Vec<EffectivePlate>,
+        stored_members: Vec<(String, Vec<u8>)>,
+        mesh_resources: Option<MeshResources>,
+    },
+    Stl {
+        model: SavedModel,
+        plates: Vec<Vec<(usize, u32, u32)>>,
+    },
 }
 
 pub(crate) fn arranged_export_layout(
@@ -65,25 +69,17 @@ pub(crate) fn arranged_export_layout(
             }
         }
         let stored_members = PlainWriterMembers::from_project(project)?.stored_members;
-        Ok(ArrangedExportLayout {
+        Ok(ArrangedExportLayout::Saved {
             model,
             plates,
             plate_settings,
-            plate_count: None,
             stored_members,
-            saved_sharing: true,
             mesh_resources,
         })
     } else {
-        let plate_count = Some(plates.len());
-        Ok(ArrangedExportLayout {
+        Ok(ArrangedExportLayout::Stl {
             model: super::geometry::placed_stl_model(project, None, true)?,
             plates,
-            plate_settings: Vec::new(),
-            plate_count,
-            stored_members: Vec::new(),
-            saved_sharing: false,
-            mesh_resources: None,
         })
     }
 }
@@ -132,12 +128,12 @@ pub fn export_arranged_sliced_3mf(
         archives.push((plate.id, archive));
     }
     let (stored_members, saved_sharing, layout_mesh_resources) = match arranged_layout.as_mut() {
-        Some(layout) => (
-            std::mem::take(&mut layout.stored_members),
-            layout.saved_sharing,
-            layout.mesh_resources.take(),
-        ),
-        None => (Vec::new(), false, None),
+        Some(ArrangedExportLayout::Saved {
+            stored_members,
+            mesh_resources,
+            ..
+        }) => (std::mem::take(stored_members), true, mesh_resources.take()),
+        _ => (Vec::new(), false, None),
     };
     let (model, total_plates, plate_count, plate_settings) = resolve_arranged_model(
         arranged_layout,
@@ -225,7 +221,7 @@ pub fn export_arranged_sliced_3mf(
             loaded_metadata,
             Vec::new(),
             None,
-            Vec::new(),
+            &[],
             stored_members,
             None,
             None,
@@ -247,15 +243,18 @@ fn resolve_arranged_model(
     sliced_plates: usize,
 ) -> Result<ResolvedArrangedModel, SliceError> {
     if let Some(layout) = arranged_layout {
-        let ArrangedExportLayout {
-            model,
-            plates,
-            plate_settings,
-            plate_count,
-            stored_members: _,
-            saved_sharing: _,
-            mesh_resources: _,
-        } = layout;
+        let (model, plates, plate_settings, plate_count) = match layout {
+            ArrangedExportLayout::Saved {
+                model,
+                plates,
+                plate_settings,
+                ..
+            } => (model, plates, plate_settings, None),
+            ArrangedExportLayout::Stl { model, plates } => {
+                let count = plates.len();
+                (model, plates, Vec::new(), Some(count))
+            }
+        };
         let total = plates.len();
         let settings = if plate_settings.is_empty() {
             plates
