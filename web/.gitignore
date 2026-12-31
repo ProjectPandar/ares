@@ -2,6 +2,7 @@ node_modules/
 .wrangler/
 dist/
 app/public/openscad/
+app/public/handy-models/
 packages/ares-wasm-js/src/wasm/
 test-results/
 packages/ares-wasm-js/LICENSE

@@ -4,6 +4,7 @@ import { autoOrient, deletePlate, deletePlateObjects, lockPlate, selectPlate } f
 import { selectAllPlates, selectCurrentPlateAll } from "../state/selection";
 import { fixModel } from "../state/fixModel";
 import { useApp } from "../state/store";
+import { AddHandyModelsMenu } from "./AddHandyModelsMenu";
 import { AddModelsItem } from "./AddModelsItem";
 import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
 import { OrderByMenu } from "./OrderByMenu";
@@ -209,6 +210,7 @@ export function PlateMenu({
       </button>
       <div role="separator" className="menu-separator" />
       <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
+      <AddHandyModelsMenu disabled={slicing} onClose={onClose} />
       <AddModelsItem disabled={slicing} onClose={onClose} />
     </div>
   );
