@@ -43,12 +43,15 @@ export interface AmsTray extends AmsTrayRef {
   filament_changed?: boolean;
 }
 
+export type AutoCalculateFlush = "disabled" | "color change" | "all";
+
 export interface AmsSyncProject {
   printer: string;
   process: string;
   installed_filaments: string[];
   state: AmsSyncState;
   mode: AmsSyncMode;
+  auto_calculate_flush?: AutoCalculateFlush;
 }
 
 export type AmsSyncMode =

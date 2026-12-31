@@ -1,4 +1,5 @@
 import { tenantRequest } from "./cloud";
+import { currentPreferences } from "./preferenceActions";
 import { presetCatalog, setInstalledFilaments } from "./presetCatalog";
 import { saveSelection } from "./presetPersistence";
 import { invalidatedSlices, useApp } from "./store";
@@ -35,6 +36,7 @@ export async function syncPrinterAms(id: string) {
     installed_filaments: [...installedFilaments],
     state,
     mode: { kind: "overwrite" },
+    auto_calculate_flush: currentPreferences().autoCalculateFlush,
   });
   const current = useApp.getState();
   if (
