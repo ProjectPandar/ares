@@ -19,7 +19,6 @@ test("assembly filament strip assigns slots to objects, parts and keys and undo"
   const buttons = strip(page).getByRole("button");
   await expect(buttons).toHaveCount(3);
   const empty = await probe(page);
-  await page.mouse.click(10, 10);
   await buttons.nth(1).click();
   expect(await probe(page)).toEqual(empty);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -40,8 +39,11 @@ test("assembly filament strip assigns slots to objects, parts and keys and undo"
     expect(button).toEqual(swatch);
   }
   const before = await picks(page);
+  const part = before.find((item) => item.object === 10) ?? before[0]!;
+  const beforeColour = await pixel(page, [part.x, part.y]);
   await tree(page).locator('[data-object-id="10"]').click();
   await buttons.nth(1).click();
+  await expect.poll(() => pixel(page, [part.x, part.y])).not.toBe(beforeColour);
   await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(2);
   await page.getByRole("combobox", { name: "Selection Mode", exact: true }).selectOption("part");
   const row = tree(page).locator('[data-object-id="10"]');
@@ -60,9 +62,11 @@ test("assembly filament strip assigns slots to objects, parts and keys and undo"
   const beforeEmpty = await probe(page);
   await buttons.nth(1).click();
   expect(await probe(page)).toEqual(beforeEmpty);
+  await expect(page.locator(".notifications")).toBeHidden();
   await expect(shownTab(page).getByRole("button", { name: "Return", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Return", exact: true }).click();
   await expect(strip(page)).toHaveCount(0);
+  await expect(page.getByText("A prime tower requires that all objects have the same layer height")).toBeVisible();
   expect(before.length).toBeGreaterThan(0);
   const mid = before.find((item) => item.object === 10) ?? before[0]!;
   expect(await pixel(page, [mid.x, mid.y])).toContain(",");
@@ -79,6 +83,7 @@ test("Prepare digit keys assign slots and the strip follows added slots and over
   await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(2);
   await page.keyboard.press("1");
   await page.keyboard.press("0");
+  await page.waitForTimeout(700);
   await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(2);
   await page.getByRole("button", { name: "Assembly View", exact: true }).click();
   await expect(strip(page).getByRole("button")).toHaveCount(3);
