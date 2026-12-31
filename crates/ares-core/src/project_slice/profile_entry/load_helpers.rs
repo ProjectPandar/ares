@@ -32,6 +32,7 @@ pub(crate) fn cli_loaded_input<'a>(
     mode: Option<(crate::CliArrangeMode, bool, Option<bool>, Option<bool>)>,
     skip_objects: &'a [i32],
     repetitions: i32,
+    ensure_on_bed: bool,
 ) -> crate::project_slice::ProjectInput<'a> {
     match mode {
         Some((arrange, allow_rotations, allow_multicolor_oneplate, align_to_y_axis)) => {
@@ -42,7 +43,7 @@ pub(crate) fn cli_loaded_input<'a>(
                 allow_multicolor_oneplate,
                 align_to_y_axis,
                 plain_load: true,
-                ensure_on_bed: false,
+                ensure_on_bed,
                 skip_objects,
                 repetitions,
             }

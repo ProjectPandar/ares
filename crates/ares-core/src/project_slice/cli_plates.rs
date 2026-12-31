@@ -82,6 +82,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
     let enable_timelapse = context.enable_timelapse;
     let allow_rotations = context.cli_arrange_rotations;
     let allow_multicolor_oneplate = context.cli_allow_multicolor_oneplate;
+    let ensure_on_bed = context.cli_ensure_on_bed;
     let arrange = context.cli_arrange;
     let align = context.cli_align_to_y_axis;
     let placement = context.cli_placement();
@@ -275,6 +276,7 @@ fn slice_project_plates_to_sink<S: crate::GCodeSink>(
                             }),
                             skip_objects,
                             repetitions,
+                            ensure_on_bed,
                         ),
                         input,
                         embedded_raw.as_ref(),

@@ -339,10 +339,7 @@ pub(in crate::project::export) fn finish_plain_load(
     if options.ensure_on_bed {
         project.ensure_import_objects_on_bed();
     }
-    let own_settings = embedded
-        .as_ref()
-        .is_some_and(|entry| entry.settings.is_some());
-    let settings = (!own_settings && composes_presets(filename, presets))
+    let settings = composes_presets(filename, presets)
         .then(|| composed_settings(&project, overrides, options.uptodate))
         .transpose()?;
     let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects()));
