@@ -203,10 +203,11 @@ test("a cut and an opened painted object keep their parts and paint across prese
   await holdReplies(page);
   await pickPrinter(page, "Bambu Lab P1S");
   await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBeGreaterThan(0);
+  await releaseReplies(page);
+  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
   const painted = await objectsOf(page);
   expect(painted.some((object) => Object.values(object.painted).some(Boolean))).toBe(true);
-  await releaseReplies(page);
   await pickOther(page, "Process preset");
   await expectKept(page, painted);
   await pickOther(page, "Filament 1 preset");
