@@ -130,6 +130,7 @@ impl PlaterSession {
                 imex_mode: self
                     .plate_imex_mode(index)
                     .unwrap_or_else(|_| "primary".to_owned()),
+                imex_head_filament_map: plate.imex_head_filament_map.clone().unwrap_or_default(),
             })
             .collect()
     }

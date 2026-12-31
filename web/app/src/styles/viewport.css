@@ -363,3 +363,68 @@
   box-shadow: var(--shadow);
   white-space: pre;
 }
+
+/* IMEX per-head filament picker (IMEXFilamentPickerPopover.cpp), temporarily opened from the mode menu. */
+.imex-filament-popover {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  background: var(--panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
+  color: var(--text);
+  font-size: 13px;
+}
+.imex-filament-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+}
+.imex-filament-head {
+  min-width: 22px;
+}
+.imex-filament-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.imex-filament-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.imex-filament-option:hover {
+  background: var(--accent-checked);
+}
+.imex-filament-option[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.imex-filament-index {
+  min-width: 18px;
+  padding: 1px 0;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  text-align: center;
+  font-size: 11px;
+}
+.imex-filament-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
+}
+.imex-filament-check {
+  color: var(--accent-ink);
+  font-weight: 700;
+}

@@ -7,10 +7,12 @@ export function PlateImexModeMenu({
   plate,
   position,
   onClose,
+  onFilaments,
 }: {
   plate: number;
   position: [number, number];
   onClose: () => void;
+  onFilaments: (plate: number, at: [number, number]) => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const stored = useApp((state) => state.plateImex?.plates[plate]?.stored ?? "primary");
@@ -49,6 +51,16 @@ export function PlateImexModeMenu({
           {choice === "primary" ? "Primary" : choice}
         </button>
       ))}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          onFilaments(plate, position);
+        }}
+      >
+        Filaments per head…
+      </button>
     </div>
   );
 }

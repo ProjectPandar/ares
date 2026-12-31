@@ -24,6 +24,8 @@ pub(crate) struct EditedPlate {
     pub(crate) spiral_mode: Option<bool>,
     /// The plate's own `imex_parallel_mode` edit: `Some(mode)` writes the key, `None` erases it.
     pub(crate) imex_mode: Option<String>,
+    /// The plate's own `imex_head_filament_map` edit: `Some(map)` writes the key, `None` erases it.
+    pub(crate) imex_head_filament_map: Option<String>,
 }
 
 /// An object's instances after "Add instance" / "Remove instance" / "Delete": the loaded

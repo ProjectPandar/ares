@@ -26,6 +26,9 @@ pub(in crate::plater) struct Plate {
     /// The plate's own `imex_parallel_mode` key (`PartPlate::m_config`; `PartPlate.cpp:459-499`),
     /// `None` when it is Primary/absent.
     pub(in crate::plater) imex_mode: Option<String>,
+    /// The plate's own `imex_head_filament_map` key (`PartPlate.cpp:509-540`), raw string;
+    /// `None` when absent.
+    pub(in crate::plater) imex_head_filament_map: Option<String>,
 }
 
 impl Plate {
@@ -42,6 +45,7 @@ impl Plate {
             sequences: None,
             spiral_mode: None,
             imex_mode: None,
+            imex_head_filament_map: None,
         }
     }
 }

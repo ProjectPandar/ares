@@ -11,6 +11,7 @@ struct ImexPlateView {
     effective: String,
     kind: &'static str,
     conflict: bool,
+    head_filament_map: std::collections::BTreeMap<i32, i32>,
 }
 
 #[derive(Serialize)]
@@ -18,6 +19,7 @@ struct ImexPlateView {
 struct ImexModesView {
     is_imex: bool,
     choices: Vec<String>,
+    head_filaments: std::collections::BTreeMap<i32, Vec<i32>>,
     plates: Vec<ImexPlateView>,
 }
 
@@ -25,6 +27,7 @@ fn view(modes: PlateImexModes) -> String {
     let view = ImexModesView {
         is_imex: modes.is_imex,
         choices: modes.choices,
+        head_filaments: modes.head_filaments,
         plates: modes
             .plates
             .into_iter()
@@ -33,6 +36,7 @@ fn view(modes: PlateImexModes) -> String {
                 effective: plate.effective,
                 kind: plate.kind,
                 conflict: plate.conflict,
+                head_filament_map: plate.head_filament_map,
             })
             .collect(),
     };

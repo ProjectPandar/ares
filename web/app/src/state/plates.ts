@@ -238,6 +238,26 @@ export async function setPlateImexMode(plate: number, mode: string) {
   await runPlaterEdit((plater) => plater.setPlateImexMode(plate, mode), { snapshot: "set imex mode" });
 }
 
+/**
+ * Sets one head's filament (`IMEXFilamentPickerPopover.cpp:135-143`): one snapshot per actual
+ * change, named like `Plater::on_imex_ghost_click`'s commit. Choosing the head's first routed
+ * filament erases the override.
+ */
+export async function setPlateImexHeadFilament(plate: number, head: number, slot: number) {
+  const state = useApp.getState();
+  if (!state.plater) return;
+  const current = state.plateImex?.plates[plate]?.headFilamentMap ?? {};
+  const lanes = state.plateImex?.headFilaments[head] ?? [];
+  const selected = current[head] ?? lanes[0];
+  if (selected === slot) return;
+  const map: Record<string, number> = { ...current };
+  if (lanes[0] === slot) delete map[head];
+  else map[head] = slot;
+  await runPlaterEdit((plater) => plater.setPlateImexHeadFilamentMap(plate, map), {
+    snapshot: "edit imex head filament",
+  });
+}
+
 /** The plate's lock icon (Plater.cpp:23414-23419): toggles the plate's lock. */
 export async function lockPlate(index: number, locked: boolean) {
   await runPlaterEdit((plater) => plater.lockPlate(index, locked));

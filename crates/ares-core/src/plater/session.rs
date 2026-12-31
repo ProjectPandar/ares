@@ -125,6 +125,8 @@ pub struct PlaterPlate {
     pub has_plate_settings: bool,
     /// `PartPlate::get_imex_mode`: the plate's stored mode (`"primary"` when absent), kept for save.
     pub imex_mode: String,
+    /// `PartPlate::get_imex_head_filament_map`: the plate's stored map string, empty when absent.
+    pub imex_head_filament_map: String,
 }
 
 /// One `GLCanvas3D.cpp:3647-3661` prime-tower relocation notice, queued for the web layer.
@@ -276,6 +278,16 @@ impl PlaterSession {
                     crate::project::plate_config::own_imex_mode(&settings.metadata)
                 })
                 .filter(|mode| !mode.is_empty() && *mode != "primary")
+                .map(str::to_owned);
+            plate.imex_head_filament_map = project
+                .documents()
+                .model_settings
+                .plates
+                .get(index)
+                .and_then(|settings| {
+                    crate::project::plate_config::own_imex_head_filament_map(&settings.metadata)
+                })
+                .filter(|map| !map.is_empty())
                 .map(str::to_owned);
         }
         Self {

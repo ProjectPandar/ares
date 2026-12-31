@@ -262,6 +262,29 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
+    /// `PartPlate::set_imex_head_filament_map`: the plate's head -> filament map; entries equal to
+    /// the default are erased and an empty map removes the key.
+    #[wasm_bindgen(js_name = setPlateImexHeadFilamentMap)]
+    pub fn set_plate_imex_head_filament_map(
+        &mut self,
+        plate: usize,
+        map_json: &str,
+    ) -> Result<bool, JsValue> {
+        let map: std::collections::BTreeMap<i32, i32> =
+            serde_json::from_str(map_json).map_err(js_error)?;
+        self.session
+            .set_plate_imex_head_filament_map(plate, &map)
+            .map_err(js_error)
+    }
+
+    /// `PartPlate::reset_imex_head_filament_map`: erases the plate's map key.
+    #[wasm_bindgen(js_name = resetPlateImexHeadFilamentMap)]
+    pub fn reset_plate_imex_head_filament_map(&mut self, plate: usize) -> Result<bool, JsValue> {
+        self.session
+            .reset_plate_imex_head_filament_map(plate)
+            .map_err(js_error)
+    }
+
     /// "Arrange" (`ArrangeJob`): every plate, or with `plate` (0-based) that plate alone.
     pub fn arrange(&mut self, plate: Option<usize>, settings_json: &str) -> Result<(), JsValue> {
         let scope = plate.map_or(ArrangeScope::All, ArrangeScope::CurrentPlate);

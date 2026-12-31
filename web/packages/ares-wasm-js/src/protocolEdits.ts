@@ -50,6 +50,8 @@ export type PlaterEdit =
   | { op: "deletePlate"; index: number }
   | { op: "movePlate"; index: number }
   | { op: "setPlateImexMode"; plate: number; mode: string }
+  | { op: "setPlateImexHeadFilamentMap"; plate: number; map: Record<string, number> }
+  | { op: "resetPlateImexHeadFilamentMap"; plate: number }
   | { op: "lockPlate"; index: number; locked: boolean }
   | { op: "setPlateTicks"; plate: number; ticks: PlateTicks; eventType?: TickType }
   | { op: "selectPlate"; index: number }

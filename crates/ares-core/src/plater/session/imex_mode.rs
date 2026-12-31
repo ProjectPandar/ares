@@ -1,12 +1,17 @@
 //! IDEX/IQEX plate mode state (`PartPlate::get_imex_mode`, `get_effective_imex_mode`,
-//! `set_imex_mode`, `has_imex_multimaterial_conflict`, `PartPlate.cpp:459-507,1267-1324`).
+//! `set_imex_mode`, `has_imex_multimaterial_conflict`, `PartPlate.cpp:459-507,1267-1324`) and
+//! per-head filament map (`PartPlate.cpp:509-540`, `IMEXFilamentPickerPopover.cpp:28-147`).
+
+use std::collections::BTreeMap;
 
 use super::PlaterSession;
 use crate::SliceError;
 use crate::arrangement::imex_zones::{
     IMEX_PRIMARY_MODE, find_active_tools, imex_mode_kind, imex_primary_tool_for_mode,
+    parse_imex_head_filament_map,
 };
 use crate::options::PrinterGCodeSourceOptions;
+use crate::options::effective_physical_extruder_map;
 use crate::project::Project;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{ConfigOverrides, ProfileRequest};
@@ -18,6 +23,8 @@ pub struct PlateImexState {
     pub effective: String,
     pub kind: &'static str,
     pub conflict: bool,
+    /// `PartPlate::get_imex_head_filament_map` (`PartPlate.cpp:509-516`): head -> 1-based filament slot.
+    pub head_filament_map: BTreeMap<i32, i32>,
 }
 
 /// `Plater::select_plate_by_hover_id`'s IMEX query: `is_imex`, the ordered choices and every
@@ -26,6 +33,8 @@ pub struct PlateImexState {
 pub struct PlateImexModes {
     pub is_imex: bool,
     pub choices: Vec<String>,
+    /// `effective_physical_extruder_map` results: physical head -> its 1-based filament slots.
+    pub head_filaments: BTreeMap<i32, Vec<i32>>,
     pub plates: Vec<PlateImexState>,
 }
 
@@ -46,6 +55,82 @@ impl PlaterSession {
         let changed = item.imex_mode != next;
         if changed {
             item.imex_mode = next;
+            self.window_slices.remove(&(plate as u32 + 1));
+        }
+        Ok(changed)
+    }
+
+    /// `PartPlate::get_imex_head_filament_map` (`PartPlate.cpp:509-516`): the plate's own map,
+    /// head -> 1-based filament slot; empty when the key is absent.
+    pub fn plate_imex_head_filament_map(
+        &self,
+        plate: usize,
+    ) -> Result<BTreeMap<i32, i32>, SliceError> {
+        let item = self
+            .plates
+            .plates
+            .get(plate)
+            .ok_or_else(|| SliceError::InvalidInput(format!("there is no plate {plate}")))?;
+        Ok(item
+            .imex_head_filament_map
+            .as_deref()
+            .map(parse_head_filament_map)
+            .unwrap_or_default())
+    }
+
+    /// `PartPlate::set_imex_head_filament_map` (`PartPlate.cpp:518-536`) with the picker's
+    /// default-erase invariant (`IMEXFilamentPickerPopover.cpp:135-142`): an entry equal to the
+    /// head's first routed filament is dropped; an empty map removes the key and invalidates the
+    /// plate's stored slice.
+    pub fn set_plate_imex_head_filament_map(
+        &mut self,
+        plate: usize,
+        map: &BTreeMap<i32, i32>,
+    ) -> Result<bool, SliceError> {
+        let settings = self.project.settings();
+        let pem = effective_physical_extruder_map(
+            Some(&settings.printer.gcode.physical_extruder_map),
+            settings.project.print.nozzle_diameter.0.len(),
+        );
+        let default_for = |head: i32| {
+            pem.0
+                .iter()
+                .position(|route| route.0 == head)
+                .map(|index| index as i32 + 1)
+        };
+        let kept: BTreeMap<i32, i32> = map
+            .iter()
+            .filter(|entry| default_for(*entry.0) != Some(*entry.1))
+            .map(|(&head, &slot)| (head, slot))
+            .collect();
+        let next = if kept.is_empty() {
+            None
+        } else {
+            Some(format_head_filament_map(&kept))
+        };
+        let Some(item) = self.plates.plates.get_mut(plate) else {
+            return Err(SliceError::InvalidInput(format!(
+                "there is no plate {plate}"
+            )));
+        };
+        let changed = item.imex_head_filament_map != next;
+        if changed {
+            item.imex_head_filament_map = next;
+            self.window_slices.remove(&(plate as u32 + 1));
+        }
+        Ok(changed)
+    }
+
+    /// `PartPlate::reset_imex_head_filament_map` (`PartPlate.cpp:537-542`): erases the key and
+    /// invalidates the plate's stored slice.
+    pub fn reset_plate_imex_head_filament_map(&mut self, plate: usize) -> Result<bool, SliceError> {
+        let Some(item) = self.plates.plates.get_mut(plate) else {
+            return Err(SliceError::InvalidInput(format!(
+                "there is no plate {plate}"
+            )));
+        };
+        let changed = item.imex_head_filament_map.take().is_some();
+        if changed {
             self.window_slices.remove(&(plate as u32 + 1));
         }
         Ok(changed)
@@ -124,16 +209,19 @@ impl PlaterSession {
             let conflict = crate::print::validate::imex::has_imex_multimaterial_conflict(
                 printer, mixed, &used, &effective,
             );
+            let head_filament_map = self.plate_imex_head_filament_map(index)?;
             plates.push(PlateImexState {
                 stored,
                 effective,
                 kind,
                 conflict,
+                head_filament_map,
             });
         }
         Ok(PlateImexModes {
             is_imex: printer.is_imex.0,
             choices: imex_mode_choices_for(printer),
+            head_filaments: head_filaments_for(project),
             plates,
         })
     }
@@ -173,4 +261,31 @@ fn imex_mode_kind_for(printer: &PrinterGCodeSourceOptions, mode: &str) -> &'stat
         return "primary";
     }
     imex_mode_kind(&tools).as_str()
+}
+
+fn parse_head_filament_map(source: &str) -> BTreeMap<i32, i32> {
+    parse_imex_head_filament_map(source)
+        .into_iter()
+        .map(|(head, slot)| (head, slot as i32 + 1))
+        .collect()
+}
+
+fn format_head_filament_map(map: &BTreeMap<i32, i32>) -> String {
+    map.iter()
+        .map(|(head, slot)| format!("{head}:{slot}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn head_filaments_for(project: &Project) -> BTreeMap<i32, Vec<i32>> {
+    let settings = project.settings();
+    let pem = effective_physical_extruder_map(
+        Some(&settings.printer.gcode.physical_extruder_map),
+        settings.project.print.nozzle_diameter.0.len(),
+    );
+    let mut heads: BTreeMap<i32, Vec<i32>> = BTreeMap::new();
+    for (index, route) in pem.0.iter().enumerate() {
+        heads.entry(route.0).or_default().push(index as i32 + 1);
+    }
+    heads
 }

@@ -314,6 +314,10 @@ impl Project {
                 &mut settings.metadata,
                 plate.imex_mode.as_deref(),
             );
+            crate::project::plate_config::write_plate_imex_head_filament_map(
+                &mut settings.metadata,
+                plate.imex_head_filament_map.as_deref(),
+            );
             documents.model_settings.plates.push(settings);
             let Some(source) = source else {
                 continue;

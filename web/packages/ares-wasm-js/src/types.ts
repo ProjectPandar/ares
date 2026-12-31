@@ -298,12 +298,16 @@ export interface PlateImexState {
   effective: string;
   kind: "primary" | "copy" | "mirror" | "custom";
   conflict: boolean;
+  /** Head (0-based) -> 1-based filament slot (`PartPlate::get_imex_head_filament_map`). */
+  headFilamentMap: Record<string, number>;
 }
 
 /** `Plater::select_plate_by_hover_id`'s IMEX query answer. */
 export interface PlateImexModes {
   isImex: boolean;
   choices: string[];
+  /** Physical head (0-based) -> its 1-based routed filament slots (`effective_physical_extruder_map`). */
+  headFilaments: Record<string, number[]>;
   plates: PlateImexState[];
 }
 

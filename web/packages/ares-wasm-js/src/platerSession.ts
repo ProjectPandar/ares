@@ -371,6 +371,16 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "setPlateImexMode", plate, mode });
   }
 
+  /** Sets the plate's head -> filament map (`PartPlate::set_imex_head_filament_map`). */
+  setPlateImexHeadFilamentMap(plate: number, map: Record<string, number>): Promise<PlaterLayout> {
+    return this.edit({ op: "setPlateImexHeadFilamentMap", plate, map });
+  }
+
+  /** Resets the plate's head -> filament map (`PartPlate::reset_imex_head_filament_map`). */
+  resetPlateImexHeadFilamentMap(plate: number): Promise<PlaterLayout> {
+    return this.edit({ op: "resetPlateImexHeadFilamentMap", plate });
+  }
+
   /** Makes plate `index` (0-based) current (`PartPlateList::select_plate`); "Arrange all" reads its skirt offset. */
   selectPlate(index: number): Promise<PlaterLayout> {
     return this.edit({ op: "selectPlate", index });

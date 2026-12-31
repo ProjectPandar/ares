@@ -25,6 +25,7 @@ import { usePlateImexModes } from "../state/plateImex";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
+import { ImexFilamentPicker } from "./ImexFilamentPicker";
 import { PlateImexModeMenu } from "./PlateImexModeMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
 import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
@@ -135,6 +136,7 @@ export function ViewportView({
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [emptyMenu, setEmptyMenu] = useState<[number, number] | null>(null);
   const [imexMenu, setImexMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
+  const [imexFilaments, setImexFilaments] = useState<{ plate: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
@@ -198,6 +200,7 @@ export function ViewportView({
           setMenu(null);
           setEmptyMenu(null);
           setImexMenu(null);
+          setImexFilaments(null);
           void selectPlate(plate).then(() => setImexMenu({ plate, at }));
         };
       }
@@ -529,7 +532,19 @@ export function ViewportView({
       )}
       {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}
       {imexMenu && (
-        <PlateImexModeMenu plate={imexMenu.plate} position={imexMenu.at} onClose={() => setImexMenu(null)} />
+        <PlateImexModeMenu
+          plate={imexMenu.plate}
+          position={imexMenu.at}
+          onClose={() => setImexMenu(null)}
+          onFilaments={(plate, at) => setImexFilaments({ plate, at })}
+        />
+      )}
+      {imexFilaments && (
+        <ImexFilamentPicker
+          plate={imexFilaments.plate}
+          position={imexFilaments.at}
+          onClose={() => setImexFilaments(null)}
+        />
       )}
       {menu && (
         <ObjectMenu

@@ -21,6 +21,7 @@ impl PlaterSession {
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,
                 imex_mode: plate.imex_mode.clone(),
+                imex_head_filament_map: plate.imex_head_filament_map.clone(),
                 instances: plate
                     .instances
                     .iter()
