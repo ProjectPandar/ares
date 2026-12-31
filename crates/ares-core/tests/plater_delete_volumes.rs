@@ -13,6 +13,9 @@ const THREE_PARTS: &[u8] = include_bytes!(
 /// Object parts: 2, 2, 1.
 const THREE_OBJECTS: &[u8] =
     include_bytes!("../../../tests/parity/by-object-first-layer-order/three-object-pool.3mf");
+/// One object with two model parts and two instances.
+const ROTATED_DUP: &[u8] =
+    include_bytes!("../../../tests/parity/saved-multipart-affine-instances/rotated-duplicate.3mf");
 const CUT_CUBE: &[u8] = include_bytes!("../../../tests/parity/h2c-startup-hotend.3mf");
 
 #[test]
@@ -89,55 +92,109 @@ fn the_only_part_left_gives_its_settings_to_the_object() {
 }
 
 #[test]
-fn canvas_deletion_stops_at_a_refusal_and_keeps_earlier_deletions() {
+fn a_two_complete_objects_are_both_deleted() {
     let mut session = PlaterSession::load(THREE_OBJECTS.to_vec()).unwrap();
     assert_eq!(session.project().objects()[0].volumes().len(), 2);
     assert_eq!(session.project().objects()[1].volumes().len(), 2);
     let outcome = session
-        .delete_selected_volumes(&[(0, 0), (0, 1), (1, 0), (1, 1)])
+        .delete_selection(&[(0, 0, 0), (0, 0, 1), (1, 0, 0), (1, 0, 1)])
         .unwrap();
-    assert_eq!(outcome, DeleteVolumeOutcome::LastSolidPart);
+    assert_eq!(outcome, DeleteVolumeOutcome::Deleted);
+    assert_eq!(session.project().objects().len(), 1);
+    assert_eq!(session.project().objects()[0].volumes().len(), 1);
+}
+
+#[test]
+fn b_all_parts_of_one_copy_delete_only_that_copy_and_undo_restores_it() {
+    let mut session = PlaterSession::load(ROTATED_DUP.to_vec()).unwrap();
     assert_eq!(session.project().objects()[0].volumes().len(), 2);
+    assert_eq!(session.project().objects()[0].instances().len(), 2);
+    let before = session.snapshot();
+    let outcome = session.delete_selection(&[(0, 1, 0), (0, 1, 1)]).unwrap();
+    assert_eq!(outcome, DeleteVolumeOutcome::Deleted);
+    let object = &session.project().objects()[0];
+    assert_eq!(object.instances().len(), 1);
+    assert_eq!(object.volumes().len(), 2);
+    session.load_snapshot(&before);
+    assert_eq!(session.project().objects()[0].instances().len(), 2);
+}
+
+#[test]
+fn c_one_part_of_a_and_all_parts_of_b_go() {
+    let mut session = PlaterSession::load(THREE_OBJECTS.to_vec()).unwrap();
+    assert_eq!(session.project().objects().len(), 3);
+    let outcome = session
+        .delete_selection(&[(0, 0, 0), (1, 0, 0), (1, 0, 1)])
+        .unwrap();
+    assert_eq!(outcome, DeleteVolumeOutcome::Deleted);
+    assert_eq!(session.project().objects().len(), 2);
+    assert_eq!(session.project().objects()[0].volumes().len(), 1);
     assert_eq!(session.project().objects()[1].volumes().len(), 1);
 }
 
-#[test]
-fn list_rows_skip_a_refusal_and_continue() {
-    let mut session = PlaterSession::load(THREE_OBJECTS.to_vec()).unwrap();
-    let counts = |session: &PlaterSession| {
-        session
-            .project()
-            .objects()
-            .iter()
-            .map(|object| object.volumes().len())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(counts(&session), vec![2, 2, 1]);
-    let outcomes = session
-        .delete_volume_rows(&[(0, 1), (2, 0), (1, 1)])
-        .unwrap();
-    assert_eq!(
-        outcomes,
-        vec![
-            DeleteVolumeOutcome::Deleted,
-            DeleteVolumeOutcome::LastSolidPart,
-            DeleteVolumeOutcome::Deleted
-        ]
-    );
-    assert_eq!(counts(&session), vec![1, 1, 1]);
+fn world_corner(session: &PlaterSession, volume: usize) -> (f64, f64, f64) {
+    let object = &session.project().objects()[0];
+    let item = &object.volumes()[volume];
+    let point = object.instances()[0]
+        .transform()
+        .then(item.transform())
+        .transform_point(*item.mesh().vertices().first().unwrap());
+    (point.x, point.y, point.z)
 }
 
 #[test]
-fn all_parts_selected_from_canvas_delete_the_object_and_undo_restores_it() {
+fn d_rows_zero_and_one_leave_the_row_two_part_at_the_same_world_position() {
     let mut session = PlaterSession::load(THREE_PARTS.to_vec()).unwrap();
-    let before = session.snapshot();
-    let outcome = session
-        .delete_selected_volumes(&[(0, 0), (0, 1), (0, 2)])
-        .unwrap();
+    let ids = session.project().objects()[0]
+        .volumes()
+        .iter()
+        .map(|volume| volume.id())
+        .collect::<Vec<_>>();
+    let name = session.project().objects()[0].volumes()[2]
+        .name()
+        .to_owned();
+    let corner = world_corner(&session, 2);
+    let refusals = session.delete_volume_rows(0, &ids[..2]).unwrap();
+    assert!(refusals.is_empty());
+    let object = &session.project().objects()[0];
+    assert_eq!(object.volumes().len(), 1);
+    assert_eq!(object.volumes()[0].name(), name);
+    assert_eq!(world_corner(&session, 0), corner);
+    assert!(!ids.contains(&object.volumes()[0].id()));
+}
+
+#[test]
+fn e_all_three_rows_skip_the_disappeared_last_row_without_a_refusal() {
+    let mut session = PlaterSession::load(THREE_PARTS.to_vec()).unwrap();
+    let ids = session.project().objects()[0]
+        .volumes()
+        .iter()
+        .map(|volume| volume.id())
+        .collect::<Vec<_>>();
+    let name = session.project().objects()[0].volumes()[2]
+        .name()
+        .to_owned();
+    let corner = world_corner(&session, 2);
+    let refusals = session.delete_volume_rows(0, &ids).unwrap();
+    assert!(refusals.is_empty());
+    let object = &session.project().objects()[0];
+    assert_eq!(object.volumes().len(), 1);
+    assert_eq!(object.volumes()[0].name(), name);
+    assert_eq!(world_corner(&session, 0), corner);
+}
+
+#[test]
+fn f_one_part_of_one_copy_in_volume_mode_deletes_the_shared_part() {
+    let mut session = PlaterSession::load(ROTATED_DUP.to_vec()).unwrap();
+    let name = session.project().objects()[0].volumes()[1]
+        .name()
+        .to_owned();
+    let outcome = session.delete_selection(&[(0, 1, 0)]).unwrap();
     assert_eq!(outcome, DeleteVolumeOutcome::Deleted);
-    assert!(session.project().objects().is_empty());
-    session.load_snapshot(&before);
-    assert_eq!(session.project().objects()[0].volumes().len(), 3);
+    let object = &session.project().objects()[0];
+    assert_eq!(object.instances().len(), 2);
+    assert_eq!(object.volumes().len(), 1);
+    assert_eq!(object.volumes()[0].name(), name);
 }
 
 fn cut_connector_volume(session: &mut PlaterSession) -> (usize, usize) {
