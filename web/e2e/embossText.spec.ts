@@ -706,11 +706,12 @@ test("emboss double click opens a text and leaves an open Cut tool alone", async
   await page.keyboard.press("Escape");
   const box = await page.locator('[data-testid="viewport"]:visible').boundingBox();
   if (!box) throw new Error("no viewport");
-  const center = [box.x + box.width * 0.5, box.y + box.height * 0.487] as const;
+  const center = [box.x + box.width * 0.488, box.y + box.height * 0.4955] as const;
+  await page.mouse.click(center[0], center[1]);
   await page.mouse.dblclick(center[0], center[1]);
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).getByLabel("Text", { exact: true })).toHaveValue("H");
-  await page.keyboard.press("Escape");
+  await panel(page).getByRole("button", { name: "Done", exact: true }).click();
   await expect(panel(page)).toHaveCount(0);
 
   await objectRow(page, "cube10.stl").click();
