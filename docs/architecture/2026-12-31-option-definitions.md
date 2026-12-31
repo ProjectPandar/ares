@@ -203,3 +203,33 @@ support_small_pillar_diameter_percent.key: original=present ares=missing
 supports_enable.key: original=present ares=missing
 wrapping_exclude_area.default: original= ares=0x0
 ```
+
+
+## Repair (green)
+
+All 88 differences were removed by fixing the generator, not by editing generated files by hand:
+
+- `scripts/gen-configdef/parser.mjs`: a repeated `this->add`/`add_nullable` now continues the existing definition (preserving fields the later definition does not set, matching `ConfigDef::add`, `Config.cpp:363-372`); `init_sla_params` is parsed after `init_fff_params` with unknown technology tagged `sla`, adding the 76 SLA options (882 total). This restores `min = 0` on `retract_lift_above`/`retract_lift_below` and the copied filament variants.
+- `scripts/gen-configdef/output.mjs`: `nullable` now follows the compiled `ConfigOptionDef::nullable` field instead of folding in `ConfigOptionFloatsOrPercentsNullable` from the default constructor (`small_support_perimeter_speed` is false, matching the original). Runtime nil acceptance for `FloatsOrPercents` stays as before through `option_accepts_nil` in `crates/ares-core/src/options/registry.rs`.
+- `crates/ares-core/src/options/registry/definitions/table/`: stale canonical defaults corrected to match the compiled definitions: `head_wrap_detect_zone` and `wrapping_exclude_area` are empty points (`""`, not `"0x0"`), `material_correction` is `"1,1,1"` and `relative_correction` is `"1,1"`.
+- `node scripts/gen-configdef.mjs` regenerated `metadata.rs`, `cli_spellings.rs` and `print_config_def.json.deflate`; `node scripts/gen-configdef.mjs --check` reports up to date.
+
+After the repair the parity test compares 882 options and 28 fields each (24,696 field values; plus the metadata table ranges) and reports **0 differences**.
+
+## Range changes and command-line proof
+
+The only existing options whose range changed are the four `retract_lift_*` definitions; all now carry `min = 0` from the first definition (`PrintConfig.cpp:6238-6252`, `:6278-6290`):
+
+- `retract_lift_above`: min `None` -> `Some(0.0)`
+- `retract_lift_below`: min `None` -> `Some(0.0)`
+- `filament_retract_lift_above`: min `None` -> `Some(0.0)` (nullable copy of the same definition)
+- `filament_retract_lift_below`: min `None` -> `Some(0.0)` (nullable copy of the same definition)
+
+Command-line proof (`crates/ares-cli/tests/orca_parity/cli_definition_ranges.rs`, both lanes official and seeded): for `retract_lift_below -1` and `retract_lift_above -1`, each as a command-line option on `cube10.stl` and as an embedded `Metadata/project_settings.config` value in `floor.3mf`, Ares and the original produce the same exit code and identical stdout/stderr text. The CLI form exits 254 with `Params in command line error: retract_lift_below: -1 not in range [0, 3.40282e+38]` / `setup params error` (same for above); the embedded form exits 238 with `Param values in 3mf/config error: retract_lift_below: -1 not in range [0, 3.40282e+38]` (same for above).
+
+Other duplicate-add keys in `PrintConfig.cpp`: `preset_names` is re-added inside `PrintConfigDef` (first definition keeps its default, later label/tooltip/mode assignments apply; no remaining difference); `filament_extruder_id` and `scale` are defined in sibling `ConfigDef` objects (`GCodeConfigDef`, `ObjectsInfoConfigDef`), not in `print_config_def.options`, so they are outside this probe.
+
+## Verification notes
+
+- `scripts/verify-configdef.mjs` independently re-extracts 25 fields for 806 FFF keys from the C++ text and reconciles add counts. It still assumes last `add` wins (so it now reports 4 mismatches on the four `retract_lift_*` minima) and excludes `init_sla_params` (76 keys) and `default` values; it does not check any field or option the new compiled parity test does not. Proposal: retire it or rewrite its region scan to the repeated-add and SLA rules.
+- `crates/ares-cli/tests/configdef_context_metadata.rs` and `crates/ares-cli/tests/enum_metadata.rs` compare the generator's `--dump` output with `print_config_def_json()` for 16 context fields and 12 enum keys. They only add a generator-to-export consistency check (cache/dump artifacts), not a field or option absent from the new test, and share the generator's assumptions, so they could not catch the repeated-add/SLA/table differences. Proposal: keep one small generator-vs-export consistency test and retire the per-key duplicate lists.
