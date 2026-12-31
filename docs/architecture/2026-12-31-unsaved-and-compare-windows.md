@@ -258,6 +258,18 @@ exists in `web/app/src` or `crates/ares-core/src`.
 
 *Original 2.5.5 process comparison and the Ares read-only Compare presets window.*
 
+- First-window layout correction (A): the list is now a full-width fixed 50/25/25 % table
+  with a grey heading row, left-aligned type/page/group/option indentation (8/22/36/50 px),
+  a fixed 240 px scrolling list and a 22 x 22 non-shrinking wiki button; the 320 px viewport
+  keeps everything inside the window (`5a33385352`, `7be6288ab4`, `670136aff2`). Pictures:
+  `2026-12-31-unsaved-window-light.png` and `-dark.png`.
+- Compare presets (B): the printer box lists the installed visible printers through
+  `catalog.printers`, the comparison order includes layout widget rows (`printable_area` and
+  others), and the browser test checks the printer, process and filament pairs against the
+  2.5.5 pictures (including indexed values at N for `#N` keys)
+  (`5e7c28ad3c`, `82b11afb49`). The outdated Stinger transfer test now switches to the
+  incompatible Creality Ender-3 (`3e3a9bc856`).
+
 - Compare presets transfer (E3) and SyncExtruderParams (F) remain as proposed below.
 
 ## 6. Proposal in slices (each with a red test first)
