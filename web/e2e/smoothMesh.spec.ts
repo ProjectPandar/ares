@@ -39,6 +39,51 @@ function brokenPartsProject() {
   return Buffer.from(zipSync(entries));
 }
 
+/** A closed UV sphere binary STL with more than 250,000 triangles (over one million after subdivision). */
+function largeSphereStl() {
+  const slices = 320;
+  const stacks = 400;
+  const radius = 5;
+  const triangles = 2 * slices * (stacks - 1);
+  const bytes = Buffer.alloc(84 + triangles * 50);
+  bytes.write("large-sphere", 0);
+  bytes.writeUInt32LE(triangles, 80);
+  const point = (stack: number, slice: number): [number, number, number] => {
+    const phi = (Math.PI * stack) / stacks;
+    const theta = (2 * Math.PI * slice) / slices;
+    return [radius * Math.sin(phi) * Math.cos(theta), radius * Math.sin(phi) * Math.sin(theta), radius * Math.cos(phi)];
+  };
+  let offset = 84;
+  const triangle = (a: [number, number, number], b: [number, number, number], c: [number, number, number]) => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (const value of [...normal, ...a, ...b, ...c]) {
+      bytes.writeFloatLE(value, offset);
+      offset += 4;
+    }
+    bytes.writeUInt16LE(0, offset);
+    offset += 2;
+  };
+  const north = point(0, 0);
+  const south = point(stacks, 0);
+  for (let slice = 0; slice < slices; slice++) {
+    const next = (slice + 1) % slices;
+    triangle(north, point(1, slice), point(1, next));
+    for (let stack = 1; stack < stacks - 1; stack++) {
+      const a = point(stack, slice);
+      const b = point(stack + 1, slice);
+      const c = point(stack + 1, next);
+      const d = point(stack, next);
+      triangle(a, b, d);
+      triangle(b, c, d);
+    }
+    triangle(south, point(stacks - 1, next), point(stacks - 1, slice));
+  }
+  expect(offset).toBe(bytes.length);
+  return bytes;
+}
+
 function partCounts(scene: Awaited<ReturnType<typeof uiProbe>>) {
   return scene.objects[0].volumes
     .filter(({ type }) => type === "ModelPart")
@@ -130,4 +175,24 @@ test("Subdivision mesh keeps the good parts and shows the broken part notice", a
   await expect.poll(async () => partCounts(await uiProbe(page))).toEqual([before[0], [before[1][0], before[1][1] * 4]]);
   await page.keyboard.press(`${ctrl}+z`);
   await expect.poll(async () => partCounts(await uiProbe(page))).toEqual(before);
+});
+
+test("Subdivision mesh asks above one million faces and No changes nothing", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(page, "large-sphere.stl", largeSphereStl());
+  const before = await uiProbe(page);
+  const name = before.objects[0].name;
+  await objectList(page).locator(".object-row[data-object-id]").first().click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "OrcaSlicer warning" });
+  await expect(dialog).toContainText(
+    `Object "${name}" will exceed 1 million faces after this subdivision, which may increase slicing time. Do you want to continue?`,
+  );
+  await dialog.getByRole("button", { name: "No", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await uiProbe(page)).toEqual(before);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeDisabled();
 });
