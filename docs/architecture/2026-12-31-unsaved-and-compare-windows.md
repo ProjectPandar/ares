@@ -309,6 +309,20 @@ exists in `web/app/src` or `crates/ares-core/src`.
   Cancel buttons, the dirty-active-preset enable rule and message, both hover texts, pure-key
   whole-value writes with left unsaved edits, target selection, and printer extruder-count
   resizing are implemented (`9bccdd6802`, `bb11229cfe` and the CSS follow-up).
+- E3a/E3b follow-up: Start G-code shortening/FullCompare lines wrap at 320 px
+  (`f94e5fbd55`); Transfer checkbox parent/child ticks and unticked grey rows, draft-as-unsaved
+  title/leave question, the real-window Strength -> Standard project reference
+  (`tests/parity/compare-transfer/x1c-strength-to-standard.3mf`) and its browser G-code
+  comparison are covered. Process table gap checked: `TabPrint::build` has its Dependencies
+  page commented out (`Tab.cpp:3556-3568`), so `processLayout` has no widget rows and
+  `PROCESS_ORDER` needs no `compatible_printers` entry.
+
+![Original 2.5.5 Transfer on and Ares light Transfer on](2026-12-31-compare-transfer-on-light.png)
+
+![Original 2.5.5 Transfer on and Ares dark Transfer on](2026-12-31-compare-transfer-on-dark.png)
+
+*Transfer checkbox on in the original 2.5.5 window and in Ares light and dark themes.*
+
 - SyncExtruderParams (F) remains as proposed below.
 
 ## 6. Proposal in slices (each with a red test first)
