@@ -11,7 +11,7 @@ pub(crate) use config_export::{
     ConfigValueError, collect_config_entries, collect_config_entries_tolerant,
     collect_option_entries, config_block_with_compat_temperatures, escape_scalar_string,
     escape_string_vector_element, serialize_config_value, unescape_scalar_string,
-    validate_flush_matrix, write_config_block, write_config_block_lenient,
+    validate_flush_matrix, write_config_block,
 };
 pub(crate) use typed_legacy::{LegacyAction, find_explicit_rule, is_obsolete_input};
 mod config_types;

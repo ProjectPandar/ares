@@ -87,7 +87,10 @@ pub(in crate::project::export) fn saved_model(
                         full_cli_slice,
                         offset_seeds.contains(&(object.id(), volume_index)),
                     )?;
-                    if !full_cli_slice && let Some(settings) = settings.parts.get(volume_index) {
+                    if !full_cli_slice
+                        && !volume.mesh_stat_reset()
+                        && let Some(settings) = settings.parts.get(volume_index)
+                    {
                         part.mesh_stat = settings.mesh_stat.clone();
                     }
                     project_source_provenance(

@@ -57,7 +57,7 @@ impl PlaterSession {
     ) -> Result<Self, SliceError> {
         let model = Project::from_model_files(files)?;
         let mut project = crate::profiles::with_edited_profile_source(
-            crate::project_slice::ProjectInput::Model(&model),
+            crate::project_slice::ProjectInput::Model(&model, 1),
             (request.request(), request.composition()),
             &super::NO_EDITS,
             |source| crate::project_slice::load_profile_project(&source),

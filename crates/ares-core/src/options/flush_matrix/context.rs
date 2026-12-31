@@ -15,9 +15,6 @@ pub(crate) struct PreparationContext {
     pub(crate) sparse_filament_slots: bool,
     pub(super) filament_count: Option<usize>,
     pub(super) loaded_support: Option<Vec<crate::OrcaBool>>,
-    /// The plater's GUI edit route: a flow-type change recalculates only the switched nozzles
-    /// (`Tab.cpp:2604-2609`), not the CLI's full rebuild (`OrcaSlicer.cpp:3919`).
-    pub(super) plater_flow_calc: bool,
 }
 
 #[derive(Deserialize)]
@@ -101,10 +98,6 @@ impl PreparationContext {
         self.colour_override = true;
     }
 
-    pub(crate) fn mark_plater_flow_calc(&mut self) {
-        self.plater_flow_calc = true;
-    }
-
     pub(crate) fn for_overrides(mut self, overrides: &ConfigOverrides) -> Self {
         self.colour_override = overrides.contains_key("filament_colour");
         self
@@ -134,7 +127,6 @@ impl PreparationContext {
             sparse_filament_slots: false,
             filament_count: None,
             loaded_support: None,
-            plater_flow_calc: false,
         }
     }
 }

@@ -1,6 +1,10 @@
 //! `--center` placement: `Model.cpp:704-722` (`center_instances_around_point`)
 //! and `OrcaSlicer.cpp:4378-4392` (Z ground drop after centering).
 
+mod instance_box;
+
+use instance_box::merge_instance_volume_bounds;
+
 use super::{Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume};
 use crate::plater::transformation::{rotation, with_rotation};
 
@@ -326,10 +330,6 @@ pub(crate) fn instance_convex_hull_bbox(
                     f64::from(vertex[2]),
                 )));
             }
-        } else {
-            for vertex in volume.mesh().vertices() {
-                add(matrix.transform_point(*vertex));
-            }
         }
     }
     bounds
@@ -379,27 +379,6 @@ fn world_vertices(
                 .iter()
                 .map(move |vertex| matrix.transform_point(*vertex))
         })
-}
-
-fn merge_instance_volume_bounds(
-    bbox: &mut ([f64; 3], [f64; 3]),
-    transform: crate::Transform3d,
-    volume: &super::ProjectVolume,
-) {
-    let matrix = transform.then(volume.transform());
-    if let Some(hull) = volume.mesh().convex_hull_3d() {
-        for &[x, y, z] in &hull.vertices {
-            merge_bbox_point(
-                &mut bbox.0,
-                &mut bbox.1,
-                matrix.transform_point(Point3d::new(f64::from(x), f64::from(y), f64::from(z))),
-            );
-        }
-    } else {
-        for vertex in volume.mesh().vertices() {
-            merge_bbox_point(&mut bbox.0, &mut bbox.1, matrix.transform_point(*vertex));
-        }
-    }
 }
 
 fn merge_bbox_point(min: &mut [f64; 3], max: &mut [f64; 3], point: Point3d) {

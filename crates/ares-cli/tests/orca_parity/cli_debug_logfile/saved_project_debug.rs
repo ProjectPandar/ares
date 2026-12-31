@@ -54,6 +54,21 @@ fn saved_project_debug_warning_controls_match_native() {
     ] {
         compare(&runner, fixture, flags);
     }
+    let bare = fs::read(repo_root().join("tests/parity").join(CUBE)).unwrap();
+    let bare = strip_palette_options(&bare);
+    compare_bytes_owned(
+        &runner,
+        CUBE,
+        &[
+            "--debug".to_owned(),
+            "2".to_owned(),
+            "--filament-colour".to_owned(),
+            "#FF0000".to_owned(),
+            "--slice".to_owned(),
+            "0".to_owned(),
+        ],
+        &bare,
+    );
 }
 
 #[test]
@@ -187,8 +202,12 @@ fn compare(runner: &OrcaRunner, fixture: &str, flags: &[&str]) {
 }
 
 fn compare_owned(runner: &OrcaRunner, fixture: &str, flags: &[String]) {
-    let root = artifact_dir("saved-project-debug-");
     let bytes = fs::read(repo_root().join("tests/parity").join(fixture)).unwrap();
+    compare_bytes_owned(runner, fixture, flags, &bytes);
+}
+
+fn compare_bytes_owned(runner: &OrcaRunner, _fixture: &str, flags: &[String], bytes: &[u8]) {
+    let root = artifact_dir("saved-project-debug-");
     let argv: Vec<String> = flags
         .iter()
         .cloned()
@@ -211,7 +230,7 @@ fn compare_owned(runner: &OrcaRunner, fixture: &str, flags: &[String]) {
         fs::create_dir_all(cwd.join("stls")).unwrap();
         fs::create_dir_all(cwd.join("sd")).unwrap();
         fs::create_dir_all(&tmp).unwrap();
-        fs::write(cwd.join("input.3mf"), &bytes).unwrap();
+        fs::write(cwd.join("input.3mf"), bytes).unwrap();
         let output = Command::new(bin)
             .current_dir(&cwd)
             .env("TMPDIR", &tmp)
@@ -329,4 +348,31 @@ fn saved_project_one_filament_wrapping_keeps_prime_tower() {
             ],
         );
     }
+}
+
+fn strip_palette_options(input: &[u8]) -> Vec<u8> {
+    use std::io::{Cursor, Read, Write};
+    let mut archive = zip::ZipArchive::new(Cursor::new(input)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..archive.len() {
+        let mut file = archive.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).unwrap();
+        if file.name() == "Metadata/project_settings.config" {
+            let mut settings: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            if let Some(object) = settings.as_object_mut() {
+                object.remove("filament_colour");
+                object.remove("filament_settings_id");
+            }
+            bytes = settings.to_string().into_bytes();
+        }
+        output
+            .start_file(
+                file.name(),
+                zip::write::SimpleFileOptions::DEFAULT.compression_method(file.compression()),
+            )
+            .unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    output.finish().unwrap().into_inner()
 }

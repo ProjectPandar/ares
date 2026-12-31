@@ -53,6 +53,15 @@ impl PlaterSession {
         Self::from_source(SessionInput::Bytes(input), project)
     }
 
+    pub(in crate::plater) fn with_auxiliary(mut self, auxiliary: Vec<(String, Vec<u8>)>) -> Self {
+        self.auxiliary = auxiliary;
+        self
+    }
+
+    pub(in crate::plater) fn auxiliary(&self) -> &[(String, Vec<u8>)] {
+        &self.auxiliary
+    }
+
     /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).
     pub(in crate::plater) fn mark_command_line(&mut self) {
         self.plates.mark_command_line();

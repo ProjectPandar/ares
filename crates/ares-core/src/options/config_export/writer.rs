@@ -22,62 +22,7 @@ pub(crate) fn write_config_block(
     (compat_temperatures, is_bbl): (Option<(i32, i32)>, bool),
     output: &mut Vec<u8>,
 ) -> Result<(), SliceError> {
-    write_config_block_inner(
-        views,
-        raw_settings,
-        plate_index,
-        (compat_temperatures, is_bbl, false),
-        output,
-    )
-}
-
-/// Builds the config block for early placeholder consumers when the matrix
-/// size is invalid. The final export path validates the matrix after grouping.
-pub(crate) fn write_config_block_lenient(
-    views: &ProjectConfigViews,
-    raw_settings: (&ProjectSettingsRaw, ConfigComposer),
-    plate_index: usize,
-    (compat_temperatures, is_bbl): (Option<(i32, i32)>, bool),
-    output: &mut Vec<u8>,
-) -> Result<(), SliceError> {
-    write_config_block_inner(
-        views,
-        raw_settings,
-        plate_index,
-        (compat_temperatures, is_bbl, true),
-        output,
-    )
-}
-
-pub(crate) fn validate_flush_matrix(
-    views: &ProjectConfigViews,
-    plate_index: usize,
-) -> Result<(), SliceError> {
-    scaled_flush_matrix(&views.full).map_err(|error| {
-        SliceError::slicing(&views.full, plate_index as u32 + 1, error.to_string(), true)
-    })?;
-    Ok(())
-}
-
-fn write_config_block_inner(
-    views: &ProjectConfigViews,
-    raw_settings: (&ProjectSettingsRaw, ConfigComposer),
-    plate_index: usize,
-    (compat_temperatures, is_bbl, lenient_matrix): (Option<(i32, i32)>, bool, bool),
-    output: &mut Vec<u8>,
-) -> Result<(), SliceError> {
-    let scaled_flush = match scaled_flush_matrix(&views.full) {
-        Ok(matrix) => matrix,
-        Err(_) if lenient_matrix => None,
-        Err(error) => {
-            return Err(SliceError::slicing(
-                &views.full,
-                plate_index as u32 + 1,
-                error.to_string(),
-                true,
-            ));
-        }
-    };
+    let scaled_flush = scaled_flush_matrix(&views.full).ok().flatten();
     let mut entries = collect_config_entries(&views.full).map_err(config_error)?;
     crate::options::default_tolerance::restore_given(&mut entries, &views.given);
     // OrcaSlicer.cpp:4226,4250-4259: the G-code config block serializes the
@@ -111,6 +56,16 @@ fn write_config_block_inner(
     write_runtime_tail(compat_temperatures, is_bbl, &entries, &mut scratch);
     scratch.extend_from_slice(END);
     output.extend_from_slice(&scratch);
+    Ok(())
+}
+
+pub(crate) fn validate_flush_matrix(
+    views: &ProjectConfigViews,
+    plate_index: usize,
+) -> Result<(), SliceError> {
+    scaled_flush_matrix(&views.full).map_err(|error| {
+        SliceError::slicing(&views.full, plate_index as u32 + 1, error.to_string(), true)
+    })?;
     Ok(())
 }
 
