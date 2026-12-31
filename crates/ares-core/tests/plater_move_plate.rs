@@ -92,7 +92,7 @@ fn moving_a_plate_to_the_front_moves_its_objects_settings_and_gcodes_and_undo_re
     assert_eq!(translation(&session, 1, 0), second_position);
 }
 
-fn three_plates(wipe_x: &[f64], wipe_y: &[f64]) -> Vec<u8> {
+fn tower_project(plate_count: usize, wipe_x: &[f64], wipe_y: &[f64]) -> Vec<u8> {
     let mut source = ZipArchive::new(Cursor::new(TWO_PLATES)).unwrap();
     let mut output = ZipWriter::new(Cursor::new(Vec::new()));
     for index in 0..source.len() {
@@ -112,10 +112,12 @@ fn three_plates(wipe_x: &[f64], wipe_y: &[f64]) -> Vec<u8> {
             }
             "Metadata/model_settings.config" => {
                 member.read_to_string(&mut text).unwrap();
-                text = text.replace(
-                    "</config>",
-                    "<plate><metadata key=\"plater_id\" value=\"3\"/><metadata key=\"plater_name\" value=\"\"/><metadata key=\"locked\" value=\"false\"/></plate></config>",
-                );
+                if plate_count == 3 {
+                    text = text.replace(
+                        "</config>",
+                        "<plate><metadata key=\"plater_id\" value=\"3\"/><metadata key=\"plater_name\" value=\"\"/><metadata key=\"locked\" value=\"false\"/></plate></config>",
+                    );
+                }
             }
             _ => {
                 output.raw_copy_file(member).unwrap();
@@ -128,6 +130,14 @@ fn three_plates(wipe_x: &[f64], wipe_y: &[f64]) -> Vec<u8> {
         output.write_all(text.as_bytes()).unwrap();
     }
     output.finish().unwrap().into_inner()
+}
+
+fn three_plates(wipe_x: &[f64], wipe_y: &[f64]) -> Vec<u8> {
+    tower_project(3, wipe_x, wipe_y)
+}
+
+fn two_plates(wipe_x: &[f64], wipe_y: &[f64]) -> Vec<u8> {
+    tower_project(2, wipe_x, wipe_y)
 }
 
 #[test]
@@ -153,4 +163,20 @@ fn moving_a_plate_keeps_empty_tower_positions_empty() {
     assert_eq!(session.tower_positions(), (vec![], vec![]));
     assert!(session.move_plate_to_index(1, 0).unwrap());
     assert_eq!(session.tower_positions(), (vec![], vec![]));
+}
+
+#[test]
+fn moving_a_plate_keeps_extra_tower_positions() {
+    let mut session =
+        PlaterSession::load(two_plates(&[10.0, 20.0, 30.0], &[40.0, 50.0, 60.0])).unwrap();
+    assert_eq!(session.plates().len(), 2);
+    assert_eq!(
+        session.tower_positions(),
+        (vec![10.0, 20.0, 30.0], vec![40.0, 50.0, 60.0])
+    );
+    assert!(session.move_plate_to_index(1, 0).unwrap());
+    assert_eq!(
+        session.tower_positions(),
+        (vec![20.0, 10.0, 30.0], vec![50.0, 40.0, 60.0])
+    );
 }

@@ -178,9 +178,11 @@ impl PlaterSession {
             if values.is_empty() {
                 continue;
             }
-            // `ConfigOptionVector::resize(plate_count)` fills a short list with its first
-            // value and truncates a long one (`PartPlate.cpp:7186-7188`).
-            values.resize(len, values[0]);
+            // `if (opt->size() < m_plate_list.size()) opt->resize(...)` fills a short list
+            // with its first value (`PartPlate.cpp:7186-7188`); a longer list is left alone.
+            if values.len() < len {
+                values.resize(len, values[0]);
+            }
             let moved = values.remove(old_index);
             values.insert(new_index, moved);
         }
