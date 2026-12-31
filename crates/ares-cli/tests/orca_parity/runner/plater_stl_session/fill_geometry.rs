@@ -74,12 +74,12 @@ pub(super) fn run(label: &str, settings: Value, moved: bool) {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    let mut session = runtime
-        .block_on(PlaterSession::load_with_profiles(
-            input.clone(),
-            super::request(&presets, &overrides),
-        ))
-        .unwrap();
+    let loaded = ares_core::read_model_file("cube10.stl", &input).unwrap();
+    let mut session = PlaterSession::load_loaded_model_with_profiles(
+        &loaded,
+        super::request(&presets, &overrides),
+    )
+    .unwrap();
     let shift = if moved {
         session
             .translate_instance(0, 0, [20.0, -15.0, 3.0])

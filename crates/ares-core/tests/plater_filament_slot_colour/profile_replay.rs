@@ -85,9 +85,17 @@ async fn a_recolour_replayed_over_the_selected_presets_reaches_the_gcode_and_sav
         overrides: &overrides,
         placement: Placement::None,
     };
-    let mut session = PlaterSession::load_with_profiles(project, GuiProfileSliceRequest(request))
-        .await
-        .unwrap();
+    let imported = ares_core::import_three_mf(
+        project,
+        ares_core::LoadStrategy::LOAD_MODEL
+            | ares_core::LoadStrategy::LOAD_CONFIG
+            | ares_core::LoadStrategy::LOAD_AUXILIARY,
+        request,
+    )
+    .await
+    .unwrap();
+    let mut session =
+        PlaterSession::from_import_with_presets(imported, "two-slots.3mf", &catalog, &[]).unwrap();
     session
         .edit_filament_slots(colour(2, &["#00C1AE", "#0055FF"], true))
         .unwrap();

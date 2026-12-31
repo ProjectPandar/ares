@@ -37,12 +37,6 @@ const plater = {
     const { objects, plates } = await session.scene();
     return { objects: objects.map(({ instances }) => ({ instances })), plates };
   },
-  async loadMultipart(bytes: number[]) {
-    session = await slicer.createPlaterSessionFromStlFiles(
-      ["first.stl", "second.stl"].map((name) => ({ name, bytes: new Uint8Array(bytes) })),
-      { asMultipart: true, autoDrop: true },
-    );
-  },
   async scene() {
     const { positions, indices, ...scene } = await session.scene();
     return { ...scene, positions: Array.from(positions), indices: Array.from(indices) };

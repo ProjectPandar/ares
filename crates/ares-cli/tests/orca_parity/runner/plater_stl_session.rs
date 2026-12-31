@@ -158,14 +158,10 @@ fn plater_stl_session_centers_moves_and_slices_like_native() {
     };
     let overrides = ConfigOverrides::default();
     let stl = std::fs::read(super::super::repo_root().join("tests/parity/cube10.stl")).unwrap();
-    let mut session = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap()
-        .block_on(PlaterSession::load_with_profiles(
-            stl,
-            request(&presets, &overrides),
-        ))
-        .unwrap();
+    let loaded = ares_core::read_model_file("cube10.stl", &stl).unwrap();
+    let mut session =
+        PlaterSession::load_loaded_model_with_profiles(&loaded, request(&presets, &overrides))
+            .unwrap();
     // Loaded onto the empty LH Stinger plate: bbox center at the bed center (118, 138), grounded.
     let centered = native("stl-session-centered", &cube_at([118.0, 138.0, 0.0]));
     let actual = slice(&session, &presets);

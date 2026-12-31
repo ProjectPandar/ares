@@ -253,9 +253,6 @@ async fn browser_import_and_profile_save_keep_auxiliaries() {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_scene_auxiliaries(&saved);
 
-    let session = PlaterSession::load_with_profiles(input, GuiProfileSliceRequest(request))
-        .await
-        .unwrap();
     let saved = session
         .save_project_with_profiles(GuiProfileSliceRequest(request))
         .unwrap();

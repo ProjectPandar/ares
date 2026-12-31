@@ -133,8 +133,9 @@ async fn window_frames_match_exported_stl_for_loaded_and_edited_objects() {
     for shift in [[0.0f32, 0.0, 0.0], [20.0, 30.0, 5.0]] {
         let bytes = shifted(shift);
         let load = || async {
-            PlaterSession::load_with_profiles(
-                bytes.clone(),
+            let loaded = ares_core::read_model_file("cube10.stl", &bytes).unwrap();
+            PlaterSession::load_loaded_model_with_profiles(
+                &loaded,
                 ProfileSliceRequest {
                     filename: "cube10.stl",
                     catalog_json: &catalog,
@@ -144,7 +145,6 @@ async fn window_frames_match_exported_stl_for_loaded_and_edited_objects() {
                     placement: Placement::Center,
                 },
             )
-            .await
             .unwrap()
         };
         let mut s = load().await;
@@ -215,9 +215,8 @@ async fn off_centre_stl_fixture_matches_export_and_project_save() {
         overrides: &overrides,
         placement: Placement::Center,
     });
-    let session = PlaterSession::load_with_profiles(bytes.to_vec(), request)
-        .await
-        .unwrap();
+    let loaded = ares_core::read_model_file("off-centre.stl", bytes).unwrap();
+    let session = PlaterSession::load_loaded_model_with_profiles(&loaded, request).unwrap();
     assert_same("off-centre stl", &session);
     let separate = session.export_stl_all("x.3mf", &[], true).unwrap();
     assert_eq!(separate.files.len(), 1);
