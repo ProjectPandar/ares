@@ -124,6 +124,8 @@ pub(super) fn decide(
             }
             if wipe_eligible {
                 wipe_then_replan(output, state, travel::wipe_only_retract)?;
+            } else {
+                travel::makerware_extruder_off(output, state);
             }
         }
         travel::reset_e(output, state, false);

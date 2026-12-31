@@ -30,8 +30,8 @@ mod window;
 pub(crate) use window::export_window_sliced_3mf;
 
 pub(super) use object_ids::arranged_plate_object_offset;
-pub use object_ids::print_object_id;
 use object_ids::{arranges, saved_print_object_id};
+pub use object_ids::{print_object_id, print_object_id_for_project};
 
 mod options;
 mod package;

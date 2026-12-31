@@ -68,6 +68,21 @@ pub fn print_object_id(objects: u32, volumes: u32, arranged: bool) -> u32 {
         + arranged_plate_object_offset(arranged)
 }
 
+/// First `PrintObject` ID for a loaded geometry project, including split copies.
+pub fn print_object_id_for_project(project: &Project, arranged: bool) -> u32 {
+    let objects = project.objects();
+    let volumes = objects
+        .iter()
+        .map(|object| object.volumes().len() as u32)
+        .sum();
+    let instances = objects
+        .iter()
+        .map(|object| object.instances().len() as u32 + object.split_allocation.unwrap_or(0))
+        .sum();
+    print_object_id_for_plates(objects.len() as u32, volumes, instances, 0)
+        + arranged_plate_object_offset(arranged)
+}
+
 pub(super) fn print_object_id_for_plates(
     objects: u32,
     volumes: u32,

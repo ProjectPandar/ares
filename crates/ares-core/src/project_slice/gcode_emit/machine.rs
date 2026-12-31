@@ -117,14 +117,12 @@ pub(super) fn append_limits(
         && close_fan_layers(close_fan, initial_extruder_id) != 0
     {
         let comments = settings.process.print.gcode_comments.0;
-        let fan_comment = if comments { " ; disable fan" } else { "" };
-        let aux_comment = if comments {
-            " ; disable additional fan "
-        } else {
-            ""
-        };
-        output.extend_from_slice(
-            format!("M106 S0{fan_comment}\nM106 P2 S0{aux_comment}\n").as_bytes(),
+        super::fan::append_off(
+            output,
+            flavor,
+            comments,
+            settings.printer.gcode.part_cooling_fan_min_pwm.0.max(0) as u32,
+            true,
         );
     }
     Ok(())
@@ -350,7 +348,9 @@ pub(super) fn append_exhaust_and_preamble(
     use crate::options::GCodeFlavor;
     exhaust_fan::append_print_start(output, traversal, state);
     let gcode = &traversal.resolved.views;
-    output.extend_from_slice(b"G90\nG21\n");
+    if gcode.full.printer.gcode.gcode_flavor != GCodeFlavor::MakerWare {
+        output.extend_from_slice(b"G90\nG21\n");
+    }
     let marlin_family = matches!(
         gcode.full.printer.gcode.gcode_flavor,
         GCodeFlavor::MarlinLegacy
@@ -359,6 +359,7 @@ pub(super) fn append_exhaust_and_preamble(
             | GCodeFlavor::RepRapSprinter
             | GCodeFlavor::RepRapFirmware
             | GCodeFlavor::Repetier
+            | GCodeFlavor::Smoothie
             | GCodeFlavor::Teacup
     );
     if marlin_family {
