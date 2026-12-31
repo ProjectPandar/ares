@@ -32,6 +32,9 @@ export async function expectNative(capture: string, saved: string, directory: st
   setConfigLine(lines, "different_settings_to_system", expected ? cstyle(expected) : undefined);
   const inherits = full.inherits_group as string[] | undefined;
   setConfigLine(lines, "inherits_group", inherits ? cstyle(inherits) : undefined);
+  // The command line prints the project's text as its load rewrites it (PrintConfig.cpp:10083-10108); the window
+  // slices the value of its selected printer.
+  setConfigLine(lines, "thumbnails", full.thumbnails as string);
   // The window loads the presets inside the project before its config selects them (Plater.cpp:9460, 9642); the
   // probe has none and names a filament it doesn't know after the file.
   const inside = Object.keys(entries)

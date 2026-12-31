@@ -16,9 +16,12 @@ mod normal_support_entry_route;
 #[path = "profile_entry/partial_project_settings.rs"]
 mod partial_project_settings;
 
+#[path = "profile_entry/edited_presets.rs"]
+mod edited_presets;
+#[path = "profile_entry/filament_slots.rs"]
+mod filament_slots;
 #[path = "profile_entry/nozzle_diameter_system.rs"]
 mod nozzle_diameter_system;
-
 #[path = "profile_entry/saved_export_flush.rs"]
 mod saved_export_flush;
 
