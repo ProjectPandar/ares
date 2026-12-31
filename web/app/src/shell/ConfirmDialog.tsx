@@ -29,9 +29,7 @@ export function ConfirmDialog() {
       }}
     >
       <DialogHeader id="confirm-title" title={dialogState.title} close={() => answer(false)} />
-      <div className="dialog-body" style={{ whiteSpace: "pre-wrap" }}>
-        {dialogState.text}
-      </div>
+      <div className="dialog-body confirm-dialog-text">{dialogState.text}</div>
       <form method="dialog" className="dialog-footer">
         <button type="button" className="button" onClick={() => answer(false)}>
           No
