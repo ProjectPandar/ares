@@ -28,14 +28,6 @@ impl PartSelection {
         part.selected = selected;
         Ok(())
     }
-    pub fn toggle_selection(&mut self, index: usize) -> Result<(), SliceError> {
-        let part = self
-            .parts
-            .get_mut(index)
-            .ok_or_else(|| SliceError::InvalidInput(format!("there is no cut part {index}")))?;
-        part.selected = !part.selected;
-        Ok(())
-    }
     pub fn turn_over_selection(&mut self) {
         for part in &mut self.parts {
             part.selected = !part.selected;
@@ -72,7 +64,7 @@ impl PartSelection {
         let Some((index, _)) = nearest else {
             return false;
         };
-        let _ = self.toggle_selection(index);
+        self.parts[index].selected = !self.parts[index].selected;
         true
     }
 }
@@ -264,9 +256,8 @@ impl ProjectObject {
             upper.push(tool_upper);
             lower.push(tool_lower);
         }
-        let center_volume = !connectors.is_empty();
-        let upper = merge_solid_parts(upper, center_volume);
-        let lower = merge_solid_parts(lower, center_volume);
+        let upper = merge_solid_parts(upper);
+        let lower = merge_solid_parts(lower);
         let mut results = Vec::new();
         for (side, (volumes, choice)) in [
             (0usize, (upper, placement.upper)),
@@ -283,21 +274,35 @@ impl ProjectObject {
                 .fold(f64::INFINITY, f64::min);
             let min_z = if min_z.is_finite() { min_z } else { 0.0 };
             let index = results.len() as u32;
-            results.push(self.cut_object(
+            let mut result = self.cut_object(
                 selected,
                 volumes,
                 (object_id + index, label + index),
                 (rotation, min_z),
-            ));
+            );
+            if keep[0] && keep[1] {
+                result.name = format!("{}{}", source.name(), if side == 0 { "_A" } else { "_B" });
+            }
+            results.push(result);
+        }
+        for result in &mut results {
+            if result.volumes.len() != 1 {
+                continue;
+            }
+            let volume_transform = result.volumes[0].transform;
+            for instance in result
+                .instances
+                .iter_mut()
+                .chain(result.import_instances.iter_mut())
+            {
+                instance.transform = instance.transform.then(volume_transform);
+            }
+            result.volumes[0].transform = Transform3d::IDENTITY;
         }
         if results.is_empty() {
             return Err(SliceError::InvalidInput(
                 "the cut would keep no result".into(),
             ));
-        }
-        if results.len() == 2 {
-            results[0].name = format!("{}_A", source.name());
-            results[1].name = format!("{}_B", source.name());
         }
         for result in &mut results {
             let name = result.name.clone();

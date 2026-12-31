@@ -115,10 +115,7 @@ pub(super) fn cut_vertex(frame: Transform3d, point: Point3d) -> [f32; 3] {
 }
 
 /// `merge_solid_parts_inside_object` (`CutUtils.cpp:422-447`): merge and rename the solid parts.
-pub(super) fn merge_solid_parts(
-    volumes: Vec<ProjectVolume>,
-    center_volume: bool,
-) -> Vec<ProjectVolume> {
+pub(super) fn merge_solid_parts(volumes: Vec<ProjectVolume>) -> Vec<ProjectVolume> {
     let has_solid = volumes.iter().any(|volume| {
         volume.volume_type == ProjectVolumeType::ModelPart && volume.cut_connector.is_none()
     });
@@ -147,16 +144,11 @@ pub(super) fn merge_solid_parts(
         }
     }
     let (centered, center, _) = centered_mesh(mesh);
-    let transform = if center_volume {
-        Transform3d::IDENTITY.pretranslated(center)
-    } else {
-        Transform3d::IDENTITY
-    };
     let merged = ProjectVolume::new(
         source_path,
         0,
         centered,
-        transform,
+        Transform3d::IDENTITY.pretranslated(center),
         (
             String::new(),
             ProjectVolumeType::ModelPart,

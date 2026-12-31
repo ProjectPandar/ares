@@ -130,23 +130,25 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   cutByContour(
     object: number,
     instance: number,
-    plane: CutPlane,
-    selected: readonly boolean[],
-    keepUpper: boolean,
-    keepLower: boolean,
-    placement: CutPlacement,
-    keepPaint: boolean,
+    options: {
+      plane: CutPlane;
+      selected: readonly boolean[];
+      keepUpper?: boolean;
+      keepLower?: boolean;
+      placement?: CutPlacement;
+      keepPaint?: boolean;
+    },
   ): Promise<PlaterLayout> {
     return this.edit({
       op: "cutByContour",
       object,
       instance,
-      plane,
-      selected: [...selected],
-      placement,
-      keepUpper,
-      keepLower,
-      keepPaint,
+      plane: options.plane,
+      selected: [...options.selected],
+      placement: options.placement,
+      keepUpper: options.keepUpper,
+      keepLower: options.keepLower,
+      keepPaint: options.keepPaint,
     });
   }
 

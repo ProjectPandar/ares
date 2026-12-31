@@ -207,15 +207,13 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
       const frame = cutFrame(plane);
       if (grooveMode) await cutObjectWithGroove(object, instance, frame, groove);
       else if (selectionValid)
-        await cutObjectByContour(
-          object,
-          instance,
-          frame,
-          plane.parts!,
-          effectiveKeepUpper,
-          effectiveKeepLower,
+        await cutObjectByContour(object, instance, {
+          plane: frame,
+          selected: plane.parts!,
+          keepUpper: effectiveKeepUpper,
+          keepLower: effectiveKeepLower,
           placement,
-        );
+        });
       else if (hasConnectors) await cutObjectWithConnectors(object, instance, frame, placement);
       else if (effectiveKeepAsParts) await cutObjectToParts(object, instance, frame);
       else await cutObject(object, instance, frame, effectiveKeepUpper, effectiveKeepLower, placement);

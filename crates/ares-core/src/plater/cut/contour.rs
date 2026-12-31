@@ -52,11 +52,6 @@ impl PlaterSession {
         for (index, value) in selected.iter().enumerate() {
             selection.set_selected(index, *value)?;
         }
-        if selection.is_one_object() {
-            return Err(SliceError::InvalidInput(
-                "the cut keeps a single object".into(),
-            ));
-        }
         let offset = source.instances()[instance]
             .transform()
             .transform_point(crate::project::Point3d::new(0.0, 0.0, 0.0));

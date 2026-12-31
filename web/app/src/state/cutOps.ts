@@ -79,23 +79,23 @@ export function cutObject(
 export function cutObjectByContour(
   object: number,
   instance: number,
-  plane: CutFrame,
-  selected: readonly boolean[],
-  keepUpper: boolean,
-  keepLower: boolean,
-  placement: CutPlacement,
+  options: {
+    plane: CutFrame;
+    selected: readonly boolean[];
+    keepUpper: boolean;
+    keepLower: boolean;
+    placement: CutPlacement;
+  },
 ) {
   return performCut((plater) =>
-    plater.cutByContour(
-      object,
-      instance,
-      plane,
-      selected,
-      keepUpper,
-      keepLower,
-      placement,
-      keepPaintingAfterMeshChange(),
-    ),
+    plater.cutByContour(object, instance, {
+      plane: options.plane,
+      selected: options.selected,
+      keepUpper: options.keepUpper,
+      keepLower: options.keepLower,
+      placement: options.placement,
+      keepPaint: keepPaintingAfterMeshChange(),
+    }),
   );
 }
 

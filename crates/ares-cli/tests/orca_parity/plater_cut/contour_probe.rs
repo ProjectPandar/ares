@@ -230,3 +230,40 @@ fn contour_distributes_modifiers_to_touched_halves_matches_original() {
     );
     assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
 }
+
+#[test]
+fn contour_asymmetric_island_keeps_object_origin_matches_original() {
+    let input = read(SPLIT_DISCONNECTED);
+    let (receipt, _) = cut_by_contour(
+        &input,
+        [135.5, 136.0, -7.0],
+        &[true, false, false],
+        None,
+        false,
+    );
+    assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
+}
+
+#[test]
+fn contour_one_sided_selection_with_modifiers_matches_original() {
+    let input = read("tests/parity/planar-cut/clone-multivolume.3mf");
+    let (receipt, _) = cut_by_contour(&input, [80.0, 50.0, 5.0], &[true; 9], None, false);
+    assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
+}
+
+#[test]
+fn contour_asymmetric_island_with_rotated_instance_matches_original() {
+    let original = PlaterSession::load(read(SPLIT_DISCONNECTED)).unwrap();
+    let bytes = original.save_project(&ConfigOverrides::default()).unwrap();
+    let mut rotated = PlaterSession::load(bytes).unwrap();
+    rotated.set_absolute_rotation(0, 0, 2, 30.0).unwrap();
+    let input = rotated.save_project(&ConfigOverrides::default()).unwrap();
+    let (receipt, _) = cut_by_contour(
+        &input,
+        [135.5, 136.0, -7.0],
+        &[true, false, false],
+        None,
+        false,
+    );
+    assert_eq!(receipt["ok"], true, "probe receipt {receipt}");
+}
