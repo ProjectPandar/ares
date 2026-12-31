@@ -9,6 +9,8 @@ export function PlanarRows({
   busy,
   edit,
   setPlaneCenter,
+  resetDisabled,
+  onReset,
 }: {
   plane: CutPlaneState;
   useInches: boolean;
@@ -17,11 +19,13 @@ export function PlanarRows({
   busy: boolean;
   edit: (action: () => Promise<void>) => void;
   setPlaneCenter: (center: [number, number, number]) => Promise<void>;
+  resetDisabled: boolean;
+  onReset: () => void;
 }) {
   return (
     <>
-      <div className="cut-size">
-        <span>Size</span>
+      <div className="cut-row cut-size">
+        <span className="cut-label">Size</span>
         <span>
           {[0, 1, 2]
             .map((axis) => lengthToDisplay(plane.boundsMax[axis] - plane.boundsMin[axis], useInches).toFixed(2))
@@ -29,8 +33,9 @@ export function PlanarRows({
           {lengthUnit(useInches)}
         </span>
       </div>
-      <label className="cut-field">
-        <span>Cut position</span>
+      <div className="cut-row cut-position-row">
+        <span className="cut-label">Cut position</span>
+        <span>Z:</span>
         <input
           type="number"
           className="option-field"
@@ -50,7 +55,17 @@ export function PlanarRows({
           }}
         />
         <span className="cut-unit">{lengthUnit(useInches)}</span>
-      </label>
+        <button
+          type="button"
+          className="round-icon-button"
+          aria-label="Reset cutting plane"
+          title="Reset cutting plane"
+          disabled={busy || resetDisabled}
+          onClick={onReset}
+        >
+          ↺
+        </button>
+      </div>
     </>
   );
 }

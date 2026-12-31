@@ -10,6 +10,8 @@ export function NumberField({
   decimals = 2,
   disabled,
   unit,
+  ariaLabel,
+  hideLabel = false,
   onChange,
   onEditEnd,
 }: {
@@ -21,6 +23,8 @@ export function NumberField({
   decimals?: number;
   disabled?: boolean;
   unit?: string;
+  ariaLabel?: string;
+  hideLabel?: boolean;
   onChange: (value: number) => void;
   onEditEnd?: () => void;
 }) {
@@ -29,11 +33,11 @@ export function NumberField({
   const shown = draft ?? formatted;
   return (
     <label className="cut-field">
-      <span>{label}</span>
+      {!hideLabel && <span>{label}</span>}
       <input
         type="number"
         className="option-field"
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         min={min}
         max={max}
         step={step}

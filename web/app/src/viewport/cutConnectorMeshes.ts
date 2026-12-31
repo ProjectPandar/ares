@@ -1,11 +1,13 @@
 import type { CutConnector, CutConnectorValidation, CutPlaneState } from "@ares-slicer/wasm";
 import * as THREE from "three";
 
-const PLUG_COLOR = 0x3ba7e8;
-const DOWEL_COLOR = 0xf0a030;
-const SNAP_COLOR = 0xc070e0;
-const SELECTED_COLOR = 0x3fa9f5;
-const INVALID_COLOR = 0xe04b4b;
+const PLUG_COLOR = 0xffff00;
+const DOWEL_COLOR = 0x808000;
+const HOVERED_PLUG_COLOR = 0x00ffff;
+const HOVERED_DOWEL_COLOR = 0x008080;
+const SELECTED_PLUG_COLOR = 0x808080;
+const SELECTED_DOWEL_COLOR = 0x404040;
+const INVALID_COLOR = 0xff4d4d;
 
 function sectors(connector: CutConnector) {
   if (connector.attributes.type === "snap") return 32;
@@ -86,6 +88,10 @@ export class ConnectorLayer {
   #group = new THREE.Group();
   #meshes: THREE.Mesh[] = [];
   #materials: THREE.MeshBasicMaterial[] = [];
+  #dowel: boolean[] = [];
+  #selected: boolean[] = [];
+  #invalid: boolean[] = [];
+  #hovered: number | null = null;
   #screens: [number, number][] = [];
   #worlds: THREE.Vector3[] = [];
 
@@ -115,22 +121,12 @@ export class ConnectorLayer {
     const invalid = new Set(validation?.invalid ?? []);
     const probe = connectors.map((connector, index) => {
       const geometry = radialGeometry(sectors(connector), connector.attributes.style === "frustum" ? 0.5 : 1);
-      const color = invalid.has(index)
-        ? INVALID_COLOR
-        : selected[index]
-          ? SELECTED_COLOR
-          : connector.attributes.type === "dowel"
-            ? DOWEL_COLOR
-            : connector.attributes.type === "snap"
-              ? SNAP_COLOR
-              : PLUG_COLOR;
-      const material = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: invalid.has(index) ? 0.65 : 0.85,
-        side: THREE.DoubleSide,
-      });
+      this.#dowel.push(connector.attributes.type === "dowel");
+      this.#selected.push(Boolean(selected[index]));
+      this.#invalid.push(invalid.has(index));
+      const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
       this.#materials.push(material);
+      this.#paint(index, material);
       const mesh = new THREE.Mesh(geometry, material);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(connectorMatrix(state, connector, editing));
@@ -165,6 +161,35 @@ export class ConnectorLayer {
     this.container.dataset.cutConnectors = JSON.stringify({ connectors: probe });
   }
 
+  #paint(index: number, material: THREE.MeshBasicMaterial) {
+    const dowel = this.#dowel[index];
+    const invalid = this.#invalid[index];
+    const hovered = this.#hovered === index;
+    const color = invalid
+      ? INVALID_COLOR
+      : hovered
+        ? dowel
+          ? HOVERED_DOWEL_COLOR
+          : HOVERED_PLUG_COLOR
+        : this.#selected[index]
+          ? dowel
+            ? SELECTED_DOWEL_COLOR
+            : SELECTED_PLUG_COLOR
+          : dowel
+            ? DOWEL_COLOR
+            : PLUG_COLOR;
+    material.color.setHex(color);
+    material.opacity = invalid && !hovered ? 0.5 : 1;
+    material.transparent = invalid && !hovered;
+  }
+
+  setHovered(index: number | null) {
+    const next = index !== null && index >= 0 && index < this.#meshes.length ? index : null;
+    if (next === this.#hovered) return;
+    this.#hovered = next;
+    this.#materials.forEach((material, at) => this.#paint(at, material));
+  }
+
   screen(index: number): [number, number] | null {
     const world = this.#worlds[index];
     if (!world) return null;
@@ -191,6 +216,9 @@ export class ConnectorLayer {
     for (const material of this.#materials) material.dispose();
     this.#meshes = [];
     this.#materials = [];
+    this.#dowel = [];
+    this.#selected = [];
+    this.#invalid = [];
     this.#worlds = [];
   }
 

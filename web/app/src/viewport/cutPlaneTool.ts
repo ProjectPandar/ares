@@ -49,13 +49,15 @@ export class CutPlaneTool {
     window.addEventListener(
       "pointermove",
       (event) => {
-        if (this.#drag || !this.#line) return;
+        if (this.#drag) return;
+        const ray = this.overlay.ray(event);
+        this.overlay.hoverConnector(this.overlay.hitConnector(ray));
+        if (!this.#line) return;
         if (!event.shiftKey) {
           this.#line = null;
           this.overlay.showCutLine(null, null);
           return;
         }
-        const ray = this.overlay.ray(event);
         const end = addVec(this.overlay.linePoint(ray), ray.direction);
         this.overlay.showCutLine(this.#line.begin, end);
       },

@@ -81,6 +81,9 @@ export class CutPlaneOverlay {
       capture: true,
       signal: this.#listeners.signal,
     });
+    container.addEventListener("pointerleave", () => this.hoverConnector(null), {
+      signal: this.#listeners.signal,
+    });
     window.addEventListener("keydown", (event) => this.#tool.keyDown(event), {
       signal: this.#listeners.signal,
     });
@@ -214,6 +217,10 @@ export class CutPlaneOverlay {
 
   connectorScreen(index: number): [number, number] | null {
     return this.#connectors.screen(index);
+  }
+
+  hoverConnector(index: number | null) {
+    this.#connectors.setHovered(index);
   }
 
   showCutLine(begin: Vec3 | null, end: Vec3 | null) {

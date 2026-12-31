@@ -159,7 +159,6 @@ async function openDovetail(page: Page) {
 test("Cut Dovetail mode runs a groove cut", async ({ page }) => {
   test.setTimeout(180_000);
   const panel = await openDovetail(page);
-  await expect(panel.getByRole("button", { name: "Add connectors", exact: true })).toBeDisabled();
   await panel.getByLabel("Dovetail depth", { exact: true }).fill("1");
   await panel.getByLabel("Dovetail width", { exact: true }).fill("4");
   await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
@@ -258,7 +257,7 @@ test("Reset with connectors is one undo step", async ({ page }) => {
 test("Cut Dovetail fields use degree units, no count unit and state-driven reset arrows", async ({ page }) => {
   test.setTimeout(180_000);
   const panel = await openDovetail(page);
-  const field = (label: string) => panel.locator("label.cut-field").filter({ hasText: label }).first();
+  const field = (label: string) => panel.getByLabel(label, { exact: true }).locator("..");
   await expect(field("Dovetail flap angle").locator(".cut-unit")).toHaveText("°");
   await expect(field("Dovetail groove angle").locator(".cut-unit")).toHaveText("°");
   await expect(field("Dovetail count").locator(".cut-unit")).toHaveCount(0);
@@ -332,4 +331,40 @@ test("Cut Dovetail keeps Size and Cut position visible and has no Add connectors
       return raw ? (JSON.parse(raw) as { center: [number, number, number] }).center[2] : NaN;
     })
     .toBe(moved);
+});
+
+test("Cut Dovetail window keeps the original section layout", async ({ page }) => {
+  test.setTimeout(180_000);
+  const panel = await openDovetail(page);
+  for (const label of [
+    "Groove:",
+    "Multiple:",
+    "Depth",
+    "Width",
+    "Flap Angle",
+    "Groove Angle",
+    "Count",
+    "Gap",
+    "Spacing",
+    "After cut:",
+  ]) {
+    await expect(panel.getByText(label, { exact: true })).toBeVisible();
+  }
+  await expect(panel.getByLabel("Dovetail depth slider", { exact: true })).toBeVisible();
+  await expect(panel.getByLabel("Dovetail gap slider", { exact: true })).toBeVisible();
+  await expect(panel.locator(".cut-part-marker.upper")).toBeVisible();
+  await expect(panel.locator(".cut-part-marker.lower")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Perform cut", exact: true })).toHaveClass(/primary/);
+});
+
+test("Connector window keeps the original heading, rows and accent action", async ({ page }) => {
+  test.setTimeout(180_000);
+  const { panel } = await openConnectorPanel(page);
+  await expect(panel.getByText("Connectors", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Remove connectors", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Remove connectors", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Flip cut plane", exact: true })).toBeVisible();
+  await expect(panel.getByLabel("Depth slider", { exact: true })).toBeVisible();
+  await expect(panel.getByLabel("Size slider", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Confirm connectors", exact: true })).toHaveClass(/primary/);
 });

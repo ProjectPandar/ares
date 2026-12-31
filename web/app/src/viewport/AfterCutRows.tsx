@@ -26,7 +26,10 @@ function SideControls({
   const keepDisabled = controlsDisabled || lockKeep;
   return (
     <div className="cut-part-row">
-      <span className="cut-part-label">{label}</span>
+      <span className="cut-part-label">
+        <span className={`cut-part-marker ${side}`} aria-hidden="true" />
+        {label}
+      </span>
       <label>
         <input
           type="checkbox"
@@ -77,14 +80,12 @@ export function AfterCutRows({
   selectionValid,
   selectionOneObject,
   keepAsParts,
-  connectorsDisabled,
   resetDisabled,
   canPerform,
   lockKeep,
   sideDisabled,
   upper,
   lower,
-  onAddConnectors,
   onToggleParts,
   onReset,
   onPerform,
@@ -96,14 +97,12 @@ export function AfterCutRows({
   selectionValid: boolean;
   selectionOneObject: boolean;
   keepAsParts: boolean;
-  connectorsDisabled: boolean;
   resetDisabled: boolean;
   canPerform: boolean;
   lockKeep: boolean;
   sideDisabled: boolean;
   upper: SideChoice;
   lower: SideChoice;
-  onAddConnectors: () => void;
   onToggleParts: (checked: boolean) => void;
   onReset: () => void;
   onPerform: () => void;
@@ -111,12 +110,7 @@ export function AfterCutRows({
 }) {
   return (
     <>
-      <div className="cut-section-title">After cut</div>
-      {!grooveMode && (
-        <button type="button" className="button" disabled={connectorsDisabled} onClick={onAddConnectors}>
-          {hasConnectors ? "Edit connectors" : "Add connectors"}
-        </button>
-      )}
+      <div className="cut-section-title cut-after-title">After cut:</div>
       <SideControls
         side="upper"
         keep={upper.keep}
@@ -151,24 +145,34 @@ export function AfterCutRows({
         />
         Cut to parts
       </label>
+      <hr className="cut-separator" />
       <div className="cut-actions">
-        {!grooveMode && (
+        <div className="cut-actions-left">
+          {!grooveMode && (
+            <button
+              type="button"
+              className="button"
+              disabled={resetDisabled}
+              title="Reset the cutting plane, remove connectors, and clear part assignments."
+              onClick={onReset}
+            >
+              Reset
+            </button>
+          )}
+        </div>
+        <div className="cut-actions-right">
           <button
             type="button"
-            className="button"
-            disabled={resetDisabled}
-            title="Reset the cutting plane, remove connectors, and clear part assignments."
-            onClick={onReset}
+            className="button primary"
+            disabled={!canPerform || selectionOneObject}
+            onClick={onPerform}
           >
-            Reset
+            Perform cut
           </button>
-        )}
-        <button type="button" className="button" disabled={!canPerform || selectionOneObject} onClick={onPerform}>
-          Perform cut
-        </button>
-        <button type="button" className="button" disabled={busy} onClick={onClose}>
-          Cancel
-        </button>
+          <button type="button" className="button" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+        </div>
       </div>
     </>
   );
