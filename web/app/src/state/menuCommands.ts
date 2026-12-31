@@ -109,3 +109,18 @@ export async function invalidateCut(object: number) {
     throw error;
   }
 }
+
+export async function deleteAllConnectors(object: number) {
+  const { plater, scene, currentPlate } = useApp.getState();
+  if (!plater || !scene || scene.objects[object]?.isCut !== true) return;
+  takeSnapshot("Delete all connectors");
+  try {
+    const layout = await plater.deleteAllConnectors(object);
+    if (useApp.getState().plater !== plater) return;
+    await applyRefreshed(plater, layout, currentPlate);
+    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}

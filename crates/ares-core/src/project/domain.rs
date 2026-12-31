@@ -404,6 +404,10 @@ impl ProjectVolume {
         self.precise_seam
     }
 
+    pub fn is_cut_connector(&self) -> bool {
+        self.cut_connector.is_some()
+    }
+
     pub(crate) fn set_precise_seam(&mut self, precise_seam: Option<PreciseSeamType>) {
         self.precise_seam = precise_seam;
     }

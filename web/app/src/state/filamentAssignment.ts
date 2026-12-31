@@ -9,6 +9,7 @@ import type {
 import { reconcileFilamentSelectors } from "../sidebar/dynamicFilamentList";
 import { filamentNames, stringList } from "../sidebar/options";
 import { applyLayout } from "./plates";
+import { setSelectionOrigin, type SelectionOrigin } from "./selection";
 import { setSelectionMode } from "./selectionMode";
 import { useApp, type PresetSelection } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -102,10 +103,36 @@ export function sameTarget(a: FilamentSelection, b: FilamentSelection) {
   return a.object === b.object && a.volume === b.volume && a.instance === b.instance;
 }
 
-export function chooseFilamentTarget(target: FilamentSelection, mode: "select" | "toggle" | "context") {
+export function chooseFilamentTarget(
+  target: FilamentSelection,
+  mode: "select" | "toggle" | "context",
+  origin: SelectionOrigin = "canvas",
+) {
+  setSelectionOrigin(origin);
   const previous = useApp.getState().filamentSelection;
   const index = previous.findIndex((item) => sameTarget(item, target));
   if (mode === "context" && index !== -1) return;
+  if (mode === "toggle" && target.volume !== undefined) {
+    const previousParts = previous.filter((item) => item.volume !== undefined);
+    if (
+      previousParts.length > 0 &&
+      previousParts.every((item) => item.object === previousParts[0].object) &&
+      previousParts[0].object !== target.object
+    ) {
+      const active = previousParts.at(-1);
+      setSelectionMode("volume");
+      useApp.setState({
+        filamentSelection: previousParts,
+        selectedObject: active?.object ?? null,
+        selectedInstance: active?.instance ?? null,
+        objectInfoLoad: null,
+        layerRangeSelection: null,
+        layerRangeHint: null,
+        optionJump: null,
+      });
+      return;
+    }
+  }
   const targets =
     mode === "toggle" ? (index === -1 ? [...previous, target] : previous.filter((_, i) => i !== index)) : [target];
   const active = targets.at(-1);
