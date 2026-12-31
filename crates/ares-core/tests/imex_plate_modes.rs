@@ -309,3 +309,124 @@ fn plate_query_exposes_zone_rectangles_and_visual_theme() {
     assert_eq!(changed.plates[0].zones.collision[0].min, [200.0, 0.0]);
     assert_eq!(changed.plates[0].zones.collision[0].max, [210.0, 400.0]);
 }
+
+const IDENTITY: [f64; 16] = [
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+];
+
+fn translated(dx: f64, dy: f64) -> [f64; 16] {
+    let mut matrix = IDENTITY;
+    matrix[12] = dx;
+    matrix[13] = dy;
+    matrix
+}
+
+fn mirrored_x(translation_x: f64) -> [f64; 16] {
+    let mut matrix = IDENTITY;
+    matrix[0] = -1.0;
+    matrix[12] = translation_x;
+    matrix
+}
+
+fn mirrored_y(translation_y: f64) -> [f64; 16] {
+    let mut matrix = IDENTITY;
+    matrix[5] = -1.0;
+    matrix[13] = translation_y;
+    matrix
+}
+
+#[test]
+fn ghost_heads_are_absent_in_primary_and_follow_copy_and_mirror_transforms() {
+    let mut s = session(STANDARD);
+    assert!(s.plate_imex_modes().unwrap().plates[0].ghosts.is_empty());
+
+    s.set_plate_imex_mode(0, "copy").unwrap();
+    let modes = s.plate_imex_modes().unwrap();
+    assert_eq!(modes.plates[0].ghosts.len(), 1);
+    assert_eq!(modes.plates[0].ghosts[0].head, 1);
+    assert_eq!(modes.plates[0].ghosts[0].filament, Some(2));
+    assert_eq!(
+        modes.plates[0].ghosts[0].transform.to_column_major(),
+        translated(200.0, 0.0)
+    );
+
+    s.set_plate_imex_head_filament_map(0, &std::collections::BTreeMap::from([(1, 1)]))
+        .unwrap();
+    assert_eq!(
+        s.plate_imex_modes().unwrap().plates[0].ghosts[0].filament,
+        Some(1)
+    );
+
+    s.set_plate_imex_mode(0, "mirror").unwrap();
+    let mirror = s.plate_imex_modes().unwrap();
+    assert_eq!(mirror.plates[0].ghosts.len(), 1);
+    assert_eq!(mirror.plates[0].ghosts[0].head, 1);
+    assert_eq!(mirror.plates[0].ghosts[0].filament, Some(1));
+    assert_eq!(
+        mirror.plates[0].ghosts[0].transform.to_column_major(),
+        mirrored_x(420.0)
+    );
+}
+
+#[test]
+fn ghost_on_the_other_gantry_mirrors_in_y_and_keeps_x() {
+    let source = rewrite_archive(
+        STANDARD,
+        |settings| {
+            settings["imex_gantry_count"] = serde_json::json!("2");
+            settings["imex_tools_per_gantry"] = serde_json::json!("2");
+            settings["imex_mode_names"] = serde_json::json!(["primary", "mirror"]);
+            settings["imex_mode_active_tools"] = serde_json::json!(["", "0:P,2:M"]);
+        },
+        |_| {},
+    );
+    let mut s = session(&source);
+    s.set_plate_imex_mode(0, "mirror").unwrap();
+    let modes = s.plate_imex_modes().unwrap();
+    assert_eq!(modes.plates[0].ghosts.len(), 1);
+    assert_eq!(modes.plates[0].ghosts[0].head, 2);
+    assert_eq!(modes.plates[0].ghosts[0].filament, None);
+    assert_eq!(
+        modes.plates[0].ghosts[0].transform.to_column_major(),
+        mirrored_y(400.0)
+    );
+}
+
+#[test]
+fn ghost_skips_span_and_aggregates_the_other_gantry_to_its_representative() {
+    let source = rewrite_archive(
+        STANDARD,
+        |settings| {
+            settings["imex_gantry_count"] = serde_json::json!("2");
+            settings["imex_tools_per_gantry"] = serde_json::json!("2");
+            settings["imex_mode_names"] = serde_json::json!(["primary", "span-copy"]);
+            settings["imex_mode_active_tools"] = serde_json::json!(["", "0:P,1:S,2:C,3:C"]);
+        },
+        |_| {},
+    );
+    let mut s = session(&source);
+    s.set_plate_imex_mode(0, "span-copy").unwrap();
+    let modes = s.plate_imex_modes().unwrap();
+    assert_eq!(modes.plates[0].ghosts.len(), 1);
+    assert_eq!(modes.plates[0].ghosts[0].head, 2);
+    assert_eq!(
+        modes.plates[0].ghosts[0].transform.to_column_major(),
+        translated(0.0, 200.0)
+    );
+}
+
+#[test]
+fn ghost_heads_are_suppressed_with_firmware_managed_zones() {
+    let source = rewrite_archive(
+        STANDARD,
+        |settings| {
+            settings["imex_firmware_managed_zones"] = serde_json::json!("1");
+        },
+        |_| {},
+    );
+    let mut s = session(&source);
+    s.set_plate_imex_mode(0, "copy").unwrap();
+    let modes = s.plate_imex_modes().unwrap();
+    assert!(modes.plates[0].ghosts.is_empty());
+    assert_eq!(modes.plates[0].zones.copy.len(), 1);
+}
