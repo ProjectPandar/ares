@@ -260,9 +260,11 @@ impl ObjectEntry<'_> {
 pub(super) fn backup_object_entries(objects: &[Object]) -> Vec<ObjectEntry<'_>> {
     objects
         .iter()
-        .enumerate()
-        .map(|(index, object)| {
-            let backup_id = object.backup_id.unwrap_or((index + 1) as i32).max(0) as u32;
+        .map(|object| {
+            let backup_id = object
+                .backup_id
+                .expect("the backup plan gives every object an id")
+                as u32;
             let path = format!("3D/Objects/{}_{backup_id}.model", object.name);
             let resources = object
                 .parts

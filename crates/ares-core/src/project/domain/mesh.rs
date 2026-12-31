@@ -107,9 +107,6 @@ impl ProjectMesh {
         }
         Some((min, max))
     }
-    /// Loader mesh-cache identity (`bbs_3mf.cpp` mesh reuse): volumes
-    /// cloned from the same cached mesh compare equal for
-    /// `shares_print_toolpaths` (`Print.cpp:2211` `mesh_ptr()`).
     /// Backup member content identity: the shared mesh Arc and painting codes only.
     pub(crate) fn same_backup_content(&self, other: &Self) -> bool {
         std::sync::Arc::ptr_eq(&self.geometry, &other.geometry)
@@ -118,6 +115,9 @@ impl ProjectMesh {
                 .all(|&channel| self.paint_annotation(channel) == other.paint_annotation(channel))
     }
 
+    /// Loader mesh-cache identity (`bbs_3mf.cpp` mesh reuse): volumes
+    /// cloned from the same cached mesh compare equal for
+    /// `shares_print_toolpaths` (`Print.cpp:2211` `mesh_ptr()`).
     pub(crate) fn geometry_identity(&self) -> usize {
         std::ptr::from_ref(self.geometry.as_ref()) as usize
     }

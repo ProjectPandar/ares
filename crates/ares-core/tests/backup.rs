@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    BackupMember, ConfigOverrides, CoordinateType, ObjectInfoSelection, PaintChannel, PaintTool,
-    PartType, PlaterSession, PositionEdit, PrimitiveShape, backup_archive,
+    BackupMember, ConfigOverrides, CoordinateType, PaintChannel, PaintTool, PartType,
+    PlaterSession, PositionEdit, PrimitiveShape, backup_archive,
 };
 
 const TWO_OBJECTS: &[u8] =
@@ -166,17 +166,10 @@ fn adding_a_part_then_restoring_equals_the_normal_save() {
     let archive = backup_archive(&second.manifest, &all).unwrap();
     let restored = PlaterSession::load(archive).unwrap();
     let reopened = PlaterSession::load(expected).unwrap();
-    for object in 0..2 {
-        let selection = [ObjectInfoSelection {
-            object,
-            instance: Some(0),
-            volume: None,
-        }];
-        assert_eq!(
-            restored.selection_info(&selection, false).unwrap().text,
-            reopened.selection_info(&selection, false).unwrap().text
-        );
-    }
+    assert_eq!(
+        restored.save_project(&overrides).unwrap(),
+        reopened.save_project(&overrides).unwrap()
+    );
 }
 
 #[test]
