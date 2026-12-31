@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { splitInstances } from "../state/menuCommands";
+import { separateInstances } from "../state/menuCommands";
 import { useApp } from "../state/store";
 
 /** `m_instance_menu`: `MenuFactory::append_menu_item_instance_to_object` (`GUI_Factories.cpp:983-1003, 2124`). */
@@ -55,7 +55,7 @@ export function InstanceMenu({
         disabled={slicing || !canSplit}
         onClick={() => {
           onClose();
-          void splitInstances(object, instances);
+          void separateInstances(object, instances);
         }}
       >
         {all ? "Set as Individual Objects" : "Set as An Individual Object"}

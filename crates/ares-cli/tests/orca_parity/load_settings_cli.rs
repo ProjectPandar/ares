@@ -86,6 +86,8 @@ mod spiral_witness;
 mod support_path_extrusion;
 #[path = "load_settings_cli/unmatched_variant_flush.rs"]
 mod unmatched_variant_flush;
+#[path = "load_settings_cli/vendor_bundle_from.rs"]
+mod vendor_bundle_from;
 #[path = "load_settings_cli/vendor_duplicate_keys.rs"]
 mod vendor_duplicate_keys;
 #[path = "load_settings_cli/vendor_filament_id_admission.rs"]
@@ -110,6 +112,8 @@ mod vendor_nameless_include;
 mod vendor_preset_fixture;
 #[path = "load_settings_cli/vendor_printer_admission.rs"]
 mod vendor_printer_admission;
+#[path = "load_settings_cli/vendor_variant_chain.rs"]
+mod vendor_variant_chain;
 
 pub(crate) fn preset_files(directory: &Path, vendor_name: &str, printer: &str) -> Vec<String> {
     let profiles_root = crate::runner::repo_root().join("OrcaSlicer/resources/profiles");

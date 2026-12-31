@@ -75,7 +75,11 @@ test("Rename object from the menu, F2 and the list, with undo and illegal-name w
   await alert.getByRole("button", { name: "OK", exact: true }).click();
   await expect(objectRows(page).first().locator(".object-name")).toHaveText(original!);
 
-  await objectRows(page).first().locator(".object-name").dblclick();
+  await objectRows(page).first().click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Object menu", exact: true })
+    .getByRole("menuitem", { name: "Rename", exact: true })
+    .click();
   await expect(page.getByRole("dialog", { name: "Renaming", exact: true })).toBeVisible();
   await page
     .getByRole("dialog", { name: "Renaming", exact: true })

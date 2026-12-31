@@ -88,6 +88,12 @@ test("Ctrl+clicking a part of another object keeps only the first object's parts
   await page.keyboard.down("Control");
   await firstParts.nth(1).click();
   await page.keyboard.up("Control");
+  const dialog = page.getByRole("alertdialog", { name: "Ares - Info" });
+  await expect(dialog).toContainText("Selection conflicts");
+  await expect(dialog).toContainText(
+    "If the first selected item is a part, the second should be a part in the same object.",
+  );
+  await dialog.getByRole("button", { name: "OK" }).click();
   await expect(firstParts.nth(0)).toHaveAttribute("aria-selected", "true");
   await expect(firstParts.nth(1)).toHaveAttribute("aria-selected", "false");
 });

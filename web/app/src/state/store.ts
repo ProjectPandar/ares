@@ -304,6 +304,7 @@ export interface AppState {
   /** The Add Models unit/multipart question while open (`ModelFileQuestionDialog`). */
   modelFileQuestion: ModelFileQuestion | null;
   partMessage: string | null;
+  listSelectionConflict: string | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
   installedPrinters: InstalledPrinters;
@@ -447,6 +448,7 @@ export const useApp = create<AppState>(() => ({
   modelFilePrompt: null,
   modelFileQuestion: null,
   partMessage: null,
+  listSelectionConflict: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,
   vendors: installedVendors(storedConfig.installedPrinters),

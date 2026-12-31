@@ -5,22 +5,6 @@ import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
-/** `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`). */
-export async function splitInstances(object: number, instances: readonly number[]) {
-  const { plater, currentPlate } = useApp.getState();
-  if (!plater) return;
-  takeSnapshot("Instances to Separated Objects");
-  try {
-    const layout = await plater.splitInstances(object, instances);
-    if (useApp.getState().plater !== plater) return;
-    if (!(await applyRefreshed(plater, layout, currentPlate))) return;
-    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
-  } catch (error) {
-    if (useApp.getState().plater === plater) await discardSnapshot();
-    throw error;
-  }
-}
-
 /** `Plater::has_illegal_filename_characters` (`Plater.cpp:428-436`). */
 export const ILLEGAL_NAME_CHARACTERS = /[<>:/\\|?*"]/;
 export const ILLEGAL_NAME_MESSAGE = 'Invalid name, the following characters are not allowed: <>:/\\|?*"';
@@ -135,6 +119,23 @@ export async function deleteAllConnectors(object: number) {
     if (useApp.getState().plater !== plater) return;
     await applyRefreshed(plater, layout, currentPlate);
     useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
+/** `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`): one snapshot, selection clears. */
+export async function separateInstances(object: number, instances: readonly number[]) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater || instances.length === 0) return;
+  takeSnapshot("Instances to Separated Objects");
+  try {
+    const layout = await plater.splitInstances(object, instances);
+    const refreshed = await plater.scene();
+    if (useApp.getState().plater !== plater) return;
+    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
+    applyLayout(layout, currentPlate, refreshed.objects, refreshed);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;

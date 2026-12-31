@@ -49,6 +49,18 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
+    /// `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`).
+    #[wasm_bindgen(js_name = splitInstances)]
+    pub fn split_instances(&mut self, object: usize, instances: Vec<u32>) -> Result<bool, JsValue> {
+        let instances = instances
+            .into_iter()
+            .map(|i| i as usize)
+            .collect::<Vec<_>>();
+        self.session
+            .split_instances(object, &instances)
+            .map_err(js_error)
+    }
+
     /// `ObjectList::order_objects` (`GUI_ObjectList.cpp:7121-7160`): `order` is
     /// `name`, `filament`, `height` or `size`.
     #[wasm_bindgen(js_name = orderObjects)]
@@ -64,15 +76,6 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = canSetInstanceToObject)]
     pub fn can_set_instance_to_object(&self, object: usize) -> bool {
         self.session.can_set_instance_to_object(object)
-    }
-
-    /// `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`).
-    #[wasm_bindgen(js_name = splitInstances)]
-    pub fn split_instances(&mut self, object: usize, instances: &[u32]) -> Result<bool, JsValue> {
-        let selected: Vec<usize> = instances.iter().map(|&index| index as usize).collect();
-        self.session
-            .split_instances(object, &selected)
-            .map_err(js_error)
     }
 
     /// `ObjectList::invalidate_cut_info_for_object` (`GUI_ObjectList.cpp:3729-3748`).

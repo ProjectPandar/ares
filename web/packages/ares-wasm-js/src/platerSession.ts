@@ -346,6 +346,9 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "orderObjects", order, allPlates });
   }
 
+  splitInstances = (object: number, instances: readonly number[]): Promise<PlaterLayout> =>
+    this.edit({ op: "splitInstances", object, instances });
+
   deleteAllConnectors(object: number): Promise<PlaterLayout> {
     return this.edit({ op: "deleteAllConnectors", object });
   }
@@ -357,11 +360,6 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** `Plater::priv::can_set_instance_to_object` (`Plater.cpp:14898-14902`). */
   async canSetInstanceToObject(object: number): Promise<boolean> {
     return (await this.request({ kind: "platerCanSetInstanceToObject", sessionId: this.sessionId, object })) as boolean;
-  }
-
-  /** `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`). */
-  splitInstances(object: number, instances: readonly number[]): Promise<PlaterLayout> {
-    return this.edit({ op: "splitInstances", object, instances });
   }
 
   /**

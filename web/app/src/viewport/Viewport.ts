@@ -11,6 +11,7 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
+import { selectionTransform, type SelectionKey } from "../state/selectionTransform";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
 import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
 import { selectByRectangle } from "../state/selectionRectangle";
@@ -84,7 +85,7 @@ export class Viewport {
   onPick?: (objectId: number | null) => void;
   onPickPlate?: (plate: number) => void;
   /** A right click without a drag where instances can be edited. */
-  onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+  onContextPick?: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
@@ -708,6 +709,36 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
+  #selectionMeshes(keys: readonly SelectionKey[]) {
+    const chosen = new Set(keys.map((key) => key.join(":")));
+    const meshes: THREE.Mesh[] = [];
+    for (const group of this.#models.children) {
+      const ref = group.userData.ref as { object?: number; instance?: number } | undefined;
+      if (ref?.object === undefined || ref.instance === undefined) continue;
+      for (const child of group.children) {
+        if (!(child instanceof THREE.Mesh)) continue;
+        const volume = child.userData.volumeIndex as number | undefined;
+        if (volume !== undefined && chosen.has(`${ref.object}:${volume}:${ref.instance}`)) meshes.push(child);
+      }
+    }
+    return meshes;
+  }
+
+  /** `GLCanvas3D::zoom_to_selection` (`GLCanvas3D.cpp:2424`): frames the selection; false when nothing is selected. */
+  zoomToSelection(): boolean {
+    const box = new THREE.Box3();
+    this.#models.updateMatrixWorld(true);
+    const keys = selectionTransform(this.#loadedScene, useApp.getState().filamentSelection)?.keys ?? [];
+    for (const mesh of this.#selectionMeshes(keys)) box.expandByObject(mesh, true);
+    if (box.isEmpty() || !this.#attached) return false;
+    const center = camera.zoomToBox(this.#camera, box, "objects");
+    if (!center) return false;
+    this.#controls.target.copy(center);
+    this.#controls.update();
+    this.render();
+    return true;
+  }
+
   #zoom(target: camera.ZoomTarget) {
     camera.zoomToTarget(
       this.#camera,
