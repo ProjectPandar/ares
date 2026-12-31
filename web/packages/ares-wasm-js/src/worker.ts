@@ -31,6 +31,7 @@ import init, {
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import { freeSnapshots, handlePlaterEdit, handlePlaterSnapshots, sessionFor } from "./platerEdit.js";
+import { handleBrimEars } from "./workerBrimEars.js";
 import type { WorkerRequest, WorkerResponse } from "./protocol.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { crash, trapped } from "./workerCrash.js";
@@ -264,6 +265,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [JSON.parse(session(request.sessionId).layOnFacePlanes(request.object, request.instance)), []];
     case "platerInvalidValues":
       return [JSON.parse(session(request.sessionId).invalidValues()), []];
+    case "platerBrimEars":
+      return handleBrimEars(request, sessions);
     case "platerPlateTicks":
       return [JSON.parse(session(request.sessionId).plateTicks(request.plate)), []];
     case "platerEdit":

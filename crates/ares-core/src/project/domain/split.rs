@@ -77,6 +77,7 @@ impl Project {
                 let mut result = source.clone();
                 result.id = object_id;
                 result.name = name;
+                result.brim_points.clear();
                 result.volumes = vec![new_volume];
                 set_split_auto_drop(&mut instances, true);
                 set_split_auto_drop(&mut import_instances, true);

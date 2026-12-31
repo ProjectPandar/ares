@@ -1,5 +1,6 @@
 mod archive;
 mod brim_ear_points;
+pub use brim_ear_points::BrimPoint;
 mod cut_information;
 
 mod domain;

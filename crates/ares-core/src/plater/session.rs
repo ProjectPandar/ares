@@ -9,6 +9,7 @@ use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintC
 use crate::{Project, SliceError, Transform3d};
 
 mod auto_orient;
+mod brim_ears;
 mod edit_state;
 mod import;
 mod plates;
@@ -62,6 +63,9 @@ pub struct PlaterSession {
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
+    /// Active `GLGizmoBrimEars` editing cache.
+    pub(crate) brim_ears: Option<crate::brim_ears::BrimEarsEdit>,
+    pub(crate) brim_ears_prefs: crate::brim_ears::BrimEarsPrefs,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -244,6 +248,8 @@ impl PlaterSession {
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
             split_preview: None,
+            brim_ears: None,
+            brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
         }
     }
 

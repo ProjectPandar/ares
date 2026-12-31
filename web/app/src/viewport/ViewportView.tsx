@@ -1,5 +1,5 @@
 import type { MovesView, Scene, Toolpaths, ViewColors } from "@ares-slicer/wasm";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cmdDown, isShortcut } from "../shell/keys";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
@@ -20,6 +20,7 @@ import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
+import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useColorPainting } from "./useColorPainting";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
@@ -54,7 +55,14 @@ function currentPlateScene(scene: Scene, index: number): Scene {
 }
 
 /** GLGizmosManager's gizmo keys (GLGizmoMove3D, Rotate3D, Scale3D::on_init). */
-const GIZMO_KEYS: Record<string, GizmoMode> = { m: "move", r: "rotate", s: "scale", f: "flatten", c: "cut" };
+const GIZMO_KEYS: Record<string, GizmoMode> = {
+  m: "move",
+  r: "rotate",
+  s: "scale",
+  f: "flatten",
+  c: "cut",
+  e: "brimEars",
+};
 
 export function ViewportView({
   scene,
@@ -90,6 +98,7 @@ export function ViewportView({
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
+  const resetGizmo = useCallback(() => setGizmo(null), []);
   const gizmoOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
@@ -186,9 +195,15 @@ export function ViewportView({
       const mode = GIZMO_KEYS[key];
       if (!cmdDown(event) && mode) {
         const state = useApp.getState();
+        const object = state.scene?.objects.find(({ id }) => id === state.selectedObject);
         const available =
           state.selectedObject !== null &&
-          (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection));
+          (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
+          (mode !== "brimEars" ||
+            (object !== undefined &&
+              (state.selectedInstance === null
+                ? object.instances.length === 1
+                : state.selectedInstance >= 0 && state.selectedInstance < object.instances.length)));
         if (available) setGizmo((open) => (open === mode ? null : mode));
         return;
       }
@@ -207,6 +222,7 @@ export function ViewportView({
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
   useColorPainting(viewport, scene);
+  useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
   const drawn = useMemo(

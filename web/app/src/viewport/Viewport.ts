@@ -2,13 +2,14 @@ import type { CoordinateType, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
+import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import { rotateOnSphere, selectView, type ViewPreset, zoomToBox, type ZoomTarget } from "./camera";
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
-import { attachInstanceDrag, type DragHit, type EditHandlers, type InstanceRef } from "./instanceDrag";
+import { attachInstanceDrag, instanceDragHit, type EditHandlers } from "./instanceDrag";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
 import { PaintedVolumes } from "./paintedVolumes";
@@ -66,6 +67,7 @@ export class Viewport {
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
+  readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
   /** The user started orbiting away from a preset view. */
@@ -102,6 +104,7 @@ export class Viewport {
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
+    this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
     this.#resize = new ResizeObserver(() => this.#fitCanvas());
     this.#resize.observe(container);
     this.setColors(colors);
@@ -116,6 +119,7 @@ export class Viewport {
     const painting = () =>
       this.#edit && this.#gizmos.mode === "mmuSegmentation" ? this.#selection.group() : undefined;
     this.painted.attach(canvas, this.#camera, painting, signal);
+    this.brimEars.attach(canvas, signal);
     this.#controls.connect(canvas);
     attachPicking(
       canvas,
@@ -132,7 +136,11 @@ export class Viewport {
       canvas,
       this.#controls,
       this.#camera,
-      { hit: (raycaster) => this.#dragHit(raycaster), previewed: () => this.#placeGizmo() },
+      {
+        hit: (raycaster) =>
+          instanceDragHit(this.#models, !!this.#edit && this.#models.visible, this.#gizmos, this.#selection, raycaster),
+        previewed: () => this.#placeGizmo(),
+      },
       () => this.#edit,
       signal,
     );
@@ -193,15 +201,6 @@ export class Viewport {
     const group = this.#edit && this.#models.visible ? this.#selection.group() : undefined;
     this.#gizmos.place(group ?? null);
     this.render();
-  }
-  #dragHit(raycaster: THREE.Raycaster): DragHit | null {
-    if (!this.#edit || !this.#models.visible) return null;
-    const gizmo = this.#gizmos.hit(raycaster);
-    const hit = gizmo ? null : raycaster.intersectObject(this.#models, true)[0];
-    const group = gizmo ? this.#selection.group()! : hit?.object.parent;
-    return group
-      ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo }
-      : null;
   }
 
   setFlattenPlanes(
@@ -377,6 +376,7 @@ export class Viewport {
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
     this.#flatten.dispose();
+    this.brimEars.dispose();
     this.#gizmos.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();

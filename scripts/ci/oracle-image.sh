@@ -98,6 +98,10 @@ compute_tag() {
           tools/chain-probe/clone-selection.cpp \
           tools/chain-probe/clone-selection.patch \
           tools/chain-probe/clone-selection-fixture.py \
+          tools/chain-probe/brim-ears.nix \
+          tools/chain-probe/brim-ears.cpp \
+          tools/chain-probe/brim-ears.patch \
+          tools/chain-probe/brim-ears-cut.py \
           tools/chain-probe/gcode-thumbnails.nix \
           tools/chain-probe/gcode-thumbnails.cpp \
           tools/chain-probe/procgcode.patch \
@@ -180,7 +184,7 @@ spec = json.loads(Path(variants_path).read_text())
 
 roots = []
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "gcode-thumbnails",
+            "segment-colors", "preset-select", "three-mf-import", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "align-to-plate", "align-to-plate-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears", "gcode-thumbnails",
             "gdb", "patchelf", "glibcLocales"):
     if key in spec["variants"]:
         roots.append(spec["variants"][key])
@@ -211,7 +215,7 @@ for store_path in closure:
 seen_resources = {}
 dedup_bytes = 0
 for key in ("merged-oracle", "seed-replay", "plate-custom-gcodes", "preheat-move-durations",
-            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded"):
+            "segment-colors", "preset-select", "cut-groove", "split", "split-seeded", "center", "center-seeded", "drop", "drop-seeded", "center-multi", "center-multi-seeded", "align-front", "align-front-seeded", "align-back", "align-back-seeded", "align-left-right", "align-left-right-seeded", "align-center", "align-center-seeded", "distribute", "distribute-seeded", "align-z", "align-z-seeded", "extruder-clip", "extruder-clip-seeded", "align-cross-plate", "align-cross-plate-seeded", "align-centerz-distributez", "align-centerz-distributez-seeded", "printable-auto-drop", "printable-auto-drop-seeded", "clone-selection", "clone-selection-seeded", "brim-ears"):
     root = spec["variants"].get(key)
     if not root:
         continue
@@ -284,6 +288,16 @@ for key, store_path in sorted(spec["variants"].items()):
         if not probe.is_file() or not os.access(probe, os.X_OK):
             raise SystemExit(f"incomplete gcode-thumbnails observer package: {base}")
         checksums[f"{store_path}/bin/gcode-thumbnail-observer"] = sha256_file(probe)
+    if key == "brim-ears":
+        probe = base / "bin/brim-ears-probe"
+        support = base / "share/brim-ears-probe"
+        pin = support / "source-pin"
+        if not probe.is_file() or not os.access(probe, os.X_OK) or not pin.is_file():
+            raise SystemExit(f"incomplete brim-ears observer package: {base}")
+        if pin.read_text().strip() != orca_ref:
+            raise SystemExit(f"brim-ears observer source pin does not match {orca_ref}")
+        checksums[f"{store_path}/bin/brim-ears-probe"] = sha256_file(probe)
+        checksums[f"{store_path}/share/brim-ears-probe/source-pin"] = sha256_file(pin)
     if key == "cut-groove":
         probe = base / "bin/cut-groove"
         support = base / "share/cut-groove"

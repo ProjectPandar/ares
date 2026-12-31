@@ -150,6 +150,10 @@ fn import_record(record: &str, version: i32, points: &mut BTreeMap<i32, Vec<Brim
 }
 
 impl ProjectObject {
+    pub fn brim_points(&self) -> &[BrimPoint] {
+        &self.brim_points
+    }
+
     pub(crate) fn set_brim_points(&mut self, points: Vec<BrimPoint>) {
         self.brim_points = points;
     }
@@ -189,5 +193,15 @@ impl ProjectObject {
                 ([center[0], center[1]], point.head_front_radius)
             })
             .collect()
+    }
+}
+
+impl crate::Project {
+    pub(crate) fn object_brim_points(&self, object: usize) -> &[BrimPoint] {
+        &self.objects()[object].brim_points
+    }
+
+    pub(crate) fn set_object_brim_points(&mut self, object: usize, points: Vec<BrimPoint>) {
+        self.objects_mut()[object].brim_points = points;
     }
 }
