@@ -71,6 +71,17 @@ impl PresetCatalogHandle {
         Ok(choices)
     }
 
+    /// Whether a named preset fits the active printer and process (`Preset.cpp:771-851`).
+    pub fn preset_compatible(
+        &self,
+        kind: ProfileKind,
+        name: &str,
+        printer: Option<&str>,
+        process: Option<&str>,
+    ) -> bool {
+        crate::profiles::compatible::preset_compatible(self.catalog(), kind, name, printer, process)
+    }
+
     pub fn name_taken(&self, kind: ProfileKind, name: &str) -> bool {
         self.catalog().name_taken(kind, name)
     }
