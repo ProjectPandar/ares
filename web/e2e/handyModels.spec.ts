@@ -162,10 +162,11 @@ test("Add Handy models Orca Cube loads its two objects and arranges them like th
   await importAppFixture(page, "single.3mf", new Uint8Array(readFileSync(`${repositoryRoot}${SINGLE}`)));
   const submenu = await openHandySubmenu(page, await openDefaultMenu(page));
   await submenu.getByRole("menuitem", { name: "Orca Cube", exact: true }).click();
+  await expect
+    .poll(async () => (await uiProbe(page)).objects.map(({ name }) => name).sort(), { timeout: 60_000 })
+    .toEqual(["OrcaCube_v2.drc", "OrcaPlug_v2.drc", "cube10.stl"]);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   const probe = await uiProbe(page);
-  const names = probe.objects.map(({ name }) => name).sort();
-  expect(names).toEqual(["OrcaCube_v2.drc", "OrcaPlug_v2.drc", "cube10.stl"]);
   const saved = `${artifacts}cube.3mf`;
   await downloadProjectFile(page, saved);
   expect(boundsOf(saved, "OrcaCube_v2.drc").map((value) => Number(value.toFixed(3)))).toEqual([30, 30, 30]);
