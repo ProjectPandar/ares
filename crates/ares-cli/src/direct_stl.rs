@@ -140,21 +140,15 @@ pub(super) async fn run(
         && !mesh
         && args.export_settings.is_none()
     {
-        let palette = ares_core::Project::cli_palette_diagnostics_for_settings(
-            &[],
-            &[],
-            None,
+        args.diagnostics.log_cli_palette_diagnostics(
+            crate::diagnostics::CliPaletteDiagnostics {
+                settings: &[],
+                filaments: &[],
+                loaded_sources: None,
+                report: &output,
+            },
             &args.print_overrides,
-        )
-        .map_err(|error| {
-            crate::failure::slice_error_to_failure(
-                error,
-                &output,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        })?;
-        args.diagnostics.saved_project_diagnostics(palette);
+        )?;
         crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if selection > 1 {
             Vec::new()
@@ -224,21 +218,15 @@ pub(super) async fn run(
             let files = (&*settings, Some(&loaded_sources));
             args.diagnostics.variant_misses(None, files);
         }
-        let palette = ares_core::Project::cli_palette_diagnostics_for_settings(
-            &settings,
-            &filaments,
-            Some(&loaded_sources),
+        args.diagnostics.log_cli_palette_diagnostics(
+            crate::diagnostics::CliPaletteDiagnostics {
+                settings: &settings,
+                filaments: &filaments,
+                loaded_sources: Some(&loaded_sources),
+                report: &output,
+            },
             &args.print_overrides,
-        )
-        .map_err(|error| {
-            crate::failure::slice_error_to_failure(
-                error,
-                &output,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        })?;
-        args.diagnostics.saved_project_diagnostics(palette);
+        )?;
         crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if let Some(destination) = args.export_settings.clone() {
             let placement = args.arrange.placement_for_model(true, bbl_like, false);
