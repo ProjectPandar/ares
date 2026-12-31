@@ -113,10 +113,12 @@ test("Calibration > Pressure advance dialog matches PA_Calibration_Dlg and slice
   await gcodeDownload.saveAs(browserGcode);
 
   await page.getByRole("button", { name: "File", exact: true }).click();
-  const [projectDownload] = await Promise.all([
-    page.waitForEvent("download"),
-    page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-  ]);
+  const saveDialog = page.getByRole("dialog", { name: "Save file as", exact: true });
+  const projectDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Save Project", exact: true }).click();
+  await expect(saveDialog).toBeVisible();
+  await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
+  const projectDownload = await projectDownloadPromise;
   const savedProject = `${artifacts}prepared.3mf`;
   await projectDownload.saveAs(savedProject);
 
