@@ -8,6 +8,7 @@ import { installPrinters } from "./saveProjectSupport";
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const PROJECT = `${repositoryRoot}tests/parity/type1-generated-footprint/brim-off.3mf`;
 const ORIGINAL = `${repositoryRoot}tests/parity/published-window/brim-off.published.3mf`;
+const TWO_CATEGORIES = `${repositoryRoot}tests/parity/bbl-type1-tower/two-categories.3mf`;
 const KEYS = [
   "orca_published",
   "orca_published_keys",
@@ -132,4 +133,44 @@ test("dual-extruder inner tabs use the caller's Left and Right Extruder titles",
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page).getByRole("tab", { name: "Left Extruder", exact: true })).toBeVisible();
   await expect(dialog(page).getByRole("tab", { name: "Right Extruder", exact: true })).toBeVisible();
+});
+
+test("filament tab titles use the preset alias or bare name, not the text after the last slash", async ({ page }) => {
+  test.setTimeout(120_000);
+  await installPrinters(page, "Bambu Lab X1 Carbon");
+  await page.getByTestId("import-input").setInputFiles(TWO_CATEGORIES);
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await fileMenu(page).getByRole("menuitem", { name: "Publish 3MF…", exact: true }).click();
+  await expect(dialog(page)).toBeVisible();
+  await dialog(page).getByRole("tab", { name: "Filament", exact: true }).click();
+  await expect(dialog(page).getByRole("tab", { name: "Bambu Support For PLA/PETG", exact: true })).toBeVisible();
+});
+
+test("guide buttons are filled 24px accent circles with 16px icons", async ({ page }) => {
+  test.setTimeout(120_000);
+  await installPrinters(page, "Bambu Lab X1 Carbon");
+  await page.getByTestId("import-input").setInputFiles(PROJECT);
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await fileMenu(page).getByRole("menuitem", { name: "Publish 3MF…", exact: true }).click();
+  await expect(dialog(page)).toBeVisible();
+  const guide = dialog(page).getByRole("link", { name: "Wiki Guide", exact: true });
+  const style = await guide.evaluate((element) => {
+    const css = getComputedStyle(element);
+    const box = element.getBoundingClientRect();
+    const icon = element.querySelector("img")!.getBoundingClientRect();
+    return {
+      background: css.backgroundColor,
+      width: box.width,
+      height: box.height,
+      iconWidth: icon.width,
+      iconHeight: icon.height,
+    };
+  });
+  expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(style.width).toBe(24);
+  expect(style.height).toBe(24);
+  expect(style.iconWidth).toBe(16);
+  expect(style.iconHeight).toBe(16);
 });

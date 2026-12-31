@@ -185,6 +185,10 @@ test("a failed export closes the dialog and shows the separate Publish message w
       }
     };
   });
+  const errors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
   await open(page, BRIM);
   await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -193,6 +197,7 @@ test("a failed export closes the dialog and shows the separate Publish message w
   await expect(error).toContainText(
     "Failed to export the published 3MF file.\nPlease check whether the folder exists online or if other programs have the file open.",
   );
+  expect(errors.some((text) => text.includes("disk full"))).toBe(true);
   await error.getByRole("button", { name: "OK", exact: true }).click();
   await expect(error).toHaveCount(0);
 });
