@@ -134,7 +134,8 @@ async fn filaments(
     )
     .await
     .unwrap();
-    let session = PlaterSession::from_import_with_presets(imported, "p.3mf", &catalog).unwrap();
+    let session =
+        PlaterSession::from_import_with_presets(imported, "p.3mf", &catalog, &[]).unwrap();
     session.opened_presets().unwrap()
 }
 

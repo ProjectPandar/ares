@@ -277,3 +277,6 @@ mod zip_archive_reader;
 
 #[path = "opened_library_exclusions.rs"]
 mod opened_library_exclusions;
+
+#[path = "opened_project_embedded_preset.rs"]
+mod opened_project_embedded_preset;
