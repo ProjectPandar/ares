@@ -76,7 +76,7 @@ fn catalog() -> String {
 
 fn assets(name: &str, edits: Value) -> BedAssets {
     let overrides = ConfigOverrides::from_json(edits.to_string().as_bytes()).unwrap();
-    ares_core::bed_assets(&catalog(), name, &overrides).unwrap()
+    ares_core::bed_assets(&catalog(), name, &overrides, "Cool Plate").unwrap()
 }
 
 fn vendor_file(vendor: &str, file: &str) -> Option<BedFile> {

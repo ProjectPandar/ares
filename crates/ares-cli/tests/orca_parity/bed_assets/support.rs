@@ -196,7 +196,9 @@ pub(super) fn compare_users(probe: &Value, resources: &std::path::Path, catalog:
     let mut equal = 0;
     for item in probe["user_printers"].as_array().unwrap() {
         let name = item["name"].as_str().unwrap();
-        let assets = ares_core::bed_assets(catalog, name, &ConfigOverrides::default()).unwrap();
+        let assets =
+            ares_core::bed_assets(catalog, name, &ConfigOverrides::default(), "Cool Plate")
+                .unwrap();
         let detect = &item["detect_type"];
         if name == "Probe User Custom Files" {
             assert_eq!(
@@ -233,7 +235,7 @@ pub(super) fn compare_shapes(probe: &Value, resources: &std::path::Path, catalog
         let name = item["printer"].as_str().unwrap();
         let edits = json!({"printable_area": item["area"]});
         let overrides = ConfigOverrides::from_json(edits.to_string().as_bytes()).unwrap();
-        let assets = ares_core::bed_assets(catalog, name, &overrides).unwrap();
+        let assets = ares_core::bed_assets(catalog, name, &overrides, "Cool Plate").unwrap();
         let detect = &item["detect_type"];
         assert_eq!(
             assets.model,
@@ -254,4 +256,46 @@ pub(super) fn compare_shapes(probe: &Value, resources: &std::path::Path, catalog
         equal += 1;
     }
     equal
+}
+
+pub(super) fn compare_bed_parts(probe: &Value, catalog: &str) -> usize {
+    let models = probe["bed_parts"]
+        .as_object()
+        .expect("probe bed_parts object");
+    let mut equal = 0;
+    for (model, entry) in models {
+        let printer = entry["printer"].as_str().unwrap();
+        let types = entry["bed_types"].as_object().unwrap();
+        for (bed_type, expected) in types {
+            let assets =
+                ares_core::bed_assets(catalog, printer, &ConfigOverrides::default(), bed_type)
+                    .unwrap();
+            let expected = expected.as_array().unwrap();
+            assert_eq!(
+                assets.parts.len(),
+                expected.len(),
+                "{model} {bed_type} part count"
+            );
+            for (part, want) in assets.parts.iter().zip(expected) {
+                assert_part(part, want, model, bed_type);
+            }
+            equal += 1;
+        }
+    }
+    equal
+}
+
+fn assert_part(part: &ares_core::BedPart, want: &Value, model: &str, bed_type: &str) {
+    for (field, value) in [("x", part.x), ("y", part.y), ("w", part.w), ("h", part.h)] {
+        let want = want[field].as_f64().unwrap();
+        assert!(
+            (value - want).abs() < 1e-5,
+            "{model} {bed_type} {field}: {value} != {want}"
+        );
+    }
+    assert_eq!(
+        part.file,
+        want["file"].as_str().unwrap(),
+        "{model} {bed_type}"
+    );
 }

@@ -36,12 +36,13 @@ export class PresetCatalogBase {
   }
 
   /** Selected printer's bed model, texture and BBL flags, with `edits` applied. */
-  async bedAssets(name: string, edits: Record<string, string | string[]> = {}): Promise<BedAssets> {
+  async bedAssets(name: string, edits: Record<string, string | string[]>, bedType: string): Promise<BedAssets> {
     return (await this.call({
       kind: "catalogBedAssets",
       catalogId: this.catalogId,
       name,
       edits: JSON.stringify(edits),
+      bedType,
     })) as BedAssets;
   }
 

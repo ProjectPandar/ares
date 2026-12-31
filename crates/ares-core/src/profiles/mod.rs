@@ -1,6 +1,7 @@
 mod ams_sync;
 mod bed_asset;
 mod bed_assets;
+mod bed_parts;
 mod catalog;
 pub(crate) use ams_sync::HubAmsSync;
 pub use ams_sync::{
@@ -8,6 +9,7 @@ pub use ams_sync::{
     AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
 };
 pub use bed_assets::{BedAssets, BedFile, bed_assets};
+pub use bed_parts::BedPart;
 pub(crate) mod compatible;
 mod composition;
 pub(crate) mod entry;

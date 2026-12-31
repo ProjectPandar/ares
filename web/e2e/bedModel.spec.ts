@@ -162,3 +162,23 @@ test("an unreadable bed model falls back to the flat default bed", async ({ page
   expect(rgb(await pixelAt(page, [128, 262, 0]))).toBe(BG);
   await page.screenshot({ path: `${artifacts}broken-model-top.png` });
 });
+
+test("the bed model still loads when the plate type changes while the STL request is held", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/files/BBL/*.stl", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await openP1S(page);
+  await page.getByRole("button", { name: "Plate type", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Textured PEI Plate", exact: true }).click();
+  release();
+  await settled(page);
+  const model = await pixelAt(page, [128, 262, 0]);
+  expect(close(model, MODEL_LIGHT), `model pixel after plate change ${rgb(model)}`).toBe(true);
+  await page.screenshot({ path: `${artifacts}model-after-plate-change.png` });
+});

@@ -40,6 +40,7 @@ import { type CloudSession, storedConfig } from "./persistence";
 import { loadShowCenterOfMass } from "./centerOfMassPersistence";
 import { DEFAULT_PREFERENCES, type PreferencesConfig } from "./preferences";
 import type { PrinterPanel } from "./printerPanel";
+import type { SequenceInput } from "./plateSequences";
 import type { TypedSettings } from "./typedSettings";
 import type { ModelFilePrompt } from "./modelPrompt";
 import type { ModelFileQuestion } from "./modelFilePrompt";
@@ -260,6 +261,7 @@ export interface AppState {
   plateGroupingDialog: GroupingInput | null;
   /** The flushing volumes dialog opened from the zero-flush notice's link. */
   flushingVolumesDialog: FlushingVolumes | null;
+  plateSequencesDialog: SequenceInput | null;
   filamentSelection: FilamentSelection[];
   /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
   layerRangeSelection: LayerRangeSelection | null;
@@ -409,6 +411,7 @@ export const useApp = create<AppState>(() => ({
   plateGroupingRevision: 0,
   plateGroupingDialog: null,
   flushingVolumesDialog: null,
+  plateSequencesDialog: null,
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,

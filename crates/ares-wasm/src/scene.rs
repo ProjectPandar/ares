@@ -114,6 +114,7 @@ pub(super) fn project_scene(project: &Project) -> Result<SceneData, SliceError> 
             locked: None,
             instances: plate.instances().to_vec(),
             outside: Vec::new(),
+            has_plate_settings: project.plate_has_settings(index),
         })
         .collect();
     project_scene_with_plates(project, plates, None, "3mf", BTreeMap::new())

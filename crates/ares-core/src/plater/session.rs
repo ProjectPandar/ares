@@ -134,6 +134,9 @@ pub struct PlaterPlate {
     pub shape: ([f64; 2], [f64; 2]),
     /// Instances outside the plate (`instance_outside_set`).
     pub outside: Vec<(usize, usize)>,
+    /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): bed type, print sequence,
+    /// first/other-layers sequences or spiral mode is set on the plate.
+    pub has_plate_settings: bool,
 }
 
 pub use plates::TowerMoveNotice;

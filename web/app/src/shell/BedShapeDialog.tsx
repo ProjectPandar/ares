@@ -60,6 +60,7 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
       .bedShapeCreate(initial.current.points, initial.current.texture, initial.current.model)
       .then((created) => {
         if (mounted.current) applyState(created);
+        else void slicer.bedShapeClose(created.sessionId);
       });
     return () => {
       mounted.current = false;

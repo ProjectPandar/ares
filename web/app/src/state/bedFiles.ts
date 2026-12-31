@@ -2,8 +2,7 @@
  * Content-addressed bed texture/model files (`bed_custom_texture`, `bed_custom_model`).
  * The browser has no absolute paths, so an option value is `<sha256[0..16]>/<File.name>`,
  * keeping files with the same name in different folders apart as the original paths do.
- * The bytes live in their own IndexedDB database; W44 reuses these functions for
- * Create Printer and preset bundles.
+ * The bytes live in their own IndexedDB database.
  */
 import type { ParsedPresetBundle } from "@ares-slicer/wasm";
 
@@ -47,13 +46,6 @@ export async function putBedFile(value: string, bytes: Uint8Array): Promise<void
   } finally {
     db.close();
   }
-}
-
-/** Stores the file's bytes under the value returned; never deletes earlier files. */
-export async function saveBedFile(file: File): Promise<string> {
-  const { value, bytes } = await bedFileData(file);
-  await putBedFile(value, bytes);
-  return value;
 }
 
 /** The stored bytes of an option value, or undefined when this browser has never seen it. */

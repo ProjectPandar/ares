@@ -189,6 +189,48 @@ export async function deletePlate(index: number) {
   });
 }
 
+/**
+ * "Move plate to the front" (`Plater::select_plate_by_hover_id` action 7,
+ * `Plater.cpp:23608-23620`; `PartPlateList::move_plate_to_index(index, 0)`): the moved plate's
+ * slice and error move with it and plate 0 becomes current.
+ */
+export async function movePlate(index: number) {
+  const { plater } = useApp.getState();
+  if (!plater || index <= 0) return;
+  takeSnapshot("Move plate to front");
+  try {
+    const layout = await plater.movePlate(index);
+    if (useApp.getState().plater !== plater) return;
+    if (!layout) {
+      await discardSnapshot();
+      return;
+    }
+    const remap = <T>(record: Record<number, T>) => {
+      const next: Record<number, T> = {};
+      for (const [key, value] of Object.entries(record)) {
+        const old = Number(key);
+        next[old === index ? 0 : old < index ? old + 1 : old] = value;
+      }
+      return next;
+    };
+    const { plateSlices, plateErrors } = useApp.getState();
+    const slices = remap(plateSlices);
+    const errors = remap(plateErrors);
+    applyLayoutKeepingSlices(layout, 0);
+    const moved = slices[0];
+    useApp.setState({
+      plateSlices: slices,
+      plateErrors: errors,
+      slice: moved ?? errors[0] ?? { status: "idle" },
+      allPlatesStats: false,
+    });
+    if (moved?.toolpaths && useApp.getState().plater === plater) await plater.preview(1);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
 /** The plate's lock icon (Plater.cpp:23414-23419): toggles the plate's lock. */
 export async function lockPlate(index: number, locked: boolean) {
   await runPlaterEdit((plater) => plater.lockPlate(index, locked));
