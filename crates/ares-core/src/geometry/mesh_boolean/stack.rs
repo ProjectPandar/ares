@@ -64,3 +64,97 @@ fn combine(
         _ => Err(BooleanError::Engine),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{IndexedTriangleSet, Transform3d};
+
+    fn cuboid(min: [f32; 3], max: [f32; 3]) -> IndexedTriangleSet {
+        let corner = |index: usize| {
+            std::array::from_fn(|axis| {
+                if index >> (2 - axis) & 1 == 0 {
+                    min[axis]
+                } else {
+                    max[axis]
+                }
+            })
+        };
+        let vertices = (0..8).map(corner).collect();
+        let indices = [
+            [0, 2, 1],
+            [1, 2, 3],
+            [4, 5, 6],
+            [5, 7, 6],
+            [0, 1, 4],
+            [1, 5, 4],
+            [2, 6, 3],
+            [3, 6, 7],
+            [0, 4, 2],
+            [2, 4, 6],
+            [1, 3, 5],
+            [3, 7, 5],
+        ]
+        .into_iter()
+        .map(|[a, b, c]| [a, c, b])
+        .collect();
+        IndexedTriangleSet { vertices, indices }
+    }
+
+    fn volume(mesh: &IndexedTriangleSet) -> f64 {
+        let mut sum = 0.0;
+        for &[a, b, c] in &mesh.indices {
+            let p = mesh.vertices[a as usize].map(f64::from);
+            let q = mesh.vertices[b as usize].map(f64::from);
+            let r = mesh.vertices[c as usize].map(f64::from);
+            sum += p[0] * (q[1] * r[2] - q[2] * r[1]) - p[1] * (q[0] * r[2] - q[2] * r[0])
+                + p[2] * (q[0] * r[1] - q[1] * r[0]);
+        }
+        sum / 6.0
+    }
+
+    fn part(mesh: IndexedTriangleSet, op: BooleanOp, stack: BooleanStackOp) -> BooleanPart {
+        BooleanPart {
+            mesh,
+            transform: Transform3d::IDENTITY,
+            op,
+            stack,
+        }
+    }
+
+    #[test]
+    fn negative_part_first_is_not_added() {
+        let parts = [
+            part(
+                cuboid([0.0; 3], [10.0; 3]),
+                BooleanOp::Difference,
+                BooleanStackOp::Continue,
+            ),
+            part(
+                cuboid([5.0; 3], [15.0; 3]),
+                BooleanOp::Union,
+                BooleanStackOp::Continue,
+            ),
+        ];
+        let result = evaluate(&parts).unwrap();
+        assert!((volume(&result) - 1000.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn difference_push_group_first_yields_nothing() {
+        let parts = [
+            part(
+                cuboid([0.0; 3], [10.0; 3]),
+                BooleanOp::Difference,
+                BooleanStackOp::Push,
+            ),
+            part(
+                cuboid([5.0; 3], [15.0; 3]),
+                BooleanOp::Union,
+                BooleanStackOp::Pop,
+            ),
+        ];
+        let result = evaluate(&parts).unwrap();
+        assert!(result.indices.is_empty());
+    }
+}
