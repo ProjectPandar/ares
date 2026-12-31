@@ -1,4 +1,6 @@
 import { importFile } from "./actions";
+import { backupOwner, setRestarting } from "./autoBackup";
+import { restoreRecoveryOwner } from "./restoreBackup";
 import { importModelFile } from "./modelImport";
 import { saveRecovery, takeRecovery } from "./persistence";
 import { selectPrinter } from "./presets";
@@ -11,7 +13,8 @@ import { useApp } from "./store";
 /** Reloads the page for a new worker and module, keeping the current file and printer for recoverSession. */
 export async function restartEngine() {
   const { file, presetSelection } = useApp.getState();
-  if (file) await saveRecovery({ file, printer: presetSelection?.printer ?? null });
+  setRestarting();
+  if (file) await saveRecovery({ file, printer: presetSelection?.printer ?? null, owner: backupOwner });
   location.reload();
 }
 
@@ -23,7 +26,8 @@ export async function restartEngine() {
 export async function recoverSession() {
   const record = await takeRecovery();
   if (!record) return false;
-  const { file, printer } = record;
+  const { file, printer, owner } = record;
+  if (await restoreRecoveryOwner(owner)) return true;
   if (file.kind === "single") await importFile(new File([file.bytes as Uint8Array<ArrayBuffer>], file.name));
   else if (file.kind === "model")
     await importModelFile(new File([file.bytes as Uint8Array<ArrayBuffer>], file.name), file.decisions);

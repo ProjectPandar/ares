@@ -86,6 +86,7 @@ export async function deleteImport(key: IDBValidKey) {
 export interface RecoveryRecord {
   file: ModelFile;
   printer: string | null;
+  owner: string;
 }
 
 const RECOVERY_DB = "ares-recovery";

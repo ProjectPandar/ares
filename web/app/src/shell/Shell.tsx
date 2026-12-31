@@ -1,6 +1,6 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { leaveQuestionShown } from "../state/autoBackup";
+import { isRestarting, leaveQuestionShown } from "../state/autoBackup";
 import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
 import { useAutoReslice } from "../state/autoReslice";
 import { cancelStepImport, resolveStepImport } from "../state/importSession";
@@ -95,7 +95,7 @@ export function Shell() {
   // Only the browser's own beforeunload question, and only while the project is dirty.
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (isProjectUpToDate()) return;
+      if (isProjectUpToDate() || isRestarting()) return;
       leaveQuestionShown();
       event.preventDefault();
       event.returnValue = "";

@@ -1,6 +1,6 @@
 import { importFile } from "./actions";
 import { performBackup, withRestoreCandidate } from "./autoBackup";
-import { type BackupOwnerRecord, clearBackup, readBackupMembers } from "./backupStore";
+import { type BackupOwnerRecord, clearBackup, readBackupMembers, readBackupOwners } from "./backupStore";
 import { markProjectUnsaved } from "./projectDirty";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -27,6 +27,18 @@ async function restore({ owner, origin, manifest }: BackupOwnerRecord) {
   useApp.setState({ projectName, projectFile: origin || null });
   markProjectUnsaved();
   if (await performBackup()) await clearBackup(owner);
+}
+
+/** Restores one owner without a question (engine restart); true when it was stored. */
+export async function restoreRecoveryOwner(owner: string): Promise<boolean> {
+  let restored = false;
+  await navigator.locks.request(`ares-backup/${owner}`, async () => {
+    const record = (await readBackupOwners()).find((candidate) => candidate.owner === owner);
+    if (!record) return;
+    await restore(record);
+    restored = useApp.getState().plater !== null;
+  });
+  return restored;
 }
 
 /** The question of the start (`Plater.cpp:8366-8395`). */

@@ -47,7 +47,7 @@ export function leaveQuestionShown() {
 }
 
 function markClosed(event: PageTransitionEvent) {
-  if (event.persisted || !(leaveAsked || isProjectUpToDate())) return;
+  if (restarting || event.persisted || !(leaveAsked || isProjectUpToDate())) return;
   localStorage.setItem(CLOSED_KEY, JSON.stringify([...closedOwners(), backupOwner]));
 }
 
@@ -67,6 +67,17 @@ let lastEdit = Date.now();
 let waitDue: number | undefined;
 let lastState = useApp.getState();
 let closedDeletion: Promise<void> | undefined;
+let restarting = false;
+let lastSuccessfulBackup: number | null = null;
+
+/** Local time of the last successful backup, or null before one (or after a save drops it). */
+export const lastBackupAt = () => lastSuccessfulBackup;
+
+/** True while the page reloads for an engine restart (no leave question and no closed marker). */
+export const isRestarting = () => restarting;
+export function setRestarting() {
+  restarting = true;
+}
 
 function clearTimer() {
   if (timer !== undefined) clearTimeout(timer);
@@ -112,15 +123,19 @@ export async function performBackup(): Promise<boolean> {
       ? await plater.backupWithProfiles(args.catalog, args.profiles, args.request)
       : await plater.backup(args.overrides);
   if (useApp.getState().plater !== plater || useApp.getState().file !== file) return false;
+  const updatedAt = Date.now();
   const saved = await storeBackup({
     owner: backupOwner,
     origin: state.projectFile ?? "",
     manifest: patch.manifest,
     written: patch.written,
     removed: patch.removed,
-    updatedAt: Date.now(),
+    updatedAt,
   });
-  if (saved) markBackupSaved(requested);
+  if (saved) {
+    markBackupSaved(requested);
+    lastSuccessfulBackup = updatedAt;
+  }
   return saved;
 }
 
@@ -186,6 +201,7 @@ async function tick() {
 
 /** A saved project has no backup; the next one writes every member again. */
 export async function dropBackup() {
+  lastSuccessfulBackup = null;
   try {
     await clearBackup(backupOwner);
   } catch (error) {
