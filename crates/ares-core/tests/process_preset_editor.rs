@@ -397,3 +397,26 @@ fn system_filament_prefill_names_the_selected_printer_base() {
     let saved: Value = serde_json::from_slice(&saved).unwrap();
     assert_eq!(saved["compatible_printers"], json!(["Printer"]));
 }
+
+#[test]
+fn a_filament_draft_may_carry_its_own_variant_column_list() {
+    // Preset.cpp:4140-4183 add_correct_opts_to_diff walks the edited (opt_cur) entries:
+    // filament_extruder_variant has one edited entry equal to the first saved column, so no
+    // variant entry differs; nozzle_temperature#0 changes from 205 to 210, so the edited
+    // length one yields exactly ["nozzle_temperature#0"].
+    let input = json!({"vendors": [], "imports": [{"profiles": [
+        {"type": "filament", "name": "Two Columns", "filament_settings_id": ["Two Columns"],
+         "version": "2.5.5.0", "from": "User",
+         "filament_extruder_variant": ["Direct Drive Standard", "Direct Drive High Flow"],
+         "filament_type": ["PLA", "PLA"], "nozzle_temperature": ["205", "220"]}
+    ]}]})
+    .to_string();
+    let edits = ConfigOverrides::from_json(
+        br#"{"filament_extruder_variant":["Direct Drive Standard"],"nozzle_temperature":["210"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        ares_core::preset_dirty_options(&input, "filament", "Two Columns", &edits).unwrap(),
+        ["nozzle_temperature#0"]
+    );
+}
