@@ -1,3 +1,5 @@
+#define NANOSVG_IMPLEMENTATION
+#include <nanosvg/nanosvg.h>
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/Format/STL.hpp"
@@ -27,6 +29,8 @@ int main(int argc, char **argv)
     for (int row = 0; row < 4; ++row)
         for (int col = 0; col < 4; ++col)
             transform.matrix()(row, col) = values[col * 4 + row];
+    // load_stl() centers the mesh in its bounding box, so every input STL must have
+    // its bounding-box center at (0, 0, 0) and the matrix carries the intended shift.
     Model model;
     if (!load_stl(path.c_str(), &model) || model.objects.empty() || model.objects[0]->volumes.empty()) {
         std::cerr << "cannot load STL\n"; return 1;

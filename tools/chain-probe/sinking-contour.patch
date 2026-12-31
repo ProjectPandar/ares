@@ -12,5 +12,5 @@
 +add_executable(sinking-contour-actions sinking-contour.cpp)
 +target_compile_features(sinking-contour-actions PRIVATE cxx_std_17)
 +target_include_directories(sinking-contour-actions PRIVATE src deps_src)
-+target_link_libraries(sinking-contour-actions PRIVATE libslic3r nanosvg EXPAT::EXPAT)
++target_link_libraries(sinking-contour-actions PRIVATE libslic3r EXPAT::EXPAT)
  set_property(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT OrcaSlicer_app_gui)
