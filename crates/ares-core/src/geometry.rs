@@ -7,6 +7,7 @@ mod chain_points;
 mod clipper;
 mod clipper2;
 mod convex_hull;
+pub mod quadric_edge_collapse;
 mod quickhull;
 pub(crate) mod ray_triangle;
 pub use quickhull::{ConvexHull3d, convex_hull_3d};

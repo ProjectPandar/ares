@@ -27,6 +27,7 @@ import { useSupportPainting } from "./useSupportPainting";
 import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
+import { useSimplifyPreview } from "./useSimplifyPreview";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { GIZMO_KEYS, THUMBNAIL_SIZE, VIEW_KEYS, currentPlateScene } from "./viewportViewSupport";
@@ -253,9 +254,10 @@ export function ViewportView({
   }, [viewport, editable]);
 
   // The Preview canvas draws the current plate only (GLCanvas3D::_render: `only_current` off the View3D canvas).
+  const previewScene = useSimplifyPreview(viewport, scene, editable);
   const drawn = useMemo(
-    () => (editable || !scene ? scene : currentPlateScene(scene, currentPlate)),
-    [editable, scene, currentPlate],
+    () => (editable || !previewScene ? previewScene : currentPlateScene(previewScene, currentPlate)),
+    [editable, previewScene, currentPlate],
   );
   useEffect(() => {
     const origins = scene?.plates.map(({ origin }): [number, number] => origin ?? [0, 0]);

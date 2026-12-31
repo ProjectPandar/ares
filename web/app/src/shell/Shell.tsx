@@ -15,6 +15,7 @@ import { cmdDown, isShortcut, preferencesChord } from "./keys";
 import { LoadWarning } from "./LoadWarning";
 import { FixModelNotices } from "./FixModelNotices";
 import { ObjectInfoNotice } from "./ObjectInfoNotice";
+import { SimplifyNotices } from "./SimplifyNotices";
 import { TowerNotices } from "./TowerNotices";
 import { ToolErrorNotice } from "./ToolErrorNotice";
 import { MultipartDialog } from "./MultipartDialog";
@@ -168,6 +169,7 @@ export function Shell() {
           <ObjectInfoNotice />
           <FixModelNotices />
           <TowerNotices />
+          <SimplifyNotices />
           <SliceWarnings />
           <SliceConflictNotice />
           <SliceCheckNotice />

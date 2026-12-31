@@ -409,6 +409,29 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
   }
 
+  /**
+   * Applies a mesh already simplified by the detached Simplify worker to volume `volume` of object
+   * `object` (scene ids). Clears painting on the object's volumes and returns the applied layout.
+   */
+  async applySimplifiedMesh(
+    object: number,
+    volume: number,
+    vertices: Float32Array,
+    indices: Uint32Array,
+    keepPainting: boolean,
+  ): Promise<{ paintingRemoved: boolean; layout: PlaterLayout }> {
+    const request = {
+      kind: "platerApplySimplifiedMesh",
+      sessionId: this.sessionId,
+      object,
+      volume,
+      vertices: vertices.slice(),
+      indices: indices.slice(),
+      keepPainting,
+    } as const;
+    return (await this.request(request)) as { paintingRemoved: boolean; layout: PlaterLayout };
+  }
+
   /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
   async flushingVolumes(route: FlushingVolumesRoute<PresetCatalog>): Promise<FlushingVolumes> {
     return (await this.request(worker.flushingVolumesRequest(this.sessionId, route))) as FlushingVolumes;

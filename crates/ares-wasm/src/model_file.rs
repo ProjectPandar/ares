@@ -97,9 +97,11 @@ impl ModelFileHandle {
             &project,
             format,
             Vec::new(),
-            None,
-            Some(info),
-            std::collections::BTreeMap::new(),
+            scene::SceneExtras {
+                filament_slots: None,
+                model_file: Some(info),
+                plate_rule_values: std::collections::BTreeMap::new(),
+            },
         )
         .map_err(crate::plater::js_error)
     }

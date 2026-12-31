@@ -171,9 +171,11 @@ export async function screenPoint(page: Page, point: Vec3): Promise<[number, num
   const box = (await canvas.boundingBox())!;
   const camera = basis(EYE[currentView], box.width / box.height);
   const relative = sub(point, CENTER);
-  const depth = camera.distance + dot(relative, camera.forward);
-  const ndcX = dot(relative, camera.right) / (depth * camera.tanX);
-  const ndcY = dot(relative, camera.up) / (depth * camera.tanY);
+  // `zoomToBox` places the camera 1000 mm back and scales by its zoom instead of moving the eye.
+  const depth = 1000 + dot(relative, camera.forward);
+  const zoom = 1000 / camera.distance;
+  const ndcX = (dot(relative, camera.right) * zoom) / (depth * camera.tanX);
+  const ndcY = (dot(relative, camera.up) * zoom) / (depth * camera.tanY);
   return [box.x + ((ndcX + 1) / 2) * box.width, box.y + ((1 - ndcY) / 2) * box.height];
 }
 

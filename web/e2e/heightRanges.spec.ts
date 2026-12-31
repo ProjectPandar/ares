@@ -1,6 +1,7 @@
 // Height range modifier: object menu add, both bounds, split, gap fill, remove, undo/redo
 // each, save, reopen and slice (GUI_ObjectList.cpp layers editing, GUI_ObjectLayers.cpp).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
@@ -163,8 +164,7 @@ test("height ranges add, edit, split, fill, remove, undo/redo, save, reopen and 
   await reopened.close();
 
   if (oraclePath("ARES_ORCA_NATIVE_BIN", "the Native OrcaSlicer binary", "the parity oracle environment")) {
-    const nativeRoot = `${artifacts}native`;
-    mkdirSync(nativeRoot, { recursive: true });
+    const nativeRoot = mkdtempSync(`${tmpdir()}/ares-web-height-ranges-`);
     runParityNextest(
       repositoryRoot,
       "test(runner::web_height_range_modifier::browser_height_ranges_match_native_on_saved_project)",

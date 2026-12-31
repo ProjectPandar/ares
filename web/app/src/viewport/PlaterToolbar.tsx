@@ -20,6 +20,7 @@ import { BrimEarsPanel } from "./brimEars/BrimEarsPanel";
 import { MeasureTool } from "./measure/MeasureTool";
 import { AssemblyTool } from "./measure/AssemblyTool";
 import { measureTargets } from "./measure/selection";
+import { SimplifyPanel } from "./SimplifyPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
 import type { Viewport } from "./Viewport";
@@ -296,6 +297,7 @@ export function PlaterToolbar({
         </Bar>
       </div>
       {popup === "arrange" && <ArrangePopup onClose={() => setPopup(null)} />}
+      <SimplifyPanel />
       {gizmo === "mmuSegmentation" && index >= 0 && (
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} onClose={closeGizmo} />
       )}

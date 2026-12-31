@@ -191,6 +191,11 @@ export interface AppState {
   pendingImportFile: File | null;
   /** The spiral-vase notice of objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
   spiralVasePrompt: SpiralVaseNotice[] | null;
+  /** The open Simplify Model tool, or null. */
+  simplify: import("./simplify").SimplifyToolState | null;
+  simplifyMessage: string | null;
+  simplifyNotice: { id: number; text: string } | null;
+  dismissedSimplifyNotices: number[];
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`). */
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
   /** Fix Model result and painting-removed notifications (`GUI_ObjectList.cpp:6555-6589`). */
@@ -335,6 +340,10 @@ export const useApp = create<AppState>(() => ({
   stepImport: null,
   pendingImportFile: null,
   spiralVasePrompt: null,
+  simplify: null,
+  simplifyMessage: null,
+  simplifyNotice: null,
+  dismissedSimplifyNotices: [],
   wipeTowerNotices: [],
   fixModelNotices: [],
   objectInfoLoad: null,

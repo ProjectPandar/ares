@@ -103,3 +103,6 @@ mod layer_ranges_slice;
 
 #[path = "layer_ranges_keys.rs"]
 mod layer_ranges_keys;
+
+#[path = "quadric_edge_collapse.rs"]
+mod quadric_edge_collapse;
