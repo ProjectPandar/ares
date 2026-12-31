@@ -33,6 +33,7 @@ test("plate menu offers Arrange, Lock and Delete Plate in the source order", asy
     "Lock",
     "Delete Plate",
     "Add Primitive",
+    "Add Handy models",
     "Add Models",
   ]);
   const lock = menu.getByRole("menuitem", { name: "Lock", exact: true });
