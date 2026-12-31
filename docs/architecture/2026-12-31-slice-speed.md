@@ -80,6 +80,14 @@ on four cores; against the original it is faster on one core except bunny
 while the CLI uses threads at 4 cores; the engine also builds viewer buffers
 in the same call.
 
+After the seam BVH repair (the `f64` ray boxes above), browser slice time
+median of 3 runs on CPUs 24-27 at load average 38-47 (the runs, ms): benchy
+10.92 / 8.71 / 9.04 -> median 9.04 s (was 11.55 s before the repair); tree
+19.02 / 18.22 / 18.82 -> median 18.82 s (was 18.76 s before the repair).
+WASM high-water after the repair: benchy 193.6 MB, tree 265.7 MB; the rebuilt
+engine file is 25,964,640 bytes. These are the baseline for the browser
+threads prototype in `2026-12-31-browser-threads.md`.
+
 ## Profiles (release with debug symbols, `perf record -e cycles:u -F 99`)
 
 Since no CLI project exceeds 1.2x, the profiles below cover the four browser
