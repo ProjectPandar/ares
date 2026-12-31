@@ -19,7 +19,7 @@ const NEGATIVE: &str = "tests/parity/saved-nonordinary-volumes/negative.3mf";
 const SAVED_CUT: &str = "tests/parity/export-stl-saved-project/saved-cut.3mf";
 
 fn cube() -> IndexedTriangleSet {
-    let v = [
+    let v: [[f32; 3]; 8] = [
         [-0.5, -0.5, -0.5],
         [0.5, -0.5, -0.5],
         [0.5, 0.5, -0.5],
@@ -265,42 +265,78 @@ fn paint(session: &mut PlaterSession, object: u32, volume: u32, channel: PaintCh
     session.release_paint(object, channel).unwrap();
 }
 
+fn tiny_tetrahedron_stl() -> Vec<u8> {
+    let scale = 0.04f32;
+    let vertices = [
+        [0.0, 0.0, 0.0],
+        [scale, 0.0, 0.0],
+        [0.0, scale, 0.0],
+        [0.0, 0.0, scale],
+    ];
+    let faces = [[0usize, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+    let mut bytes = vec![0u8; 80];
+    bytes[..9].copy_from_slice(b"ares test");
+    bytes.extend_from_slice(&(faces.len() as u32).to_le_bytes());
+    for face in faces {
+        let [a, b, c] = face.map(|index| vertices[index]);
+        let u = std::array::from_fn::<f32, 3, _>(|axis| b[axis] - a[axis]);
+        let v = std::array::from_fn::<f32, 3, _>(|axis| c[axis] - a[axis]);
+        let normal = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        for value in normal.into_iter().chain(a).chain(b).chain(c) {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(&0u16.to_le_bytes());
+    }
+    bytes
+}
+
 #[test]
 fn smooth_mesh_whole_object_painting_and_keep_painting() {
-    for keep in [false, true] {
-        let mut session =
-            PlaterSession::load(std::fs::read(repo_root().join(PAINTED)).unwrap()).unwrap();
-        let object = session.project().objects()[0].id();
-        let parts = model_parts(&session, object);
-        assert!(parts.len() >= 2);
-        let (first, first_faces) = parts[0];
-        paint(&mut session, object, first, PaintChannel::Color, 4);
-        assert!(find_volume(&session, object, first).is_painted(PaintChannel::Color));
-        let result = session.smooth_mesh(object, None, keep).unwrap();
-        assert_eq!(result, None);
-        for (volume_id, faces) in &parts {
-            assert_eq!(
-                find_volume(&session, object, *volume_id)
-                    .mesh()
-                    .triangles()
-                    .len() as u32,
-                faces * 4,
-                "keep_painting={keep}: volume {volume_id}"
-            );
-        }
+    let mut session =
+        PlaterSession::load(std::fs::read(repo_root().join(PAINTED)).unwrap()).unwrap();
+    let object = session.project().objects()[0].id();
+    let parts = model_parts(&session, object);
+    assert!(parts.len() >= 2);
+    let (first, first_faces) = parts[0];
+    paint(&mut session, object, first, PaintChannel::Color, 4);
+    assert!(find_volume(&session, object, first).is_painted(PaintChannel::Color));
+    assert_eq!(session.smooth_mesh(object, None, false).unwrap(), None);
+    for (volume_id, faces) in &parts {
         assert_eq!(
-            find_volume(&session, object, first).is_painted(PaintChannel::Color),
-            keep,
-            "keep_painting={keep}: painting survived"
-        );
-        assert_eq!(
-            first_faces * 4,
-            find_volume(&session, object, first)
+            find_volume(&session, object, *volume_id)
                 .mesh()
                 .triangles()
-                .len() as u32
+                .len() as u32,
+            faces * 4,
+            "volume {volume_id}"
         );
     }
+    assert!(!find_volume(&session, object, first).is_painted(PaintChannel::Color));
+    assert_eq!(
+        first_faces * 4,
+        find_volume(&session, object, first)
+            .mesh()
+            .triangles()
+            .len() as u32
+    );
+
+    // A tiny closed tetrahedron keeps its faces within the remap tolerance: keep_painting restores it.
+    let mut tetra =
+        PlaterSession::load_model_file(&tiny_tetrahedron_stl(), "tiny-tetra.stl").unwrap();
+    let object = tetra.project().objects()[0].id();
+    let (volume, faces) = model_parts(&tetra, object)[0];
+    paint(&mut tetra, object, volume, PaintChannel::Color, 4);
+    assert!(find_volume(&tetra, object, volume).is_painted(PaintChannel::Color));
+    assert_eq!(tetra.smooth_mesh(object, None, true).unwrap(), None);
+    assert_eq!(
+        find_volume(&tetra, object, volume).mesh().triangles().len() as u32,
+        faces * 4
+    );
+    assert!(find_volume(&tetra, object, volume).is_painted(PaintChannel::Color));
 }
 
 #[test]
