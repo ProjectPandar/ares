@@ -1,3 +1,6 @@
+#[path = "config_rules/main.rs"]
+mod config_rules;
+
 #[path = "arachne_disconnected_loop.rs"]
 mod arachne_disconnected_loop;
 #[path = "arachne_ioi_proximity.rs"]
