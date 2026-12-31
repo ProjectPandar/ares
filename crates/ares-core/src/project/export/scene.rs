@@ -269,9 +269,21 @@ impl<'a> SceneLayout<'a> {
                         .instances
                         .iter()
                         .filter_map(|&(object, ordinal)| {
-                            let object = &project.objects()[object];
-                            let item = object.instances().get(ordinal)?;
-                            instances.get(&(object.id(), item.instance_id())).copied()
+                            let item = project.objects().get(object)?;
+                            let identify = item
+                                .instances()
+                                .get(ordinal)
+                                .and_then(|instance| {
+                                    instances
+                                        .get(&(item.id(), instance.instance_id()))
+                                        .map(|entry| entry.identify)
+                                })
+                                .unwrap_or(0);
+                            Some(SceneInstance {
+                                object,
+                                ordinal,
+                                identify,
+                            })
                         })
                         .collect(),
                 })

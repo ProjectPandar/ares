@@ -152,6 +152,10 @@ impl PlaterSession {
                 self.project.delete_instance(new_object, instance);
             }
         }
+        let new_instances = self.project.objects()[new_object].instances().len();
+        for instance in 0..new_instances {
+            self.notify_instance_update((new_object, instance), true);
+        }
         for &instance in selected.iter().rev() {
             self.project.delete_instance(object, instance);
         }
