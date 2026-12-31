@@ -576,6 +576,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [JSON.parse(session(request.sessionId).plateFilamentGrouping(request.index)), []];
     case "platerShowsFlushOptions":
       return [session(request.sessionId).showsFlushOptions(request.object), []];
+    case "platerCanPasteProcessSettings":
+      return [session(request.sessionId).canPasteProcessSettings(request.object, request.volume ?? undefined), []];
     case "platerWouldSplitLeaveFloatingParts":
       return [session(request.sessionId).wouldSplitLeaveFloatingParts(request.object), []];
     case "platerCanDropObjects":

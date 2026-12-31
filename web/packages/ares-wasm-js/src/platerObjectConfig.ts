@@ -115,4 +115,22 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
   async showsFlushOptions(object: number): Promise<boolean> {
     return (await this.request({ kind: "platerShowsFlushOptions", sessionId: this.sessionId, object })) as boolean;
   }
+
+  /** Application process-settings clipboard (`GUI_ObjectList.cpp:1398-1470`). */
+  copyProcessSettings(object: number, volume: number | null = null): Promise<PlaterLayout> {
+    return this.edit({ op: "copyProcessSettings", object, volume });
+  }
+
+  pasteProcessSettings(object: number, volume: number | null = null): Promise<PlaterLayout> {
+    return this.edit({ op: "pasteProcessSettings", object, volume });
+  }
+
+  async canPasteProcessSettings(object: number, volume: number | null = null): Promise<boolean> {
+    return (await this.request({
+      kind: "platerCanPasteProcessSettings",
+      sessionId: this.sessionId,
+      object,
+      volume,
+    })) as boolean;
+  }
 }

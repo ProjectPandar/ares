@@ -43,6 +43,7 @@ mod error;
 pub(crate) use error::js_error;
 mod fill_bed;
 mod fix_model;
+mod process_settings;
 mod save;
 mod settings;
 mod simplify;

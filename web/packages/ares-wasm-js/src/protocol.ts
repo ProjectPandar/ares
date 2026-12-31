@@ -697,6 +697,13 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerCanPasteProcessSettings";
+      sessionId: number;
+      object: number;
+      volume?: number | null;
+    }
+  | {
+      id: number;
       kind: "platerCanDropObjects";
       sessionId: number;
       selection: readonly InstanceKey[];

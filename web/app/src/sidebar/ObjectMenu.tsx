@@ -28,6 +28,7 @@ import { FixModelMenuItem } from "./FixModelMenu";
 import { SimplifyMenuItem } from "./SimplifyMenuItem";
 import { SmoothMeshMenuItem } from "./SmoothMeshMenuItem";
 import { ObjectMenuParameterTable } from "./ObjectMenuParameterTable";
+import { ObjectMenuProcessSettings } from "./ObjectMenuProcessSettings";
 import { shortcutAria } from "../shortcuts/labels";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
@@ -374,6 +375,7 @@ export function ObjectMenu({
           <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />
           <SimplifyMenuItem objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
           <SmoothMeshMenuItem objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
+          <ObjectMenuProcessSettings objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
         </>
       )}
       <FixModelMenuItem

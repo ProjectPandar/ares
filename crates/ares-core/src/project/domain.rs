@@ -31,6 +31,7 @@ mod multipart;
 mod paint_channel;
 pub(crate) mod painting;
 pub(crate) mod placement;
+pub(crate) mod process_settings;
 mod repair;
 mod shared_mesh;
 mod sharing;
