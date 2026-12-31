@@ -53,28 +53,3 @@ fn painted_fuzzy_skin_order_minimal_seeded_bytes() {
 fn painted_fuzzy_skin_order_whole_side_seeded_bytes() {
     check_seeded(1);
 }
-
-#[test]
-fn official_painted_fuzzy_skin_order_is_nondeterministic() {
-    if !official_reference_enabled() {
-        return;
-    }
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
-        return;
-    };
-    for (label, project, _) in CASES {
-        let first = NativeCase::slice_live(&runner, project, &format!("{label}-official-1-"));
-        let second = NativeCase::slice_live(&runner, project, &format!("{label}-official-2-"));
-        let normalized = |case: &NativeCase| {
-            golden::normalize_one_generator_line(
-                case.native.as_bytes(),
-                golden::GeneratorKind::Orca,
-            )
-            .unwrap()
-        };
-        assert!(
-            golden::first_difference(&normalized(&first), &normalized(&second)).is_some(),
-            "official classic fuzzy noise was expected nondeterministic for {label}"
-        );
-    }
-}

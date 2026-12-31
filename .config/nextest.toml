@@ -76,7 +76,6 @@ path = "junit.xml"
 default-filter = '''
 !binary_id(=ares-cli::damaged_projects) & !(binary_id(=ares-cli::orca_parity) & (
     test(=object_emission_cases::fuzzy_allwalls_rng_order::official_fuzzy_allwalls_oracle_is_explicitly_unstable) |
-    test(=painted_cases::painted_fuzzy::skin_order::official_painted_fuzzy_skin_order_is_nondeterministic) |
     test(=smoke::printer_sweep) |
     test(=stock_presets::sweep::tests::stock_printer_sweep)
 ))
