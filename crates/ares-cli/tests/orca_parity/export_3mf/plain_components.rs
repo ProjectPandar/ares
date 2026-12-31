@@ -1,7 +1,7 @@
-use std::{fmt::Write as _, fs, path::Path, process::Command};
+use std::{fmt::Write as _, fs, path::Path};
 
 use super::{OrcaRunner, archive_members, compare_archive_members, geometry_3mf};
-use crate::runner::repo_root;
+use crate::runner::{native_command::Command, repo_root};
 #[path = "sliced_plain_components.rs"]
 mod sliced_plain_components;
 const TRANSLATE_A: &str = "1 0 0 0 1 0 0 0 1 10 20 0";

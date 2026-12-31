@@ -1,4 +1,5 @@
-use std::{collections::BTreeMap, fs, path::Path, process::Command};
+use crate::runner::native_command::Command;
+use std::{collections::BTreeMap, fs, path::Path};
 
 use super::{route_harness::parity_fixture, shared_mesh::rewrite_zip};
 use crate::{

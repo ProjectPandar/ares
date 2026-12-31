@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
-use std::process::Command;
 
 use ares_core::{ConfigOverrides, PlaterSession};
 use zip::write::SimpleFileOptions;

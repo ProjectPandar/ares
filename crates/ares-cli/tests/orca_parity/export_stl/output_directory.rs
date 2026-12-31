@@ -1,7 +1,7 @@
+use crate::runner::native_command::Command;
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{OrcaRunner, native_wall_clock::result_comparison_bytes};
@@ -32,7 +32,6 @@ fn run_side(
     let log = root.join(format!("{label}-{side}.log"));
     command
         .current_dir(&dir)
-        .env("TMPDIR", dir.join("tmp"))
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .arg("--logfile")
@@ -40,7 +39,7 @@ fn run_side(
         .args(args)
         .arg("../input.stl");
     let (code, stderr) = run_inputs(
-        &mut command,
+        command.as_std_mut(),
         &dir,
         side,
         &["../input.stl"],

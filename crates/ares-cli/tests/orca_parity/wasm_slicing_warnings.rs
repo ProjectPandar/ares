@@ -1,7 +1,7 @@
 //! Public WASM slice output carries the slicing and validation warnings that
 //! Native reports for the same project (`PrintBase.cpp:131-169`,
 //! `Print.cpp:1972-1985`, `GCode.cpp:2458-2467`, `PrintObject.cpp:966-986`).
-use std::process::Command;
+use crate::runner::native_command::Command;
 
 use ares_wasm::slice_project_plate_processed_with_catalog_bytes;
 use serde_json::{Value, json};
@@ -103,7 +103,6 @@ fn native_warnings(fixture: &str) -> Option<NativeWarnings> {
         .current_dir(&cwd)
         .env("ORCA_JOB_APPDIR", &appdir)
         .env("ORCA_250_JOB_APPDIR", &appdir)
-        .env("TMPDIR", root.join("tmp"))
         .env("ORCA_REPLAY_SEED", "0")
         .env("LC_ALL", "C")
         .arg("--debug")

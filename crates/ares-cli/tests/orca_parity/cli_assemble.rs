@@ -98,11 +98,9 @@ mod uptodate_export;
 #[path = "cli_assemble/uptodate_logs.rs"]
 mod uptodate_logs;
 
-use std::{
-    fs,
-    path::Path,
-    process::{Command, Output},
-};
+use crate::runner::native_command::Command;
+use std::process::Output;
+use std::{fs, path::Path};
 
 use super::direct_stl_slice::{normalized_gcode, square_stl};
 use crate::{artifacts, load_settings_cli::preset_files, runner::OrcaRunner};
@@ -110,7 +108,7 @@ use serde_json::{Value, json};
 
 fn native(runner: &OrcaRunner, root: &Path, args: &[&str]) -> Output {
     fs::create_dir(root.join("native")).unwrap();
-    let mut command = std::process::Command::new(runner.bin());
+    let mut command = crate::runner::native_command::Command::new(runner.bin());
     command
         .current_dir(root)
         .args(["--outputdir", "native", "--slice", "0"])
@@ -127,7 +125,7 @@ fn run_maybe_native(command: &mut Command, root: &Path, label: &str) -> Output {
             "{}.{label}.oracle",
             root.file_name().unwrap().to_string_lossy()
         ));
-        crate::runner::native_command::run(command, &capture)
+        crate::runner::native_command::run(command.as_std_mut(), &capture)
     } else {
         command.output().unwrap()
     }

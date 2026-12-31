@@ -1,11 +1,11 @@
 #![cfg(target_os = "linux")]
 
+use crate::runner::native_command::Command;
 use std::{
     collections::BTreeMap,
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 use crate::{artifacts, native_wall_clock::result_comparison_bytes, runner::OrcaRunner};
@@ -62,7 +62,6 @@ fn run(bin: &Path, root: &Path, engine: &str, args: &[OsString]) -> Outcome {
     let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
     let output = Command::new(bin)
         .current_dir(&cwd)
-        .env("TMPDIR", tmp)
         .env("ORCA_250_JOB_APPDIR", &appdir)
         .env("ORCA_JOB_APPDIR", &appdir)
         .args(args)
