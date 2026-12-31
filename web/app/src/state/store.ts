@@ -274,6 +274,7 @@ export interface AppState {
   assembleView: boolean;
   assembleSelectionMode: "object" | "part";
   assembleExplosionRatio: number;
+  assemblyInfo: [number, number, number] | null;
   selectedObject: number | null;
   /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
   coordinates: CoordinateType;
@@ -419,6 +420,7 @@ export const useApp = create<AppState>(() => ({
   assembleView: false,
   assembleSelectionMode: "object",
   assembleExplosionRatio: 1,
+  assemblyInfo: null,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

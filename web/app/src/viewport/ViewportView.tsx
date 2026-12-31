@@ -22,6 +22,7 @@ import { PlaterToolbar } from "./PlaterToolbar";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { AssemblyControl, clampRatio } from "./AssemblyControl";
 import { AssemblyFilaments } from "./AssemblyFilaments";
+import { AssemblyInfo } from "./AssemblyInfo";
 import { ViewCube } from "./ViewCube";
 
 import { CanvasToolbar } from "./CanvasToolbar";
@@ -421,6 +422,21 @@ export function ViewportView({
       ),
     [viewport, selected, selectedInstance, coordinates, layerHeightOverlay, editable, shown, selectedTargets],
   );
+  const assemblyInfo = useApp((state) => state.assemblyInfo);
+  useEffect(() => {
+    useApp.setState({
+      assemblyInfo:
+        viewport && assembleView
+          ? viewport.assemblyInfoSize(
+              scene,
+              selectedTargets,
+              coordinates,
+              assembleExplosionRatio,
+              assembleSelectionMode,
+            )
+          : null,
+    });
+  }, [viewport, assembleView, scene, selectedTargets, assembleSelectionMode, assembleExplosionRatio, coordinates]);
   // The Preview canvas (not editable) compiles the toolpath programs on mount, before a result arrives.
   useEffect(() => {
     if (!viewport) return;
@@ -567,6 +583,7 @@ export function ViewportView({
       )}
       <CanvasToolbar viewport={viewport} canvas={editable ? "prepare" : "preview"} />
       {editable && assembleView && <AssemblyFilaments />}
+      {editable && assembleView && <AssemblyInfo size={assemblyInfo} />}
       {editable && plater && !assembleView && (
         <PlaterToolbar
           gizmo={gizmo}

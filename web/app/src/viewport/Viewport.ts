@@ -20,7 +20,7 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
-import { SelectionBox } from "./selectionBox";
+import { orientedBox, SelectionBox } from "./selectionBox";
 import { currentSelectionMode } from "../state/selectionMode";
 import { selectionTransform } from "../state/selectionTransform";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
@@ -691,6 +691,24 @@ export class Viewport {
     this.#assembleRatio = next;
     if (this.#assembleView) this.#updateAssembly();
     this.render();
+  }
+
+  /** The selected volumes' world-aligned box size in the assembly view (`GLCanvas3D.cpp:11920-11934`). */
+  assemblyInfoSize(
+    scene: Scene | null,
+    targets: readonly FilamentSelection[],
+    coordinates: CoordinateType,
+    ratio: number,
+    mode: "object" | "part",
+  ): [number, number, number] | null {
+    if (!this.#assembleView || !scene || !Number.isFinite(ratio) || (mode !== "object" && mode !== "part")) return null;
+    const keys = selectionTransform(scene, targets)?.keys;
+    if (!keys || keys.length === 0) return null;
+    this.#models.updateMatrixWorld(true);
+    const selected = orientedBox(this.#models, keys, coordinates);
+    if (!selected) return null;
+    const size = selected.box.max.clone().sub(selected.box.min);
+    return [size.x, size.y, size.z];
   }
 
   setMeasureSelection(selected: number[] | null) {

@@ -181,3 +181,35 @@
 .assembly-filaments-arrow.right {
   right: 0;
 }
+
+.assembly-info {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 7;
+  min-width: 200px;
+  padding: 0 10px 8px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+.assembly-info > header {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.assembly-info dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+}
+.assembly-info dt,
+.assembly-info dd {
+  margin: 0;
+}
+.assembly-info dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
