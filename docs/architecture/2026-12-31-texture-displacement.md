@@ -199,3 +199,69 @@ rest of the layer/options JSON but change nothing in the v2 bake.
 `smooth_mesh_vertices` (`TextureDisplacement.cpp:3615`) has a second caller,
 the "Smooth baked mesh now" button (`GLGizmoTextureDisplacement.cpp:6405`),
 which comes with the tool slice (E).
+
+## (f) Standard panel controls (top to bottom)
+
+`GLGizmoTextureDisplacement.cpp:7350-8970`; Standard is `m_panel_mode == 0`
+(`pro_mode() == false`). Pro-only controls are marked **Pro**.
+
+| Control | Kind | Default | Range / step | Tooltip | Disabled / hidden | Line |
+|---|---|---|---|---|---|---|
+| Standard / Pro | two-button segment | Standard | — | "Standard - pick a texture, paint where it goes, press Bake. Everything the mesh needs is done for you in that one step." / "Pro - the mesh preparation is yours to run: Remesh, Subdivide and Bake as separate steps, with every setting on show. For when Standard's result is not what you wanted and you know why." | disabled while a bake/prepare job runs | 7370-7395 |
+| Dock / Undock panel | icon button | docked | — | "Detach this panel so it can be dragged anywhere over the 3D view, or dock it back beside the toolbar." | — | 7398-7406 |
+| Paint / Erase | icon toggle pair | Paint | — | "Paint - add the active layer where you click or drag. The right button erases, and so does Shift." / "Erase - remove the active layer where you click or drag. The right button paints." | disabled when no layer is active | 7438-7460 |
+| Brush | icon toggle | on | — | "Brush - paint over the surface by dragging" | — | 7474-7484 |
+| Face | icon toggle | off | — | "Face - click individual triangles" | — | 7484-7488 |
+| Connected area | icon toggle | off | — | "Connected area - flood-fill the region reachable without crossing an edge sharper than the angle threshold" | — | 7488-7493 |
+| Select whole model | icon button | — | — | "Select whole model - paint every face of the model with the active layer" | "Wait for the bake to finish." / "Add a layer first." | 7495-7504 |
+| Erase whole model | icon button | — | — | "Erase whole model - clear the active layer's paint from every face" | "The active layer has no paint yet." | 7504-7525 |
+| Radius (brush) | slider + edit | 6 px (gizmo state) | 0.5-100 px, step 0.5 | "Brush size on screen, in pixels" | only in Brush mode | 7530-7545 |
+| Circle / Sphere | icon toggle pair | Circle | — | "Circle - paints everything under the brush as seen from the camera" / "Sphere - paints only within a ball around the point under the cursor" | only in Brush mode | 7545-7560 |
+| Angle threshold | slider + edit | 30° | 1-89°, step 1 | "Angle threshold - the fill stops at edges sharper than this" | only in Connected area mode | 7560-7575 |
+| View: Normal / Fast / Checker / Distortion | icon toggles | Normal | — | "Normal - the real geometry, exactly what Bake will produce. Slower to update" / "Fast - the relief is only shaded on, not built, and only for the layer you are active on" / "Checker - a test grid instead of the texture. Where the squares stay square the projection is right" / "Distortion - blue-to-red stretch heatmap over the unwrap. Opens the UV editor if needed" | Distortion disabled unless active layer is LSCM | 7580-7650 |
+| Wireframe | icon toggle | off | — | "Wireframe - overlay the mesh edges; independent of the view above" | — | 7650-7655 |
+| Auto | checkbox | on | — | "Rebuilds the preview as soon as anything changes. Turn it off on a heavy model if painting feels slow." | — | 7655-7665 |
+| Texture layers | heading + list | one layer on first open | up to 8 | "Drag onto another layer to reorder. The first layer sits on the bare surface; each one after blends over the layers below." | — | 7670-7840 |
+| Add layer | button "+ Add layer" | — | — | "Adds another texture layer over the same paint" | disabled at 8 layers | 7680-7695 |
+| Layer row: picker, name, summary | button | first library texture | — | "Pick a different image for this layer. The paint, depth and tiling stay as they are." | — | 7710-7750 |
+| Layer row: Adjust image | icon button | — | — | "Brightness, contrast, sharpness, blur and hue, shown on the image and on the relief before you commit." | — | 7755-7765 |
+| Layer row: Move up / Move down | icon buttons | — | — | "Move up - applied earlier" / "Move down - applied later" | ends of list | 7770-7785 |
+| Layer row: Remove | icon button | — | — | "Remove this layer" | — | 7785-7795 |
+| Depth | float row | 0.4 mm | 0.01-10 mm, step 0.001 | "Height of the relief: how far white in the texture lifts the surface, in millimetres. Negative values are allowed for an inverted map." | — | 7795-7810 |
+| Tile size | float row | 12.5 mm | 0.2-200 mm, step 0.01 | "How wide one copy of the texture is on the model. Smaller repeats the pattern more often." / ModelUV: "Mapped by the model's own UV layout, which is already the placement - one copy, no tile size." | disabled for Model UV | 7810-7835 |
+| Rotation | float row | 0° | 0-360°, step 1° | "Turns the texture on the surface, in degrees - for lining a pattern up with an edge or a seam." | — | 7835-7845 |
+| Offset U / Offset V | float rows | 0 mm / 0 mm | -200 to 200 mm, step 0.01 | "Slides the texture along the model." | — | 7845-7855 |
+| Midlevel | float row | 0 | 0-10, step 0.01 | "Which gray stays where the surface already is. At 0 the texture only pushes outward; raise it to carve in as well." | warning "Deep inward displacement may self-intersect." when depth > 4 mm | 7865-7885 |
+| Smoothing | float row | 0 | 0-1, step 0.01 | "Blurs the image before it is used, which rounds off hard steps and removes noise. Off leaves the texture exactly as it is." | — | 7885-7900 |
+| Edge fade | checkbox | off | — | "Flattens the relief as it approaches the edge of the painted area, so it blends into the bare surface instead of stopping at a step." | classic path only (no effect in default v2) | 7900-7910 |
+| Edge fade amount | slider | 0.5 | 0.02-1, step 0.01 | "How far in the fade reaches, as a share of the painted area. Small values soften a narrow band at the edge; 1 flattens almost all of it." | disabled when Edge fade off | 7910-7915 |
+| Invert | checkbox | off | — | "Turns the relief inside out: what stood out is cut in, and the other way round. The same as using a negative of the image." | — | 7915-7925 |
+| Colors | checkbox | off | — | "Prints the painted area in the texture's colors as well as its relief. Each color is matched to the nearest of your loaded filaments; anything you did not paint keeps the object's own." / "This texture is a grayscale height map, so it has no colors to apply. Import a color image to use this." | disabled for grayscale textures | 7925-7945 |
+| Mix filaments | checkbox | on | — | "Interleaves two filaments to fake the colors in between, so a handful of filaments can cover a photo or a gradient. An image of flat colors prints the same either way. Off uses one filament per area." | only when Colors is on | 7945-7955 |
+| Mixed colors | int row | 8 | 1-32 minus physical filaments | "The most mixed filaments a bake may add. They are picked from the texture's colors, and only the ones the bake actually uses are created." | only when Colors and Mix filaments on | 7955-7975 |
+| Denoise | int row | 2 | 0-6, step 1 | "Cleans up single stray triangles of the wrong color, which detail finer than the mesh leaves behind. Raise it if the result looks speckled, lower it if small features are being swallowed." | only when Colors is on | 7975-7990 |
+| Mapping | six icon toggles | Triplanar | — | "Triplanar - projects the texture from all three axes at once and blends between them, so a patch wrapping around a sharp edge has no seam." / "Cylindrical - wraps the texture around the painted area's own center, for round shapes." / "Spherical - wraps the texture around the painted area's own center in both directions." / "Unwrap - flattens the painted area and maps the texture onto it with as little stretching as possible. The area is cut into pieces at its sharp edges first (see Seam angle), so each piece can lie flat on its own." / "From view - projects straight onto the painted area from where you are looking, like a slide projector." / "Model UV - uses the texture coordinates the model itself came with, so a texture made for that model lands exactly where it was painted. Nothing is unwrapped, and Tile size does not apply: the model's own layout is the placement." | Model UV disabled without a UV channel | 7990-8060 |
+| Open UV editor | button | — | — | "Opens the UV editor, where you can see how the texture is laid out over the painted area and edit the seams and islands." | only when Mapping is Unwrap (LSCM) | 8060-8075 |
+| Not unwrapped yet | text | — | — | — | only when Mapping is Unwrap and no unwrap yet | 8075-8080 |
+| Capture current view | button | — | — | "Projects the texture onto the painted area from where you are looking now, like a slide projector." | only when Mapping is From view | 8080-8095 |
+| Project only on visible | checkbox | off | — | "Paints only the faces you can actually see right now - facing you and not hidden behind other parts." | only when Mapping is From view | 8095-8110 |
+| Projection frame | checkbox | off | — | "Opens a window you drag over the model. Whatever you can see through it is what the projector captures." | only when Mapping is From view | 8110-8120 |
+| Opacity | int row | 120 | 20-255, step 1 | "How solid the frame window looks while you place it. Lower to see the model through it." | only when Projection frame on | 8120-8130 |
+| Apply projection frame | button | — | — | "Projects the texture through the frame from where you are looking now and stores the result as this layer's placement." | only when Projection frame on | 8130-8140 |
+| Placed by projection frame / Clear | text + button | — | — | — | only after a frame was applied | 8140-8150 |
+| Tile | checkbox | on | — | "Repeats the texture across the painted area. Off places one copy, like a decal, outside which there is no relief." | — | 8150-8160 |
+| Repeat / Mirrored repeat | icon toggles | Repeat | — | "Repeat" / "Mirrored repeat - every other tile is flipped, so edges meet seamlessly" | disabled when Tile off ("Turn Tile on to choose how the texture repeats.") | 8160-8175 |
+| Blend | icon toggles Add/Subtract/Multiply/Divide/Override | Add | — | "The base layer has nothing beneath it to combine with, so it always adds." / "What this layer does where it overlaps the ones below. Add and Subtract offset the relief, Multiply and Divide scale it, Override replaces it." | hidden for first/slot 0 layer? base layer text | 8175-8210 |
+| Adjust placement | icon toggle | off | — | "Adjust placement - drag the handle on the model to move the texture" | — | 8210-8220 |
+| More settings / Fewer settings | button | collapsed | — | — | — | 8220-8230 |
+| Image adjust dialog | modal | — | — | Brightness/Contrast/Sharpness/Blur/Hue sliders; "Save as copy" writes to library | opened from Adjust image | 5050-5180 |
+| Mesh preparation (Subdivision, Remeshing, Result options) | section | — | — | — | **Pro only** | 8375-8710 |
+| Wiki guide / Video guide | icon buttons | — | — | opens wiki and YouTube | — | 8860-8870 |
+| Bake | primary button | — | — | "Turn the painted height maps into real geometry. The mesh is remeshed to an even density and refined where the texture bends first, so the detail has vertices to land on - all in one step." / no paint: "Nothing is painted yet." | disabled when no part is painted or a job runs; label "Preparing..."/"Baking..." | 8870-8900 |
+| Stop | button while busy | — | — | "Stops the bake. Whatever it had already finished stays on the model, and can be undone." | replaces Close while busy | 8900-8910 |
+| Close | button | — | — | "Closes the tool without baking. Your paint, layers and settings stay with the model." | — | 8910-8920 |
+| Result note | disabled text | — | — | "Model: N triangles - the bake refines to the resolution above, up to its budget" plus skipped unpainted layer names | under Bake | 8920-8965 |
+
+Window texts: tool name "Texture Displacement"; panel headings "Paint", "Texture layers", "Result" (Pro); dialogs: "Choose a texture image (height map)" with wildcard "Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"; errors "Maximum number of texture displacement layers reached.", "Could not load the selected texture.", "Nothing is painted, there is nothing to bake.", "The bake produced no displacement, so nothing was changed and the paint was kept. Check that the painted layer has a texture and a non-zero depth.", "The triangle budget limited the detail: this resolution needs %1% triangles, the budget kept %2%. Raise Budget or use a coarser Resolution for the full detail."; undo names as listed in (f) table and layer actions.
+
+Shipped picture library (`resources/textures/displacement/`): 44 PNG files, 5,444,493 bytes total (5.3 MB): Bark, Basket Weave, Bricks, Bricks weathered, Bubbles, Camouflage, Carbon Fibre, Chainmail, Chevron, Cobblestone, Colour Bricks, Cracked Earth, Diamond Plate, Fine Knurl, Grid, Hammered, Herringbone, Hexagons, Hex Tiles, Honeycomb, Knurl, Leather, Mosaic Tiles, Noise, Perforated, Pyramids, Quilt, Ripples, Roof Tiles, Rope, Sand Ripples, Scales, Slate, Star Tiles, Stone Wall, Studs, Tartan, Terrazzo, Triangles, Waffle, Waves, Weave, Wood Grain, Wood Planks. The tree has no separate licence file beside the images; they ship with OrcaSlicer under the project licence, and user-imported images are copied to `<data_dir>/textures/displacement` after conversion to 8-bit grayscale PNG (`TextureLibrary.cpp:238-388`).
