@@ -6,11 +6,14 @@ use std::collections::BTreeMap;
 
 use super::PlaterSession;
 use crate::SliceError;
+use crate::Transform3d;
 use crate::arrangement::imex::BoundingBoxf;
 use crate::arrangement::imex_zones::ImexZoneLayout;
 use crate::arrangement::imex_zones::{
-    IMEX_PRIMARY_MODE, find_active_tools, imex_mode_kind, imex_primary_tool_for_mode,
-    parse_imex_head_filament_map,
+    IMEX_GHOST_MAX_HEADS, IMEX_PRIMARY_MODE, ImexRole, find_active_tools,
+    group_imex_active_tools_by_gantry, imex_head_transform, imex_mirror_axis_for, imex_mode_kind,
+    imex_primary_tool_for_mode, parse_imex_active_tools, parse_imex_head_filament_map,
+    resolve_filament_for_head,
 };
 use crate::options::ImexVizTheme;
 use crate::options::PrinterGCodeSourceOptions;
@@ -47,6 +50,17 @@ impl PlateImexZones {
     }
 }
 
+/// One ghost head of a plate (`PartPlate::calc_imex_ghosts`, `PartPlate.cpp:895-1050`): its
+/// transform is `imex_head_transform(...)`, before the live instance matrix.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlateImexGhost {
+    pub head: i32,
+    /// 1-based filament slot whose colour the ghost draws; `None` for the unprintable colour.
+    pub filament: Option<i32>,
+    /// Row-major 4x4 head transform (`Transform3d::to_column_major` for Three.js).
+    pub transform: Transform3d,
+}
+
 /// One plate's IDEX/IQEX state, read from the edited printer and process presets.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlateImexState {
@@ -58,6 +72,8 @@ pub struct PlateImexState {
     pub head_filament_map: BTreeMap<i32, i32>,
     /// The visual zone rectangles of `compute_imex_zone_layout` for this plate.
     pub zones: PlateImexZones,
+    /// Secondary heads rendered as ghosts on this plate (`calc_imex_ghosts`).
+    pub ghosts: Vec<PlateImexGhost>,
 }
 
 /// `Plater::select_plate_by_hover_id`'s IMEX query: `is_imex`, the ordered choices and every
@@ -208,6 +224,16 @@ impl PlaterSession {
         let zones = vec![Default::default(); self.plates.plates.len()];
         let shape = crate::project::plate_bounds::shape(project.settings());
         let layouts = self.plates.imex_zones_with_shape(project, &config, shape);
+        let pem = effective_physical_extruder_map(
+            Some(&printer.physical_extruder_map),
+            project.settings().project.print.nozzle_diameter.0.len(),
+        );
+        let firmware_managed = project
+            .settings()
+            .printer
+            .remaining
+            .imex_firmware_managed_zones
+            .0;
         let mixed = project
             .documents()
             .project_settings_raw
@@ -232,6 +258,20 @@ impl PlaterSession {
                 printer, mixed, &used, &effective,
             );
             let head_filament_map = self.plate_imex_head_filament_map(index)?;
+            let origin = self.plates.plates[index].origin;
+            let extents = BoundingBoxf {
+                min: [shape.0[0] + origin[0], shape.0[1] + origin[1]],
+                max: [shape.1[0] + origin[0], shape.1[1] + origin[1]],
+            };
+            let ghosts = plate_ghosts(
+                printer,
+                firmware_managed,
+                &effective,
+                &head_filament_map,
+                &pem.0,
+                layouts.get(index),
+                extents,
+            );
             plates.push(PlateImexState {
                 stored,
                 effective,
@@ -239,6 +279,7 @@ impl PlaterSession {
                 conflict,
                 head_filament_map,
                 zones: PlateImexZones::from_layout(layouts.get(index)),
+                ghosts,
             });
         }
         Ok(PlateImexModes {
@@ -312,4 +353,96 @@ fn head_filaments_for(project: &Project) -> BTreeMap<i32, Vec<i32>> {
         heads.entry(route.0).or_default().push(index as i32 + 1);
     }
     heads
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plate_ghosts(
+    printer: &PrinterGCodeSourceOptions,
+    firmware_managed: bool,
+    active_mode: &str,
+    plate_map: &BTreeMap<i32, i32>,
+    pem: &[crate::OrcaInt],
+    layout: Option<&ImexZoneLayout>,
+    bed_extents: BoundingBoxf,
+) -> Vec<PlateImexGhost> {
+    if !printer.is_imex.0
+        || active_mode.is_empty()
+        || active_mode == IMEX_PRIMARY_MODE
+        || firmware_managed
+    {
+        return Vec::new();
+    }
+    let active_tools = find_active_tools(
+        &printer.imex_mode_names.0,
+        &printer.imex_mode_active_tools.0,
+        active_mode,
+    );
+    if active_tools.is_empty() {
+        return Vec::new();
+    }
+    let primary_phys = imex_primary_tool_for_mode(&active_tools);
+    if primary_phys < 0 {
+        return Vec::new();
+    }
+    let tpg = printer.imex_tools_per_gantry.0.max(1);
+    let groups = group_imex_active_tools_by_gantry(&active_tools, tpg);
+    let is_aggregated = |phys: i32| {
+        groups
+            .iter()
+            .any(|group| group.gantry_index == phys / tpg && group.aggregate)
+    };
+    let skip_for_aggregation = |phys: i32| {
+        groups.iter().any(|group| {
+            group.gantry_index == phys / tpg && group.aggregate && phys != group.representative_phys
+        })
+    };
+    let center_for = |phys: i32| -> [f64; 2] {
+        layout
+            .and_then(|layout| layout.head_zone_centers.get(&phys).copied())
+            .unwrap_or([0.0, 0.0])
+    };
+    let primary_off = center_for(primary_phys);
+    let bed_x_center = 0.5 * (bed_extents.min[0] + bed_extents.max[0]);
+    let mut ghosts = Vec::new();
+    for (phys, role) in parse_imex_active_tools(&active_tools) {
+        if phys == primary_phys
+            || phys >= IMEX_GHOST_MAX_HEADS
+            || role == ImexRole::Span
+            || skip_for_aggregation(phys)
+        {
+            continue;
+        }
+        let target_off = center_for(phys);
+        let (pri_center, gantry_offset) = if is_aggregated(phys) {
+            let aggregated_primary = [bed_x_center, primary_off[1]];
+            let aggregated_target = [bed_x_center, target_off[1]];
+            (
+                aggregated_primary,
+                [
+                    aggregated_target[0] - aggregated_primary[0],
+                    aggregated_target[1] - aggregated_primary[1],
+                ],
+            )
+        } else {
+            (
+                primary_off,
+                [
+                    target_off[0] - primary_off[0],
+                    target_off[1] - primary_off[1],
+                ],
+            )
+        };
+        let transform = imex_head_transform(
+            role,
+            gantry_offset,
+            pri_center,
+            imex_mirror_axis_for(primary_phys, phys, tpg),
+        );
+        ghosts.push(PlateImexGhost {
+            head: phys,
+            filament: resolve_filament_for_head(plate_map, pem, phys).map(|slot| slot as i32 + 1),
+            transform,
+        });
+    }
+    ghosts
 }

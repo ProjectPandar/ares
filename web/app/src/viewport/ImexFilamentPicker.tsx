@@ -10,10 +10,12 @@ import { useApp } from "../state/store";
  */
 export function ImexFilamentPicker({
   plate,
+  head: headFilter,
   position,
   onClose,
 }: {
   plate: number;
+  head?: number;
   position: [number, number];
   onClose: () => void;
 }) {
@@ -37,7 +39,7 @@ export function ImexFilamentPicker({
   }, [onClose]);
   const rows = Object.entries(heads)
     .map(([head, lanes]) => ({ head: Number(head), lanes }))
-    .filter(({ lanes }) => lanes.length > 0);
+    .filter(({ head, lanes }) => lanes.length > 0 && (headFilter === undefined || head === headFilter));
   return (
     <div
       ref={popover}
@@ -63,7 +65,10 @@ export function ImexFilamentPicker({
                   aria-checked={slot === selected}
                   aria-label={`T${head + 1} filament ${slot}`}
                   className="imex-filament-option"
-                  onClick={() => void setPlateImexHeadFilament(plate, head, slot)}
+                  onClick={() => {
+                    void setPlateImexHeadFilament(plate, head, slot);
+                    if (headFilter !== undefined) onClose();
+                  }}
                 >
                   <span className="imex-filament-index" aria-hidden="true">
                     {slot}

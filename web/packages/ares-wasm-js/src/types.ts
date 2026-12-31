@@ -309,6 +309,15 @@ export interface PlateImexZones {
   margin: ImexRect[];
 }
 
+/** One secondary head drawn as a ghost: its colour slot and column-major head transform. */
+export interface PlateImexGhost {
+  head: number;
+  /** 1-based filament slot for the colour, `null` for the unprintable colour. */
+  filament: number | null;
+  /** Column-major 4x4 `imex_head_transform`, before the live instance matrix. */
+  transform: number[];
+}
+
 /** One plate's IDEX/IQEX state from the edited printer/process presets. */
 export interface PlateImexState {
   stored: string;
@@ -319,6 +328,8 @@ export interface PlateImexState {
   headFilamentMap: Record<string, number>;
   /** Zone rectangles in world millimetres, from `compute_imex_zone_layout`. */
   zones: PlateImexZones;
+  /** Secondary heads to draw as ghosts (`calc_imex_ghosts`). */
+  ghosts: PlateImexGhost[];
 }
 
 /** `Plater::select_plate_by_hover_id`'s IMEX query answer. */

@@ -136,7 +136,9 @@ export function ViewportView({
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
   const [emptyMenu, setEmptyMenu] = useState<[number, number] | null>(null);
   const [imexMenu, setImexMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
-  const [imexFilaments, setImexFilaments] = useState<{ plate: number; at: [number, number] } | null>(null);
+  const [imexFilaments, setImexFilaments] = useState<{ plate: number; at: [number, number]; head?: number } | null>(
+    null,
+  );
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
@@ -202,6 +204,14 @@ export function ViewportView({
           setImexMenu(null);
           setImexFilaments(null);
           void selectPlate(plate).then(() => setImexMenu({ plate, at }));
+        };
+        instance.onGhostClick = (ghost, at) => {
+          const lanes = useApp.getState().plateImex?.headFilaments[ghost.head] ?? [];
+          if (lanes.length < 2) return;
+          setMenu(null);
+          setEmptyMenu(null);
+          setImexMenu(null);
+          setImexFilaments({ plate: ghost.plate, at, head: ghost.head });
         };
       }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
@@ -390,6 +400,9 @@ export function ViewportView({
     );
   }, [viewport, drawn, loaded, selection, scene?.settings]);
   useEffect(() => {
+    viewport?.setImexGhosts(editable && plateImex?.isImex ? plateImex.plates.map((plate) => plate.ghosts) : null);
+  }, [viewport, editable, plateImex]);
+  useEffect(() => {
     const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
     const instance = index >= 0 ? scene!.objects[index].instances[0] : undefined;
     if (
@@ -546,6 +559,7 @@ export function ViewportView({
       {imexFilaments && (
         <ImexFilamentPicker
           plate={imexFilaments.plate}
+          head={imexFilaments.head}
           position={imexFilaments.at}
           onClose={() => setImexFilaments(null)}
         />

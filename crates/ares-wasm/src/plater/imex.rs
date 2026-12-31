@@ -29,6 +29,13 @@ fn rect_views(rects: &[ares_core::arrangement::imex::BoundingBoxf]) -> Vec<ImexR
 }
 
 #[derive(Serialize)]
+struct ImexGhostView {
+    head: i32,
+    filament: Option<i32>,
+    transform: [f64; 16],
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ImexPlateView {
     stored: String,
@@ -37,6 +44,7 @@ struct ImexPlateView {
     conflict: bool,
     head_filament_map: std::collections::BTreeMap<i32, i32>,
     zones: ImexZonesView,
+    ghosts: Vec<ImexGhostView>,
 }
 
 #[derive(Serialize)]
@@ -70,6 +78,15 @@ fn view(modes: PlateImexModes) -> String {
                     collision: rect_views(&plate.zones.collision),
                     margin: rect_views(&plate.zones.margin),
                 },
+                ghosts: plate
+                    .ghosts
+                    .into_iter()
+                    .map(|ghost| ImexGhostView {
+                        head: ghost.head,
+                        filament: ghost.filament,
+                        transform: ghost.transform.to_column_major(),
+                    })
+                    .collect(),
             })
             .collect(),
     };

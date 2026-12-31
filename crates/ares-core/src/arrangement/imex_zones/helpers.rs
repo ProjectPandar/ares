@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::BoundingBoxf3;
-use crate::DynamicPrintConfig;
 use crate::geometry::{Polygon, intersection_polygons_paths};
+use crate::{DynamicPrintConfig, OrcaInt, Transform3d};
 
 /// `MAXIMUM_EXTRUDER_NUMBER` (`libslic3r.h:70`).
 const MAXIMUM_EXTRUDER_NUMBER: i32 = 64;
@@ -232,4 +232,104 @@ pub(crate) fn imex_hull_violates_zones(zones: &[BoundingBoxf3], hull: &Polygon) 
             .expect("IMEX zone intersection")
             .is_empty()
     })
+}
+
+/// `IMEX_GHOST_MAX_HEADS` (`PartPlate.hpp:299`): sentinel-encoded ghost heads stop here.
+pub(crate) const IMEX_GHOST_MAX_HEADS: i32 = 256;
+
+/// `ImexMirrorAxis` (`IMEXHelpers.hpp:546-555`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ImexMirrorAxis {
+    X,
+    Y,
+}
+
+/// `imex_mirror_axis_for` (`IMEXHelpers.cpp:553-557`): a mirror on the primary's gantry
+/// reflects in X; one on another gantry reflects in Y.
+pub(crate) fn imex_mirror_axis_for(
+    primary_phys: i32,
+    target_phys: i32,
+    tools_per_gantry: i32,
+) -> ImexMirrorAxis {
+    let tpg = tools_per_gantry.max(1);
+    if target_phys / tpg == primary_phys / tpg {
+        ImexMirrorAxis::X
+    } else {
+        ImexMirrorAxis::Y
+    }
+}
+
+/// `imex_head_transform` (`IMEXHelpers.cpp:559-601`): the world-space head transform for a ghost,
+/// before the instance matrix. Copy translates by `gantry_offset`; Mirror reflects about the zone
+/// boundary on `mirror_axis`; Primary/Span are identity.
+pub(crate) fn imex_head_transform(
+    role: ImexRole,
+    gantry_offset: [f64; 2],
+    primary_zone_center: [f64; 2],
+    mirror_axis: ImexMirrorAxis,
+) -> Transform3d {
+    match role {
+        ImexRole::Primary | ImexRole::Span => Transform3d::IDENTITY,
+        ImexRole::Copy => Transform3d::from_rows([
+            [1.0, 0.0, 0.0, gantry_offset[0]],
+            [0.0, 1.0, 0.0, gantry_offset[1]],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ]),
+        ImexRole::Mirror => {
+            let len2 = gantry_offset[0] * gantry_offset[0] + gantry_offset[1] * gantry_offset[1];
+            if len2 < 1e-12 {
+                return Transform3d::IDENTITY;
+            }
+            match mirror_axis {
+                ImexMirrorAxis::Y => Transform3d::from_rows([
+                    [1.0, 0.0, 0.0, gantry_offset[0]],
+                    [
+                        0.0,
+                        -1.0,
+                        0.0,
+                        2.0 * primary_zone_center[1] + gantry_offset[1],
+                    ],
+                    [0.0, 0.0, 1.0, 0.0],
+                    [0.0, 0.0, 0.0, 1.0],
+                ]),
+                ImexMirrorAxis::X => Transform3d::from_rows([
+                    [
+                        -1.0,
+                        0.0,
+                        0.0,
+                        2.0 * primary_zone_center[0] + gantry_offset[0],
+                    ],
+                    [0.0, 1.0, 0.0, gantry_offset[1]],
+                    [0.0, 0.0, 1.0, 0.0],
+                    [0.0, 0.0, 0.0, 1.0],
+                ]),
+            }
+        }
+    }
+}
+
+/// `first_filament_for_physical_head` (`IMEXHelpers.cpp:188-199`), zero-based; `None` where
+/// the C++ returns -1.
+pub(crate) fn first_filament_for_physical_head(pem: &[OrcaInt], physical: i32) -> Option<usize> {
+    if pem.is_empty() {
+        return (physical == 0).then_some(0);
+    }
+    pem.iter().position(|route| route.0 == physical)
+}
+
+/// `resolve_filament_for_head` (`IMEXHelpers.cpp:531-551`), zero-based: a plate override
+/// outside `pem` falls back to the head's first routed filament.
+pub(crate) fn resolve_filament_for_head(
+    plate_map: &BTreeMap<i32, i32>,
+    pem: &[OrcaInt],
+    physical: i32,
+) -> Option<usize> {
+    if let Some(&slot) = plate_map.get(&physical) {
+        let zero_based = slot - 1;
+        if zero_based >= 0 && (zero_based as usize) < pem.len() {
+            return Some(zero_based as usize);
+        }
+    }
+    first_filament_for_physical_head(pem, physical)
 }
