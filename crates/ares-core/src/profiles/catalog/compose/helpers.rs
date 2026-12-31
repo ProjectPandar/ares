@@ -1,6 +1,7 @@
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
 use crate::options::FilamentOptions;
+use crate::profiles::catalog::ProfileDocument;
 
 /// `OrcaSlicer.cpp:546` gcodes key set created on the machine config by
 /// `load_default_gcodes_to_config` (`:548-586`).
@@ -67,4 +68,21 @@ pub(super) fn insert_default_options(raw: &mut ProjectSettingsRaw, keys: &[&str]
             );
         }
     }
+}
+
+/// An unsaved edit lies on the loaded preset (`Preset.hpp:765`): `handle_legacy` already ran on the
+/// file's own names, and the parents stay in the chain.
+pub(super) fn apply_edit(document: &mut ProfileDocument, overrides: &crate::ConfigOverrides) {
+    if !document.legacy_normalized {
+        let mut own = ProjectSettingsRaw::default();
+        own.extend(std::mem::take(&mut document.fields));
+        own.handle_legacy();
+        document.fields = own.into_entries();
+        document.legacy_normalized = true;
+    }
+    for (key, value) in overrides.raw_entries() {
+        document.fields.insert(key.clone(), value.clone());
+    }
+    document.preserve_default_thumbnails &= !overrides.contains_key("thumbnails");
+    document.source_label.clear();
 }
