@@ -19,7 +19,7 @@ describe("filament grouping tips", () => {
     expect(groupingComparison(stats([6, 12, 12], [7, 6, 12], [7, 6, 12]))).toEqual({
       anyMoreToBest: false,
       anyLessToSingle: true,
-      tip: "Increase 1 filament and save 6 changes compared to a printer with one nozzle.",
+      tip: "Increase 1g filament and save 6 changes compared to a printer with one nozzle.",
     });
   });
 
@@ -27,10 +27,10 @@ describe("filament grouping tips", () => {
     expect(groupingComparison(stats([6, 12, 12], [7, 6, 12], [6, 12, 12]))).toEqual({
       anyMoreToBest: true,
       anyLessToSingle: false,
-      tip: "Save 1 filament and increase 6 changes compared to optimal grouping.",
+      tip: "Save 1g filament and increase 6 changes compared to optimal grouping.",
     });
     expect(groupingComparison(stats([0, 2, 2], [0, 1, 1], [0, 2, 2])).tip).toBe(
-      "Increase 0 filament and 1 change compared to optimal grouping.",
+      "Increase 0g filament and 1 change compared to optimal grouping.",
     );
   });
 });
