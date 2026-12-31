@@ -61,6 +61,7 @@ export function publishedSelection(
   const nozzleVolumeTypes = list("nozzle_volume_type");
   const filamentMapMode = firstString(project, "filament_map_mode");
   const filamentMap = list("filament_map");
+  const { filaments: _filaments, ...filamentProject } = opened.slots;
   return {
     ...names,
     filamentProject,
