@@ -4,7 +4,7 @@
 
 use super::{PresetRecord, config::PresetConfig};
 use crate::{
-    SliceError,
+    ProfileKind, SliceError,
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
@@ -157,6 +157,24 @@ impl FullFffGroups {
             }
         }
         self
+    }
+
+    /// full_fff_config holds the filament values of the selected presets alone, joined in slot
+    /// order (PresetBundle.cpp:5924-5952, 6028-6069, 6122-6124): `loaded` keeps none of its own.
+    pub(crate) fn replace_filament_values(
+        loaded: &mut ProjectSettingsRaw,
+        selected: &ProjectSettingsRaw,
+    ) {
+        for key in crate::profiles::project_refresh::keys::names(ProfileKind::Filament).chain([
+            "filament_self_index",
+            "filament_settings_id",
+            "filament_ids",
+        ]) {
+            match selected.get(key) {
+                Some(value) => loaded.insert(key.to_owned(), value.clone()),
+                None => loaded.remove(key),
+            }
+        }
     }
 
     pub(crate) fn apply(&self, raw: &mut ProjectSettingsRaw) {

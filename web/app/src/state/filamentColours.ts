@@ -4,8 +4,7 @@
  */
 import type { FilamentSlots, ProjectSettings } from "@ares-slicer/wasm";
 import type { CSSProperties } from "react";
-import { editFilamentSlots } from "./filamentAssignment";
-import { rememberSlotEdit } from "./flushingVolumes";
+import { commitSlotEdit } from "./flushingVolumes";
 import { currentPreferences } from "./preferenceActions";
 import { projectFilamentState } from "./presetPersistence";
 import type { PresetSelection } from "./store";
@@ -51,7 +50,6 @@ export function swatchStyle(slot: SlotColours | undefined): CSSProperties {
  */
 export async function recolourSlot(slot: number, colours: string[], gradient: boolean) {
   if (currentPreferences().autoCalculateFlush === "disabled")
-    await editFilamentSlots({ kind: "colour_keep_flush", slot, colours, gradient });
-  else await editFilamentSlots({ kind: "colour", slot, colours, gradient });
-  await rememberSlotEdit();
+    await commitSlotEdit({ kind: "colour_keep_flush", slot, colours, gradient });
+  else await commitSlotEdit({ kind: "colour", slot, colours, gradient });
 }

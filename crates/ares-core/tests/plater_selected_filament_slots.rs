@@ -16,6 +16,9 @@ fn catalog() -> String {
         json!({"type": "filament", "name": name, "from": "system", "instantiation": "true",
             "filament_density": [density]})
     };
+    let mut petg = filament("Acme PETG", "1.27");
+    petg["filament_retraction_length"] = json!(["1.2"]);
+    petg["filament_notes"] = json!(["dry it first"]);
     json!({"vendors": [{
         "id": "Acme",
         "index": {
@@ -37,7 +40,7 @@ fn catalog() -> String {
                 "type": "process", "name": "Standard", "from": "system", "instantiation": "true"
             },
             "pla.json": filament("Acme PLA", "1.24"),
-            "petg.json": filament("Acme PETG", "1.27")
+            "petg.json": petg
         }
     }], "imports": []})
     .to_string()
@@ -106,13 +109,15 @@ impl Selection {
             .unwrap()
     }
 
+    fn save(&self, session: &PlaterSession) -> Vec<u8> {
+        self.with(|request| session.save_project_with_profiles(request))
+            .unwrap()
+    }
+
     /// Save Project's `project_settings.config` without the device vectors, which follow the
     /// presets of a selection and not the slot edits made over it.
     fn saved(&self, session: &PlaterSession) -> Value {
-        let archive = self
-            .with(|request| session.save_project_with_profiles(request))
-            .unwrap();
-        let mut archive = ZipArchive::new(Cursor::new(archive)).unwrap();
+        let mut archive = ZipArchive::new(Cursor::new(self.save(session))).unwrap();
         let mut member = archive.by_name("Metadata/project_settings.config").unwrap();
         let mut bytes = Vec::new();
         member.read_to_end(&mut bytes).unwrap();
@@ -263,4 +268,32 @@ fn the_opened_projects_slot_edits_wait_while_other_presets_are_selected() {
         .edit_filament_slots(FilamentSlotEdit::ReturnToProject)
         .unwrap();
     assert_eq!(project.saved(&session), edited);
+}
+
+// `full_fff_config` joins the values of the selected presets (`PresetBundle.cpp:5924-6069`), so a
+// selection composes the same config over an opened project as over an empty one.
+#[test]
+fn selected_filaments_replace_every_filament_value_of_the_opened_project() {
+    let project = three_slots();
+    let mut opened = PlaterSession::load(project.save(&project.open())).unwrap();
+    opened
+        .edit_filament_slots(FilamentSlotEdit::LeaveProject)
+        .unwrap();
+    for (filaments, colours) in [
+        (&["Acme PLA"][..], json!(["#112233"])),
+        (&["Acme PLA", "Acme PETG"], json!(["#112233", "#445566"])),
+        (
+            &["Acme PETG", "Acme PLA", "Acme PLA"],
+            json!(["#112233", "#445566", "#778899"]),
+        ),
+    ] {
+        let selection = Selection::new(filaments, &json!({"filament_colour": colours}));
+        let empty = selection.open();
+        let selection = selection.taking_over(&empty);
+        assert_eq!(
+            selection.saved(&opened),
+            selection.saved(&empty),
+            "{filaments:?}"
+        );
+    }
 }
