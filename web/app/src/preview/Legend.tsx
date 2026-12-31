@@ -154,10 +154,6 @@ export function Legend({
         {view.viewType === "ColorPrint" ? (
           <Suspense fallback={<p role="status">Loading filament legend…</p>}>
             <FilamentRows legend={toolpaths.filamentLegend} estimation={toolpaths.estimation} useInches={useInches} />
-            <div className="legend-header legend-options-header" aria-hidden="true">
-              <span>Options</span>
-            </div>
-            <ul className="legend-list legend-options">{options.flatMap((id) => optionRow(id, false))}</ul>
           </Suspense>
         ) : view.viewType === "Summary" ? (
           <SummaryRows estimation={toolpaths.estimation} useInches={useInches} />
@@ -221,6 +217,14 @@ export function Legend({
           featureType={featureType}
           useInches={useInches}
         />
+        {view.viewType === "ColorPrint" && (
+          <div className="legend-options-block">
+            <div className="legend-header legend-options-header" aria-hidden="true">
+              <span>Options</span>
+            </div>
+            <ul className="legend-list legend-options">{options.flatMap((id) => optionRow(id, false))}</ul>
+          </div>
+        )}
       </div>
     </>
   );
