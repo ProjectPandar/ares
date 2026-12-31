@@ -100,6 +100,7 @@ cargo_lock_sha256=$(hash_file "$ROOT/Cargo.lock")
 bun_lock_sha256=$(hash_file "$ROOT/web/bun.lock")
 rust_version=${RUST_VERSION}
 wasm_bindgen_version=${WASM_BINDGEN_VERSION}
+wasm_opt_version=${WASM_OPT_VERSION}
 bun_revision=${BUN_CANARY_REVISION}
 playwright_version=${PLAYWRIGHT_VERSION}
 EOF
@@ -180,6 +181,7 @@ verify_recipe() {
   require_manifest_value bun_lock_sha256 "$(hash_file "$ROOT/web/bun.lock")" "$artifact_root/manifest"
   require_manifest_value rust_version "$RUST_VERSION" "$artifact_root/manifest"
   require_manifest_value wasm_bindgen_version "$WASM_BINDGEN_VERSION" "$artifact_root/manifest"
+  require_manifest_value wasm_opt_version "$WASM_OPT_VERSION" "$artifact_root/manifest"
   require_manifest_value bun_revision "$BUN_CANARY_REVISION" "$artifact_root/manifest"
   require_manifest_value playwright_version "$PLAYWRIGHT_VERSION" "$artifact_root/manifest"
 }
