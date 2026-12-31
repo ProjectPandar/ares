@@ -138,6 +138,24 @@ test("beforeunload prevents leaving only while the project is dirty", async ({ p
   expect(await beforeUnload()).toBe(true);
 });
 
+test("beforeunload prevents leaving when only a preset has unsaved changes", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  const beforeUnload = () =>
+    page.evaluate(() => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+  await openProject(page);
+  expect(await beforeUnload()).toBe(false);
+  const layerHeight = page.getByRole("textbox", { name: "layer_height", exact: true });
+  await layerHeight.fill("0.3");
+  await layerHeight.press("Enter");
+  await expect(layerHeight).toHaveValue("0.3");
+  expect(await beforeUnload()).toBe(true);
+});
+
 test("an empty plate keeps the dirty title and Save, and skips the close question", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
