@@ -20,17 +20,35 @@ const HIDDEN: [&str; 3] = [
 pub const NO_TRANSFER_VARIANT_MESSAGE: &str = "Switching to a printer with different extruder types or numbers will discard or reset changes to extruder or multi-nozzle-related parameters.";
 
 #[derive(Clone, Debug, Serialize)]
+pub struct RowVariant {
+    pub name: String,
+    pub extruder_id: Option<i32>,
+    pub several_on_extruder: bool,
+    pub ambiguous: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct PresetChangeRow {
     pub key: String,
     pub(crate) old: Option<RawConfigValue>,
     pub(crate) new: Option<RawConfigValue>,
+    pub variant: Option<RowVariant>,
+}
+
+/// Whether the edited preset is switched itself or follows a process/printer switch.
+pub enum TransferSwitch<'a> {
+    OwnPreset,
+    FollowsProcess,
+    FollowsPrinter {
+        old_printer: &'a str,
+        new_printer: &'a str,
+    },
 }
 
 pub struct TransferTarget<'a> {
     pub name: &'a str,
     pub selected: Option<&'a [String]>,
-    pub old_printer: Option<&'a str>,
-    pub new_printer: Option<&'a str>,
+    pub switch: TransferSwitch<'a>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -63,23 +81,106 @@ fn edited_config(
     Ok((original, edited))
 }
 
+fn int_list(value: Option<&RawConfigValue>) -> Vec<i32> {
+    match value {
+        Some(RawConfigValue::List(values)) => values
+            .iter()
+            .map(|value| {
+                value
+                    .token()
+                    .and_then(|token| token.parse().ok())
+                    .unwrap_or(0)
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn variant_keys(kind: crate::ProfileKind) -> (&'static str, &'static str) {
+    match kind {
+        crate::ProfileKind::Process => ("print_extruder_variant", "print_extruder_id"),
+        crate::ProfileKind::Filament => ("filament_extruder_variant", "filament_extruder_id"),
+        crate::ProfileKind::Machine => ("printer_extruder_variant", "printer_extruder_id"),
+    }
+}
+
+fn has_variant_option(kind: crate::ProfileKind, base: &str) -> bool {
+    match kind {
+        crate::ProfileKind::Process => crate::print_options_with_variant().contains(&base),
+        crate::ProfileKind::Filament => crate::filament_options_with_variant().contains(&base),
+        crate::ProfileKind::Machine => {
+            crate::printer_options_with_variant_1().contains(&base)
+                || crate::printer_options_with_variant_2().contains(&base)
+        }
+    }
+}
+
+fn variant_position(kind: crate::ProfileKind, base: &str, index: usize) -> usize {
+    if kind == crate::ProfileKind::Machine
+        && crate::printer_options_with_variant_2().contains(&base)
+    {
+        index / 2
+    } else {
+        index
+    }
+}
+
 fn rows_of(
+    kind: crate::ProfileKind,
     original: &PresetConfig,
     edited: &PresetConfig,
 ) -> Result<Vec<PresetChangeRow>, SliceError> {
     let mut keys = original.dirty_options_deep(edited, true)?;
+    let dirty_keys = keys.clone();
     keys.retain(|key| {
         let base = pure_key(key);
         !HIDDEN.contains(&base) && base != "extruders_count"
     });
+    let (variant_key, id_key) = variant_keys(kind);
+    let variants = value_list(edited.0.get(variant_key));
+    let ids = int_list(edited.0.get(id_key));
+    let mut dirty_per_option: std::collections::BTreeMap<&str, usize> =
+        std::collections::BTreeMap::new();
+    let mut dirty_per_extruder: std::collections::BTreeMap<(&str, i32), usize> =
+        std::collections::BTreeMap::new();
+    for dirty in &dirty_keys {
+        let base = pure_key(dirty);
+        *dirty_per_option.entry(base).or_default() += 1;
+        let Some(index) = index_of(dirty) else {
+            continue;
+        };
+        let position = variant_position(kind, base, index);
+        if let Some(id) = ids.get(position) {
+            *dirty_per_extruder.entry((base, *id)).or_default() += 1;
+        }
+    }
     let mut rows: Vec<_> = keys
         .into_iter()
         .map(|key| {
             let base = pure_key(&key);
+            let variant = index_of(&key).and_then(|index| {
+                if !has_variant_option(kind, base) {
+                    return None;
+                }
+                let position = variant_position(kind, base, index);
+                let name = variants.get(position)?.clone();
+                let extruder_id = ids.get(position).copied();
+                let ambiguous = dirty_per_option.get(base).copied().unwrap_or(0) > 1;
+                let several_on_extruder = extruder_id.is_some_and(|id| {
+                    dirty_per_extruder.get(&(base, id)).copied().unwrap_or(0) > 1
+                });
+                Some(RowVariant {
+                    name,
+                    extruder_id,
+                    several_on_extruder,
+                    ambiguous,
+                })
+            });
             PresetChangeRow {
                 old: original.0.get(base).cloned(),
                 new: edited.0.get(base).cloned(),
                 key,
+                variant,
             }
         })
         .collect();
@@ -94,6 +195,7 @@ fn rows_of(
             key: "extruders_count".to_owned(),
             old: Some(RawConfigValue::Text(old.to_string())),
             new: Some(RawConfigValue::Text(new.to_string())),
+            variant: None,
         });
     }
     Ok(rows)
@@ -104,8 +206,9 @@ pub fn preset_change_rows(
     source: PresetRef<'_>,
     overrides: &ConfigOverrides,
 ) -> Result<Vec<PresetChangeRow>, SliceError> {
+    let kind = spec(source.kind)?;
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
-    rows_of(&original, &edited)
+    rows_of(kind.kind, &original, &edited)
 }
 
 fn variant_count(value: Option<&RawConfigValue>) -> usize {
@@ -166,7 +269,7 @@ pub fn preset_transfer(
     let kind = spec(source.kind)?;
     let loaded = loaded_catalog(catalog_json)?;
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
-    let rows = rows_of(&original, &edited)?;
+    let rows = rows_of(kind.kind, &original, &edited)?;
     let target = selected(loaded.collection(kind.kind)?, &kind, destination.name)?
         .config
         .clone();
@@ -178,24 +281,35 @@ pub fn preset_transfer(
         .first()
         .cloned()
         .unwrap_or_default();
-    let type_mismatch = kind.kind == crate::ProfileKind::Filament && source_type != target_type;
+    let own_switch = matches!(destination.switch, TransferSwitch::OwnPreset);
+    let type_mismatch =
+        own_switch && kind.kind == crate::ProfileKind::Filament && source_type != target_type;
     // Tab.cpp:7603-7604: the printer tab never transfers its own dirty preset.
     let transferable = !type_mismatch && kind.kind != crate::ProfileKind::Machine;
-    let printer_variants = |name: Option<&str>| -> Option<Vec<String>> {
-        let printer = name?;
-        let printer_spec = spec("machine").ok()?;
-        let collection = loaded.collection(crate::ProfileKind::Machine).ok()?;
-        let record = selected(collection, &printer_spec, printer).ok()?;
-        Some(value_list(record.config.0.get("printer_extruder_variant")))
+    let (old_variants, new_variants) = match destination.switch {
+        TransferSwitch::FollowsPrinter {
+            old_printer,
+            new_printer,
+        } => {
+            let printer_variants = |printer: &str| -> Result<Vec<String>, SliceError> {
+                let printer_spec = spec("machine")?;
+                let collection = loaded.collection(crate::ProfileKind::Machine)?;
+                let record = selected(collection, &printer_spec, printer)?;
+                Ok(value_list(record.config.0.get("printer_extruder_variant")))
+            };
+            (
+                printer_variants(old_printer)?,
+                printer_variants(new_printer)?,
+            )
+        }
+        TransferSwitch::OwnPreset | TransferSwitch::FollowsProcess => (Vec::new(), Vec::new()),
     };
-    let old_variants = printer_variants(destination.old_printer);
-    let new_variants = printer_variants(destination.new_printer);
-    // Tab.cpp:7663-7674: the dirty process/filament compares the old and new printer variant lists.
-    let no_transfer_variant = matches!(
-        kind.kind,
-        crate::ProfileKind::Process | crate::ProfileKind::Filament
-    ) && old_variants.is_some()
-        && new_variants.is_some()
+    // Tab.cpp:7663-7674: a dirty process/filament compares the old and new printer variant lists.
+    let no_transfer_variant = matches!(destination.switch, TransferSwitch::FollowsPrinter { .. })
+        && matches!(
+            kind.kind,
+            crate::ProfileKind::Process | crate::ProfileKind::Filament
+        )
         && old_variants != new_variants;
     let mut config = target.clone();
     let mut dropped_variant_options = Vec::new();
@@ -268,8 +382,9 @@ pub fn preset_saved_config(
     overrides: &ConfigOverrides,
     selected_keys: &[String],
 ) -> Result<PresetConfig, SliceError> {
+    let kind = spec(source.kind)?;
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
-    let rows = rows_of(&original, &edited)?;
+    let rows = rows_of(kind.kind, &original, &edited)?;
     let mut config = edited.clone();
     apply_unselected(&mut config, &original, &edited, &rows, selected_keys)?;
     Ok(config)
@@ -403,8 +518,9 @@ pub fn preset_keep_config(
     overrides: &ConfigOverrides,
     selected_keys: Option<&[String]>,
 ) -> Result<PresetConfig, SliceError> {
+    let kind = spec(source.kind)?;
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
-    let rows = rows_of(&original, &edited)?;
+    let rows = rows_of(kind.kind, &original, &edited)?;
     let ticked = |row: &PresetChangeRow| {
         selected_keys.is_none_or(|keys| keys.iter().any(|key| key == &row.key))
     };

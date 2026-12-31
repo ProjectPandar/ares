@@ -1,11 +1,26 @@
+import type { ConfigOverrides } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { presetCatalog } from "../state/presetCatalog";
 import { saveProcessAs } from "../state/presets";
+import { savePrinterAs } from "../state/printerPresetActions";
 import { useApp } from "../state/store";
-import { developerMode, initialSaveName, presetNameContext, presetSaveContext, saveParent } from "./presetSaveContext";
+import { initialSaveName, presetNameContext, presetSaveContext } from "./presetSaveContext";
+import { SavePresetFields } from "./SavePresetFields";
 
-export function SaveProcessDialog({ source, onClose }: { source: string; onClose: () => void }) {
+export function SaveProcessDialog({
+  source,
+  kind = "process",
+  onClose,
+  draft,
+  onSaved,
+}: {
+  source: string;
+  kind?: "process" | "machine";
+  onClose: () => void;
+  draft?: ConfigOverrides;
+  onSaved?: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const imports = useApp((state) => state.presetImports);
   const vendors = useApp((state) => state.vendors);
@@ -30,7 +45,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     dialog.current!.showModal();
     let stale = false;
     void presetCatalog()
-      .then((catalog) => catalog.presetInfo("process", source))
+      .then((catalog) => catalog.presetInfo(kind, source))
       .then((loaded) => {
         if (stale) return;
         setInfo(loaded);
@@ -40,13 +55,13 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     return () => {
       stale = true;
     };
-  }, [source]);
+  }, [kind, source]);
   useEffect(() => {
     if (!name) return;
     let stale = false;
     void (async () => {
       try {
-        const check = await (await presetCatalog()).presetCheckName("process", name, source, presetNameContext());
+        const check = await (await presetCatalog()).presetCheckName(kind, name, source, presetNameContext());
         if (!stale)
           setValidation({
             name,
@@ -64,7 +79,7 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     return () => {
       stale = true;
     };
-  }, [name, source, imports, vendors]);
+  }, [name, source, imports, vendors, kind]);
   const checked = validation?.name === name && validation.vendors === vendors && validation.imports === imports;
   const existing = checked && validation?.overwrite === true;
   const destination = existing ? validation?.project_embedded === true : project;
@@ -76,15 +91,19 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     setSaveError(undefined);
     try {
       const context = presetSaveContext();
-      await saveProcessAs(source, name, {
+      const options = {
         overwrite: validation?.overwrite === true,
         detach,
         save_to_project: destination,
         active_printer: context.printer,
         active_process: context.process,
         installed_filaments: context.installed,
-      });
+      };
+      if (kind === "machine") await savePrinterAs(source, name, options);
+      else await saveProcessAs(source, name, options, draft);
       dialog.current?.close();
+      onClose();
+      onSaved?.();
     } catch (error) {
       setSaveError((error as Error).message);
       setBusy(false);
@@ -95,14 +114,14 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
     <dialog
       ref={dialog}
       className="dialog"
-      aria-labelledby="save-process-title"
+      aria-labelledby={`save-${kind}-title`}
       onClose={onClose}
       onCancel={(event) => {
         if (busy) event.preventDefault();
       }}
     >
       <DialogHeader
-        id="save-process-title"
+        id={`save-${kind}-title`}
         title="Save preset"
         close={busy ? undefined : () => dialog.current!.close()}
       />
@@ -113,56 +132,27 @@ export function SaveProcessDialog({ source, onClose }: { source: string; onClose
         }}
       >
         <div className="dialog-body">
-          <label className="field">
-            <span>Preset name</span>
-            <input
-              value={name}
-              disabled={busy}
-              onChange={(event) => {
-                touched.current = true;
-                setName(event.target.value);
-                setValidation(undefined);
-                setSaveError(undefined);
-              }}
-            />
-          </label>
-          {message && <p role="alert">{message}</p>}
-          <fieldset className="option-radio-group">
-            <label className="option-check-target">
-              <input
-                type="radio"
-                name="save-process-destination"
-                checked={!destination}
-                disabled={busy || existing}
-                onChange={() => setProject(false)}
-              />
-              <span>User Preset</span>
-            </label>
-            <label className="option-check-target">
-              <input
-                type="radio"
-                name="save-process-destination"
-                checked={destination}
-                disabled={busy || existing}
-                onChange={() => setProject(true)}
-              />
-              <span>Preset Inside Project</span>
-            </label>
-          </fieldset>
-          {info && developerMode() && (
-            <div className="save-parent">
-              <label className="option-check-target">
-                <input
-                  type="checkbox"
-                  checked={detach}
-                  disabled={busy}
-                  onChange={(event) => setDetach(event.target.checked)}
-                />
-                <span>{saveParent(source, info) ? "Detach from parent" : "Save without parent"}</span>
-              </label>
-              <span className="save-parent-name">{saveParent(source, info) || "Unique preset"}</span>
-            </div>
-          )}
+          <SavePresetFields
+            source={source}
+            info={info}
+            nameLabel="Preset name"
+            name={name}
+            nameDisabled={busy}
+            onName={(next) => {
+              touched.current = true;
+              setName(next);
+              setValidation(undefined);
+              setSaveError(undefined);
+            }}
+            message={message}
+            existing={existing}
+            project={destination}
+            setProject={setProject}
+            detach={detach}
+            setDetach={setDetach}
+            busy={busy}
+            radioName="save-process-destination"
+          />
         </div>
         <footer className="dialog-footer">
           <button type="button" className="button" disabled={busy} onClick={() => dialog.current!.close()}>

@@ -15,6 +15,7 @@ import {
   STEP_LINEAR_MIN,
   STEP_LINEAR_STEP,
 } from "../state/stepImport";
+import { ClearChoices } from "./ClearChoices";
 import { DialogHeader } from "./DialogHeader";
 
 type Tab = "general" | "control" | "graphics";
@@ -334,6 +335,7 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                   </label>
                 ))}
               </section>
+              <ClearChoices />
             </>
           )}
           {tab === "graphics" && (

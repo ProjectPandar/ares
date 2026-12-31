@@ -1,3 +1,4 @@
+import type { ConfigOverrides } from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { presetCatalog } from "../state/presetCatalog";
@@ -5,10 +6,23 @@ import { overrideTokens } from "../state/presetSlice";
 import { useApp } from "../state/store";
 import { suppressTemperatureWarning, temperatureWarningSuppressed } from "../state/temperatureWarnings";
 import { saveFilamentPreset } from "../state/presets";
-import { developerMode, initialSaveName, presetNameContext, presetSaveContext, saveParent } from "./presetSaveContext";
+import { initialSaveName, presetNameContext, presetSaveContext } from "./presetSaveContext";
+import { SavePresetFields } from "./SavePresetFields";
 
 /** SavePresetDialog for Filament (`SavePresetDialog.cpp:202-293`). */
-export function SaveFilamentDialog({ source, slot, onClose }: { source: string; slot: number; onClose: () => void }) {
+export function SaveFilamentDialog({
+  source,
+  slot,
+  onClose,
+  edits,
+  onSaved,
+}: {
+  source: string;
+  slot: number;
+  onClose: () => void;
+  edits?: ConfigOverrides;
+  onSaved?: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const imports = useApp((state) => state.presetImports);
   const vendors = useApp((state) => state.vendors);
@@ -33,7 +47,7 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
   const [warnSuppress, setWarnSuppress] = useState(false);
   const warningDialog = useRef<HTMLDialogElement>(null);
   const filamentDrafts = useApp((state) => state.filamentDrafts);
-  const draft = filamentDrafts[source] ?? {};
+  const draft = edits ?? filamentDrafts[source] ?? {};
   useEffect(() => {
     dialog.current!.showModal();
     let stale = false;
@@ -99,16 +113,23 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
     setSaveError(undefined);
     try {
       const context = presetSaveContext();
-      await saveFilamentPreset(source, name, slot, {
-        overwrite: validation?.overwrite === true,
-        detach,
-        save_to_project: destination,
-        active_printer: context.printer,
-        active_process: context.process,
-        installed_filaments: context.installed,
-      });
+      await saveFilamentPreset(
+        source,
+        name,
+        slot,
+        {
+          overwrite: validation?.overwrite === true,
+          detach,
+          save_to_project: destination,
+          active_printer: context.printer,
+          active_process: context.process,
+          installed_filaments: context.installed,
+        },
+        edits,
+      );
       dialog.current?.close();
       onClose();
+      onSaved?.();
     } catch (error) {
       setSaveError((error as Error).message);
       setBusy(false);
@@ -137,56 +158,27 @@ export function SaveFilamentDialog({ source, slot, onClose }: { source: string; 
         }}
       >
         <div className="dialog-body">
-          <label className="field">
-            <span>Preset name</span>
-            <input
-              value={name}
-              disabled={busy}
-              onChange={(event) => {
-                touched.current = true;
-                setName(event.target.value);
-                setValidation(undefined);
-                setSaveError(undefined);
-              }}
-            />
-          </label>
-          {message && <p role="alert">{message}</p>}
-          <fieldset className="option-radio-group">
-            <label className="option-check-target">
-              <input
-                type="radio"
-                name="save-filament-destination"
-                checked={!destination}
-                disabled={busy || existing}
-                onChange={() => setProject(false)}
-              />
-              <span>User Preset</span>
-            </label>
-            <label className="option-check-target">
-              <input
-                type="radio"
-                name="save-filament-destination"
-                checked={destination}
-                disabled={busy || existing}
-                onChange={() => setProject(true)}
-              />
-              <span>Preset Inside Project</span>
-            </label>
-          </fieldset>
-          {info && developerMode() && (
-            <div className="save-parent">
-              <label className="option-check-target">
-                <input
-                  type="checkbox"
-                  checked={detach}
-                  disabled={busy}
-                  onChange={(event) => setDetach(event.target.checked)}
-                />
-                <span>{saveParent(source, info) ? "Detach from parent" : "Save without parent"}</span>
-              </label>
-              <span className="save-parent-name">{saveParent(source, info) || "Unique preset"}</span>
-            </div>
-          )}
+          <SavePresetFields
+            source={source}
+            info={info}
+            nameLabel="Preset name"
+            name={name}
+            nameDisabled={busy}
+            onName={(next) => {
+              touched.current = true;
+              setName(next);
+              setValidation(undefined);
+              setSaveError(undefined);
+            }}
+            message={message}
+            existing={existing}
+            project={destination}
+            setProject={setProject}
+            detach={detach}
+            setDetach={setDetach}
+            busy={busy}
+            radioName="save-filament-destination"
+          />
         </div>
         <footer className="dialog-footer">
           <button type="button" className="button" disabled={busy} onClick={() => dialog.current!.close()}>

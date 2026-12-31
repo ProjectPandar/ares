@@ -88,6 +88,8 @@ export interface StoredConfig {
   cloud?: CloudConfig;
   /** `no_warn_mixed_sublayer_variable_layer` (ConfigManipulation.cpp:675). */
   noWarnMixedSublayerVariableLayer?: boolean;
+  /** `save_preset_choise` (1 Transfer, 2 Discard, 3 Save). */
+  savePresetChoice?: number;
 }
 
 const DEFAULTS: StoredConfig = {
@@ -185,7 +187,8 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
       (isRecord(value.shortcuts) && Object.values(value.shortcuts).every((item) => typeof item === "string"))) &&
     (value.cloud === undefined || isCloudConfig(value.cloud)) &&
     (value.noWarnMixedSublayerVariableLayer === undefined ||
-      typeof value.noWarnMixedSublayerVariableLayer === "boolean")
+      typeof value.noWarnMixedSublayerVariableLayer === "boolean") &&
+    (value.savePresetChoice === undefined || [1, 2, 3].includes(value.savePresetChoice as number))
   );
 }
 
@@ -229,6 +232,20 @@ export function keepPaintingAfterMeshChange(): boolean {
 export function saveConfig(patch: Partial<StoredConfig>) {
   localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, ...storedConfig, ...patch }));
   Object.assign(storedConfig, patch);
+}
+function clearStoredConfigKey(key: string) {
+  const record = storedConfig as unknown as Record<string, unknown>;
+  delete record[key];
+  localStorage.setItem(CONFIG_KEY, JSON.stringify({ version: VERSION, ...record }));
+}
+
+/** Preferences Clear my choice on... buttons (Preferences.cpp:1975-1990). */
+export function clearSavePresetChoice() {
+  clearStoredConfigKey("savePresetChoice");
+}
+
+export function clearSaveProjectChoice() {
+  clearStoredConfigKey("saveProjectChoice");
 }
 
 export type SavedPresetKind = "process" | "machine" | "filament";
