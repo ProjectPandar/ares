@@ -15,6 +15,7 @@ use crate::arrangement::imex_zones::{
     imex_primary_tool_for_mode, parse_imex_active_tools, parse_imex_head_filament_map,
     resolve_filament_for_head,
 };
+use crate::arrangement::imex_zones::{ImexMarkerInput, ImexMarkerPlan, resolve_imex_marker_plan};
 use crate::options::ImexVizTheme;
 use crate::options::PrinterGCodeSourceOptions;
 use crate::options::effective_physical_extruder_map;
@@ -74,6 +75,8 @@ pub struct PlateImexState {
     pub zones: PlateImexZones,
     /// Secondary heads rendered as ghosts on this plate (`calc_imex_ghosts`).
     pub ghosts: Vec<PlateImexGhost>,
+    /// Preview marker plan (`GCodeViewer::resolve_imex_marker_plan`), empty when not IMEX.
+    pub markers: ImexMarkerPlan,
 }
 
 /// `Plater::select_plate_by_hover_id`'s IMEX query: `is_imex`, the ordered choices and every
@@ -272,6 +275,17 @@ impl PlaterSession {
                 layout: layouts.get(index),
                 bed_extents: extents,
             });
+            let markers = if printer.is_imex.0 {
+                resolve_imex_marker_plan(ImexMarkerInput {
+                    printer_cfg: &config,
+                    mode: &effective,
+                    bed_extents: extents,
+                    plate_map: &head_filament_map,
+                    pem: &pem.0,
+                })
+            } else {
+                ImexMarkerPlan::default()
+            };
             plates.push(PlateImexState {
                 stored,
                 effective,
@@ -280,6 +294,7 @@ impl PlaterSession {
                 head_filament_map,
                 zones: PlateImexZones::from_layout(layouts.get(index)),
                 ghosts,
+                markers,
             });
         }
         Ok(PlateImexModes {
@@ -395,7 +410,7 @@ fn plate_ghosts(input: PlateGhostInput<'_>) -> Vec<PlateImexGhost> {
         return Vec::new();
     }
     let tpg = printer.imex_tools_per_gantry.0.max(1);
-    let groups = group_imex_active_tools_by_gantry(&active_tools, tpg);
+    let groups = group_imex_active_tools_by_gantry(&active_tools, tpg).groups;
     let is_aggregated = |phys: i32| {
         groups
             .iter()

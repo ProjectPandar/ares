@@ -54,6 +54,7 @@ pub use step::{StepImportOptions, load_step_model, load_step_project, step_trian
 pub use geometry::quadric_edge_collapse::{IndexedTriangleSet, its_quadric_edge_collapse};
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
+pub use arrangement::imex_zones::{ImexMarkerCarriage, ImexMarkerInput, ImexMarkerPlan};
 pub use bed_shape::{
     BED_FILE_MAX_BYTES, BED_FILE_MAX_SIZE_MB, BedShapeAccept, BedShapeDialog, BedShapeFieldError,
     BedShapeFileError, BedShapePage, bed_file_size_message, bed_file_too_large,

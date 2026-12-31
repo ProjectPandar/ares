@@ -115,34 +115,54 @@ pub(crate) fn imex_primary_tool_for_mode(active_tools: &str) -> i32 {
     first_bare
 }
 
-/// `ImexGantryGroup` (`IMEXHelpers.hpp:527-533`).
+/// `ImexGantryGroup` (`IMEXHelpers.hpp:515-521`).
+#[derive(Clone, Debug)]
 pub(crate) struct ImexGantryGroup {
     pub(crate) gantry_index: i32,
     pub(crate) representative_phys: i32,
+    pub(crate) representative_role: ImexRole,
     pub(crate) aggregate: bool,
+    pub(crate) tools: Vec<(i32, ImexRole)>,
 }
 
-/// `group_imex_active_tools_by_gantry` (`IMEXHelpers.cpp:365-420`): the active tools by gantry;
+/// `ImexGantryGrouping` (`IMEXHelpers.hpp:523-528`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ImexGantryGrouping {
+    pub(crate) primary_phys: i32,
+    pub(crate) primary_gantry: i32,
+    pub(crate) groups: Vec<ImexGantryGroup>,
+}
+
+/// `group_imex_active_tools_by_gantry` (`IMEXHelpers.cpp:340-395`): the active tools by gantry;
 /// with a Span on the primary's gantry, another gantry whose two or more tools share one role
 /// collapses to its representative (the tool in the primary's column, else the lowest).
 pub(crate) fn group_imex_active_tools_by_gantry(
     active_tools: &str,
     tools_per_gantry: i32,
-) -> Vec<ImexGantryGroup> {
+) -> ImexGantryGrouping {
     let tpg = tools_per_gantry.max(1);
     let primary = imex_primary_tool_for_mode(active_tools);
+    let mut out = ImexGantryGrouping {
+        primary_phys: primary,
+        primary_gantry: -1,
+        groups: Vec::new(),
+    };
     if primary < 0 {
-        return Vec::new();
+        return out;
     }
     let (primary_gantry, primary_col) = (primary / tpg, primary % tpg);
+    out.primary_gantry = primary_gantry;
     let mut by_gantry = BTreeMap::<i32, Vec<(i32, ImexRole)>>::new();
     let mut span_seen = false;
     for (phys, role) in parse_imex_active_tools(active_tools) {
+        if phys < 0 {
+            continue;
+        }
         let gantry = phys / tpg;
         by_gantry.entry(gantry).or_default().push((phys, role));
         span_seen |= gantry == primary_gantry && role == ImexRole::Span;
     }
-    by_gantry
+    out.groups = by_gantry
         .into_iter()
         .map(|(gantry, tools)| {
             let paired = gantry * tpg + primary_col;
@@ -156,10 +176,13 @@ pub(crate) fn group_imex_active_tools_by_gantry(
             ImexGantryGroup {
                 gantry_index: gantry,
                 representative_phys,
+                representative_role,
                 aggregate: span_seen && gantry != primary_gantry && tools.len() >= 2 && same_role,
+                tools,
             }
         })
-        .collect()
+        .collect();
+    out
 }
 
 /// `find_imex_mode(cfg, name).active_tools` (`IMEXHelpers.cpp:648-678`): the mode's
