@@ -32,6 +32,8 @@ mod slice3_frames;
 mod slice3_image;
 #[path = "texture_bake/slice3_layer_sampling.rs"]
 mod slice3_layer_sampling;
+#[path = "texture_bake/slice3_palette.rs"]
+mod slice3_palette;
 #[path = "texture_bake/slice3_progress.rs"]
 mod slice3_progress;
 #[path = "texture_bake/slice3_sampling.rs"]

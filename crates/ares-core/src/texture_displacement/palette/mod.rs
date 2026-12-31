@@ -1,6 +1,7 @@
 //! Texture colour palette, mix ranking and quantizer
 //! (`GLGizmoTextureDisplacement.cpp:320-400, 5855-6113`, `ColorSpaceConvert.cpp:148-215`).
 
+mod heap;
 mod math;
 
 pub use math::{PREFER_PURE_DE, PaletteQuantizer};
@@ -163,14 +164,7 @@ pub fn mix_targets(layers: &[TextureDisplacementLayer]) -> Vec<MixTarget> {
             out.push(*target);
         }
     }
-    if out.len() > MIX_TARGET_BINS {
-        out.sort_by(|l, r| {
-            r.weight
-                .partial_cmp(&l.weight)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        out.truncate(MIX_TARGET_BINS);
-    }
+    heap::partial_sort_top(&mut out, MIX_TARGET_BINS);
     out
 }
 

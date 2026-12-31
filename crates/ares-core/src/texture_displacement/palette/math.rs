@@ -100,9 +100,9 @@ pub(crate) fn hex_to_color(hex: &str) -> Option<[f32; 3]> {
     }
     let channel = |i: usize| u8::from_str_radix(&digits[i * 2..i * 2 + 2], 16).ok();
     Some([
-        channel(0)? as f32 / 255.0,
-        channel(1)? as f32 / 255.0,
-        channel(2)? as f32 / 255.0,
+        channel(0)? as f32 * (1.0f32 / 255.0),
+        channel(1)? as f32 * (1.0f32 / 255.0),
+        channel(2)? as f32 * (1.0f32 / 255.0),
     ])
 }
 

@@ -20,9 +20,11 @@
 #include <functional>
 #include <memory>
 #include <cmath>
+#include <numeric>
 
 #include "oracle-deltae.inc"
 
+namespace Slic3r { std::string blend_color_multi(const std::vector<std::string> &, const std::vector<int> &); }
 namespace Slic3r::GUI {
 using Vec3f = Slic3r::Vec3f;
 struct PrintableColor {
@@ -35,8 +37,64 @@ using PaletteEntry = PrintableColor;
 using ColorQuantizeFn = std::function<int(const Vec3f &)>;
 constexpr int PALETTE_LUT_EDGE = 24;
 constexpr float PREFER_PURE_DE = 2.f;
+constexpr size_t MIX_TARGET_SAMPLES = size_t(1) << 20;
+constexpr size_t MIX_TARGET_BINS = 256;
+constexpr float MIN_MIX_GAIN = 0.05f;
+struct ColorRGB {
+    float r_ = 0.f, g_ = 0.f, b_ = 0.f;
+    ColorRGB() = default;
+    ColorRGB(float r, float g, float b) : r_(r), g_(g), b_(b) {}
+    float r() const { return r_; }
+    float g() const { return g_; }
+    float b() const { return b_; }
+};
+struct ColorRGBA {
+    float r_ = 1.f, g_ = 1.f, b_ = 1.f, a_ = 1.f;
+    ColorRGBA() = default;
+    ColorRGBA(float r, float g, float b, float a) : r_(r), g_(g), b_(b), a_(a) {}
+    float r() const { return r_; }
+    float g() const { return g_; }
+    float b() const { return b_; }
+    float a() const { return a_; }
+    unsigned char r_uchar() const { return static_cast<unsigned char>(r_ * 255.0f); }
+    unsigned char g_uchar() const { return static_cast<unsigned char>(g_ * 255.0f); }
+    unsigned char b_uchar() const { return static_cast<unsigned char>(b_ * 255.0f); }
+};
+inline std::string encode_color(const ColorRGBA &c) {
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "#%02X%02X%02X", c.r_uchar(), c.g_uchar(), c.b_uchar());
+    return buf;
+}
+inline bool decode_color(const std::string &text, ColorRGB &out) {
+    if (text.size() != 7 || text[0] != '#') return false;
+    auto digit = [](char ch) -> int {
+        if (ch >= '0' && ch <= '9') return ch - '0';
+        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+        return -1;
+    };
+    float values[3];
+    for (int i = 0; i < 3; ++i) {
+        const int hi = digit(text[size_t(1 + i * 2)]);
+        const int lo = digit(text[size_t(2 + i * 2)]);
+        if (hi < 0 || lo < 0) return false;
+        values[i] = float(hi * 16 + lo) * (1.0f / 255.0f);
+    }
+    out = ColorRGB(values[0], values[1], values[2]);
+    return true;
+}
+struct MixTarget {
+    Vec3f lab = Vec3f::Zero();
+    float weight = 0.f;
+};
 struct GLGizmoTextureDisplacement {
+    using PaletteEntry = GUI::PrintableColor;
+    using MixTarget = GUI::MixTarget;
     static ColorQuantizeFn make_palette_quantizer(const std::vector<PaletteEntry> &palette);
+    static std::vector<MixTarget> mix_targets(const std::vector<TextureDisplacementLayer> &layers);
+    static std::vector<PaletteEntry> rank_mixes(const std::vector<ColorRGBA> &filaments, const std::vector<MixTarget> &targets, int limit);
+    static std::vector<PaletteEntry> pick_mixes(const std::vector<PaletteEntry> &ranking, int count, int free_slots,
+                                                const std::function<bool(const PaletteEntry &)> &reusable);
 };
 #include "oracle-palette.inc"
 }
@@ -583,6 +641,67 @@ int slice3_mode(int argc, char **argv) {
         mv.object = &obj;
         const Transform3d vol_world = texture_displacement_volume_to_world(mv);
         write_matrix(vol_world);
+        return 0;
+    }
+    if (mode == "s4_palette") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto i32 = [&]() -> int32_t { return static_cast<int32_t>(u32()); };
+        auto f32 = [&]() -> float {
+            uint32_t b = u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        const uint32_t nf = u32();
+        std::vector<GUI::ColorRGBA> filaments;
+        for (uint32_t i = 0; i < nf; ++i) {
+            const float r = f32(), g = f32(), b = f32();
+            filaments.emplace_back(r, g, b, 1.f);
+        }
+        const uint32_t nl = u32();
+        std::vector<TextureDisplacementLayer> layers;
+        for (uint32_t i = 0; i < nl; ++i) {
+            const uint32_t n = u32();
+            if (pos + n > bytes.size()) return 3;
+            std::vector<unsigned char> png(bytes.begin() + static_cast<long>(pos), bytes.begin() + static_cast<long>(pos + n));
+            pos += n;
+            TextureDisplacementLayer layer;
+            layer.image_data = std::make_shared<std::vector<unsigned char>>(png.begin(), png.end());
+            layer.color_enabled = u32() != 0;
+            layers.push_back(layer);
+        }
+        const int limit = i32();
+        const int mix_count = i32();
+        const int free_slots = i32();
+        const auto targets = GUI::GLGizmoTextureDisplacement::mix_targets(layers);
+        write_u32(out, static_cast<uint32_t>(targets.size()));
+        for (const auto &t : targets) {
+            out.write(reinterpret_cast<const char *>(&t.lab[0]), 4);
+            out.write(reinterpret_cast<const char *>(&t.lab[1]), 4);
+            out.write(reinterpret_cast<const char *>(&t.lab[2]), 4);
+            out.write(reinterpret_cast<const char *>(&t.weight), 4);
+        }
+        const auto ranking = GUI::GLGizmoTextureDisplacement::rank_mixes(filaments, targets, limit);
+        auto write_entries = [&](const std::vector<GUI::PaletteEntry> &entries) {
+            write_u32(out, static_cast<uint32_t>(entries.size()));
+            for (const auto &e : entries) {
+                out.write(reinterpret_cast<const char *>(&e.rgb[0]), 4);
+                out.write(reinterpret_cast<const char *>(&e.rgb[1]), 4);
+                out.write(reinterpret_cast<const char *>(&e.rgb[2]), 4);
+                const int32_t vals[4] = { e.a, e.b, e.num, e.den };
+                out.write(reinterpret_cast<const char *>(vals), 16);
+            }
+        };
+        write_entries(ranking);
+        const auto picked = GUI::GLGizmoTextureDisplacement::pick_mixes(
+            ranking, mix_count, free_slots, [](const GUI::PaletteEntry &) { return false; });
+        write_entries(picked);
         return 0;
     }
     if (mode == "s4_build") {
