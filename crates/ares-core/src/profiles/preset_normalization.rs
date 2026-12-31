@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use crate::{
     ProfileKind, SliceError, SliceOptions,
-    options::{OrcaBool, json_deserialize, registry},
+    options::{FilamentOptions, OrcaBool, json_deserialize, registry},
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
@@ -103,6 +103,15 @@ pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Resu
         raw.insert(key, serde_json::from_value(value).unwrap());
     }
     Ok(())
+}
+
+// PresetBundle.cpp:8174-8183 lays a file's own vectors over its parent's as a whole, so a vendor
+// filament has the variants of the last file of its chain that names them.
+pub(super) fn vendor_filament(raw: &ProjectSettingsRaw) -> Result<FilamentOptions, SliceError> {
+    let (_, _, filament, _) = json_deserialize::deserialize_config_values_ref(raw.as_map())
+        .map_err(SliceError::InvalidInput)?
+        .into_profile_parts();
+    filament.resolve_profile_root()
 }
 
 pub(super) fn complete_process_variants(raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
