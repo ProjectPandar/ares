@@ -1,5 +1,10 @@
 //! Headless branch of `bbs_3mf.cpp:6418`, `_save_model_to_file`.
 mod arranged;
+mod backup;
+pub(in crate::project::export) type BackupOutput = (Vec<u8>, Vec<(String, Vec<u8>)>);
+pub(in crate::project::export) type PackageInput<'a> =
+    (&'a [geometry::Object], (Vec<u8>, &'a [(String, String)]));
+pub(in crate::project::export) use backup::BackupMembers;
 mod assemble;
 pub(crate) mod geometry;
 mod members;
@@ -23,6 +28,7 @@ pub use assemble::{
     AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest,
     export_assembled_project_3mf, export_cli_assemble_3mf,
 };
+pub(crate) use backup::{BackupWrite, write_backup};
 pub(crate) use saved_assets::archive_auxiliaries;
 pub use saved_presets::CliUnsliced3mf;
 pub(crate) use saved_presets::sliced_plate_instances;
@@ -85,7 +91,7 @@ pub(crate) fn write_secure_project_settings(
 /// The G-code members of a sliced package. `skip_model` is `SaveStrategy::SkipModel`
 /// (`bbs_3mf.cpp:6328`), set by the CLI `--min-save` (`OrcaSlicer.cpp:8402-8403`) and by
 /// `Plater::send_gcode` (`Plater.cpp:21240`).
-struct Sliced {
+pub(super) struct Sliced {
     members: Vec<SlicedMembers>,
     plate_count: Option<usize>,
     custom_gcodes: Option<Vec<u8>>,
@@ -137,7 +143,7 @@ type SavedPlates<'a> = (
     &'a [EffectivePlate],
 );
 
-type PackageMetadata<'a> = (
+pub(in crate::project::export) type PackageMetadata<'a> = (
     &'a BTreeMap<String, String>,
     Vec<SavedPlate>,
     Option<PlateImages>,
@@ -152,7 +158,16 @@ type PackageMetadata<'a> = (
 
 fn write_package(
     objects: &[geometry::Object],
-    (settings, mesh_metadata): (Vec<u8>, &[(String, String)]),
+    settings: (Vec<u8>, &[(String, String)]),
+    sliced: Option<Sliced>,
+    metadata: PackageMetadata<'_>,
+    scene: (Option<&scene::SceneLayout<'_>>, bool, bool),
+) -> Result<Vec<u8>, SliceError> {
+    write_package_with_members((objects, settings), sliced, metadata, scene, None)
+}
+
+pub(in crate::project::export) fn write_package_with_members(
+    (objects, (settings, mesh_metadata)): PackageInput<'_>,
     mut sliced: Option<Sliced>,
     (
         loaded_metadata,
@@ -167,6 +182,7 @@ fn write_package(
         cut_information,
     ): PackageMetadata<'_>,
     (scene, skip_model, split_model): (Option<&scene::SceneLayout<'_>>, bool, bool),
+    mut backup_members: Option<&mut BackupMembers<'_>>,
 ) -> Result<Vec<u8>, SliceError> {
     let sharing = sliced
         .as_mut()
@@ -246,12 +262,16 @@ fn write_package(
         ));
     }
     if split_model {
-        entries.extend(model_objects.iter().map(|object| {
-            (
-                object.path.clone(),
-                xml::mesh_model(object, &model_metadata).into_bytes(),
-            )
-        }));
+        if let Some(members) = backup_members.as_mut() {
+            backup::collect_backup_members(model_objects, &model_metadata, members);
+        } else {
+            entries.extend(model_objects.iter().map(|object| {
+                (
+                    object.path.clone(),
+                    xml::mesh_model(object, &model_metadata).into_bytes(),
+                )
+            }));
+        }
     }
     if let Some(custom_gcodes) = custom_gcodes {
         entries.push(("Metadata/custom_gcode_per_layer.xml".into(), custom_gcodes));

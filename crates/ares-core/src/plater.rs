@@ -4,6 +4,7 @@
 //! `docs/architecture/web-plater-move-rotate-arrange.md`.
 
 mod auto_orient;
+mod backup;
 mod center_of_mass;
 pub(crate) use auto_orient::apply_cli_orientation;
 pub use auto_orient::{
@@ -11,6 +12,7 @@ pub use auto_orient::{
     OrientationDiagnostic, OrientationReport, auto_orient, auto_orient_mesh,
 };
 pub use auto_orient::{auto_orient_instance, auto_orient_object};
+pub use backup::{BackupMember, BackupPatch};
 mod align;
 pub use align::{
     AlignParent, AlignType, DistributeType, PartsAlign, PartsDistribute, PartsSelectionMode,

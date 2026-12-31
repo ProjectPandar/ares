@@ -89,6 +89,7 @@ pub struct PlaterSession {
     /// Auxiliary archive files carried from the opened project.
     pub(super) auxiliary: Vec<(String, Vec<u8>)>,
     pub(super) center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache,
+    pub(super) backup: super::backup::BackupState,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -293,6 +294,7 @@ impl PlaterSession {
             layer_range_clipboard: Vec::new(),
             auxiliary: Vec::new(),
             center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache::new(),
+            backup: super::backup::BackupState::default(),
         }
     }
 

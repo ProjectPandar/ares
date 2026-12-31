@@ -150,7 +150,7 @@ impl PlaterSession {
         })
     }
 
-    fn window_project_settings(
+    pub(super) fn window_project_settings(
         &self,
         mut raw: ProjectSettingsRaw,
     ) -> Result<ProjectSettingsRaw, SliceError> {

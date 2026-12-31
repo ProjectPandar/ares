@@ -66,13 +66,11 @@ pub fn export_project_3mf(project: &Project) -> Result<Vec<u8>, SliceError> {
     )
 }
 
-pub(crate) fn write(
+pub(super) fn project_objects(
     project: &Project,
-    raw: &ProjectSettingsRaw,
-    plates: Option<&[crate::PlaterPlate]>,
-    extras: ProjectExtras<'_>,
-) -> Result<Vec<u8>, SliceError> {
-    let generic = extras.mode == ProjectExportMode::Generic;
+    generic: bool,
+    backup_ids: Option<&BTreeMap<u32, u32>>,
+) -> Result<Vec<geometry::Object>, SliceError> {
     let docs = &project.documents().model_settings;
     let objects = project
         .objects()
@@ -141,7 +139,7 @@ pub(crate) fn write(
                 .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(geometry::Object {
                 name: object.name().to_owned(),
-                backup_id: None,
+                backup_id: backup_ids.and_then(|ids| ids.get(&object.id()).map(|&id| id as i32)),
                 backup_id_floor: 0,
                 creation_order: 0,
                 instances: object
@@ -164,6 +162,17 @@ pub(crate) fn write(
             })
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
+    Ok(objects)
+}
+
+pub(crate) fn write(
+    project: &Project,
+    raw: &ProjectSettingsRaw,
+    plates: Option<&[crate::PlaterPlate]>,
+    extras: ProjectExtras<'_>,
+) -> Result<Vec<u8>, SliceError> {
+    let generic = extras.mode == ProjectExportMode::Generic;
+    let objects = project_objects(project, generic, None)?;
     let scene = SceneLayout::new(project, plates, raw);
     let settings = project_settings::write_secure(raw)?;
     let previews = extras
@@ -234,7 +243,7 @@ fn field(key: &str, value: impl Into<String>) -> Metadata {
 }
 
 impl<'a> SceneLayout<'a> {
-    fn new(
+    pub(super) fn new(
         project: &'a Project,
         plater_plates: Option<&[crate::PlaterPlate]>,
         raw: &'a ProjectSettingsRaw,
