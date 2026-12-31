@@ -237,7 +237,7 @@ export function CutPanel({
                 setGroove={setGroove}
               />
             )}
-            {plane && !grooveMode && (
+            {plane && (
               <PlanarRows
                 plane={plane}
                 useInches={useInches}

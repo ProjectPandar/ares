@@ -19,7 +19,7 @@ pub use contour::CutContourOptions;
 pub(crate) use cut_plane_frame::CutPlane;
 pub use cut_plane_frame::{CutPlacement, CutPlacementChoice};
 pub use dowel::{CutDowel, CutDowelShape};
-pub use groove::{CutGroove, CutGrooveMetrics};
+pub use groove::{CutGroove, CutGrooveCut, CutGrooveMetrics};
 pub use one_sided::CutConnectorEntry as CutOneSidedConnector;
 pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 pub(crate) use plane::CutPlaneEdit;

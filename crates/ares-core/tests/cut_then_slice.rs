@@ -1,6 +1,6 @@
 use ares_core::{
-    ConfigOverrides, CutFrame, CutGroove, CutPlacement, GenerationMetadata, PlaterSession,
-    PlaterSlice, SlicerContext,
+    ConfigOverrides, CutFrame, CutGroove, CutGrooveCut, CutPlacement, GenerationMetadata,
+    PlaterSession, PlaterSlice, SlicerContext,
 };
 
 async fn slice_layers(session: &PlaterSession) -> Result<(String, String), String> {
@@ -77,18 +77,20 @@ async fn groove_cut_then_slice_keeps_the_original_header() {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
             },
-            CutGroove {
-                depth: 1.0,
-                width: 4.0,
-                flap_angle_degrees: 60.0,
-                groove_angle_degrees: 0.0,
-                depth_tolerance: 0.1,
-                width_tolerance: 0.1,
-                count: 1,
-                gap: 10.0,
+            CutGrooveCut {
+                groove: CutGroove {
+                    depth: 1.0,
+                    width: 4.0,
+                    flap_angle_degrees: 60.0,
+                    groove_angle_degrees: 0.0,
+                    depth_tolerance: 0.1,
+                    width_tolerance: 0.1,
+                    count: 1,
+                    gap: 10.0,
+                },
+                keep: [true, true],
+                placement: CutPlacement::default(),
             },
-            [true, true],
-            CutPlacement::default(),
             false,
         )
         .unwrap();

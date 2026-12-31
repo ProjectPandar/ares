@@ -7,6 +7,7 @@ export function NumberField({
   min,
   max,
   step,
+  decimals = 2,
   disabled,
   unit,
   onChange,
@@ -17,13 +18,14 @@ export function NumberField({
   min?: number;
   max?: number;
   step: number;
+  decimals?: number;
   disabled?: boolean;
   unit?: string;
   onChange: (value: number) => void;
   onEditEnd?: () => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const formatted = Number.isFinite(value) ? value.toFixed(2) : "";
+  const formatted = Number.isFinite(value) ? value.toFixed(decimals) : "";
   const shown = draft ?? formatted;
   return (
     <label className="cut-field">

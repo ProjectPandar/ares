@@ -112,9 +112,11 @@ export function AfterCutRows({
   return (
     <>
       <div className="cut-section-title">After cut</div>
-      <button type="button" className="button" disabled={connectorsDisabled} onClick={onAddConnectors}>
-        {hasConnectors ? "Edit connectors" : "Add connectors"}
-      </button>
+      {!grooveMode && (
+        <button type="button" className="button" disabled={connectorsDisabled} onClick={onAddConnectors}>
+          {hasConnectors ? "Edit connectors" : "Add connectors"}
+        </button>
+      )}
       <SideControls
         side="upper"
         keep={upper.keep}

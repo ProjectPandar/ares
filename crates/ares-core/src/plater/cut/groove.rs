@@ -1,6 +1,14 @@
 use super::{CutFrame, CutOutput, CutPlacement, CutPlane, PlaterSession};
 use crate::SliceError;
 
+/// One Dovetail cut with its groove geometry and After cut choices.
+#[derive(Clone, Copy, Debug)]
+pub struct CutGrooveCut {
+    pub groove: CutGroove,
+    pub keep: [bool; 2],
+    pub placement: CutPlacement,
+}
+
 /// Slot width and validity of a Dovetail groove (`Cut::calculate_groove_width`, `has_valid_groove`).
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,16 +147,18 @@ impl PlaterSession {
     }
 
     /// Cuts one Dovetail groove in a proper rotation frame with After cut choices.
-    #[allow(clippy::too_many_arguments)]
     pub fn cut_with_groove(
         &mut self,
         target: (usize, usize),
         frame: CutFrame,
-        groove: CutGroove,
-        keep: [bool; 2],
-        placement: CutPlacement,
+        cut: CutGrooveCut,
         keep_paint: bool,
     ) -> Result<(), SliceError> {
+        let CutGrooveCut {
+            groove,
+            keep,
+            placement,
+        } = cut;
         groove.validate_count()?;
         groove.validate_angles()?;
         let plane = CutPlane::from_frame(frame)?;

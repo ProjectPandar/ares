@@ -254,3 +254,82 @@ test("Reset with connectors is one undo step", async ({ page }) => {
   await expect.poll(async () => (await connectorProbe(page)).length).toBe(1);
   await expect.poll(async () => (await plane()).center[2]).toBe(movedZ);
 });
+
+test("Cut Dovetail fields use degree units, no count unit and state-driven reset arrows", async ({ page }) => {
+  test.setTimeout(180_000);
+  const panel = await openDovetail(page);
+  const field = (label: string) => panel.locator("label.cut-field").filter({ hasText: label }).first();
+  await expect(field("Dovetail flap angle").locator(".cut-unit")).toHaveText("°");
+  await expect(field("Dovetail groove angle").locator(".cut-unit")).toHaveText("°");
+  await expect(field("Dovetail count").locator(".cut-unit")).toHaveCount(0);
+  const reset = (label: string) => panel.getByRole("button", { name: `Reset ${label}`, exact: true });
+  for (const label of ["depth", "width", "flap angle", "groove angle", "count", "gap"]) {
+    await expect(reset(`Dovetail ${label}`)).toBeDisabled();
+  }
+  const depth = panel.getByLabel("Dovetail depth", { exact: true });
+  const depthTolerance = panel.getByLabel("Dovetail depth tolerance", { exact: true });
+  const initialDepth = await depth.inputValue();
+  await depthTolerance.fill("0.2");
+  await expect(reset("Dovetail depth")).toBeEnabled();
+  await reset("Dovetail depth").click();
+  await expect(depth).toHaveValue(initialDepth);
+  await expect(depthTolerance).toHaveValue("0.10");
+  await expect(reset("Dovetail depth")).toBeDisabled();
+  const width = panel.getByLabel("Dovetail width", { exact: true });
+  const widthTolerance = panel.getByLabel("Dovetail width tolerance", { exact: true });
+  const initialWidth = await width.inputValue();
+  await width.fill("1.5");
+  await widthTolerance.fill("0.2");
+  await expect(reset("Dovetail width")).toBeEnabled();
+  await reset("Dovetail width").click();
+  await expect(width).toHaveValue(initialWidth);
+  await expect(widthTolerance).toHaveValue("0.10");
+  await panel.getByLabel("Dovetail flap angle", { exact: true }).fill("30");
+  await expect(reset("Dovetail flap angle")).toBeEnabled();
+  await reset("Dovetail flap angle").click();
+  await expect(panel.getByLabel("Dovetail flap angle", { exact: true })).toHaveValue("60");
+  await expect(reset("Dovetail flap angle")).toBeDisabled();
+  await panel.getByLabel("Dovetail groove angle", { exact: true }).fill("5");
+  await expect(reset("Dovetail groove angle")).toBeEnabled();
+  await reset("Dovetail groove angle").click();
+  await expect(panel.getByLabel("Dovetail groove angle", { exact: true })).toHaveValue("0");
+  await expect(reset("Dovetail groove angle")).toBeDisabled();
+  await panel.getByLabel("Dovetail count", { exact: true }).fill("2");
+  await expect(reset("Dovetail count")).toBeEnabled();
+  await reset("Dovetail count").click();
+  await expect(panel.getByLabel("Dovetail count", { exact: true })).toHaveValue("1");
+  await expect(reset("Dovetail count")).toBeDisabled();
+  await panel.getByLabel("Dovetail count", { exact: true }).fill("2");
+  const gap = panel.getByLabel("Dovetail gap", { exact: true });
+  await expect(gap).toBeEnabled();
+  await expect(reset("Dovetail gap")).toBeDisabled();
+  await gap.fill("5");
+  await expect(reset("Dovetail gap")).toBeEnabled();
+  await reset("Dovetail gap").click();
+  await expect(gap).toHaveValue("10.00");
+  await expect(reset("Dovetail gap")).toBeDisabled();
+  await panel.getByLabel("Dovetail count", { exact: true }).fill("1");
+  await expect(gap).toBeDisabled();
+  await expect(reset("Dovetail gap")).toBeDisabled();
+});
+
+test("Cut Dovetail keeps Size and Cut position visible and has no Add connectors button", async ({ page }) => {
+  test.setTimeout(180_000);
+  const panel = await openDovetail(page);
+  await expect(panel.getByRole("button", { name: "Add connectors", exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Size", { exact: true })).toBeVisible();
+  const cutPosition = panel.getByLabel("Cut position", { exact: true });
+  await expect(cutPosition).toBeVisible();
+  await expect(cutPosition).toBeEnabled();
+  const before = JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!) as {
+    center: [number, number, number];
+  };
+  const moved = before.center[2] + 1;
+  await cutPosition.fill(String(moved));
+  await expect
+    .poll(async () => {
+      const raw = await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane");
+      return raw ? (JSON.parse(raw) as { center: [number, number, number] }).center[2] : NaN;
+    })
+    .toBe(moved);
+});

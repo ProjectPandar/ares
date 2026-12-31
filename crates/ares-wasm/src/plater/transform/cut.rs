@@ -1,6 +1,6 @@
 use ares_core::{
     CutConnectorEntry, CutContourOptions, CutDowel, CutDowelShape, CutFrame, CutGroove,
-    CutOrientedConnector, CutPlacement, CutPlug, CutSeparate, CutSnap,
+    CutGrooveCut, CutOrientedConnector, CutPlacement, CutPlug, CutSeparate, CutSnap,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -279,9 +279,11 @@ impl PlaterSession {
                 .cut_with_groove(
                     target,
                     frame,
-                    groove,
-                    keep,
-                    options.placement.unwrap_or_default(),
+                    CutGrooveCut {
+                        groove,
+                        keep,
+                        placement: options.placement.unwrap_or_default(),
+                    },
                     keep_paint,
                 )
                 .map_err(js_error);
