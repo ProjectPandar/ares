@@ -104,7 +104,8 @@ impl TextureDisplacement {
         let json_path = format!("{TEXTURE_DISPLACEMENT_DIR}{volume_id}.json");
         members.push((
             json_path.clone(),
-            serde_json::to_vec(&json).expect("JSON value serializes"),
+            crate::project::json_float::compact_json_with_nlohmann_floats(&json)
+                .expect("JSON value serializes"),
         ));
         (json_path, members)
     }
@@ -475,4 +476,42 @@ fn uv_overrides(raw: Option<&Value>) -> Result<Value, ()> {
         ]));
     }
     Ok(Value::Array(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_uses_nlohmann_number_text() {
+        let raw = serde_json::json!({
+            "version": 1,
+            "options": {},
+            "layers": [{
+                "slot": 0,
+                "depth_mm": 0.00001234,
+                "offset": [1e-7, 0.00001234],
+                "view_project_matrix": [1e-7, 0.00001234, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            }]
+        });
+        let texture = TextureDisplacement {
+            json: canonicalize(&raw).unwrap(),
+            images: vec![None],
+            native_volume_id: 13,
+        };
+        let (_, members) = texture.write(13);
+        let text = String::from_utf8(members[0].1.clone()).unwrap();
+        assert!(
+            text.contains("\"depth_mm\":1.2339999557298142e-05"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\"offset\":[1.0000000116860974e-07,1.2339999557298142e-05]"),
+            "{text}"
+        );
+        assert!(
+            text.contains("\"view_project_matrix\":[1.0000000116860974e-07,1.2339999557298142e-05,"),
+            "{text}"
+        );
+    }
 }

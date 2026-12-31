@@ -311,6 +311,16 @@ fn format_buffer(buffer: &mut [u8], len: usize, exponent: i32) -> usize {
     }
 }
 
+/// Compact JSON with nlohmann `dump()` float text (no whitespace).
+pub(crate) fn compact_json_with_nlohmann_floats<T: serde::Serialize>(
+    value: &T,
+) -> Result<Vec<u8>, serde_json::Error> {
+    let mut bytes = Vec::new();
+    let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, PlateJsonFormatter);
+    value.serialize(&mut serializer)?;
+    Ok(bytes)
+}
+
 mod pretty;
 pub use pretty::pretty_json_with_nlohmann_floats;
 pub(crate) use pretty::write_pretty;
