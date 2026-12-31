@@ -19,7 +19,6 @@ import {
   screenPoint,
 } from "./measureFixture";
 import { pixel } from "./pixels";
-import { shownTab } from "./shownTab";
 
 async function canvasData(page: Page) {
   await expect(viewport(page)).not.toHaveAttribute("data-drawing");
@@ -139,7 +138,7 @@ test("Section view draws the cut face in the original grey and follows scene edi
   await importAppFixture(page, "section-pixels.3mf", new Uint8Array(sectionFixture()));
   await poll(async () => (await uiProbe(page)).objects.length).toBe(5);
   await frontView(page);
-  await shownTab(page).getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await poll(async () => (await viewport(page).getAttribute("data-drawing")) === null).toBe(true);
 
   const at = async (point: [number, number, number]) => {

@@ -148,7 +148,7 @@ test("Object Move arrow drag follows the turned object's X axis, previews the re
   await expect(field(page, "Rotate (absolute)", "Z")).toHaveValue("45.00");
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await gizmoButton(page, "Move").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "move", coordinates: "object" });
   const start = await matrices(page);
@@ -184,7 +184,7 @@ test("Object Scale grabber drag follows the turned object's X axis, previews the
   await setField(page, "Rotate (relative)", "Z", "45");
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await gizmoButton(page, "Scale").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
   const start = await matrices(page);
@@ -221,7 +221,7 @@ test("a mirrored turned copy uses reflected handles and ports the opposite Objec
   await setField(page, "Rotate (relative)", "Z", "45");
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await gizmoButton(page, "Move").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "move", coordinates: "object" });
 
@@ -259,7 +259,7 @@ test("Object handles of one copy of a two-copy object sync the other copy and sl
   await setField(page, "Rotate (relative)", "Z", "45");
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await gizmoButton(page, "Move").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "move", coordinates: "object" });
 
@@ -272,7 +272,7 @@ test("Object handles of one copy of a two-copy object sync the other copy and sl
 
   await gizmoButton(page, "Scale").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   const scalePreview = await dragHandle(page, "x", 0.5);
   const scaled = await previewMatchesRelease(page, scalePreview);
   const other = (await matrices(page))[1];
@@ -334,7 +334,7 @@ async function expectHandlesStay(page: Page, name: string, rest: GizmoProbe, pre
 async function expectScaleHandlesFollow(page: Page, name: string) {
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await gizmoButton(page, "Scale").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
   const rest = (await shownGizmo(page))!;
@@ -378,7 +378,7 @@ test("Object Scale handles follow a body drag during the drag and stay there aft
   await setField(page, "Rotate (relative)", "Z", "45");
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await gizmoButton(page, "Scale").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "scale", coordinates: "object" });
   const rest = (await shownGizmo(page))!;

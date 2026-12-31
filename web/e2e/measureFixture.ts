@@ -185,7 +185,8 @@ export async function screenPoint(
   await settled(page);
   const canvas = viewport(page).locator("canvas");
   const box = (await canvas.boundingBox())!;
-  const camera = basis(EYE[currentView], box.width / box.height, bounds);
+  const orientation = basis(EYE[currentView], box.width / box.height, bounds);
+  const camera = { ...orientation, distance: basis(EYE.plate, box.width / box.height, bounds).distance };
   const relative = sub(point, camera.centre);
   // `zoomToBox` places the camera 1000 mm back and scales by its zoom instead of moving the eye.
   const depth = 1000 + dot(relative, camera.forward);
@@ -239,8 +240,8 @@ export async function selectBoth(page: Page) {
 }
 
 export async function fitObjects(page: Page, name: "Top" | "Current plate" = "Top") {
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await view(page, name);
-  await shownTab(page).getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
   await settled(page);
 }
 

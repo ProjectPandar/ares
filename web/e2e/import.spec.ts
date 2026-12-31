@@ -175,7 +175,7 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   await expect.poll(() => modelCoverage(page)).toBeGreaterThan(0.001);
   const plateCoverage = await modelCoverage(page);
   await page.screenshot({ path: `${artifacts}prepare-plate.png` });
-  await page.getByRole("button", { name: "Fit to objects" }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await expect.poll(() => modelCoverage(page)).toBeGreaterThan(plateCoverage * 4);
   const fitCoverage = await modelCoverage(page);
   await page.screenshot({ path: `${artifacts}prepare-fit.png` });

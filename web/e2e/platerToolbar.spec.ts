@@ -327,7 +327,7 @@ test("the scale gizmo's grabbers scale one axis or all, drop the instance onto t
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   await expect.poll(() => sizes(page)).toEqual([10, 10, 10]);
   // Framed, the 10 mm cube's 16 px grabbers stand apart.
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await page.keyboard.press("s");
   await expect
     .poll(async () => JSON.parse((await gizmo(page)) ?? "{}") as Record<string, unknown>)

@@ -19,3 +19,10 @@ export async function load(page: Page, path: string | { name: string; buffer: Bu
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await settled(page);
 }
+
+/** Clicks the canvas zoom button (plate view, then selection or bed) and optionally a view key. */
+export async function zoomFrame(page: Page, key?: string) {
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
+  if (key) await page.keyboard.press(key);
+  await settled(page);
+}

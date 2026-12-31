@@ -316,7 +316,7 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
   // plate and seen from the top, the plate centre - where --center puts the model
   // (OrcaSlicer.cpp:4376-4392, Model.cpp:704-722 around BuildVolume::bed_center) - is the canvas centre.
   const viewToolbar = shownTab(page).getByTestId("view-toolbar");
-  await viewToolbar.getByRole("button", { name: "Fit to plate" }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await viewToolbar.getByRole("button", { name: "Top", exact: true }).click();
   const swatch = await page
     .getByTestId("filament-swatch-1")
