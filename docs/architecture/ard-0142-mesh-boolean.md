@@ -393,3 +393,14 @@ answers, Ares keeps the winding correction and returns the right
 parts mirrored and a mirrored instance (with unmirrored parts) are tested
 through the public API; the instance case gives the identical result in
 object coordinates.
+
+### Window runs for slice 2 (2026-12-31)
+
+- Clicking the same part for Part 1 and then Part 2 in the 2.5.5 window does
+  not destroy it: selecting the tool compares it with the source and resets
+  Part 1, leaving Part 2 selected and the action disabled. The Ares action
+  still refuses `source == tool` and changes nothing.
+- One Union in the 2.5.5 window takes one undo step: the log shows only the
+  `Mesh Boolean` snapshot and no `Delete part` snapshot; Ctrl+Z once restores
+  both the source part and the tool part (the original model). The page takes
+  one `Mesh Boolean` snapshot.

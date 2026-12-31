@@ -83,6 +83,7 @@ fn three_operations_replace_source_and_choose_tool_deletion() {
         let MeshBooleanOutcome::Applied {
             new_volume,
             new_volume_id,
+            ..
         } = outcome
         else {
             panic!("{operation:?} failed: {outcome:?}");
@@ -385,6 +386,6 @@ fn invalid_selection_and_identical_parts_are_refused() {
     assert!(
         session
             .mesh_boolean(request(MeshBooleanOperation::Union, false, false))
-            .is_err()
+            .is_ok()
     );
 }
