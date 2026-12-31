@@ -1,6 +1,8 @@
 import { fileURLToPath } from "node:url";
+import { unzipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = "tests/parity/custom-gcode-overview/two-plates.3mf";
@@ -130,4 +132,28 @@ test("(f) when the backup database fails, three ticks show one warning and Save 
     saveAs.getByRole("button", { name: "Save", exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("Still saves.3mf");
+});
+
+test("(g) an edit during a running backup is backed up at the next interval", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(installReplyHold, "platerBackupWithProfiles");
+  await open(page);
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("treeitem").nth(1).click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill("120");
+  await position.press("Enter");
+  await holdReplies(page);
+  await page.clock.runFor(10_000);
+  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
+  await position.fill("130");
+  await position.press("Enter");
+  await releaseReplies(page);
+  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  await page.clock.runFor(10_000);
+  await page.clock.runFor(10_000);
+  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(2);
+  const stored = await backupDb(page);
+  const model = new TextDecoder().decode(unzipSync(stored.owners[0].manifest)["3D/3dmodel.model"]);
+  expect(model).toContain("130");
 });
