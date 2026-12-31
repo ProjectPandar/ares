@@ -15,7 +15,7 @@ import { updateCompatible } from "./presets";
 import { addImportFiles, removeImportFiles } from "./presetCatalog";
 import { slicer } from "./slicer";
 import { type PresetSelection, useApp } from "./store";
-import { firstString } from "../sidebar/options";
+import { firstString, stringList } from "../sidebar/options";
 
 function draftOf(preset: OpenedPreset, keepVariant: boolean): ConfigOverrides {
   return Object.fromEntries(
@@ -56,11 +56,7 @@ export function publishedSelection(
     };
   }
   const project = settings?.project;
-  const list = (key: string) => {
-    const value = project?.[key];
-    if (Array.isArray(value)) return value.map(String);
-    return typeof value === "string" && value ? value.split(/[;,]/).map(String) : undefined;
-  };
+  const list = (key: string) => (project && key in project ? stringList(project, key) : undefined);
   const bedType = firstString(project, "curr_bed_type");
   const nozzleVolumeTypes = list("nozzle_volume_type");
   const filamentMapMode = firstString(project, "filament_map_mode");
