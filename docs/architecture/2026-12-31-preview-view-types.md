@@ -28,7 +28,7 @@ the BBL multi-nozzle Filament Grouping block (section 4).
 | 1 | Summary | `Summary` | `summary` | Never | Same item and position; rows/footer differ only by the shared time-mode and Filament Grouping gaps (`LegendSummary.tsx:7-33`, `Legend.tsx:162`). |
 | 2 | Line Type | `FeatureType` | `feature_type` | Never | Same item, columns and rows in Normal mode; role/option visibility is reset on every slice and hidden roles are not restored when re-selecting it (`Legend.tsx:177-212`, `gcodeExport.ts:57-63`). |
 | 3 | Filament | `ColorPrint` | `color_print` | Never | Same item/table/footer; its Options section is above Time Estimation instead of below it (`Legend.tsx:154-161`, `LegendEstimation.tsx`), and the BBL grouping block is missing (`Legend.tsx:154-161`). |
-| 4 | Speed | `Speed` | `speed` | Never | Same item, title, range rows, Travel option and colors (`LegendRange.tsx:14`, `Legend.tsx:166-175`); range labels use the glibc-compatible `printf` helper (`toolPositionFormat.ts:7-18`) and stealth mode is absent. |
+| 4 | Speed | `Speed` | `speed` | Never | Same item, title, range rows, Travel option and colors (`LegendRange.tsx:14`, `Legend.tsx:166-175`); range labels use the glibc-compatible `printf` helper (`toolPositionFormat.ts:7-18`); Normal mode only (the Stealth estimator is disabled in 2.5.5, `GCodeProcessor.cpp:810,8427-8430`). |
 | 5 | Actual Speed | `ActualSpeed` | `actual_speed` | Never | Same as Speed (`crates/ares-vgcode/src/viewer/colors.rs:257-266`); same shared gaps. |
 | 6 | Acceleration | `Acceleration` | `acceleration` | Never | Same as Speed (`colors.rs:261`); same shared gaps. |
 | 7 | Jerk | `Jerk` | `jerk` | Never | Same as Speed (`colors.rs:262`); same shared gaps. |
@@ -36,8 +36,8 @@ the BBL multi-nozzle Filament Grouping block (section 4).
 | 9 | Line Width | `Width` | `width` | Never | Same title, 2-decimal range and colors (`LegendRange.tsx:19`, `colors.rs:255`). |
 | 10 | Flow | `VolumetricFlowRate` | `volumetric_flow_rate` | Never | Same title, 2-decimal range and colors (`LegendRange.tsx:20`, `colors.rs:263`). |
 | 11 | Actual Flow | `ActualVolumetricFlowRate` | `actual_volumetric_flow_rate` | Never | Same title, 2-decimal range and colors (`LegendRange.tsx:21`, `colors.rs:264-266`). |
-| 12 | Layer Time | `LayerTimeLinear` | `layer_time_linear` | Never | Same title, 1-decimal linear range and layer colors (`LegendRange.tsx:22`, `colors.rs:267`); stealth mode is absent from the UI. |
-| 13 | Layer Time (log) | `LayerTimeLogarithmic` | `layer_time_logarithmic` | Never | Same title, logarithmic range and colors (`LegendRange.tsx:23`, `colors.rs:268`, `color_range.rs:86`); stealth mode is absent. |
+| 12 | Layer Time | `LayerTimeLinear` | `layer_time_linear` | Never | Same title, 1-decimal linear range and layer colors (`LegendRange.tsx:22`, `colors.rs:267`); Normal mode only, as in 2.5.5 (`GCodeProcessor.cpp:810,8427-8430`). |
+| 13 | Layer Time (log) | `LayerTimeLogarithmic` | `layer_time_logarithmic` | Never | Same title, logarithmic range and colors (`LegendRange.tsx:23`, `colors.rs:268`, `color_range.rs:86`); Normal mode only, as in 2.5.5 (`GCodeProcessor.cpp:810,8427-8430`). |
 | 14 | Fan Speed | `FanSpeed` | `fan_speed` | Never | Same title, 0-decimal range and colors (`LegendRange.tsx:24`, `colors.rs:258`). |
 | 15 | Temperature | `Temperature` | `temperature` | Never | Same title, 0-decimal range and colors (`LegendRange.tsx:25`, `colors.rs:259`). |
 | 16 | Pressure Advance | `PressureAdvance` | `pressure_advance` | Never | Same title, 3-decimal range and colors (`LegendRange.tsx:26`, `colors.rs:260`). |
@@ -81,7 +81,7 @@ formulas and option cells in Normal mode; same click effects through `hiddenRole
 bits. Differences: `setSliceResult` resets `hiddenRoles` to 0 on every slice and resets
 `visibleOptions` to the fresh engine default (`gcodeExport.ts:57-63`), so toggles do not survive a
 reslice or plate switch; selecting FeatureType in the combo does not restore hidden roles
-(`previewActions.ts:50-56`); stealth time mode is not selectable (`Legend.tsx:90`, `role_times.rs:5`).
+(`previewActions.ts:50-56`).
 
 ### 2.2 Filament (ColorPrint)
 
@@ -115,7 +115,7 @@ swatches, length/weight math, `Total` column/row rules, footer counts/cost match
 `ares-vgcode::filament_legend` (`crates/ares-vgcode/src/filament_legend.rs:131-219`). Differences:
 the `Options` block is rendered immediately below the footer and above `Time Estimation`
 (`Legend.tsx:154-161`, `LegendEstimation.tsx:88-116`), while 2.5.5 renders it below Time Estimation;
-the BBL multi-nozzle Filament Grouping block is absent; stealth mode is absent; option visibility is
+the BBL multi-nozzle Filament Grouping block is absent; option visibility is
 not remembered across slices (`gcodeExport.ts:60`). The eye icon is drawn as a checkbox
 (`preview.css:309-330`), not the eye glyph.
 
@@ -124,14 +124,15 @@ not remembered across slices (`gcodeExport.ts:60`). The eye icon is drawn as a c
 Original (`GCodeViewer.cpp:4945-4967`, `:5492-5607`): `Total:` `%.2f m / <compact weight>` (or
 `%.2f in / ...`), `Cost:` `%.2f`, `Total time:` `short_time(get_time_dhms(time_mode.time))`; then
 the Custom G-code overview, then the `Time Estimation` footer (Prepare time when nonzero,
-Model printing time = time - prepare, Total time = time) and the stealth-mode button when modes
-differ. No `Total Filament` / `Model Filament` rows in Summary; those exist only in Line Type.
+Model printing time = time - prepare, Total time = time) and the stealth-mode button when two mode
+time strings differ (`:5494-5514`; Stealth is disabled in 2.5.5, `GCodeProcessor.cpp:810,8427-8430`). No `Total Filament` / `Model Filament` rows in Summary; those exist only in Line Type.
 
 Ares (`LegendSummary.tsx:7-33`, `LegendEstimation.tsx:36-86`): same three rows and the same
-Time Estimation footer in Normal mode. Missing: the mode suffix/button (`[Normal mode]`,
-`Show stealth mode` / `Show normal mode`) and mode switching; `estimation.ts` carries only Normal
-time/prepare time (`crates/ares-wasm/src/estimation.rs:1-34`). Also missing the BBL multi-nozzle
-Filament Grouping block below Summary.
+Time Estimation footer in Normal mode. The Stealth mode suffix/button (`[Normal mode]`,
+`Show stealth mode` / `Show normal mode`) is enabled only when two mode strings differ
+(`GCodeViewer.cpp:5492-5514`); 2.5.5 never enables the Stealth machine (`GCodeProcessor.cpp:810,
+8427-8430`), so neither implementation shows it. Also missing the BBL multi-nozzle Filament
+Grouping block below Summary.
 
 ### 2.4 Range views: title, columns, units, range derivation, colors
 
@@ -154,8 +155,8 @@ common Custom G-code overview and Time Estimation footer (no filament/cost rows)
 | Jerk | `Jerk (mm/s)` | 1 | `v.jerk` raw, extrusions + visible travels + visible wipes | Linear | Every vertex by jerk; options option color | Yes | Same (`LegendRange.tsx:17`, `colors.rs:262`). |
 | Flow | `Volumetric flow rate (mm³/s)` | 2 | Extrusions except custom-G-code flow when Custom role hidden: `round_to_bin(feedrate * mm3_per_mm)` | Linear | Extrusions by range; travels/wipes/options option color | No | Same (`LegendRange.tsx:20`, `colors.rs:263`, `:332-351`). |
 | Actual Flow | `Actual volumetric flow rate (mm³/s)` | 2 | Extrusions except custom-G-code flow when Custom role hidden: `round_to_bin(actual_feedrate * mm3_per_mm)` | Linear | Same as Flow | No | Same (`LegendRange.tsx:21`, `colors.rs:264-266`, `:332-351`). |
-| Layer Time | `Layer Time` | 1 | `m_layers.get_times(time_mode)`: every vertex's time summed per layer (all move types); no rounding | Linear | Extrusions by layer time; travels/options/wipe by option color | No | Same Normal colors/title (`LegendRange.tsx:22`, `colors.rs:267`); stealth mode missing. |
-| Layer Time (log) | `Layer Time (log)` | 1 | Same layer times; logarithmic step is `ln(max/min) / (palette-1)`; if min is 0 the step is 0 | Logarithmic | Same as Layer Time | No | Same Normal (`LegendRange.tsx:23`, `colors.rs:268`, `color_range.rs:60-118`); stealth missing. |
+| Layer Time | `Layer Time` | 1 | `m_layers.get_times(time_mode)`: every vertex's time summed per layer (all move types); no rounding | Linear | Extrusions by layer time; travels/options/wipe by option color | No | Same Normal colors/title (`LegendRange.tsx:22`, `colors.rs:267`); Normal mode only (`GCodeProcessor.cpp:810,8427-8430`). |
+| Layer Time (log) | `Layer Time (log)` | 1 | Same layer times; logarithmic step is `ln(max/min) / (palette-1)`; if min is 0 the step is 0 | Logarithmic | Same as Layer Time | No | Same Normal (`LegendRange.tsx:23`, `colors.rs:268`, `color_range.rs:60-118`); Normal mode only (`GCodeProcessor.cpp:810,8427-8430`). |
 | Fan Speed | `Fan speed (%)` | 0 | Extrusions only: `round_to_bin(v.fan_speed)` | Linear | Extrusions by range; travels/wipes/options option color | No | Same (`LegendRange.tsx:24`, `colors.rs:258`, `:332-347`). |
 | Temperature | `Temperature (℃)` | 0 | Extrusions only: `round_to_bin(v.temperature)` | Linear | Extrusions by range; travels/wipes/options option color | No | Same (`LegendRange.tsx:25`, `colors.rs:259`). |
 | Pressure Advance | `Pressure Advance` | 3 | Extrusions only where `v.pressure_advance >= 0`; raw value, no rounding | Linear | Extrusions by range; travels/wipes/options option color | No | Same (`LegendRange.tsx:26`, `colors.rs:260`, `:332-357`). |
@@ -195,11 +196,12 @@ rounding at exact ties.
   `Model Filament:` total minus support/flushed/tower, `Cost:` `%.2f`. Every view adds
   `Prepare time:` when nonzero, `Model printing time:` time - prepare, `Total time:`; then
   `Show stealth mode` / `Show normal mode` button when two different nonzero mode time strings
-  exist (`can_show_mode_button`, `:5494-5514`). Switching modes updates viewer colors, layer
-  durations and all time/percent cells. Ares renders the Normal-mode rows and titles
-  (`LegendEstimation.tsx:36-116`) but has no mode data, suffix or button; backend exposes
-  `timeMode`/`timeModes`/`setTimeMode` (`crates/ares-wasm/src/layer_colors.rs:79-100`) unused by
-  the page and `estimation.ts` only carries Normal values: missing in UI.
+  exist (`can_show_mode_button`, `:5494-5514`). The pinned 2.5.5 never enables the Stealth machine:
+  `TimeProcessor::reset` enables only Normal (`GCodeProcessor.cpp:810`), and
+  `update_estimated_times_stats` resets Stealth unless it is enabled (`:8427-8430`), so the button
+  and `[Normal mode]` suffix never appear and only Normal times/columns are shown. Ares renders
+  those Normal-mode rows and titles (`LegendEstimation.tsx:36-116`); its unused backend mode
+  switches (`crates/ares-wasm/src/layer_colors.rs:79-100`) do not change that. No gap here.
 - **Filament Grouping recommendation** (`GCodeViewer.cpp:3770-4037`, `:5623-5625`): only when the
   printer is BBL and has more than one `nozzle_diameter` value (`m_nozzle_nums > 1`; non-BBL is
   forced to 1 at `:1754`), and only on Summary or Filament. Shows `Filament Grouping`, Left nozzle
@@ -287,15 +289,14 @@ unselectable in both. The remaining work is inside the legend and its state.
    - Move the ColorPrint `Options` block below `Time Estimation` (`GCodeViewer.cpp:5492-5621`).
    - Red page test first: slice two-filament fixture, select Filament, assert `Options` comes after
      the `Time Estimation` section in DOM order; fails today (`Legend.tsx:154-161`).
-3. **Stealth / silent time mode** (missing).
-   - Carry both mode times and prepare times, current mode, role/move times per mode, layer times
-     per mode, and the `timeModes` list through wasm; add mode button and `[Normal mode]` title
-     suffix, switch Look/Layer/Time/labels/colors when pressed (`GCodeViewer.cpp:4074-4084,
-     5492-5607`; `ViewerImpl.cpp:1556-1564`, `:2122-2180`).
-   - Red test first: slice a fixture whose native probe has distinct normal and stealth times (a
-     deferred `M853` fixture), assert the button appears, toggles totals and the Layer Time legend
-     in both directions, and that a single-mode print hides the button; fails today because
-     `estimation.ts` only sends Normal and no button is rendered.
+3. **Stealth / silent time mode** (not a gap in 2.5.5).
+   - `GCodeProcessor.cpp:810` enables only the Normal time machine at reset; no source line sets
+     the Stealth machine's `enabled` flag, and `update_estimated_times_stats` resets it otherwise
+     (`:8427-8430`). The native PrintStatistics probe reports `stealth_time == 0` for the summary
+     fixtures (`web/e2e/estimation.spec.ts:223`), so `can_show_mode_button` (`GCodeViewer.cpp:
+     5492-5514`) is always false: the `[Normal mode]` suffix and `Show stealth mode` button never
+     render, and only Normal times and columns are shown. Adding an enabled stealth estimator would
+     diverge from 2.5.5. No code change.
 4. **Range rows: exact number formatting and empty ranges** (different).
    - Replace `toFixed` with the shared glibc-compatible `printf` helper for range values and decide
      the empty-range output against `ColorRange::get_values` (`ColorRange.cpp:92-115`,
