@@ -190,10 +190,10 @@ pub use plater::{
 };
 pub use profiles::Placement;
 pub use profiles::published::{
-    PublishResolvedColumn, PublishablePrinterOption, PublishedSlotRequest,
+    PublishKeyLists, PublishResolvedColumn, PublishablePrinterOption, PublishedSlotRequest,
     collect_dirty_settings_keys, filter_published_config, normalize_filament_type,
     publish_base_key, publish_filament_columns, publish_filament_columns_config,
-    publish_filament_local_to_file, publish_key_index, publish_match_variant,
+    publish_filament_local_to_file, publish_key_index, publish_key_lists, publish_match_variant,
     publish_material_base_name, publish_mixed_keys, publish_normalize_material_entries,
     publish_resolved_column, publish_structural_keys, publishable_printer_keys,
     publishable_printer_retraction_options, publishable_printer_z_hop_options,

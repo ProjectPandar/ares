@@ -21,6 +21,7 @@ import init, {
   placementScene,
   printConfigDef,
   processExtruderSwitch,
+  publishKeyLists,
   readModelFile,
   readModelFileGeometry,
   readStepGeometry,
@@ -107,6 +108,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
       return [definition, []];
     }
+    case "publishKeyLists":
+      return [JSON.parse(publishKeyLists()), []];
     case "settingsSearch":
       return [JSON.parse(searchSettings(request.catalogJson, request.query, request.mode, request.optionKind)), []];
     case "optionScopes":

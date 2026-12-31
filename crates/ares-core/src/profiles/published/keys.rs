@@ -215,6 +215,35 @@ pub fn publish_material_base_name(preset_name: &str) -> String {
     }
 }
 
+/// The four key lists the Publish dialog page model reads (`PublishSettings.cpp:270-368`,
+/// `PublishSettingsDialog.cpp:2375-2387`), in one binding for the web layer.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PublishKeyLists {
+    pub allowlist: Vec<String>,
+    pub denylist: Vec<String>,
+    pub mixed_keys: Vec<String>,
+    pub full_keys: Vec<String>,
+}
+
+pub fn publish_key_lists() -> PublishKeyLists {
+    let denylist = STRUCTURAL_KEYS;
+    let mut full_keys: Vec<String> =
+        crate::profiles::project_refresh::keys::names(crate::ProfileKind::Filament)
+            .filter(|key| !denylist.contains(key))
+            .map(str::to_owned)
+            .collect();
+    full_keys.push("filament_colour".to_owned());
+    PublishKeyLists {
+        allowlist: publishable_printer_keys()
+            .iter()
+            .map(|key| (*key).to_owned())
+            .collect(),
+        denylist: denylist.iter().map(|key| (*key).to_owned()).collect(),
+        mixed_keys: MIXED_KEYS.iter().map(|key| (*key).to_owned()).collect(),
+        full_keys,
+    }
+}
+
 pub fn collect_dirty_settings_keys(selection: &PresetSelection) -> Vec<String> {
     let mut keys = BTreeSet::new();
     for options in [

@@ -16,9 +16,10 @@ mod variant;
 pub use filter::filter_published_config;
 pub(crate) use filter::filter_published_config_raw;
 pub use keys::{
-    PublishablePrinterOption, collect_dirty_settings_keys, normalize_filament_type,
-    publish_base_key, publish_key_index, publish_material_base_name, publish_mixed_keys,
-    publish_structural_keys, publishable_printer_keys, publishable_printer_retraction_options,
+    PublishKeyLists, PublishablePrinterOption, collect_dirty_settings_keys,
+    normalize_filament_type, publish_base_key, publish_key_index, publish_key_lists,
+    publish_material_base_name, publish_mixed_keys, publish_structural_keys,
+    publishable_printer_keys, publishable_printer_retraction_options,
     publishable_printer_z_hop_options,
 };
 pub(crate) use overlay::{PublishedOverlayInput, PublishedOverlayOutput, apply_published_overlay};

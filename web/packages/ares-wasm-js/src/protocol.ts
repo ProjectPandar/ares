@@ -36,6 +36,7 @@ export type { PlaterEdit } from "./protocolEdits.js";
 export type WorkerRequest =
   | { id: number; kind: "init"; wasmUrl: string; jsRunnerUrl?: string }
   | { id: number; kind: "printConfigDef" }
+  | { id: number; kind: "publishKeyLists" }
   | {
       id: number;
       kind: "settingsSearch";
