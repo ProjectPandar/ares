@@ -49,12 +49,6 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// `Plater::priv::can_set_instance_to_object` (`Plater.cpp:14898-14902`).
-    #[wasm_bindgen(js_name = canSetInstanceToObject)]
-    pub fn can_set_instance_to_object(&self, object: usize) -> bool {
-        self.session.can_set_instance_to_object(object)
-    }
-
     /// `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`).
     #[wasm_bindgen(js_name = splitInstances)]
     pub fn split_instances(&mut self, object: usize, instances: Vec<u32>) -> Result<bool, JsValue> {

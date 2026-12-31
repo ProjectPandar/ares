@@ -134,15 +134,6 @@ impl PlaterSession {
         Ok(true)
     }
 
-    /// `Plater::priv::can_set_instance_to_object` (`Plater.cpp:14898-14902`): the object
-    /// exists and has more than one instance.
-    pub fn can_set_instance_to_object(&self, object: usize) -> bool {
-        self.project
-            .objects()
-            .get(object)
-            .is_some_and(|item| item.instances().len() > 1)
-    }
-
     fn split_instances_off(&mut self, object: usize, selected: &[usize]) {
         let identify = self.next_identify_id();
         let new_object = self.project.append_clone_object(object, identify);

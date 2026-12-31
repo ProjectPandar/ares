@@ -349,12 +349,6 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   splitInstances = (object: number, instances: readonly number[]): Promise<PlaterLayout> =>
     this.edit({ op: "splitInstances", object, instances });
 
-  /** `Plater::priv::can_set_instance_to_object`: the object exists and has more than one instance. */
-  async canSetInstanceToObject(object: number): Promise<boolean> {
-    const scene = await this.scene();
-    return (scene.objects[object]?.instances.length ?? 0) > 1;
-  }
-
   deleteAllConnectors(object: number): Promise<PlaterLayout> {
     return this.edit({ op: "deleteAllConnectors", object });
   }
