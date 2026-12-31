@@ -326,3 +326,37 @@ test("(e) saving removes the backup while a cancelled save keeps it", async ({ p
   await page.clock.runFor(10_000);
   expect(await backupRequests(page)).toBe(1);
 });
+
+test("(i) the first backup after a save is complete", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page);
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("treeitem").nth(1).click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill("120");
+  await position.press("Enter");
+  await page.clock.runFor(10_000);
+  await expect
+    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
+    .toBe(true);
+  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Save file as" });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect((await backupDb(page)).owners).toHaveLength(1);
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "Project name" }).fill("Saved");
+  await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save", exact: true }).click()]);
+  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(0);
+  await position.fill("140");
+  await position.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
+    .toBe(0);
+  await page.clock.runFor(10_000);
+  await page.clock.runFor(10_000);
+  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  expect((await backupDb(page)).members).toHaveLength(2);
+});
