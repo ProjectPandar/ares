@@ -440,6 +440,7 @@
     max-height: 400px;
     overflow: auto;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   & .unsaved-compare-modified {
     color: var(--modified);
