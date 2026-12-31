@@ -405,3 +405,6 @@ The user decided on 2027-01-01 that Ares refuses here: the parts stay as they ar
   `Mesh Boolean` snapshot and no `Delete part` snapshot; Ctrl+Z once restores
   both the source part and the tool part (the original model). The page takes
   one `Mesh Boolean` snapshot.
+- After Union and Ctrl+Z the 2.5.5 window restores both parts but closes the
+  Mesh Boolean tool (no panel; picture `real-window-undo.png`), so Ares closes
+  the tool on undo and redo too.
