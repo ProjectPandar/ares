@@ -28,7 +28,7 @@ the BBL multi-nozzle Filament Grouping block (section 4).
 | 1 | Summary | `Summary` | `summary` | Never | Same item and position; rows/footer differ only by the shared time-mode and Filament Grouping gaps (`LegendSummary.tsx:7-33`, `Legend.tsx:162`). |
 | 2 | Line Type | `FeatureType` | `feature_type` | Never | Same item, columns and rows in Normal mode; role/option visibility is reset on every slice and hidden roles are not restored when re-selecting it (`Legend.tsx:177-212`, `gcodeExport.ts:57-63`). |
 | 3 | Filament | `ColorPrint` | `color_print` | Never | Same item/table/footer; its Options section is above Time Estimation instead of below it (`Legend.tsx:154-161`, `LegendEstimation.tsx`), and the BBL grouping block is missing (`Legend.tsx:154-161`). |
-| 4 | Speed | `Speed` | `speed` | Never | Same item, title, range rows, Travel option and colors (`LegendRange.tsx:14`, `Legend.tsx:166-175`); range labels use `toFixed` (`LegendRange.tsx:71`) and stealth mode is absent. |
+| 4 | Speed | `Speed` | `speed` | Never | Same item, title, range rows, Travel option and colors (`LegendRange.tsx:14`, `Legend.tsx:166-175`); range labels use the glibc-compatible `printf` helper (`toolPositionFormat.ts:7-18`) and stealth mode is absent. |
 | 5 | Actual Speed | `ActualSpeed` | `actual_speed` | Never | Same as Speed (`crates/ares-vgcode/src/viewer/colors.rs:257-266`); same shared gaps. |
 | 6 | Acceleration | `Acceleration` | `acceleration` | Never | Same as Speed (`colors.rs:261`); same shared gaps. |
 | 7 | Jerk | `Jerk` | `jerk` | Never | Same as Speed (`colors.rs:262`); same shared gaps. |
@@ -167,8 +167,13 @@ the current min/max before incrementing `ColorRange::count` (`ColorRange.cpp:128
 `color_range.rs:7-19`); Ares additionally filters non-finite/unset ranges to `null`
 (`crates/ares-wasm/src/colors.rs:96-120`, `LegendRange.tsx:52-74`), whereas the original
 `append_range` calls `get_values()` without a `count == 0` guard and computes from the
-`FLT_MAX`/`-FLT_MAX` sentinel range when no value was ever collected. Range labels in Ares use `value.toFixed(decimals)` (`LegendRange.tsx:71`);
-2.5.5 uses `sprintf("%.*f")` and therefore half-even rounding at exact ties.
+`FLT_MAX`/`-FLT_MAX` sentinel range when no value was ever collected. The empty range was opened
+in the 2.5.5 window with a G-code whose extrusions are all `Custom`, Custom hidden and Line Width
+selected: it shows eleven rows, ten `-inf` and one `-nan` (capture `799-empty-range3/width.png`,
+with `hidden.png` showing Custom off). Ares keeps showing nothing because `colorRange` maps the
+unset range to `null` (`crates/ares-wasm/src/colors.rs:99-120`). Range labels use the existing
+`printf` helper (`web/app/src/preview/toolPositionFormat.ts:7-18`) for `sprintf("%.*f")` half-even
+rounding at exact ties.
 
 ### 2.5 Shared legend sections below the rows
 
