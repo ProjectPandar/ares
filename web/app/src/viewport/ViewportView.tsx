@@ -28,6 +28,7 @@ import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
+import { useWireframe } from "../state/wireframe";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { THUMBNAIL_SIZE, currentPlateScene } from "./viewportViewSupport";
@@ -66,6 +67,7 @@ export function ViewportView({
   const brushWidth = useRef(2);
   const layerHeightControls = useState({ quality: 0.5, radius: 5, keepMin: false });
   const [viewport, setViewport] = useState<Viewport | null>(null);
+  const showWireframe = useWireframe(({ show }) => show);
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
@@ -162,6 +164,10 @@ export function ViewportView({
   useEffect(() => {
     viewport?.setLayerEditing(editable && shown && layerHeightOpen);
   }, [viewport, editable, shown, layerHeightOpen]);
+
+  useEffect(() => {
+    viewport?.setShowWireframe(Boolean(editable && shown && showWireframe));
+  }, [viewport, editable, shown, showWireframe]);
 
   // set_current_panel binds the shown canvas's events and unbinds the hidden one's
   // (GLCanvas3D::bind_event_handlers / unbind_event_handlers, Plater.cpp:12740-12787).

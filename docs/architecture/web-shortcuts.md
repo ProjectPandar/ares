@@ -62,7 +62,6 @@ Slice E takes menu labels and tooltips from the registry and wires the remaining
 - `Mouse3DSettings` (`mouse3d_settings`) — not wired in the browser yet.
 - `ShowLabels` (`show_labels`) — not wired in the browser yet.
 - `ShowCollisionVolumes` (`show_collision_volumes`) — not wired in the browser yet.
-- `ShowWireframe` (`show_wireframe`) — not wired in the browser yet.
 - `ToggleBeltRawGcode` (`toggle_belt_raw_gcode`) — not wired in the browser yet.
 - `CollapseSidebar` (`collapse_sidebar`) — not wired in the browser yet.
 - `GoToHome` (`go_to_home`) — not wired in the browser yet.

@@ -137,7 +137,7 @@ export function applySelectionMaterials(
   painted?: PaintedVolumes,
 ) {
   models.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay") return;
+    if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay" || node.name === "wireframe-overlay") return;
     const instance = (node.parent?.userData.ref as { instance?: number } | undefined)?.instance ?? 0;
     const selected = selection.some(
       (target) =>

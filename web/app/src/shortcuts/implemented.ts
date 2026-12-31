@@ -45,6 +45,7 @@ export const IMPLEMENTED_SHORTCUTS = [
   "GizmoBrimEars",
   "GizmoMeasure",
   "GizmoAssembly",
+  "ShowWireframe",
   "ToggleGcodeWindow",
   "ToggleOneLayerMode",
   "SwitchView",

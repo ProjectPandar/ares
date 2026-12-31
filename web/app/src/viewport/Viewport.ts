@@ -110,6 +110,7 @@ export class Viewport {
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
+  #showWireframe = false;
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -542,6 +543,7 @@ export class Viewport {
       this.setSelected(this.#selection.object);
       return;
     }
+    this.#clearWireframes();
     disposeGeometries(this.#models);
     this.#models.clear();
     this.#positions = scene?.positions ?? null;
@@ -596,6 +598,7 @@ export class Viewport {
             : "color",
     );
     this.#selection.refresh(this.#gizmos, this.#edit);
+    this.#syncWireframes();
     this.#placeGizmo();
     this.#syncCenterOfMass();
   }
@@ -617,6 +620,7 @@ export class Viewport {
       material,
       this.painted,
     );
+    this.#syncWireframes();
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
@@ -652,6 +656,97 @@ export class Viewport {
   setModelsVisible(visible: boolean) {
     this.#models.visible = visible;
     this.#placeGizmo();
+    this.render();
+  }
+
+  #clearWireframes() {
+    const overlays: THREE.Mesh[] = [];
+    this.#models.traverse((node) => {
+      if (node instanceof THREE.Mesh && node.name === "wireframe-overlay") overlays.push(node);
+    });
+    for (const overlay of overlays) {
+      overlay.parent?.remove(overlay);
+      const materials = Array.isArray(overlay.material) ? overlay.material : [overlay.material];
+      for (const material of materials) material.dispose();
+    }
+  }
+
+  #wireMaterial(color: THREE.Color, colorPainting: boolean) {
+    const fill = new THREE.Color(color);
+    if (colorPainting) {
+      const brightness = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b;
+      if (brightness > 0.75) fill.setRGB(0.11, 0.165, 0.208);
+      else fill.setRGB(0.988, 0.988, 0.988);
+    }
+    const material = new THREE.MeshBasicMaterial({ color: fill, wireframe: true, toneMapped: false });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\n\tgl_Position.z -= 0.00001 * abs(gl_Position.w);",
+      );
+    };
+    return material;
+  }
+
+  #addWireframe(parent: THREE.Mesh, geometry: THREE.BufferGeometry, materials: THREE.Material | THREE.Material[]) {
+    const overlay = new THREE.Mesh(geometry, materials);
+    overlay.name = "wireframe-overlay";
+    overlay.matrixAutoUpdate = false;
+    overlay.raycast = () => {};
+    overlay.renderOrder = 2;
+    parent.add(overlay);
+  }
+
+  #syncWireframes() {
+    this.#clearWireframes();
+    const colorPainting = this.#gizmos.mode === "mmuSegmentation";
+    let meshes = 0;
+    if (this.#showWireframe) {
+      const bases: THREE.Mesh[] = [];
+      this.#models.traverse((node) => {
+        if (
+          node instanceof THREE.Mesh &&
+          node.name !== "paint-overlay" &&
+          node.name !== "wireframe-overlay" &&
+          node.userData.volumeType === "ModelPart"
+        )
+          bases.push(node);
+      });
+      for (const base of bases) {
+        const material = base.material as THREE.MeshStandardMaterial;
+        this.#addWireframe(
+          base,
+          base.userData.baseGeometry as THREE.BufferGeometry,
+          this.#wireMaterial(material.color, colorPainting),
+        );
+        meshes += 1;
+        if (colorPainting) {
+          const painted = base.children.find(
+            (child): child is THREE.Mesh =>
+              child instanceof THREE.Mesh && child.name === "paint-overlay" && child.visible,
+          );
+          if (painted) {
+            const source = Array.isArray(painted.material) ? painted.material : [painted.material];
+            const wires = source.map((entry) => this.#wireMaterial((entry as THREE.MeshBasicMaterial).color, true));
+            this.#addWireframe(painted, painted.geometry, wires.length === 1 ? wires[0] : wires);
+            meshes += 1;
+          }
+        }
+      }
+    }
+    if (viewerProbesEnabled())
+      this.container.dataset.wireframe = JSON.stringify({ show: this.#showWireframe, meshes, colorPainting });
+    else delete this.container.dataset.wireframe;
+  }
+
+  /** `Plater::toggle_show_wireframe` overlay in the Prepare viewport. */
+  setShowWireframe(show: boolean) {
+    if (this.#showWireframe === show) {
+      this.#syncWireframes();
+      return;
+    }
+    this.#showWireframe = show;
+    this.#syncWireframes();
     this.render();
   }
 
@@ -812,6 +907,7 @@ export class Viewport {
     this.#renderTask.port1.close();
     this.#resize.disconnect();
     this.#controls.dispose();
+    this.#clearWireframes();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
     this.#flatten.dispose();

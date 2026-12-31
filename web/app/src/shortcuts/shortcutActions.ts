@@ -24,6 +24,7 @@ import { useSupportBrush, type SupportTool } from "../state/supportPainting";
 import { useSeamBrush, type SeamTool } from "../state/seamPainting";
 import { useFuzzyBrush, type FuzzyTool } from "../state/fuzzyPainting";
 import { useColorBrush, type PaintTool } from "../state/colorPainting";
+import { toggleShowWireframe } from "../state/wireframe";
 import type { GizmoMode } from "../viewport/gizmos";
 import type { ViewPreset } from "../viewport/camera";
 import { STEP_CTRL, STEP_SHIFT, type ShortcutContext, type ShortcutMatch } from "./registry";
@@ -181,6 +182,10 @@ const sliderAction = (entry: ImplementedShortcutId) =>
   });
 
 export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
+  ShowWireframe: action({
+    available: () => true,
+    run: () => toggleShowWireframe(),
+  }),
   Preferences: action({
     available: () => !!host().openPreferences,
     run: () => host().openPreferences!(),
