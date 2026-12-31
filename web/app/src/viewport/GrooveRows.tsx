@@ -25,6 +25,7 @@ function Range({
   max,
   step,
   disabled,
+  wide,
   onChange,
 }: {
   label: string;
@@ -33,12 +34,13 @@ function Range({
   max: number;
   step: number;
   disabled: boolean;
+  wide?: boolean;
   onChange: (value: number) => void;
 }) {
   return (
     <input
       type="range"
-      className={`cut-slider${label === "Dovetail gap" ? " cut-slider-wide" : ""}`}
+      className={`cut-slider${wide ? " cut-slider-wide" : ""}`}
       aria-label={`${label} slider`}
       min={min}
       max={max}

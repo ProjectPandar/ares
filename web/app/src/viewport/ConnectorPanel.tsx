@@ -1,7 +1,8 @@
 import type { CutConnectorType } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
 import { ConnectorChoiceRows, ConnectorSizeRows, ConnectorSnapRows } from "./ConnectorFields";
-import { CONNECTOR_SHORTCUTS, CutShortcutButton } from "./CutShortcuts";
+import { CONNECTOR_SHORTCUTS } from "./CutShortcuts";
+import { ShortcutHelp } from "./ShortcutHelp";
 import { applySettings, ResetArrow, selectedSettings } from "./connectorSettings";
 import { useCutPlane, type ConnectorSettings } from "../state/cutPlane";
 
@@ -81,7 +82,7 @@ export function ConnectorPanel() {
       <hr className="cut-separator" />
       <div className="cut-actions cut-connector-actions">
         <div className="cut-actions-left">
-          <CutShortcutButton shortcuts={CONNECTOR_SHORTCUTS} />
+          <ShortcutHelp shortcuts={CONNECTOR_SHORTCUTS} />
         </div>
         <div className="cut-actions-right">
           <button type="button" className="button primary" onClick={() => void setEditing(false)}>

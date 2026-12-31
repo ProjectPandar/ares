@@ -1,4 +1,5 @@
-import { CUT_SHORTCUTS, CutShortcutButton } from "./CutShortcuts";
+import { CUT_SHORTCUTS } from "./CutShortcuts";
+import { ShortcutHelp } from "./ShortcutHelp";
 
 function SideControls({
   side,
@@ -99,7 +100,7 @@ function ActionRow({
       <hr className="cut-separator" />
       <div className="cut-actions">
         <div className="cut-actions-left">
-          <CutShortcutButton shortcuts={CUT_SHORTCUTS} />
+          <ShortcutHelp shortcuts={CUT_SHORTCUTS} />
           {!grooveMode && (
             <button
               type="button"
