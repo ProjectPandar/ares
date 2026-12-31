@@ -55,17 +55,6 @@ pub(super) fn projection(raw: i64) -> TextureProjectionMethod {
     }
 }
 
-pub(super) fn projection_value(method: TextureProjectionMethod) -> i64 {
-    match method {
-        TextureProjectionMethod::Triplanar => 0,
-        TextureProjectionMethod::Cylindrical => 1,
-        TextureProjectionMethod::Spherical => 2,
-        TextureProjectionMethod::Lscm => 3,
-        TextureProjectionMethod::ViewProjected => 4,
-        TextureProjectionMethod::ModelUv => 5,
-    }
-}
-
 pub(super) fn blend_mode(raw: i64) -> TextureBlendMode {
     match raw {
         1 => TextureBlendMode::Subtract,

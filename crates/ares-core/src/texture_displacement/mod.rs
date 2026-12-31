@@ -8,6 +8,7 @@ mod image;
 mod palette;
 mod png;
 mod sampling;
+mod serialize;
 mod types;
 
 pub use crate::Transform3d;
@@ -27,6 +28,7 @@ pub use sampling::{
     project_cylindrical, project_planar, project_spherical, project_uv_projective,
     sample_layer_color, sample_layer_height, triplanar_weights,
 };
+use serde::Serialize;
 pub use types::{
     BuildTextureDisplacementRequest, TextureBakeStats, TextureColorRequest,
     TextureDisplacementFacetsData, TextureDisplacementOptions,
@@ -76,11 +78,23 @@ impl TextureAdjustments {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(into = "[f32; 4]")]
 pub struct TextureIsland {
     pub offset: [f32; 2],
     pub rotation_deg: f32,
     pub scale: f32,
+}
+
+impl From<TextureIsland> for [f32; 4] {
+    fn from(island: TextureIsland) -> Self {
+        [
+            island.offset[0],
+            island.offset[1],
+            island.rotation_deg,
+            island.scale,
+        ]
+    }
 }
 
 impl Default for TextureIsland {
@@ -93,12 +107,14 @@ impl Default for TextureIsland {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct TextureDisplacementLayer {
+    #[serde(serialize_with = "serialize::slot")]
     pub slot: i32,
     pub name: String,
     pub path: String,
     pub path_in_3mf: String,
+    #[serde(skip)]
     pub image_data: Option<Vec<u8>>,
     pub depth_mm: f32,
     pub tiling_scale: f32,
@@ -111,20 +127,27 @@ pub struct TextureDisplacementLayer {
     pub edge_smoothing_amount: f32,
     pub auto_connect_islands: bool,
     pub tile_enabled: bool,
+    #[serde(serialize_with = "serialize::tile_method")]
     pub tile_method: TextureTileMethod,
+    #[serde(serialize_with = "serialize::projection_method")]
     pub projection_method: TextureProjectionMethod,
     pub view_project_right: [f32; 3],
     pub view_project_up: [f32; 3],
     pub view_project_projective: bool,
     pub view_project_matrix: [f32; 12],
+    #[serde(skip)]
     pub preview_adjust: TextureAdjustments,
+    #[serde(serialize_with = "serialize::blend_mode")]
     pub blend_mode: TextureBlendMode,
     pub color_enabled: bool,
     pub lscm_seam_angle_deg: f32,
     pub island_padding_mm: f32,
+    #[serde(serialize_with = "serialize::seam_edges")]
     pub lscm_seam_edges: Vec<(i32, i32)>,
+    #[serde(serialize_with = "serialize::islands")]
     pub islands: Vec<TextureIsland>,
     pub island_groups: Vec<i32>,
+    #[serde(serialize_with = "serialize::uv_overrides")]
     pub lscm_uv_overrides: Vec<(i32, [f32; 2])>,
 }
 

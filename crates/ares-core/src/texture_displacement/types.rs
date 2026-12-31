@@ -1,10 +1,11 @@
 //! Layer options, facet paint data and the build request.
 
 use crate::texture_bake::IndexedTriangleSet;
+use serde::Serialize;
 
 use super::{FacetsAnnotation, Transform3d};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct TextureDisplacementOptions {
     pub displace_border: bool,
     pub smooth_enabled: bool,
@@ -20,7 +21,9 @@ pub struct TextureDisplacementOptions {
     pub color_mix_enabled: bool,
     pub color_despeckle: i32,
     pub color_mix_count: i32,
+    #[serde(serialize_with = "super::serialize::active_slot")]
     pub active_slot: i32,
+    #[serde(serialize_with = "super::serialize::panel_mode")]
     pub panel_mode: i32,
 }
 
