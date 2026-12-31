@@ -17,9 +17,16 @@ fn split_paths<'a>(
 pub fn export_stls_with_source_paths<'a>(
     inputs: impl IntoIterator<Item = (&'a [u8], &'a str, &'a str)>,
     orient: Option<crate::OrientationDiagnostic<'_>>,
-) -> Result<Vec<StlExport>, SliceError> {
+) -> Result<(Vec<StlExport>, Vec<crate::SavedProjectDiagnostic>), SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
-    export_models(inputs, &source_paths, ExportFlags { orient }, None)
+    let artifacts = export_models(inputs, &source_paths, ExportFlags { orient }, None)?;
+    let palette = crate::Project::cli_palette_diagnostics_for_settings(
+        &[],
+        &[],
+        None,
+        &crate::ConfigOverrides::default(),
+    )?;
+    Ok((artifacts, palette))
 }
 
 /// Export CLI STL inputs with clone counts and filament slots applied before arrangement.
@@ -29,7 +36,7 @@ pub fn export_stls_arranged_cli_with_source_paths<'a>(
     options: StlArrangeOptions<'_>,
     (arrange, clones, filament_ids): (crate::CliArrangeMode, &[i32], &[i32]),
     transforms: &[crate::CliSavedProjectTransform],
-) -> Result<Vec<StlExport>, SliceError> {
+) -> Result<(Vec<StlExport>, Vec<crate::SavedProjectDiagnostic>), SliceError> {
     let (inputs, source_paths) = split_paths(inputs);
     arranged::export_stls_arranged_inner(
         inputs
@@ -58,7 +65,7 @@ pub fn export_stls_arranged_from_imported(
         &[crate::CliSavedProjectTransform],
     ),
     (clones, filament_ids): (&[i32], &[i32]),
-) -> Result<Vec<StlExport>, SliceError> {
+) -> Result<(Vec<StlExport>, Vec<crate::SavedProjectDiagnostic>), SliceError> {
     arranged::export_stls_arranged_inner(
         inputs
             .into_iter()
