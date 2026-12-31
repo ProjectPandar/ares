@@ -142,32 +142,14 @@ pub(super) fn slice_overrides(
     combined.with_overrides(raw).unwrap()
 }
 
-fn parse_processor_list(list: &str) -> Vec<usize> {
-    let mut processors = Vec::new();
-    for part in list.trim().split(',') {
-        match part.split_once('-') {
-            Some((first, last)) => {
-                let first: usize = first.parse().unwrap();
-                let last: usize = last.parse().unwrap();
-                processors.extend(first..=last);
-            }
-            None => processors.push(part.parse().unwrap()),
-        }
-    }
-    processors
+#[cfg(target_os = "linux")]
+pub(super) fn first_available_processor() -> usize {
+    super::native_affinity_tests::first_processor()
 }
 
-fn first_available_processor() -> usize {
-    let list =
-        std::fs::read_to_string("/sys/fs/cgroup/cpuset.cpus.effective").unwrap_or_else(|_| {
-            let status = std::fs::read_to_string("/proc/self/status").unwrap();
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix("Cpus_allowed_list:"))
-                .unwrap()
-                .to_owned()
-        });
-    parse_processor_list(&list)[0]
+#[cfg(not(target_os = "linux"))]
+pub(super) fn first_available_processor() -> usize {
+    0
 }
 
 pub(super) struct ProbeCase<'a> {
@@ -246,7 +228,8 @@ pub(super) fn check_offsets(session: &PlaterSession, expected: &Value, label: &s
 /// two zero-count AMS tables (`Plater.cpp:1526-1535`, `PresetBundle.cpp:6145`)
 /// and, when `window_tower` is set, the plate-2 tower position fitted by
 /// `PartPlateList::set_default_wipe_tower_pos_for_plate` (`PartPlate.cpp:6372`).
-/// Ares' G-code is compared exactly as emitted.
+/// The plate-2 position is `15 mm + brim` on x and `bed depth - margin - brim -
+/// tower depth` on y (here 18.1996 / 188.96). Ares' G-code is compared as emitted.
 fn normalize_reference_gcode(gcode: &[u8], window_tower: bool) -> Vec<u8> {
     let mut normalized = Vec::with_capacity(gcode.len());
     for line in gcode.split_inclusive(|&byte| byte == b'\n') {
@@ -278,8 +261,7 @@ pub(super) fn compare_pa_gcode(
     window_tower: bool,
 ) {
     let expected = normalize_reference_gcode(expected, window_tower);
-    let actual = actual.to_vec();
-    if let Err(diff) = crate::golden::compare_ordered_bytes_generator_only(&expected, &actual) {
+    if let Err(diff) = crate::golden::compare_ordered_bytes_generator_only(&expected, actual) {
         let _ = std::fs::write(root.join("actual.gcode"), actual);
         let _ = std::fs::write(root.join("expected.gcode"), expected);
         panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
