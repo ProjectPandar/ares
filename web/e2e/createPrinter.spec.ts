@@ -4,11 +4,10 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { addButton, mixedDialog, panel } from "./mixedFilamentProject";
 import { choose } from "./presetSliceHelpers";
+import { fillFirstPage, finishWizard, openProject, openWizard } from "./createPrinterPage";
 
 const fixture = `${fileURLToPath(new URL("../../", import.meta.url))}tests/parity/cube10.stl`;
 const status = (page: Page) => page.getByTestId("status");
-
-import { openProject, openWizard } from "./createPrinterPage";
 
 test("Create Printer refuses invalid input with the core messages", async ({ page }) => {
   test.setTimeout(240_000);
@@ -96,42 +95,23 @@ test("Create Printer adds filament, process and printer presets that slice with 
   expect(gcode).toContain(`; filament_settings_id = "${newFilament}"\n`);
 });
 
-async function createFromWizard(page: Page, filamentIndex: number) {
-  const dialog = await openWizard(page, "Create Printer");
-  await dialog.getByLabel("Printer Vendor", { exact: true }).selectOption("Anycubic");
-  await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Anycubic Kobra 2 Max");
-  await dialog.getByLabel("Nozzle Diameter", { exact: true }).selectOption("0.4");
-  await dialog.getByRole("button", { name: "OK", exact: true }).click();
-  const vendor = dialog.getByLabel("Printer Preset Vendor");
-  await expect(vendor.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
-  await vendor.selectOption({ index: 1 });
-  const model = dialog.getByLabel("Printer Preset Model");
-  await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
-  await model.selectOption({ index: 1 });
-  await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
-  const filamentBoxes = dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox");
-  await expect(filamentBoxes.nth(filamentIndex)).toBeVisible({ timeout: 30_000 });
-  const filamentLabel = await filamentBoxes
-    .nth(filamentIndex)
-    .evaluate((el) => el.closest("label")?.textContent?.trim() ?? "");
-  await filamentBoxes.nth(filamentIndex).check();
-  const processBox = dialog.getByRole("group", { name: "Process Preset Template" }).getByRole("checkbox").first();
-  await processBox.check();
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  return { dialog, filamentLabel };
-}
-
 test("creating the same printer again asks, then overwrites", async ({ page }) => {
   test.setTimeout(300_000);
   await openProject(page);
   const success = page.getByRole("dialog", { name: "Printer Created Successfully" });
-  await createFromWizard(page, 0);
+  {
+    const d = await openWizard(page, "Create Printer");
+    await fillFirstPage(d);
+    await finishWizard(page, d, 0);
+  }
   await expect(success).toBeVisible({ timeout: 60_000 });
   await success.getByRole("button", { name: "Cancel", exact: true }).click();
   const printerName = "Anycubic Anycubic Kobra 2 Max 0.4 nozzle";
 
   // Ask again: Cancel keeps the dialog with nothing changed.
-  const second = await createFromWizard(page, 0);
+  const secondDialog = await openWizard(page, "Create Printer");
+  await fillFirstPage(secondDialog);
+  const second = await finishWizard(page, secondDialog, 0);
   const question = second.dialog.getByRole("alertdialog", { name: "Create filament question" });
   await expect(question).toContainText("already has a preset with the same name");
   await question.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -164,7 +144,11 @@ test("creating the same printer again asks, then overwrites", async ({ page }) =
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
 
   // Filament failure Yes, process failure Yes, success.
-  await createFromWizard(page, 0);
+  {
+    const d = await openWizard(page, "Create Printer");
+    await fillFirstPage(d);
+    await finishWizard(page, d, 0);
+  }
   await expect(question).toContainText("Create filament presets failed. As follows:");
   await question.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(question).toContainText("Create process presets failed. As follows:");
@@ -187,7 +171,9 @@ test("creating the same printer again asks, then overwrites", async ({ page }) =
   }, printerName);
   await page.reload();
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  const fifth = await createFromWizard(page, 0);
+  const fifthDialog = await openWizard(page, "Create Printer");
+  await fillFirstPage(fifthDialog);
+  const fifth = await finishWizard(page, fifthDialog, 0);
   await expect(question).toContainText("Create filament presets failed. As follows:");
   await question.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(question).toContainText("Create process presets failed. As follows:");
@@ -307,7 +293,11 @@ test("a failed storage write during a replacement keeps the old printer", async 
   test.setTimeout(300_000);
   await openProject(page);
   const success = page.getByRole("dialog", { name: "Printer Created Successfully" });
-  await createFromWizard(page, 0);
+  {
+    const d = await openWizard(page, "Create Printer");
+    await fillFirstPage(d);
+    await finishWizard(page, d, 0);
+  }
   await expect(success).toBeVisible({ timeout: 60_000 });
   await success.getByRole("button", { name: "Cancel", exact: true }).click();
   const before = await page.evaluate(() => ({
@@ -316,7 +306,9 @@ test("a failed storage write during a replacement keeps the old printer", async 
     process: localStorage.getItem("ares.processPresets"),
     config: localStorage.getItem("ares.config"),
   }));
-  const second = await createFromWizard(page, 0);
+  const secondDialog = await openWizard(page, "Create Printer");
+  await fillFirstPage(secondDialog);
+  const second = await finishWizard(page, secondDialog, 0);
   await expect(second.dialog.getByRole("alertdialog", { name: "Create filament question" })).toBeVisible();
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;

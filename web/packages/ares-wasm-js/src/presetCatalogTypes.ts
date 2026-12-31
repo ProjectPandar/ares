@@ -128,8 +128,6 @@ export interface PrinterCreateOptions {
   origin_x: string;
   origin_y: string;
   max_height: string;
-  bed_custom_model?: string;
-  bed_custom_texture?: string;
 }
 export interface PrinterCreateChoice {
   name: string;
@@ -157,6 +155,8 @@ export interface PrinterCreateInput {
   origin_x: string;
   origin_y: string;
   max_height: string;
+  bed_custom_model?: string;
+  bed_custom_texture?: string;
 }
 export interface PrinterCreatePlan {
   model_name: string;
