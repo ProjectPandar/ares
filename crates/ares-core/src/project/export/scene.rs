@@ -110,7 +110,7 @@ pub(crate) fn write(
                         part.apply_loaded_source(&volume.source_provenance);
                     }
                     if let Some(settings) = settings {
-                        retain_part_settings(&mut part, settings, !generic);
+                        retain_part_settings(&mut part, volume, settings, !generic);
                     } else if generic {
                         part.strip_source_directory();
                     }
@@ -185,12 +185,21 @@ fn shift_mesh_z(mesh: &mut geometry::Mesh, shift: f64) {
     }
 }
 
-fn retain_part_settings(part: &mut geometry::Part, settings: &PartSettings, loaded_source: bool) {
+fn retain_part_settings(
+    part: &mut geometry::Part,
+    volume: &crate::ProjectVolume,
+    settings: &PartSettings,
+    loaded_source: bool,
+) {
     if loaded_source {
         part.apply_loaded_source(&settings.source_provenance);
     }
     part.strip_source_directory();
-    part.mesh_stat = settings.mesh_stat.clone();
+    part.mesh_stat = if volume.mesh_stat_reset() {
+        Some(volume.mesh().repair_statistics().clone())
+    } else {
+        settings.mesh_stat.clone()
+    };
 }
 
 /// A project config string as `DynamicPrintConfig::opt_string` reads it; a key

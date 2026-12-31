@@ -32,6 +32,8 @@ mod ripple_sin_determinism;
 mod role_filament_usage;
 #[path = "scene_matrix_precision.rs"]
 mod scene_matrix_precision;
+#[path = "simplify_model.rs"]
+mod simplify_model;
 #[path = "../../../tests/support/slice_project_plate_processed.rs"]
 pub(crate) mod slice_project_plate_processed_support;
 #[path = "viewer_250_exposure.rs"]

@@ -95,6 +95,7 @@ mod scale_to_fit;
 mod selection;
 pub(crate) use selection::{SINKING_MIN_Z_THRESHOLD, SINKING_Z_THRESHOLD};
 mod session;
+mod simplify;
 mod slice;
 mod slice_tower_fit;
 mod snapshot;

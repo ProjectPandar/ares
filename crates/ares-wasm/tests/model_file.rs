@@ -80,7 +80,7 @@ fn read_handle_keeps_parsed_value_between_calls() {
 fn plater_session_from_named_obj_and_amf_loads() {
     for (name, bytes, object) in [("part.obj", OBJ, "part.obj"), ("cube.amf", AMF, "Cube")] {
         let session = PlaterSession::from_bytes(bytes.to_vec(), name.to_owned()).unwrap();
-        let mut scene = session.scene();
+        let mut scene = session.scene().unwrap();
         let meta = metadata(&mut scene);
         assert_eq!(meta["objects"][0]["name"], object);
         assert!(!scene.take_positions().is_empty());

@@ -43,6 +43,7 @@ mod fill_bed;
 mod fix_model;
 mod save;
 mod settings;
+mod simplify;
 pub(super) use settings::SettingsJson;
 mod model_files;
 mod slice;
