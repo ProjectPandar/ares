@@ -172,10 +172,3 @@ useApp.subscribe((state) => {
     if (isProjectChangedForBackup(state)) lastEdit = Date.now();
   } else lastState = state;
 });
-
-/** Installs the start/interval events (tests start the timer with them until part 5). */
-export function installAutoBackupEvents() {
-  if (typeof window === "undefined") return;
-  window.addEventListener("ares-start-auto-backup", () => startAutoBackup());
-  window.addEventListener("ares-auto-backup-interval", () => intervalChanged());
-}
