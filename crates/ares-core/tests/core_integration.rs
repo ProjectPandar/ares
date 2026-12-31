@@ -272,5 +272,7 @@ mod placement_validation;
 #[path = "zip_archive_reader.rs"]
 mod zip_archive_reader;
 
+#[path = "mesh_boolean.rs"]
+mod mesh_boolean;
 #[path = "plater_delete_volumes.rs"]
 mod plater_delete_volumes;
