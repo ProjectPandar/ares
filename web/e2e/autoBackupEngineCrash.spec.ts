@@ -41,6 +41,7 @@ test("(v) without a backup the restarted engine reopens the file", async ({ page
   expect(await stored(page)).toEqual([0, 0]);
   const dialog = await crashEngine(page);
   await expect(dialog).toContainText("Restarting the engine reopens no-backup.3mf from the original file");
+  await dialog.screenshot({ path: `${repositoryRoot}${FOLDER}no-backup.png` });
   await restart(page);
   await expect(page.locator(".titlebar-title")).toHaveText("no-backup.3mf - Ares");
 });
@@ -59,10 +60,27 @@ test("(w) the restarted engine brings the last backup back without a question", 
   await expect(dialog).toContainText(
     /Restarting the engine restores with-backup\.3mf from the automatic backup of \d\d:\d\d:\d\d; later edits and the undo history are lost\./,
   );
+  await dialog.screenshot({ path: `${repositoryRoot}${FOLDER}with-backup.png` });
   await restart(page);
   await expect(page.locator(".titlebar-title")).toHaveText("*with-backup - Ares");
   await expect(await positionX(page)).toHaveValue(moved);
   await expect
     .poll(async () => (await backupDb(page)).owners.map(({ owner }) => owner === crashed), { timeout: 30_000 })
     .toEqual([false]);
+});
+
+test("(z) a second crash right after the restore brings the same edits back", async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page, false, overflowing("twice"));
+  const x = await positionX(page);
+  await x.fill("120");
+  await x.press("Enter");
+  await expect(x).toHaveValue("120.00");
+  await tick(page);
+  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  for (let crash = 0; crash < 2; crash++) {
+    await crashEngine(page);
+    await restart(page);
+    await expect(await positionX(page)).toHaveValue("120.00");
+  }
 });
