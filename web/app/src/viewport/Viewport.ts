@@ -36,6 +36,7 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
+import { PrimeTowers } from "./primeTowers";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };

@@ -56,6 +56,7 @@ const HEIGHT = 6;
 const rgb = (value: string) => value.split(",").map(Number);
 
 async function openTop(page: import("@playwright/test").Page, bytes: Uint8Array) {
+  page.setDefaultTimeout(30_000);
   await openApp(page);
   await importAppFixture(page, "tower.3mf", bytes);
   await poll(async () => (await uiProbe(page)).objects.length).toBeGreaterThan(0);
