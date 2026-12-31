@@ -6,11 +6,13 @@ import { normalize } from "./orcaGcode";
 import { guiExport, matrix, orcaPlate, probedTowers } from "./platerOracle";
 import { prismProject } from "./prismProject";
 import { shownTab } from "./shownTab";
+import { poll } from "./measureFixture";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/plate-object-handles/", import.meta.url));
 const CUBE = "tests/parity/orca_cli_ender3.3mf";
 const COPIES = "tests/parity/plater-scale/two-instances.3mf";
+const MIRRORED_B = "tests/parity/plater-scale/two-instances-mirror-b.3mf";
 
 type Axis = "X" | "Y" | "Z";
 type GizmoProbe = {
@@ -427,4 +429,43 @@ test("Object coordinates move each selected copy along its own rotation", async 
     .toBeLessThan(1e-6);
   expect(distance(after.slice(0, 12), RZ45), "copy A keeps Rz45 linear").toBeLessThan(1e-6);
   expect(preview.length).toBe(16);
+});
+
+test("Object coordinates move a turned and a mirrored copy along their own axes in preview", async ({ page }) => {
+  test.setTimeout(300_000);
+  const dir = `${artifacts}mirrored-preview/`;
+  await openProject(page, dir, MIRRORED_B, "two-instances-mirror-b.3mf");
+  const list = page.getByTestId("object-list");
+  await list.getByRole("button", { name: "Toggle parts" }).click();
+  await list.getByRole("treeitem", { name: "Instance 1", exact: true }).click();
+  await setField(page, "Rotate (relative)", "Z", "45");
+  await list.locator(".object-row:not(.plate-row)").first().click();
+  await coordinates(page).selectOption("object");
+  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await gizmoButton(page, "Move").click();
+  await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "move", coordinates: "object" });
+  const box = (await canvas(page).boundingBox())!;
+  const shown = (await shownGizmo(page))!;
+  const at = shown.x;
+  const [gx, gy] = [box.x + at[0], box.y + at[1]];
+  const [dx, dy] = [at[0] - shown.center[0], at[1] - shown.center[1]];
+  await page.mouse.move(gx, gy);
+  await page.mouse.down();
+  await page.mouse.move(gx + 0.8 * dx, gy + 0.8 * dy, { steps: 10 });
+  await poll(async () => canvas(page).getAttribute("data-drawing")).toBe(null);
+  const preview = JSON.parse((await canvas(page).getAttribute("data-drag-matrices"))!) as number[][];
+  const gizmoDuring = (await shownGizmo(page))!;
+  await page.mouse.up();
+  await expect
+    .poll(async () => {
+      const now = await matrices(page);
+      return Math.max(...now.flatMap((m, i) => m.map((v, j) => Math.abs(v - preview[i][j]))));
+    }, "preview matrices equal release")
+    .toBeLessThan(1e-3);
+  await expect
+    .poll(async () => {
+      const now = (await shownGizmo(page))!;
+      return Math.max(Math.abs(now.center[0] - gizmoDuring.center[0]), Math.abs(now.center[1] - gizmoDuring.center[1]));
+    }, "gizmo centre follows the previewed box")
+    .toBeLessThan(1);
 });
