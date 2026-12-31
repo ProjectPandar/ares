@@ -68,13 +68,8 @@ pub(super) fn calc(
             if filament_in_nozzle_change {
                 total_flush_filament_change_count += 1;
                 let old = old_filament_id_in_nozzle.unwrap() as usize;
-                let volume = flush_matrices
-                    .get(new_extruder_id)
-                    .and_then(|matrix| matrix.get(old))
-                    .and_then(|row| row.get(filament))
-                    .copied()
-                    .unwrap_or(0.0);
-                *flush_volume_per_filament.entry(filament).or_default() += volume as i32;
+                let volume = flush_matrices[new_extruder_id][old][filament] as i32;
+                *flush_volume_per_filament.entry(filament).or_default() += volume;
             }
             if filament_change {
                 total_filament_change_count += 1;

@@ -2,7 +2,7 @@
 //! with a second grouping + reorder pass when `insert_wipe_tower_extruder` adds a tool.
 use super::{
     LayerTools, OrderingScope, ToolOrdering, apply_reorder, collect_layers, finalize_ordering,
-    max_layer_height, partitions, reorder,
+    max_layer_height, mixed, partitions, reorder,
 };
 use crate::SliceError;
 use crate::project_slice::gcode_emit::layers::Instance;
@@ -166,6 +166,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         group_pass::Mode::Full
     };
     let mut layers = collected.layers;
+    let root_sequences = super::layer_sequences(&layers);
     let mut pass = group_pass::run(horizontal, &layers, &context, false, mode)?;
     let mut saved_diagnostics = std::mem::take(&mut pass.diagnostics);
     apply_reorder(
@@ -174,6 +175,8 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         false,
         pass.dynamic_for_global(),
     )?;
+    let mut current_sequences = super::layer_sequences(&layers);
+    mixed::enforce_component_order(&mut layers);
     let max_height = max_layer_height(
         &horizontal.predecessor.resolved.views.full,
         collected.max_object_layer_height,
@@ -195,6 +198,8 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             false,
             pass.dynamic_for_global(),
         )?;
+        current_sequences = super::layer_sequences(&layers);
+        mixed::enforce_component_order(&mut layers);
         let max_height = max_layer_height(
             &horizontal.predecessor.resolved.views.full,
             collected.max_object_layer_height,
@@ -241,12 +246,19 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
             .len()
             > 1
     {
-        best_grouping(horizontal, &context, &ordering.layers)?
+        let root_layers = super::layers_from_sequences(&root_sequences);
+        best_grouping(horizontal, &context, &root_layers)?
     } else {
         None
     };
     let traversal = &horizontal.predecessor;
-    super::compute_filament_change_stats(&mut ordering, traversal, best)?;
+    super::compute_filament_change_stats(
+        &mut ordering,
+        traversal,
+        current_sequences,
+        root_sequences,
+        best,
+    )?;
     Ok((ordering, scoped_orderings, needs_sequential_listing))
 }
 
@@ -285,42 +297,44 @@ fn best_grouping(
             config.project.gcode.filament_map_mode = crate::ProjectFilamentMapMode::AutoForFlush;
         }
     }
-    let result = group_pass::run(horizontal, layers, context, false, group_pass::Mode::Full);
-    let best = match result {
-        Ok(pass) => {
-            let traversal = &horizontal.predecessor;
-            let settings = &traversal.resolved.views.full;
-            let total = settings.filament.gcode.filament_colour.0.len();
-            let published = traversal.resolved.published_maps.clone();
-            if let Some(dynamic) = &pass.dynamic_order {
-                Some((dynamic.layered.clone(), dynamic.sequences.clone()))
-            } else {
-                let groups = pass
-                    .nozzle_groups
-                    .clone()
-                    .unwrap_or_else(|| super::nozzle_group::static_groups(settings));
-                let group = published.as_ref().and_then(|maps| {
-                    super::group_result_from_maps(
-                        &groups,
-                        maps.nozzles.0.iter().take(total).map(|value| value.0),
-                        &pass.used,
-                    )
-                });
-                let maps = if let Some(maps) = &published {
-                    maps.extruders
-                        .0
-                        .iter()
-                        .take(total)
-                        .map(|value| value.0.saturating_sub(1) as usize)
-                        .collect::<Vec<_>>()
-                } else {
-                    maps_from_settings(settings, total)
-                };
-                let sequences = reorder::sequences_for_maps(layers, traversal, false, Some(&maps))?;
-                group.map(|group| (group, sequences))
-            }
+    let pass = match group_pass::run(horizontal, layers, context, false, group_pass::Mode::Full) {
+        Ok(pass) => pass,
+        Err(error) => {
+            horizontal.predecessor.resolved = saved_resolved;
+            horizontal.predecessor.config_block = saved_block;
+            return Err(error);
         }
-        Err(_) => None,
+    };
+    let traversal = &horizontal.predecessor;
+    let settings = &traversal.resolved.views.full;
+    let total = settings.filament.gcode.filament_colour.0.len();
+    let published = traversal.resolved.published_maps.clone();
+    let best = if let Some(dynamic) = &pass.dynamic_order {
+        Some((dynamic.layered.clone(), dynamic.sequences.clone()))
+    } else {
+        let groups = pass
+            .nozzle_groups
+            .clone()
+            .unwrap_or_else(|| super::nozzle_group::static_groups(settings));
+        let group = published.as_ref().and_then(|maps| {
+            super::group_result_from_maps(
+                &groups,
+                maps.nozzles.0.iter().take(total).map(|value| value.0),
+                &pass.used,
+            )
+        });
+        let maps = if let Some(maps) = &published {
+            maps.extruders
+                .0
+                .iter()
+                .take(total)
+                .map(|value| value.0.saturating_sub(1) as usize)
+                .collect::<Vec<_>>()
+        } else {
+            maps_from_settings(settings, total)
+        };
+        let sequences = reorder::sequences_for_maps(layers, traversal, false, Some(&maps))?;
+        group.map(|group| (group, sequences))
     };
     horizontal.predecessor.resolved = saved_resolved;
     horizontal.predecessor.config_block = saved_block;

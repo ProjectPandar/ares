@@ -28,7 +28,6 @@ pub(super) fn apply(
     );
     let custom = custom(layers, traversal, seeded);
     groups::reorder(layers, &maps, &matrices, &custom);
-    super::mixed::enforce_component_order(layers);
     Ok(())
 }
 

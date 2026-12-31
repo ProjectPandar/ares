@@ -65,9 +65,25 @@ fn current_group_result(
     )
 }
 
+pub(super) fn layer_sequences(layers: &[LayerTools]) -> Vec<Vec<usize>> {
+    layers.iter().map(|layer| layer.extruders.clone()).collect()
+}
+
+pub(super) fn layers_from_sequences(sequences: &[Vec<usize>]) -> Vec<LayerTools> {
+    sequences
+        .iter()
+        .map(|extruders| LayerTools {
+            extruders: extruders.clone(),
+            ..Default::default()
+        })
+        .collect()
+}
+
 pub(super) fn compute_filament_change_stats(
     ordering: &mut ToolOrdering,
     traversal: &PreparedPostClassicTraversal,
+    current_sequences: Vec<Vec<usize>>,
+    root_sequences: Vec<Vec<usize>>,
     best: Option<(layered_group::LayeredNozzleGroupResult, Vec<Vec<usize>>)>,
 ) -> Result<(), crate::SliceError> {
     use filament_change_stats::{FilamentChangeStatsSet, calc, flush_matrices};
@@ -85,11 +101,6 @@ pub(super) fn compute_filament_change_stats(
         used
     };
     let matrices = flush_matrices(settings);
-    let current_sequences = ordering
-        .layers
-        .iter()
-        .map(|layer| layer.extruders.clone())
-        .collect::<Vec<_>>();
     let current_group = current_group_result(ordering, traversal);
     let curr = current_group
         .as_ref()
@@ -106,8 +117,9 @@ pub(super) fn compute_filament_change_stats(
             stats.best = calc(settings, &group, &matrices, &sequences);
         }
         let single_maps = vec![0usize; total];
+        let root_layers = layers_from_sequences(&root_sequences);
         let single_sequences =
-            reorder::sequences_for_maps(&ordering.layers, traversal, false, Some(&single_maps))?;
+            reorder::sequences_for_maps(&root_layers, traversal, false, Some(&single_maps))?;
         let single_group = NozzleGroup {
             extruder: 0,
             group_id: 0,
