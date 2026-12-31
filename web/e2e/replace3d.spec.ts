@@ -77,10 +77,13 @@ test("Replace 3D file with a broken STL reports the import error and adds no und
     mimeType: "model/stl",
     buffer: Buffer.from("not an STL"),
   });
-  await expect(page.getByTestId("status")).toContainText("Import failed", { timeout: 60_000 });
+  await expect(page.getByTestId("status")).toContainText("Import failed", {
+    timeout: 60_000,
+  });
   expect(await uiProbe(page)).toEqual(before);
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(0);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
 });
 
 test("Replace 3D file cancelled in the STEP mesh dialog changes nothing", async ({ page }) => {
@@ -96,12 +99,16 @@ test("Replace 3D file cancelled in the STEP mesh dialog changes nothing", async 
     part,
     `${repositoryRoot}crates/ares-core/tests/fixtures/cad/step/security_classification.step`,
   );
-  const dialog = page.getByRole("dialog", { name: "STEP file import parameters", exact: true });
+  const dialog = page.getByRole("dialog", {
+    name: "STEP file import parameters",
+    exact: true,
+  });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId("step-facet-count")).toHaveText(/^[1-9]\d*$/, { timeout: 30_000 });
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   expect(await uiProbe(page)).toEqual(before);
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(0);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
 });
