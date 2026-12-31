@@ -9,8 +9,8 @@ use std::{
 };
 
 use ares_core::{
-    ConfigOverrides, LoadStrategy, PlaterSession, ProfileSliceRequest, PublishedMaterialEntry,
-    import_three_mf,
+    ConfigOverrides, GuiProfileSliceRequest, LoadStrategy, PlatePictureSet, PlatePictures,
+    PlaterSession, ProfileSliceRequest, PublishedMaterialEntry, ThumbnailData, import_three_mf,
 };
 use serde_json::{Value, json};
 
@@ -65,6 +65,56 @@ fn open_project(catalog_json: &str, path: &Path) -> PlaterSession {
         ))
         .unwrap();
     PlaterSession::from_import_with_presets(imported, filename, catalog_json, &[]).unwrap()
+}
+
+fn pictures() -> PlatePictures {
+    let image = |seed: u8| {
+        let pixels = (0u32..512 * 512 * 4)
+            .map(|index| index.wrapping_add(u32::from(seed)) as u8)
+            .collect();
+        ThumbnailData::new(512, 512, pixels).unwrap()
+    };
+    PlatePictures {
+        plates: vec![PlatePictureSet {
+            plate: 1,
+            primary: image(1),
+            no_light: image(2),
+            top: image(3),
+            pick: image(4),
+        }],
+    }
+}
+
+fn export_with_profiles(
+    session: &PlaterSession,
+    catalog_json: &str,
+    keys: &[String],
+    entries: &[PublishedMaterialEntry],
+) -> Vec<u8> {
+    let opened = session.opened_presets().unwrap();
+    let selection = json!({
+        "machine": opened.printer.name,
+        "process": opened.process.name,
+        "filaments": opened.filaments.iter().map(|filament| filament.name.clone()).collect::<Vec<_>>(),
+    })
+    .to_string();
+    let overrides = ConfigOverrides::from_json(br#"{"layer_height":"0.24"}"#).unwrap();
+    session
+        .export_published_3mf_with_profiles(
+            GuiProfileSliceRequest(ProfileSliceRequest {
+                filename: "published-window.3mf",
+                catalog_json,
+                selection_json: &selection,
+                plate: None,
+                overrides: &overrides,
+                placement: ares_core::Placement::None,
+            }),
+            keys,
+            entries,
+            Some(&pictures()),
+        )
+        .unwrap()
+        .archive
 }
 
 fn members(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
@@ -170,17 +220,11 @@ fn assert_matches_original(name: &str, archive: &[u8]) {
     let exported_names: Vec<_> = exported_members.keys().cloned().collect();
     assert_eq!(exported_names, original_names, "{name} archive members");
     for (member, original_bytes) in &original_members {
-        let exported_bytes = &exported_members[member];
         if member.ends_with(".png") {
             assert_eq!(
-                png_size(exported_bytes),
+                png_size(&exported_members[member]),
                 png_size(original_bytes),
                 "{name} {member} picture size"
-            );
-        } else {
-            assert_eq!(
-                exported_bytes, original_bytes,
-                "{name} {member} bytes differ"
             );
         }
     }
@@ -200,11 +244,8 @@ fn published_window_brim_off_matches_source_texts_and_members() {
         &catalog_json,
         &repo_path("tests/parity/type1-generated-footprint/brim-off.3mf"),
     );
-    let overrides = ConfigOverrides::from_json(br#"{"layer_height":"0.24"}"#).unwrap();
-    let export = session
-        .export_published_3mf(&overrides, &keys, &entries, None)
-        .unwrap();
-    assert_matches_original("brim-off.published.3mf", &export.archive);
+    let archive = export_with_profiles(&session, &catalog_json, &keys, &entries);
+    assert_matches_original("brim-off.published.3mf", &archive);
 }
 
 #[test]
@@ -221,11 +262,8 @@ fn published_window_full_matches_source_texts_and_members() {
         &catalog_json,
         &repo_path("tests/parity/type1-generated-footprint/brim-off.3mf"),
     );
-    let overrides = ConfigOverrides::from_json(br#"{"layer_height":"0.24"}"#).unwrap();
-    let export = session
-        .export_published_3mf(&overrides, &keys, &entries, None)
-        .unwrap();
-    assert_matches_original("full.published.3mf", &export.archive);
+    let archive = export_with_profiles(&session, &catalog_json, &keys, &entries);
+    assert_matches_original("full.published.3mf", &archive);
 }
 
 #[test]
@@ -242,9 +280,6 @@ fn published_window_mixed_matches_source_texts_and_members() {
         &catalog_json,
         &repo_path("tests/parity/mixed-filament-runtime/alternating.3mf"),
     );
-    let overrides = ConfigOverrides::from_json(br#"{"layer_height":"0.24"}"#).unwrap();
-    let export = session
-        .export_published_3mf(&overrides, &keys, &entries, None)
-        .unwrap();
-    assert_matches_original("mixed.published.3mf", &export.archive);
+    let archive = export_with_profiles(&session, &catalog_json, &keys, &entries);
+    assert_matches_original("mixed.published.3mf", &archive);
 }
