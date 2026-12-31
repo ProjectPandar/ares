@@ -10,37 +10,32 @@ pub(super) fn evaluate(parts: &[BooleanPart]) -> Result<crate::IndexedTriangleSe
     if parts.is_empty() {
         return Err(BooleanError::Empty);
     }
-    let mut current: Option<Manifold> = None;
-    let mut frames: Vec<Frame> = Vec::new();
+    let mut stack: Vec<Frame> = vec![(None, BooleanOp::Union)];
     for part in parts {
         let mesh = if part.mesh.indices.is_empty() {
             None
         } else {
             Some(convert::to_manifold(&part.mesh, part.transform)?)
         };
-        match part.stack {
-            BooleanStackOp::Continue => {
-                current = combine(current, mesh, part.op)?;
+        if part.stack == BooleanStackOp::Push {
+            stack.push((None, part.op));
+        }
+        let top = stack.last_mut().expect("the root frame stays");
+        top.0 = combine(top.0, mesh, part.op)?;
+        if part.stack == BooleanStackOp::Pop {
+            if stack.len() < 2 {
+                return Err(BooleanError::Engine);
             }
-            BooleanStackOp::Push => {
-                let outer = current.take();
-                frames.push((outer, part.op));
-                current = mesh;
-            }
-            BooleanStackOp::Pop => {
-                current = combine(current, mesh, part.op)?;
-                let Some((outer, op)) = frames.pop() else {
-                    return Err(BooleanError::Engine);
-                };
-                current = combine(outer, current, op)?;
-            }
+            let (group, popop) = stack.pop().expect("checked above");
+            let outer = stack.last_mut().expect("the root frame stays");
+            outer.0 = combine(outer.0, group, popop)?;
         }
     }
-    if !frames.is_empty() {
+    if stack.len() != 1 {
         return Err(BooleanError::Engine);
     }
-    let Some(result) = current else {
-        return Err(BooleanError::Empty);
+    let Some(result) = stack[0].0.take() else {
+        return Ok(crate::IndexedTriangleSet::default());
     };
     convert::from_manifold(&result)
 }
@@ -54,7 +49,10 @@ fn combine(
         return Ok(current);
     };
     let Some(current) = current else {
-        return Ok(Some(part));
+        return Ok(match op {
+            BooleanOp::Union => Some(part),
+            BooleanOp::Difference | BooleanOp::Intersection => None,
+        });
     };
     let result = current.boolean_with_engine(&part, convert::op_type(op), BooleanEngine::Auto);
     match result.status() {
