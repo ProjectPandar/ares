@@ -1,17 +1,16 @@
 import { useEffect, useRef } from "react";
-import type { OptionMap } from "@ares-slicer/wasm";
+import type { CSSProperties } from "react";
 import type { MixedDependencyIssue } from "../state/publishDialogEntries";
-import { slotColour } from "../state/publishDialogData";
 import "./publishDialogMixed.css";
 
 export function PublishWarningDialog({
-  values,
   issues,
+  slotStyle,
   onCancel,
   onPublish,
 }: {
-  values: OptionMap;
   issues: readonly MixedDependencyIssue[];
+  slotStyle: (slot: number) => CSSProperties;
   onCancel: () => void;
   onPublish: () => void;
 }) {
@@ -22,12 +21,7 @@ export function PublishWarningDialog({
   const chip = (slot: number, mixed: boolean) => {
     const name = mixed ? `Filament ${slot + 1} (mixed)` : `Filament ${slot + 1}`;
     return (
-      <span
-        className="publish-warning-chip"
-        title={name}
-        aria-label={name}
-        style={{ background: slotColour(values, slot) }}
-      >
+      <span className="publish-warning-chip" title={name} aria-label={name} style={slotStyle(slot)}>
         {slot + 1}
       </span>
     );

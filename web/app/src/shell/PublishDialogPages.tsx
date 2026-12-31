@@ -1,4 +1,5 @@
 import type { GradientPreview, OptionMap } from "@ares-slicer/wasm";
+import type { CSSProperties } from "react";
 import type { PublishModelGroup, PublishModelRow, PublishModelTab } from "../sidebar/publishModel";
 import type { MaterialState } from "../state/publishDialogEntries";
 import { OrcaIcon } from "./icons";
@@ -16,7 +17,7 @@ export interface PublishDialogPagesProps {
   onToggleRow: (tab: PublishModelTab, row: PublishModelRow) => void;
   onEnable: (tab: PublishModelTab, value: boolean) => void;
   onFull: (tab: PublishModelTab, value: boolean) => void;
-  slotColour: (slot: number) => string;
+  slotStyle: (slot: number, colour?: string) => CSSProperties;
 }
 
 /** The active inner page: material header, optgroups, rows and the no-match or mixed sentence. */
@@ -32,7 +33,7 @@ export function PublishDialogPages(props: PublishDialogPagesProps) {
     onToggleRow,
     onEnable,
     onFull,
-    slotColour,
+    slotStyle,
   } = props;
   if (!tab) return <div className="publish-content" />;
   const showMaterial = tab.section === "filament" && material !== null && tab.slot !== undefined;
@@ -41,7 +42,7 @@ export function PublishDialogPages(props: PublishDialogPagesProps) {
       {showMaterial && (
         <div className="publish-material">
           <div className="publish-material-header">
-            <span className="publish-slot-chip" style={{ background: slotColour(tab.slot!) }}>
+            <span className="publish-slot-chip" style={slotStyle(tab.slot!)}>
               {tab.slot! + 1}
             </span>
             <span className="publish-material-title">{tab.title}</span>
@@ -99,7 +100,7 @@ export function PublishDialogPages(props: PublishDialogPagesProps) {
                   </label>
                   <span className="publish-row-tail">
                     {row.kind === "color" && row.value && (
-                      <span className="publish-colour-chip" style={{ background: row.value }}>
+                      <span className="publish-colour-chip" style={slotStyle(tab.slot ?? 0, row.value)}>
                         {(tab.slot ?? 0) + 1}
                       </span>
                     )}

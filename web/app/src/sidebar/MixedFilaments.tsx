@@ -146,6 +146,7 @@ export function MixedFilaments({
             title={dialog === "add" ? "Add Mixed Filament" : "Edit Mixed Filament"}
             physical={physical}
             initial={dialog === "add" ? undefined : dialog.initial}
+            preview={dialog === "add" ? undefined : swatches[dialog.slot - 1]}
             onOk={({ components, ratios }) =>
               edit(
                 dialog === "add"

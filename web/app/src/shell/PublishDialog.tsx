@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { closePublishDialog } from "../state/publishDialog";
 import { mixedComponents, slotColour, type PublishDialogData } from "../state/publishDialogData";
+import { swatchStyle } from "../state/filamentColours";
 import {
   buildPublishSelection,
   emptyMaterial,
@@ -25,7 +26,7 @@ const sectionTitle = (section: Outer) =>
   section === "printer" ? "Printer" : section === "filament" ? "Filament" : "Process";
 
 export function PublishDialogBody({ data }: { data: PublishDialogData }) {
-  const { model, keys, values, settingIds, gradientPreviews } = data;
+  const { model, keys, values, settingIds, gradientPreviews, gradientRamps } = data;
   const defs = useApp((state) => state.configDefs);
   const dialog = useRef<HTMLDialogElement>(null);
   const [outer, setOuter] = useState<Outer>("printer");
@@ -44,6 +45,8 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
   const sectionTabs = model.tabs.filter((tab) => tab.section === outer);
   const activeTab = sectionTabs.find((tab) => tab.id === inner[outer]) ?? sectionTabs[0];
   const materialOf = (slot: number) => materials[slot] ?? emptyMaterial();
+  const slotStyle = (slot: number, colour = slotColour(values, slot)) =>
+    swatchStyle({ primary: colour, colours: [colour], gradient: false, ramp: gradientRamps[slot] });
   const updateMaterial = (slot: number, patch: (state: MaterialState) => MaterialState) =>
     setMaterials((current) => ({ ...current, [slot]: patch(current[slot] ?? emptyMaterial()) }));
   const rowDisabled = (tab: PublishModelTab) =>
@@ -298,7 +301,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
         outer={outer}
         tabs={sectionTabs}
         activeTab={activeTab}
-        values={values}
+        slotStyle={slotStyle}
         selected={tabSelected}
         onChoose={(tab) => setInner((current) => ({ ...current, [tab.section]: tab.id }))}
       />
@@ -313,7 +316,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
         onToggleRow={toggleRow}
         onEnable={setEnabled}
         onFull={setFull}
-        slotColour={(slot) => slotColour(values, slot)}
+        slotStyle={slotStyle}
       />
       <footer className="publish-footer">
         <div className="publish-guides">
@@ -349,8 +352,8 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
       </footer>
       {warning && (
         <PublishWarningDialog
-          values={values}
           issues={warning}
+          slotStyle={(slot) => slotStyle(slot)}
           onCancel={() => setWarning(null)}
           onPublish={() => void publish()}
         />

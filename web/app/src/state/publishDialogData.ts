@@ -14,6 +14,7 @@ export interface PublishDialogData {
   values: OptionMap;
   settingIds: string[];
   gradientPreviews: Record<number, GradientPreview>;
+  gradientRamps: Record<number, string[]>;
 }
 
 function extruders(): PublishExtruder[] {
@@ -72,9 +73,12 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
   values = applySlotViews(values, slotViews);
   values = { ...values, ...overrides, ...processDraft };
   const gradientPreviews: Record<number, GradientPreview> = {};
-  for (const [slot, view] of slotViews.entries())
+  const gradientRamps: Record<number, string[]> = {};
+  for (const [slot, view] of slotViews.entries()) {
+    gradientRamps[slot] = view.gradientRamp;
     if (view.isMixed && view.mixedGradient)
       gradientPreviews[slot] = await slicer.mixedGradientPreview(view.mixedGradientRange, view.mixedGradientCurve);
+  }
   const dirtyKeys = [
     ...Object.keys(overrides),
     ...Object.keys(processDraft),
@@ -94,7 +98,7 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
     printerExtruders: extruderList,
     processExtruders: extruderList,
   });
-  return { model, keys, values, settingIds, gradientPreviews };
+  return { model, keys, values, settingIds, gradientPreviews, gradientRamps };
 }
 
 export { mixedComponents, normalizeFilamentType, rawSlot, slotColour } from "./publishDialogValues";

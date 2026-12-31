@@ -14,6 +14,8 @@ export interface SlotColours {
   primary: string;
   colours: string[];
   gradient: boolean;
+  /** A mixed gradient slot's bottom-to-top bands (`mixed_gradient_ramp`). */
+  ramp?: string[];
 }
 
 /** Each slot's colours, from the same palette as `filamentPalette`. */
@@ -22,12 +24,23 @@ export function slotColours(
   settings: ProjectSettings | null,
   view?: FilamentSlots,
 ): SlotColours[] {
-  if (view?.edited) return view.slots.map(({ colour, colours, gradient }) => ({ primary: colour, colours, gradient }));
+  if (view?.edited)
+    return view.slots.map(({ colour, colours, gradient, gradientRamp }) => ({
+      primary: colour,
+      colours,
+      gradient,
+      ramp: gradientRamp,
+    }));
   const project = selection?.filamentProject ?? projectFilamentState(settings);
   return (project.filament_colour ?? []).map((primary, index) => {
     const colours = (project.filament_multi_colour?.[index] ?? "").split(/\s+/).filter(Boolean);
     if (colours.length === 0 && primary) colours.push(primary);
-    return { primary, colours, gradient: colours.length > 1 && project.filament_colour_type?.[index] === "0" };
+    return {
+      primary,
+      colours,
+      gradient: colours.length > 1 && project.filament_colour_type?.[index] === "0",
+      ramp: view?.slots[index]?.gradientRamp,
+    };
   });
 }
 
@@ -35,7 +48,18 @@ export function slotColours(
  * The swatch of `get_extruder_color_icons` (wxExtensions.cpp:572-603): one colour plain, a gradient as a
  * gradient, and other multi-colour slots as equal bars.
  */
+function rampInk(ramp: string[]): string {
+  const hex = ramp[Math.floor(ramp.length / 2)] ?? ramp[0] ?? "";
+  const match = /^#([0-9a-f]{6})/i.exec(hex);
+  if (!match) return "#FFFFFF";
+  const [r, g, b] = [0, 2, 4].map((at) => Number.parseInt(match[1]!.slice(at, at + 2), 16));
+  const luminance = (0.299 * r! + 0.587 * g! + 0.114 * b!) / 255;
+  return luminance < 0.51 ? "#FFFFFF" : "#262E30";
+}
+
 export function swatchStyle(slot: SlotColours | undefined): CSSProperties {
+  if (slot?.ramp && slot.ramp.length > 1)
+    return { background: `linear-gradient(to top, ${slot.ramp.join(", ")})`, color: rampInk(slot.ramp) };
   if (!slot || slot.colours.length <= 1) return { background: slot?.primary || "#888" };
   if (slot.gradient) return { background: `linear-gradient(to right, ${slot.colours.join(", ")})` };
   const width = 100 / slot.colours.length;

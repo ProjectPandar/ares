@@ -1,5 +1,4 @@
-import type { OptionMap } from "@ares-slicer/wasm";
-import { slotColour } from "../state/publishDialogData";
+import type { CSSProperties } from "react";
 import type { PublishModelTab } from "../sidebar/publishModel";
 import { OrcaIcon } from "./icons";
 
@@ -44,14 +43,14 @@ export function PublishInnerTabs({
   outer,
   tabs,
   activeTab,
-  values,
+  slotStyle,
   selected,
   onChoose,
 }: {
   outer: PublishOuter;
   tabs: PublishModelTab[];
   activeTab: PublishModelTab | undefined;
-  values: OptionMap;
+  slotStyle: (slot: number) => CSSProperties;
   selected: (tab: PublishModelTab) => boolean;
   onChoose: (tab: PublishModelTab) => void;
 }) {
@@ -74,7 +73,7 @@ export function PublishInnerTabs({
       onClick={() => onChoose(tab)}
     >
       {!switchStyle && tab.slot !== undefined && (
-        <span className="publish-slot-chip" style={{ background: slotColour(values, tab.slot), color: "white" }}>
+        <span className="publish-slot-chip" style={slotStyle(tab.slot)}>
           {tab.slot + 1}
         </span>
       )}

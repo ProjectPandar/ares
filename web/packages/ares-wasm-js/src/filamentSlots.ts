@@ -18,6 +18,8 @@ export interface FilamentSlots {
     mixedGradientCurve: string;
     /** A mixed slot's `filament_mixed_gradient_per_part`. */
     mixedGradientPerPart: boolean;
+    /** A mixed gradient slot's vertical fade, bottom-to-top. */
+    gradientRamp: string[];
     components: number[];
     percentages: number[];
   }[];

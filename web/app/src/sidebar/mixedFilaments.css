@@ -32,3 +32,15 @@
   color: inherit;
   cursor: pointer;
 }
+.mixed-filament-preview {
+  display: grid;
+  place-items: center;
+  width: 129px;
+  height: 129px;
+  align-self: center;
+}
+.mixed-filament-preview-swatch {
+  width: 80px;
+  height: 80px;
+  border-radius: 6px;
+}
