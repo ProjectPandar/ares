@@ -1,4 +1,4 @@
-# Slice speed against OrcaSlicer 2.5.5 (TODO 778)
+# Slice speed against OrcaSlicer 2.5.5
 
 Base: `origin/coord/batch10c-1230` (`b81a377422`). Ares is the release CLI of
 that branch; the original is `orca-official-255` (v2.5.5, `3c88cf761ea1`).
@@ -29,7 +29,7 @@ settings from `validation/print-bed-multi-used.3mf`):
 | twenty | 20 `cube10` copies on one plate | `staggered-inner-seams` |
 | tree | benchy | `tree-support-interface-ironing/witness` (tree(auto)) |
 | normal | benchy | `preheat-cooling-temperature/raft-support` (normal(auto)) |
-| arachne | benchy | `wall-generator-arrachne` (`arachne`) |
+| arachne | benchy | `wall-generator-arachne` (`arachne`) |
 | gyroid | benchy | `gyroid-standard-boundary-waves/paired-cylinders` |
 | lightning | benchy | `lightning-initial-overhang-join/positive` |
 | four-filaments | 4 `ksr_fdmtest_v4.drc` copies | `h2c_auto_flush_h2c_four_flush_split_defined_xy` |
@@ -128,3 +128,35 @@ and the original code at the same place:
 4. **Other Clipper2 costs.** `update_edge_into_ael` (2.4-4.8%), `clean_collinear`
    (1.3-2.2%), `ScanlineHeap::pop_unique` (1.5-3.5%) and allocator traffic
    (`_int_malloc` 1.4-3.6%). They follow the original Clipper2 code.
+
+## Repair: exact `f64` ray boxes in the seam BVH
+
+The largest individual hotspot in the four browser projects after Clipper2 is
+the seam-visibility BVH (cause 2). `Node` and `BvhTriangle` kept their boxes as
+`f32` and every ray test converted the six coordinates back to `f64`; the node
+test also added a `64 * EPSILON` margin because the converted box could round
+differently from a contained triangle's box. `RayBounds` now stores the exact
+`f64` copy of each `f32` box once at tree build time (the SAH build and the
+radius queries keep the original `f32` boxes). Node and triangle tests read the
+stored `f64` values directly, and the node test no longer needs the rounding
+margin: the `f64` node box is the exact union of the contained triangles'
+boxes, and the same slab arithmetic is used for both, so the node interval
+contains every contained triangle's interval. The zero-direction NaN handling
+and the existing nearest-hit ordering/pruning are unchanged.
+
+G-code is byte-identical to the base binary on all 12 projects (SHA-256 of
+`plate_1.gcode` compared after a full slice of every project).
+
+Before/after median of 3 alternating runs, same binary except the change:
+
+| project | cores | wall before / after | delta | CPU before / after | delta | peak RSS before / after |
+|---|---:|---:|---:|---:|---:|---:|
+| tree | 1 | 13.64 / 12.68 s | -7.1% | 13.45 / 12.50 s | -7.0% | 208.9 / 208.8 MiB |
+| benchy | 1 | 8.17 / 8.09 s | -1.0% | 8.05 / 7.97 s | -1.0% | 185.6 / 185.9 MiB |
+| normal | 1 | 9.15 / 9.11 s | -0.5% | 9.04 / 9.00 s | -0.5% | 214.6 / 215.4 MiB |
+| tree | 4 | 7.00 / 6.90 s | -1.4% | 15.63 / 15.24 s | -2.5% | 219.0 / 224.0 MiB |
+
+Tree, which spends the largest share of time in seam visibility, gains 7% on
+one core; the other projects gain less because their time is dominated by
+Clipper2 and arc fitting. Parity tests touching seam visibility pass in both
+the official and seeded lanes.
