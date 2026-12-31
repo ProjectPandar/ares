@@ -1,10 +1,11 @@
 import type { SliceResult } from "@ares-slicer/wasm";
 import { DEFAULT_PREVIEW, useApp } from "./store";
+import { modelFileStem } from "./modelFiles";
 
 /** `<project>_plate_<n>.gcode` of plate `index`, the current plate by default. */
 export function gcodeFileName(index = useApp.getState().currentPlate): string {
   const { file, scene } = useApp.getState();
-  const stem = file?.name.replace(/\.(3mf|stl|step|stp)$/i, "") ?? "plate";
+  const stem = file ? modelFileStem(file.name) : "plate";
   return `${stem}_plate_${scene?.plates[index]?.id ?? 1}.gcode`;
 }
 

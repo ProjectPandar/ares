@@ -279,6 +279,7 @@ export function ObjectList() {
   const selected = useApp((state) => state.selectedObject);
   const fileName = useApp((state) => state.file?.name);
   const isStlBatch = useApp((state) => state.file?.kind === "stl-batch");
+  const isModel = useApp((state) => state.file?.kind === "model");
   // The "+" / "-" shortcuts of the instance items and Delete / Backspace of "Delete", on the selected
   // object.
   useEffect(() => {
@@ -309,7 +310,7 @@ export function ObjectList() {
       selected={selected === object.id}
       nested={nested}
       // load_stl names the object after the file; single-STL wasm scenes do not carry it, while 3MF and stl-batch do.
-      name={(scene.format !== "3mf" && !isStlBatch ? fileName : object.name) || `Object ${object.id}`}
+      name={(scene.format !== "3mf" && !isStlBatch && !isModel ? fileName : object.name) || `Object ${object.id}`}
     />
   );
   return (

@@ -81,7 +81,28 @@ export type WorkerRequest =
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
-  | { id: number; kind: "loadScene"; input: Uint8Array }
+  | { id: number; kind: "loadScene"; input: Uint8Array; filename?: string }
+  | { id: number; kind: "modelFileRead"; handleId: number; input: Uint8Array; filename: string }
+  | {
+      id: number;
+      kind: "modelFileFinish";
+      handleId: number;
+      decisions: string;
+      preferredOrientation: number;
+      bedX: number;
+      bedY: number;
+    }
+  | {
+      id: number;
+      kind: "modelFileFinishWithProfiles";
+      handleId: number;
+      sessionId: number;
+      decisions: string;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | { id: number; kind: "modelFileDiscard"; handleId: number }
   | {
       id: number;
       kind: "sliceProject";
@@ -220,6 +241,28 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerCurrentProfiles"; sessionId: number; overrides: string }
   | { id: number; kind: "platerCreate"; sessionId: number; input: Uint8Array; filename: string }
+  | {
+      id: number;
+      kind: "platerCreateFromModelFileWithProfiles";
+      sessionId: number;
+      input: Uint8Array;
+      filename: string;
+      decisions: string;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | { id: number; kind: "platerCreateFromModelFiles"; sessionId: number; inputs: Uint8Array[]; batch: string }
+  | {
+      id: number;
+      kind: "platerCreateFromModelFilesWithProfiles";
+      sessionId: number;
+      inputs: Uint8Array[];
+      batch: string;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
   | {
       id: number;
       kind: "platerCreateWithProfiles";

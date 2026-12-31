@@ -20,6 +20,7 @@ pub use json_float::pretty_json_with_nlohmann_floats;
 mod layer_config_ranges;
 mod layer_height_profiles;
 mod load;
+pub(crate) mod model_file;
 mod model_identity;
 mod model_settings;
 pub(crate) mod obj;
@@ -40,6 +41,10 @@ pub(crate) mod raw_settings;
 pub(crate) mod region_graph;
 mod relationships;
 mod settings_export;
+pub use model_file::{
+    LoadedModelFile, ModelFileDecisions, ModelFileFormat, ModelFileInfo, ModelUnitHint,
+    ModelUnitScale, finish_model_file, leaf_name, read_model_file, uses_model_file,
+};
 pub use settings_export::{
     SettingsArrange, export_project_settings, export_project_settings_with_catalog,
 };

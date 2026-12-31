@@ -48,6 +48,7 @@ impl<'a> ProjectInput<'a> {
             Self::Assembly(assembly) => assembly.archive().is_some(),
             Self::ImportedThreeMf(..) | Self::SavedModel(..) => true,
             Self::Model(_)
+            | Self::LoadedModel(..)
             | Self::ImportedStl(_)
             | Self::ImportedObj(_)
             | Self::OptionStl { .. } => false,
@@ -162,6 +163,7 @@ impl<'a> ProjectInput<'a> {
             }
             Self::ImportedStl(_) => unreachable!("imported STL requires profiles or options"),
             Self::ImportedObj(_) => unreachable!("imported OBJ requires profiles"),
+            Self::LoadedModel(..) => unreachable!("loaded model requires profiles"),
             Self::ImportedThreeMf(model, decision, opened) => {
                 if let Some(refresh) = refresh
                     && decision == crate::ThreeMfImportDecision::Project

@@ -7,6 +7,7 @@ mod estimation;
 mod filament_legend;
 mod heights_widths;
 mod layer_colors;
+mod model_file;
 mod moves;
 mod panic_hook;
 #[cfg(feature = "panic-probe")]
@@ -30,11 +31,12 @@ pub use direct_project::{
 pub use moves::{SliceOutput, VertexBuffers, option_types};
 pub use plater::{
     PlaterClipboard, PlaterSession, PlaterSnapshot, choose_nozzle_count,
-    create_plater_session_from_step, create_plater_session_from_step_with_profiles,
-    create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
-    create_plater_session_with_profiles, import_three_mf, import_three_mf_with_catalog,
-    printer_nozzle_count, printer_purge_mode, process_extruder_switch,
-    recalculate_flushing_volumes,
+    create_plater_session_from_model_file_with_profiles, create_plater_session_from_model_files,
+    create_plater_session_from_model_files_with_profiles, create_plater_session_from_step,
+    create_plater_session_from_step_with_profiles, create_plater_session_from_stl_files,
+    create_plater_session_from_stl_files_with_profiles, create_plater_session_with_profiles,
+    import_three_mf, import_three_mf_with_catalog, printer_nozzle_count, printer_purge_mode,
+    process_extruder_switch, recalculate_flushing_volumes,
 };
 pub use raw_moves::MoveBuffers;
 pub use warnings::SliceFailure;
@@ -42,12 +44,13 @@ pub use warnings::SliceFailure;
 use ares_core::{SliceError, SliceOptions};
 use wasm_bindgen::prelude::*;
 
+pub use model_file::{ModelFileHandle, read_model_file_wasm};
 pub use profiles::{
     PresetCatalog, filter_compatible_presets_json, guide_models, guide_models_json,
     parse_preset_bundle, parse_preset_bundle_json, placement_scene, profile_settings,
     resolve_default_bed_type, slice_with_profiles_bytes, slice_with_profiles_processed,
 };
-pub use scene::{SceneData, load_scene, scene_from_bytes};
+pub use scene::{SceneData, load_scene, scene_from_bytes, scene_from_bytes_named};
 
 /// Preview facet count for a STEP CAD file (`Step::get_triangle_num`).
 #[wasm_bindgen(js_name = cadTriangleCount)]

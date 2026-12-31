@@ -14,6 +14,49 @@ impl PlaterSession {
         }
     }
 
+    /// Named fresh model loader for the browser plater (`Plater::load_files`):
+    /// the new formats use the named model boundary and place on the bed.
+    pub fn load_model_file(input: &[u8], filename: &str) -> Result<Self, SliceError> {
+        let loaded = crate::read_model_file(filename, input)?;
+        let orientation = loaded
+            .project
+            .settings()
+            .printer
+            .remaining
+            .preferred_orientation
+            .0;
+        let bed = crate::project_slice::bed_center(
+            &loaded.project.settings().printer.remaining.printable_area,
+        );
+        let project = crate::finish_model_file(
+            loaded,
+            crate::ModelFileDecisions::default(),
+            orientation,
+            bed,
+        )?;
+        Ok(Self::with_stl_model(project))
+    }
+
+    /// Browser model-file profile path: use the already parsed model and the
+    /// question answers without reading the bytes again.
+    pub fn load_loaded_model_with_profiles<'a>(
+        loaded: &crate::LoadedModelFile,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<Self, SliceError> {
+        let project = crate::profiles::profile_placed_loaded_project(loaded, request)?;
+        Ok(Self::with_stl_model(project))
+    }
+
+    /// Browser model-file profile path from bytes (a later preset change).
+    pub fn load_model_file_with_profiles<'a>(
+        input: &[u8],
+        filename: &str,
+        request: impl ProfileRequest<'a>,
+    ) -> Result<Self, SliceError> {
+        let loaded = crate::read_model_file(filename, input)?;
+        Self::load_loaded_model_with_profiles(&loaded, request)
+    }
+
     pub fn load_step(
         input: &[u8],
         filename: &str,

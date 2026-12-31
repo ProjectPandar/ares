@@ -1,0 +1,132 @@
+//! Two-step browser model open: read once, keep the parsed value, then finish
+//! after the window answers the unit/multipart questions.
+
+use ares_core::{
+    LoadedModelFile, ModelFileDecisions, ModelUnitScale, finish_model_file, read_model_file,
+};
+use serde::Deserialize;
+use wasm_bindgen::prelude::*;
+
+use crate::SceneData;
+use crate::scene;
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DecisionsJson {
+    #[serde(default)]
+    unit_scale: Option<String>,
+    #[serde(default)]
+    merge_multipart: bool,
+}
+
+impl DecisionsJson {
+    fn parse(json: &str) -> Result<ModelFileDecisions, JsValue> {
+        let parsed: Self = serde_json::from_str(json).map_err(|error| {
+            JsValue::from_str(&format!("invalid model file decisions: {error}"))
+        })?;
+        let unit_scale = match parsed.unit_scale.as_deref() {
+            None | Some("none") => None,
+            Some("meters") => Some(ModelUnitScale::Meters),
+            Some("inches") => Some(ModelUnitScale::Inches),
+            Some(other) => {
+                return Err(crate::plater::js_error(format!(
+                    "unknown model unit scale: {other}"
+                )));
+            }
+        };
+        Ok(ModelFileDecisions {
+            unit_scale,
+            merge_multipart: parsed.merge_multipart,
+        })
+    }
+}
+
+pub(crate) fn parse_decisions_json(json: &str) -> Result<ModelFileDecisions, JsValue> {
+    DecisionsJson::parse(json)
+}
+
+#[wasm_bindgen]
+pub struct ModelFileHandle {
+    loaded: Option<LoadedModelFile>,
+    filename: String,
+}
+
+#[wasm_bindgen(js_name = readModelFile)]
+pub fn read_model_file_wasm(input: Vec<u8>, filename: String) -> Result<ModelFileHandle, JsValue> {
+    let loaded = read_model_file(&filename, &input).map_err(crate::plater::js_error)?;
+    Ok(ModelFileHandle {
+        loaded: Some(loaded),
+        filename: filename.clone(),
+    })
+}
+
+#[wasm_bindgen]
+impl ModelFileHandle {
+    /// Typed `ModelFileInfo` JSON; the window formats its own messages.
+    pub fn info(&self) -> String {
+        serde_json::to_string(self.loaded.as_ref().expect("read handle is live").info())
+            .expect("model file info serializes")
+    }
+
+    /// Finish the already parsed value without reading the bytes again.
+    pub fn finish(
+        &mut self,
+        decisions_json: String,
+        preferred_orientation: f64,
+        bed_x: f64,
+        bed_y: f64,
+    ) -> Result<SceneData, JsValue> {
+        let decisions = DecisionsJson::parse(&decisions_json)?;
+        let loaded = self
+            .loaded
+            .take()
+            .ok_or_else(|| crate::plater::js_error("model file handle already finished"))?;
+        let info = loaded.info().clone();
+        let format = info.format.word();
+        let project = finish_model_file(loaded, decisions, preferred_orientation, [bed_x, bed_y])
+            .map_err(crate::plater::js_error)?;
+        Ok(scene::pack_project_scene(
+            &project,
+            format,
+            Vec::new(),
+            None,
+            Some(info),
+        ))
+    }
+
+    /// Finish with the selected printer/process/filament presets, returning
+    /// the editable plater session. The parsed model and question answers are
+    /// used without reading the file again.
+    #[wasm_bindgen(js_name = finishWithProfiles)]
+    pub fn finish_with_profiles(
+        &mut self,
+        decisions_json: String,
+        catalog: &crate::profiles::PresetCatalog,
+        selection_json: String,
+        options_json: String,
+    ) -> Result<crate::PlaterSession, JsValue> {
+        let decisions = parse_decisions_json(&decisions_json)?;
+        let loaded = self
+            .loaded
+            .take()
+            .ok_or_else(|| crate::plater::js_error("model file handle already finished"))?;
+        let filename = self.filename.clone();
+        let options = crate::profiles::ProfileSliceOptions::parse(&options_json)
+            .map_err(crate::plater::js_error)?;
+        let overrides = options.overrides();
+        let request = ares_core::GuiModelFileRequest {
+            request: ares_core::ProfileSliceRequest {
+                filename: &filename,
+                catalog_json: catalog.catalog_json(),
+                selection_json: &selection_json,
+                plate: options.plate,
+                overrides: &overrides,
+                placement: options.placement(),
+            },
+            decisions,
+        };
+        let session = ares_core::PlaterSession::load_loaded_model_with_profiles(&loaded, request)
+            .map_err(crate::plater::js_error)?;
+        Ok(crate::PlaterSession::from_core(session, filename))
+    }
+}
