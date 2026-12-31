@@ -89,10 +89,6 @@ test("Create Printer adds filament, process and printer presets that slice with 
   const printerName = "Anycubic Anycubic Kobra 2 Max 0.4 nozzle";
   const newFilament = `${filamentLabel.split(" @")[0]} @${printerName}`;
   const newProcess = `${processLabel.split(" @")[0]} @${printerName}`;
-  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
-  const list = page.getByRole("listbox", { name: "Printer preset", exact: true });
-  await expect(list.getByRole("option", { name: printerName, exact: true }).first()).toBeVisible({ timeout: 30_000 });
-  await list.getByRole("option", { name: printerName, exact: true }).first().click();
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText(printerName);
   await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
   const filamentList = page.getByRole("listbox", { name: "Filament 1 preset", exact: true });
@@ -101,11 +97,8 @@ test("Create Printer adds filament, process and printer presets that slice with 
   await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toContainText(newFilament);
   await page.getByRole("button", { name: "Process preset", exact: true }).click();
   const processList = page.getByRole("listbox", { name: "Process preset", exact: true });
-  if (await processList.getByRole("option", { name: newProcess, exact: true }).count()) {
-    await processList.getByRole("option", { name: newProcess, exact: true }).click();
-  } else {
-    await page.keyboard.press("Escape");
-  }
+  await expect(processList.getByRole("option", { name: newProcess, exact: true })).toBeVisible({ timeout: 30_000 });
+  await processList.getByRole("option", { name: newProcess, exact: true }).click();
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(status(page)).toContainText("Slice complete", { timeout: 240_000 });
   const [download] = await Promise.all([
@@ -155,7 +148,6 @@ test("creating the same printer again asks, then overwrites", async ({ page }) =
   const printerName = "Anycubic Anycubic Kobra 2 Max 0.4 nozzle";
 
   // Ask again: Cancel keeps the dialog with nothing changed.
-  await openWizard(page, "Create Printer");
   const second = await createFromWizard(page, 0);
   const question = second.dialog.getByRole("alertdialog", { name: "Create filament question" });
   await expect(question).toContainText("already has a preset with the same name");

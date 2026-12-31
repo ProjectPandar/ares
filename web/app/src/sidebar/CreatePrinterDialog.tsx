@@ -8,10 +8,9 @@ import type {
   PrinterPage2Choices,
 } from "@ares-slicer/wasm";
 import { DialogHeader } from "../shell/DialogHeader";
-import { saveSelection } from "../state/presetPersistence";
 import { commitCreatedPresets } from "../state/presetBatch";
 import { presetCatalog } from "../state/presetCatalog";
-import { selectPrinter, updateCompatible } from "../state/presets";
+import { selectCreatedPrinter, selectPrinter, updateCompatible } from "../state/presets";
 import { useApp } from "../state/store";
 import { localTimestamp } from "./createFilamentFlow";
 import { QuestionBox } from "./createFilamentPrompts";
@@ -283,11 +282,20 @@ export function CreatePrinterDialog({
           true,
         );
         const current = useApp.getState().presetSelection;
-        if (current) {
-          const selected = { ...current, printer: printerName };
-          useApp.setState({ presetSelection: selected, printerDraft: {} });
-          saveSelection(selected);
-        }
+        const stored = current
+          ? {
+              process: current.process,
+              filaments: current.filaments,
+              bedType: current.bedType,
+              filamentColours: current.filamentProject?.filament_colour,
+              filamentMultiColours: current.filamentProject?.filament_multi_colour,
+              filamentColourTypes: current.filamentProject?.filament_colour_type,
+              flushVolumesMatrix: current.filamentProject?.flush_volumes_matrix,
+              flushVolumesVector: current.filamentProject?.flush_volumes_vector,
+              flushMultiplier: current.filamentProject?.flush_multiplier,
+            }
+          : undefined;
+        await selectCreatedPrinter(printerName, stored);
         await updateCompatible();
         setPage("success");
         break;
@@ -608,6 +616,7 @@ export function CreatePrinterDialog({
               <QuestionBox
                 message={question.message}
                 busy={false}
+                noLabel={question.noLabel}
                 onNo={() => question.resolve(false)}
                 onYes={() => question.resolve(true)}
               />
@@ -619,6 +628,7 @@ export function CreatePrinterDialog({
           <QuestionBox
             message={question.message}
             busy={false}
+            noLabel={question.noLabel}
             onNo={() => question.resolve(false)}
             onYes={() => question.resolve(true)}
           />
