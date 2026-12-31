@@ -235,9 +235,12 @@ export class Gizmos {
       publishedCenter = center;
     }
     const height = this.container.clientHeight;
-    // World length of one screen pixel at the gizmo centre.
+    // World length of one screen pixel at the gizmo centre (`GLGizmoBase::INV_ZOOM`, GLCanvas3D.cpp:10477).
     const pixel =
-      (2 * this.camera.position.distanceTo(center) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / height;
+      (2 *
+        this.camera.position.distanceTo(center) *
+        Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
+      height;
     const handles: Record<string, THREE.Vector3> = {};
     let ring: { center: number[]; radius: number } | undefined;
     if (this.mode === "move") {

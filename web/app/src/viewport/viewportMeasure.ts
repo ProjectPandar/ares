@@ -35,7 +35,10 @@ export class ViewportMeasure {
     const forward = new THREE.Vector3();
     this.camera.getWorldDirection(forward);
     const depth = target.clone().sub(this.camera.position).dot(forward);
-    return (2 * Math.max(depth, 0.001) * Math.tan((this.camera.fov * Math.PI) / 360)) / this.container.clientHeight;
+    return (
+      (2 * Math.max(depth, 0.001) * Math.tan((this.camera.getEffectiveFOV() * Math.PI) / 360)) /
+      this.container.clientHeight
+    );
   }
   applyVisibility() {
     const allowed = this.#allowed;
