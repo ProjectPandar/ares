@@ -12,6 +12,7 @@ import { FilamentCell } from "./FilamentCell";
 import { arrange } from "../state/arrange";
 import { deletePlate, lockPlate, selectPlate } from "../state/plates";
 import { objectInstanceKeys } from "../state/clipboard";
+import { requestZoomToSelection } from "../viewport/zoomSelection";
 import { isDual } from "../state/extruders";
 import { type GroupingInput, openPlateGrouping } from "../state/plateGrouping";
 import { openPlateSequences, type SequenceInput } from "../state/plateSequences";
@@ -67,6 +68,10 @@ function ObjectNode({
         onClick={(event) =>
           chooseFilamentTarget({ object: object.id }, cmdDown(event) || objectSelected ? "toggle" : "select", "list")
         }
+        onDoubleClick={(event) => {
+          if (event.target instanceof Element && event.target.closest(".filament-cell")) return;
+          requestZoomToSelection();
+        }}
         onContextMenu={(event) => {
           // ObjectList's right click selects the item, then shows its menu.
           event.preventDefault();
@@ -85,15 +90,7 @@ function ObjectNode({
         />
         <CubeSmallIcon />
         <ObjectWarning objectIndex={index} health={object} />
-        <span
-          className="object-name"
-          onDoubleClick={(event) => {
-            event.stopPropagation();
-            useApp.setState({ renameDialog: { object: index, name: object.name } });
-          }}
-        >
-          {name}
-        </span>
+        <span className="object-name">{name}</span>
         <FilamentCell name={name} target={{ object: object.id }} slot={object.filament ?? 1} />
         {object.instances.length > 1 && (
           <span className="object-count" title="Instances">
@@ -130,10 +127,8 @@ function ObjectNode({
               volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
             }
             onDoubleClick={(event) => {
-              event.stopPropagation();
-              useApp.setState({
-                renameDialog: { object: index, volume: volume.id, name: volume.name },
-              });
+              if (event.target instanceof Element && event.target.closest(".filament-cell")) return;
+              requestZoomToSelection();
             }}
             onClick={(event) =>
               chooseFilamentTarget(
@@ -214,6 +209,7 @@ function ObjectNode({
             onClick={(event) =>
               chooseFilamentTarget({ object: object.id, instance }, cmdDown(event) ? "toggle" : "select", "list")
             }
+            onDoubleClick={() => requestZoomToSelection()}
             onContextMenu={(event) => {
               event.preventDefault();
               chooseFilamentTarget({ object: object.id, instance }, "context", "list");
@@ -270,15 +266,7 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
               setPlateMenu({ plate: index, at: [event.clientX, event.clientY] });
             }}
           >
-            <span
-              className="object-name"
-              onDoubleClick={(event) => {
-                event.stopPropagation();
-                useApp.setState({
-                  plateNameDialog: { plate: index, name: plate.name ?? "" },
-                });
-              }}
-            >
+            <span className="object-name">
               Plate {plate.id}
               {plate.name ? ` (${plate.name})` : ""}
             </span>

@@ -20,6 +20,7 @@ import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
+import { onZoomToSelection } from "./zoomSelection";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
 import { useSupportPainting } from "./useSupportPainting";
@@ -427,6 +428,12 @@ export function ViewportView({
   }, [viewport, shown]);
 
   const instances = useMemo(() => instancesProbe(scene), [scene]);
+  useEffect(() => {
+    if (!viewport) return;
+    return onZoomToSelection(() => {
+      if (editable) viewport.zoomToSelection();
+    });
+  }, [viewport, editable]);
 
   return (
     <div className="viewport" data-instances={instances}>

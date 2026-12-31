@@ -708,6 +708,32 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
+  /** `GLCanvas3D::zoom_to_selection`: frame the selected object, copy or part. */
+  zoomToSelection() {
+    const box = new THREE.Box3();
+    for (const target of this.#selectionTargets) {
+      for (const group of this.#models.children) {
+        if (group.userData.objectId !== target.object) continue;
+        const instance = (group.userData.ref as { instance?: number } | undefined)?.instance ?? 0;
+        if (target.instance !== undefined && target.instance !== instance) continue;
+        for (const child of group.children) {
+          if (target.volume !== undefined && child.userData.volumeId !== target.volume) continue;
+          box.expandByObject(child);
+        }
+      }
+    }
+    if (box.isEmpty()) {
+      this.zoomTo("objects");
+      return;
+    }
+    if (!this.#attached) return;
+    const center = camera.zoomToBox(this.#camera, box, "objects");
+    if (!center) return;
+    this.#controls.target.copy(center);
+    this.#controls.update();
+    this.render();
+  }
+
   #zoom(target: camera.ZoomTarget) {
     camera.zoomToTarget(
       this.#camera,
