@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { closePublishDialog } from "../state/publishDialog";
 import { mixedComponents, slotColour, type PublishDialogData } from "../state/publishDialogData";
-import { buildPublishSelection, emptyMaterial, type MaterialState } from "../state/publishDialogEntries";
+import {
+  buildPublishSelection,
+  emptyMaterial,
+  mixedDependencyIssues,
+  type MaterialState,
+  type MixedDependencyIssue,
+} from "../state/publishDialogEntries";
 import { exportPublishedProject } from "../state/publishExport";
 import { useApp } from "../state/store";
 import type { PublishModelRow, PublishModelTab } from "../sidebar/publishModel";
@@ -9,6 +15,7 @@ import { OrcaIcon } from "./icons";
 import { PublishDialogPages } from "./PublishDialogPages";
 import { PublishInnerTabs, PublishOuterTabs, type PublishOuter as Outer } from "./PublishDialogTabs";
 import { PublishDialogToolbar } from "./PublishDialogToolbar";
+import { PublishWarningDialog } from "./PublishWarningDialog";
 import "./publishDialog.css";
 
 type Pseudo = "selected" | "unselected" | null;
@@ -25,6 +32,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
   const [query, setQuery] = useState("");
   const [pseudo, setPseudo] = useState<Pseudo>(null);
   const [menu, setMenu] = useState(false);
+  const [warning, setWarning] = useState<MixedDependencyIssue[] | null>(null);
   const [checked, setChecked] = useState<Set<string>>(() => {
     const result = new Set<string>();
     for (const tab of model.tabs)
@@ -243,8 +251,9 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
 
   const activeMaterial =
     activeTab?.section === "filament" && activeTab.slot !== undefined ? materialOf(activeTab.slot) : null;
-  const onOk = async () => {
+  const publish = async () => {
     const { selectedKeys, entries } = buildPublishSelection(model, keys, values, defs, settingIds, checked, materialOf);
+    setWarning(null);
     closePublishDialog();
     try {
       await exportPublishedProject(selectedKeys, entries);
@@ -254,6 +263,14 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
           "Failed to export the published 3MF file.\nPlease check whether the folder exists online or if other programs have the file open.",
       });
     }
+  };
+  const onOk = () => {
+    const issues = mixedDependencyIssues(model, values, materialOf);
+    if (issues.length > 0) {
+      setWarning(issues);
+      return;
+    }
+    void publish();
   };
 
   return (
@@ -296,6 +313,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
         tab={activeTab ?? null}
         groups={groups}
         material={activeMaterial}
+        values={values}
         info={info}
         rowChecked={rowChecked}
         onToggleRow={toggleRow}
@@ -327,7 +345,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
           </a>
         </div>
         <div className="publish-actions">
-          <button type="button" className="button primary" onClick={() => void onOk()}>
+          <button type="button" className="button primary" onClick={onOk}>
             OK
           </button>
           <button type="button" className="button" onClick={closePublishDialog}>
@@ -335,6 +353,14 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
           </button>
         </div>
       </footer>
+      {warning && (
+        <PublishWarningDialog
+          values={values}
+          issues={warning}
+          onCancel={() => setWarning(null)}
+          onPublish={() => void publish()}
+        />
+      )}
     </dialog>
   );
 }

@@ -72,12 +72,21 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
       filament_is_mixed: slotViews.map((slot) => (slot.isMixed ? "1" : "0")),
       filament_colour: slotViews.map((slot) => slot.colour),
       filament_settings_id: slotViews.map((slot) => slot.preset),
+      filament_mixed_gradient: slotViews.map((slot) => (slot.mixedGradient ? "1" : "0")),
       filament_mixed_components: slotViews.map((slot) => slot.components.join(",")),
       filament_mixed_sublayer_ratios: slotViews.map((slot) =>
         slot.percentages.map((percent) => (percent / 100).toFixed(4)).join(","),
       ),
     };
   }
+  const projectFilament = { ...scene.settings?.project, ...scene.settings?.filament };
+  for (const key of [
+    "filament_mixed_gradient",
+    "filament_mixed_gradient_range",
+    "filament_mixed_gradient_curve",
+    "filament_mixed_gradient_per_part",
+  ])
+    if (projectFilament[key] !== undefined) values[key] = projectFilament[key];
   values = { ...values, ...overrides, ...processDraft };
   const dirtyKeys = [
     ...Object.keys(overrides),
@@ -85,15 +94,6 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
     ...Object.keys(printerDraft),
     ...Object.values(filamentDrafts).flatMap((draft) => Object.keys(draft)),
   ];
-  console.log(
-    "PUBVAL",
-    JSON.stringify({
-      mixed: values.filament_is_mixed,
-      comps: values.filament_mixed_components,
-      raw: scene.settings?.filament?.filament_is_mixed,
-      proj: scene.settings?.project?.filament_is_mixed,
-    }),
-  );
   const extruderList = extruders();
   const model = publishPageModel({
     defs: useApp.getState().configDefs,

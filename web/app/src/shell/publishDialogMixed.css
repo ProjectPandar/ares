@@ -1,0 +1,107 @@
+.publish-mixed-ratio {
+  padding: 10px 10px 0;
+  align-self: flex-start;
+}
+.publish-mixed-bar {
+  position: relative;
+  width: 240px;
+  height: 27px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.publish-mixed-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgb(255 255 255 / 85%);
+}
+.publish-mixed-ends {
+  display: flex;
+  justify-content: space-between;
+  color: #6b6b6b;
+  font-size: 12px;
+  padding-top: 2px;
+}
+.publish-mixed-segments {
+  display: flex;
+  width: 240px;
+  height: 30px;
+  margin: 10px 10px 0;
+  align-self: flex-start;
+  overflow: hidden;
+  font-size: 12px;
+}
+.publish-mixed-segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1px;
+}
+.publish-mixed-triangle {
+  position: relative;
+  width: 160px;
+  height: 160px;
+  margin: 10px 10px 0;
+  align-self: flex-start;
+}
+.publish-mixed-tri-label {
+  position: absolute;
+  color: #6b6b6b;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.publish-mixed-gradient {
+  margin: 10px 10px 0;
+  align-self: flex-start;
+}
+.publish-warning-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 30%);
+}
+.publish-warning-dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #262e30;
+  background: #ffffff;
+}
+.publish-warning-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.publish-warning-issue {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 13px;
+}
+.publish-warning-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  color: #ffffff;
+  font-size: 11px;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+}
+.publish-warning-hint {
+  font-size: 12px;
+  color: #4a4a4a;
+}
+.publish-warning-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

@@ -1,12 +1,15 @@
+import type { OptionMap } from "@ares-slicer/wasm";
 import type { PublishModelGroup, PublishModelRow, PublishModelTab } from "../sidebar/publishModel";
 import type { MaterialState } from "../state/publishDialogEntries";
 import { OrcaIcon } from "./icons";
+import { PublishMixedVisual } from "./PublishDialogMixed";
 import "./publishDialogRows.css";
 
 export interface PublishDialogPagesProps {
   tab: PublishModelTab | null;
   groups: PublishModelGroup[];
   material: MaterialState | null;
+  values: OptionMap;
   info: string | null;
   rowChecked: (tab: PublishModelTab, row: PublishModelRow) => boolean;
   onToggleRow: (tab: PublishModelTab, row: PublishModelRow) => void;
@@ -17,7 +20,7 @@ export interface PublishDialogPagesProps {
 
 /** The active inner page: material header, optgroups, rows and the no-match or mixed sentence. */
 export function PublishDialogPages(props: PublishDialogPagesProps) {
-  const { tab, groups, material, info, rowChecked, onToggleRow, onEnable, onFull, slotColour } = props;
+  const { tab, groups, material, values, info, rowChecked, onToggleRow, onEnable, onFull, slotColour } = props;
   if (!tab) return <div className="publish-content" />;
   const showMaterial = tab.section === "filament" && material !== null && tab.slot !== undefined;
   return (
@@ -46,6 +49,7 @@ export function PublishDialogPages(props: PublishDialogPagesProps) {
           )}
         </div>
       )}
+      {tab.mixed && tab.slot !== undefined && <PublishMixedVisual values={values} slot={tab.slot} />}
       {(!showMaterial || material?.enable) &&
         groups.map((group) => (
           <section key={group.title} className="publish-group">

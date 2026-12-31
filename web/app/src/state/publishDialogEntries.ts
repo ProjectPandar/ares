@@ -1,6 +1,6 @@
 import type { ConfigOptionDef, OptionMap, PublishedMaterialEntry, PublishKeyLists } from "@ares-slicer/wasm";
 import type { PublishPageModel } from "../sidebar/publishModel";
-import { normalizeFilamentType, rawSlot } from "./publishDialogData";
+import { mixedComponents, normalizeFilamentType, rawSlot } from "./publishDialogData";
 
 export interface MaterialState {
   enable: boolean;
@@ -90,4 +90,40 @@ export function buildPublishSelection(
     });
   }
   return { selectedKeys, entries };
+}
+
+export interface MixedDependencyIssue {
+  mixedSlot: number;
+  componentSlot: number;
+  reason: "disabled" | "material";
+}
+
+/** `unpublished_mixed_components` (`PublishSettingsDialog.cpp:2192-2240`). */
+export function mixedDependencyIssues(
+  model: PublishPageModel,
+  values: OptionMap,
+  materialOf: (slot: number) => MaterialState,
+): MixedDependencyIssue[] {
+  const issues: MixedDependencyIssue[] = [];
+  const physical = new Map<number, PublishPageModel["tabs"][number]>();
+  for (const tab of model.tabs)
+    if (tab.section === "filament" && tab.slot !== undefined && !tab.mixed) physical.set(tab.slot, tab);
+  for (const tab of model.tabs) {
+    if (tab.section !== "filament" || tab.slot === undefined || !tab.mixed) continue;
+    if (!materialOf(tab.slot).enable) continue;
+    for (const component of mixedComponents(values, tab.slot)) {
+      const componentSlot = component - 1;
+      const other = physical.get(componentSlot);
+      if (!other) continue;
+      const state = materialOf(componentSlot);
+      if (!state.enable) {
+        issues.push({ mixedSlot: tab.slot, componentSlot, reason: "disabled" });
+        continue;
+      }
+      if (state.full) continue;
+      const typeRow = other.groups.flatMap((group) => group.rows).find((row) => row.kind === "type");
+      if (!typeRow || !state.type) issues.push({ mixedSlot: tab.slot, componentSlot, reason: "material" });
+    }
+  }
+  return issues.sort((a, b) => a.mixedSlot - b.mixedSlot || a.componentSlot - b.componentSlot);
 }
