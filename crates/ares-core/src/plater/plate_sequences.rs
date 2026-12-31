@@ -6,6 +6,7 @@
 
 use super::PlaterSession;
 use crate::SliceError;
+use crate::options::ProcessPrintSequence;
 use crate::project::Metadata;
 
 const FIRST: &str = "first_layer_print_sequence";
@@ -104,9 +105,22 @@ impl PlateSequences {
     }
 }
 
+/// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): the plate sets a bed type, print
+/// sequence, first/other-layers filament sequence, or spiral mode.
+pub(in crate::plater) fn has_plate_settings(
+    bed_type: Option<&str>,
+    sequence: Option<ProcessPrintSequence>,
+    sequences: &PlateSequences,
+    spiral_mode: Option<bool>,
+) -> bool {
+    bed_type.is_some_and(|bed| bed != "Default Plate")
+        || sequence.is_some()
+        || !sequences.first_layer.is_empty()
+        || !sequences.other_layers.is_empty()
+        || spiral_mode.is_some()
+}
+
 impl crate::Project {
-    /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): the plate sets a bed type, print
-    /// sequence, first/other-layers filament sequence, or spiral mode.
     pub fn plate_has_settings(&self, index: usize) -> bool {
         let metadata = self
             .documents()
@@ -114,14 +128,12 @@ impl crate::Project {
             .plates
             .get(index)
             .map_or(&[][..], |settings| &settings.metadata);
-        let bed = self
-            .plate_bed_type(index)
-            .is_some_and(|bed| bed != "Default Plate");
-        let sequences = PlateSequences::from_metadata(metadata);
-        bed || self.saved_plate_sequence(index).is_some()
-            || !sequences.first_layer.is_empty()
-            || !sequences.other_layers.is_empty()
-            || crate::project::plate_config::own_spiral_mode(metadata).is_some()
+        has_plate_settings(
+            self.plate_bed_type(index),
+            self.saved_plate_sequence(index),
+            &PlateSequences::from_metadata(metadata),
+            crate::project::plate_config::own_spiral_mode(metadata),
+        )
     }
 }
 

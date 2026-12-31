@@ -137,17 +137,14 @@ impl PlaterSession {
         let Some(plate) = self.plates.plates.get(index) else {
             return false;
         };
-        let bed = self
-            .project
-            .plate_bed_type(plate.source.unwrap_or(index))
-            .is_some_and(|bed| bed != "Default Plate");
-        let sequence = plate
-            .source
-            .is_some_and(|source| self.project.saved_plate_sequence(source).is_some());
-        let sequences = self.plate_filament_sequences(index).is_ok_and(|sequences| {
-            !sequences.first_layer.is_empty() || !sequences.other_layers.is_empty()
-        });
-        bed || sequence || sequences || plate.spiral_mode.is_some()
+        super::super::plate_sequences::has_plate_settings(
+            self.project.plate_bed_type(plate.source.unwrap_or(index)),
+            plate
+                .source
+                .and_then(|source| self.project.saved_plate_sequence(source)),
+            &self.plate_filament_sequences(index).unwrap_or_default(),
+            plate.spiral_mode,
+        )
     }
 
     /// "Move plate to the front" (`PartPlateList::move_plate_to_index(old_index, 0)`,
