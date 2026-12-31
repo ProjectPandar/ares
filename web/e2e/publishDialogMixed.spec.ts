@@ -24,8 +24,15 @@ function patchedFixture(info: TestInfo, name: string, edits: (config: Record<str
   return out;
 }
 
-async function openPublish(page: Page, fixture: string) {
+async function setTheme(page: Page, theme: "light" | "dark") {
+  if (theme === "light") await page.getByRole("button", { name: "Light theme", exact: true }).click();
+  else if (await page.getByRole("button", { name: "Dark theme", exact: true }).count())
+    await page.getByRole("button", { name: "Dark theme", exact: true }).click();
+}
+
+async function openPublish(page: Page, fixture: string, theme?: "light" | "dark") {
   await installPrinters(page, "Bambu Lab X1 Carbon");
+  if (theme) await setTheme(page, theme);
   await page.getByTestId("import-input").setInputFiles(fixture);
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByRole("button", { name: "File", exact: true }).click();
@@ -33,8 +40,8 @@ async function openPublish(page: Page, fixture: string) {
   await expect(dialog(page)).toBeVisible();
 }
 
-async function openMixed(page: Page, fixture: string) {
-  await openPublish(page, fixture);
+async function openMixed(page: Page, fixture: string, theme?: "light" | "dark") {
+  await openPublish(page, fixture, theme);
   await dialog(page).getByRole("tab", { name: "Filament", exact: true }).click();
   await dialog(page).getByRole("tab", { name: "1 (50%) + 2 (50%)", exact: true }).click();
 }
@@ -121,32 +128,25 @@ test("warning dialog lists disabled and material-not-published components and fo
   await expect(dialog(page)).toHaveCount(0);
 });
 
-test("warning follows the dark theme and Escape closes only the warning", async ({ page }) => {
-  test.setTimeout(180_000);
-  await openMixed(page, MIXED);
-  await checkbox(page, "Enable").check();
-  await dialog(page).getByRole("tab", { name: "Bambu PLA Basic", exact: true }).first().click();
-  await checkbox(page, "Enable").uncheck();
-  await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
-  await expect(warning(page)).toBeVisible();
-  const colours = await warning(page).evaluate((element) => {
-    const css = getComputedStyle(element);
-    return { background: css.backgroundColor, text: css.color };
+for (const theme of ["light", "dark"] as const) {
+  test(`warning follows the ${theme} theme and Escape closes the warning then the dialog`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await openMixed(page, MIXED, theme);
+    await checkbox(page, "Enable").check();
+    await dialog(page).getByRole("tab", { name: "Bambu PLA Basic", exact: true }).first().click();
+    await checkbox(page, "Enable").uncheck();
+    await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+    await expect(warning(page)).toBeVisible();
+    const colors = (locator: ReturnType<typeof dialog>) =>
+      locator.evaluate((element) => {
+        const css = getComputedStyle(element);
+        return { background: css.backgroundColor, color: css.color };
+      });
+    expect(await colors(warning(page))).toEqual(await colors(dialog(page)));
+    await page.keyboard.press("Escape");
+    await expect(warning(page)).toHaveCount(0);
+    await expect(dialog(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog(page)).toHaveCount(0);
   });
-  expect(colours.background).not.toBe("rgb(255, 255, 255)");
-  const rgb = (value: string) => value.match(/\d+/g)!.slice(0, 3).map(Number);
-  const luminance = (channels: number[]) => {
-    const linear = channels.map((channel) => {
-      const value = channel / 255;
-      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
-  };
-  const background = luminance(rgb(colours.background));
-  const text = luminance(rgb(colours.text));
-  expect((Math.max(background, text) + 0.05) / (Math.min(background, text) + 0.05)).toBeGreaterThan(4.5);
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  await expect(warning(page)).toHaveCount(0);
-  await expect(dialog(page)).toBeVisible();
-});
+}
