@@ -81,7 +81,7 @@ timeouts. All 20 Namma rows in the selection are identical; the four User-from
 printers are identical; SeeMeCNC is refused 251/251; Goofoo remains the
 documented original-UB row.
 
-## Harness B: window against window
+## Harness C: projects composed by Ares' window, sliced by both
 
 The same 1248 selections of seed 20280108. For each selection the Ares window
 route loads the 10 mm cube at the bed centre, composes with
