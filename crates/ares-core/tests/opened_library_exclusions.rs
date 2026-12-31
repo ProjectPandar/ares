@@ -60,6 +60,30 @@ fn catalog(own: bool, claim: bool) -> String {
     json!({"vendors": vendors, "imports": imports}).to_string()
 }
 
+fn set_filament_name(value: &mut Value, from: &str, to: &str) {
+    let Some(names) = value
+        .get_mut("filament_settings_id")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    for name in names {
+        if name.as_str() == Some(from) {
+            *name = json!(to);
+        }
+    }
+}
+
+fn set_inherits_parent(value: &mut Value, parent: &str) {
+    if let Some(last) = value
+        .get_mut("inherits_group")
+        .and_then(Value::as_array_mut)
+        .and_then(|group| group.last_mut())
+    {
+        *last = json!(parent);
+    }
+}
+
 fn project(replacements: &[(&str, &str)], own: bool) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(Cursor::new(PROJECT)).unwrap();
     let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -70,27 +94,11 @@ fn project(replacements: &[(&str, &str)], own: bool) -> Vec<u8> {
         if entry.name() == "Metadata/project_settings.config" {
             let mut value: Value = serde_json::from_slice(&bytes).unwrap();
             for (from, to) in replacements {
-                if let Some(names) = value
-                    .get_mut("filament_settings_id")
-                    .and_then(Value::as_array_mut)
-                {
-                    for name in names {
-                        if name.as_str() == Some(*from) {
-                            *name = json!(to);
-                        }
-                    }
-                }
+                set_filament_name(&mut value, from, to);
             }
             if own {
                 value["printer_settings_id"] = json!("My X1C");
-                if let Some(group) = value
-                    .get_mut("inherits_group")
-                    .and_then(Value::as_array_mut)
-                {
-                    if let Some(last) = group.last_mut() {
-                        *last = json!("Bambu Lab X1 Carbon 0.4 nozzle");
-                    }
-                }
+                set_inherits_parent(&mut value, "Bambu Lab X1 Carbon 0.4 nozzle");
             }
             bytes = serde_json::to_vec(&value).unwrap();
         }
