@@ -8,7 +8,7 @@ import type {
   Scene,
 } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
-import { openStepImport } from "./importSession";
+import { beginSessionImport, openStepImport } from "./importSession";
 import { answerTooLarge, askFileDecisions, askMultiFileQuestion } from "./modelFileQuestions";
 import { isStepFile, modelFileStem, unnamedProject } from "./modelFiles";
 import { importStepFile, savedStepImportOptions } from "./stepImport";
@@ -116,12 +116,15 @@ export async function addGeometryBatch(
   recovery?: RecoveryAnswers,
 ): Promise<boolean> {
   const job = ++loadJobs.current;
+  // Files on the empty page open a session, which a later import or New Project replaces.
+  const isOpen = initialPlater ? () => true : beginSessionImport();
+  const isCurrent = () => job === loadJobs.current && isOpen();
   useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
   // GUI_App::on_init_inner selects the stored presets before the plater takes a file (GUI_App.cpp:3713).
   await sessionRestored;
   // A pending filament pick commits before the load reads the selection, as its event ends before this one.
   await filamentPicksCommitted();
-  if (job !== loadJobs.current) return false;
+  if (!isCurrent()) return false;
   const before = useApp.getState();
   let plater = initialPlater;
   let previous = initialPrevious ?? new Set<number>();
@@ -169,7 +172,7 @@ export async function addGeometryBatch(
       }
       colorsDropped ||= info.colorsDropped;
       handles.push({ handleId, decisions: { mergeMultipart: false } });
-      if (job !== loadJobs.current) return false;
+      if (!isCurrent()) return false;
       const decisions = recovery?.decisions[inputIndex] ?? (await askFileDecisions(resolved.file.name, info));
       savedDecisions[inputIndex] = decisions;
       handles[handles.length - 1].decisions = decisions;
@@ -197,7 +200,7 @@ export async function addGeometryBatch(
       candidate = opened;
       await installVendors(opened);
       const scene = await opened.scene();
-      if (job !== loadJobs.current) return false;
+      if (!isCurrent()) return false;
       const files = await readBatchFiles(inputs);
       candidateFile = {
         kind: "stl-batch",
@@ -282,12 +285,12 @@ export async function addGeometryBatch(
     candidate = null;
     added = true;
   } catch (error) {
-    if (job === loadJobs.current) useApp.setState({ loadError: errorText(error) });
+    if (isCurrent()) useApp.setState({ loadError: errorText(error) });
   } finally {
     if (snapshotTaken && !added) await discardSnapshot();
     if (discardHandles) await Promise.all(handles.map(({ handleId }) => slicer.discardModelFile(handleId)));
     if (candidate) {
-      if (stateSet && job === loadJobs.current) {
+      if (stateSet && isCurrent()) {
         useApp.setState({
           plater: before.plater,
           scene: before.scene,
@@ -298,7 +301,7 @@ export async function addGeometryBatch(
       }
       void candidate.free();
     }
-    if (job === loadJobs.current) useApp.setState({ loadingFile: false });
+    if (isCurrent()) useApp.setState({ loadingFile: false });
   }
   return added;
 }
