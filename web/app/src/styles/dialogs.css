@@ -169,7 +169,7 @@
   & .field > span:first-child {
     font-weight: 550;
   }
-  & .field :is(input:not([type="checkbox"], [type="range"]), select, textarea),
+  & .field :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea),
   & .search {
     min-height: var(--dialog-control-height);
     width: 100%;
@@ -184,7 +184,7 @@
   & .field :is(input, select):disabled {
     opacity: 0.65;
   }
-  & input:is([type="checkbox"], [type="range"]) {
+  & input:is([type="checkbox"], [type="radio"], [type="range"]) {
     accent-color: var(--accent-fill);
   }
   & input[type="checkbox"] {
@@ -348,7 +348,7 @@
       width: 44px;
     }
     /* 16px text so iOS Safari does not zoom into a focused field. */
-    & .field :is(input:not([type="checkbox"], [type="range"]), select, textarea),
+    & .field :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea),
     & .search {
       font-size: 16px;
     }
