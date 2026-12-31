@@ -62,3 +62,5 @@ and selects the objects of both plates.
 
 Window screenshots: `1-shift-A-C.png` through `8-ctrl-B-B1.png` (the conflict window with its one "OK"
 button is `7-shift-B-B2.png`).
+
+The app keeps ONE selected height range; Shift/Ctrl over several ranges keeps the last one, while the original deletes and edits several ranges at once.

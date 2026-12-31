@@ -11,6 +11,9 @@ import {
 import { canCloneObjects, deleteSelection, selectedInstanceKeys } from "../state/clipboard";
 import { deleteLayerRangeSelection } from "../state/layerRanges";
 import { canSelectAll, selectAllPlates, selectCurrentPlateAll } from "../state/selection";
+import { getSelectionOrigin } from "../state/selection";
+import { allRowsLike } from "../state/listSelection";
+import { selectRows, selectedRows, visibleRows } from "../sidebar/listClick";
 import { autoOrient, changeInstances, deleteAllObjects, rotateInstances, translateInstances } from "../state/plates";
 import { toggleAutoDrop, togglePrintableSelection } from "../state/printable";
 import { toggleGcodeWindow, toggleOneLayer } from "../state/previewActions";
@@ -259,7 +262,16 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   }),
   SelectAll: action({
     available: () => canSelectAll(),
-    run: () => selectCurrentPlateAll(),
+    run: () => {
+      if (getSelectionOrigin() === "list") {
+        const list = document.querySelector('[data-testid="object-list"]');
+        if (list) {
+          selectRows(allRowsLike(visibleRows(list), state().scene?.objects.map(({ id }) => id) ?? [], selectedRows()));
+          return;
+        }
+      }
+      selectCurrentPlateAll();
+    },
   }),
   SelectAllPlates: action({
     available: () => !!state().scene?.objects.length,
