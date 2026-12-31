@@ -231,6 +231,13 @@ impl ProjectMesh {
     pub fn triangles(&self) -> &[[u32; 3]] {
         &self.geometry.triangles
     }
+    /// `ModelVolume::is_splittable` (`Model.cpp:2703-2710`), cached on the shared geometry.
+    pub fn is_splittable(&self) -> bool {
+        self.geometry.is_splittable()
+    }
+    pub(crate) fn local_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
+        self.geometry.local_bounds()
+    }
     pub(crate) fn repair_statistics(&self) -> &MeshStatistics {
         self.geometry.repair_statistics()
     }
