@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { printf } from "../app/src/preview/toolPositionFormat";
 import { test } from "./failureDiagnostics";
 import { pixel } from "./pixels";
 import { shownTab } from "./shownTab";
@@ -103,4 +106,28 @@ test("Filament Options stands below Time Estimation", async ({ page }) => {
       nodes.filter((node) => node.getBoundingClientRect().height > 0).map((node) => node.textContent?.trim() ?? ""),
     );
   expect(headings).toEqual(["G-code", "Time Estimation", "Options"]);
+});
+
+test("range rows print exact half ties as C printf does", async ({ page }) => {
+  test.setTimeout(300_000);
+  const files = unzipSync(readFileSync("../tests/parity/custom-gcode-overview/two-plates.3mf"));
+  const path = "Metadata/project_settings.config";
+  const config = JSON.parse(strFromU8(files[path]));
+  config.outer_wall_speed = "12.5";
+  files[path] = strToU8(JSON.stringify(config));
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles({
+    name: "tie-speed.3mf",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(zipSync(files)),
+  });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
+  await page.getByTestId("view-type").selectOption("Speed");
+  const rows = page.getByTestId("legend").locator(".legend-range li");
+  await expect(rows.last()).toHaveText(printf(12.5, 0));
 });
