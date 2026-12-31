@@ -67,6 +67,10 @@ mod type1_toolchange_count;
 #[path = "../config_string_vector_quoting.rs"]
 mod config_string_vector_quoting;
 
+// Prime tower previews against the Native dump.
+#[path = "../prime_tower_preview.rs"]
+mod prime_tower_preview;
+
 // The plater session's public slice entries against Native `--slice <plate>`.
 #[path = "../plater_session.rs"]
 mod plater_session;
