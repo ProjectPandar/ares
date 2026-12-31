@@ -5,7 +5,7 @@
  */
 import { notifications } from "../notifications/center";
 import { documentArguments } from "./presetSlice";
-import { isProjectChangedForBackup, isProjectUpToDateForBackup, markBackupSaved } from "./projectDirty";
+import { backupPoint, isProjectChangedForBackup, isProjectUpToDateForBackup, markBackupSaved } from "./projectDirty";
 import { setBackupFailureHandler, storeBackup } from "./backupStore";
 import { useApp } from "./store";
 
@@ -79,6 +79,7 @@ export function intervalChanged() {
 }
 
 async function performBackup(): Promise<void> {
+  const requested = backupPoint();
   const state = useApp.getState();
   const { file, plater, scene } = state;
   if (!file || !plater || !scene) return;
@@ -97,7 +98,7 @@ async function performBackup(): Promise<void> {
     removed: patch.removed,
     updatedAt: Date.now(),
   });
-  if (saved) markBackupSaved();
+  if (saved) markBackupSaved(requested);
 }
 
 async function tick() {

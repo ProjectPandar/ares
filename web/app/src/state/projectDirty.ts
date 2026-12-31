@@ -14,7 +14,7 @@ type DirtyState = Pick<
   "presetSelection" | "overrides" | "processDraft" | "filamentDrafts" | "printerDraft" | "scene" | "projectFile"
 >;
 
-interface ProjectBaseline {
+export interface ProjectBaseline {
   presetSelection: AppState["presetSelection"];
   overrides: AppState["overrides"];
   processDraft: AppState["processDraft"];
@@ -137,9 +137,14 @@ export function markProjectSaved() {
   refreshDirty();
 }
 
+/** The present project state, to be used as the backup baseline once the request succeeds. */
+export function backupPoint(): ProjectBaseline {
+  return baseline(useApp.getState());
+}
+
 /** A successful backup moves only the backup baseline (`m_backup_timestamp`). */
-export function markBackupSaved() {
-  backupBaseline = baseline(useApp.getState());
+export function markBackupSaved(point: ProjectBaseline) {
+  backupBaseline = point;
 }
 
 export const markProjectClean = markProjectSaved;
