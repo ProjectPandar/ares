@@ -23,8 +23,13 @@ async function open(page: Page, fixture: string) {
   await expect(shownTab(page).getByTestId("viewport")).not.toHaveAttribute("data-drawing");
 }
 
-const close = (actual: number[], expected: number[]) =>
-  actual.forEach((value, index) => expect(Math.abs(value - expected[index])).toBeLessThan(1e-3));
+const close = async (page: Page, expected: number[]) =>
+  expect
+    .poll(async () => {
+      const actual = await target(page);
+      return actual.every((value, index) => Math.abs(value - expected[index]) < 1e-3);
+    })
+    .toBe(true);
 
 test("double click object, part and instance rows frames the selection without opening rename; plate does nothing; menu Rename works", async ({
   page,
@@ -33,15 +38,15 @@ test("double click object, part and instance rows frames the selection without o
   await open(page, SINGLE);
   const row = tree(page).locator(".object-row[data-object-id]").first();
   const before = await target(page);
-  await row.dblclick();
+  await row.locator(".object-name").dblclick();
   await expect(page.getByRole("dialog", { name: "Renaming" })).toHaveCount(0);
   await expect.poll(() => target(page)).not.toEqual(before);
   await expect(row).toHaveAttribute("aria-selected", "true");
-  close(await target(page), [80, 50, 6]);
+  await close(page, [80, 50, 6]);
 
   const plate = tree(page).getByRole("treeitem").first();
   const framed = await target(page);
-  await plate.dblclick();
+  await plate.locator(".object-name").dblclick();
   expect(await target(page)).toEqual(framed);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -53,7 +58,7 @@ test("double click object, part and instance rows frames the selection without o
   await dialog.getByRole("textbox").press("Enter");
   await expect(row.locator(".object-name")).toHaveText("Renamed");
 
-  close(await target(page), [80, 50, 6]);
+  await close(page, [80, 50, 6]);
 });
 
 test("double click frames the second of two objects and each part/copy centre", async ({ page }) => {
@@ -67,11 +72,11 @@ test("double click frames the second of two objects and each part/copy centre", 
     const id = Number(await row.getAttribute("data-object-id"));
     return probe.objects.findIndex((item) => item.id === id);
   };
-  await twoObjects.nth(1).dblclick();
-  close(await target(page), center(await indexOf(twoObjects.nth(1))));
+  await twoObjects.nth(1).locator(".object-name").dblclick();
+  await close(page, center(await indexOf(twoObjects.nth(1))));
   await expect(twoObjects.nth(1)).toHaveAttribute("aria-selected", "true");
-  await twoObjects.nth(0).dblclick();
-  close(await target(page), center(await indexOf(twoObjects.nth(0))));
+  await twoObjects.nth(0).locator(".object-name").dblclick();
+  await close(page, center(await indexOf(twoObjects.nth(0))));
   await expect(twoObjects.nth(0)).toHaveAttribute("aria-selected", "true");
 });
 
@@ -81,9 +86,9 @@ test("double click frames an exact part centre and copy 2 centre", async ({ page
   await tree(page).getByRole("button", { name: "Toggle parts" }).first().click();
   const probe = await uiProbe(page);
   const part = tree(page).locator(".object-row.object-part").first();
-  await part.dblclick();
+  await part.locator(".object-name").dblclick();
   await expect(page.getByRole("dialog", { name: "Renaming" })).toHaveCount(0);
-  close(await target(page), volumeWorldPoint(probe.objects[0].instances[0].matrix, probe.objects[0].volumes[0].matrix));
+  await close(page, volumeWorldPoint(probe.objects[0].instances[0].matrix, probe.objects[0].volumes[0].matrix));
   await expect(part).toHaveAttribute("aria-selected", "true");
 });
 
@@ -95,11 +100,8 @@ test("double click frames the exact copy 2 centre", async ({ page }) => {
   const instanceRow = tree(page)
     .getByRole("treeitem")
     .filter({ hasText: /^Instance 2$/ });
-  await instanceRow.dblclick();
+  await instanceRow.locator(".object-name").dblclick();
   await expect(page.getByRole("dialog", { name: "Renaming" })).toHaveCount(0);
-  close(
-    await target(page),
-    volumeWorldPoint(instance.objects[0].instances[1].matrix, instance.objects[0].volumes[0].matrix),
-  );
+  await close(page, volumeWorldPoint(instance.objects[0].instances[1].matrix, instance.objects[0].volumes[0].matrix));
   await expect(instanceRow).toHaveAttribute("aria-selected", "true");
 });
