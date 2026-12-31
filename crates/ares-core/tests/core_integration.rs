@@ -179,6 +179,9 @@ mod preset_catalog_defaults;
 mod preset_catalog_handle;
 #[path = "preset_catalog_printers.rs"]
 mod preset_catalog_printers;
+
+#[path = "preset_dependencies.rs"]
+mod preset_dependencies;
 #[path = "user_presets_for_printer.rs"]
 mod user_presets_for_printer;
 
