@@ -13,36 +13,38 @@ export function AssemblyFilaments() {
   const slots = useFilamentSlotDescriptors();
   const strip = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
-  const slotCount = slots.length;
   useEffect(() => {
     const element = strip.current!;
-    element.dataset.slots = String(slotCount);
     const observer = new ResizeObserver(() => setOverflow(element.scrollWidth > element.clientWidth));
     observer.observe(element);
+    // The row grows with every added slot.
+    observer.observe(element.firstElementChild!);
     return () => observer.disconnect();
-  }, [slotCount]);
+  }, []);
   const scroll = (left: number) => strip.current?.scrollBy({ left });
   return (
     <div className="assembly-filaments">
       <div className="assembly-filaments-slots" role="toolbar" aria-label="Filaments" ref={strip}>
-        {slots.map(({ slot, type, swatch }) => {
-          const colour = swatch?.primary ?? "";
-          const [first, ...rest] = type.split(" ");
-          return (
-            <button
-              key={slot}
-              type="button"
-              aria-label={`Filament ${slot} ${type}`.trim()}
-              title={slot <= 9 ? `Shortcut Key ${slot}` : undefined}
-              style={{ background: colour, color: labelColour(colour) }}
-              onClick={() => assignSelectedFilament(slot)}
-            >
-              <b>{slot}</b>
-              <span>{first}</span>
-              <span>{rest.join(" ")}</span>
-            </button>
-          );
-        })}
+        <div className="assembly-filaments-row">
+          {slots.map(({ slot, type, swatch }) => {
+            const colour = swatch?.primary ?? "";
+            const [first, ...rest] = type.split(" ");
+            return (
+              <button
+                key={slot}
+                type="button"
+                aria-label={`Filament ${slot} ${type}`.trim()}
+                title={slot <= 9 ? `Shortcut Key ${slot}` : undefined}
+                style={{ background: colour, color: labelColour(colour) }}
+                onClick={() => assignSelectedFilament(slot)}
+              >
+                <b>{slot}</b>
+                <span>{first}</span>
+                <span>{rest.join(" ")}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
       {overflow && (
         <>

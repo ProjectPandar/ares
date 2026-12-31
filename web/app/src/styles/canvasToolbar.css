@@ -122,12 +122,16 @@
   transform: translateX(-50%);
 }
 .assembly-filaments-slots {
-  display: flex;
-  gap: 4px;
+  display: block;
   padding: 4px;
   overflow-x: auto;
   scrollbar-width: none;
   background: var(--toolbar, var(--panel));
+}
+.assembly-filaments-row {
+  display: flex;
+  gap: 4px;
+  width: max-content;
 }
 .assembly-filaments-slots button {
   flex: none;
