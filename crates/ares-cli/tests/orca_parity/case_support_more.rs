@@ -128,6 +128,8 @@ mod published_overlay_support;
 mod published_visibility;
 #[path = "published_visibility_more.rs"]
 mod published_visibility_more;
+#[path = "published_window.rs"]
+mod published_window;
 #[path = "published_writer.rs"]
 mod published_writer;
 #[path = "published_writer_open.rs"]
