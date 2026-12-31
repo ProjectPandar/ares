@@ -146,34 +146,19 @@ impl OpenedSelection {
             .enumerate()
             .map(|(slot, state)| {
                 let mut preset = preset(state, colours.get(slot).cloned());
+                let printer_inherits = self.selection.printer.selected.config.string("inherits");
+                let inherited = (!printer_inherits.is_empty()).then_some(printer_inherits.as_str());
                 let excluded = self.excluded_from.get(slot).is_some_and(|set| {
                     set.contains(&self.selection.printer.selected.name)
-                        || self
-                            .selection
-                            .printer
-                            .selected
-                            .config
-                            .0
-                            .get("inherits")
-                            .and_then(|value| value.token())
-                            .is_some_and(|parent| set.contains(&parent))
+                        || inherited.is_some_and(|parent| set.contains(parent))
                 });
-                let printer_inherits = self
-                    .selection
-                    .printer
-                    .selected
-                    .config
-                    .0
-                    .get("inherits")
-                    .and_then(|value| value.token())
-                    .filter(|value| !value.is_empty());
                 preset.compatible = !excluded
                     && crate::profiles::compatible::config_compatible_with_printer(
                         &state.edited.config,
                         &self.selection.printer.selected.name,
                         &self.selection.printer.edited.config,
                         self.selection.printer.selected.system,
-                        printer_inherits.as_deref(),
+                        inherited,
                     );
                 preset
             })

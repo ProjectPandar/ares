@@ -40,7 +40,7 @@ impl PresetConfig {
         Ok(())
     }
 
-    pub(super) fn string(&self, key: &str) -> String {
+    pub(in crate::profiles) fn string(&self, key: &str) -> String {
         strings(&self.0, key).into_iter().next().unwrap_or_default()
     }
 
