@@ -57,6 +57,8 @@ pub(crate) struct OpenedSelection {
     pub(super) raw: ProjectSettingsRaw,
     pub(super) selection: PresetSelection,
     pub(super) project_presets: Vec<crate::profiles::ProjectEmbeddedPreset>,
+    pub(super) project_preset_bytes:
+        std::collections::BTreeMap<(crate::ProfileKind, String), Vec<u8>>,
     pub(super) excluded_from: Vec<std::collections::BTreeSet<String>>,
     retained_thumbnails: bool,
     grown_columns: usize,
@@ -79,6 +81,24 @@ pub(crate) fn select_imported_project_presets(
         filename,
         Some(file_version),
     )?;
+    let project_preset_bytes = project
+        .documents()
+        .project_presets
+        .iter()
+        .map(|preset| {
+            (
+                (
+                    match preset.kind {
+                        crate::project::ProjectPresetKind::Print => crate::ProfileKind::Process,
+                        crate::project::ProjectPresetKind::Filament => crate::ProfileKind::Filament,
+                        crate::project::ProjectPresetKind::Printer => crate::ProfileKind::Machine,
+                    },
+                    preset.name.clone(),
+                ),
+                preset.bytes.clone(),
+            )
+        })
+        .collect();
     let project_presets = project
         .documents()
         .project_presets
@@ -117,6 +137,7 @@ pub(crate) fn select_imported_project_presets(
         raw,
         selection,
         project_presets,
+        project_preset_bytes,
         excluded_from,
         retained_thumbnails,
         grown_columns: 1,

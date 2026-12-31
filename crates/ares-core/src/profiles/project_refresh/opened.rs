@@ -194,12 +194,14 @@ impl OpenedSelection {
             &mut seen,
             crate::ProfileKind::Machine,
             &self.selection.printer,
+            &self.project_preset_bytes,
         )?;
         append_project_documents(
             &mut documents,
             &mut seen,
             crate::ProfileKind::Process,
             &self.selection.process,
+            &self.project_preset_bytes,
         )?;
         for state in &self.selection.filaments {
             append_project_documents(
@@ -207,6 +209,7 @@ impl OpenedSelection {
                 &mut seen,
                 crate::ProfileKind::Filament,
                 state,
+                &self.project_preset_bytes,
             )?;
         }
         self.documents = documents;
@@ -219,16 +222,29 @@ fn append_project_documents(
     seen: &mut std::collections::BTreeSet<(crate::ProfileKind, String)>,
     kind: crate::ProfileKind,
     state: &super::super::project_selection::PresetCollectionState,
+    project_bytes: &std::collections::BTreeMap<(crate::ProfileKind, String), Vec<u8>>,
 ) -> Result<(), crate::SliceError> {
     for record in state.records.iter().chain(std::iter::once(&state.selected)) {
         if !record.project_local || !seen.insert((kind, record.name.clone())) {
             continue;
         }
-        let bytes = crate::project::export::write_preset_config(
-            &record.config.0,
-            &record.name,
-            &record.version,
-        )?;
+        let bytes = if !record.config.string("inherits").is_empty() {
+            if let Some(bytes) = project_bytes.get(&(kind, record.name.clone())) {
+                bytes.clone()
+            } else {
+                crate::project::export::write_preset_config(
+                    &record.config.0,
+                    &record.name,
+                    &record.version,
+                )?
+            }
+        } else {
+            crate::project::export::write_preset_config(
+                &record.config.0,
+                &record.name,
+                &record.version,
+            )?
+        };
         let document = String::from_utf8(bytes).map_err(|_| {
             crate::SliceError::InvalidInput("preset document is not valid UTF-8".to_owned())
         })?;
