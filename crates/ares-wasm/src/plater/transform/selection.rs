@@ -130,14 +130,14 @@ impl PlaterSession {
                 js_sys::Reflect::set(&object, &JsValue::from_str(key), value)
             };
             let fail = |value: JsValue| js_error(format!("{value:?}"));
-            set("object", &JsValue::from_f64(entry.object as f64)).map_err(&fail)?;
-            set("volume", &JsValue::from_f64(entry.volume as f64)).map_err(&fail)?;
-            set("instance", &JsValue::from_f64(entry.instance as f64)).map_err(&fail)?;
+            set("object", &JsValue::from_f64(entry.object as f64)).map_err(fail)?;
+            set("volume", &JsValue::from_f64(entry.volume as f64)).map_err(fail)?;
+            set("instance", &JsValue::from_f64(entry.instance as f64)).map_err(fail)?;
             set(
                 "vertices",
                 &js_sys::Float32Array::from(entry.vertices.as_slice()).into(),
             )
-            .map_err(&fail)?;
+            .map_err(fail)?;
             array.push(&object.into());
         }
         Ok(array)
