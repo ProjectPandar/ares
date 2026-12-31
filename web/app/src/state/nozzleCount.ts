@@ -4,7 +4,10 @@
  */
 import type { NozzleCountDialog, PlaterSession } from "@ares-slicer/wasm";
 import { extruderState } from "./extruders";
+import { queueFilamentEdit } from "./filamentQueue";
+import { takeOverSlots } from "./flushingVolumes";
 import { currentPreferences } from "./preferenceActions";
+import { sessionConfigApplied } from "./sessionConfig";
 import { slicer } from "./slicer";
 import { invalidatedSlices, useApp } from "./store";
 
@@ -47,14 +50,16 @@ export async function setNozzleCounts(dialog: NozzleCountDialog) {
 }
 
 /** `onNozzleVolumeTypeSwitch` after `extruder`'s flow switched (Tab.cpp:8678-8690). */
-export async function switchNozzleVolume(extruder: number) {
-  const { plater } = useApp.getState();
-  if (!plater) return;
-  // Tab.cpp:2607 gates this on auto_calculate_flush == "all".
-  const state = await plater.switchNozzleVolume(
-    extruder,
-    extruderState().volumeTypes,
-    currentPreferences().autoCalculateFlush === "all",
-  );
-  if (useApp.getState().plater === plater) useApp.setState({ nozzleCount: state });
+export function switchNozzleVolume(extruder: number) {
+  return queueFilamentEdit(async () => {
+    const { plater } = useApp.getState();
+    if (!plater) return;
+    // Tab.cpp:2607 gates this on auto_calculate_flush == "all".
+    const recalculate = currentPreferences().autoCalculateFlush === "all";
+    await sessionConfigApplied();
+    const state = await plater.switchNozzleVolume(extruder, extruderState().volumeTypes, recalculate);
+    if (useApp.getState().plater !== plater) return;
+    useApp.setState({ nozzleCount: state });
+    if (recalculate) await takeOverSlots();
+  });
 }
