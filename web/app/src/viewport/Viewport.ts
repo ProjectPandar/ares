@@ -19,9 +19,11 @@ import {
 import { BedScene } from "./bedScene";
 import type { BedModelAsset } from "./bedModel";
 import type { BedTextureAsset } from "./bedTexture";
+import { ViewportSection } from "./viewportSection";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
+import { zoomToBox } from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
 import { CutPlaneOverlay } from "./cutPlane";
@@ -70,6 +72,7 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
+  readonly section: ViewportSection;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({
     color: 0xffffff,
   });
@@ -138,6 +141,7 @@ export class Viewport {
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
+  #overlays = { axes: true, grid: true };
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -167,7 +171,6 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#bedScene = new BedScene(this.#plateMaterials, this.#bedShape);
     this.#scene.add(
       hemisphere,
       key,
@@ -178,6 +181,7 @@ export class Viewport {
       this.#bedScene.textureGroup,
       this.#wireframe,
     );
+    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -342,6 +346,7 @@ export class Viewport {
         onPick: (target) => this.onPick?.(target),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        visible: (point) => this.section.visible(point),
         layerEditing: () => this.#layerEditing,
       },
       signal,
@@ -878,6 +883,23 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
+  /** GLCanvas3D.cpp:11268-11290: plate view direction, then bed or selected instance. */
+  zoomFit() {
+    this.setView("plate");
+    const group = this.#selection.group();
+    if (group) {
+      const box = new THREE.Box3().setFromObject(group);
+      const center = zoomToBox(this.#camera, box, "objects");
+      if (center) {
+        this.#controls.target.copy(center);
+        this.#controls.update();
+      }
+      this.render();
+      return;
+    }
+    this.zoomTo("bed");
+  }
+
   #zoom(target: camera.ZoomTarget) {
     camera.zoomToTarget(
       this.#camera,
@@ -936,6 +958,22 @@ export class Viewport {
   /** `is_layers_editing_enabled` (`GLCanvas3D.hpp:1087`): the layer-height tool keeps its clicks. */
   setLayerEditing(enabled: boolean) {
     this.#layerEditing = enabled;
+  }
+
+  /** View-menu overlays are given to every bed build, so new plates and printers keep them. */
+  setViewEffects(state: { axes: boolean; gridlines: boolean }) {
+    if (state.axes === this.#overlays.axes && state.gridlines === this.#overlays.grid) return;
+    this.#overlays = { axes: state.axes, grid: state.gridlines };
+    this.#scene.remove(this.#bed);
+    disposeGeometries(this.#bed);
+    this.#bed = buildPlates(this.#bedShape, this.#plateOrigins, this.#currentPlate, this.#plateMaterials, {
+      showAxes: state.axes,
+      showGrid: state.gridlines,
+      texts: this.#plateTexts,
+    });
+    this.#scene.add(this.#bed);
+    this.#bedView = undefined;
+    this.render();
   }
 
   #draw() {

@@ -53,6 +53,9 @@ pub use config_rules::{
     ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, RuleRun, ValueChangeState,
     change_print_fff_config, open_print_fff_config, print_fff_rules,
 };
+pub use geometry::section_cut::{
+    ClippingPlane, SectionCut, SectionCutOptions, SectionIsland, cut_mesh as cut_section_mesh,
+};
 pub use step::{
     StepImportOptions, load_step_model, load_step_model_from_meshes, load_step_project,
     load_step_project_from_meshes, step_meshes_from_parts, step_triangle_count,

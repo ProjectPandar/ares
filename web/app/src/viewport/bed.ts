@@ -51,10 +51,14 @@ export function buildPlates(
     plate.position.set(x, y, 0);
     group.add(plate);
   });
-  if (options.showAxes ?? true)
-    group.add(
-      buildAxes(0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), materials.axes),
+  if (options.showAxes ?? true) {
+    const axes = buildAxes(
+      0.1 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)),
+      materials.axes,
     );
+    axes.userData.axes = true;
+    group.add(axes);
+  }
   texts?.end();
   return group;
 }
