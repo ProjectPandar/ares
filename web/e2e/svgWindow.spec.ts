@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { fresh, saveProject, sliceAndExport, expectNativeSlice } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
-import { uiProbe } from "./platerOpsOracle";
+import { openApp, uiProbe } from "./platerOpsOracle";
 import {
   SQUARE,
   STAR,
