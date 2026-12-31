@@ -41,6 +41,7 @@ pub(crate) use slot_grow::{expand_filament_options, grow_opened_project_filament
 mod slot_options;
 mod slot_references;
 mod slot_view;
+pub(crate) use slot_view::mixed_slots;
 pub(crate) mod split;
 pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::{center_vertices, materialize_meshes};

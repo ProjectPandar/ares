@@ -46,36 +46,10 @@ impl Project {
     }
 
     fn mixed_slots(&self) -> MixedSlots {
-        let slots = self.filament_slots();
-        if !slots.iter().any(|slot| slot.is_mixed) {
-            return MixedSlots::default();
-        }
-        let texts = |key: &str| -> Vec<String> {
-            let stored = self.documents.project_settings_raw.get(key);
-            (0..slots.len())
-                .map(|index| {
-                    stored
-                        .and_then(|values| values.element(index))
-                        .and_then(RawConfigValue::token)
-                        .unwrap_or_default()
-                })
-                .collect()
-        };
-        let flags = |key: &str| {
-            texts(key)
-                .iter()
-                .map(|flag| matches!(flag.as_str(), "1" | "true"))
-                .collect()
-        };
-        MixedSlots {
-            filament_is_mixed: flags("filament_is_mixed"),
-            filament_mixed_components: texts("filament_mixed_components"),
-            filament_mixed_sublayer_ratios: texts("filament_mixed_sublayer_ratios"),
-            filament_mixed_gradient: flags("filament_mixed_gradient"),
-            filament_mixed_gradient_range: texts("filament_mixed_gradient_range"),
-            filament_mixed_gradient_curve: texts("filament_mixed_gradient_curve"),
-            filament_mixed_gradient_per_part: flags("filament_mixed_gradient_per_part"),
-        }
+        mixed_slots(
+            &self.documents.project_settings_raw,
+            self.filament_slots().len(),
+        )
     }
 
     pub(crate) fn filament_slots(&self) -> Vec<FilamentSlot> {
@@ -151,4 +125,38 @@ fn row_percentages(ratios: &str) -> Vec<i32> {
         .filter_map(|item| item.trim().parse::<f32>().ok())
         .map(|ratio| (ratio * 100.0 + 0.5) as i32)
         .collect()
+}
+
+/// The mixed slots of a project config with `count` filaments; empty without one.
+pub(crate) fn mixed_slots(raw: &ProjectSettingsRaw, count: usize) -> MixedSlots {
+    let texts = |key: &str| -> Vec<String> {
+        let stored = raw.get(key);
+        (0..count)
+            .map(|index| {
+                stored
+                    .and_then(|values| values.element(index))
+                    .and_then(RawConfigValue::token)
+                    .unwrap_or_default()
+            })
+            .collect()
+    };
+    let flags = |key: &str| -> Vec<bool> {
+        texts(key)
+            .iter()
+            .map(|flag| matches!(flag.as_str(), "1" | "true"))
+            .collect()
+    };
+    let mixed = flags("filament_is_mixed");
+    if !mixed.contains(&true) {
+        return MixedSlots::default();
+    }
+    MixedSlots {
+        filament_is_mixed: mixed,
+        filament_mixed_components: texts("filament_mixed_components"),
+        filament_mixed_sublayer_ratios: texts("filament_mixed_sublayer_ratios"),
+        filament_mixed_gradient: flags("filament_mixed_gradient"),
+        filament_mixed_gradient_range: texts("filament_mixed_gradient_range"),
+        filament_mixed_gradient_curve: texts("filament_mixed_gradient_curve"),
+        filament_mixed_gradient_per_part: flags("filament_mixed_gradient_per_part"),
+    }
 }

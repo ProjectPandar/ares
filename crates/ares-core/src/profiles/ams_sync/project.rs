@@ -114,32 +114,28 @@ impl HubAmsSync<'_> {
     }
 }
 
+fn parsed<T: std::str::FromStr>(raw: &ProjectSettingsRaw, key: &str) -> Vec<T> {
+    preset::strings(raw, key)
+        .iter()
+        .filter_map(|value| value.parse().ok())
+        .collect()
+}
+
 pub(in crate::profiles) fn slot_state(raw: &ProjectSettingsRaw) -> FilamentSlotState {
     let strings = |key| preset::strings(raw, key);
-    let numbers = |key: &str| -> Vec<f64> {
-        preset::strings(raw, key)
-            .iter()
-            .filter_map(|value| value.parse().ok())
-            .collect()
-    };
-    let ints = |key: &str| -> Vec<i32> {
-        preset::strings(raw, key)
-            .iter()
-            .filter_map(|value| value.parse().ok())
-            .collect()
-    };
+    let colours: Vec<String> = strings("filament_colour");
     FilamentSlotState {
         filaments: strings("filament_settings_id"),
-        flush_multiplier: numbers("flush_multiplier"),
-        flush_volumes_vector: numbers("flush_volumes_vector"),
-        flush_volumes_matrix: numbers("flush_volumes_matrix"),
-        filament_colour: strings("filament_colour"),
+        flush_multiplier: parsed(raw, "flush_multiplier"),
+        flush_volumes_vector: parsed(raw, "flush_volumes_vector"),
+        flush_volumes_matrix: parsed(raw, "flush_volumes_matrix"),
+        filament_colour: colours.clone(),
         filament_multi_colour: strings("filament_multi_colour"),
         filament_colour_type: strings("filament_colour_type"),
-        filament_map: ints("filament_map"),
-        filament_nozzle_map: ints("filament_nozzle_map"),
-        filament_volume_map: ints("filament_volume_map"),
-        mixed: MixedSlots::default(),
+        filament_map: parsed(raw, "filament_map"),
+        filament_nozzle_map: parsed(raw, "filament_nozzle_map"),
+        filament_volume_map: parsed(raw, "filament_volume_map"),
+        mixed: crate::project::domain::mixed_slots(raw, colours.len()),
     }
 }
 
@@ -156,7 +152,7 @@ fn capture(project: &Project, raw: &ProjectSettingsRaw) -> AmsSyncState {
     };
     AmsSyncState {
         slots: FilamentSlotState {
-            mixed: project.stored_slots().mixed,
+            mixed: MixedSlots::default(),
             ..slot_state(raw)
         },
         support_filament: object.support_filament.0,
