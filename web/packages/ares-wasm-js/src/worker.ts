@@ -130,14 +130,12 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const latest = sectionTokens.get(request.sessionId) ?? 0;
       if (request.token < latest) return [null, []];
       sectionTokens.set(request.sessionId, request.token);
-      return [
-        session(request.sessionId).sectionCaps(
-          Float64Array.from(request.normal),
-          request.ratio,
-          request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
-        ),
-        [],
-      ];
+      const caps = session(request.sessionId).sectionCaps(
+        Float64Array.from(request.normal),
+        request.ratio,
+        request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
+      );
+      return [caps, [caps.buffer]];
     }
     case "loadScene":
       return sceneResult(loadScene(request.input, request.filename));
@@ -177,6 +175,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
           return [{ scene: result[0], sessionId: request.sessionId }, result[1]];
         } catch (error) {
           sessions.delete(request.sessionId);
+          sectionTokens.delete(request.sessionId);
           created.free();
           throw error;
         }
@@ -622,6 +621,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
           preparedGeometry.delete(id);
         }
       }
+      sectionTokens.delete(request.sessionId);
       return handlePlaterQueries(request, sessions);
     case "decodeConfigValues":
     case "encodeConfigValues":
