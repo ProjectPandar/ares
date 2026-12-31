@@ -1,7 +1,7 @@
 import { unzipSync } from "fflate";
 import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { backupDb, backupRequests, open, openBackedUp, tick } from "./autoBackupPage";
+import { backupDb, backupRequests, open, openBackedUp, settled, tick } from "./autoBackupPage";
 import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { shownTab } from "./shownTab";
 
