@@ -117,7 +117,6 @@ mod snapshot;
 mod spiral_vase;
 mod split;
 mod stl_files;
-pub use stl_files::{StlFile, StlImportOptions};
 pub(crate) mod transformation;
 
 pub use arrange_job::{ArrangeScope, ArrangeSettings};
