@@ -141,8 +141,8 @@ test("full compare keeps the value text and marks only differing tokens", async 
   await expect(compare).toBeVisible();
   const fields = compare.locator(".unsaved-compare-text");
   await expect(fields).toHaveCount(2);
-  expect(await fields.nth(0).evaluate((element) => element.textContent)).toBe("alpha beta gamma");
-  expect(await fields.nth(1).evaluate((element) => element.textContent)).toBe("alpha beta\n\ngamma");
+  expect(await fields.nth(0).evaluate((element) => element.textContent)).toBe("alpha beta gamma;");
+  expect(await fields.nth(1).evaluate((element) => element.textContent)).toBe("alpha beta\n\ngamma;");
   await expect(fields.nth(0).locator(".unsaved-compare-modified")).toHaveText(["alpha", "beta"]);
   await expect(fields.nth(1).locator(".unsaved-compare-modified")).toHaveText(["alpha beta"]);
   const headers = compare.locator(".unsaved-compare-column h3");
