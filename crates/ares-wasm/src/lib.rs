@@ -57,6 +57,9 @@ pub use zip_archive::{ZipArchiveHandle, open_zip_archive_wasm};
 use ares_core::{SliceError, SliceOptions};
 use wasm_bindgen::prelude::*;
 
+#[cfg(feature = "wasm-threads")]
+pub use wasm_bindgen_rayon::init_thread_pool;
+
 pub use model_file::{
     GeometryFileBatch, ModelFileBatch, ModelFileHandle, PreparedGeometry,
     read_model_file_geometry_wasm, read_model_file_wasm, read_step_geometry_wasm,

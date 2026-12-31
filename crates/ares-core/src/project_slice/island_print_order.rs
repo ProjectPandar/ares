@@ -190,7 +190,10 @@ fn order_all_objects(
     objects: &mut [Vec<super::extrusion_islands::LayerExtrusionIslands>],
     infill_first: &[bool],
 ) -> Vec<Vec<OrderedExtrusionLayer>> {
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if objects.iter().map(Vec::len).sum::<usize>() > 1 {
         use rayon::prelude::*;
         return objects
@@ -213,7 +216,10 @@ fn order_all_objects(
         .collect()
 }
 
-#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "parallel",
+    any(not(target_arch = "wasm32"), feature = "wasm-threads")
+))]
 fn order_object_parallel(
     layers: &mut [super::extrusion_islands::LayerExtrusionIslands],
     infill_first_obj: bool,

@@ -111,14 +111,20 @@ impl Resolver {
             }
             (Index::new(layer), reliable)
         };
-        #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+        #[cfg(all(
+            feature = "parallel",
+            any(not(target_arch = "wasm32"), feature = "wasm-threads")
+        ))]
         let built: Vec<(Index, bool)> = if layers.len() > 1 {
             use rayon::prelude::*;
             layers.par_iter_mut().map(build_layer).collect()
         } else {
             layers.iter_mut().map(build_layer).collect()
         };
-        #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+        #[cfg(not(all(
+            feature = "parallel",
+            any(not(target_arch = "wasm32"), feature = "wasm-threads")
+        )))]
         let built: Vec<(Index, bool)> = layers.iter_mut().map(build_layer).collect();
 
         let (indices, all_reliable): (Vec<_>, Vec<_>) = built.into_iter().unzip();

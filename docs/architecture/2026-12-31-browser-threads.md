@@ -52,3 +52,37 @@ command run, or an upstream documentation page / source line. No estimates.
 - Baseline after the seam repair (3 runs, CPUs 24-27, load average 38-47):
   benchy median 9.04 s (10.92 / 8.71 / 9.04), tree median 18.82 s (19.02 /
   18.22 / 18.82), measured in `2026-12-31-slice-speed.md`.
+
+## Prototype 2a: toolchain, engine B and D, benchy
+
+- Toolchain: own `RUSTUP_HOME=~/ares-evidence/worker30/rustup`, Rust 1.99.0
+  (`b940084d7 2026-09-28`) with `rust-src` and `wasm32-unknown-unknown`;
+  `RUSTC_BOOTSTRAP=1`, `-Zbuild-std=std,panic_abort`; same `wasm-release`
+  profile and `-C target-feature=+simd128` plus
+  `+atomics,+bulk-memory`, `--shared-memory`, `--max-memory=4294967296`,
+  `--import-memory`, `--export=__wasm_init_tls/__tls_size/__tls_align/__tls_base`
+  and `--export=__heap_base` (required by wasm-bindgen 0.2.121's thread
+  transform; without it: `failed to find __heap_base for injecting thread id`).
+  wasm-bindgen-rayon 1.3.0 works with the pinned wasm-bindgen 0.2.121 (it pulls
+  crossbeam-channel 0.5.17, rayon web_spin_lock / wasm_sync 0.1.2, web-sys 0.3.98).
+- Allocator: `library/std/src/sys/alloc/wasm.rs` in that rust-src has one
+  `static LOCKED: Atomic<i32>` (line 66) and `lock()` spins with
+  `LOCKED.swap(1, Acquire)` (line 72); `alloc`, `alloc_zeroed`, `dealloc`,
+  `realloc` each take it (lines 33, 41, 49, 57).
+- `gcode_emit/pipeline.rs:82` stays on the inline wasm path: its threaded
+  path uses `std::thread::scope`, which wasm32-unknown-unknown does not have;
+  engine D therefore still matches A's inline pipeline, and other Rayon loops
+  use the `wasm-threads` gate.
+- Benchy, engine B = threaded engine with pool 1, D = same engine with pool 4,
+  3 alternating runs each (A/B/D, B/D/A, D/A/B) in fresh pages, CPUs 24-27.
+  Load average was extreme during this run (268-329; each row's load is in
+  `benchmark_benchy_2a_real.json`):
+
+| variant | threads | slice ms (3 runs) | median ms | start ms | wasm high-water | G-code SHA-256 = A |
+|---|---:|---:|---:|---:|---:|---|
+| A | 0 | 20042.9 / 20763.9 / 20258.6 | 20258.6 | 259-437 | 193.6 MB | yes |
+| B | 1 | 12278.6 / 19400.9 / 19369.1 | 19369.1 | 321-380 | 195.9 MB | yes (07728e00...) |
+| D | 4 | 10998.8 / 12729.6 / 13073.7 | 12729.6 | 310-438 | 201.0-203.6 MB | yes (07728e00...) |
+
+- Engine file size: threaded wasm 27,236,732 bytes (A 25,964,640); it is
+  1,022,332 bytes above the 25 MiB Pages limit (26,214,400).

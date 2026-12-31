@@ -241,9 +241,15 @@ fn compute_unsupported(
             MITER_LIMIT,
         )
     };
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     let (unsup_res, solids_res) = rayon::join(build_unsupported, build_solids);
-    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
+    #[cfg(not(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    )))]
     let (unsup_res, solids_res) = (build_unsupported(), build_solids());
     let unsupported = unsup_res?;
     if unsupported.is_empty() {

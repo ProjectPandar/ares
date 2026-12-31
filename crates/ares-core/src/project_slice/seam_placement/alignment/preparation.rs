@@ -149,7 +149,10 @@ pub(super) fn contours(layers: &[LayerPlan]) -> Layers {
             })
             .collect()
     };
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if layers.len() > 1 {
         use rayon::prelude::*;
         return layers.par_iter().map(build_layer).collect();
