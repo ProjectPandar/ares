@@ -55,7 +55,11 @@ export function CalibrationMenu() {
       title: "Flow Rate Calibration",
       run: usable ? () => useApp.setState({ calibrationDialog: "flowRate" }) : undefined,
     },
-    { label: "Retraction", title: "Retraction" },
+    {
+      label: "Retraction",
+      title: "Retraction",
+      run: usable ? () => useApp.setState({ calibrationDialog: "retraction" }) : undefined,
+    },
     { label: "Cornering", title: "Cornering calibration" },
     {
       label: "Input Shaping",

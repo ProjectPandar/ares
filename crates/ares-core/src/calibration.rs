@@ -13,6 +13,7 @@ pub(crate) mod pa_line;
 pub(crate) mod pa_pattern;
 pub(crate) mod pa_pattern_config;
 pub(crate) mod pa_pattern_gcode;
+pub(crate) mod retraction;
 pub(crate) mod temperature;
 pub use edits::{CalibrationPresetEdit, CalibrationPresetEdits};
 

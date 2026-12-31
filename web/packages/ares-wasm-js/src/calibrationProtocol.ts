@@ -44,3 +44,17 @@ export interface FlowRateCalibrationRequest {
   pass: number;
   pattern: "archimedean" | "monotonic";
 }
+
+export interface RetractionCalibrationRequest {
+  id: number;
+  kind: "platerCreateRetractionCalibration";
+  sessionId: number;
+  input: Uint8Array;
+  filename: string;
+  catalog: string | number;
+  selection: string;
+  options: string;
+  start: number;
+  end: number;
+  step: number;
+}

@@ -3,6 +3,7 @@
 mod flow_rate;
 mod pa;
 mod pa_pattern;
+mod retraction;
 mod temperature;
 
 use crate::SliceError;

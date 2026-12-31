@@ -12,6 +12,7 @@ import {
   createPlaterSessionFromModelFilesWithProfiles,
   createFlowRateCalibrationSession,
   createPressureAdvanceCalibrationSession,
+  createRetractionCalibrationSession,
   createTemperatureCalibrationSession,
 } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
@@ -41,6 +42,7 @@ type Request = Extract<
       | "platerCreateTemperatureCalibration"
       | "platerCreatePressureAdvanceCalibration"
       | "platerCreateFlowRateCalibration"
+      | "platerCreateRetractionCalibration"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
       | "platerCreateFromStep"
@@ -182,6 +184,26 @@ export function handlePlaterSource(
             linear,
             pass,
             pattern,
+          }),
+        ),
+      );
+      return;
+    }
+    case "platerCreateRetractionCalibration": {
+      const { sessionId, input, filename, catalog, selection, options, start, end, step } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createRetractionCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            start,
+            end,
+            step,
           }),
         ),
       );

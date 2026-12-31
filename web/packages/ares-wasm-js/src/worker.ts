@@ -368,6 +368,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerCreateTemperatureCalibration":
     case "platerCreatePressureAdvanceCalibration":
     case "platerCreateFlowRateCalibration":
+    case "platerCreateRetractionCalibration":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
     case "platerCreateFromStep":

@@ -37,13 +37,17 @@ pub(super) fn append_layer(
     let Some(params) = traversal.calibration.as_ref() else {
         return;
     };
-    if params.mode != CalibMode::PaTower && params.mode != CalibMode::TempTower {
+    if !matches!(
+        params.mode,
+        CalibMode::PaTower | CalibMode::TempTower | CalibMode::RetractionTower
+    ) {
         return;
     }
     let settings = &traversal.resolved.views;
     let belt = settings.full.printer.remaining.belt_printer.0;
     let mut object_name = None;
     let mut object_z = None;
+    let mut belt_calib_z = layer.z;
     if belt {
         let (resolved, _) = traversal.print_object_config(layer.object_index);
         object_name = traversal
@@ -53,16 +57,30 @@ pub(super) fn append_layer(
             .map(|object| object.name());
         let object = &traversal.objects[layer.object_index];
         let layers = object.physical_layers();
-        let z_min = layers.iter().enumerate().find_map(|(index, layer)| {
+        let first = layers.iter().enumerate().find_map(|(index, layer)| {
             object
                 .records
                 .get(index)
                 .is_some_and(|record| record.is_some())
-                .then_some(layer.print_z)
+                .then_some(layer)
         });
-        if let (Some(min), Some(max)) = (z_min, layers.last().map(|layer| layer.print_z)) {
-            object_z = Some((min, max));
+        if let Some(first) = first {
+            belt_calib_z = layer.z - (first.print_z - first.height);
+            if let Some(max) = layers.last().map(|layer| layer.print_z) {
+                object_z = Some((first.print_z, max));
+            }
         }
+    }
+    if params.mode == CalibMode::RetractionTower {
+        let length = crate::calibration::retraction::retraction_length(
+            params.start,
+            params.step,
+            belt_calib_z,
+        );
+        state.options.retraction_length = length;
+        let comment = crate::calibration::retraction::comment(belt_calib_z, length);
+        output.extend_from_slice(comment.as_bytes());
+        return;
     }
     if params.mode == CalibMode::PaTower {
         // GCode.cpp:6819-6820: writer().set_pressure_advance(interpolate(...))

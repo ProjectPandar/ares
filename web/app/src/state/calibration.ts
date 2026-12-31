@@ -25,6 +25,12 @@ export interface TemperatureCalibrationParams {
   testModel: number;
 }
 
+export interface RetractionCalibrationParams {
+  start: number;
+  end: number;
+  step: number;
+}
+
 export interface FlowRateCalibrationParams {
   linear: boolean;
   pass: 1 | 2;
@@ -255,6 +261,27 @@ export function startFlowRateCalibration(params: FlowRateCalibrationParams) {
         modeParams.linear,
         modeParams.pass,
         modeParams.pattern,
+      ),
+  });
+}
+
+/** `Retraction_Test_Dlg::on_start` → `Plater::calib_retraction`; the model is fetched only when accepted. */
+export function startRetractionCalibration(params: RetractionCalibrationParams) {
+  return startCalibration(params, {
+    title: () => "Retraction",
+    filename: () => "retraction_tower.drc",
+    directory: "retraction",
+    missing: (_params, filename) => `Could not load calibration model ${filename}`,
+    create: (model, filename, catalog, profiles, options, modeParams) =>
+      slicer.createRetractionCalibrationSession(
+        model,
+        filename,
+        catalog,
+        profiles,
+        options,
+        modeParams.start,
+        modeParams.end,
+        modeParams.step,
       ),
   });
 }

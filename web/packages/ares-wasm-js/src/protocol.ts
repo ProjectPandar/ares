@@ -25,6 +25,7 @@ import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type {
   FlowRateCalibrationRequest,
   PressureAdvanceCalibrationRequest,
+  RetractionCalibrationRequest,
   TemperatureCalibrationRequest,
 } from "./calibrationProtocol.js";
 import type { LayerRangeWorkerRequest } from "./layerRangesProtocol.js";
@@ -472,6 +473,7 @@ export type WorkerRequest =
   | TemperatureCalibrationRequest
   | PressureAdvanceCalibrationRequest
   | FlowRateCalibrationRequest
+  | RetractionCalibrationRequest
   | {
       id: number;
       kind: "platerCreateFromStlFiles";
