@@ -4,7 +4,7 @@ use std::io::{Cursor, Read};
 
 use ares_core::{
     Clipboard, ConfigOverrides, CutDowel, CutDowelShape, FilamentTarget, PlaterSession,
-    ProjectVolumeType, SliceError, StlFile, StlImportOptions,
+    ProjectVolumeType, SliceError,
 };
 
 /// Two 50 x 14 x 12 prisms at (80, 50, 6) and (200, 80, 6) on a 270 x 270 bed.
@@ -36,6 +36,36 @@ const DELETED_ID: &[u8] =
 
 fn load(bytes: &[u8]) -> PlaterSession {
     PlaterSession::load(bytes.to_vec()).unwrap()
+}
+
+fn stl_session(files: &[(&str, &[u8])], merge_files: bool, auto_drop: bool) -> PlaterSession {
+    let catalog = r#"{"vendors":[{"id":"Acme","index":{"name":"Acme","machine_model_list":[{"name":"A1","sub_path":"model.json"}],"machine_list":[{"sub_path":"machine.json"}],"process_list":[{"sub_path":"process.json"}],"filament_list":[{"sub_path":"filament.json"}]},"files":{"model.json":{"name":"A1","nozzle_diameter":"0.4"},"machine.json":{"type":"machine","name":"A1","from":"system","instantiation":"true","printer_model":"A1","printer_variant":"0.4","nozzle_diameter":[0.4],"printable_area":["0x0","256x0","256x256","0x256"]},"process.json":{"type":"process","name":"Standard","from":"system","instantiation":"true","layer_height":"0.2"},"filament.json":{"type":"filament","name":"PLA","from":"system","instantiation":"true","filament_diameter":[1.75]}}}],"imports":[]}"#;
+    let selection = r#"{"machine":"A1","process":"Standard","filaments":["PLA"]}"#;
+    let overrides = ConfigOverrides::default();
+    let request = ares_core::ProfileSliceRequest {
+        filename: files[0].0,
+        catalog_json: catalog,
+        selection_json: selection,
+        plate: Some(1),
+        overrides: &overrides,
+        placement: ares_core::Placement::Center,
+    };
+    let mut session = PlaterSession::load_empty_with_profiles(request).unwrap();
+    let loaded = files
+        .iter()
+        .map(|(name, bytes)| {
+            (
+                ares_core::read_model_file(name, bytes).unwrap(),
+                ares_core::ModelFileDecisions::default(),
+            )
+        })
+        .collect();
+    let prepared = session
+        .prepare_geometry_files(loaded, merge_files, auto_drop)
+        .unwrap();
+    let answers = vec![false; prepared.questions().len()];
+    session.add_geometry_files(prepared, answers).unwrap();
+    session
 }
 
 fn offset(session: &PlaterSession, object: usize, instance: usize) -> [f64; 3] {
@@ -274,24 +304,8 @@ fn filament_applies_after_each_member_sort() {
 
 #[test]
 fn a_single_part_keeps_its_own_extruder_when_its_object_has_none() {
-    let files = [
-        StlFile {
-            name: "first.stl",
-            bytes: CUBE_STL,
-        },
-        StlFile {
-            name: "second.stl",
-            bytes: CUBE_STL,
-        },
-    ];
-    let mut session = PlaterSession::load_stl_files(
-        &files,
-        StlImportOptions {
-            as_multipart: false,
-            auto_drop: true,
-        },
-    )
-    .unwrap();
+    let files = [("first.stl", CUBE_STL), ("second.stl", CUBE_STL)];
+    let mut session = stl_session(&files, false, true);
     let object = &session.project().objects()[0];
     assert_eq!(object.filament(), None);
     let part = FilamentTarget {
