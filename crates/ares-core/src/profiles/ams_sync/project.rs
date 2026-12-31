@@ -53,6 +53,7 @@ impl HubAmsSync<'_> {
                 installed_filaments: state.slots.filaments.clone(),
                 state: state.clone(),
                 mode: AmsSyncMode::Overwrite,
+                auto_calculate_flush: Default::default(),
             },
         )?;
         if result.sync_count == 0 {

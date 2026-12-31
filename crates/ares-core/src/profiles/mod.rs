@@ -3,7 +3,7 @@ mod catalog;
 pub(crate) use ams_sync::HubAmsSync;
 pub use ams_sync::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
-    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
+    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, AutoCalculateFlush, HubAmsDevice,
 };
 pub(crate) mod compatible;
 mod composition;

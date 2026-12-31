@@ -22,6 +22,7 @@ struct Preset<'a> {
     base: bool,
     compatible: bool,
     visible_library: bool,
+    support: bool,
     renamed_from: Vec<String>,
 }
 
@@ -182,6 +183,10 @@ impl<'a> Presets<'a> {
         self.find(name).filter(|p| p.system).map(|p| p.name)
     }
 
+    pub(super) fn is_support(&self, name: &str) -> bool {
+        self.find(name).is_some_and(|preset| preset.support)
+    }
+
     pub(super) fn name_for_padding(&self, name: &str) -> &str {
         if name == DEFAULT_FILAMENT {
             return DEFAULT_FILAMENT;
@@ -221,14 +226,16 @@ impl<'a> Preset<'a> {
                 || renamed_from
                     .iter()
                     .any(|old| installed.contains(old.as_str())));
+        let (material, support) = material(catalog, position)?;
         Ok(Self {
             name,
             filament_id: effective_id(catalog, position)?,
-            material: material(catalog, position)?,
+            material,
             system,
             base: system || catalog.leaf_inherits(position).is_none(),
             compatible,
             visible_library,
+            support,
             renamed_from,
         })
     }
@@ -274,20 +281,25 @@ pub(super) fn effective_id(catalog: &Catalog, position: usize) -> Result<String,
         .unwrap_or_default())
 }
 
-fn material(catalog: &Catalog, position: usize) -> Result<String, SliceError> {
-    let resolved = catalog.resolved_values(position, &["filament_type"])?;
+fn material(catalog: &Catalog, position: usize) -> Result<(String, bool), SliceError> {
+    let resolved = catalog.resolved_values(position, &["filament_type", "filament_is_support"])?;
     let value = &resolved["filament_type"];
-    match value {
-        RawConfigValue::Text(text) => Ok(unescape_strings_cstyle(text)
+    let material = match value {
+        RawConfigValue::Text(text) => unescape_strings_cstyle(text)
             .map_err(SliceError::InvalidInput)?
             .into_iter()
             .next()
-            .unwrap_or_default()),
-        _ => Ok(value
+            .unwrap_or_default(),
+        _ => value
             .element(0)
             .and_then(RawConfigValue::token)
-            .unwrap_or_default()),
-    }
+            .unwrap_or_default(),
+    };
+    let support = resolved["filament_is_support"]
+        .element(0)
+        .and_then(RawConfigValue::token)
+        .is_some_and(|value| matches!(value.as_str(), "1" | "true"));
+    Ok((material, support))
 }
 
 fn renamed_from(

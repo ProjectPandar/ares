@@ -4,6 +4,19 @@ use serde::{Deserialize, Serialize};
 
 use crate::FilamentSlotState;
 
+/// `auto_calculate_flush` (`AppConfig.cpp:536-538`), the preference of the AMS sync's
+/// flushing volume loop (`Plater.cpp:6469-6478`).
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub enum AutoCalculateFlush {
+    #[default]
+    #[serde(rename = "disabled")]
+    Disabled,
+    #[serde(rename = "color change")]
+    ColorChange,
+    #[serde(rename = "all")]
+    All,
+}
+
 /// Preset selection and slot state to sync from a device document.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct AmsSyncProject {
@@ -12,6 +25,8 @@ pub struct AmsSyncProject {
     pub installed_filaments: Vec<String>,
     pub state: AmsSyncState,
     pub mode: AmsSyncMode,
+    #[serde(default)]
+    pub auto_calculate_flush: AutoCalculateFlush,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -23,6 +38,8 @@ pub struct AmsSyncRequest {
     #[serde(deserialize_with = "deserialize_signed_map")]
     pub trays: BTreeMap<i32, AmsTray>,
     pub mode: AmsSyncMode,
+    #[serde(default)]
+    pub auto_calculate_flush: AutoCalculateFlush,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

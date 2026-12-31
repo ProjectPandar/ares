@@ -191,7 +191,7 @@ pub use plater::{
 pub use profiles::Placement;
 pub use profiles::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
-    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
+    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, AutoCalculateFlush, HubAmsDevice,
 };
 pub use profiles::{
     BundleMetadata, CliPresetProject, CliProfileSliceRequest, ComposedProfile, Composition,
