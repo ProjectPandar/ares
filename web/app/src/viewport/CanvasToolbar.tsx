@@ -92,13 +92,16 @@ export function CanvasToolbar({
       if (!menuRoot.current?.contains(event.target as Node)) setMenuOpen(false);
     };
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setMenuOpen(false);
     };
     window.addEventListener("pointerdown", down);
-    window.addEventListener("keydown", key);
+    window.addEventListener("keydown", key, true);
     return () => {
       window.removeEventListener("pointerdown", down);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", key, true);
     };
   }, [menuOpen]);
   const view = useViewMenu();
