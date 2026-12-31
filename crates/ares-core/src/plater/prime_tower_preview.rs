@@ -21,21 +21,27 @@ pub struct PrimeTowerPreview {
     pub brim: Option<Vec<[f64; 2]>>,
 }
 
-impl PlaterSession {
-    fn prime_tower_previews_of(
-        &self,
-        project: crate::project::Project,
-    ) -> Result<Vec<PrimeTowerPreview>, SliceError> {
-        Self::with_project(Vec::new(), project).prime_tower_previews()
-    }
+fn tower_inputs(
+    project: &crate::project::Project,
+) -> Result<(DynamicPrintConfig, bool), SliceError> {
+    let config = tower_config(project, None)?;
+    let is_bbl = crate::print::validate::project_is_bbl(
+        project.settings(),
+        &project.documents().project_settings_raw,
+        None,
+    )?;
+    Ok((config, is_bbl))
+}
 
+impl PlaterSession {
     /// Preview inputs as the next slice composes them, from option overrides.
     pub fn prime_tower_previews_with_overrides(
         &self,
         overrides: &ConfigOverrides,
     ) -> Result<Vec<PrimeTowerPreview>, SliceError> {
         self.with_session_project(overrides, |project| {
-            self.prime_tower_previews_of(project.clone())
+            let (config, is_bbl) = tower_inputs(project)?;
+            self.previews_with_inputs(config, is_bbl)
         })
     }
 
@@ -45,19 +51,23 @@ impl PlaterSession {
         request: impl ProfileRequest<'a>,
     ) -> Result<Vec<PrimeTowerPreview>, SliceError> {
         self.with_profile_project(request, |project| {
-            self.prime_tower_previews_of(project.clone())
+            let (config, is_bbl) = tower_inputs(project)?;
+            self.previews_with_inputs(config, is_bbl)
         })
     }
 
     pub fn prime_tower_previews(&self) -> Result<Vec<PrimeTowerPreview>, SliceError> {
-        let config: DynamicPrintConfig = tower_config(&self.project, None)?;
+        let (config, is_bbl) = tower_inputs(&self.project)?;
+        self.previews_with_inputs(config, is_bbl)
+    }
+
+    fn previews_with_inputs(
+        &self,
+        config: DynamicPrintConfig,
+        is_bbl: bool,
+    ) -> Result<Vec<PrimeTowerPreview>, SliceError> {
         let zones = self.plates.imex_zones(&self.project, &config);
         let mut positions = self.tower_positions();
-        let is_bbl = crate::print::validate::project_is_bbl(
-            self.project.settings(),
-            &self.project.documents().project_settings_raw,
-            None,
-        )?;
         let mut out = Vec::new();
         for plate in 0..self.plates.plates.len() {
             let Some(footprint) =
