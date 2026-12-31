@@ -84,16 +84,32 @@ test("The prime tower turns about its corner", async ({ page }) => {
   test.setTimeout(300_000);
   const bytes = edited((config) => {
     config.wipe_tower_rotation_angle = "30";
+    config.filament_colour = ["#ff0000", "#0000ff"];
   });
   await openTop(page, bytes);
   const a = (30 * Math.PI) / 180;
-  const half = SIZE / 2;
-  const turned = [
-    POS[0] + half * Math.cos(a) - half * Math.sin(a),
-    POS[1] + half * Math.sin(a) + half * Math.cos(a),
+  const turn = (u: number, v: number): [number, number, number] => [
+    POS[0] + u * Math.cos(a) - v * Math.sin(a),
+    POS[1] + u * Math.sin(a) + v * Math.cos(a),
     HEIGHT / 2,
   ];
-  const tower = await pixel(page, await project(page, turned));
-  const far = await pixel(page, await project(page, [POS[0] + SIZE + 5, POS[1] + SIZE / 2, HEIGHT / 2]));
-  expect(tower).not.toBe(far);
+  // Corner-origin local (3,3): first (red) slab.
+  const red = await pixel(page, await project(page, turn(3, 3)));
+  // Opposite long side local (3, SIZE-3): second (blue) slab.
+  const blue = await pixel(page, await project(page, turn(3, SIZE - 3)));
+  // Centre-rotated box only: corner-local coords are (w/2,d/2)+R^-1(w/2,d/2)+(w/2-3,d/2-3) > width.
+  const centreOnly = [
+    POS[0] + SIZE / 2 + (SIZE / 2 - 3) * Math.cos(a) - (SIZE / 2 - 3) * Math.sin(a),
+    POS[1] + SIZE / 2 + (SIZE / 2 - 3) * Math.sin(a) + (SIZE / 2 - 3) * Math.cos(a),
+    HEIGHT / 2,
+  ];
+  const plate = await pixel(page, await project(page, centreOnly));
+  const [rr, rg, rb] = rgb(red);
+  const [br, bg, bb] = rgb(blue);
+  expect(rr, `red ${red}`).toBeGreaterThan(rg);
+  expect(rr, `red ${red}`).toBeGreaterThan(rb);
+  expect(bb, `blue ${blue}`).toBeGreaterThan(br);
+  expect(bb, `blue ${blue}`).toBeGreaterThan(bg);
+  expect(plate, `plate ${plate}`).not.toBe(red);
+  expect(plate, `plate ${plate}`).not.toBe(blue);
 });

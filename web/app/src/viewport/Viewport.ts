@@ -1,4 +1,4 @@
-import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
+import type { CoordinateType, PlatePictures, PrimeTowerPreview, Scene, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
@@ -757,7 +757,7 @@ export class Viewport {
     this.#layerEditing = enabled;
   }
 
-  setPrimeTowers(towers: import("@ares-slicer/wasm").PrimeTowerPreview[]) {
+  setPrimeTowers(towers: PrimeTowerPreview[]) {
     this.#primeTowers.set(towers, (filament) => this.#modelMaterials.get("ModelPart", false, filament));
     this.render();
   }

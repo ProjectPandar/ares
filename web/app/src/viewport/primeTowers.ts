@@ -21,23 +21,17 @@ export class PrimeTowers extends THREE.Group {
       tower.position.set(position[0], position[1], 0);
       tower.rotation.z = THREE.MathUtils.degToRad(rotation);
       const slab = depth / filaments.length;
+      const translucent = (filament: number) =>
+        Object.assign(material(filament).clone(), { opacity: 0.66, transparent: true, depthWrite: false });
       filaments.forEach((filament, index) => {
         const box = new THREE.BoxGeometry(width, slab, height);
         box.translate(width / 2, slab * (index + 0.5), height / 2);
-        const item = material(filament).clone();
-        item.opacity = 0.66;
-        item.transparent = true;
-        item.depthWrite = false;
-        tower.add(new THREE.Mesh(box, item));
+        tower.add(new THREE.Mesh(box, translucent(filament)));
       });
       if (brim) {
         const outline = new THREE.Shape(brim.map(([x, y]) => new THREE.Vector2(x, y)));
-        const slab02 = new THREE.ExtrudeGeometry(outline, { depth: 0.2, bevelEnabled: false });
-        const item = material(filaments[0]).clone();
-        item.opacity = 0.66;
-        item.transparent = true;
-        item.depthWrite = false;
-        tower.add(new THREE.Mesh(slab02, item));
+        const skirt = new THREE.ExtrudeGeometry(outline, { depth: 0.2, bevelEnabled: false });
+        tower.add(new THREE.Mesh(skirt, translucent(filaments[0])));
       }
       this.add(tower);
     }
