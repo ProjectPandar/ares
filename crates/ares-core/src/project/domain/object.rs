@@ -59,11 +59,8 @@ pub struct ProjectObject {
 }
 
 impl ProjectObject {
-    /// `ModelObject::delete_volume` (`Model.cpp:1470-1495`) plus the
-    /// `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3071-3092`)
-    /// settings transfer and `changed_object` (`:3109`, `Plater.cpp:22371-22377`).
-    /// `ModelVolume* v = this->volumes.front()` collapse in `ModelObject::delete_volume`
-    /// (`Model.cpp:1476-1490`): the last volume's matrix goes into every instance.
+    /// `ModelObject::delete_volume` (`Model.cpp:1476-1490`): the last volume's matrix goes into
+    /// every instance.
     pub(crate) fn collapse_single_volume_into_instances(&mut self, new_volume_id: u32) {
         let volume = &mut self.volumes[0];
         let matrix = volume.transform();
@@ -74,6 +71,9 @@ impl ProjectObject {
         volume.set_transform(crate::Transform3d::IDENTITY);
     }
 
+    /// `ModelObject::delete_volume` (`Model.cpp:1470-1495`) plus the
+    /// `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3071-3092`)
+    /// settings transfer and `changed_object` (`:3109`, `Plater.cpp:22371-22377`).
     pub(crate) fn delete_volume(
         &mut self,
         index: usize,
