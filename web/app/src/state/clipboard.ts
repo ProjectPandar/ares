@@ -1,6 +1,7 @@
-import type { DeleteVolumeRefusal, InstanceKey } from "@ares-slicer/wasm";
+import type { DeleteVolumeRefusal, InstanceKey, PlaterLayout } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyLayout } from "./plates";
+import { invalidateCut } from "./menuCommands";
 import { getSelectionOrigin, selectedVolumeTriples } from "./selection";
 import { useApp, type AppState } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -185,23 +186,34 @@ const LAST_SOLID_TEXT = "Deleting the last solid part is not allowed.";
 const CUT_TEXT =
   "This action will break a cut correspondence.\nAfter that, model consistency can't be guaranteed.\n\nTo manipulate with solid parts or negative volumes you have to invalidate cut information first.";
 
-function showDialog(title: string, text: string, confirmLabel?: string, onConfirm?: () => void, cancelLabel?: string) {
-  useApp.setState({
-    noticeDialog: {
-      title,
-      text,
-      confirmLabel,
-      cancelLabel,
-      onConfirm,
-      resolve: () => useApp.setState({ noticeDialog: null }),
-    },
+function showDialog(
+  title: string,
+  text: string,
+  confirmLabel?: string,
+  onConfirm?: () => void,
+  cancelLabel?: string,
+): Promise<void> {
+  return new Promise((resolve) => {
+    useApp.setState({
+      noticeDialog: {
+        title,
+        text,
+        confirmLabel,
+        cancelLabel,
+        onConfirm,
+        resolve: () => {
+          useApp.setState({ noticeDialog: null });
+          resolve();
+        },
+      },
+    });
   });
 }
 
-function showRefusals(refusals: readonly DeleteVolumeRefusal[], object: number) {
+async function showRefusals(refusals: readonly DeleteVolumeRefusal[], object: number) {
   for (const refusal of refusals) {
     if (refusal === "lastSolidPart") {
-      showDialog("Error", LAST_SOLID_TEXT);
+      await showDialog("Error", LAST_SOLID_TEXT);
       continue;
     }
     const { connector, solid, negative } = refusal.partOfCut;
@@ -215,18 +227,12 @@ function showRefusals(refusals: readonly DeleteVolumeRefusal[], object: number) 
     const text = connector
       ? `${CUT_TEXT}\nTo save cut correspondence you can delete all connectors from all related objects.`
       : CUT_TEXT;
-    showDialog(
-      title,
-      text,
-      "Invalidate cut info",
-      () => void import("./menuCommands").then(({ invalidateCut }) => invalidateCut(object)),
-      "Cancel",
-    );
+    await showDialog(title, text, "Invalidate cut info", () => void invalidateCut(object), "Cancel");
   }
 }
 
 async function runDelete(
-  request: () => Promise<{ layout: import("@ares-slicer/wasm").PlaterLayout; refusals: DeleteVolumeRefusal[] }>,
+  request: () => Promise<{ layout: PlaterLayout; refusals: DeleteVolumeRefusal[] }>,
   object: number,
   name: string,
 ) {
@@ -240,39 +246,34 @@ async function runDelete(
     if (useApp.getState().plater !== plater) return;
     useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
     applyLayout(layout, currentPlate, refreshed.objects, refreshed);
-    if (refusals.length > 0) showRefusals(refusals, object);
+    if (refusals.length > 0) await showRefusals(refusals, object);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;
   }
 }
 
-/** Delete selected part rows by volume id (`ObjectList::remove`). */
-export function deletePartRows(object: number, volumeIds: readonly number[], name = "Delete Selected Objects") {
-  return serialize(async () => {
-    const state = useApp.getState();
-    if (!state.plater || state.slice.status === "slicing" || volumeIds.length === 0) return;
-    const plater = state.plater;
-    await runDelete(() => plater.deleteVolumeRows(object, volumeIds), object, name);
-  });
-}
-
 /** The Edit menu's "Delete Selected", ObjectMenu Delete and Delete key. */
-export function deleteSelection() {
+export function deleteSelection(route?: "canvas" | "list") {
   return serialize(async () => {
     const state = useApp.getState();
     if (!canDeleteSelection(state) || !state.scene) return;
     const { plater, scene, filamentSelection } = state;
     if (!plater) return;
     const targets = filamentSelection;
-    const listPartRows =
-      getSelectionOrigin() === "list" &&
-      targets.length > 0 &&
-      targets.every((target) => target.volume !== undefined && target.instance === undefined);
+    const listPartRows = route === "list" || (route === undefined && getSelectionOrigin() === "list");
     if (listPartRows) {
-      const objectId = targets[0].object;
+      const objectId = targets[0]?.object;
       const object = scene.objects.findIndex(({ id }) => id === objectId);
-      const volumeIds = [...new Set(targets.map((target) => target.volume!))];
+      const volumeIds = [
+        ...new Set(
+          targets.flatMap((target) => {
+            if (target.volume === undefined) return [];
+            const volume = scene.objects[object]?.volumes.find(({ id }) => id === target.volume);
+            return volume ? [volume.id] : [];
+          }),
+        ),
+      ];
       if (object >= 0 && volumeIds.length > 0)
         await runDelete(() => plater.deleteVolumeRows(object, volumeIds), object, "Delete selected");
       return;
