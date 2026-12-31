@@ -38,6 +38,8 @@ top-infill special order is the already-ported
 | 23 | `src/slic3r/Utils/CalibUtils.cpp:686-712,714-731,733-850`; `CalibUtils.hpp:65,68` | Device/wizard flow-rate path: `calib_flowrate_X1C` sends a calibration command to the selected printer; `calib_flowrate(pass, calib_info, error)` reads `flowrate-test-pass1/2.3mf`, z-scales `(first_layer+6*layer)/1.4` only Z, sets a smaller object option set (wall_loops 3, bottom_shell_layers 1, top_surface_pattern monotonic, speeds, print_flow_ratio), sets `CalibMode::Calib_Flow_Rate`, stores 3MF and sends to print; result queries at 714-731. | Reference for the device/wizard path; menu `Plater::calib_flowrate` uses rows 4-22. Device send/result UI is deferred; flow-rate core preparation keeps the device-only formulas documented separately if added later. |
 | 24 | `src/slic3r/GUI/Plater.cpp:17270-17434`; `src/slic3r/GUI/calib_dlg.cpp:1777-1889` | Notices: no calibration-specific notification or validation in the menu flow-rate path; only standard `new_project`/`load_files` prompts and the dialog wiki link. (`CalibUtils::calib_flowrate` has device errors `Need select printer`/printable-status errors; not used by the menu path.) | No new calibration notices; standard load/new-project UI behavior remains. |
 
+Row 23 (sending the prepared result to the printer from the wizard) stays out of this slice: it needs the printer connection.
+
 ## New against the existing temperature and PA slices
 
 - Four pre-arranged 3MF model sets with 9, 10, 11 and 16 objects (grids) replace the single DRC/cube model used by the temperature and PA towers; there is no arrangement/primitive-cube step.

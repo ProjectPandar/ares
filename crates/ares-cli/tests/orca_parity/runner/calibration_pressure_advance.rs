@@ -125,12 +125,7 @@ fn pressure_advance_tower_preparation_matches_probe() {
                 SlicerContext::new(0),
             ))
             .unwrap();
-        if let Err(diff) =
-            crate::golden::compare_ordered_bytes_generator_only(&expected_gcode, &actual.gcode)
-        {
-            let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
-            panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
-        }
+        super::calibration_pa_helpers::compare_gcode(&expected_gcode, &actual.gcode, &root, label);
     }
 }
 

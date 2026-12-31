@@ -99,8 +99,7 @@ impl Project {
         let modifier = flow_rate::parse_modifier(self.objects[object].name());
         let print_flow_ratio = flow_rate::flow_ratio(params.linear, cur_flowrate, modifier);
         let flow_ratios = vec![1.0_f32; self.top_solid_flow_ratio_count(object)];
-        let line_width =
-            serde_json::json!({"value": f64::from(infill_line_width), "percent": false});
+        let line_width = f64::from(infill_line_width).to_string();
         let min_width_top_surface = serde_json::json!({"value": 100.0, "percent": true});
         let writes = [
             ("wall_loops", object_token("wall_loops", &1_i32)?),
@@ -157,14 +156,8 @@ impl Project {
                 object_token("sparse_infill_pattern", &ProcessInfillPattern::Rectilinear)?,
             ),
             ("fill_multiline", object_token("fill_multiline", &1_i32)?),
-            (
-                "top_surface_line_width",
-                object_token("top_surface_line_width", &line_width)?,
-            ),
-            (
-                "internal_solid_infill_line_width",
-                object_token("internal_solid_infill_line_width", &line_width)?,
-            ),
+            ("top_surface_line_width", line_width.clone()),
+            ("internal_solid_infill_line_width", line_width.clone()),
             (
                 "top_surface_pattern",
                 object_token("top_surface_pattern", &params.pattern)?,
@@ -224,10 +217,7 @@ impl Project {
                 "top_surface_fill_order",
                 object_token("top_surface_fill_order", &ProcessSurfaceFillOrder::Default)?,
             ),
-            (
-                "print_flow_ratio",
-                object_token("print_flow_ratio", &print_flow_ratio)?,
-            ),
+            ("print_flow_ratio", print_flow_ratio.to_string()),
         ];
         for (key, value) in writes {
             self.set_object_option(object, key, Some(&value))?;
@@ -279,7 +269,7 @@ impl Project {
         edits.process_scalar(
             self,
             "layer_height",
-            scalar_token("layer_height", &layer_height)?,
+            serde_json::Value::String(layer_height.to_string()),
         );
         edits.process_scalar(
             self,
@@ -289,7 +279,7 @@ impl Project {
         edits.process_scalar(
             self,
             "initial_layer_print_height",
-            scalar_token("initial_layer_print_height", &first_layer_height)?,
+            serde_json::Value::String(first_layer_height.to_string()),
         );
         edits.process_scalar(
             self,
