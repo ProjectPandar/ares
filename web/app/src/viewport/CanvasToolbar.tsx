@@ -85,6 +85,22 @@ export function CanvasToolbar({
   }, [panelOpen]);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRoot = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const down = (event: PointerEvent) => {
+      if (!menuRoot.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("keydown", key);
+    };
+  }, [menuOpen]);
   const view = useViewMenu();
   const showCenterOfMass = useApp((state) => state.showCenterOfMass);
   const prepare = canvas === "prepare";
@@ -153,7 +169,7 @@ export function CanvasToolbar({
           <OrcaIcon name="canvas_zoom" themePair hoverPair />
         </button>
       )}
-      <div className="canvas-toolbar-menu">
+      <div className="canvas-toolbar-menu" ref={menuRoot}>
         {menuOpen && (
           <div className="popup view-menu" role="menu" aria-label="View menu">
             {rows.map((row) => (
