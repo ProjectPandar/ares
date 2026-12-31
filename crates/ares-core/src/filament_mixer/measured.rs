@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 
 use super::{format_hex, parse_hex};
-use crate::geometry::fixed_gcc_sort_by;
+use crate::geometry::{fixed_gcc_partial_sort_by, fixed_gcc_sort_by};
 
 // OrcaSlicer 40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19: resources/filament_mixing/standard_color_recipes.json
 // sha256 of the inflated text: bb46bea567d4ce4f58a101901eed4369b70c93f23e70118c85e945a979c5965f
@@ -175,7 +175,7 @@ pub(super) fn lookup_measured_blend_color(colours: &[&str], ratios: &[i32]) -> O
         }
     }
     let nearest = 3.min(distances.len());
-    distances.sort_by(|a, b| a.0.total_cmp(&b.0));
+    fixed_gcc_partial_sort_by(&mut distances, nearest, |a, b| a.0 < b.0);
     let mut sums = [0.0; 3];
     let mut denominator = 0.0;
     for &(distance, index) in &distances[..nearest] {

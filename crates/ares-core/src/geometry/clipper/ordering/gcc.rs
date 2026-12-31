@@ -159,3 +159,71 @@ fn adjust_heap<T>(items: &mut [T], hole: usize, len: usize, less: &mut impl FnMu
         items.swap(path[index], path[index + 1]);
     }
 }
+
+/// `std::partial_sort` (`bits/stl_algo.h`, libstdc++): `std::make_heap` on `items[..middle]`,
+/// `__pop_heap` for every later item below the heap root, then `std::sort_heap`. The heap's
+/// equal-key order decides which anchors enter the first `middle`, unlike a stable sort.
+pub(crate) fn fixed_gcc_partial_sort_by<T>(
+    items: &mut [T],
+    middle: usize,
+    mut less: impl FnMut(&T, &T) -> bool,
+) {
+    let len = items.len();
+    if middle == 0 || middle > len {
+        return;
+    }
+    if middle > 1 {
+        let mut parent = (middle - 2) / 2;
+        loop {
+            adjust_heap_up(items, parent, middle, parent, &mut less);
+            if parent == 0 {
+                break;
+            }
+            parent -= 1;
+        }
+    }
+    for index in middle..len {
+        if less(&items[index], &items[0]) {
+            items.swap(0, index);
+            adjust_heap_up(items, 0, middle, 0, &mut less);
+        }
+    }
+    let mut end = middle;
+    while end > 1 {
+        end -= 1;
+        items.swap(0, end);
+        adjust_heap_up(items, 0, end, 0, &mut less);
+    }
+}
+
+fn adjust_heap_up<T>(
+    items: &mut [T],
+    hole: usize,
+    len: usize,
+    top: usize,
+    less: &mut impl FnMut(&T, &T) -> bool,
+) {
+    let mut hole = hole;
+    let mut second_child = hole;
+    while second_child < (len - 1) / 2 {
+        second_child = 2 * (second_child + 1);
+        if less(&items[second_child], &items[second_child - 1]) {
+            second_child -= 1;
+        }
+        items.swap(hole, second_child);
+        hole = second_child;
+    }
+    if len.is_multiple_of(2) && second_child == (len - 2) / 2 {
+        second_child = 2 * (second_child + 1) - 1;
+        items.swap(hole, second_child);
+        hole = second_child;
+    }
+    while hole > top {
+        let parent = (hole - 1) / 2;
+        if !less(&items[parent], &items[hole]) {
+            break;
+        }
+        items.swap(hole, parent);
+        hole = parent;
+    }
+}
