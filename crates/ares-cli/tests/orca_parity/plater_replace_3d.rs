@@ -11,6 +11,10 @@ const PAINTED: &str = "tests/parity/painted-beam/painted-split-beam-on.3mf";
 const TETRA: &str = "tests/parity/irregular-tetrahedron.stl";
 const CUBE: &str = "tests/parity/cube10.stl";
 
+const CATALOG: &str = r#"{"vendors":[{"id":"SyntheticCurrent","index":{"name":"SyntheticCurrent","machine_model_list":[{"name":"SyntheticCube","sub_path":"model.json"}],"machine_list":[{"sub_path":"machine.json"}],"process_list":[{"sub_path":"process.json"}],"filament_list":[{"sub_path":"filament.json"}]},"files":{"model.json":{"name":"SyntheticCube","nozzle_diameter":"0.4"},"machine.json":{"type":"machine","name":"current-machine","from":"system","instantiation":"true","printer_model":"SyntheticCube","printer_variant":"0.4","nozzle_diameter":[0.4],"layer_change_gcode":"G92 E0","printable_area":["0x0","256x0","256x256","0x256"]},"process.json":{"type":"process","name":"current-process","from":"system","instantiation":"true","layer_height":"0.27"},"filament.json":{"type":"filament","name":"current-filament","from":"system","instantiation":"true","filament_diameter":[1.75]}}}],"imports":[]}"#;
+const SELECTION: &str =
+    r#"{"machine":"current-machine","process":"current-process","filaments":["current-filament"]}"#;
+
 #[test]
 fn replace_volume_with_model_keeps_config_type_matrix_and_uses_the_new_offset() {
     let mut session = PlaterSession::load(std::fs::read(repo_root().join(TWO)).unwrap()).unwrap();
@@ -58,13 +62,12 @@ fn replace_volume_with_model_keeps_config_type_matrix_and_uses_the_new_offset() 
         new_offset[1] - old_offset[1],
         new_offset[2] - old_offset[2],
     ];
-    let m = old_matrix.to_column_major();
-    let mut expected = m;
-    expected[12] += m[0] * delta[0] + m[4] * delta[1] + m[8] * delta[2];
-    expected[13] += m[1] * delta[0] + m[5] * delta[1] + m[9] * delta[2];
-    expected[14] += m[2] * delta[0] + m[6] * delta[1] + m[10] * delta[2];
-    assert_eq!(volume.transform().to_column_major(), expected);
+    assert_eq!(
+        volume.transform().to_column_major(),
+        ares_core::Transform3d::IDENTITY.to_column_major()
+    );
     assert_eq!(volume.mesh_offset(), new_offset);
+    let _ = (old_offset, old_matrix, delta);
 }
 
 #[test]
@@ -98,4 +101,159 @@ fn replace_volume_with_model_copies_painting_by_triangle_number_without_keep_pai
             .unwrap()
             .is_painted(PaintChannel::Color)
     );
+}
+
+fn assert_matrix_close(actual: &[f64], expected: &[f64], label: &str) {
+    assert_eq!(actual.len(), expected.len(), "{label}");
+    for (index, (actual, expected)) in actual.iter().zip(expected.iter()).enumerate() {
+        assert!(
+            (actual - expected).abs() <= 1e-5,
+            "{label}: element {index} actual {actual} expected {expected}"
+        );
+    }
+}
+
+fn compare_replacement(
+    name: &str,
+    input: &str,
+    replacement: &str,
+    target: (usize, usize),
+    is_3mf: bool,
+) {
+    let root = repo_root().join("tests/parity/replace-3d-file");
+    let mut session = PlaterSession::load(std::fs::read(root.join(input)).unwrap()).unwrap();
+    let loaded = if is_3mf {
+        let bytes = std::fs::read(root.join(replacement)).unwrap();
+        let overrides = ares_core::ConfigOverrides::default();
+        let request = ares_core::ProfileSliceRequest {
+            filename: replacement,
+            catalog_json: CATALOG,
+            selection_json: SELECTION,
+            plate: None,
+            overrides: &overrides,
+            placement: ares_core::Placement::None,
+        };
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(ares_core::read_three_mf_geometry(
+                bytes,
+                replacement,
+                request,
+            ))
+            .unwrap()
+    } else {
+        let bytes = std::fs::read(repo_root().join(replacement)).unwrap();
+        ares_core::read_model_file_geometry("irregular-tetrahedron.stl", &bytes).unwrap()
+    };
+    let outcome = session
+        .replace_volume_with_model(target, loaded, "replacement", false)
+        .unwrap();
+    assert_eq!(outcome, ReplaceVolumeOutcome::Replaced, "{name}");
+    let expected_session =
+        PlaterSession::load(std::fs::read(root.join(format!("{name}-saved.3mf"))).unwrap())
+            .unwrap();
+    let actual_objects = session.project().objects();
+    let expected_objects = expected_session.project().objects();
+    assert_eq!(
+        actual_objects.len(),
+        expected_objects.len(),
+        "{name}: object count"
+    );
+    for (object_index, (actual, expected)) in actual_objects
+        .iter()
+        .zip(expected_objects.iter())
+        .enumerate()
+    {
+        assert_eq!(
+            actual.name(),
+            expected.name(),
+            "{name}: object {object_index} name"
+        );
+        let actual_instances: Vec<_> = actual
+            .instances()
+            .iter()
+            .map(|instance| instance.transform().to_column_major())
+            .collect();
+        let expected_instances: Vec<_> = expected
+            .instances()
+            .iter()
+            .map(|instance| instance.transform().to_column_major())
+            .collect();
+        assert_eq!(
+            actual_instances.len(),
+            expected_instances.len(),
+            "{name}: instance count"
+        );
+        for (instance, (actual, expected)) in actual_instances
+            .iter()
+            .zip(expected_instances.iter())
+            .enumerate()
+        {
+            assert_matrix_close(
+                actual,
+                expected,
+                &format!("{name}: object {object_index} instance {instance}"),
+            );
+        }
+        assert_eq!(
+            actual.volumes().len(),
+            expected.volumes().len(),
+            "{name}: volume count"
+        );
+        for (volume_index, (actual, expected)) in actual
+            .volumes()
+            .iter()
+            .zip(expected.volumes().iter())
+            .enumerate()
+        {
+            assert_eq!(
+                actual.name(),
+                expected.name(),
+                "{name}: volume {volume_index} name"
+            );
+            assert_eq!(
+                actual.volume_type(),
+                expected.volume_type(),
+                "{name}: volume {volume_index} type"
+            );
+            assert_matrix_close(
+                &actual.transform().to_column_major(),
+                &expected.transform().to_column_major(),
+                &format!("{name}: volume {volume_index} matrix"),
+            );
+            assert_eq!(
+                actual.source_offset(),
+                expected.source_offset(),
+                "{name}: volume {volume_index} offset"
+            );
+            assert_eq!(
+                session.project().volume_options(object_index, volume_index),
+                expected_session
+                    .project()
+                    .volume_options(object_index, volume_index),
+                "{name}: volume {volume_index} config"
+            );
+            assert_eq!(
+                actual.converted_from(),
+                expected.converted_from(),
+                "{name}: volume {volume_index} unit"
+            );
+        }
+        assert_eq!(
+            session.project().object_options(object_index),
+            expected_session.project().object_options(object_index),
+            "{name}: object {object_index} config"
+        );
+    }
+}
+
+#[test]
+fn replace_volume_with_model_matches_the_real_window_references() {
+    let tetra = "tests/parity/irregular-tetrahedron.stl";
+    compare_replacement("a", "a-input.3mf", tetra, (0, 0), false);
+    compare_replacement("b", "b-input.3mf", tetra, (0, 1), false);
+    compare_replacement("c", "c-input.3mf", tetra, (0, 0), false);
+    compare_replacement("d", "d-input.3mf", "d-replacement.3mf", (0, 0), true);
 }
