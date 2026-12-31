@@ -66,5 +66,22 @@ ready plates, `viewRange`, two `viewColors` preparations (the same colour
 byte range, RGBA range and colour-range JSON), `movesSlider` (stops and G-code
 id range), the move-slider range/thumb/enabled queries and
 `exportToolpathsObj` ZIP bytes are compared byte for byte with the same main
-session slicing plate 2 itself. Size and wall time of the hand-over are
-measured on the largest project of the slice-speed table.
+session slicing plate 2 itself.
+
+## Measurement
+
+One hand-over of the biggest browser-table project (`bunny.3mf`) and of
+`benchy.3mf`, measured in the native `ares-wasm` test build (opt-level 2 for
+`ares-core`/`ares-vgcode`; the JS `takeSliceHandOver`/`acceptSliceHandOver`
+typed-array copies are additional memory copies on wasm):
+
+| project | bytes | snapshot bytes | vertex bytes | vertices | palettes | take ms | accept ms | total ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| bunny | 146,890,935 | 61,055 | 146,829,872 | 1,931,972 | 4 + 4 | 0.039 | 420.736 | 420.775 |
+| benchy | 18,068,581 | 61,057 | 18,007,516 | 236,941 | 4 + 4 | 0.122 | 50.166 | 50.289 |
+
+`take` moves the captured flat buffers and encodes the snapshot; the preview
+encoding runs during the helper slice capture. `accept` decodes the snapshot
+and preview and calls `ViewerImpl::load`, which is almost all of the accept
+time. The bunny hand-over is 140.1 MiB (19 words per vertex); the snapshot is
+61 KiB.
