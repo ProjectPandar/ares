@@ -7,6 +7,7 @@ import { isThreeMfFile } from "./modelFiles";
 import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { setSelectionMode } from "./selectionMode";
+import { setSelectionOrigin } from "./selection";
 import { currentPreferences } from "./preferenceActions";
 import { storedConfig } from "./persistence";
 import { setOverride } from "./overrideEdits";
@@ -248,6 +249,7 @@ export async function newProject() {
   if (selection) await updateCompatible();
 }
 export function selectObject(id: number | null) {
+  setSelectionOrigin("canvas");
   setSelectionMode("instance");
   useApp.setState(selectObjectState(id));
 }
