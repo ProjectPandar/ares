@@ -3,9 +3,11 @@ import { PlaterBrimEarsMethods } from "./platerBrimEars.js";
 
 /** Measure tool session methods. */
 export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
-  async primeTowerPreviews(): Promise<PrimeTowerPreview[]> {
+  async primeTowerPreviews(
+    settings?: { overrides: string } | { catalog: number; selection: string; options: string },
+  ): Promise<PrimeTowerPreview[]> {
     return JSON.parse(
-      (await this.request({ kind: "platerPrimeTowerPreviews", sessionId: this.sessionId })) as string,
+      (await this.request({ kind: "platerPrimeTowerPreviews", sessionId: this.sessionId, settings })) as string,
     ) as PrimeTowerPreview[];
   }
 

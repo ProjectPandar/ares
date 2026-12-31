@@ -7,6 +7,7 @@ import { objectInstanceKeys } from "../state/clipboard";
 import { layOnFaceInstance, selectPlate } from "../state/plates";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
+import { overrideTokens } from "../state/presetSlice";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
@@ -388,19 +389,23 @@ export function ViewportView({
     return () => viewport.detach();
   }, [viewport, shown]);
 
+  const presetSelection = useApp((state) => state.presetSelection);
+  const overrides = useApp((state) => state.overrides);
   useEffect(() => {
     if (!viewport || !plater || !editable || !scene) return;
     let cancelled = false;
-    void plater
-      .primeTowerPreviews()
-      .then((list) => {
-        if (!cancelled) viewport.setPrimeTowers(list);
-      })
-      .catch(() => undefined);
+    void (async () => {
+      const settings =
+        presetSelection === null ? { overrides: JSON.stringify(await overrideTokens(overrides)) } : undefined;
+      const list = await plater.primeTowerPreviews(settings);
+      if (!cancelled) viewport.setPrimeTowers(list);
+    })().catch((error: unknown) => {
+      if (!cancelled) useApp.setState({ loadError: (error as Error).message });
+    });
     return () => {
       cancelled = true;
     };
-  }, [viewport, plater, editable, scene]);
+  }, [viewport, plater, editable, scene, overrides, presetSelection]);
 
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
