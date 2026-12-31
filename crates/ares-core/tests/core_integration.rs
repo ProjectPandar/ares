@@ -38,8 +38,8 @@ mod catalog_vendor_error_order;
 mod center_of_mass;
 #[path = "compatible_print.rs"]
 mod compatible_print;
-#[path = "cubicon_empty_filament_colour_loads_empty_vector.rs"]
-mod cubicon_empty_filament_colour_loads_empty_vector;
+#[path = "cubicon_empty_filament_colour.rs"]
+mod cubicon_empty_filament_colour;
 #[path = "custom_gcode_extruder_refusal.rs"]
 mod custom_gcode_extruder_refusal;
 #[path = "default_bed_type_resolution.rs"]
