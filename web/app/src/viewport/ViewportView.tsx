@@ -20,10 +20,9 @@ import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
-import { AssemblyControl } from "./AssemblyControl";
+import { AssemblyControl, clampRatio } from "./AssemblyControl";
 import { ViewCube } from "./ViewCube";
 
-const clampRatio = (value: number) => Math.min(3, Math.max(1, value));
 import { CanvasToolbar } from "./CanvasToolbar";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
@@ -234,14 +233,17 @@ export function ViewportView({
   }, [viewport, assembleView, assembleSelectionMode, assembleExplosionRatio]);
   useEffect(() => {
     if (!assembleView || !editable) return;
+    const container = host.current;
+    if (!container) return;
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey) return;
       event.preventDefault();
+      event.stopPropagation();
       const step = event.deltaY < 0 ? 0.01 : -0.01;
       useApp.setState((state) => ({ assembleExplosionRatio: clampRatio(state.assembleExplosionRatio + step) }));
     };
-    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
-    return () => window.removeEventListener("wheel", onWheel, { capture: true });
+    container.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    return () => container.removeEventListener("wheel", onWheel, { capture: true });
   }, [assembleView, editable]);
   useEffect(() => {
     if (!viewport) return;

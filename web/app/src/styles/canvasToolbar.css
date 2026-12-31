@@ -87,3 +87,24 @@
     height: 44px;
   }
 }
+
+.assembly-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 10px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  z-index: 11;
+}
+.assembly-control input[type="range"] {
+  width: 110px;
+}
+.assembly-control input[type="number"] {
+  width: 70px;
+}
