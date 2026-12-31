@@ -1,5 +1,6 @@
 /** `Plater::close_with_confirm` and `save_project_choise` (`Plater.cpp:19265-19305`). */
 import { importFile, newProject } from "./actions";
+import { dropBackup } from "./autoBackup";
 import { isThreeMfFile } from "./modelFiles";
 import { saveConfig, storedConfig } from "./persistence";
 import { isProjectUpToDate } from "./projectDirty";
@@ -59,14 +60,18 @@ function askProjectClose() {
 /** `Plater::new_project` (`Plater.cpp:16113-16136`). */
 export async function newProjectWithConfirm() {
   if (!(await confirmUnsavedProject((saved) => confirmPresetChanges("newproject", saved)))) return false;
+  const before = useApp.getState().plater;
   await newProject();
+  if (useApp.getState().plater !== before) await dropBackup();
   return true;
 }
 
 /** `Plater::load_project` (`Plater.cpp:16205-16230`). */
 export async function withUnsavedProjectConfirm(action: () => unknown) {
   if (!(await confirmUnsavedProject((saved) => confirmPresetChanges("openproject", saved)))) return;
+  const before = useApp.getState().plater;
   await action();
+  if (useApp.getState().plater !== before) await dropBackup();
 }
 
 /** `open_recent_project` (`MainFrame.cpp:4590-4618`): missing copy reports the Error and leaves the list. */

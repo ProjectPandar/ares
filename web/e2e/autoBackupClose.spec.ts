@@ -1,0 +1,52 @@
+import { readFileSync } from "node:fs";
+import { expect } from "@playwright/test";
+import { test } from "./failureDiagnostics";
+import { backupDb, FIXTURE, openBackedUp, repositoryRoot, stored, tick } from "./autoBackupPage";
+import { discardProject } from "./projectDrop";
+
+test("(l) New Project with No removes the backup", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBackedUp(page);
+  await page.clock.resume();
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
+  await discardProject(page);
+  await expect.poll(() => stored(page), { timeout: 30_000 }).toEqual([0, 0]);
+});
+
+test("(m) opening another project removes the old backup and the new first backup is complete", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBackedUp(page);
+  await page.clock.resume();
+  await page.getByTestId("project-input").setInputFiles({
+    name: "Second.3mf",
+    mimeType: "model/3mf",
+    buffer: readFileSync(repositoryRoot + FIXTURE),
+  });
+  await discardProject(page);
+  await expect(page.locator(".titlebar-title")).toContainText("Second");
+  await expect.poll(() => stored(page), { timeout: 30_000 }).toEqual([0, 0]);
+  await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill("121");
+  await position.press("Enter");
+  await tick(page);
+  await expect.poll(() => stored(page), { timeout: 30_000 }).toEqual([1, 2]);
+  expect((await backupDb(page)).owners[0].origin).toContain("Second");
+});
+
+test("(n) opening a damaged file keeps the old project and its backup", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openBackedUp(page);
+  await page.clock.resume();
+  const bytes = readFileSync(repositoryRoot + FIXTURE);
+  await page.getByTestId("project-input").setInputFiles({
+    name: "Broken.3mf",
+    mimeType: "model/3mf",
+    buffer: bytes.subarray(0, Math.floor(bytes.length / 2)),
+  });
+  await discardProject(page);
+  await expect(page.getByTestId("status")).toContainText("Import failed");
+  await expect(page.getByTestId("object-list").getByRole("treeitem")).toHaveCount(4);
+  expect(await stored(page)).toEqual([1, 2]);
+});

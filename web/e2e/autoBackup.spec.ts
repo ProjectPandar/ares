@@ -1,125 +1,9 @@
-import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
-import { expect, type Page } from "@playwright/test";
-import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { expect } from "@playwright/test";
+import { test } from "./failureDiagnostics";
+import { backupDb, backupRequests, open, openBackedUp, tick } from "./autoBackupPage";
 import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { shownTab } from "./shownTab";
-
-const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
-const FIXTURE = "tests/parity/custom-gcode-overview/two-plates.3mf";
-
-const backupRequests = (page: Page) =>
-  page.evaluate(() => (window as unknown as { aresBackupRequests: number }).aresBackupRequests);
-
-async function seed(page: Page, failOpen = false) {
-  await page.addInitScript(
-    ({ config, fail }) => {
-      if (!localStorage.getItem("ares.config")) localStorage.setItem("ares.config", JSON.stringify(config));
-      const counter = { value: 0 };
-      const pending = new Set<number>();
-      const watched = new WeakSet<Worker>();
-      (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests = () => pending.size;
-      (window as unknown as { aresBackupRequests: number }).aresBackupRequests = 0;
-      (window as unknown as { aresMemberWrites: number }).aresMemberWrites = 0;
-      const put = IDBObjectStore.prototype.put;
-      IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
-        if (this.name === "members") {
-          const w = window as unknown as { aresMemberWrites: number };
-          w.aresMemberWrites += 1;
-        }
-        return put.apply(this, args);
-      };
-      const original = Worker.prototype.postMessage as unknown as (
-        this: Worker,
-        message: unknown,
-        transfer?: Transferable[],
-      ) => void;
-      Worker.prototype.postMessage = function (this: Worker, message: unknown, transfer?: Transferable[]) {
-        if (!watched.has(this)) {
-          watched.add(this);
-          this.addEventListener("message", (event) => {
-            const reply = event.data as { id?: number; status?: unknown } | null;
-            if (reply?.id !== undefined && !("status" in reply)) pending.delete(reply.id);
-          });
-        }
-        const id = (message as { id?: number } | null)?.id;
-        if (id !== undefined) pending.add(id);
-        const kind = (message as { kind?: string } | null)?.kind;
-        if (kind === "platerBackup" || kind === "platerBackupWithProfiles") {
-          counter.value += 1;
-          (window as unknown as { aresBackupRequests: number }).aresBackupRequests = counter.value;
-        }
-        return original.call(this, message, transfer);
-      } as typeof Worker.prototype.postMessage;
-      if (fail) {
-        const openDb = indexedDB.open.bind(indexedDB);
-        indexedDB.open = ((name: string, ...rest: unknown[]) => {
-          if (name === "ares-backup") throw new DOMException("open failed", "UnknownError");
-          return (openDb as (...args: unknown[]) => IDBOpenDBRequest)(name, ...rest);
-        }) as typeof indexedDB.open;
-      }
-    },
-    {
-      config: { ...FIRST_RUN_CONFIG, preferences: { autoBackup: true, backupIntervalSeconds: 10 } },
-      fail: failOpen,
-    },
-  );
-}
-
-async function open(page: Page, failOpen = false) {
-  page.setDefaultTimeout(20_000);
-  await seed(page, failOpen);
-  await page.clock.install();
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${FIXTURE}`);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
-}
-
-const backupDb = (page: Page) =>
-  page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("ares-backup");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const tx = db.transaction(["owners", "members"], "readonly");
-    const owners = tx.objectStore("owners").getAll();
-    const members = tx.objectStore("members").getAll();
-    await new Promise((resolve, reject) => {
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-    return {
-      owners: owners.result as {
-        owner: string;
-        origin: string;
-        manifest: Uint8Array;
-        updatedAt: number;
-        closed: boolean;
-      }[],
-      members: (members.result as Uint8Array[]).map((member) => Array.from(member)),
-    };
-  });
-
-/** Every request of the page is answered; the page's own promise chain ran before the reply was counted. */
-const settled = (page: Page) =>
-  expect
-    .poll(
-      () => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()),
-      {
-        timeout: 30_000,
-      },
-    )
-    .toBe(0);
-/** One backup interval of page time. */
-/** One backup interval of page time. The page clock has fractions of a millisecond, so a timer can be due just after 10 s. */
-async function tick(page: Page) {
-  await settled(page);
-  await page.clock.runFor(10_500);
-}
 
 test("(a) opened and unchanged: two ticks send no backup request", async ({ page }) => {
   test.setTimeout(120_000);
@@ -132,17 +16,7 @@ test("(a) opened and unchanged: two ticks send no backup request", async ({ page
 
 test("(b) moving an object stores the manifest and two members, and another tick sends nothing", async ({ page }) => {
   test.setTimeout(120_000);
-  await open(page);
-  const tree = page.getByTestId("object-list");
-  await tree.getByRole("treeitem").nth(1).click();
-  const position = page.getByRole("textbox", { name: "Position X", exact: true });
-  await position.fill("120");
-  await position.press("Enter");
-  await tick(page);
-  await expect
-    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
-    .toBe(true);
-  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  await openBackedUp(page);
   const stored = await backupDb(page);
   expect(stored.owners[0]).toMatchObject({ origin: expect.any(String), closed: false });
   expect(stored.owners[0].manifest.byteLength).toBeGreaterThan(0);
@@ -238,17 +112,7 @@ test("(h) continuous edits delay a backup by at most 10 s", async ({ page }) => 
 
 test("(c) painting one object writes only this object's member", async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page);
-  const tree = page.getByTestId("object-list");
-  await tree.getByRole("treeitem").nth(1).click();
-  const position = page.getByRole("textbox", { name: "Position X", exact: true });
-  await position.fill("120");
-  await position.press("Enter");
-  await tick(page);
-  await expect
-    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
-    .toBe(true);
-  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  await openBackedUp(page);
   const before = await backupDb(page);
   expect(before.members).toHaveLength(2);
   const memberWrites = () => page.evaluate(() => (window as unknown as { aresMemberWrites: number }).aresMemberWrites);
@@ -288,17 +152,7 @@ test("(c) painting one object writes only this object's member", async ({ page }
 
 test("(d) deleting an object removes its member", async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page);
-  const tree = page.getByTestId("object-list");
-  await tree.getByRole("treeitem").nth(1).click();
-  const position = page.getByRole("textbox", { name: "Position X", exact: true });
-  await position.fill("120");
-  await position.press("Enter");
-  await tick(page);
-  await expect
-    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
-    .toBe(true);
-  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  await openBackedUp(page);
   const before = await backupDb(page);
   expect(before.members).toHaveLength(2);
   const writes = await page.evaluate(() => (window as unknown as { aresMemberWrites: number }).aresMemberWrites);
@@ -322,17 +176,7 @@ test("(d) deleting an object removes its member", async ({ page }) => {
 
 test("(e) saving removes the backup while a cancelled save keeps it", async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page);
-  const tree = page.getByTestId("object-list");
-  await tree.getByRole("treeitem").nth(1).click();
-  const position = page.getByRole("textbox", { name: "Position X", exact: true });
-  await position.fill("120");
-  await position.press("Enter");
-  await tick(page);
-  await expect
-    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
-    .toBe(true);
-  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  await openBackedUp(page);
   await page.clock.resume();
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
@@ -350,17 +194,7 @@ test("(e) saving removes the backup while a cancelled save keeps it", async ({ p
 
 test("(i) the first backup after a save is complete", async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page);
-  const tree = page.getByTestId("object-list");
-  await tree.getByRole("treeitem").nth(1).click();
-  const position = page.getByRole("textbox", { name: "Position X", exact: true });
-  await position.fill("120");
-  await position.press("Enter");
-  await tick(page);
-  await expect
-    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
-    .toBe(true);
-  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  const position = await openBackedUp(page);
   await page.clock.resume();
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
