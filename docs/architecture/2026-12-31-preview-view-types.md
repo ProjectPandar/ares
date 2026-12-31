@@ -202,13 +202,23 @@ rounding at exact ties.
   and `[Normal mode]` suffix never appear and only Normal times/columns are shown. Ares renders
   those Normal-mode rows and titles (`LegendEstimation.tsx:36-116`); its unused backend mode
   switches (`crates/ares-wasm/src/layer_colors.rs:79-100`) do not change that. No gap here.
-- **Filament Grouping recommendation** (`GCodeViewer.cpp:3770-4037`, `:5623-5625`): only when the
-  printer is BBL and has more than one `nozzle_diameter` value (`m_nozzle_nums > 1`; non-BBL is
-  forced to 1 at `:1754`), and only on Summary or Filament. Shows `Filament Grouping`, Left nozzle
-  and Right nozzle filament-type chips, placement guidance, a comparison with one-nozzle/optimal
-  grouping (`Increase/Save ... filament and ... changes`), `Set to Optimal`, `Regroup filament` and
-  a guide button. Ares has the plate filament-grouping dialog elsewhere but no preview legend block
-  and no `statistics_by_extruder` data: missing.
+- **Filament Grouping recommendation** (`GCodeViewer.cpp:3770-4037`, `:5623-5625`): shown only
+  when the printer is BBL and has more than one `nozzle_diameter` value (`m_nozzle_nums > 1`;
+  non-BBL is forced to 1 at `:1752-1754`) and only in Summary or Filament (`:5623-5625`). The block
+  title `Filament Grouping` heads two columns `Left nozzle` / `Right nozzle` (`:3915-3954`): each
+  used extruder (`viewer.get_used_extruders_ids()`, `:1758-1765`) goes to the left when its
+  `filament_map` is 1 and to the right otherwise, with display type `Sup.<type>` when
+  `filament_is_support` and type is PLA/PA/ABS (`:3855-3860`). The placement text is `Please place
+  filaments on the printer based on grouping result.` (`:3964`). The tip compares the current slice
+  grouping with single-nozzle and optimal grouping (`:3839-3853, 3958-4008`):
+  `Current grouping of slice result is not optimal.` in orange when
+  `delta_weight_to_best > EPSILON || delta_change_to_best > 0`, with the `Increase/Save ... compared
+  to optimal grouping` sentence and `Set to Optimal` (`:4013-4022`); otherwise when
+  `delta_weight_to_single > EPSILON || delta_change_to_single > 0` it shows `Save ... compared to a
+  printer with one nozzle.` (`:3983-4006`). `Set to Optimal` confirms then sets Auto For Flush and
+  slices (`:3788-3802`); `Regroup filament` opens the plate grouping dialog (`:3780-3786`) whose OK
+  from the viewer re-slices (`Plater.cpp:23346-23370`). Ares currently has the plate grouping
+  dialog elsewhere but no preview legend block or statistics: missing.
 
 ## 3. Option rows
 
