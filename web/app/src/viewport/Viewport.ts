@@ -373,12 +373,11 @@ export class Viewport {
           if (ref)
             target = { object: ref.object, volume: hit.object.userData.volumeIndex as number, instance: ref.instance };
         }
-        const keys = selectionTransform(this.#loadedScene, this.#selectionTargets)?.keys ?? [];
+        const keys = target === null ? [] : (selectionTransform(this.#loadedScene, this.#selectionTargets)?.keys ?? []);
         const selected =
           target !== null &&
           keys.some((key) => key[0] === target.object && key[1] === target.volume && key[2] === target.instance);
-        this.#sinkingContours.hover(target, selected);
-        this.render();
+        if (this.#sinkingContours.hover(target, selected)) this.render();
       },
       { signal },
     );

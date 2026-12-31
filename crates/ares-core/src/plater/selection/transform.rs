@@ -5,10 +5,10 @@
 
 use std::collections::BTreeSet;
 
-use crate::SliceError;
 use crate::plater::eigen::{rotation_transform, translation_transform};
 use crate::plater::plate_list::InstanceKey;
 use crate::plater::{CoordinateType, PlaterSession};
+use crate::{SliceError, Transform3d};
 
 mod info;
 mod scale;
@@ -172,59 +172,16 @@ impl PlaterSession {
     /// `3DScene.cpp:146-185`): model parts whose transformed convex-hull box crosses the
     /// sinking threshold, one entry per volume instance in object/instance/volume order.
     pub fn sinking_contours(&self) -> Result<Vec<SinkingContour>, SliceError> {
-        let threshold = crate::plater::selection::SINKING_Z_THRESHOLD;
         let mut out = Vec::new();
         for (object_index, object) in self.project.objects().iter().enumerate() {
             for (instance_index, instance) in object.instances().iter().enumerate() {
-                let instance = instance.transform();
-                for (volume_index, volume) in object.volumes().iter().enumerate() {
-                    if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
-                        continue;
-                    }
-                    let world = instance.then(volume.transform());
-                    let mesh = volume.mesh();
-                    let (min_z, max_z) = if let Some(hull) = mesh.convex_hull_3d() {
-                        let mut min_z = f64::MAX;
-                        let mut max_z = f64::MIN;
-                        for vertex in &hull.vertices {
-                            let z = world
-                                .transform_point(crate::Point3d::new(
-                                    f64::from(vertex[0]),
-                                    f64::from(vertex[1]),
-                                    f64::from(vertex[2]),
-                                ))
-                                .z;
-                            min_z = min_z.min(z);
-                            max_z = max_z.max(z);
-                        }
-                        (min_z, max_z)
-                    } else if let Some((min, max)) = mesh.transformed_bounding_box(world) {
-                        (min[2], max[2])
-                    } else {
-                        continue;
-                    };
-                    if !(min_z < threshold && max_z >= 0.0) {
-                        continue;
-                    }
-                    let vertices: Vec<[f32; 3]> = mesh
-                        .vertices()
-                        .iter()
-                        .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                        .collect();
-                    let mut flat = Vec::new();
-                    for point in crate::sinking_contour_band(&vertices, mesh.triangles(), world)? {
-                        flat.extend(point);
-                    }
-                    if flat.is_empty() {
-                        continue;
-                    }
-                    out.push(SinkingContour {
-                        object: object_index,
-                        volume: volume_index,
-                        instance: instance_index,
-                        vertices: flat,
-                    });
-                }
+                instance_sinking_contours(
+                    object_index,
+                    instance_index,
+                    instance,
+                    object,
+                    &mut out,
+                )?;
             }
         }
         Ok(out)
@@ -360,5 +317,85 @@ impl PlaterSession {
         }
         self.finish_transform(&objects, min_zs);
         Ok(())
+    }
+}
+
+fn instance_sinking_contours(
+    object_index: usize,
+    instance_index: usize,
+    instance: &crate::ProjectInstance,
+    object: &crate::ProjectObject,
+    out: &mut Vec<SinkingContour>,
+) -> Result<(), SliceError> {
+    for (volume_index, volume) in object.volumes().iter().enumerate() {
+        let contour = volume_sinking_contour(
+            object_index,
+            instance_index,
+            volume_index,
+            instance.transform(),
+            volume,
+        )?;
+        if let Some(contour) = contour {
+            out.push(contour);
+        }
+    }
+    Ok(())
+}
+
+fn volume_sinking_contour(
+    object: usize,
+    instance_index: usize,
+    volume_index: usize,
+    instance: Transform3d,
+    volume: &crate::ProjectVolume,
+) -> Result<Option<SinkingContour>, SliceError> {
+    if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
+        return Ok(None);
+    }
+    let world = instance.then(volume.transform());
+    let mesh = volume.mesh();
+    let Some((min_z, max_z)) = hull_z_range(mesh, world) else {
+        return Ok(None);
+    };
+    let threshold = crate::plater::selection::SINKING_Z_THRESHOLD;
+    if !(min_z < threshold && max_z >= 0.0) {
+        return Ok(None);
+    }
+    let vertices: Vec<[f32; 3]> = mesh
+        .vertices()
+        .iter()
+        .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+        .collect();
+    let mut flat = Vec::new();
+    for point in crate::sinking_contour_band(&vertices, mesh.triangles(), world)? {
+        flat.extend(point);
+    }
+    Ok((!flat.is_empty()).then_some(SinkingContour {
+        object,
+        volume: volume_index,
+        instance: instance_index,
+        vertices: flat,
+    }))
+}
+
+fn hull_z_range(mesh: &crate::ProjectMesh, world: Transform3d) -> Option<(f64, f64)> {
+    if let Some(hull) = mesh.convex_hull_3d() {
+        let mut min_z = f64::MAX;
+        let mut max_z = f64::MIN;
+        for vertex in &hull.vertices {
+            let z = world
+                .transform_point(crate::Point3d::new(
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                ))
+                .z;
+            min_z = min_z.min(z);
+            max_z = max_z.max(z);
+        }
+        Some((min_z, max_z))
+    } else {
+        mesh.transformed_bounding_box(world)
+            .map(|(min, max)| (min[2], max[2]))
     }
 }

@@ -271,6 +271,8 @@ export interface ScenePrintVolume {
   xyData: [number, number, number, number];
   /** [min z, max z]. */
   zData: [number, number];
+  /** First two `extruder_printable_height` values, when at least two exist. */
+  extruderPrintableHeights?: [number, number] | null;
 }
 
 export interface PlateSpiralMode {

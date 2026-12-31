@@ -54,18 +54,19 @@ export class SinkingContours extends THREE.Group {
   }
 
   /** Hovered part not selected draws all parts of its object instance on top; a selected part only itself. */
-  hover(target: HoverTarget | null, selectedPart: boolean) {
+  hover(target: HoverTarget | null, selectedPart: boolean): boolean {
     if (
       target?.object === this.#hovered?.object &&
       target?.volume === this.#hovered?.volume &&
       target?.instance === this.#hovered?.instance &&
       selectedPart === this.#hoveredSelected
     ) {
-      return;
+      return false;
     }
     this.#hovered = target;
     this.#hoveredSelected = selectedPart;
     this.#applyDepth();
+    return true;
   }
 
   #applyDepth() {
