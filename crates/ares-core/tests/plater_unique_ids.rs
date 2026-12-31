@@ -4,39 +4,11 @@ use std::collections::BTreeSet;
 
 use std::io::{Cursor, Read, Write};
 
-use ares_core::{Clipboard, ConfigOverrides, PlaterSession};
+use ares_core::{Clipboard, PlaterSession};
+
+use crate::stl_session::load_default_session;
 
 const ENDER3: &[u8] = include_bytes!("../../../tests/parity/orca_cli_ender3.3mf");
-
-fn stl_session(files: &[(&str, &[u8])], merge_files: bool, auto_drop: bool) -> PlaterSession {
-    let catalog = r#"{"vendors":[{"id":"Acme","index":{"name":"Acme","machine_model_list":[{"name":"A1","sub_path":"model.json"}],"machine_list":[{"sub_path":"machine.json"}],"process_list":[{"sub_path":"process.json"}],"filament_list":[{"sub_path":"filament.json"}]},"files":{"model.json":{"name":"A1","nozzle_diameter":"0.4"},"machine.json":{"type":"machine","name":"A1","from":"system","instantiation":"true","printer_model":"A1","printer_variant":"0.4","nozzle_diameter":[0.4],"printable_area":["0x0","256x0","256x256","0x256"]},"process.json":{"type":"process","name":"Standard","from":"system","instantiation":"true","layer_height":"0.2"},"filament.json":{"type":"filament","name":"PLA","from":"system","instantiation":"true","filament_diameter":[1.75]}}}],"imports":[]}"#;
-    let selection = r#"{"machine":"A1","process":"Standard","filaments":["PLA"]}"#;
-    let overrides = ConfigOverrides::default();
-    let request = ares_core::ProfileSliceRequest {
-        filename: files[0].0,
-        catalog_json: catalog,
-        selection_json: selection,
-        plate: Some(1),
-        overrides: &overrides,
-        placement: ares_core::Placement::Center,
-    };
-    let mut session = PlaterSession::load_empty_with_profiles(request).unwrap();
-    let loaded = files
-        .iter()
-        .map(|(name, bytes)| {
-            (
-                ares_core::read_model_file(name, bytes).unwrap(),
-                ares_core::ModelFileDecisions::default(),
-            )
-        })
-        .collect();
-    let prepared = session
-        .prepare_geometry_files(loaded, merge_files, auto_drop)
-        .unwrap();
-    let answers = vec![false; prepared.questions().len()];
-    session.add_geometry_files(prepared, answers).unwrap();
-    session
-}
 
 fn assert_unique(session: &PlaterSession, step: &str) {
     let objects = session.project().objects();
@@ -92,7 +64,7 @@ fn stl_import_placement_keeps_object_and_volume_ids_unique() {
     let cube = include_bytes!("../../../tests/parity/cube10.stl");
     let files = [("first.stl", &cube[..]), ("second.stl", &cube[..])];
     for (as_multipart, auto_drop) in [(true, true), (false, true), (false, false)] {
-        let mut session = stl_session(&files, as_multipart, auto_drop);
+        let mut session = load_default_session(&files, as_multipart, auto_drop).unwrap();
         assert_unique(&session, "stl import");
         let mut clipboard = Clipboard::default();
         session
