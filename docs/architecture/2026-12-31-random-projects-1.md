@@ -28,9 +28,32 @@ rc 193 (sequential collision warnings). No project timed out.
 
 | Group | Count | Shortest project | Native | Ares | Cause and source |
 | --- | ---: | --- | --- | --- | --- |
-| 1. Sequential clearance warning count/order for scaled instances | 3 | `~/ares-evidence/w43/random-projects-1/minimal_20270104_015.3mf` (1 object, 3 instances at x=110, 155, 200; instance 1 scaled 1.2; plate `print_sequence = by object`) | rc 193; one line `obj0 is too close to others, and collisions may be caused.` | rc 193; two identical lines | Ares checks the same inflated instance hulls but counts a different number of intersecting instances when one instance has a non-unit scale (and in the full projects with rotations/scales/mirror the warning object/order also differs). Native builds the warning in `Print.cpp:1613-1657` (hull at `:1618-1620`, accumulated intersection at `:1641`, one warning per instance that intersects the accumulated `convex_hulls_other`); Ares builds inflated hulls and appends one warning per intersecting instance in `crates/ares-core/src/print/validate/sequential_clearance.rs:119-158` with the hull at `:249-252` (`crates/ares-core/src/plater/transformation.rs:97-108`). The three cases are projects 7, 15, 16; all reduce to this cause. |
+| 1. Sequential clearance walked model instances instead of PrintObjects | 3 | `~/ares-evidence/w43/random-projects-1/minimal_20270104_015.3mf` (1 object, 3 instances at x=110, 155, 200; instance 1 scaled 1.2; plate `print_sequence = by object`) | rc 193; one line `obj0 is too close to others, and collisions may be caused.` | rc 193; two identical lines | `Print::sequential_print_clearance_valid` (`Print.cpp:896-1230`) walks `print.objects()`: instances of one model object with the same transformation without XY position form one PrintObject, and a model object's PrintObjects are sorted by that transformation (`PrintApply.cpp`, `PrintObjectTrafoAndInstances`, `transform3d_lower`). Thus the original checks 110, 200, 155 (only the last collides, one line); Ares walked model instances in list order 110, 155, 200 (two lines). The vertical too-tall list is sorted by model object index with `std::sort` at `Print.cpp:1124-1127` before the walk (`:1140-1210`), so the "last instance" is last in that sorted order. Ares `sequential_clearance.rs::instances` now uses the resolved `print_objects` order and the vertical list uses `crate::geometry::fixed_gcc_sort_by`. The three cases are projects 7, 15, 16. |
 
 The minimal project is the reduced form of project 15 (only the plate's
 `print_sequence` and three transformed instances remain relevant; removing the
 second instance or the non-unit scale makes the warnings equal). No original
 undefined behaviour was observed.
+
+
+## Second 40 projects (seed 20270105)
+
+Generator: `tools/random-projects/gen_projects_20270105.py` (seed in the file
+name). Changed to keep at most five refusals: first layer touches the bed for
+unrotated objects (rotated objects sink 1 mm), spiral vase only for one simple
+single-instance part, by-object plates have enough distance, safe plate bed
+types, and one normal/negative-part overlap rule that leaves a first layer.
+Two thin-wall projects remain intentional refusals. 26 of the 40 projects carry
+at least three complex features.
+
+| Seed | Projects | Identical | Refused by both | Different | Timeouts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 20270105 | 40 | 35 | 4 | 1 | 0 |
+
+The four identical refusals are projects 2, 4, 8, 32 (all rc 156, empty
+print/first layer); project 2 is the intentional thin wall. All other 36
+projects were sliced and their complete output folders compared.
+
+| Group | Count | Shortest project | Native | Ares | Cause and source |
+| --- | ---: | --- | --- | --- | --- |
+| 1. Painted fuzzy-skin region segmentation changes perimeter/travel output | 1 | `~/ares-evidence/w43/random-projects-1/minimal_20270105_024.3mf` (H2D settings; one cube10 object, one instance; one triangle `paint_fuzzy_skin="4"`) | rc 0; `plate_1.gcode` line 2 time `4m 1s`, line 830 travel `G1 X150.4 Y119.1 F60000` | rc 0; time `4m 3s`, line 830 `G1 X158.6 Y119.1 F60000`; 4,861 differing lines | Painted fuzzy skin splits the layer region (`PrintObjectSlice.cpp:1233-1340`, `apply_fuzzy_skin_segmentation`, fuzzy mask split at `:1278-1310`) and then applies fuzzy perimeters (`Feature/FuzzySkin/FuzzySkin.cpp:307,358`); Ares mirrors the split in `crates/ares-core/src/project_slice/region_slices/painted/fuzzy.rs:12-76` and `apply/fuzzy.rs:14-86`, and fuzzy perimeters in `crates/ares-core/src/project_slice/perimeters/classic/fuzzy_skin.rs`. The two programs produce different perimeter/travel output from the first fuzzy-skin region onward, including the time estimate. No original UB was observed. |
