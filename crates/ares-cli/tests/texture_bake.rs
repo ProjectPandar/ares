@@ -24,6 +24,10 @@ mod repair;
 mod slice3_decode;
 #[path = "texture_bake/slice3_image.rs"]
 mod slice3_image;
+#[path = "texture_bake/slice3_layer_sampling.rs"]
+mod slice3_layer_sampling;
+#[path = "texture_bake/slice3_sampling.rs"]
+mod slice3_sampling;
 #[path = "texture_bake/subdivide.rs"]
 mod subdivide;
 #[path = "texture_bake/weld_mesh.rs"]

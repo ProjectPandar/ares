@@ -105,7 +105,8 @@ int slice3_mode(int argc, char **argv) {
         indexed_triangle_set mesh;
         mesh.vertices.resize(nv);
         for (Vec3f &v : mesh.vertices) {
-            v = Vec3f(read_f32(), read_f32(), read_f32());
+            const float x = read_f32(), y = read_f32(), z = read_f32();
+            v = Vec3f(x, y, z);
         }
         const uint32_t nl = read_u32();
         std::vector<TextureDisplacementLayer> layers(nl);
@@ -132,6 +133,206 @@ int slice3_mode(int argc, char **argv) {
         out.write(reinterpret_cast<const char *>(&r.texel_mm), 4);
         out.write(reinterpret_cast<const char *>(&r.pixels_per_edge), 4);
         write_u32(out, r.budget_bound ? 1u : 0u);
+        return 0;
+    }
+    if (mode == "s3_texture_sample") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto f32 = [&]() -> float {
+            uint32_t b = u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        auto i32 = [&]() -> int32_t { return static_cast<int32_t>(u32()); };
+        auto vec2 = [&]() -> Vec2f { const float x = f32(), y = f32(); return Vec2f(x, y); };
+        auto wf = [&](float v) { out.write(reinterpret_cast<const char *>(&v), 4); };
+        auto wi = [&](int32_t v) { out.write(reinterpret_cast<const char *>(&v), 4); };
+        const uint32_t n = u32();
+        if (pos + n > bytes.size()) return 3;
+        std::vector<unsigned char> png(bytes.begin() + static_cast<long>(pos), bytes.begin() + static_cast<long>(pos + n));
+        pos += n;
+        auto data = std::make_shared<std::vector<unsigned char>>(png.begin(), png.end());
+        TextureDisplacementLayer layer;
+        layer.image_data = data;
+        const DecodedHeightTexture tex = decode_height_texture(layer, false);
+        const uint32_t count = u32();
+        for (uint32_t i = 0; i < count; ++i) {
+            const Vec2f uv = vec2();
+            const bool tile = u32() != 0;
+            const auto method = static_cast<TextureTileMethod>(u32());
+            DecodedHeightTexture::TexelTap tap{};
+            const bool ok = tex.texel_tap(uv, tile, method, tap);
+            write_u32(out, ok ? 1u : 0u);
+            wi(ok ? tap.x0 : 0);
+            wi(ok ? tap.y0 : 0);
+            wi(ok ? tap.x1 : 0);
+            wi(ok ? tap.y1 : 0);
+            wf(ok ? tap.tx : 0.f);
+            wf(ok ? tap.ty : 0.f);
+            wf(tex.sample(uv, tile, method));
+            const Vec3f color = tex.sample_color(uv, tile, method);
+            wf(color.x());
+            wf(color.y());
+            wf(color.z());
+        }
+        (void)i32;
+        return 0;
+    }
+    if (mode == "s3_projections") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto f32 = [&]() -> float {
+            uint32_t b = u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        auto vec3 = [&]() -> Vec3f { const float x = f32(), y = f32(), z = f32(); return Vec3f(x, y, z); };
+        auto wf = [&](float v) { out.write(reinterpret_cast<const char *>(&v), 4); };
+        auto wv2 = [&](const Vec2f &v) { wf(v.x()); wf(v.y()); };
+        auto wv3 = [&](const Vec3f &v) { wf(v.x()); wf(v.y()); wf(v.z()); };
+        const uint32_t count = u32();
+        for (uint32_t i = 0; i < count; ++i) {
+            const Vec3f p = vec3();
+            const Vec3f n = vec3();
+            const Vec3f c = vec3();
+            const Vec3f a = vec3();
+            wv2(project_planar(p, n));
+            wv2(project_cylindrical(p, c, a));
+            wv2(project_spherical(p, c));
+            wv3(triplanar_weights(n));
+            Vec3f u_axis, v_axis;
+            box_projection_axes(n, u_axis, v_axis);
+            wv3(u_axis);
+            wv3(v_axis);
+        }
+        return 0;
+    }
+    if (mode == "s3_uv") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto f32 = [&]() -> float {
+            uint32_t b = u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        auto vec2 = [&]() -> Vec2f { const float x = f32(), y = f32(); return Vec2f(x, y); };
+        auto wf = [&](float v) { out.write(reinterpret_cast<const char *>(&v), 4); };
+        TextureDisplacementLayer layer;
+        layer.tiling_scale = f32();
+        layer.rotation_deg = f32();
+        layer.offset = vec2();
+        const float aspect = f32();
+        const bool normalized = u32() != 0;
+        const uint32_t count = u32();
+        for (uint32_t i = 0; i < count; ++i) {
+            const Vec2f planar = vec2();
+            const Vec2f r = apply_uv_transform(planar, layer, aspect, normalized);
+            wf(r.x());
+            wf(r.y());
+        }
+        return 0;
+    }
+    if (mode == "s3_blend") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto f32 = [&]() -> float {
+            uint32_t b = u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        auto wf = [&](float v) { out.write(reinterpret_cast<const char *>(&v), 4); };
+        const uint32_t count = u32();
+        for (uint32_t i = 0; i < count; ++i) {
+            const float acc = f32();
+            const float value = f32();
+            const auto mode_v = static_cast<TextureBlendMode>(u32());
+            wf(blend_displacement(acc, value, mode_v));
+        }
+        return 0;
+    }
+    if (mode == "s3_layer_sample") {
+        size_t pos = 0;
+        auto u32 = [&]() -> uint32_t {
+            uint32_t v = 0;
+            if (pos + 4 <= bytes.size()) std::memcpy(&v, bytes.data() + pos, 4);
+            pos += 4;
+            return v;
+        };
+        auto f32 = [&]() -> float {
+            uint32_t b = u32();
+            float v;
+            std::memcpy(&v, &b, 4);
+            return v;
+        };
+        auto vec3 = [&]() -> Vec3f { const float x = f32(), y = f32(), z = f32(); return Vec3f(x, y, z); };
+        auto vec2 = [&]() -> Vec2f { const float x = f32(), y = f32(); return Vec2f(x, y); };
+        auto wf = [&](float v) { out.write(reinterpret_cast<const char *>(&v), 4); };
+        const uint32_t n = u32();
+        if (pos + n > bytes.size()) return 3;
+        std::vector<unsigned char> png(bytes.begin() + static_cast<long>(pos), bytes.begin() + static_cast<long>(pos + n));
+        pos += n;
+        auto data = std::make_shared<std::vector<unsigned char>>(png.begin(), png.end());
+        TextureDisplacementLayer layer;
+        layer.image_data = data;
+        layer.tiling_scale = f32();
+        layer.rotation_deg = f32();
+        layer.offset = vec2();
+        layer.tile_enabled = u32() != 0;
+        layer.tile_method = static_cast<TextureTileMethod>(u32());
+        layer.projection_method = static_cast<TextureProjectionMethod>(u32());
+        layer.view_project_right = vec3();
+        layer.view_project_up = vec3();
+        layer.view_project_projective = u32() != 0;
+        for (int i = 0; i < 12; ++i) layer.view_project_matrix[size_t(i)] = f32();
+        layer.smoothing = f32();
+        layer.preview_adjust.brightness = f32();
+        layer.preview_adjust.contrast = f32();
+        layer.preview_adjust.sharpness = f32();
+        layer.preview_adjust.blur = f32();
+        layer.preview_adjust.hue_deg = f32();
+        const DecodedHeightTexture tex = decode_height_texture(layer, false);
+        const uint32_t count = u32();
+        for (uint32_t i = 0; i < count; ++i) {
+            const Vec3f p = vec3();
+            const Vec3f normal = vec3();
+            const Vec3f center = vec3();
+            const Vec3f axis = vec3();
+            const bool has_lscm = u32() != 0;
+            const Vec2f lscm = vec2();
+            const Vec2f *lscm_ptr = has_lscm ? &lscm : nullptr;
+            const float h = sample_layer_height(tex, layer, p, normal, center, axis, lscm_ptr);
+            wf(h);
+            Vec3f color = Vec3f::Zero();
+            const bool covered = sample_layer_color(tex, layer, p, normal, color, center, axis, lscm_ptr);
+            write_u32(out, covered ? 1u : 0u);
+            wf(covered ? color.x() : 0.f);
+            wf(covered ? color.y() : 0.f);
+            wf(covered ? color.z() : 0.f);
+        }
         return 0;
     }
     if (mode == "s3_decode_height" || mode == "s3_detail") {

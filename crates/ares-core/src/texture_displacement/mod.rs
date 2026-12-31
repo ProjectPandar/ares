@@ -3,8 +3,14 @@
 mod detail;
 mod image;
 mod png;
+mod sampling;
 
 pub use detail::{analyze_texture_detail, recommend_v2_resolution};
+pub use sampling::{
+    LayerPoint, TexelTap, UvTransform, apply_uv_transform, blend_displacement, box_projection_axes,
+    project_cylindrical, project_planar, project_spherical, project_uv_projective,
+    sample_layer_color, sample_layer_height, triplanar_weights,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextureTileMethod {

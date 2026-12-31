@@ -61,7 +61,7 @@ fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
     out
 }
 
-fn make_texture(width: usize, height: usize, color: bool) -> Vec<u8> {
+pub(super) fn make_texture(width: usize, height: usize, color: bool) -> Vec<u8> {
     let mut rows = Vec::with_capacity(height);
     for y in 0..height {
         let mut row = Vec::new();
