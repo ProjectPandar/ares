@@ -171,6 +171,7 @@ test("Add Handy models Orca Cube loads its two objects and arranges them like th
   await downloadProjectFile(page, saved);
   expect(boundsOf(saved, "OrcaCube_v2.drc").map((value) => Number(value.toFixed(3)))).toEqual([30, 30, 30]);
   expect(boundsOf(saved, "OrcaPlug_v2.drc").map((value) => Number(value.toFixed(3)))).toEqual([21.999, 21.999, 9.798]);
+  // Values from the 2.5.5 window opened with tests/parity/print-object-centering/single.3mf.
   const cube = probe.objects.find(({ name }) => name === "OrcaCube_v2.drc")!;
   const plug = probe.objects.find(({ name }) => name === "OrcaPlug_v2.drc")!;
   for (const [actual, expected] of [
@@ -178,6 +179,14 @@ test("Add Handy models Orca Cube loads its two objects and arranges them like th
     [plug.instances[0].matrix.slice(12, 15), [94.000068, 114.068575, 4.89882565]],
   ] as const)
     actual.forEach((value, index) => expect(value).toBeCloseTo(expected[index]!, 4));
+  // Load Files and Arrange are two undo steps: the first restores the loaded, unarranged models.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await uiProbe(page)).objects.length).toBe(3);
+  const loaded = await uiProbe(page);
+  const loadedCube = loaded.objects.find(({ name }) => name === "OrcaCube_v2.drc")!;
+  const loadedPlug = loaded.objects.find(({ name }) => name === "OrcaPlug_v2.drc")!;
+  expect(loadedCube.instances[0].matrix.slice(12, 15)).not.toEqual(cube.instances[0].matrix.slice(12, 15));
+  expect(loadedPlug.instances[0].matrix.slice(12, 15)).not.toEqual(plug.instances[0].matrix.slice(12, 15));
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await uiProbe(page)).objects.map(({ name }) => name)).toEqual(["cube10.stl"]);
 });
