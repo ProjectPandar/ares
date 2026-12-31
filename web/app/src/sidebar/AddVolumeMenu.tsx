@@ -71,9 +71,11 @@ export function AddVolumeMenu({
               onClick={() => {
                 setSubmenu(null);
                 onClose();
-                void addEmbossVolumeFromMenu(objectId, volumeType).then((target) => {
-                  if (target) requestEmbossOpen();
-                });
+                void addEmbossVolumeFromMenu(objectId, volumeType)
+                  .then((target) => {
+                    if (target) requestEmbossOpen();
+                  })
+                  .catch(showToolError);
               }}
             >
               Text

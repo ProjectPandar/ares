@@ -10,6 +10,7 @@ import { objectInstanceKeys } from "../state/clipboard";
 import { layOnFaceInstance, selectPlate } from "../state/plates";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
+import { showToolError } from "../state/toolError";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
@@ -208,8 +209,8 @@ export function ViewportView({
         if (!target) return;
         gizmoRef.current = "emboss";
         setGizmo("emboss");
-      } catch {
-        // Nothing was created or left in a partial state.
+      } catch (failure) {
+        showToolError(failure);
       }
       return;
     }
