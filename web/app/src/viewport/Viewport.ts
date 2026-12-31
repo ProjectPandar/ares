@@ -11,6 +11,7 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
+import { selectionTransform, type SelectionKey } from "../state/selectionTransform";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
 import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
 import { selectByRectangle } from "../state/selectionRectangle";
@@ -708,30 +709,34 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
-  /** `GLCanvas3D::zoom_to_selection`: frame the selected object, copy or part. */
-  zoomToSelection() {
-    const box = new THREE.Box3();
-    for (const target of this.#selectionTargets) {
-      for (const group of this.#models.children) {
-        if (group.userData.objectId !== target.object) continue;
-        const instance = (group.userData.ref as { instance?: number } | undefined)?.instance ?? 0;
-        if (target.instance !== undefined && target.instance !== instance) continue;
-        for (const child of group.children) {
-          if (target.volume !== undefined && child.userData.volumeId !== target.volume) continue;
-          box.expandByObject(child);
-        }
+  #selectionMeshes(keys: readonly SelectionKey[]) {
+    const chosen = new Set(keys.map((key) => key.join(":")));
+    const meshes: THREE.Mesh[] = [];
+    for (const group of this.#models.children) {
+      const ref = group.userData.ref as { object?: number; instance?: number } | undefined;
+      if (ref?.object === undefined || ref.instance === undefined) continue;
+      for (const child of group.children) {
+        if (!(child instanceof THREE.Mesh)) continue;
+        const volume = child.userData.volumeIndex as number | undefined;
+        if (volume !== undefined && chosen.has(`${ref.object}:${volume}:${ref.instance}`)) meshes.push(child);
       }
     }
-    if (box.isEmpty()) {
-      this.zoomTo("objects");
-      return;
-    }
-    if (!this.#attached) return;
+    return meshes;
+  }
+
+  /** `GLCanvas3D::zoom_to_selection` (`GLCanvas3D.cpp:2424`): frames the selection; false when nothing is selected. */
+  zoomToSelection(): boolean {
+    const box = new THREE.Box3();
+    this.#models.updateMatrixWorld(true);
+    const keys = selectionTransform(this.#loadedScene, this.#selectionTargets)?.keys ?? [];
+    for (const mesh of this.#selectionMeshes(keys)) box.expandByObject(mesh, true);
+    if (box.isEmpty() || !this.#attached) return false;
     const center = camera.zoomToBox(this.#camera, box, "objects");
-    if (!center) return;
+    if (!center) return false;
     this.#controls.target.copy(center);
     this.#controls.update();
     this.render();
+    return true;
   }
 
   #zoom(target: camera.ZoomTarget) {

@@ -65,9 +65,7 @@ function ObjectNode({
         data-object-id={object.id}
         aria-expanded={hasChildren ? open : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
-        onClick={(event) =>
-          chooseFilamentTarget({ object: object.id }, cmdDown(event) || objectSelected ? "toggle" : "select", "list")
-        }
+        onClick={(event) => chooseFilamentTarget({ object: object.id }, cmdDown(event) ? "toggle" : "select", "list")}
         onDoubleClick={(event) => {
           if (event.target instanceof Element && event.target.closest(".filament-cell")) return;
           requestZoomToSelection();
