@@ -4,6 +4,7 @@
 //! `docs/architecture/web-plater-move-rotate-arrange.md`.
 
 mod auto_orient;
+mod center_of_mass;
 pub(crate) use auto_orient::apply_cli_orientation;
 pub use auto_orient::{
     CoolingOrientation, OrientMesh, OrientParams, Orientation, OrientationCost,

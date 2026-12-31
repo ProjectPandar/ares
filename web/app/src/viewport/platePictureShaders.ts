@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 /** `resources/shaders/110/thumbnail.vs` and `.fs` light constants and shading. */
-const THUMB_VERTEX = `
+export const THUMB_VERTEX = `
 #define INTENSITY_CORRECTION 0.6
 const vec3 LIGHT_TOP_DIR = vec3(-0.4574957, 0.4574957, 0.7624929);
 #define LIGHT_TOP_DIFFUSE (0.8 * INTENSITY_CORRECTION)
@@ -26,17 +26,20 @@ void main() {
   gl_Position = projectionMatrix * viewPosition;
 }`;
 
-const THUMB_FRAGMENT = `
+/** `gouraud_light` fragment text; marker materials leave out the below-bed discard. */
+export function thumbFragment(discardBelowBed: boolean): string {
+  return `
 uniform bool banLight;
 uniform vec4 uniformColor;
 uniform float emissionFactor;
 varying vec2 intensity;
 varying vec4 worldPos;
 void main() {
-  if (worldPos.z < 0.0) discard;
-  if (banLight) gl_FragColor = uniformColor;
+${discardBelowBed ? "  if (worldPos.z < 0.0) discard;\n" : ""}  if (banLight) gl_FragColor = uniformColor;
   else gl_FragColor = vec4(vec3(intensity.y) + uniformColor.rgb * (intensity.x + emissionFactor), uniformColor.a);
 }`;
+}
+const THUMB_FRAGMENT = thumbFragment(true);
 
 const FLAT_VERTEX = `
 void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;

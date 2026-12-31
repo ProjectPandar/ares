@@ -33,6 +33,7 @@ import { create } from "zustand";
 import type { FilamentInfo } from "../sidebar/filamentGroups";
 import type { GroupingInput } from "./plateGrouping";
 import { type CloudSession, storedConfig } from "./persistence";
+import { loadShowCenterOfMass } from "./centerOfMassPersistence";
 import { DEFAULT_PREFERENCES, type PreferencesConfig } from "./preferences";
 import type { PrinterPanel } from "./printerPanel";
 import type { TypedSettings } from "./typedSettings";
@@ -318,6 +319,8 @@ export interface AppState {
   preferences: PreferencesConfig;
   /** `use_inches` (`StoredConfig.useInches`), shared with the Measure and Assemble tools. */
   useInches: boolean;
+  /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default off. */
+  showCenterOfMass: boolean;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
   cloud: CloudAccount | null;
 }
@@ -431,6 +434,7 @@ export const useApp = create<AppState>(() => ({
   gcodeWindow: storedConfig.gcodeWindow,
   preferences: { ...DEFAULT_PREFERENCES, ...storedConfig.preferences },
   useInches: storedConfig.useInches ?? false,
+  showCenterOfMass: loadShowCenterOfMass(),
   cloud:
     storedCloud?.session && Date.parse(storedCloud.session.expiresAt) > Date.now()
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }
