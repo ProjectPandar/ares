@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
+import { ASSEMBLED, clickPart, enterAssembly, host, PAIR, picks, selection, tree } from "./assemblyPage";
 import { test } from "./failureDiagnostics";
 import { openProject } from "./mixedFilamentProject";
 import { discardProject } from "./projectDrop";
@@ -13,12 +14,8 @@ const MULTI = fileURLToPath(
   new URL("../../tests/parity/belt-placement/ir3-v2-multipart-three-parts-one-slot.3mf", import.meta.url),
 );
 const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
-const PAIR = fileURLToPath(new URL("../../tests/parity/assembly-view/multi-selection.3mf", import.meta.url));
 const TWO_GAP = fileURLToPath(
   new URL("../../tests/parity/mixed-filament-runtime/multi-gap-control.3mf", import.meta.url),
-);
-const ASSEMBLED = fileURLToPath(
-  new URL("../../tests/parity/filament-group-flush-context/x2d_pla_three_objects_default_purge.3mf", import.meta.url),
 );
 
 test("assembled project draws parts at assembleTransform and Return restores plater controls", async ({ page }) => {
@@ -180,39 +177,6 @@ test("Delete All switches Assembly View off", async ({ page }) => {
 });
 
 const STATE_ARTIFACTS = fileURLToPath(new URL("../../target/web-e2e/assembly-view/", import.meta.url));
-const host = (page: import("@playwright/test").Page) => shownTab(page).getByTestId("viewport");
-const frame = (page: import("@playwright/test").Page) => shownTab(page).locator(".viewport").first();
-const tree = (page: import("@playwright/test").Page) => page.getByTestId("object-list");
-const selection = async (page: import("@playwright/test").Page) =>
-  JSON.parse((await frame(page).getAttribute("data-selection")) ?? "[]") as { object: number; volume?: number }[];
-const picks = async (page: import("@playwright/test").Page) =>
-  JSON.parse((await host(page).getAttribute("data-pick-points")) ?? "[]") as {
-    object: number;
-    volume: number;
-    x: number;
-    y: number;
-    selected: boolean;
-  }[];
-async function enterAssembly(page: import("@playwright/test").Page) {
-  await openProject(page, PAIR);
-  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
-  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
-  await expect(host(page)).not.toHaveAttribute("data-drawing");
-  await expect.poll(async () => (await picks(page)).length, { timeout: 20_000 }).toBeGreaterThan(0);
-}
-async function clickPart(
-  page: import("@playwright/test").Page,
-  volume: number,
-  modifiers?: ("Alt" | "Control" | "Shift")[],
-) {
-  const box = (await host(page).locator("canvas").boundingBox())!;
-  const point = (await picks(page)).find((item) => item.volume === volume);
-  if (!point) throw new Error("part " + volume + " not drawn");
-  for (const key of modifiers ?? []) await page.keyboard.down(key);
-  await page.mouse.click(box.x + point.x, box.y + point.y);
-  for (const key of modifiers ?? []) await page.keyboard.up(key);
-}
-
 test("mode Object selects the whole object and mode Part selects the clicked part", async ({ page }) => {
   test.setTimeout(120_000);
   await enterAssembly(page);
@@ -338,50 +302,4 @@ test("the selection bar is hidden while a painting tool is open", async ({ page 
   await page.keyboard.press("n");
   await expect(page.getByRole("heading", { name: "Color Painting", exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Selection Mode", exact: true })).toBeVisible();
-});
-
-test("Explosion Ratio transforms parts, Ctrl+wheel steps and Return resets it", async ({ page }) => {
-  test.setTimeout(120_000);
-  await openProject(page, PAIR);
-  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
-  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
-  const read = async () =>
-    JSON.parse((await host(page).getAttribute("data-assembly")) ?? "[]") as {
-      object: number;
-      instance: number;
-      volume: number;
-      matrix: number[];
-    }[];
-  const base = await read();
-  const probe = JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances"))!).probe as {
-    objects: { volumes: { matrix: number[] }[] }[];
-  };
-  const field = page.getByRole("spinbutton", { name: "Explosion Ratio", exact: true });
-  await expect(field).toHaveValue("1.00");
-  await field.fill("2");
-  await field.press("Enter");
-  await expect
-    .poll(async () => {
-      const parts = await read();
-      return parts.every((part, index) => {
-        const m = base[index]!.matrix;
-        const volume = probe.objects[part.object]!.volumes[part.volume]!.matrix;
-        const v = [volume[12]!, volume[13]!, volume[14]!];
-        const expected = [...m];
-        expected[12] = m[0]! * v[0]! + m[4]! * v[1]! + m[8]! * v[2]! + m[12]!;
-        expected[13] = m[1]! * v[0]! + m[5]! * v[1]! + m[9]! * v[2]! + m[13]!;
-        expected[14] = m[2]! * v[0]! + m[6]! * v[1]! + m[10]! * v[2]! + m[14]!;
-        return part.matrix.every((value, i) => Math.abs(value - expected[i]!) < 1e-6);
-      });
-    })
-    .toBe(true);
-  await host(page)
-    .locator("canvas")
-    .evaluate((canvas) => {
-      canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
-    });
-  await expect(field).toHaveValue("2.01");
-  await page.getByRole("button", { name: "Return", exact: true }).click();
-  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
-  await expect(field).toHaveValue("1.00");
 });

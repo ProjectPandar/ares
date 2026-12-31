@@ -45,6 +45,9 @@ export function NumberField({
           setDraft(null);
           onEditEnd?.();
         }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
         onChange={(event) => {
           const text = event.target.value;
           setDraft(text);

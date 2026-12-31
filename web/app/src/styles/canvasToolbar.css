@@ -108,3 +108,7 @@
 .assembly-control input[type="number"] {
   width: 70px;
 }
+/* The bar names the field once, before the slider. */
+.assembly-control .cut-field > span {
+  display: none;
+}
