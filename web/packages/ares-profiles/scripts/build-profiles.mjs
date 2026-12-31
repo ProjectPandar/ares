@@ -17,7 +17,10 @@ const LISTS = ["machine_model_list", "process_list", "filament_list", "machine_l
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/u, ""));
 const moduleName = (id) => id.replace(/[^\w.-]/g, "_");
 
-const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: orca, encoding: "utf8" }).trim();
+const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+  cwd: orca,
+  encoding: "utf8",
+}).trim();
 const ids = readdirSync(profiles)
   .filter((file) => file.endsWith(".json"))
   .map((file) => file.slice(0, -5))
@@ -28,11 +31,15 @@ mkdirSync(`${dist}vendors`, { recursive: true });
 // JSON.parse of a string literal parses faster than the equivalent object literal.
 const jsonModule = (value) => `export default JSON.parse(${JSON.stringify(JSON.stringify(value))});\n`;
 const models = [];
+const allDocuments = new Map();
 const summaries = ids.map((id) => {
   const index = readJson(`${profiles}/${id}.json`);
   const files = {};
   for (const list of LISTS) {
     for (const { sub_path: subPath } of index[list] ?? []) files[subPath] = readJson(`${profiles}/${id}/${subPath}`);
+  }
+  for (const [subPath, value] of Object.entries(files)) {
+    allDocuments.set(value?.name ?? `${id}:${subPath}`, value);
   }
   writeFileSync(
     `${dist}vendors/${moduleName(id)}.js`,
@@ -46,27 +53,43 @@ export function profiles() {
   const modelList = index.machine_model_list ?? [];
   if (modelList.length > 0) {
     const modelFiles = Object.fromEntries(modelList.map(({ sub_path: subPath }) => [subPath, files[subPath]]));
-    models.push({ id, index: { name: index.name, machine_model_list: modelList }, files: modelFiles });
+    models.push({
+      id,
+      index: { name: index.name, machine_model_list: modelList },
+      files: modelFiles,
+    });
   }
-  return { id, name: index.name, version: index.version, description: index.description };
+  return {
+    id,
+    name: index.name,
+    version: index.version,
+    description: index.description,
+  };
 });
 writeFileSync(`${dist}models.js`, jsonModule(models));
+const effectiveFilamentId = (name, depth = 0) => {
+  if (depth > 20) return "";
+  const document = allDocuments.get(name);
+  if (!document) return "";
+  const own = typeof document.filament_id === "string" ? document.filament_id : "";
+  if (own && own !== "null") return own;
+  return typeof document.inherits === "string" && document.inherits
+    ? effectiveFilamentId(document.inherits, depth + 1)
+    : "";
+};
 const filamentIdTable = [];
 const seen = new Set();
-for (const id of ids) {
-  const index = readJson(`${profiles}/${id}.json`);
-  for (const { sub_path: subPath } of index.filament_list ?? []) {
-    const value = readJson(`${profiles}/${id}/${subPath}`);
-    const name = typeof value.name === "string" ? value.name : "";
-    const filamentId = typeof value.filament_id === "string" ? value.filament_id : "";
-    const at = name.indexOf("@");
-    if (at < 0 || !filamentId || filamentId === "null") continue;
-    const prefix = name.slice(0, Math.max(0, at - 1));
-    const key = prefix + "\0" + filamentId;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    filamentIdTable.push({ name: prefix, filament_id: filamentId });
-  }
+for (const [name, document] of allDocuments) {
+  if (document?.type !== "filament" || document.instantiation !== "true") continue;
+  const at = name.indexOf("@");
+  if (at < 0) continue;
+  const filamentId = effectiveFilamentId(name);
+  if (!filamentId || filamentId === "null") continue;
+  const prefix = name.slice(0, Math.max(0, at - 1));
+  const key = prefix + "\0" + filamentId;
+  if (seen.has(key)) continue;
+  seen.add(key);
+  filamentIdTable.push({ name: prefix, filament_id: filamentId });
 }
 filamentIdTable.sort((a, b) => a.name.localeCompare(b.name) || a.filament_id.localeCompare(b.filament_id));
 
