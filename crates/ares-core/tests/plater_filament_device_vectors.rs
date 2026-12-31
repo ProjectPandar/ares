@@ -151,3 +151,95 @@ async fn reopening_a_project_saved_with_its_presets_keeps_only_surviving_filamen
     let reopened = PlaterSession::load(bytes).unwrap();
     assert_eq!(reopened.filament_slots().slots, &before.slots[1..]);
 }
+
+fn window_catalog() -> String {
+    json!({"vendors": [{
+        "id": "BBL",
+        "index": {
+            "name": "BBL",
+            "machine_model_list": [{"name": "Bambu Lab X1 Carbon", "sub_path": "model.json"}],
+            "machine_list": [{"sub_path": "printer.json"}],
+            "process_list": [{"sub_path": "process.json"}],
+            "filament_list": [{"sub_path": "basic.json"}, {"sub_path": "four.json"}, {"sub_path": "p2.json"}]
+        },
+        "files": {
+            "model.json": {"name": "Bambu Lab X1 Carbon", "nozzle_diameter": "0.4"},
+            "printer.json": {"type": "machine", "name": MACHINE, "from": "system", "instantiation": "true", "printer_model": "Bambu Lab X1 Carbon", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "256x0", "256x256", "0x256"]},
+            "process.json": {"type": "process", "name": PROCESS, "from": "system", "instantiation": "true", "layer_height": "0.2"},
+            "p2.json": {"type": "filament", "name": "P2 PLA", "from": "system", "instantiation": "true", "inherits": "Bambu PLA Basic @BBL X1C", "compatible_printers": [MACHINE]},
+            "basic.json": {"type": "filament", "name": "Bambu PLA Basic @BBL X1C", "from": "system", "instantiation": "true", "filament_type": ["PLA"], "compatible_printers": [MACHINE]},
+            "four.json": {"type": "filament", "name": "Four", "from": "system", "instantiation": "true", "filament_type": ["PLA"], "compatible_printers": [MACHINE], "filament_dev_ams_drying_temperature": ["45", "50", "55", "60"]}
+        }
+    }], "imports": []}).to_string()
+}
+
+fn saved_raw(bytes: &[u8], name: &str) -> Value {
+    let mut archive = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    let mut entry = archive.by_name(name).unwrap();
+    let mut text = String::new();
+    entry.read_to_string(&mut text).unwrap();
+    serde_json::from_str(&text).unwrap()
+}
+
+async fn window_saved(filaments: &[&str]) -> Value {
+    let catalog = window_catalog();
+    let overrides = ConfigOverrides::default();
+    let selection =
+        json!({"machine": MACHINE, "process": PROCESS, "filaments": filaments}).to_string();
+    let request = || ProfileSliceRequest {
+        filename: "p2-list.3mf",
+        catalog_json: &catalog,
+        selection_json: &selection,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::None,
+    };
+    let session = PlaterSession::load_with_profiles(
+        include_bytes!("../../../tests/parity/opened-preset-selection/p2-list.3mf").to_vec(),
+        GuiProfileSliceRequest(request()),
+    )
+    .await
+    .unwrap();
+    let saved = session
+        .save_project_with_profiles(GuiProfileSliceRequest(request()))
+        .unwrap();
+    saved_raw(&saved, "Metadata/project_settings.config")
+}
+
+#[tokio::test]
+async fn window_save_writes_device_counts_for_its_slot_count() {
+    let three = window_saved(&[
+        "P2 PLA",
+        "Bambu PLA Basic @BBL X1C",
+        "Bambu PLA Basic @BBL X1C",
+    ])
+    .await;
+    let counts = three["filament_dev_value_count"].as_array().unwrap();
+    assert_eq!(counts.len(), 8);
+    for entry in counts {
+        let numbers = entry.as_str().unwrap().split(':').nth(1).unwrap();
+        assert_eq!(numbers.split(',').count(), 3);
+    }
+
+    let two = window_saved(&["Bambu PLA Basic @BBL X1C", "Four"]).await;
+    let counts = two["filament_dev_value_count"].as_array().unwrap();
+    assert_eq!(counts.len(), 8);
+    for entry in counts {
+        let numbers = entry.as_str().unwrap().split(':').nth(1).unwrap();
+        assert_eq!(numbers.split(',').count(), 2);
+    }
+    assert!(
+        counts
+            .iter()
+            .any(|entry| entry == "filament_dev_ams_drying_temperature:1,4")
+    );
+    assert_eq!(two[DEVICE_KEY], json!(["0", "45", "50", "55", "60"]));
+
+    let one = window_saved(&["P2 PLA"]).await;
+    assert!(
+        !one.as_object()
+            .unwrap()
+            .contains_key("filament_dev_value_count")
+    );
+    assert_eq!(one[DEVICE_KEY].as_array().unwrap().len(), 1);
+}
