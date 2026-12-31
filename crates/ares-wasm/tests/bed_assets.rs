@@ -32,7 +32,11 @@ fn bed_assets_reports_system_model_and_custom_override() {
             "model": {"kind": "vendor", "vendor": "BBL", "file": "bed.stl"},
             "texture": {"kind": "vendor", "vendor": "BBL", "file": "logo.svg"},
             "bedTypeLogo": true,
-            "caliLines": true
+            "caliLines": true,
+            "parts": [
+                {"x": 10.0, "y": 130.0, "w": 10.0, "h": 110.0, "file": "bbl_bed_pc_left.svg"},
+                {"x": 74.0, "y": -10.0, "w": 148.0, "h": 12.0, "file": "bbl_bed_pc_bottom.svg"}
+            ]
         })
     );
     let custom: Value = serde_json::from_str(
