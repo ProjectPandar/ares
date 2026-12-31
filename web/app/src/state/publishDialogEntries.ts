@@ -48,6 +48,8 @@ export function buildPublishSelection(
     if (tab.mixed) {
       entries.push({
         ...identity,
+        preset_name: "",
+        setting_id: "",
         keys: [...keys.mixed_keys],
         full: false,
         full_keys: [],

@@ -65,6 +65,19 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
     }),
   );
   const filamentTitles = Object.fromEntries(aliases.map((alias, slot) => [slot, alias]).filter(([, alias]) => alias));
+  const slotViews = scene.filamentSlots?.slots ?? [];
+  if (slotViews.length > 0) {
+    values = {
+      ...values,
+      filament_is_mixed: slotViews.map((slot) => (slot.isMixed ? "1" : "0")),
+      filament_colour: slotViews.map((slot) => slot.colour),
+      filament_settings_id: slotViews.map((slot) => slot.preset),
+      filament_mixed_components: slotViews.map((slot) => slot.components.join(",")),
+      filament_mixed_sublayer_ratios: slotViews.map((slot) =>
+        slot.percentages.map((percent) => (percent / 100).toFixed(4)).join(","),
+      ),
+    };
+  }
   values = { ...values, ...overrides, ...processDraft };
   const dirtyKeys = [
     ...Object.keys(overrides),
@@ -72,6 +85,15 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
     ...Object.keys(printerDraft),
     ...Object.values(filamentDrafts).flatMap((draft) => Object.keys(draft)),
   ];
+  console.log(
+    "PUBVAL",
+    JSON.stringify({
+      mixed: values.filament_is_mixed,
+      comps: values.filament_mixed_components,
+      raw: scene.settings?.filament?.filament_is_mixed,
+      proj: scene.settings?.project?.filament_is_mixed,
+    }),
+  );
   const extruderList = extruders();
   const model = publishPageModel({
     defs: useApp.getState().configDefs,
@@ -88,10 +110,27 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
   return { model, keys, values, settingIds };
 }
 
+export function mixedComponents(values: OptionMap, slot: number): number[] {
+  return rawSlot(values.filament_mixed_components, slot)
+    .split(",")
+    .map((token) => Number.parseInt(token, 10))
+    .filter((component) => Number.isFinite(component) && component > 0);
+}
+
+export function slotColour(values: OptionMap, slot: number): string {
+  return rawSlot(values.filament_colour, slot) || "#D9D9D9";
+}
+
 export function rawSlot(value: unknown, slot: number): string {
-  if (!Array.isArray(value)) return slot === 0 && value !== undefined && value !== null ? String(value) : "";
-  const item = value[slot];
-  return item === undefined || item === null ? "" : String(item);
+  if (Array.isArray(value)) {
+    const item = value[slot];
+    return item === undefined || item === null ? "" : String(item);
+  }
+  if (typeof value === "string" && /[;,]/.test(value)) {
+    const item = value.split(/[;,]/)[slot];
+    return item === undefined ? "" : item.trim();
+  }
+  return slot === 0 && value !== undefined && value !== null ? String(value) : "";
 }
 
 export function normalizeFilamentType(value: string, defs: ReadonlyMap<string, { enum_values: string[] }>): string {

@@ -8,6 +8,7 @@ import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { useApp } from "./store";
 import type { PresetSelection } from "./store";
 
+// Stopgap until another branch supplies the presets of an opened project.
 function selectionFromSettings(
   scene: NonNullable<ReturnType<typeof useApp.getState>["scene"]>,
 ): PresetSelection | null {
