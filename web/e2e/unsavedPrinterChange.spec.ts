@@ -226,7 +226,7 @@ test("filament pick with several slots asks nothing; the editor asks", async ({ 
   await expect(dialog).toHaveCount(0);
 });
 
-test("printer change Cancel keeps a compatible process and completes the switch", async ({ page }) => {
+test("printer change keeps a compatible process without asking and completes the switch", async ({ page }) => {
   await openProject(page, H2D);
   await pickPrinter(page, "Bambu Lab P1S");
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
@@ -241,12 +241,37 @@ test("printer change Cancel keeps a compatible process and completes the switch"
   await layerHeight(page).press("Enter");
   await expect(layerHeight(page)).toHaveValue("0.24");
   await pickPrinter(page, "Bambu Lab X1 Carbon");
-  const processQuestion = prompt(page);
-  await expect(processQuestion).toBeVisible();
-  await expect(processQuestion).toContainText("0.20mm Standard @BBL X1C");
-  await processQuestion.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(prompt(page)).toHaveCount(0);
   await expect(printer(page)).toHaveAttribute("title", /Bambu Lab X1 Carbon/, { timeout: 60_000 });
+  await expect(prompt(page)).toHaveCount(0);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.24");
+});
+
+test("printer change keeps a compatible filament without asking", async ({ page }) => {
+  await openProject(page, MIXED);
+  await pickPrinter(page, "Bambu Lab X1 Carbon");
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
+  await page
+    .getByRole("listbox", { name: "Filament 1 preset", exact: true })
+    .getByRole("option", { name: "Bambu PLA Pure @BBL X1C", exact: true })
+    .click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await pickPrinter(page, "Bambu Lab P1S");
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expert(page);
+  await openFilament(page, 1);
+  const settings = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  await filamentTab(settings);
+  const density = settings.getByRole("textbox", { name: "filament_density", exact: true });
+  await density.fill("1.41");
+  await density.blur();
+  await expect(density).toHaveValue("1.41");
+  await settings.locator("button.close").first().click();
+  await expect(settings).toHaveCount(0);
+  await pickPrinter(page, "Bambu Lab X1 Carbon");
+  await expect(printer(page)).toHaveAttribute("title", /Bambu Lab X1 Carbon/, { timeout: 60_000 });
+  await expect(prompt(page)).toHaveCount(0);
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  expect(await densityValue(page, 1)).toBe("1.41");
 });
