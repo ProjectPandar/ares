@@ -160,7 +160,28 @@ fn towers_of_opened_projects_match_native() {
 #[test]
 fn two_plates_share_one_stored_position() {
     let path = "validation/print-bed-two-plates.3mf";
-    if let Some(count) = compare(path, &fixture(path)) {
+    let project = rewrite_archive(&fixture(path), |name, text| {
+        if name == "3D/3dmodel.model" {
+            let item = text
+                .split("<item ")
+                .nth(1)
+                .and_then(|part| part.split("/>").next())
+                .map(|part| format!("<item {part}/>"))
+                .expect("item");
+            let copy = item.replace("441.439205 115.992105 46", "128.5 128.5 46");
+            Some(text.replace("</build>", &format!("{copy}\n </build>")))
+        } else if name == "Metadata/model_settings.config" {
+            let instance = "<model_instance><metadata key=\"object_id\" value=\"2\"/><metadata key=\"instance_id\" value=\"1\"/><metadata key=\"identify_id\" value=\"134\"/></model_instance>";
+            Some(text.replacen(
+                "<plate>\n    <metadata key=\"plater_id\" value=\"1\"/>",
+                &format!("<plate>\n    <metadata key=\"plater_id\" value=\"1\"/>\n    {instance}"),
+                1,
+            ))
+        } else {
+            None
+        }
+    });
+    if let Some(count) = compare(path, &project) {
         assert_eq!(count, 2);
     }
 }
