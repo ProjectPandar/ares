@@ -158,7 +158,8 @@ clip values; `ConfigValueFormatter.cpp:73-319` formats values.
 |---|---|---|---|
 | Storage | AppConfig key `save_preset_choise`; value is the string of `int(Action)`: 1 Transfer, 2 Discard, 3 Save (`ShowModal`, `:915-930`; `Action` enum in `.hpp:246-252`) | `storedConfig.savePresetChoice` number 1/2/3, saved to localStorage `ares.config` (`unsavedChanges.ts:87,114-117`; `persistence.ts:94,203,255-257`) | **same mapping/storage** (different file) |
 | When shown / saved | Checkbox visible only with `REMEMBER_CHOISE`; stored only when modal returns non-cancel and checkbox checked; Cancel via close box stores nothing (`:923-928`) | `req.remember` controls checkbox (`UnsavedChangesDialog.tsx:472-479`); `finish()` stores when `remember && action !== "cancel"` (`:227-233`) | **same** |
-| Replay condition | `(m_buttons & REMEMBER_CHOISE) && choise nonempty && (1 << result) & (m_buttons | DONT_SAVE)`: returns 0 immediately with `m_exit_action=Action(result)`. Bit test: Transfer (1) needs `KEEP` (2), Discard (2) needs `SAVE` (4), Save (3) always passes because `DONT_SAVE` (8) is OR'ed. Remembered Save therefore closes the dialog without `save()` having filled `names_and_types` (native quirk) | `rememberedPresetAction` (`preset_transfer.rs:488-504`): Transfer requires `transfer` in actions; Discard requires `save` in actions; Save is always allowed **but** `askUnsavedPresetDialog` only returns remembered action when `remembered !== "save"` (`unsavedChanges.ts:95-100`) | **different**: Ares deliberately reopens the dialog for a remembered Save; Transfer/Discard gating matches native bits for live prompts |
+| Replay condition | `(m_buttons & REMEMBER_CHOISE) && choise nonempty && (1 << result) & (m_buttons | DONT_SAVE)`: returns 0 immediately with `m_exit_action=Action(result)`. Bit test: Transfer (1) needs `KEEP` (2), Discard (2) needs `SAVE` (4), Save (3) always passes because `DONT_SAVE` (8) is OR'ed. Remembered Save therefore closes the dialog without `save()` having filled `names_and_types` (native quirk) | `rememberedPresetAction` (`preset_transfer.rs:488-504`) now returns Save too (always allowed, matching the native bit test). `askUnsavedPresetDialog` (`unsavedChanges.ts:90-135`) handles a remembered Save by saving all ticked rows through `onSave` when no name dialog is needed (own presets), and by opening the dialog when a system/default/bundle preset needs a name; it does not reproduce the native empty-`names_and_types` loss quirk | **different (intentional)**: remembered Save saves all rows instead of losing them; Transfer/Discard gating matches native bits |
+| Compatibility check of the edited dependent preset | `Tab.cpp:7613-7619,7661-7665` tests `get_edited_preset_with_vendor_profile()` (the edited preset), so editing its `compatible_printers`/`compatible_prints` list or condition can change whether the question is asked | `presetSwitch.ts:169-204,240-285` checks the stored name through `catalog.filterCompatible(...)`. The page renders `compatible_printers`/`compatible_prints` as read-only `widget` rows (`SettingsPages.tsx:192`) but `compatible_printers_condition`/`compatible_prints_condition` as editable option rows (`presetLayout.ts:702-727`); an edit of a condition on a preset with an empty compatible list can therefore still change native compatibility while Ares checks the stored name (left as a limitation in this slice) | **different (condition edits only)** |
 | Preference row | Preferences > Control > `Clear my choice on...` > `Unsaved presets` [Clear], tooltip `Clear my choice on the unsaved presets.` clears `save_preset_choise`; sibling `Unsaved projects` clears `save_project_choise` (`Preferences.cpp:1975-1986`) | `ClearChoices.tsx:1-30` under Control; calls `clearSavePresetChoice` / `clearSaveProjectChoice` (`persistence.ts:255-261`) | **same** (labels/behaviour) |
 
 ---
@@ -213,6 +214,17 @@ exists in `web/app/src` or `crates/ares-core/src`.
 | Result | `Yes` copies each ticked `(option,index)` slice into `m_config`, reloads config, updates changed UI; `No` closes; if no differing options, message `No modifications need to be copied.` (`Tab.cpp:9525-9564`) | — | **missing** |
 
 ---
+
+### Implementation status after slices A–D
+
+- A (printer dirty prompt) and B (compatible dependent presets / variant drop warning) are in
+  `43d22ff661`, `68e1b0c758`, `698c2d839f`, `a5b6397bbc`.
+- C (no extra Cancel button; remembered Save) is in `701a360040`, `61cb36638f`; preference row
+  was already present.
+- D (type order, `: unsaved changes` titles, colour swatches, new/unticked colours, clip
+  rule, dependent-only tooltips + wiki link, FullCompare marked lines and OK) is in
+  `d00e5eee4c`, `97e5137bab`.
+- Compare presets (E) and SyncExtruderParams (F) remain as proposed below.
 
 ## 6. Proposal in slices (each with a red test first)
 
