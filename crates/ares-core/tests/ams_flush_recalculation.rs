@@ -1,10 +1,11 @@
 //! `Sidebar::sync_ams_list`'s flush loop (`Plater.cpp:6469-6478`): new slots always, a changed
 //! colour unless disabled, a changed support state only with `all`; each slot only its own
-//! transitions.
+//! transitions. The table covers every preference for every row of the flush trigger table that
+//! the AMS sync owns.
 
 use ares_core::{
-    AmsSyncRequest, ConfigOverrides, GuiProfileSliceRequest, Placement, PresetCatalogHandle,
-    ProfileSliceRequest, recalculate_flushing_volumes,
+    AmsSyncProject, AmsSyncRequest, AutoCalculateFlush, ConfigOverrides, GuiProfileSliceRequest,
+    Placement, PresetCatalogHandle, ProfileSliceRequest, recalculate_flushing_volumes,
 };
 use serde_json::{Value, json};
 
@@ -85,20 +86,19 @@ fn state(filaments: &[&str], colours: &[&str], matrix: &[f64], vector: &[f64]) -
     })
 }
 
-fn sync(
-    catalog_json: &str,
+fn request(
     filaments: &[&str],
     colours: &[&str],
     matrix: &[f64],
     vector: &[f64],
     trays: Vec<Value>,
     preference: &str,
-) -> ares_core::FlushData {
+) -> Value {
     let mut tray_map = serde_json::Map::new();
     for (index, value) in trays.into_iter().enumerate() {
         tray_map.insert((65536 + index as i32).to_string(), value);
     }
-    let request: AmsSyncRequest = serde_json::from_value(json!({
+    json!({
         "printer": "Acme SM",
         "process": "Standard",
         "installed_filaments": ["Acme PLA", "Acme PETG", "Acme Support"],
@@ -106,15 +106,29 @@ fn sync(
         "mode": {"kind": "overwrite"},
         "auto_calculate_flush": preference,
         "trays": tray_map
-    }))
-    .unwrap();
+    })
+}
+
+fn sync(catalog_json: &str, request: Value) -> Vec<f64> {
+    let request: AmsSyncRequest = serde_json::from_value(request).unwrap();
     let handle = PresetCatalogHandle::from_json(catalog_json).unwrap();
-    let result = handle.sync_ams_list(&request).unwrap();
-    ares_core::FlushData {
-        flush_volumes_matrix: result.state.slots.flush_volumes_matrix,
-        flush_volumes_vector: result.state.slots.flush_volumes_vector,
-        flush_multiplier: result.state.slots.flush_multiplier,
-    }
+    handle
+        .sync_ams_list(&request)
+        .unwrap()
+        .state
+        .slots
+        .flush_volumes_matrix
+}
+
+fn hub_sync(catalog_json: &str, project: Value, hub: Value) -> Vec<f64> {
+    let project: AmsSyncProject = serde_json::from_value(project).unwrap();
+    let handle = PresetCatalogHandle::from_json(catalog_json).unwrap();
+    handle
+        .sync_hub_ams_list(hub.to_string().as_bytes(), project)
+        .unwrap()
+        .state
+        .slots
+        .flush_volumes_matrix
 }
 
 fn auto_matrix(
@@ -169,129 +183,159 @@ fn touches(cell: usize, count: usize, slot: usize) -> bool {
 const HAND: [f64; 9] = [0.0, 111.0, 112.0, 113.0, 0.0, 115.0, 116.0, 117.0, 0.0];
 const VECTOR: [f64; 6] = [140.0; 6];
 
-#[test]
-fn a_new_slot_is_recalculated_even_with_the_preference_disabled() {
-    let catalog = catalog().to_string();
-    let vector = [140.0, 140.0];
-    let result = sync(
-        &catalog,
-        &["Acme PLA"],
-        &["#CF3020"],
-        &[0.0],
-        &vector,
-        vec![
-            tray("0", "PLA", "PLA", "#CF3020", true),
-            tray("1", "PLA", "PLA", "#307CC0", true),
-        ],
-        "disabled",
-    );
-    let expected = auto_matrix(
-        &catalog,
-        &["Acme PLA", "Acme PLA"],
-        &["#CF3020", "#307CC0"],
-        &[140.0, 140.0, 140.0, 140.0],
-        &[0.0, 0.0, 0.0, 0.0],
-    );
-    assert_eq!(result.flush_volumes_matrix, expected);
+#[derive(Clone, Copy)]
+enum Row {
+    NewSlot,
+    Colour,
+    Support,
 }
 
 #[test]
-fn a_changed_colour_recalculates_its_slot_only_for_colour_change_and_all() {
+fn the_ams_flush_preference_table() {
     let catalog = catalog().to_string();
-    let filaments = ["Acme PLA", "Acme PLA", "Acme PLA"];
-    let colours = ["#CF3020", "#307CC0", "#00C1AE"];
-    let trays = || {
-        vec![
-            tray("0", "PLA", "PLA", "#123456", true),
-            tray("1", "PLA", "PLA", "#307CC0", false),
-            tray("2", "PLA", "PLA", "#00C1AE", false),
-        ]
-    };
-    let expected = auto_matrix(
-        &catalog,
-        &filaments,
-        &["#123456", "#307CC0", "#00C1AE"],
-        &VECTOR,
-        &HAND,
-    );
-    for preference in ["color change", "all"] {
-        let result = sync(
-            &catalog,
-            &filaments,
-            &colours,
-            &HAND,
-            &VECTOR,
-            trays(),
-            preference,
-        );
-        for cell in 0..9 {
-            let expected = if touches(cell, 3, 0) {
+    let cases = [
+        (Row::NewSlot, "disabled", [true, true, true]),
+        (Row::NewSlot, "color change", [true, true, true]),
+        (Row::NewSlot, "all", [true, true, true]),
+        (Row::Colour, "disabled", [false, false, false]),
+        (Row::Colour, "color change", [true, false, false]),
+        (Row::Colour, "all", [true, false, false]),
+        (Row::Support, "disabled", [false, false, false]),
+        (Row::Support, "color change", [false, false, false]),
+        (Row::Support, "all", [false, true, false]),
+    ];
+    for (row, preference, recalculated) in cases {
+        let (matrix, expected) = match row {
+            Row::NewSlot => {
+                let matrix = sync(
+                    &catalog,
+                    request(
+                        &["Acme PLA"],
+                        &["#CF3020"],
+                        &[0.0],
+                        &[140.0, 140.0],
+                        vec![
+                            tray("0", "PLA", "PLA", "#CF3020", true),
+                            tray("1", "PLA", "PLA", "#307CC0", true),
+                        ],
+                        preference,
+                    ),
+                );
+                let expected = auto_matrix(
+                    &catalog,
+                    &["Acme PLA", "Acme PLA"],
+                    &["#CF3020", "#307CC0"],
+                    &[140.0, 140.0, 140.0, 140.0],
+                    &[0.0, 0.0, 0.0, 0.0],
+                );
+                (matrix, expected)
+            }
+            Row::Colour => {
+                let matrix = sync(
+                    &catalog,
+                    request(
+                        &["Acme PLA", "Acme PLA", "Acme PLA"],
+                        &["#CF3020", "#307CC0", "#00C1AE"],
+                        &HAND,
+                        &VECTOR,
+                        vec![
+                            tray("0", "PLA", "PLA", "#123456", true),
+                            tray("1", "PLA", "PLA", "#307CC0", false),
+                            tray("2", "PLA", "PLA", "#00C1AE", false),
+                        ],
+                        preference,
+                    ),
+                );
+                let expected = auto_matrix(
+                    &catalog,
+                    &["Acme PLA", "Acme PLA", "Acme PLA"],
+                    &["#123456", "#307CC0", "#00C1AE"],
+                    &VECTOR,
+                    &HAND,
+                );
+                (matrix, expected)
+            }
+            Row::Support => {
+                let matrix = sync(
+                    &catalog,
+                    request(
+                        &["Acme PLA", "Acme PLA", "Acme PETG"],
+                        &["#CF3020", "#307CC0", "#00C1AE"],
+                        &HAND,
+                        &VECTOR,
+                        vec![
+                            tray("0", "PLA", "PLA", "#CF3020", false),
+                            tray("1", "SUP", "PLA", "#307CC0", true),
+                            tray("2", "PETG", "PETG", "#00C1AE", false),
+                        ],
+                        preference,
+                    ),
+                );
+                let expected = auto_matrix(
+                    &catalog,
+                    &["Acme PLA", "Acme Support", "Acme PETG"],
+                    &["#CF3020", "#307CC0", "#00C1AE"],
+                    &VECTOR,
+                    &HAND,
+                );
+                (matrix, expected)
+            }
+        };
+        for cell in 0..matrix.len() {
+            let expected = if matches!(row, Row::NewSlot) {
+                expected[cell]
+            } else if (0..3).any(|slot| recalculated[slot] && touches(cell, 3, slot)) {
                 expected[cell]
             } else {
                 HAND[cell]
             };
             assert_eq!(
-                result.flush_volumes_matrix[cell], expected,
-                "{preference} cell {cell}"
+                matrix[cell],
+                expected,
+                "{preference} cell {cell} ({})",
+                match row {
+                    Row::NewSlot => "new slot",
+                    Row::Colour => "colour",
+                    Row::Support => "support",
+                }
             );
         }
     }
-    let result = sync(
-        &catalog,
-        &filaments,
-        &colours,
-        &HAND,
-        &VECTOR,
-        trays(),
-        "disabled",
-    );
-    assert_eq!(result.flush_volumes_matrix, HAND);
 }
 
 #[test]
-fn a_changed_support_state_recalculates_its_slot_only_with_all() {
+fn hub_ams_sync_passes_the_preference_through() {
     let catalog = catalog().to_string();
-    let filaments = ["Acme PLA", "Acme PLA", "Acme PETG"];
-    let colours = ["#CF3020", "#307CC0", "#00C1AE"];
-    let trays = || {
-        vec![
-            tray("0", "PLA", "PLA", "#CF3020", false),
-            tray("1", "SUP", "PLA", "#307CC0", true),
-            tray("2", "PETG", "PETG", "#00C1AE", false),
-        ]
+    let project = |preference: AutoCalculateFlush| {
+        json!({
+            "printer": "Acme SM",
+            "process": "Standard",
+            "installed_filaments": ["Acme PLA", "Acme PETG", "Acme Support"],
+            "state": state(
+                &["Acme PLA", "Acme PLA"],
+                &["#111111", "#222222"],
+                &[0.0, 111.0, 222.0, 0.0],
+                &[140.0; 4]
+            ),
+            "mode": {"kind": "overwrite"},
+            "auto_calculate_flush": preference
+        })
     };
-    let after = ["Acme PLA", "Acme Support", "Acme PETG"];
-    let expected = auto_matrix(&catalog, &after, &colours, &VECTOR, &HAND);
-    let result = sync(
+    let hub = json!({"materials": {"ams_units": [{"unit_id": "0", "toolhead": "R", "trays": [
+        {"tray_id": "0", "type": "PLA", "color": "CF3020", "multi_color": ["CF3020"],
+            "filament_id": "PLA", "exists": true},
+        {"tray_id": "1", "type": "PLA", "color": "307CC0", "multi_color": ["307CC0"],
+            "filament_id": "PLA", "exists": true}
+    ]}], "external_spools": []}});
+    let disabled = hub_sync(&catalog, project(AutoCalculateFlush::Disabled), hub.clone());
+    assert_eq!(disabled, [0.0, 111.0, 222.0, 0.0]);
+    let all = hub_sync(&catalog, project(AutoCalculateFlush::All), hub);
+    let expected = auto_matrix(
         &catalog,
-        &filaments,
-        &colours,
-        &HAND,
-        &VECTOR,
-        trays(),
-        "all",
+        &["Acme PLA", "Acme PLA"],
+        &["#CF3020", "#307CC0"],
+        &[140.0; 4],
+        &[0.0, 111.0, 222.0, 0.0],
     );
-    for cell in 0..9 {
-        let expected = if touches(cell, 3, 1) {
-            expected[cell]
-        } else {
-            HAND[cell]
-        };
-        assert_eq!(
-            result.flush_volumes_matrix[cell], expected,
-            "all cell {cell}"
-        );
-    }
-    for preference in ["color change", "disabled"] {
-        let result = sync(
-            &catalog,
-            &filaments,
-            &colours,
-            &HAND,
-            &VECTOR,
-            trays(),
-            preference,
-        );
-        assert_eq!(result.flush_volumes_matrix, HAND, "{preference}");
-    }
+    assert_eq!(all, expected);
 }
