@@ -190,7 +190,8 @@ fn read_archive(
         &mut objects,
         &mut config_substitutions,
     )?;
-    crate::project::texture_displacement::TextureDisplacement::load(&mut archive, &mut objects)?;
+    let loader_errors =
+        crate::project::texture_displacement::TextureDisplacement::load(&mut archive, &mut objects);
     ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
     crate::project::layer_height_profiles::load(&mut archive, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &mut objects)?;
@@ -213,6 +214,7 @@ fn read_archive(
             model.set_plate_settings(model_settings.plates);
         }
         model.set_cli_loaded_cursor(saved_plate_count);
+        model.set_loader_errors(loader_errors);
         return Ok(ThreeMfImport {
             model,
             info,
@@ -294,6 +296,7 @@ fn read_archive(
     let mut model = Project::new(models, objects, metadata.plates, settings, documents);
     model.has_plate_records = !model.plates().is_empty();
     model.set_cli_loaded_cursor(saved_plate_count);
+    model.set_loader_errors(loader_errors);
     model.plates_custom_gcodes = crate::project::plate_custom_gcodes::load(&mut archive)?;
     Ok(ThreeMfImport {
         model,

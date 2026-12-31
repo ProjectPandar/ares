@@ -1,10 +1,9 @@
 use super::{SliceError, invalid};
 
 // Single admitted-kind list shared by both saved-export routes.
-// The writer emits support, seam, colour and fuzzy-skin painting on
-// both routes (bbs_3mf.cpp:7763-7798), and the slice pipeline consumes
-// all four. Texture painting (bbs_3mf.cpp:7800-7812) has no destination
-// here and stays refused on both routes.
+// The writer emits support, seam, colour, fuzzy-skin and texture-displacement
+// painting on both routes (bbs_3mf.cpp:7763-7821); the texture masks are kept
+// with the volume's texture_displacement metadata, JSON and PNG members.
 const ADMITTED: [&[u8]; 12] = [
     b"paint_color",
     b"paint_seam",

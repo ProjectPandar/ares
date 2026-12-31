@@ -225,7 +225,7 @@ pub fn export_assembled_project_3mf(
     completed: &mut Vec<(u32, SlicedPlate)>,
     mut on_plate: impl FnMut(u32, &[u8], &SlicedPlate) -> Result<(), SliceError>,
 ) -> Result<Vec<u8>, SliceError> {
-    let objects = build_objects(project)?;
+    let (objects, texture_members) = build_objects(project)?;
     let plate_records = collect_plate_records(project);
     let empty_metadata = BTreeMap::new();
     let loaded_metadata = if request.is_list {
@@ -256,7 +256,7 @@ pub fn export_assembled_project_3mf(
                 None,
                 Vec::new(),
                 None,
-                Vec::new(),
+                texture_members,
             ),
             (None, request.min_save, true),
         );
@@ -402,7 +402,7 @@ pub fn export_assembled_project_3mf(
             None,
             Vec::new(),
             None,
-            Vec::new(),
+            texture_members,
         ),
         (None, request.min_save, true),
     )

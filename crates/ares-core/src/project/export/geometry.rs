@@ -100,6 +100,62 @@ pub(super) fn cut_mesh_center_shift(object: &crate::ProjectObject) -> Option<f64
     (shift != 0.0).then_some(shift)
 }
 
+/// The volume's Native `ObjectBase` id at saved-project load (`bbs_3mf.cpp:2211-2219`).
+pub(super) fn texture_volume_id(project: &crate::Project, object_id: u32, volume_id: u32) -> u32 {
+    let mut ordinal = 0usize;
+    for object in project.objects() {
+        for volume in object.volumes() {
+            if object.id() == object_id && volume.id() == volume_id {
+                return crate::project::domain::object_id::ObjectIdCounter::loaded_volume_id(
+                    project.objects(),
+                    ordinal,
+                );
+            }
+            ordinal += 1;
+        }
+    }
+    panic!("texture volume belongs to the project");
+}
+
+/// PNG/JSON members of every painted volume in `project`, in load order.
+pub(super) fn texture_members(project: &crate::Project) -> Vec<(String, Vec<u8>)> {
+    let mut members = Vec::new();
+    for object in project.objects() {
+        for volume in object.volumes() {
+            let Some(texture) = volume.texture_displacement() else {
+                continue;
+            };
+            if !texture.has_layers() {
+                continue;
+            }
+            let (_, mut files) = texture.write(texture.native_volume_id());
+            members.append(&mut files);
+        }
+    }
+    members
+}
+
+/// Adds the volume's `texture_displacement` metadata and returns its PNG/JSON archive members.
+pub(super) fn attach_texture_displacement(
+    part: &mut Part,
+    volume: &crate::ProjectVolume,
+    id: u32,
+    members: &mut Vec<(String, Vec<u8>)>,
+) {
+    let Some(texture) = volume.texture_displacement() else {
+        return;
+    };
+    if !texture.has_layers() {
+        return;
+    }
+    let (json_path, mut files) = texture.write(id);
+    part.metadata.push(Metadata {
+        key: "texture_displacement".into(),
+        value: json_path,
+    });
+    members.append(&mut files);
+}
+
 impl Object {
     fn from_placed_stl_object(
         object: &crate::ProjectObject,

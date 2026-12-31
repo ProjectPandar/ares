@@ -131,14 +131,12 @@ pub(crate) fn write(
                     }
                     part.metadata
                         .extend(geometry::volume_config_metadata(volume)?);
-                    if let Some(texture) = volume.texture_displacement()
-                        && texture.has_layers()
-                    {
-                        let (json_path, mut members) = texture.write(volume.id());
-                        part.metadata
-                            .push(field("texture_displacement", &json_path));
-                        texture_members.append(&mut members);
-                    }
+                    geometry::attach_texture_displacement(
+                        &mut part,
+                        volume,
+                        volume.id(),
+                        &mut texture_members,
+                    );
                     if object.multi_groove {
                         part.mesh.use_f32_vertices = true;
                     }

@@ -248,6 +248,9 @@ pub(super) fn log_loaded_diagnostics(
     if let Some(reason) = loaded.embedded_settings_parse_error() {
         diagnostics.embedded_settings_parse_error(reason);
     }
+    for error in loaded.loader_errors() {
+        diagnostics.error(format_args!("{error}"));
+    }
     for _ in 0..loaded.failed_convex_hull_count() {
         diagnostics.convex_hull_failed();
     }

@@ -269,7 +269,8 @@ fn load_project_from_archive(
     super::domain::normalize_volume_offsets(&mut objects);
     super::cut_information::load(archive, &mut objects)?;
     super::layer_config_ranges::load(archive, &mut objects, &mut substitutions)?;
-    super::texture_displacement::TextureDisplacement::load(archive, &mut objects)?;
+    let loader_errors =
+        super::texture_displacement::TextureDisplacement::load(archive, &mut objects);
     ConfigSubstitution::sort_remove_duplicates(&mut substitutions);
     super::layer_height_profiles::load(archive, &mut objects)?;
     super::brim_ear_points::load(archive, &mut objects).map_err(model_read)?;
@@ -330,6 +331,7 @@ fn load_project_from_archive(
     project.apply_legacy_bbl_wrapping_disable();
     project.cli_saved_bed = project.capture_cli_refresh_bed(&saved_bed_raw);
     project.plates_custom_gcodes = plates_custom_gcodes;
+    project.set_loader_errors(loader_errors);
     // Native seeds these fields for every archive (`bbs_3mf.cpp:2361-2375`), but the plain
     // route fills them itself in `build_plain_load`, so leave `model_settings.config`-less
     // non-BBL files alone. A plater session seeds them after its load.

@@ -77,9 +77,12 @@ pub(super) fn unsliced_settings(
     }
 }
 
-pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, SliceError> {
+pub(super) fn build_objects(
+    project: &Project,
+) -> Result<(Vec<geometry::Object>, Vec<(String, Vec<u8>)>), SliceError> {
     let assembled = project.is_cli_assembled();
-    project
+    let mut texture_members: Vec<(String, Vec<u8>)> = Vec::new();
+    let objects = project
         .objects()
         .iter()
         .enumerate()
@@ -103,7 +106,22 @@ pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, 
             let parts = object
                 .volumes()
                 .iter()
-                .map(|volume| build_part(volume, object.name(), assembled))
+                .map(|volume| {
+                    let mut part = build_part(volume, object.name(), assembled)?;
+                    let id = volume
+                        .texture_displacement()
+                        .map(|texture| texture.native_volume_id())
+                        .unwrap_or_else(|| {
+                            geometry::texture_volume_id(project, object.id(), volume.id())
+                        });
+                    geometry::attach_texture_displacement(
+                        &mut part,
+                        volume,
+                        id,
+                        &mut texture_members,
+                    );
+                    Ok(part)
+                })
                 .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(geometry::Object {
                 name: object.name().to_owned(),
@@ -124,7 +142,8 @@ pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, 
                 auto_drop: object.instances().iter().all(ProjectInstance::auto_drop),
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>, SliceError>>()?;
+    Ok((objects, texture_members))
 }
 
 fn build_part(

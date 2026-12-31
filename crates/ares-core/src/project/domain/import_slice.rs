@@ -74,6 +74,7 @@ impl Project {
             cli_filament_count: self.cli_filament_count,
             cli_plate_replaced: self.cli_plate_replaced.clone(),
             cli_report_settings: self.cli_report_settings,
+            loader_errors: self.loader_errors.clone(),
         }
     }
 

@@ -326,6 +326,7 @@ impl Project {
             cli_enable_timelapse: self.cli_enable_timelapse,
             embedded_config_nonempty: self.embedded_config_nonempty,
             wrapping_removed: self.wrapping_removed,
+            loader_errors: self.loader_errors.clone(),
             merged_saved_first: self.merged_saved_first,
             merged_saved_plate_size: self.merged_saved_plate_size,
             cli_loaded_object_id: self.cli_loaded_object_id,

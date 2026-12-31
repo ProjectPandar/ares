@@ -21,6 +21,7 @@ pub(in crate::project::export) struct PlainWriterMembers {
     pub(in crate::project::export) stored_members: Vec<(String, Vec<u8>)>,
     pub(in crate::project::export) cut_information: Option<(String, Vec<u8>)>,
     pub(in crate::project::export) custom_gcodes: Option<(String, Vec<u8>)>,
+    pub(in crate::project::export) texture_members: Vec<(String, Vec<u8>)>,
 }
 
 impl PlainWriterMembers {
@@ -40,6 +41,7 @@ impl PlainWriterMembers {
                     template: super::super::scene::text(raw, "template_custom_gcode"),
                 },
             ),
+            texture_members: super::texture_members(project),
         })
     }
 }

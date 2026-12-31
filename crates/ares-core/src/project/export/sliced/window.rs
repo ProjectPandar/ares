@@ -86,6 +86,8 @@ pub(crate) fn export_window_sliced_3mf(
             None,
             project.documents().project_presets.clone(),
             cut_information,
+            // SkipModel writes no object/part records, so bbs_3mf.cpp:8314 skips the
+            // add_texture_displacement() call and writes no texture members.
             Vec::new(),
         ),
         (None, true, true),

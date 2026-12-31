@@ -157,6 +157,8 @@ pub struct Project {
     cli_plate_replaced: Vec<(String, Option<super::raw_settings::RawConfigValue>)>,
     /// Global `normalize_fdm` report values before plate settings apply (`OrcaSlicer.cpp:6927-6932`).
     cli_report_settings: (f32, i32, f32),
+    /// Recoverable importer errors (`bbs_3mf.cpp:817-825`), logged after the load.
+    loader_errors: Vec<String>,
 }
 
 impl Project {
@@ -214,7 +216,16 @@ impl Project {
             cli_filament_count: None,
             cli_plate_replaced: Vec::new(),
             cli_report_settings: (0.0, 0, 0.0),
+            loader_errors: Vec::new(),
         }
+    }
+
+    pub fn loader_errors(&self) -> &[String] {
+        &self.loader_errors
+    }
+
+    pub(crate) fn set_loader_errors(&mut self, errors: Vec<String>) {
+        self.loader_errors = errors;
     }
 
     pub(crate) fn report_settings(&self) -> (f32, i32, f32) {

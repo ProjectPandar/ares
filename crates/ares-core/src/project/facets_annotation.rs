@@ -31,6 +31,12 @@ fn is_leaf_entry(entry: &[u8]) -> bool {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct TriangleCodes<const MAX_STATE: u8 = SELECTOR_MAX_STATE>(Vec<u8>);
 
+impl<const MAX_STATE: u8> TriangleCodes<MAX_STATE> {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 impl<'de, const MAX_STATE: u8> Deserialize<'de> for TriangleCodes<MAX_STATE> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;

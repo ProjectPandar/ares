@@ -101,6 +101,7 @@ pub(crate) fn build_plain_load(
         return Err(deferred("expected one object"));
     }
     let mut objects = Vec::with_capacity(loaded.len());
+    let mut texture_members: Vec<(String, Vec<u8>)> = Vec::new();
     for (position, loaded_object) in loaded.into_iter().enumerate() {
         let saved_object = position < saved_count;
         let use_provenance = saved_object
@@ -117,6 +118,11 @@ pub(crate) fn build_plain_load(
             let mut part = model_part(volume);
             part.mesh.paint_seam = volume.mesh().seam_facets.clone();
             part.mesh.paint_fuzzy_skin = volume.mesh().fuzzy_skin_facets.clone();
+            let id = volume
+                .texture_displacement()
+                .map(|texture| texture.native_volume_id())
+                .unwrap_or_else(|| texture_volume_id(&project, loaded_object.id(), volume.id()));
+            attach_texture_displacement(&mut part, volume, id, &mut texture_members);
             let amf_provenance_offset =
                 use_provenance && volume.source_provenance.offset != [None, None, None];
             if fresh.contains(&(loaded_object.id(), index))
@@ -258,7 +264,10 @@ pub(crate) fn build_plain_load(
         mesh_resources,
         plates,
         project_presets,
-        writer_members: PlainWriterMembers::default(),
+        writer_members: PlainWriterMembers {
+            texture_members,
+            ..Default::default()
+        },
     })
 }
 
@@ -369,6 +378,8 @@ pub(in crate::project::export) fn finish_plain_load(
         }
         let mesh_resources = crate::project::export::MeshResources::for_project(&project, true);
         let project_presets = project.documents().project_presets.clone();
+        let mut writer_members = writer_members;
+        writer_members.texture_members = saved.texture_members;
         return Ok(PlainLoad {
             objects: saved.objects,
             embedded,
@@ -395,6 +406,8 @@ pub(in crate::project::export) fn finish_plain_load(
             saved_count,
         },
     )?;
+    let texture_members = std::mem::take(&mut loaded.writer_members.texture_members);
     loaded.writer_members = writer_members;
+    loaded.writer_members.texture_members = texture_members;
     Ok(loaded)
 }
