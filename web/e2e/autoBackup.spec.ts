@@ -154,6 +154,9 @@ test("(f) when the backup database fails, three ticks show one warning and Save 
     saveAs.getByRole("button", { name: "Save", exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("Still saves.3mf");
+  await expect(saveAs).toBeHidden();
+  await expect(page.getByTestId("status")).not.toContainText("Save Project failed");
+  await expect(page.locator(".titlebar-title")).not.toContainText("*");
 });
 
 test("(g) an edit during a running backup is backed up at the next interval", async ({ page }) => {
