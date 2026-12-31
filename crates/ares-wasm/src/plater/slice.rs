@@ -45,8 +45,8 @@ impl PlaterSession {
             self.session.store_window_slice(plate_id, snapshot);
         }
         let (output, preview) = self.slice_output(output);
-        if let Some(preview) = preview {
-            self.hand_over.previews.insert(plate_id, preview);
+        if let (Some(previews), Some(preview)) = (&mut self.hand_over, preview) {
+            previews.insert(plate_id, preview);
         }
         Ok(output.with_custom_gcodes(&self.custom_gcodes(plate)))
     }
@@ -144,8 +144,8 @@ impl PlaterSession {
             self.session.store_window_slice(plate_id, snapshot);
         }
         let (output, preview) = self.slice_output(output);
-        if let Some(preview) = preview {
-            self.hand_over.previews.insert(plate_id, preview);
+        if let (Some(previews), Some(preview)) = (&mut self.hand_over, preview) {
+            previews.insert(plate_id, preview);
         }
         Ok(output.with_custom_gcodes(&self.custom_gcodes(options.plate)))
     }
@@ -156,7 +156,7 @@ impl PlaterSession {
         &self,
         output: ares_core::ProcessedGCode,
     ) -> (SliceOutput, Option<crate::PreviewHandOver>) {
-        if self.hand_over.enabled {
+        if self.hand_over.is_some() {
             let (output, preview) = SliceOutput::from_processed_capture(output);
             (output, Some(preview))
         } else {

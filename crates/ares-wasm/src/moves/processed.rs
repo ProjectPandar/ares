@@ -56,6 +56,8 @@ impl SliceOutput {
 }
 
 impl VertexBuffers {
+    // Legend, move counts and centre of mass stay empty: the helper answers the page with them
+    // (workerViewer.ts:138-164).
     pub(crate) fn from_handover(preview: &PreviewHandOver) -> Result<Self, SliceError> {
         let spiral_vase_mode = preview.spiral_vase_mode;
         let data = preview.decode()?;

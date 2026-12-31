@@ -25,14 +25,15 @@ in the engine that sliced the plate:
   `ViewerImpl` state, colour cache or JSON is transferred.
 - **Window slice snapshot.** `WindowSliceSnapshot` is the package fact set
   stored for `Plater::export_gcode_3mf` (`Plater.cpp:19666-19749`) after a
-  successful window slice. Its fields are encoded in one versioned
-  little-endian byte buffer: lengths and integers in fixed-width bytes, `f32`
-  and `f64` in their exact IEEE little-endian encoding, strings and byte
-  vectors length-prefixed, and the nested `SlicedArchive` records in field
-  order. Session slices use `ArchiveSource::saved(SavedArchiveConfig::Secure)`,
-  so the plain-model and arranged-layout options are absent; a snapshot that
-  carries either of those non-session values is refused instead of losing it.
-  No JSON is used for the snapshot.
+  successful window slice. Its fields are serde-derived and encoded with
+  postcard (`to_allocvec`/`from_bytes`), which keeps every `f32`/`f64` bit; no
+  magic number or version is carried because both engines are the same build in
+  the same page. The three static strings (`json_bed_type` and the two nozzle
+  volumes) are `Cow<'static, str>`. Session slices use
+  `ArchiveSource::saved(SavedArchiveConfig::Secure)`, so the plain-model and
+  arranged-layout options are absent; those two fields are skipped by serde and
+  a snapshot carrying either non-session value is refused in one place before
+  encoding instead of losing it. No JSON is used for the snapshot.
 
 The wasm session exposes `enableSliceHandOver`, `takeSliceHandOver(plate)` and
 `acceptSliceHandOver(plate, handover)`. `enableSliceHandOver` is called only on

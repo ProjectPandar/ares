@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use serde::{Deserialize, Serialize};
+
 mod metadata;
 
 use super::{ImportScope, Project};
@@ -10,7 +12,7 @@ pub(crate) use crate::project::plate_bounds::{
 use crate::project::raw_settings::ProjectSettingsRaw;
 use crate::{ConfigOverrides, SliceError};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) enum CliPlatePlacement {
     Unchanged,
     Translated,

@@ -5,26 +5,19 @@ use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
 use crate::VertexBuffers;
-use crate::handover::{PreviewHandOver, SliceHandOver};
-
-#[derive(Default)]
-pub(super) struct HandOverCapture {
-    pub(super) enabled: bool,
-    pub(super) previews: BTreeMap<u32, PreviewHandOver>,
-}
+use crate::handover::SliceHandOver;
 
 impl PlaterSession {
     /// Takes plate `plate`'s preview input and window slice snapshot out of this session,
     /// ready to be transferred to the main engine.
     pub fn take_slice_hand_over_data(&mut self, plate: u32) -> Result<SliceHandOver, SliceError> {
-        if !self.hand_over.enabled {
-            return Err(SliceError::InvalidInput(
-                "slice hand-over capture is not enabled".into(),
-            ));
-        }
-        let preview = self.hand_over.previews.remove(&plate).ok_or_else(|| {
-            SliceError::InvalidInput(format!("plate {plate} has no captured slice preview"))
-        })?;
+        let preview = self
+            .hand_over
+            .as_mut()
+            .and_then(|previews| previews.remove(&plate))
+            .ok_or_else(|| {
+                SliceError::InvalidInput(format!("plate {plate} has no captured slice preview"))
+            })?;
         let snapshot = self.session.take_window_slice(plate).ok_or_else(|| {
             SliceError::InvalidInput(format!("plate {plate} has no slice snapshot"))
         })?;
@@ -52,7 +45,7 @@ impl PlaterSession {
     /// preview input for `takeSliceHandOver`.
     #[wasm_bindgen(js_name = enableSliceHandOver)]
     pub fn enable_slice_hand_over(&mut self) {
-        self.hand_over.enabled = true;
+        self.hand_over.get_or_insert_with(BTreeMap::new);
     }
 
     /// Transfers plate `plate`'s preview input and snapshot to the main engine as a plain

@@ -1,8 +1,10 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{Point3d, SliceError};
 
 use super::official_attributes::transform_from_3mf_specs_string;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Transform3d([[f64; 4]; 4]);
 
 impl Transform3d {

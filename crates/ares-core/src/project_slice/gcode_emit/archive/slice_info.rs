@@ -25,7 +25,7 @@ impl SliceInfoVectors {
             id: head,
             extruder: head,
             diameter: ostream(self.configured_diameter(head)),
-            volume: self.configured_volume(head),
+            volume: std::borrow::Cow::Borrowed(self.configured_volume(head)),
         }
     }
 
@@ -148,7 +148,7 @@ fn stamp<'a>(
     FilamentNozzles {
         group_ids: ids,
         diameter: diameter.unwrap_or_default(),
-        volume: volume.map_or("", crate::NozzleVolumeType::name_for_id),
+        volume: std::borrow::Cow::Borrowed(volume.map_or("", crate::NozzleVolumeType::name_for_id)),
     }
 }
 
@@ -183,7 +183,7 @@ pub(super) fn used_nozzles(
             id: group.group_id,
             extruder: group.extruder,
             diameter,
-            volume: crate::NozzleVolumeType::name_for_id(group.volume),
+            volume: std::borrow::Cow::Borrowed(crate::NozzleVolumeType::name_for_id(group.volume)),
         });
     }
     Some(used)

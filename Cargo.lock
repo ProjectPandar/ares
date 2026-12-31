@@ -154,6 +154,7 @@ dependencies = [
  "md-5",
  "miniz_oxide",
  "num-traits",
+ "postcard",
  "proptest",
  "quick-xml",
  "rayon",

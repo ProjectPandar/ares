@@ -3,12 +3,12 @@
 //! slice runs in `ares_core::PlaterSession`; this adapter converts arguments
 //! and results.
 
-use ares_core::{ArrangeScope, ProfileSliceRequest};
-use wasm_bindgen::prelude::*;
-
 use crate::SceneData;
 use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 use crate::scene::{self, ScenePlate};
+use ares_core::{ArrangeScope, ProfileSliceRequest};
+use std::collections::BTreeMap;
+use wasm_bindgen::prelude::*;
 
 mod assemble;
 mod brim_ears;
@@ -82,7 +82,7 @@ pub struct PlaterSession {
     /// The loaded file's name, for preset slicing (`ProfileSliceRequest::filename`).
     filename: String,
     calibration_edits: Option<ares_core::CalibrationPresetEdits>,
-    hand_over: handover::HandOverCapture,
+    hand_over: Option<BTreeMap<u32, crate::PreviewHandOver>>,
 }
 
 /// Loads a model with selected presets into a plater session: an STL lands on the bed centre
@@ -112,7 +112,7 @@ pub fn create_plater_session_with_profiles(
         session,
         filename,
         calibration_edits: None,
-        hand_over: Default::default(),
+        hand_over: None,
     })
 }
 
@@ -315,7 +315,7 @@ impl PlaterSession {
             session,
             filename,
             calibration_edits: None,
-            hand_over: Default::default(),
+            hand_over: None,
         }
     }
 
@@ -337,7 +337,7 @@ impl PlaterSession {
             session,
             filename,
             calibration_edits: None,
-            hand_over: Default::default(),
+            hand_over: None,
         })
     }
 
