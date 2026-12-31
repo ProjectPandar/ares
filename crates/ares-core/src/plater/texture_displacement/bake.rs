@@ -131,7 +131,7 @@ impl PlaterSession {
                     && slot.components == components
                     && slot.percentages == ratios
             }) {
-                out[index] = slot_index as i32 + 1;
+                out[index] = slot_index as i32;
                 continue;
             }
             if slots.len() >= 32 {
@@ -140,8 +140,7 @@ impl PlaterSession {
             }
             let updated =
                 self.edit_filament_slots(FilamentSlotEdit::AddMixed { components, ratios })?;
-            let added = updated.slots.len() as i32;
-            out[index] = added;
+            out[index] = updated.slots.len() as i32 - 1;
         }
         Ok(out)
     }
