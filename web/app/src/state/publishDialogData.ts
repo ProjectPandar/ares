@@ -55,16 +55,17 @@ export async function loadPublishDialogData(): Promise<PublishDialogData | null>
   const names = presetSelection?.filaments ?? filamentNames(scene.settings);
   const catalog = await presetCatalog();
   const settingIds = names.length > 0 ? await catalog.publishSettingIds(names) : [];
-  const aliases = await Promise.all(
-    names.map(async (name) => {
-      try {
-        return (await catalog.presetInfo("filament", name)).alias;
-      } catch {
-        return "";
-      }
-    }),
+  const filamentTitles = Object.fromEntries(
+    await Promise.all(
+      names.map(async (name, slot) => {
+        let alias = "";
+        try {
+          alias = (await catalog.presetInfo("filament", name)).alias;
+        } catch {}
+        return [slot, alias || name] as const;
+      }),
+    ),
   );
-  const filamentTitles = Object.fromEntries(aliases.map((alias, slot) => [slot, alias]).filter(([, alias]) => alias));
   const slotViews = scene.filamentSlots?.slots ?? [];
   if (slotViews.length > 0) {
     values = {

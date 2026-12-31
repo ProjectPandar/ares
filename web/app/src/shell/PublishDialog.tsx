@@ -243,7 +243,8 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
     closePublishDialog();
     try {
       await exportPublishedProject(selectedKeys, entries);
-    } catch {
+    } catch (error) {
+      console.error(error);
       useApp.setState({
         publishError:
           "Failed to export the published 3MF file.\nPlease check whether the folder exists online or if other programs have the file open.",
@@ -317,7 +318,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            <OrcaIcon name="toolbar_wiki" size={24} />
+            <OrcaIcon name="toolbar_wiki" size={16} />
           </a>
           <a
             className="publish-guide"
@@ -327,7 +328,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            <OrcaIcon name="toolbar_video_guide" size={24} />
+            <OrcaIcon name="toolbar_video_guide" size={16} />
           </a>
         </div>
         <div className="publish-actions">

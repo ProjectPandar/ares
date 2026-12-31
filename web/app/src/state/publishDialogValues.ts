@@ -16,10 +16,6 @@ export function rawSlot(value: unknown, slot: number): string {
     const item = value[slot];
     return item === undefined || item === null ? "" : String(item);
   }
-  if (typeof value === "string" && /[;,]/.test(value)) {
-    const item = value.split(/[;,]/)[slot];
-    return item === undefined ? "" : item.trim();
-  }
   return slot === 0 && value !== undefined && value !== null ? String(value) : "";
 }
 
