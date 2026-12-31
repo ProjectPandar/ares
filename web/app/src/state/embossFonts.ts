@@ -203,15 +203,16 @@ function cacheFor(plater: PlaterSession) {
   return map;
 }
 
-async function fetchStatic(path: string): Promise<Uint8Array | undefined> {
+async function fetchStatic(path: string): Promise<Uint8Array> {
   const base = new URL(import.meta.env.BASE_URL, window.location.href).href;
+  let response: Response;
   try {
-    const response = await fetch(`${base}fonts/${encodeURIComponent(path)}`);
-    if (!response.ok) return undefined;
-    return new Uint8Array(await response.arrayBuffer());
+    response = await fetch(`${base}fonts/${encodeURIComponent(path)}`);
   } catch {
-    return undefined;
+    throw new Error(`Font "${path}" could not be downloaded.`);
   }
+  if (!response.ok) throw new Error(`Font "${path}" could not be downloaded.`);
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 /** Registers bytes under `path` and returns the face metadata from the core font parser. */
@@ -237,11 +238,9 @@ export async function ensureEmbossFont(
   const shipped = STATIC_FONTS.find((font) => font.path === key);
   if (shipped) {
     const bytes = await fetchStatic(shipped.path);
-    if (bytes) {
-      const metadata = await registerBytes(plater, shipped.path, bytes);
-      const nextStyle = { ...style, path: shipped.path, kind: "filePath" as const };
-      return { path: shipped.path, metadata, style: applyMetadata(nextStyle, metadata) };
-    }
+    const metadata = await registerBytes(plater, shipped.path, bytes);
+    const nextStyle = { ...style, path: shipped.path, kind: "filePath" as const };
+    return { path: shipped.path, metadata, style: applyMetadata(nextStyle, metadata) };
   }
   const exact = await dbGet(style.path);
   if (exact) {
