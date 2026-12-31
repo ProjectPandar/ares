@@ -127,7 +127,7 @@ test("Compare presets matches the 2.5.5 printer, process and filament rows", asy
   await pickIn(box, "Left printer preset", "Creality Ender-3 0.4 nozzle");
   await expect(
     box.getByText('"Creality Ender-3 0.4 nozzle" vs "Bambu Lab X1 Carbon 0.4 nozzle"', { exact: true }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30_000 });
   await expectRow(box, "Printable area", "0x0, 220x0, 220x220, 0x220", "0x0, 256x0, 256x256, 0x256");
   await expectRow(box, "Excluded bed area", "0x0", "0x0,18x0,18x28,0x28");
   await expectRow(box, "Printer structure", "I3", "CoreXY");

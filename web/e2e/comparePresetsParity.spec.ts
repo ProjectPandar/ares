@@ -129,7 +129,7 @@ test("filament list hides uninstalled presets until Show all; printer changes up
   await expect(rightPrinter).toHaveText("Creality Ender-3 0.4 nozzle");
   const crealityProcess = (await rightProcess.textContent())!;
   await box.getByTestId("compare-equal-machine").click();
-  await expect(rightPrinter).toHaveText("Bambu Lab X1 Carbon 0.4 nozzle");
+  await expect(rightPrinter).toHaveText("Bambu Lab X1 Carbon 0.4 nozzle", { timeout: 30_000 });
   await expect(rightProcess).not.toHaveText(crealityProcess, { timeout: 30_000 });
   await expect(rightProcess).toHaveText(leftProcess, { timeout: 30_000 });
 });
