@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { pixel as readPixel, type Point } from "./pixels";
-import { load, project, settled, viewport } from "./cameraProjection";
+import { project } from "./cameraProjection";
+import { load, settled, viewport } from "./viewportPage";
 const rows = (page: Page) => page.getByTestId("object-list").locator(".object-row:not(.plate-row)");
 
 /** The drawn canvas RGB at a viewport-local point. */

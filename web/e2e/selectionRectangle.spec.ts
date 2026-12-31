@@ -2,7 +2,8 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { rectangleProject } from "./rectangleProject";
 import { pixel, type Point } from "./pixels";
-import { canvas, load, project, viewport } from "./cameraProjection";
+import { project } from "./cameraProjection";
+import { canvas, load, viewport } from "./viewportPage";
 import { shownTab } from "./shownTab";
 
 type Probe = {
