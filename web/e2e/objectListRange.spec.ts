@@ -34,7 +34,7 @@ test("range clicks follow the source rules and Ares's known-click conflict decis
   await open(page);
   await row(page, "A").click();
   await row(page, "C").click({ modifiers: ["Shift"] });
-  expect(await selected(page)).toEqual(["A", "C"]);
+  expect(await selected(page)).toEqual(["A", "B", "C"]);
 
   await open(page);
   await row(page, "B1").click();
@@ -82,7 +82,7 @@ test("Delete after two selected objects removes only those objects", async ({ pa
   await row(page, "C").click({ modifiers: ["Shift"] });
   await page.keyboard.press("Delete");
   await expect(row(page, "A")).toHaveCount(0);
+  await expect(row(page, "B")).toHaveCount(0);
   await expect(row(page, "C")).toHaveCount(0);
-  await expect(row(page, "B")).toBeVisible();
   await expect(row(page, "D")).toBeVisible();
 });

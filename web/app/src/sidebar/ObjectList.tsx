@@ -1,5 +1,5 @@
 import type { Scene, SceneObject, ScenePlate, VolumeType } from "@ares-slicer/wasm";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { selectLayerRange, selectLayerRangeRoot } from "../state/layerRanges";
 import { cmdDown, isShortcut } from "../shell/keys";
 import { CubeSmallIcon, OrcaIcon } from "../shell/icons";
@@ -13,6 +13,8 @@ import { arrange } from "../state/arrange";
 import { deletePlate, lockPlate, selectPlate } from "../state/plates";
 import { objectInstanceKeys } from "../state/clipboard";
 import { requestZoomToSelection } from "../viewport/zoomSelection";
+import { clickRow, type ListRow, type SelectionModeName } from "../state/listSelection";
+import { setSelectionMode } from "../state/selectionMode";
 import { isDual } from "../state/extruders";
 import { type GroupingInput, openPlateGrouping } from "../state/plateGrouping";
 import { openPlateSequences, type SequenceInput } from "../state/plateSequences";
@@ -63,6 +65,7 @@ function ObjectNode({
         role="treeitem"
         aria-selected={objectSelected}
         data-object-id={object.id}
+        data-list-row={`object:${object.id}`}
         aria-expanded={hasChildren ? open : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
         onClick={(event) => chooseFilamentTarget({ object: object.id }, cmdDown(event) ? "toggle" : "select", "list")}
@@ -119,6 +122,7 @@ function ObjectNode({
           <div
             key={volume.id}
             role="treeitem"
+            data-list-row={`part:${object.id}:${volume.id}`}
             aria-selected={selectedRow({ volume: volume.id })}
             className={`object-row object-part${selectedRow({ volume: volume.id }) ? " selected" : ""}`}
             title={
@@ -181,6 +185,7 @@ function ObjectNode({
               role="treeitem"
               aria-selected={selectedRange}
               data-testid="layer-range-row"
+              data-list-row={`layer:${object.id}:${range.minZ}:${range.maxZ}`}
               data-range={`${range.minZ}:${range.maxZ}`}
               className={`object-row object-part object-layer-range${selectedRange ? " selected" : ""}`}
               onClick={(event) => {
@@ -202,6 +207,7 @@ function ObjectNode({
           <div
             key={instance}
             role="treeitem"
+            data-list-row={`instance:${object.id}:${instance}`}
             aria-selected={selectedRow({ instance })}
             className={`object-row object-part${selectedRow({ instance }) ? " selected" : ""}`}
             onClick={(event) =>
@@ -390,6 +396,75 @@ export function ObjectList() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const listSelection = useRef<{ selected: ListRow[]; anchor: ListRow | null; mode: SelectionModeName }>({
+    selected: [],
+    anchor: null,
+    mode: "instance",
+  });
+  const parseRow = (text: string): ListRow | null => {
+    const [kind, object, value, extra] = text.split(":");
+    if (kind === "object") return { kind: "object", object: Number(object) };
+    if (kind === "part") return { kind: "part", object: Number(object), volume: Number(value) };
+    if (kind === "instance") return { kind: "instance", object: Number(object), instance: Number(value) };
+    if (kind === "layer") return { kind: "layer", object: Number(object), min: Number(value), max: Number(extra) };
+    return null;
+  };
+  const onListClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.target instanceof Element && event.target.closest("button, .filament-cell")) return;
+    const element = (event.target as Element).closest?.(".object-row[data-list-row]");
+    if (!element || !scene) return;
+    event.stopPropagation();
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(".object-row[data-list-row]")]
+      .map((row) => parseRow(row.dataset.listRow ?? ""))
+      .filter((row): row is ListRow => row !== null);
+    const clicked = parseRow(element.getAttribute("data-list-row") ?? "");
+    if (!clicked) return;
+    const result = clickRow(rows, listSelection.current, clicked, {
+      shift: event.shiftKey,
+      toggle: event.metaKey || event.ctrlKey,
+    });
+    listSelection.current = { selected: result.selected, anchor: result.anchor, mode: result.mode };
+    if (result.mode !== "layer") setSelectionMode(result.mode);
+    const targetOf = (row: ListRow) => {
+      if (row.kind === "layer") return null;
+      return row.kind === "object"
+        ? { object: row.object }
+        : row.kind === "part"
+          ? { object: row.object, volume: row.volume }
+          : { object: row.object, instance: row.instance };
+    };
+    const targets = result.selected.flatMap((row) => {
+      const target = targetOf(row);
+      return target ? [target] : [];
+    });
+    const layers = result.selected.filter((row) => row.kind === "layer");
+    const active = targets.at(-1);
+    useApp.setState({
+      filamentSelection: targets,
+      layerRangeSelection: layers.length
+        ? {
+            object: layers.at(-1)!.object,
+            kind: "range" as const,
+            min: (layers.at(-1) as { min: number }).min,
+            max: (layers.at(-1) as { max: number }).max,
+          }
+        : null,
+      selectedObject: active?.object ?? null,
+      selectedInstance: active && "instance" in active ? (active.instance ?? null) : null,
+      objectInfoLoad: null,
+      layerRangeHint: null,
+      optionJump: null,
+      ...(result.conflict
+        ? {
+            listSelectionConflict:
+              "Selection conflicts\n\n" +
+              (result.conflict === "instance"
+                ? "If the first selected item is an object, the second should also be an object."
+                : "If the first selected item is a part, the second should be a part in the same object."),
+          }
+        : {}),
+    });
+  };
   if (!scene) return <div className="side-empty">No objects</div>;
   const node = (object: SceneObject, nested: boolean) => (
     <ObjectNode
@@ -402,7 +477,7 @@ export function ObjectList() {
     />
   );
   return (
-    <div className="object-list" role="tree" data-testid="object-list">
+    <div className="object-list" role="tree" data-testid="object-list" onClickCapture={onListClick}>
       {scene.plates.length ? (
         <PlateNodes scene={scene} object={node} />
       ) : (
