@@ -28,6 +28,16 @@ fn rewrite_member(bytes: &[u8], name: &str, edit: impl Fn(&str) -> String) -> Ve
     output.finish().unwrap().into_inner()
 }
 
+/// Only the overlay component mirrors X while keeping its world box (`[15,25]` in X).
+fn one_part_mirrored() -> Vec<u8> {
+    rewrite_member(CROSSING, "3D/3dmodel.model", |xml| {
+        xml.replace(
+            "p:path=\"/3D/Objects/overlay-box.stl_2.model\" objectid=\"2\" p:UUID=\"00020000-b206-40ff-9872-83e8017abed1\" transform=\"1 0 0 0 1 0 0 0 1 0 0 0\"",
+            "p:path=\"/3D/Objects/overlay-box.stl_2.model\" objectid=\"2\" p:UUID=\"00020000-b206-40ff-9872-83e8017abed1\" transform=\"-1 0 0 0 1 0 0 0 1 40 0 0\"",
+        )
+    })
+}
+
 /// Both component transforms mirror X and keep the same world boxes as `crossing.3mf`.
 fn both_parts_mirrored() -> Vec<u8> {
     rewrite_member(CROSSING, "3D/3dmodel.model", |xml| {
@@ -111,6 +121,26 @@ fn run(bytes: Vec<u8>, operation: MeshBooleanOperation) -> PlaterSession {
     session
 }
 
+// ARD-0142: User-approved divergence: a mirrored part (2027-01-01).
+// One mirrored part gives the right solids through the public session call.
+#[test]
+fn one_mirrored_part_gives_the_same_solid_in_object_coordinates() {
+    for (operation, expected) in [
+        (MeshBooleanOperation::Union, 4300.0),
+        (MeshBooleanOperation::Difference, 3700.0),
+        (MeshBooleanOperation::Intersection, 300.0),
+    ] {
+        let plain = run(CROSSING.to_vec(), operation);
+        let mirrored = run(one_part_mirrored(), operation);
+        assert!((volume(&plain, 0) - expected).abs() < 0.05, "{operation:?}");
+        assert!(
+            (volume(&mirrored, 0) - expected).abs() < 0.05,
+            "{operation:?}"
+        );
+    }
+}
+
+// ARD-0142: User-approved divergence: a mirrored part (2027-01-01).
 #[test]
 fn both_mirrored_parts_give_the_same_solid_in_object_coordinates() {
     for (operation, expected) in [

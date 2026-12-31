@@ -326,7 +326,6 @@ The build used the release command (`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`,
 
 These are the cases measured by the probe where mcut (`MeshBoolean::mcut::
 make_boolean`, the gizmo engine) differs materially from the exact solid.
-The slice 2 decision for the gizmo UI is deferred to the user.
 
 | Operation | Original (mcut gizmo) | Exact (CGAL / manifold-rust Auto) |
 | --- | --- | --- |
@@ -356,19 +355,7 @@ case; every other case follows the original result. The public-API test
 `containment_uses_the_exact_solid` in
 `crates/ares-core/tests/mesh_boolean.rs` asserts these three volumes.
 
-### Engine limit: an open input mesh (2026-12-31)
-
-An open mesh is not an approved behavior divergence. The original 2.5.5
-gizmo accepts a mesh with a missing face and computes a wrong solid (union
-`1666.667`, difference `666.667` instead of an error), while the Ares engine
-reads it as `NotClosed` and the slice 2 action changes nothing, adds no undo
-step, and answers with `Unable to perform boolean operation on selected
-parts` (`MeshBooleanOutcome::Failed`). The user has not decided whether to
-follow the original result here; it is raised with the user. This is
-recorded as a limit of the `manifold-rust` engine, not as a user-approved
-divergence.
-
-### Open question: a mirrored part (2026-12-31)
+### User-approved divergence: a mirrored part (2027-01-01)
 
 The real 2.5.5 window with two crossing boxes (base `[110,130] x [110,130] x
 [0,10]`, overlay `[125,135] x [115,125] x [0,6]`), overlay part mirrored
@@ -387,12 +374,26 @@ along X (saved component transform determinant `-1`), gives wrong solids:
 Evidence: the mirror screenshots (`union-prepare.png`, `union-preview.png`,
 `difference-prepare.png`, `difference-preview.png`) and saved projects
 (`mirrored.3mf`, `union-mirrored.3mf`, `difference-mirrored.3mf`,
-`measurements.txt`) from the real 2.5.5 window. This is an open question, not an approved divergence: until the user
-answers, Ares keeps the winding correction and returns the right
-`4300/3700/300` solids, and nothing imitates the original's result. Both
-parts mirrored and a mirrored instance (with unmirrored parts) are tested
-through the public API; the instance case gives the identical result in
-object coordinates.
+`measurements.txt`) from the real 2.5.5 window.
+
+The public-API test `one_mirrored_part_gives_the_same_solid_in_object_coordinates`
+in `crates/ares-core/tests/mesh_boolean_mirror.rs` covers one mirrored part;
+`both_mirrored_parts_give_the_same_solid_in_object_coordinates` and
+`a_mirrored_instance_leaves_the_result_identical_in_object_coordinates` cover
+both parts mirrored and a mirrored instance (with unmirrored parts); the
+instance case gives the identical result in object coordinates.
+
+The user decided on 2027-01-01 that Ares computes the right solids here: union 4300 mm³, difference 3700 mm³, intersection 300 mm³ for the boxes above. This is a user-approved, recorded divergence for an input with a mirrored matrix (one part, both parts, or the instance) only. Every other input stays compared with the original's result.
+
+### User-approved divergence: an open input mesh (2027-01-01)
+
+The original 2.5.5 gizmo accepts a mesh with a missing face and computes a
+wrong solid (union `1666.667`, difference `666.667` instead of an error),
+while the Ares engine reads it as `NotClosed` and the slice 2 action changes
+nothing, adds no undo step, and answers with `Unable to perform boolean
+operation on selected parts` (`MeshBooleanOutcome::Failed`).
+
+The user decided on 2027-01-01 that Ares refuses here: the parts stay as they are, no undo step is added, and the message is `Unable to perform boolean operation on selected parts`. This is a user-approved, recorded divergence for an input mesh that is not closed only.
 
 ### Window runs for slice 2 (2026-12-31)
 

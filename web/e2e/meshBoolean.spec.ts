@@ -239,6 +239,10 @@ test("Mesh Boolean page reports an open input as a warning and closing the tool 
   await poll(() => volumeNames(page)).toEqual(["base-box.stl", "overlay-box.stl"]);
   await expect(panel(page)).toBeVisible();
   await expect(panel(page).locator(".mesh-boolean-operate")).toBeEnabled();
+  // ARD-0142: User-approved divergence: an open input mesh (2027-01-01): Undo offers no new step.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
   await expect(page.getByTestId("mesh-boolean-warning")).toHaveCount(0);

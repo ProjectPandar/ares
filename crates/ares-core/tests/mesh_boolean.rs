@@ -316,10 +316,13 @@ fn painting_keep_flag_and_operation_rules_compare_areas() {
     }
 }
 
+// ARD-0142: User-approved divergence: an open input mesh (2027-01-01): every operation refuses an open mesh.
 #[test]
 fn failures_warn_do_not_change_the_model_or_take_an_undo_step() {
     for (bytes, operation) in [
         (open_mesh(), MeshBooleanOperation::Union),
+        (open_mesh(), MeshBooleanOperation::Difference),
+        (open_mesh(), MeshBooleanOperation::Intersection),
         (disjoint(), MeshBooleanOperation::Intersection),
     ] {
         let mut session = PlaterSession::load(bytes).unwrap();
