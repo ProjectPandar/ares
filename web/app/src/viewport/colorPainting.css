@@ -14,7 +14,19 @@
     color: var(--warning);
     line-height: 1.35;
   }
-  & .paint-filaments,
+  & .paint-label {
+    margin: 8px 0 4px;
+    font-weight: 600;
+  }
+  & .paint-filaments {
+    display: grid;
+    grid-template-columns: repeat(8, max-content);
+    align-items: center;
+    gap: 7px;
+    margin: 4px 0 8px;
+    padding: 0;
+    list-style: none;
+  }
   & .paint-tools,
   & .remap-filaments,
   & .remap-targets {
@@ -49,6 +61,31 @@
   & .remap-actions {
     display: flex;
     gap: 6px;
+  }
+  & .paint-checks {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    margin: 8px 0;
+  }
+  & .paint-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 0;
+  }
+  & .paint-actions {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  & .paint-separator {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 10px 0;
   }
   & .paint-slider {
     display: grid;

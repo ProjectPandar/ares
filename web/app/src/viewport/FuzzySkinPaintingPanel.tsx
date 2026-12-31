@@ -4,6 +4,7 @@ import { enablePaintedFuzzySkin, eraseAllFuzzy, useFuzzyBrush } from "../state/f
 import { useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
 import { showToolError } from "../state/toolError";
+import { PaintActions } from "./PaintActions";
 import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
 
@@ -98,19 +99,11 @@ export function FuzzySkinPaintingPanel({ object, onClose }: { object: SceneObjec
             </button>
           </div>
         )}
-        <div className="paint-actions">
-          <button
-            type="button"
-            className="button"
-            disabled={!object.painted.fuzzy || slicing}
-            onClick={() => run(eraseAllFuzzy(object.id))}
-          >
-            Erase all
-          </button>
-          <button type="button" className="button" onClick={onClose}>
-            Done
-          </button>
-        </div>
+        <PaintActions
+          onClose={onClose}
+          erase={() => run(eraseAllFuzzy(object.id))}
+          eraseDisabled={!object.painted.fuzzy || slicing}
+        />
       </div>
     </section>
   );

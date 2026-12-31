@@ -3,6 +3,7 @@ import { useId } from "react";
 import { eraseAllSeam, useSeamBrush } from "../state/seamPainting";
 import { useApp } from "../state/store";
 import { showToolError } from "../state/toolError";
+import { PaintActions } from "./PaintActions";
 import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
 
@@ -75,19 +76,11 @@ export function SeamPaintingPanel({ object, onClose }: { object: SceneObject; on
             Vertical
           </label>
         </div>
-        <div className="paint-actions">
-          <button
-            type="button"
-            className="button"
-            disabled={!object.painted.seam || slicing}
-            onClick={() => run(eraseAllSeam(object.id))}
-          >
-            Erase all
-          </button>
-          <button type="button" className="button" onClick={onClose}>
-            Done
-          </button>
-        </div>
+        <PaintActions
+          onClose={onClose}
+          erase={() => run(eraseAllSeam(object.id))}
+          eraseDisabled={!object.painted.seam || slicing}
+        />
       </div>
     </section>
   );
