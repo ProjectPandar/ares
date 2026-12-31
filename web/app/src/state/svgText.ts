@@ -1,5 +1,5 @@
 import type { PlaterLayout, PlaterSession, SvgMirrorAxis, SvgVolumeType, SvgVolumeUpdate } from "@ares-slicer/wasm";
-import type { EmbossTarget } from "./embossText";
+import { resolveEmbossTarget, type EmbossTarget } from "./embossText";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -52,7 +52,7 @@ export async function addSvgObject(file: File): Promise<SvgTarget | null> {
       await discardSnapshot();
       return null;
     }
-    const target = { object, volume, objectId: item.id, volumeId: item.volumes[volume].id };
+    const target = { objectId: item.id, volumeId: item.volumes[volume].id };
     selectVolume(target.objectId, target.volumeId);
     return target;
   } catch (error) {
@@ -84,7 +84,7 @@ export async function addSvgVolume(objectId: number, volumeType: SvgVolumeType, 
       await discardSnapshot();
       return null;
     }
-    const target = { object: index, volume, objectId: item.id, volumeId: item.volumes[volume].id };
+    const target = { objectId: item.id, volumeId: item.volumes[volume].id };
     selectVolume(target.objectId, target.volumeId);
     return target;
   } catch (error) {
@@ -97,9 +97,11 @@ export async function addSvgVolume(objectId: number, volumeType: SvgVolumeType, 
 export async function updateSvgVolume(target: SvgTarget, update: SvgVolumeUpdate) {
   const { plater } = useApp.getState();
   if (!plater) return false;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return false;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await plater.updateSvgVolume(target.object, target.volume, update);
+    const layout = await plater.updateSvgVolume(indices.object, indices.volume, update);
     if (!(await refresh(plater, layout))) {
       await discardSnapshot();
       return false;
@@ -115,10 +117,12 @@ export async function updateSvgVolume(target: SvgTarget, update: SvgVolumeUpdate
 export async function changeSvgFile(target: SvgTarget, file: File) {
   const { plater } = useApp.getState();
   if (!plater) return false;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return false;
   const data = await bytesOf(file);
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await plater.changeSvgFile(target.object, target.volume, data, file.name);
+    const layout = await plater.changeSvgFile(indices.object, indices.volume, data, file.name);
     if (!(await refresh(plater, layout))) {
       await discardSnapshot();
       return false;
@@ -134,9 +138,11 @@ export async function changeSvgFile(target: SvgTarget, file: File) {
 export async function forgetSvgPath(target: SvgTarget) {
   const { plater } = useApp.getState();
   if (!plater) return;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await plater.forgetSvgPath(target.object, target.volume);
+    const layout = await plater.forgetSvgPath(indices.object, indices.volume);
     if (!(await refresh(plater, layout))) await discardSnapshot();
   } catch (error) {
     await discardSnapshot();
@@ -148,9 +154,11 @@ export async function forgetSvgPath(target: SvgTarget) {
 export async function saveSvgAs(target: SvgTarget, path: string) {
   const { plater } = useApp.getState();
   if (!plater) return;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await plater.saveSvgAs(target.object, target.volume, path);
+    const layout = await plater.saveSvgAs(indices.object, indices.volume, path);
     if (!(await refresh(plater, layout))) await discardSnapshot();
   } catch (error) {
     await discardSnapshot();
@@ -162,9 +170,11 @@ export async function saveSvgAs(target: SvgTarget, path: string) {
 export async function bakeSvgVolume(target: SvgTarget) {
   const { plater } = useApp.getState();
   if (!plater) return false;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return false;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await plater.bakeSvgVolume(target.object, target.volume);
+    const layout = await plater.bakeSvgVolume(indices.object, indices.volume);
     const refreshed = await refresh(plater, layout);
     if (!refreshed) {
       await discardSnapshot();
@@ -191,9 +201,11 @@ export async function bakeSvgVolume(target: SvgTarget) {
 export async function mirrorSvgVolume(target: SvgTarget, axis: SvgMirrorAxis) {
   const { plater } = useApp.getState();
   if (!plater) return;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return;
   takeSnapshot("Set Mirror");
   try {
-    const layout = await plater.mirrorSvgVolume(target.object, target.volume, axis);
+    const layout = await plater.mirrorSvgVolume(indices.object, indices.volume, axis);
     if (!(await refresh(plater, layout))) await discardSnapshot();
   } catch (error) {
     await discardSnapshot();
@@ -205,9 +217,11 @@ export async function mirrorSvgVolume(target: SvgTarget, axis: SvgMirrorAxis) {
 export async function setSvgFromSurface(target: SvgTarget, distance: number | null, previous: number | null) {
   const { plater } = useApp.getState();
   if (!plater) return false;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return false;
   takeSnapshot("SVG move");
   try {
-    const layout = await plater.setSvgVolumeFromSurface(target.object, target.volume, distance, previous);
+    const layout = await plater.setSvgVolumeFromSurface(indices.object, indices.volume, distance, previous);
     if (!(await refresh(plater, layout))) {
       await discardSnapshot();
       return false;
@@ -223,9 +237,11 @@ export async function setSvgFromSurface(target: SvgTarget, distance: number | nu
 export async function changeSvgOperation(target: SvgTarget, volumeType: SvgVolumeType): Promise<SvgTarget | null> {
   const { plater } = useApp.getState();
   if (!plater) return null;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return null;
   takeSnapshot("Change SVG Type");
   try {
-    const layout = await plater.setSvgVolumeType(target.object, target.volume, volumeType);
+    const layout = await plater.setSvgVolumeType(indices.object, indices.volume, volumeType);
     const refreshed = await refresh(plater, layout);
     if (!refreshed) {
       await discardSnapshot();
@@ -238,7 +254,7 @@ export async function changeSvgOperation(target: SvgTarget, volumeType: SvgVolum
       await discardSnapshot();
       return null;
     }
-    const next = { object, volume, objectId: item.id, volumeId: item.volumes[volume].id };
+    const next = { objectId: item.id, volumeId: item.volumes[volume].id };
     selectVolume(next.objectId, next.volumeId);
     return next;
   } catch (error) {

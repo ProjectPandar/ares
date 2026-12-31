@@ -42,12 +42,20 @@ export function isDefaultEmbossStyle(style: TextEmbossStyle, depth: number) {
 }
 
 export interface EmbossTarget {
-  /** Scene object index. */
-  object: number;
-  /** Scene volume index. */
-  volume: number;
   objectId: number;
   volumeId: number;
+}
+
+/** Looks up the current scene indices of an edited text/SVG volume by its stable ids. */
+export function resolveEmbossTarget(
+  target: EmbossTarget,
+  scene = useApp.getState().scene,
+): { object: number; volume: number } | null {
+  if (!scene) return null;
+  const object = scene.objects.findIndex(({ id }) => id === target.objectId);
+  if (object < 0) return null;
+  const volume = scene.objects[object].volumes.findIndex(({ id }) => id === target.volumeId);
+  return volume >= 0 ? { object, volume } : null;
 }
 
 async function refresh(plater: PlaterSession, layout: PlaterLayout) {
@@ -91,7 +99,7 @@ export async function addEmbossObject(settings: TextVolumeSettings): Promise<Emb
       await discardSnapshot();
       return null;
     }
-    const target = { object, volume, objectId: item.id, volumeId: item.volumes[volume].id };
+    const target = { objectId: item.id, volumeId: item.volumes[volume].id };
     selectVolume(target.objectId, target.volumeId);
     return target;
   } catch (error) {
@@ -126,7 +134,7 @@ export async function addEmbossVolume(
       await discardSnapshot();
       return null;
     }
-    const target = { object: index, volume, objectId: item.id, volumeId: item.volumes[volume].id };
+    const target = { objectId: item.id, volumeId: item.volumes[volume].id };
     selectVolume(target.objectId, target.volumeId);
     return target;
   } catch (error) {
@@ -160,7 +168,7 @@ export async function activateEmboss(plater: PlaterSession): Promise<EmbossTarge
   if (volume >= 0) {
     const stored = await plater.textVolumeSettings(object, volume);
     if (stored) {
-      const target = { object, volume, objectId: item.id, volumeId: item.volumes[volume].id };
+      const target = { objectId: item.id, volumeId: item.volumes[volume].id };
       selectVolume(target.objectId, target.volumeId);
       return target;
     }
@@ -190,9 +198,11 @@ export async function addEmbossObjectFromMenu(): Promise<EmbossTarget | null> {
 export async function updateEmbossVolume(target: EmbossTarget, settings: TextVolumeSettings) {
   const { plater } = useApp.getState();
   if (!plater) return false;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return false;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await plater.updateTextVolume(target.object, target.volume, settings);
+    const layout = await plater.updateTextVolume(indices.object, indices.volume, settings);
     if (!(await refresh(plater, layout))) {
       await discardSnapshot();
       return false;
@@ -208,9 +218,11 @@ export async function updateEmbossVolume(target: EmbossTarget, settings: TextVol
 export async function setEmbossFromSurface(target: EmbossTarget, distance: number | null, previous: number | null) {
   const { plater } = useApp.getState();
   if (!plater) return false;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return false;
   takeSnapshot("Text move");
   try {
-    const layout = await plater.setTextVolumeFromSurface(target.object, target.volume, distance, previous);
+    const layout = await plater.setTextVolumeFromSurface(indices.object, indices.volume, distance, previous);
     if (!(await refresh(plater, layout))) {
       await discardSnapshot();
       return false;
@@ -229,9 +241,11 @@ export async function changeEmbossOperation(
 ): Promise<EmbossTarget | null> {
   const { plater } = useApp.getState();
   if (!plater) return null;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return null;
   takeSnapshot("Change Text Type");
   try {
-    const layout = await plater.setTextVolumeType(target.object, target.volume, volumeType);
+    const layout = await plater.setTextVolumeType(indices.object, indices.volume, volumeType);
     const refreshed = await refresh(plater, layout);
     if (!refreshed) {
       await discardSnapshot();
@@ -244,7 +258,7 @@ export async function changeEmbossOperation(
       await discardSnapshot();
       return null;
     }
-    const next = { object, volume, objectId: item.id, volumeId: item.volumes[volume].id };
+    const next = { objectId: item.id, volumeId: item.volumes[volume].id };
     selectVolume(next.objectId, next.volumeId);
     return next;
   } catch (error) {
@@ -258,9 +272,11 @@ export async function deleteEmptyEmbossVolume(target: EmbossTarget, text: string
   if (!isEmbossTextEmpty(text)) return false;
   const { plater } = useApp.getState();
   if (!plater) return false;
+  const indices = resolveEmbossTarget(target);
+  if (!indices) return false;
   takeSnapshot("Delete");
   try {
-    const layout = await plater.closeTextVolume(target.object, target.volume, text);
+    const layout = await plater.closeTextVolume(indices.object, indices.volume, text);
     const refreshed = await refresh(plater, layout);
     if (!refreshed) {
       await discardSnapshot();
@@ -281,12 +297,6 @@ export async function deleteEmptyEmbossVolume(target: EmbossTarget, text: string
     await discardSnapshot();
     throw error;
   }
-}
-
-export async function embossVolumeSettings(target: Pick<EmbossTarget, "object" | "volume">) {
-  const { plater } = useApp.getState();
-  if (!plater) return null;
-  return plater.textVolumeSettings(target.object, target.volume);
 }
 
 /** Re-embossed settings with a selected font's metadata; used after choosing/adding a font. */

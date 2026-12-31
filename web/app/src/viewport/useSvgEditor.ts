@@ -8,6 +8,7 @@ import {
   updateSvgVolume,
   type SvgTarget,
 } from "../state/svgText";
+import { resolveEmbossTarget } from "../state/embossText";
 import { setSvgController } from "../state/svgController";
 import { useApp } from "../state/store";
 import { OPERATIONS, findInitialTarget, messageOf, type Operation } from "./embossEditorHelpers";
@@ -85,10 +86,12 @@ export function useSvgEditor(onClose: () => void) {
   const loadStored = useCallback(
     async (active: SvgTarget, syncFile: boolean) => {
       if (!plater) return null;
-      const stored = await plater.svgVolumeSettings(active.object, active.volume);
+      const indices = resolveEmbossTarget(active);
+      if (!indices) return null;
+      const stored = await plater.svgVolumeSettings(indices.object, indices.volume);
       if (!stored) return null;
       if (syncFile) {
-        const bytes = await plater.svgVolumeFile(active.object, active.volume);
+        const bytes = await plater.svgVolumeFile(indices.object, indices.volume);
         setFileBytes(new Uint8Array(bytes));
         setFileText(new TextDecoder().decode(bytes));
       }
@@ -120,7 +123,9 @@ export function useSvgEditor(onClose: () => void) {
           if (applied !== null && update.width === null && update.height === null && next.depth === applied.depth)
             return;
           if (!(await updateSvgVolume(activeTarget, update))) return;
-          const fresh = await platerRef.current?.svgVolumeSettings(activeTarget.object, activeTarget.volume);
+          const indices = resolveEmbossTarget(activeTarget);
+          if (!indices) return;
+          const fresh = await platerRef.current?.svgVolumeSettings(indices.object, indices.volume);
           if (!fresh) return;
           appliedRef.current = snapshot(fresh);
           if (snapshot(settingsRef.current!) === snapshot(next)) {
@@ -178,7 +183,9 @@ export function useSvgEditor(onClose: () => void) {
 
   const reloadFromScene = async (active: SvgTarget): Promise<SceneReloadResult> => {
     if (!plater || !canReload()) return "skipped";
-    const fresh = await plater.svgVolumeSettings(active.object, active.volume);
+    const indices = resolveEmbossTarget(active);
+    if (!indices) return "missing";
+    const fresh = await plater.svgVolumeSettings(indices.object, indices.volume);
     if (!fresh) return "missing";
     if (!canReload()) return "skipped";
     putSettings(fresh);
@@ -328,14 +335,15 @@ export function useSvgEditor(onClose: () => void) {
     }
   };
 
+  const targetIndices = target ? resolveEmbossTarget(target, scene) : null;
   const sceneType: Operation =
-    target && scene?.objects[target.object]?.volumes[target.volume]?.type
-      ? (scene.objects[target.object].volumes[target.volume].type as Operation)
+    targetIndices && scene?.objects[targetIndices.object]?.volumes[targetIndices.volume]?.type
+      ? (scene.objects[targetIndices.object].volumes[targetIndices.volume].type as Operation)
       : "ModelPart";
   const currentType = pendingType ?? sceneType;
   const modelParts =
-    target && scene?.objects[target.object]
-      ? scene.objects[target.object].volumes.filter(({ type }) => type === "ModelPart").length
+    targetIndices && scene?.objects[targetIndices.object]
+      ? scene.objects[targetIndices.object].volumes.filter(({ type }) => type === "ModelPart").length
       : 0;
   const onlyPart = sceneType === "ModelPart" && modelParts <= 1;
   const operations = mode === "simple" ? OPERATIONS.slice(0, 2) : OPERATIONS;

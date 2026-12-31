@@ -5,6 +5,7 @@ import {
   defaultEmbossSettings,
   deleteEmptyEmbossVolume,
   isEmbossTextEmpty,
+  resolveEmbossTarget,
   setEmbossFromSurface,
   updateEmbossVolume,
   withFontStyle,
@@ -145,7 +146,9 @@ export function useEmbossEditor(onClose: () => void) {
         setFonts(await listEmbossFonts());
         const start = targetRef.current;
         if (!start) throw new Error("Select a text volume to edit.");
-        const stored = await plater.textVolumeSettings(start.object, start.volume);
+        const indices = resolveEmbossTarget(start);
+        if (!indices) throw new Error("Select a text volume to edit.");
+        const stored = await plater.textVolumeSettings(indices.object, indices.volume);
         if (!stored) throw new Error("Select a text volume to edit.");
         await applyStored(stored);
         setReady(true);
@@ -175,7 +178,9 @@ export function useEmbossEditor(onClose: () => void) {
 
   const reloadFromScene = async (active: EmbossTarget): Promise<SceneReloadResult> => {
     if (!plater || !canReload()) return "skipped";
-    const stored = await plater.textVolumeSettings(active.object, active.volume);
+    const indices = resolveEmbossTarget(active);
+    if (!indices) return "missing";
+    const stored = await plater.textVolumeSettings(indices.object, indices.volume);
     if (!stored) return "missing";
     if (!canReload()) return "skipped";
     await applyStored(stored);
@@ -369,14 +374,15 @@ export function useEmbossEditor(onClose: () => void) {
   const prop = settings?.style.prop;
   const unknown = unknownMissing !== null;
   const disabled = !ready || unknown;
+  const targetIndices = target ? resolveEmbossTarget(target, scene) : null;
   const sceneType: Operation =
-    target && scene?.objects[target.object]?.volumes[target.volume]?.type
-      ? (scene.objects[target.object].volumes[target.volume].type as Operation)
+    targetIndices && scene?.objects[targetIndices.object]?.volumes[targetIndices.volume]?.type
+      ? (scene.objects[targetIndices.object].volumes[targetIndices.volume].type as Operation)
       : "ModelPart";
   const currentType = pendingType ?? sceneType;
   const modelParts =
-    target && scene?.objects[target.object]
-      ? scene.objects[target.object].volumes.filter(({ type }) => type === "ModelPart").length
+    targetIndices && scene?.objects[targetIndices.object]
+      ? scene.objects[targetIndices.object].volumes.filter(({ type }) => type === "ModelPart").length
       : 0;
   const onlyPart = sceneType === "ModelPart" && modelParts <= 1;
   const operations = mode === "simple" ? OPERATIONS.slice(0, 2) : OPERATIONS;
