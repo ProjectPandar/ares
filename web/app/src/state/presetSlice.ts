@@ -86,12 +86,11 @@ export type DocumentArguments =
 /** Arguments of Save Project and both window exports: the chosen presets, the project's own presets, or the geometry's overrides. */
 export async function documentArguments(): Promise<DocumentArguments> {
   const { file, scene, presetSelection, overrides, processDraft } = useApp.getState();
-  if (!file || !scene) throw new Error("The project has no open model.");
   if (presetSelection) {
-    const { profiles, request } = await profileSliceRequest(scene, presetSelection, processDraft);
+    const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
     return { kind: "profiles", catalog: await presetCatalog(), profiles, request };
   }
-  if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
+  if (file!.kind === "stl-batch" || file!.kind === "step" || file!.kind === "model") {
     return { kind: "overrides", overrides: await overrideTokens(overrides) };
   }
   const preset_edits = await presetEdits();

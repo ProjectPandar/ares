@@ -87,19 +87,24 @@ export async function exportGeneric3mf() {
   const state = useApp.getState();
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   const { plater } = state;
+  const stillOpen = () =>
+    useApp.getState().file === selectedFile && useApp.getState().plater === plater && opening === stlSessionOpened();
   useApp.setState({ exportNotices: [] });
   try {
-    const pictures = await captureExportPlatePictures("generic");
     await filamentPicksCommitted();
+    if (!stillOpen()) return;
+    const pictures = await captureExportPlatePictures("generic");
+    if (!stillOpen()) return;
     const args = await documentArguments();
+    if (!stillOpen()) return;
     const bytes =
       args.kind === "profiles"
         ? await plater.exportGeneric3mfWithProfiles(args.catalog, args.profiles, args.request, pictures)
         : await plater.exportGeneric3mf(args.overrides, pictures);
-    if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
+    if (!stillOpen()) return;
     download(bytes, `${stem(selectedFile.name)}.3mf`, "model/3mf");
   } catch (error) {
-    if (useApp.getState().file === selectedFile) {
+    if (stillOpen()) {
       useApp.setState({ exportNotices: [(error as Error).message] });
     }
   }
@@ -163,19 +168,25 @@ export async function exportSlicedFile(all: boolean) {
   }
   const plateIds = indexes.map((index) => scene.plates[index]?.id ?? index + 1);
   const gcodes = indexes.map((index) => state.plateSlices[index]?.gcode ?? new Uint8Array());
+  const stillOpen = () =>
+    useApp.getState().file === selectedFile && useApp.getState().plater === plater && opening === stlSessionOpened();
   useApp.setState({ exportNotices: [] });
   try {
+    await filamentPicksCommitted();
+    if (!stillOpen()) return;
     const pictures = await captureExportPlatePictures("sliced");
+    if (!stillOpen()) return;
     const args = await documentArguments();
+    if (!stillOpen()) return;
     const plates = { ids: plateIds, gcodes };
     const bytes =
       args.kind === "profiles"
         ? await plater.exportSlicedFileWithProfiles(args.catalog, args.profiles, args.request, plates, pictures)
         : await plater.exportSlicedFile(plateIds, gcodes, args.overrides, pictures);
-    if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
+    if (!stillOpen()) return;
     download(bytes, current.slicedFilename, "model/3mf");
   } catch (error) {
-    if (useApp.getState().file === selectedFile) {
+    if (stillOpen()) {
       useApp.setState({ exportNotices: [(error as Error).message] });
     }
   }

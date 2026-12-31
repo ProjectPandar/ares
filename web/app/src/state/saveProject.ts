@@ -46,9 +46,10 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
   if (file !== selectedFile || saveProjectBlocker(state)) return;
   const stillOpen = () =>
     useApp.getState().file === file && useApp.getState().plater === plater && opening === stlSessionOpened();
-  const pictures = await captureExportPlatePictures("project");
   // Upstream's filament events have ended before Save runs.
   await filamentPicksCommitted();
+  if (!stillOpen()) return;
+  const pictures = await captureExportPlatePictures("project");
   if (!stillOpen()) return;
   const args = await documentArguments();
   if (!stillOpen()) return;
