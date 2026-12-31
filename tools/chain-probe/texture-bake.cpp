@@ -350,6 +350,21 @@ int main(int argc, char **argv) {
         write_u32(out, result.target_cost_detail ? 1 : 0);
         return 0;
     }
+    if (mode == "clamp") {
+        if (argc != 5) return 2;
+        TriSoup soup = read_soup(in);
+        clamp_below_bottom(soup, bits_to_float(argv[4]));
+        write_soup(out, soup);
+        return 0;
+    }
+    if (mode == "snap") {
+        if (argc != 6) return 2;
+        TriSoup soup = read_soup(in);
+        size_t dirty = snap_bottom_to_flat(soup, bits_to_float(argv[4]), bits_to_double(argv[5]));
+        write_soup(out, soup);
+        write_u32(out, static_cast<uint32_t>(dirty));
+        return 0;
+    }
     if (mode == "pipeline") {
         if (argc != 5) return 2;
         TriSoup soup = read_soup(in);

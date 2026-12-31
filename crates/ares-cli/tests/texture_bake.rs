@@ -740,7 +740,7 @@ fn repair_matches_probe() {
         return;
     };
     let grid = grid_soup(3);
-    let mut t_junction = TriSoup {
+    let t_junction = TriSoup {
         pos: vec![
             [0.0, 0.0, 0.0],
             [10.0, 0.0, 0.0],
@@ -755,7 +755,6 @@ fn repair_matches_probe() {
         nrm: vec![[0.0, 0.0, 0.0]; 9],
         exclude_weight: Vec::new(),
     };
-    let _ = &mut t_junction;
     let soups = [&grid, &t_junction];
     for soup in soups {
         for quant in [WELD_GRID_EXPORT, WELD_GRID_GEOMETRY] {
@@ -1265,11 +1264,6 @@ fn pipeline_matches_probe() {
             case.progress_mode
         );
     }
-    let mut clamped = soup;
-    clamp_below_bottom(&mut clamped, 0.5);
-    let _ = clamped;
-    let mut snapped = grid_soup(2);
-    let _ = snap_bottom_to_flat(&mut snapped, 0.0, 0.1);
 }
 
 fn torus_soup() -> TriSoup {
@@ -1692,4 +1686,37 @@ fn large_cone_stages_match_probe() {
             max: [0.0, 0.0, 15.0],
         },
     );
+}
+
+#[test]
+fn clamp_below_bottom_matches_probe() {
+    let Some(probe) = probe() else {
+        return;
+    };
+    let soup = box_soup();
+    let input = soup_bytes(&soup);
+    let bottom = 0.05f32;
+    let args = vec!["clamp".into(), bits(bottom)];
+    let expected = run_probe(&probe, &args, &input);
+    let mut actual = soup;
+    clamp_below_bottom(&mut actual, bottom);
+    assert_eq!(soup_bytes(&actual), expected, "clamp_below_bottom");
+}
+
+#[test]
+fn snap_bottom_to_flat_matches_probe() {
+    let Some(probe) = probe() else {
+        return;
+    };
+    let soup = box_soup();
+    let input = soup_bytes(&soup);
+    for (bottom, tol) in [(0.05f32, 0.1f64), (0.0f32, 0.05f64), (0.05, 0.0)] {
+        let args = vec!["snap".into(), bits(bottom), bits64(tol)];
+        let expected = run_probe(&probe, &args, &input);
+        let mut actual = soup.clone();
+        let dirty = snap_bottom_to_flat(&mut actual, bottom, tol);
+        let mut bytes = soup_bytes(&actual);
+        push_u32(&mut bytes, dirty as u32);
+        assert_eq!(bytes, expected, "snap_bottom_to_flat bottom={bottom} tol={tol}");
+    }
 }
