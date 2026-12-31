@@ -7,6 +7,7 @@ import { css, RangeRows, VIEW_TYPE_ITEMS, VIEW_TYPE_TITLES } from "./LegendRange
 import { CustomGCodeRows } from "./LegendCustomGCode";
 import { EstimationBrief, EstimationRows } from "./LegendEstimation";
 import { LegendFilamentGrouping } from "./LegendFilamentGrouping";
+import { OrcaIcon } from "../shell/icons";
 import { SummaryRows } from "./LegendSummary";
 import { featureOptionCells, formatPercent, roleUsageCells } from "./legendRows";
 import { shortTime, timeDhms } from "./toolPositionFormat";
@@ -151,19 +152,7 @@ export function Legend({
             title={folded ? "Expand" : "Collapse"}
             onClick={() => onFold(!folded)}
           >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M3.5 10l4.5-4.5 4.5 4.5" />
-            </svg>
+            <OrcaIcon name={folded ? "im_unfold" : "im_fold"} />
           </button>
           <button
             type="button"
@@ -172,9 +161,8 @@ export function Legend({
             title={gcodeWindow ? "Hide G-code window" : "Show G-code window"}
             onClick={toggleGcodeWindow}
           >
-            G
+            <OrcaIcon name="im_code" />
           </button>
-          <span>Color Scheme</span>
           <select
             className="legend-view"
             data-testid="view-type"

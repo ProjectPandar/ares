@@ -133,6 +133,15 @@
 .slice-result-brief {
   display: none;
 }
+@media (max-width: 1024px) {
+  .slice-result:has(.slice-result-collapse[aria-expanded="false"]) .slice-result-brief {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    margin: 0;
+    padding: 0 10px 8px;
+  }
+}
 .slice-result-gcode-toggle {
   display: inline-flex;
   align-items: center;
@@ -463,6 +472,9 @@
 }
 .filament-group-tips p {
   margin: 2px 0;
+}
+.filament-group-not-optimal {
+  color: #ff8000;
 }
 .filament-group-actions {
   display: flex;

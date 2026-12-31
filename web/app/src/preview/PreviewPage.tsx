@@ -105,7 +105,8 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
   const moves = live?.view ?? null;
   // GCodeViewer::render: the window frames the current vertex's line (`GCodeViewer.cpp:1601`).
   const currentLine = toolpaths && moves ? toolpaths.ids[2 * moves.range[2]] : 0;
-  const [folded, setFolded] = useState(false);
+  // Tablets and phones start folded, keeping the 3D view clear; desktop starts open.
+  const [folded, setFolded] = useState(() => window.matchMedia("(max-width: 1024px)").matches);
   const summary = slice.status === "done" && (
     <section>
       <h3>G-code</h3>
