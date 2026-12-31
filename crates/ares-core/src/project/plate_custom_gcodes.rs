@@ -277,11 +277,18 @@ impl Project {
     }
 
     /// `CLI::run` (`OrcaSlicer.cpp:4117–4134`) removes only Custom items.
-    pub(crate) fn remove_custom_plate_gcodes(&mut self) {
-        for info in self.plates_custom_gcodes.values_mut() {
-            info.gcodes
-                .retain(|item| item.kind != CustomGCodeType::Custom);
+    pub(crate) fn remove_custom_plate_gcodes(&mut self) -> Vec<(i32, String)> {
+        let mut removed = Vec::new();
+        for (&plate, info) in &mut self.plates_custom_gcodes {
+            info.gcodes.retain(|item| match item.kind {
+                CustomGCodeType::Custom => {
+                    removed.push((plate, item.extra.clone()));
+                    false
+                }
+                _ => true,
+            });
         }
+        removed
     }
 
     /// `Model::plates_custom_gcodes`, keyed by the zero-based plate index.

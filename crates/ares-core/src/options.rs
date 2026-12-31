@@ -76,7 +76,7 @@ mod vector_resize;
 pub(crate) use bed_temperature::first_layer_bed_temperature_key_for;
 pub(crate) use config_types::{
     canonical_point, canonical_point_group, canonical_scalar_point, format_number,
-    format_number_precision,
+    format_number_precision, nonfinite_number,
 };
 pub(crate) use validation::slot_is_mixed;
 mod arc_fitting;

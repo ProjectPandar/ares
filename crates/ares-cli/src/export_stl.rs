@@ -177,13 +177,19 @@ fn export(
         .first()
         .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
     let mut downward_machines = Vec::new();
+    let mut saved_project_events = Vec::new();
     let artifacts = if saved_first {
         saved::export(
             (&mut args, loaded.as_ref()),
             &files,
             models,
             &source_paths[0],
-            (admission, &report_path, &mut downward_machines),
+            (
+                admission,
+                &report_path,
+                &mut downward_machines,
+                &mut saved_project_events,
+            ),
         )?
     } else if args.ensure_on_bed {
         project::export_transformed_inputs(&inputs, &source_paths[0], loaded.as_ref(), &args)
@@ -359,7 +365,11 @@ fn export(
     }
     let upward_machines = match files.as_slice() {
         [(input, _), rest @ ..] if saved_first => {
-            presets.saved_diagnostics(input, !rest.is_empty(), args.diagnostics)?
+            let upward = presets.saved_diagnostics(input, !rest.is_empty(), args.diagnostics)?;
+            for event in std::mem::take(&mut saved_project_events) {
+                args.diagnostics.saved_project_diagnostic(event);
+            }
+            upward
         }
         _ => Vec::new(),
     };

@@ -262,3 +262,24 @@ pub(super) fn report_failure(
         None => failure.report_without_result(),
     }
 }
+
+pub(super) fn reject_later_amf_inches(
+    index: usize,
+    model: Option<&CliModel>,
+    report: &Path,
+) -> Result<(), CliFailure> {
+    if index > 0
+        && model.is_some_and(|model| {
+            matches!(
+                model,
+                CliModel::Amf {
+                    use_inches: true,
+                    ..
+                }
+            )
+        })
+    {
+        return Err(CliFailure::invalid_file_list_order(report));
+    }
+    Ok(())
+}

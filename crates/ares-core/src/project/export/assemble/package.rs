@@ -78,6 +78,7 @@ pub(super) fn unsliced_settings(
 }
 
 pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, SliceError> {
+    let assembled = project.is_cli_assembled();
     project
         .objects()
         .iter()
@@ -102,7 +103,7 @@ pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, 
             let parts = object
                 .volumes()
                 .iter()
-                .map(|volume| build_part(volume, object.name()))
+                .map(|volume| build_part(volume, object.name(), assembled))
                 .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(geometry::Object {
                 name: object.name().to_owned(),
@@ -126,7 +127,11 @@ pub(super) fn build_objects(project: &Project) -> Result<Vec<geometry::Object>, 
         .collect()
 }
 
-fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::Part, SliceError> {
+fn build_part(
+    volume: &ProjectVolume,
+    fallback_name: &str,
+    assembled: bool,
+) -> Result<geometry::Part, SliceError> {
     let mut part = geometry::model_part(volume);
     part.apply_loaded_source(&volume.source_provenance);
     part.strip_source_directory();
@@ -152,16 +157,22 @@ fn build_part(volume: &ProjectVolume, fallback_name: &str) -> Result<geometry::P
             part.source_volume = 0;
         }
     }
-    if volume.volume_type() == crate::ProjectVolumeType::ModelPart {
-        part.mesh.source_offset = volume.local_mesh_center_shift();
-    }
-    for (offset, loaded) in part
-        .mesh
-        .source_offset
-        .iter_mut()
-        .zip(volume.source_provenance.offset)
-    {
-        *offset = loaded.unwrap_or(*offset);
+    if assembled {
+        if volume.volume_type() == crate::ProjectVolumeType::ModelPart {
+            part.mesh.source_offset = volume.local_mesh_center_shift();
+        }
+        for (offset, loaded) in part
+            .mesh
+            .source_offset
+            .iter_mut()
+            .zip(volume.source_provenance.offset)
+        {
+            *offset = loaded.unwrap_or(*offset);
+        }
+    } else if let [Some(x), Some(y), Some(z)] = volume.source_provenance.offset {
+        part.mesh.source_offset = [x, y, z];
+    } else {
+        part.mesh.source_offset = volume.stl_source_offset().map(f64::from);
     }
     let mut config_meta = geometry::volume_config_metadata(volume)?;
     for entry in &mut config_meta {

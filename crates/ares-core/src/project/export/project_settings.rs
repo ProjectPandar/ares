@@ -84,10 +84,13 @@ pub(super) fn unsliced_stl_settings(
     overrides: &crate::ConfigOverrides,
 ) -> Result<ProjectSettingsRaw, SliceError> {
     let mut raw = project.cli_global_settings_raw();
+    if project.documents().cli_bbl_3mf || project.documents().amf_inches_seen {
+        crate::project::load::initialize_bbl_family_defaults(&mut raw);
+    }
     let count = project.cli_filament_count();
     complete_preset_groups(&mut raw, count);
     if uptodate {
-        raw.resize_refreshed_self_index(count);
+        let _ = raw.resize_refreshed_self_index(count);
     }
     if count == 0 {
         normalize_export_settings(&mut raw);

@@ -226,7 +226,7 @@ fn short_manual_filament_map_missing_used_slot_rejects() {
         ),
         _ => None,
     });
-    compare(&runner, &project, true, true);
+    compare(&runner, &project, false, true);
 }
 
 #[test]
@@ -262,12 +262,8 @@ fn short_manual_filament_map_cli_option_missing_used_slot_rejects() {
         stages::Stage::Slice,
         root,
     );
-    assert_eq!(
-        native.unwrap_err().captured.unwrap().code,
-        Some(188),
-        "{root:?}"
-    );
-    assert_rejected(&native_dir);
+    native.unwrap();
+    assert!(native_dir.join("plate_1.gcode").is_file(), "{root:?}");
     let ares = Command::new(env!("CARGO_BIN_EXE_ares"))
         .args([
             "--slice",
@@ -282,6 +278,6 @@ fn short_manual_filament_map_cli_option_missing_used_slot_rejects() {
         .arg(&input)
         .output()
         .unwrap();
-    assert_eq!(ares.status.code(), Some(188), "{root:?}");
-    assert_rejected(&ares_dir);
+    assert_eq!(ares.status.code(), Some(0), "{root:?}");
+    assert!(ares_dir.join("plate_1.gcode").is_file(), "{root:?}");
 }

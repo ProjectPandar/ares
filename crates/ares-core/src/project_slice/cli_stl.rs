@@ -89,6 +89,14 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
     {
         return Err(StlPlateFailure::before_process(error, 0, None, Vec::new()));
     }
+    let preserve_plate = matches!(
+        models.last(),
+        Some(CliModel::Amf {
+            use_inches: true,
+            ..
+        })
+    );
+    let repetitions = context.cli_repetitions;
     let project;
     let single_obj = match models.as_slice() {
         [CliModel::Obj(volume, slot)] if slot.is_none() => Some(volume),
@@ -109,7 +117,8 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
             embedded_raw = Some(&project.documents().project_settings_raw);
             ProjectInput::SavedModel(&project)
         } else {
-            ProjectInput::Model(&project)
+            cli_bbl_3mf = project.documents().cli_bbl_3mf;
+            ProjectInput::Model(&project, repetitions)
         }
     };
     let mut print_settings = None;
@@ -135,7 +144,7 @@ pub fn slice_stl_models_with_load_settings<'a, M: Into<CliModel>>(
         uptodate: uptodate && saved_first,
         settings,
         filaments,
-        plate: request_plate,
+        plate: request_plate.or_else(|| (selection > 0 && preserve_plate).then_some(selection)),
         overrides,
         placement,
         orient,
@@ -251,7 +260,10 @@ fn precheck(
             context.cli_align_to_y_axis.filter(|_| !single_input),
             ensure_on_bed,
         ),
-        context.cli_bed_reduction(),
+        (
+            context.cli_bed_reduction(),
+            context.saved_project_diagnostic_callback(),
+        ),
     );
     if let Some(report) = source.sliced_plate.as_deref_mut() {
         report.upward_machines.clone_from(&upward);
@@ -287,6 +299,7 @@ fn precheck(
             )?;
         }
     }
+    super::saved_diagnostics::flush(&mut project, context.saved_project_diagnostic_callback());
     if context.cli_precheck_enabled() {
         return Ok((Vec::new(), upward, None));
     }

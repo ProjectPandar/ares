@@ -47,7 +47,7 @@ impl CliModel {
             Self::Obj(volume, _) | Self::Drc(volume, _) => {
                 volume.repair_mesh(&mut RepairCache::default()).map(|_| ())
             }
-            Self::Amf(objects, _, _) => repair_objects(objects).map(|_| ()),
+            Self::Amf { objects, .. } => repair_objects(objects).map(|_| ()),
             Self::Plain(project, _) | Self::Saved(project) => project.repair_volumes(),
             Self::Prepared(prepared) => repair_objects(&mut prepared.objects).map(|_| ()),
         }

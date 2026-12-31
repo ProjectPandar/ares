@@ -1,18 +1,45 @@
-use crate::SliceError;
-
-use super::{
-    PlateValidation, ProjectSliceState, load_project_source,
-    prepare_loaded_project_slice_with_validation,
+use crate::{
+    Project, SavedProjectDiagnostic, SliceError, geometry::CoordinateScale,
+    project::effective_config::types::BoundedResolvedProjectConfig,
 };
 
+use super::super::looped_intersections::LoopedPrintObject;
+use super::report::ReportConfig;
+
+use super::{PlateValidation, load_project_source, prepare_loaded_project_slice_with_validation};
+
+pub(crate) struct ProjectSliceState {
+    pub(crate) project: Project,
+    pub(crate) resolved: BoundedResolvedProjectConfig,
+    pub(crate) config_block: Option<Vec<u8>>,
+    pub(crate) scale: CoordinateScale,
+    pub(crate) looped_objects: Vec<LoopedPrintObject>,
+    pub(crate) validation_warnings: Vec<crate::ValidationWarning>,
+    pub(crate) loaded: Option<super::super::slicedata::load::LoadedSlice>,
+    pub(crate) report_config: ReportConfig,
+}
+
+pub(crate) struct LoadedSlice {
+    pub(crate) project: Project,
+    pub(crate) plate: Option<u32>,
+    pub(crate) preparation: crate::options::flush_matrix::PreparationContext,
+    pub(crate) arranged_without_rotations: bool,
+    pub(crate) fit_tower: bool,
+}
+
 type BedReduction<'a> = Option<&'a dyn Fn([i32; 3], [i32; 3])>;
+type SavedDiagnostic<'a> = Option<&'a dyn Fn(SavedProjectDiagnostic)>;
 
 pub(in crate::project_slice) fn prepare_project_source(
     source: super::super::ProjectSource<'_>,
     (cli_manual_filament_check, reuse_shared, cli_precheck): (bool, bool, bool),
     cancel: &crate::CancelToken,
     slicedata_load: super::super::slicedata::load::SliceDataAccess<'_>,
-    (bed_reduction, report): (BedReduction<'_>, Option<&mut crate::SlicedPlate>),
+    (bed_reduction, report, saved_diagnostic): (
+        BedReduction<'_>,
+        Option<&mut crate::SlicedPlate>,
+        SavedDiagnostic<'_>,
+    ),
 ) -> Result<ProjectSliceState, SliceError> {
     cancel.check()?;
     let mut validation = PlateValidation {
@@ -37,7 +64,7 @@ pub(in crate::project_slice) fn prepare_project_source(
         ..Default::default()
     };
     let overrides = source.overrides;
-    let loaded = load_project_source(source, bed_reduction)?;
+    let loaded = load_project_source(source, bed_reduction, saved_diagnostic)?;
     cancel.check()?;
     validation.arranged_without_rotations = loaded.arranged_without_rotations;
     prepare_loaded_project_slice_with_validation(
@@ -45,6 +72,6 @@ pub(in crate::project_slice) fn prepare_project_source(
         (loaded.plate, None),
         validation,
         (Some((&loaded.preparation, overrides)), report),
-        (cancel, reuse_shared, slicedata_load),
+        (cancel, reuse_shared, slicedata_load, saved_diagnostic),
     )
 }

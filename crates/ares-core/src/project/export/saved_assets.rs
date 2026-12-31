@@ -133,6 +133,11 @@ pub(super) fn load(
     let mut group_order = [None; 3];
     for path in additional {
         let index = archive.entry_index(&path);
+        // Native normalizes backslashes before archive member dispatch
+        // (`bbs_3mf.cpp:1681-1683,2002-2004`); a raw backslash name is not a preview member.
+        if archive.raw_entry_name(index).contains('\\') {
+            continue;
+        }
         let name = path.as_str();
         if owners
             .iter()

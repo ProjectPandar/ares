@@ -204,7 +204,7 @@ fn restart_object(
                 multiple_extruders.then_some(initial_extruder),
             );
         } else {
-            for &tool in state.extruders.ids() {
+            for tool in state.extruders.ids().to_vec() {
                 let fi =
                     motion::tool_selection::active_filament_config_index(state, traversal, tool);
                 let temperature = ooze_adjusted(

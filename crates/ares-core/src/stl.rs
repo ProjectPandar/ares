@@ -11,14 +11,6 @@ pub(crate) struct LoadedStl {
     pub(crate) volume: f32,
 }
 
-impl LoadedStl {
-    pub(crate) fn has_non_finite_vertex(&self) -> bool {
-        self.vertices
-            .iter()
-            .any(|point| point.iter().any(|coordinate| !coordinate.is_finite()))
-    }
-}
-
 const BINARY_HEADER_LEN: usize = 80;
 const OLTP_HEADER_LEN: usize = 256;
 const TRIANGLE_COUNT_LEN: usize = 4;

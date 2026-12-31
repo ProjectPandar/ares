@@ -48,6 +48,7 @@ pub(crate) mod parameters;
 mod path_simplification;
 mod perimeter_plugin;
 mod raft;
+mod saved_diagnostics;
 pub(crate) use perimeters::classic::shortest_path::chain_polylines;
 pub(crate) mod inspect_project;
 pub(crate) mod option_stl;

@@ -132,7 +132,7 @@ pub(super) fn append_limits(
 pub(super) fn append_second_layer_transition(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
     bed_cache: &mut i32,
     layer_tools: &LayerTools,
 ) {
@@ -201,7 +201,7 @@ pub(super) fn append_second_layer_transition(
 fn append_ordinary_layer_two(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
 ) {
     let settings = &traversal.resolved.views.full;
     let single_extruder_multi_material = traversal
@@ -212,7 +212,7 @@ fn append_ordinary_layer_two(
         .0;
     let multiple_extruders = state.extruders.multiple() && !single_extruder_multi_material;
     let ooze_prevention = settings.process.print.ooze_prevention.0;
-    for &tool in state.extruders.ids() {
+    for tool in state.extruders.ids().to_vec() {
         if (single_extruder_multi_material || ooze_prevention)
             && tool != state.extruders.active_id()
         {
@@ -318,7 +318,7 @@ pub(super) fn append_start(
 pub(super) fn append_start_temperature_wait(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
 ) {
     temperature::append_nozzle_temperatures(
         output,
@@ -332,7 +332,7 @@ pub(super) fn append_start_temperature_wait(
 pub(super) fn append_completion_controls(
     output: &mut Vec<u8>,
     traversal: &PreparedPostClassicTraversal,
-    state: &motion::EmitState,
+    state: &mut motion::EmitState,
 ) {
     temperature::append_chamber_shutdown(output, traversal, state.extruders.ids());
     exhaust_fan::append_print_end(output, traversal, state);
