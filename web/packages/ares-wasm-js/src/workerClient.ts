@@ -217,7 +217,8 @@ export function presetRequest<
 }
 
 export function platerOverridesRequest<
-  Kind extends "platerCurrentProfiles" | "platerSaveProject" | "platerExportGeneric3mf" | "platerExportSliced",
+  Kind extends
+    "platerCurrentProfiles" | "platerSaveProject" | "platerExportGeneric3mf" | "platerExportSliced" | "platerBackup",
 >(
   kind: Kind,
   sessionId: number,
