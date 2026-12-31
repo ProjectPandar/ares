@@ -27,9 +27,9 @@ test("a cube sunk below the bed draws the white sinking contour at the bed plane
   await importAppFixture(page, "cube10.3mf", new Uint8Array(cubeFixture));
   await poll(async () => (await uiProbe(page)).objects.length).toBe(1);
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
-  await setView(page, "Top");
   await page.getByRole("button", { name: "Fit to plate" }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
+  await setView(page, "Top");
   const at = await project(page, [105.0, 110.0, 0.015]);
   expect(await whiteAt(page, at), "cube standing on the bed has no contour").toBe(false);
   await setZ(page, "-3");
