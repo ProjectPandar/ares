@@ -12,6 +12,7 @@ export function NumberField({
   unit,
   ariaLabel,
   hideLabel = false,
+  wrapperClass,
   onChange,
   onEditEnd,
 }: {
@@ -25,6 +26,7 @@ export function NumberField({
   unit?: string;
   ariaLabel?: string;
   hideLabel?: boolean;
+  wrapperClass?: string;
   onChange: (value: number) => void;
   onEditEnd?: () => void;
 }) {
@@ -32,7 +34,7 @@ export function NumberField({
   const formatted = Number.isFinite(value) ? value.toFixed(decimals) : "";
   const shown = draft ?? formatted;
   return (
-    <label className="cut-field">
+    <label className={wrapperClass ? `cut-field ${wrapperClass}` : "cut-field"}>
       {!hideLabel && <span>{label}</span>}
       <input
         type="number"

@@ -38,7 +38,7 @@ function Range({
   return (
     <input
       type="range"
-      className="cut-slider"
+      className={`cut-slider${label === "Dovetail gap" ? " cut-slider-wide" : ""}`}
       aria-label={`${label} slider`}
       min={min}
       max={max}
@@ -239,6 +239,7 @@ function MultipleRows({
           label="Gap"
           ariaLabel="Dovetail gap"
           hideLabel
+          wrapperClass={count === 1 ? "cut-disabled" : undefined}
           value={gap}
           min={1}
           max={gapMax}
@@ -253,7 +254,7 @@ function MultipleRows({
           onClick={() => setGroove({ ...groove, gap: 10 })}
         />
       </div>
-      <div className="cut-row cut-spacing-row">
+      <div className={`cut-row cut-spacing-row${count === 1 ? " cut-disabled" : ""}`}>
         <span className="cut-label">Spacing</span>
         <span>{metrics ? `${(gap + metrics.width).toFixed(2)}mm` : ""}</span>
       </div>

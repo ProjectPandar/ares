@@ -368,3 +368,21 @@ test("Connector window keeps the original heading, rows and accent action", asyn
   await expect(panel.getByLabel("Size slider", { exact: true })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Confirm connectors", exact: true })).toHaveClass(/primary/);
 });
+
+test("Cut Dovetail greys Gap and Spacing while Count is one", async ({ page }) => {
+  test.setTimeout(180_000);
+  const panel = await openDovetail(page);
+  const gapBox = panel.getByLabel("Dovetail gap", { exact: true }).locator("..");
+  const spacing = panel.locator(".cut-spacing-row");
+  const opacity = (locator: ReturnType<typeof panel.locator>) =>
+    locator.evaluate((element) => Number(getComputedStyle(element).opacity));
+  await expect(gapBox).toHaveClass(/cut-disabled/);
+  await expect(spacing).toHaveClass(/cut-disabled/);
+  expect(await opacity(gapBox)).toBeLessThan(0.8);
+  expect(await opacity(spacing)).toBeLessThan(0.8);
+  await panel.getByLabel("Dovetail count", { exact: true }).fill("2");
+  await expect(gapBox).not.toHaveClass(/cut-disabled/);
+  await expect(spacing).not.toHaveClass(/cut-disabled/);
+  expect(await opacity(gapBox)).toBe(1);
+  expect(await opacity(spacing)).toBe(1);
+});

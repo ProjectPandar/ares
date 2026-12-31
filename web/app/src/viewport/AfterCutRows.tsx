@@ -1,3 +1,5 @@
+import { CUT_SHORTCUTS, CutShortcutButton } from "./CutShortcuts";
+
 function SideControls({
   side,
   keep,
@@ -73,6 +75,80 @@ export interface SideChoice {
   onFlip: (value: boolean) => void;
 }
 
+function ActionRow({
+  busy,
+  grooveMode,
+  resetDisabled,
+  canPerform,
+  selectionOneObject,
+  onReset,
+  onPerform,
+  onClose,
+}: {
+  busy: boolean;
+  grooveMode: boolean;
+  resetDisabled: boolean;
+  canPerform: boolean;
+  selectionOneObject: boolean;
+  onReset: () => void;
+  onPerform: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <hr className="cut-separator" />
+      <div className="cut-actions">
+        <div className="cut-actions-left">
+          <CutShortcutButton shortcuts={CUT_SHORTCUTS} />
+          {!grooveMode && (
+            <button
+              type="button"
+              className="button"
+              disabled={resetDisabled}
+              title="Reset the cutting plane, remove connectors, and clear part assignments."
+              onClick={onReset}
+            >
+              Reset
+            </button>
+          )}
+        </div>
+        <div className="cut-actions-right">
+          <button
+            type="button"
+            className="button primary"
+            disabled={!canPerform || selectionOneObject}
+            onClick={onPerform}
+          >
+            Perform cut
+          </button>
+          <button type="button" className="button" disabled={busy} onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export interface AfterCutRowsProps {
+  busy: boolean;
+  grooveMode: boolean;
+  hasConnectors: boolean;
+  selectionValid: boolean;
+  selectionOneObject: boolean;
+  keepAsParts: boolean;
+  resetDisabled: boolean;
+  canPerform: boolean;
+  lockKeep: boolean;
+  sideDisabled: boolean;
+  upper: SideChoice;
+  lower: SideChoice;
+  onToggleParts: (checked: boolean) => void;
+  onReset: () => void;
+  onPerform: () => void;
+  onClose: () => void;
+}
+
 export function AfterCutRows({
   busy,
   grooveMode,
@@ -90,24 +166,7 @@ export function AfterCutRows({
   onReset,
   onPerform,
   onClose,
-}: {
-  busy: boolean;
-  grooveMode: boolean;
-  hasConnectors: boolean;
-  selectionValid: boolean;
-  selectionOneObject: boolean;
-  keepAsParts: boolean;
-  resetDisabled: boolean;
-  canPerform: boolean;
-  lockKeep: boolean;
-  sideDisabled: boolean;
-  upper: SideChoice;
-  lower: SideChoice;
-  onToggleParts: (checked: boolean) => void;
-  onReset: () => void;
-  onPerform: () => void;
-  onClose: () => void;
-}) {
+}: AfterCutRowsProps) {
   return (
     <>
       <div className="cut-section-title cut-after-title">After cut:</div>
@@ -145,35 +204,16 @@ export function AfterCutRows({
         />
         Cut to parts
       </label>
-      <hr className="cut-separator" />
-      <div className="cut-actions">
-        <div className="cut-actions-left">
-          {!grooveMode && (
-            <button
-              type="button"
-              className="button"
-              disabled={resetDisabled}
-              title="Reset the cutting plane, remove connectors, and clear part assignments."
-              onClick={onReset}
-            >
-              Reset
-            </button>
-          )}
-        </div>
-        <div className="cut-actions-right">
-          <button
-            type="button"
-            className="button primary"
-            disabled={!canPerform || selectionOneObject}
-            onClick={onPerform}
-          >
-            Perform cut
-          </button>
-          <button type="button" className="button" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-      </div>
+      <ActionRow
+        busy={busy}
+        grooveMode={grooveMode}
+        resetDisabled={resetDisabled}
+        canPerform={canPerform}
+        selectionOneObject={selectionOneObject}
+        onReset={onReset}
+        onPerform={onPerform}
+        onClose={onClose}
+      />
     </>
   );
 }

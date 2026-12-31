@@ -1,10 +1,11 @@
 /* GLGizmoCut3D's window sits at the canvas's right, below the toolbar. */
 .popup.cut-panel {
-  --width: 340px;
+  --width: 400px;
   left: auto;
   right: 18px;
   transform: none;
-  width: 340px;
+  width: 400px;
+  max-width: calc(100vw - 8px);
 
   & .dialog-body {
     padding: 8px 12px;
@@ -110,15 +111,25 @@
   }
 
   & .cut-slider {
-    flex: 0 0 30px;
-    width: 30px;
+    flex: 0 0 56px;
+    width: 56px;
     min-width: 0;
     accent-color: var(--accent-fill);
+  }
+
+  & .cut-slider-wide {
+    flex-basis: 96px;
+    width: 96px;
   }
 
   & .cut-spacing-row {
     color: var(--text-muted);
     margin-top: 2px;
+  }
+
+  & .cut-field.cut-disabled,
+  & .cut-spacing-row.cut-disabled {
+    opacity: 0.45;
   }
 
   & .cut-part-row {
@@ -272,5 +283,67 @@
 
   & .cut-warning {
     margin: 5px 0;
+  }
+
+  & .paint-help {
+    position: relative;
+    display: flex;
+  }
+
+  & .paint-help-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent-fill);
+    cursor: pointer;
+  }
+
+  & .paint-help-button:hover,
+  & .paint-help-button:focus-visible {
+    background: var(--accent-fill-hover);
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  & .paint-shortcuts {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    z-index: 20;
+    display: grid;
+    grid-template-columns: max-content max-content;
+    column-gap: 8px;
+    row-gap: 3px;
+    padding: 6px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 2px 8px #0003;
+    white-space: nowrap;
+    font-size: 11px;
+    pointer-events: none;
+  }
+
+  & .paint-shortcut-key {
+    color: var(--accent-ink);
+  }
+
+  & .paint-shortcuts-empty {
+    grid-column: 1 / -1;
+    color: var(--text-dim);
+  }
+}
+
+@media (max-width: 480px) {
+  .popup.cut-panel {
+    right: 4px;
+    width: calc(100vw - 8px);
+    max-width: calc(100vw - 8px);
   }
 }

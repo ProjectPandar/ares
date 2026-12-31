@@ -253,6 +253,7 @@ const SHELL_ICONS = [
     "toolbar_assemble",
   ].flatMap((name) => [name, `${name}_dark`]),
   "toolbar_texture_displacement",
+  "toolbar_tooltip",
 ];
 const iconDir = fileURLToPath(new URL("../app/src/assets/orca/", import.meta.url));
 mkdirSync(iconDir, { recursive: true });
