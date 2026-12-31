@@ -25,6 +25,12 @@ export interface TemperatureCalibrationParams {
   testModel: number;
 }
 
+export interface MaxFlowCalibrationParams {
+  start: number;
+  end: number;
+  step: number;
+}
+
 export interface RetractionCalibrationParams {
   start: number;
   end: number;
@@ -274,6 +280,27 @@ export function startRetractionCalibration(params: RetractionCalibrationParams) 
     missing: (_params, filename) => `Could not load calibration model ${filename}`,
     create: (model, filename, catalog, profiles, options, modeParams) =>
       slicer.createRetractionCalibrationSession(
+        model,
+        filename,
+        catalog,
+        profiles,
+        options,
+        modeParams.start,
+        modeParams.end,
+        modeParams.step,
+      ),
+  });
+}
+
+/** `MaxVolumetricSpeed_Test_Dlg::on_start` → `Plater::calib_max_vol_speed`; the model is fetched only when accepted. */
+export function startMaxFlowCalibration(params: MaxFlowCalibrationParams) {
+  return startCalibration(params, {
+    title: () => "Max volumetric speed test",
+    filename: () => "SpeedTestStructure.drc",
+    directory: "volumetric_speed",
+    missing: (_params, filename) => `Could not load calibration model ${filename}`,
+    create: (model, filename, catalog, profiles, options, modeParams) =>
+      slicer.createMaxFlowCalibrationSession(
         model,
         filename,
         catalog,

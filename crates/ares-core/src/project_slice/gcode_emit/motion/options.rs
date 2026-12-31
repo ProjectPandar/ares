@@ -138,6 +138,7 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(in crate::project_slice::gcode_emit) accel_to_decel_enable: bool,
     pub(in crate::project_slice::gcode_emit) accel_to_decel_factor: f64,
     pub(in crate::project_slice::gcode_emit) retraction_length: f64,
+    pub(in crate::project_slice::gcode_emit) calibration_outer_wall_speed: Option<f64>,
     pub(in crate::project_slice::gcode_emit) retract_length_toolchange: f64,
     pub(in crate::project_slice::gcode_emit) retract_restart_extra_toolchange: f64,
     /// `GCodeWriter::_retract` swaps the E move for `G10`/`G22` when
@@ -224,6 +225,9 @@ impl MotionOptions {
             )
         }) {
             self.wipe_inward = false;
+        }
+        if let Some(speed) = self.calibration_outer_wall_speed {
+            self.outer_wall_speed = speed;
         }
     }
 }

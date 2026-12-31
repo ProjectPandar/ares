@@ -28,6 +28,7 @@ mod menu_commands;
 pub(crate) use menu_commands::uses_plate_name;
 mod layer_range_clipboard;
 mod layer_ranges;
+mod max_flow_calibration;
 mod mesh;
 mod mesh_health;
 pub use mesh_health::MeshHealth;

@@ -58,3 +58,17 @@ export interface RetractionCalibrationRequest {
   end: number;
   step: number;
 }
+
+export interface MaxFlowCalibrationRequest {
+  id: number;
+  kind: "platerCreateMaxFlowCalibration";
+  sessionId: number;
+  input: Uint8Array;
+  filename: string;
+  catalog: string | number;
+  selection: string;
+  options: string;
+  start: number;
+  end: number;
+  step: number;
+}

@@ -11,6 +11,7 @@ import {
   createPlaterSessionFromModelFiles,
   createPlaterSessionFromModelFilesWithProfiles,
   createFlowRateCalibrationSession,
+  createMaxFlowCalibrationSession,
   createPressureAdvanceCalibrationSession,
   createRetractionCalibrationSession,
   createTemperatureCalibrationSession,
@@ -43,6 +44,7 @@ type Request = Extract<
       | "platerCreatePressureAdvanceCalibration"
       | "platerCreateFlowRateCalibration"
       | "platerCreateRetractionCalibration"
+      | "platerCreateMaxFlowCalibration"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
       | "platerCreateFromStep"
@@ -195,6 +197,26 @@ export function handlePlaterSource(
         sessions,
         sessionId,
         createRetractionCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            start,
+            end,
+            step,
+          }),
+        ),
+      );
+      return;
+    }
+    case "platerCreateMaxFlowCalibration": {
+      const { sessionId, input, filename, catalog, selection, options, start, end, step } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createMaxFlowCalibrationSession(
           input,
           filename,
           catalogHandleFor(catalog, catalogs),

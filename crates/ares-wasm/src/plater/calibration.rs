@@ -259,3 +259,56 @@ pub fn create_retraction_calibration_session(
         calibration_edits: Some(calibration_edits),
     })
 }
+
+#[derive(serde::Deserialize)]
+struct MaxFlowCalibrationRequest {
+    selection_json: String,
+    options_json: String,
+    start: f64,
+    end: f64,
+    step: f64,
+}
+
+/// `Plater::calib_max_vol_speed` (`Plater.cpp:17741-17821`).
+#[wasm_bindgen(js_name = createMaxFlowCalibrationSession)]
+pub fn create_max_flow_calibration_session(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    request_json: String,
+) -> Result<PlaterSession, JsValue> {
+    let MaxFlowCalibrationRequest {
+        selection_json,
+        options_json,
+        start,
+        end,
+        step,
+    } = serde_json::from_str(&request_json).map_err(js_error)?;
+    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+    let overrides = options.overrides();
+    let request = GuiProfileSliceRequest(ProfileSliceRequest {
+        filename: &filename,
+        catalog_json: catalog.catalog_json(),
+        selection_json: &selection_json,
+        plate: None,
+        overrides: &overrides,
+        placement: ares_core::Placement::None,
+    });
+    let params = CalibParams {
+        mode: CalibMode::VolSpeedTower,
+        start,
+        end,
+        step,
+        ..CalibParams::default()
+    };
+    let (session, calibration_edits) = crate::poll_ready(
+        ares_core::PlaterSession::calibrate_max_flow(input, request, params),
+    )
+    .map_err(js_error)?
+    .map_err(js_error)?;
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: Some(calibration_edits),
+    })
+}

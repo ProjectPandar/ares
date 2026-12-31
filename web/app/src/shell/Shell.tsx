@@ -45,6 +45,7 @@ import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { FileArchiveDialog } from "./FileArchiveDialog";
 import { ProjectDropDialog } from "./ProjectDropDialog";
 import { FlowRateCalibrationDialog } from "./FlowRateCalibrationDialog";
+import { MaxFlowCalibrationDialog } from "./MaxFlowCalibrationDialog";
 import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
 import { RetractionCalibrationDialog } from "./RetractionCalibrationDialog";
 import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
@@ -241,6 +242,7 @@ export function Shell() {
       {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}
       {calibrationDialog === "flowRate" && <FlowRateCalibrationDialog />}
       {calibrationDialog === "retraction" && <RetractionCalibrationDialog />}
+      {calibrationDialog === "maxFlow" && <MaxFlowCalibrationDialog />}
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />

@@ -4,6 +4,7 @@
 
 pub(crate) mod edits;
 pub(crate) mod flow_rate;
+pub(crate) mod max_flow;
 pub(crate) mod pa_box;
 pub(crate) mod pa_digits;
 pub(crate) mod pa_draw;

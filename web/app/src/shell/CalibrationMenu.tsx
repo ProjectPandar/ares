@@ -44,7 +44,11 @@ export function CalibrationMenu() {
       title: "Temperature Calibration",
       run: usable ? () => useApp.setState({ calibrationDialog: "temperature" }) : undefined,
     },
-    { label: "Max flowrate", title: "Max flowrate" },
+    {
+      label: "Max flowrate",
+      title: "Max flowrate",
+      run: usable ? () => useApp.setState({ calibrationDialog: "maxFlow" }) : undefined,
+    },
     {
       label: "Pressure advance",
       title: "Pressure advance",

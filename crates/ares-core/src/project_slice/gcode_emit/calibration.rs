@@ -39,7 +39,10 @@ pub(super) fn append_layer(
     };
     if !matches!(
         params.mode,
-        CalibMode::PaTower | CalibMode::TempTower | CalibMode::RetractionTower
+        CalibMode::PaTower
+            | CalibMode::TempTower
+            | CalibMode::RetractionTower
+            | CalibMode::VolSpeedTower
     ) {
         return;
     }
@@ -70,6 +73,13 @@ pub(super) fn append_layer(
                 object_z = Some((first.print_z, max));
             }
         }
+    }
+    if params.mode == CalibMode::VolSpeedTower {
+        let speed =
+            crate::calibration::max_flow::outer_wall_speed(params.start, params.step, belt_calib_z);
+        state.options.calibration_outer_wall_speed = Some(speed);
+        state.options.outer_wall_speed = speed;
+        return;
     }
     if params.mode == CalibMode::RetractionTower {
         let length = crate::calibration::retraction::retraction_length(

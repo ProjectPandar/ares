@@ -598,6 +598,28 @@ export class AresSlicer extends ConfigMethods {
     }));
   }
 
+  /** Starts `Plater::calib_max_vol_speed`: prepared max-flow tower bytes with its preset edits. */
+  createMaxFlowCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    start: number,
+    end: number,
+    step: number,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateMaxFlowCalibration",
+      sessionId,
+      ...profilePayload(input, filename, ref, selection, options),
+      start,
+      end,
+      step,
+    }));
+  }
+
   /** Loads every named STL through the core's multipart load policy. */
   createPlaterSessionFromStlFiles(files: readonly StlFile[], choices: StlImportOptions): Promise<PlaterSession> {
     return this.#openSession((sessionId) => ({

@@ -24,6 +24,7 @@ import type { AllPlatesInput } from "./toolpaths.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type {
   FlowRateCalibrationRequest,
+  MaxFlowCalibrationRequest,
   PressureAdvanceCalibrationRequest,
   RetractionCalibrationRequest,
   TemperatureCalibrationRequest,
@@ -474,6 +475,7 @@ export type WorkerRequest =
   | PressureAdvanceCalibrationRequest
   | FlowRateCalibrationRequest
   | RetractionCalibrationRequest
+  | MaxFlowCalibrationRequest
   | {
       id: number;
       kind: "platerCreateFromStlFiles";
