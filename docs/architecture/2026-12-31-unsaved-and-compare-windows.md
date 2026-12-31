@@ -17,6 +17,12 @@ for the first, `:227` for the second; run directories
 Settings / Old Value / New Value table, wiki button, Transfer, Discard, Save. No
 Remember checkbox on a preset-switch dialog.*
 
+![Original 2.5.5 first window (left) and corrected Ares first window (right)](2026-12-31-unsaved-and-compare-windows-corrected.png)
+
+*Corrected first window after TODO 798 corrections: the wiki button is the round green
+`toolbar_wiki` icon with no text, the table keeps the original text, and there is no extra
+Cancel button.*
+
 ![Compare presets dialog, OrcaSlicer 2.5.5](2026-12-31-unsaved-and-compare-windows-compare.png)
 
 *Compare presets on an X1C project: the two preset boxes per type, the equal buttons,
