@@ -4,6 +4,61 @@ use crate::{
     BeltRotationAxis, GCodeFlavor, OptionMode, PrinterStructure, ProjectBedType, WipeTowerType,
 };
 
+/// Printer option keys read by `PrinterRuleFacts` and the printer panel: one list owned by core.
+pub const PRINTER_RULE_KEYS: &[&str] = &[
+    "printer_model",
+    "printer_variant",
+    "nozzle_diameter",
+    "support_multi_bed_types",
+    "support_fast_purge_mode",
+    "extruder_max_nozzle_count",
+    "default_bed_type",
+    "extruder_type",
+    "extruder_variant_list",
+    "default_nozzle_volume_type",
+    "gcode_flavor",
+    "belt_printer",
+    "belt_slice_rotation",
+    "belt_slice_rotation_angle",
+    "machine_max_junction_deviation",
+    "single_extruder_multi_material",
+    "wipe_tower_type",
+    "enable_belt_purge_tower",
+    "purge_in_prime_tower",
+    "printer_structure",
+    "min_layer_height",
+    "max_layer_height",
+    "auxiliary_fan",
+    "support_air_filtration",
+    "pellet_modded_printer",
+    "support_chamber_temp_control",
+    "enable_long_retraction_when_cut",
+    "retract_before_wipe",
+    "retract_after_wipe",
+];
+
+/// Filament selector keys carried through the process config (`ConfigManipulation.cpp:639-666`).
+pub const PLATE_FILAMENT_SELECTOR_KEYS: &[&str] = &[
+    "support_filament",
+    "support_interface_filament",
+    "wipe_tower_filament",
+    "outer_wall_filament_id",
+    "inner_wall_filament_id",
+    "sparse_infill_filament_id",
+    "internal_solid_filament_id",
+    "top_surface_filament_id",
+    "bottom_surface_filament_id",
+];
+
+/// Plate filament selector keys with their full-config defaults (core owns both).
+pub fn plate_filament_selector_defaults() -> Vec<(&'static str, i64)> {
+    let config = DynamicPrintConfig::full_print_config();
+    PLATE_FILAMENT_SELECTOR_KEYS
+        .iter()
+        .map(|key| (*key, config.option(key).int()))
+        .collect()
+}
+
 /// Filament tab page whose rules are evaluated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FilamentRulePage {
@@ -54,7 +109,7 @@ pub struct PrinterRuleFacts {
 }
 
 /// Filament-preset facts read by the support/filament value-change dialogs.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FilamentRuleFacts {
     pub filament_type: String,

@@ -10,6 +10,10 @@ export interface RuleFilamentFacts {
   filamentIsSupport?: boolean;
 }
 
+export interface RuleFilamentSlotFacts extends RuleFilamentFacts {
+  isMixed?: boolean;
+}
+
 export interface RuleFacts {
   /** The printer option map as presets/projects store it; the core reads its keys. */
   printer: Record<string, unknown>;
@@ -48,6 +52,13 @@ export interface ConfigRulesRequest {
   optKey?: string;
   answers?: RuleDialogAnswer[];
   checkboxes?: boolean[];
+}
+
+export interface RuleSceneFacts {
+  usedFilaments: number[];
+  hasVariableLayer: boolean;
+  filaments: RuleFilamentFacts[];
+  mixedFilaments: boolean[];
 }
 
 export interface ProjectRuleFacts {

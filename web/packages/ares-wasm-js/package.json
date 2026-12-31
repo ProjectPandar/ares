@@ -45,6 +45,10 @@
       "types": "./dist/worker.d.ts",
       "import": "./dist/worker.js"
     },
+    "./configRulesWasm": {
+      "types": "./dist/configRulesWasm.d.ts",
+      "import": "./dist/configRulesWasm.js"
+    },
     "./ares_wasm_bg.wasm": "./dist/ares_wasm_bg.wasm",
     "./ares-gcode-js-runner.wasm": "./dist/ares-gcode-js-runner.wasm",
     "./package.json": "./package.json"

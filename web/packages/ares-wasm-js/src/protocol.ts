@@ -18,6 +18,7 @@ import type { BrimEarsWorkerRequest } from "./brimEarsProtocol.js";
 import type { PlaterEdit } from "./protocolEdits.js";
 import type { PaintPress } from "./platerPaint.js";
 import type { AllPlatesInput } from "./toolpaths.js";
+import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
@@ -264,7 +265,6 @@ export type WorkerRequest =
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
-  | { id: number; kind: "platerConfigRuleProjectFacts"; sessionId: number; processConfig: string }
   | {
       id: number;
       kind: "platerPlateTicks";
@@ -384,7 +384,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerDropSnapshots"; sessionId: number; snapshotIds: number[] }
   | { id: number; kind: "platerFree"; sessionId: number }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
-  | { id: number; kind: "configRules"; request: string }
+  | ConfigRuleWorkerRequest
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }
   | { id: number; kind: "encodeConfigValues"; entries: [string, ConfigValue][] }
   | { id: number; kind: "viewRange"; layers: [number, number]; visibleRoles: number; visibleOptions: number }

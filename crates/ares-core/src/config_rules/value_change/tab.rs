@@ -57,6 +57,7 @@ pub(super) fn run(session: &mut Session<'_>, opt_key: &str) {
         "print_sequence" => timelapse::print_sequence(session),
         "sparse_infill_rotate_template" => infill::sparse_infill_rotate_template(session),
         "layer_height" => {
+            // Tab.cpp only uses the bool to refresh the plater; the check's message is in the session.
             let _ = layer_height::check_layer_height(session);
         }
         _ => {}

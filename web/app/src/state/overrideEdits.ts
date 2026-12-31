@@ -1,5 +1,4 @@
 import type { OptionValue } from "@ares-slicer/wasm";
-import { notifyRuleEdit } from "../sidebar/fieldRules";
 import { setProcessOverride } from "./processDraft";
 import { invalidatedSlices, useApp } from "./store";
 
@@ -18,13 +17,11 @@ export function setOverride(key: string, value: OptionValue | undefined, origina
   if (value === undefined || JSON.stringify(value) === JSON.stringify(original)) delete next[key];
   else next[key] = value;
   if (next[key] === overrides[key] || (next[key] === undefined && overrides[key] === undefined)) return;
-  notifyRuleEdit(key);
   useApp.setState(({ slice }) => ({ overrides: next, ...invalidatedSlices(slice) }));
 }
 
 export function resetOverrides() {
   const { presetSelection } = useApp.getState();
-  notifyRuleEdit("");
   useApp.setState(({ slice }) => ({
     ...(presetSelection?.process ? { processDraft: {} } : { overrides: {} }),
     ...invalidatedSlices(slice),
