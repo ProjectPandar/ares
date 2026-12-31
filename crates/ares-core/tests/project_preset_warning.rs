@@ -79,19 +79,25 @@ fn installed_catalog() -> String {
     json!({"vendors": [vendor], "imports": []}).to_string()
 }
 
-fn project(settings: Value) -> Vec<u8> {
+fn project(mut settings: Value) -> Vec<u8> {
+    let object = settings.as_object_mut().unwrap();
+    object
+        .entry("filament_colour")
+        .or_insert_with(|| json!(["#FF0000"]));
+    object
+        .entry("print_settings_id")
+        .or_insert_with(|| json!("Installed Process"));
     project_3mf(&settings, false)
 }
 
-async fn warning(bytes: &[u8]) -> Option<ProjectPresetWarning> {
-    let catalog = installed_catalog();
+async fn imported(bytes: &[u8], catalog: &str) -> ares_core::ThreeMfImport {
     let overrides = ConfigOverrides::default();
-    let imported = ares_core::import_three_mf(
+    ares_core::import_three_mf(
         bytes,
         LoadStrategy::LOAD_CONFIG,
         ProfileSliceRequest {
             filename: "project.3mf",
-            catalog_json: &catalog,
+            catalog_json: catalog,
             selection_json: r#"{"from_project":true}"#,
             plate: None,
             overrides: &overrides,
@@ -99,8 +105,16 @@ async fn warning(bytes: &[u8]) -> Option<ProjectPresetWarning> {
         },
     )
     .await
-    .unwrap();
-    imported.info.preset_warning
+    .unwrap()
+}
+
+async fn warning(bytes: &[u8]) -> Option<ProjectPresetWarning> {
+    let catalog = installed_catalog();
+    let imported = imported(bytes, &catalog).await;
+    let session =
+        ares_core::PlaterSession::from_import_with_presets(imported, "project.3mf", &catalog)
+            .unwrap();
+    session.import_info().unwrap().preset_warning.clone()
 }
 
 #[tokio::test]
@@ -218,16 +232,18 @@ async fn published_projects_and_archives_without_project_config_do_not_ask() {
     let settings = json!({
         "printer_settings_id": "Missing Printer",
         "filament_settings_id": ["Missing PLA"],
-        "filament_diameter": ["1.75"]
+        "filament_diameter": ["1.75"],
+        "filament_colour": ["#FF0000"],
+        "print_settings_id": "Installed Process"
     });
     assert_eq!(
         warning(&project_3mf(&settings, true)).await,
         None,
         "published 3MF skips the warning"
     );
+    let empty = imported(&project_3mf(&json!({}), false), &installed_catalog()).await;
     assert_eq!(
-        warning(&project_3mf(&json!({}), false)).await,
-        None,
+        empty.info.preset_warning, None,
         "empty project config skips the warning"
     );
 }

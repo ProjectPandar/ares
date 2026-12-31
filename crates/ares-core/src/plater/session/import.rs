@@ -16,6 +16,23 @@ impl PlaterSession {
         imported.model.make_instance_labels_unique();
         imported.model.ensure_window_on_bed(true);
         imported.model.initialize_import_plate();
+        imported.info.preset_warning = {
+            let documents = imported.model.documents();
+            if documents.project_settings_raw.is_empty()
+                || documents
+                    .model_metadata
+                    .get("orca_published")
+                    .is_some_and(|value| value == "1")
+            {
+                None
+            } else {
+                let catalog = crate::profiles::PresetCatalogHandle::from_json(catalog_json)?;
+                crate::profiles::validate_project_presets(
+                    &documents.project_settings_raw,
+                    &catalog,
+                )?
+            }
+        };
         // Slice the original config with the actual request overrides and plater edits.
         let original = Box::new(imported.model.copy_for_slice());
         let opened = crate::profiles::select_imported_project_presets(
