@@ -149,11 +149,12 @@ test("two-part object enables Assembly View", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeEnabled();
 });
 
-test("a single cube does not enable Assembly View", async ({ page }) => {
+test("a single cube enables Assembly View; the empty plate disables it", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("import-input").setInputFiles(CUBE);
   await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeDisabled();
+  await page.getByTestId("import-input").setInputFiles(CUBE);
+  await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeEnabled();
 });
 
 test("New Project switches Assembly View off", async ({ page }) => {
@@ -240,7 +241,7 @@ test("Alt + click takes the other kind; an empty click and Esc clear", async ({ 
   test.setTimeout(120_000);
   await enterAssembly(page);
   await clickPart(page, 511, ["Alt"]);
-  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511 }]);
+  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511, instance: 0 }]);
   await page.getByRole("combobox", { name: "Selection Mode", exact: true }).selectOption("part");
   await clickPart(page, 511, ["Alt"]);
   await expect.poll(() => selection(page)).toEqual([{ object: 500 }]);
@@ -248,7 +249,7 @@ test("Alt + click takes the other kind; an empty click and Esc clear", async ({ 
   await page.mouse.click(box.x + 8, box.y + 8);
   await expect.poll(() => selection(page)).toEqual([]);
   await clickPart(page, 511);
-  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511 }]);
+  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511, instance: 0 }]);
   await page.keyboard.press("Escape");
   await expect.poll(() => selection(page)).toEqual([]);
 });
@@ -290,7 +291,7 @@ test("Shift + drag selects by box, Ctrl+A selects the plate, Ctrl + click toggle
     .poll(async () => (await selection(page)).map((item) => item.volume).sort((a, b) => a! - b!))
     .toEqual([511, 513]);
   await clickPart(page, 513, ["Control"]);
-  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511 }]);
+  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511, instance: 0 }]);
 });
 
 test("selection comes along from Prepare and goes back with Return", async ({ page }) => {
@@ -299,13 +300,13 @@ test("selection comes along from Prepare and goes back with Return", async ({ pa
   const partsRow = tree(page).locator('[data-object-id="500"]');
   await partsRow.getByRole("button", { name: "Toggle parts" }).click();
   await tree(page).getByRole("treeitem").filter({ hasText: "Part1" }).click();
-  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511 }]);
+  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511, instance: 0 }]);
   await page.getByRole("button", { name: "Assembly View", exact: true }).click();
   await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
   await expect.poll(async () => (await picks(page)).find((item) => item.volume === 511)?.selected).toBe(true);
   await page.getByRole("button", { name: "Return", exact: true }).click();
   await expect(host(page)).toHaveAttribute("data-assemble-view", "off");
-  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511 }]);
+  await expect.poll(() => selection(page)).toEqual([{ object: 500, volume: 511, instance: 0 }]);
   await expect(tree(page).getByRole("treeitem").filter({ hasText: "Part1" })).toHaveAttribute("aria-selected", "true");
 });
 
