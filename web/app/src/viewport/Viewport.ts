@@ -66,7 +66,6 @@ export class Viewport {
   readonly #bedScene: BedScene;
   readonly #plateTexts = new PlateTextCache();
   readonly #plateIcons = new PlateIcons();
-  #iconHover: { plate: number; action: PlateIconAction } | null = null;
   readonly #iconTooltip: HTMLDivElement;
   #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
@@ -324,18 +323,12 @@ export class Viewport {
         onPick: (objectId) => this.onPick?.(objectId),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onPlateIcon: (plate, action) => {
-          this.#iconHover = null;
-          this.#plateIcons.setHover(null);
+          if (this.#plateIcons.setHover(null)) this.render();
           this.#showIconTooltip(null);
           this.onPlateIcon?.(plate, action);
         },
         onPlateIconHover: (hover, at) => {
-          const changed = hover?.plate !== this.#iconHover?.plate || hover?.action !== this.#iconHover?.action;
-          this.#iconHover = hover;
-          if (changed) {
-            this.#plateIcons.setHover(hover);
-            this.render();
-          }
+          if (this.#plateIcons.setHover(hover)) this.render();
           this.#showIconTooltip(hover && at ? { ...hover, at } : null);
         },
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
@@ -552,7 +545,6 @@ export class Viewport {
 
   /** The plate icon column and plate name edit icon (`PartPlate::render_icons`); null hides them (Preview). */
   setPlateIcons(input: PlateIconInput | null) {
-    this.#iconHover = null;
     this.#plateIcons.set(input);
     this.#showIconTooltip(null);
     this.render();

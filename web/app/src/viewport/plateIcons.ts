@@ -203,9 +203,10 @@ export class PlateIcons {
   }
 
   setHover(hover: PlateIconHover) {
-    if (hover?.plate === this.#hover?.plate && hover?.action === this.#hover?.action) return;
+    if (hover?.plate === this.#hover?.plate && hover?.action === this.#hover?.action) return false;
     this.#hover = hover;
     this.#applyTextures();
+    return true;
   }
 
   tooltip(plate: number, action: PlateIconAction) {
