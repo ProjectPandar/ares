@@ -318,7 +318,6 @@ fn load_project_from_archive(
             preset_file_version,
             model_metadata: graph.model_info(&root_relationships),
             preset_selection: None,
-            selected_filament_configs: Vec::new(),
             config_composer: crate::project::domain::ConfigComposer::CliRun,
             project_presets,
             slice_plates: super::load::slice_info::parse(&mut *archive),
