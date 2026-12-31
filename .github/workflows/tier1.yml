@@ -390,6 +390,9 @@ jobs:
         if: (github.event_name == 'merge_group' && (steps.web-artifact.outputs.wasm-hit != 'true' || steps.web-artifact.outputs.panic-probe-hit != 'true')) || (github.event_name != 'merge_group' && (steps.web-wasm.outputs.wasm-hit != 'true' || steps.web-wasm.outputs.panic-probe-hit != 'true'))
         with:
           tool: wasm-bindgen-cli@0.2.121
+      - name: Setup pinned wasm-opt
+        if: (github.event_name == 'merge_group' && (steps.web-artifact.outputs.wasm-hit != 'true' || steps.web-artifact.outputs.panic-probe-hit != 'true')) || (github.event_name != 'merge_group' && (steps.web-wasm.outputs.wasm-hit != 'true' || steps.web-wasm.outputs.panic-probe-hit != 'true'))
+        run: bash scripts/ci/install-wasm-opt.sh
       - uses: ./.github/actions/restore-generated-fixtures
       - name: Build CLI, WASM, web app, verify metadata, and pack bundle
         env:
