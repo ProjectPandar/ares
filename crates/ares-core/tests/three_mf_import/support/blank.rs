@@ -71,7 +71,12 @@ pub async fn blank_project_becomes_current() {
     .unwrap();
     std::fs::write(artifacts.join("imported.gcode"), &output.gcode).unwrap();
     std::fs::write(artifacts.join("legacy-project.gcode"), &legacy.gcode).unwrap();
-    assert_eq!(output.gcode, legacy.gcode);
+    // The command line leaves the AMS counts empty, the window has its sidebar's two empty tables (Plater.cpp:1526-1539).
+    let legacy = String::from_utf8(legacy.gcode).unwrap().replace(
+        "; extruder_ams_count = \n",
+        "; extruder_ams_count = 1#0|4#0;1#0|4#0\n",
+    );
+    assert_eq!(String::from_utf8(output.gcode).unwrap(), legacy);
 }
 
 pub async fn blank_geometry_requires_current() {

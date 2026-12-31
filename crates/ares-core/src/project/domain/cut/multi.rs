@@ -23,6 +23,7 @@ struct CutState {
     from_cut: Transform3d,
     instance_linear: Transform3d,
     instance_to_cut: Transform3d,
+    has_frame: bool,
     placements: Option<[Option<CutPlacementChoice>; 2]>,
     next_id: u32,
     upper: Vec<ProjectVolume>,
@@ -31,9 +32,14 @@ struct CutState {
 
 impl CutState {
     fn to_cut(&self, volume: &ProjectVolume) -> Transform3d {
-        self.instance_to_cut
-            .then(self.instance_linear)
-            .then(volume.transform)
+        if self.has_frame {
+            self.instance_to_cut
+                .then(self.instance_linear)
+                .then(volume.transform)
+        } else {
+            self.instance_to_cut
+                .then(self.instance_linear.then(volume.transform))
+        }
     }
 
     fn next_part(
@@ -244,6 +250,7 @@ impl ProjectObject {
             from_cut,
             instance_linear: instance_matrix.without_translation(),
             instance_to_cut,
+            has_frame: plane.has_frame(),
             placements,
             next_id: volume_id,
             upper: Vec::new(),

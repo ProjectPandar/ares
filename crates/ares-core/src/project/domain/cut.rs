@@ -148,11 +148,7 @@ impl ProjectObject {
             );
         }
         let has_frame = plane.has_frame();
-        let to_cut = if has_frame {
-            instance_to_cut.then(instance_linear).then(volume.transform)
-        } else {
-            instance_to_cut.then(instance_linear.then(volume.transform))
-        };
+        let to_cut = instance_to_cut.then(instance_linear).then(volume.transform);
         let mut triangles = volume.mesh.triangles().to_vec();
         if to_cut.linear_determinant() < 0.0 {
             for facet in &mut triangles {

@@ -32,6 +32,7 @@ fn validation_error_with_object_and_option_matches_native() {
                 "objectName": object_name,
                 "optionKey": "line_width",
             },
+            "validation": true,
             "warnings": [],
         })
     );
@@ -66,6 +67,7 @@ fn validation_warning_stays_visible_beside_a_later_error() {
                 "objectName": object_name,
                 "optionKey": "line_width",
             },
+            "validation": true,
             "warnings": [{
                 "kind": "validation",
                 "message": native_warning.validation[0],
@@ -140,6 +142,7 @@ fn two_sequential_offenders_keep_the_first_link() {
                 "instanceId": 0,
                 "objectName": second_name,
             },
+            "validation": true,
             "warnings": [],
         })
     );
@@ -164,6 +167,7 @@ fn two_exclusion_offenders_clear_the_link_like_native() {
         failure_json,
         json!({
             "message": native.stderr,
+            "validation": true,
             "warnings": [],
         })
     );

@@ -1,7 +1,15 @@
-import type { FilamentSlotState, ProjectSettings, Scene } from "@ares-slicer/wasm";
+import type { FilamentSlotState, MixedSlots, ProjectSettings, Scene } from "@ares-slicer/wasm";
 import { filamentNames, firstString } from "../sidebar/options";
 import { type PrinterSettings, saveConfig, storedConfig } from "./persistence";
 import { type PresetSelection, useApp } from "./store";
+
+const MIXED_FLAGS = ["filament_is_mixed", "filament_mixed_gradient", "filament_mixed_gradient_per_part"] as const;
+const MIXED_TEXTS = [
+  "filament_mixed_components",
+  "filament_mixed_sublayer_ratios",
+  "filament_mixed_gradient_range",
+  "filament_mixed_gradient_curve",
+] as const;
 
 /** The loaded project's arrays; omitted fields use the core's PrintConfig defaults. */
 export function projectFilamentState(settings: ProjectSettings | null): Partial<FilamentSlotState> {
@@ -21,8 +29,11 @@ export function projectFilamentState(settings: ProjectSettings | null): Partial<
   ] as const) {
     if (key in values) state[key] = entries(key).map(Number);
   }
-  for (const key of ["filament_colour", "filament_multi_colour", "filament_colour_type"] as const) {
+  for (const key of ["filament_colour", "filament_multi_colour", "filament_colour_type", ...MIXED_TEXTS] as const) {
     if (key in values) state[key] = entries(key).map(String);
+  }
+  for (const key of MIXED_FLAGS) {
+    if (key in values) state[key] = entries(key).map((flag) => flag === "1");
   }
   return state;
 }
@@ -49,10 +60,13 @@ export function saveSelection(selection = useApp.getState().presetSelection, pal
   saveConfig({ printer, printers: { ...storedConfig.printers, [printer]: settings } });
 }
 
+const projectPrinter = ({ printer, project }: ProjectSettings) =>
+  firstString(printer, "printer_settings_id") ?? firstString(project, "printer_settings_id");
+
 /** Plater::load_project exports the opened project's selection under its printer (Plater.cpp:16285). */
 export function saveProjectSelection(settings: ProjectSettings) {
-  const { printer, process, project } = settings;
-  const name = firstString(printer, "printer_settings_id") ?? firstString(project, "printer_settings_id");
+  const { process, project } = settings;
+  const name = projectPrinter(settings);
   if (!name) return;
   const selection = {
     process: firstString(process, "print_settings_id") ?? firstString(project, "print_settings_id"),
@@ -63,7 +77,15 @@ export function saveProjectSelection(settings: ProjectSettings) {
   saveConfig({ printers: { ...storedConfig.printers, [name]: selection } });
 }
 
-/** The palette and flush data export_selections stores (PresetBundle.cpp:4264-4292). */
+/** export_selections after an edit of the opened project's own slots. */
+export function saveProjectSlots(settings: ProjectSettings, { filaments, ...project }: FilamentSlotState) {
+  const name = projectPrinter(settings);
+  if (!name) return;
+  const selection = { ...storedConfig.printers[name], filaments, ...exportedProject(project) };
+  saveConfig({ printers: { ...storedConfig.printers, [name]: selection } });
+}
+
+/** The palette, flush data and mixed slots export_selections stores (PresetBundle.cpp:4264-4292, v2.5.5 4527-4560). */
 export function exportedProject(project: Partial<FilamentSlotState>) {
   // std::to_string writes six decimals (4279-4292).
   const toString = (values?: number[]) => values?.map((value) => Number(value.toFixed(6)));
@@ -74,6 +96,22 @@ export function exportedProject(project: Partial<FilamentSlotState>) {
     flushVolumesMatrix: toString(project.flush_volumes_matrix),
     flushVolumesVector: toString(project.flush_volumes_vector),
     flushMultiplier: toString(project.flush_multiplier),
+    filamentMixed: mixedSlots(project),
+  };
+}
+
+function mixedSlots(project: Partial<FilamentSlotState>): MixedSlots | undefined {
+  if (!project.filament_is_mixed?.some(Boolean)) return undefined;
+  return Object.fromEntries([...MIXED_FLAGS, ...MIXED_TEXTS].map((key) => [key, project[key]]));
+}
+
+/** The selection without the project config of a replaced project, to which its mixed slots belong. */
+export function withoutProject(selection: PresetSelection): PresetSelection {
+  const mixed = selection.filamentProject?.filament_is_mixed;
+  return {
+    ...selection,
+    filaments: selection.filaments.filter((_, slot) => !mixed?.[slot]),
+    filamentProject: undefined,
   };
 }
 
@@ -82,7 +120,7 @@ export function exportedProject(project: Partial<FilamentSlotState>) {
  * the default `remember_printer_config` (Tab.cpp:7740-7742) and load_selections repeats at startup (4082-4164):
  * the print, slots and palette export_selections stored for the printer (4251-4292). A printer without them gets
  * an empty print and slot 1, which update_compatible fills with the printer's preferred presets, and one "#26A69A"
- * colour; the flush data stays the current project's.
+ * colour; the flush data stays the current project's, and no slot is mixed (v2.5.5 4066-4145).
  */
 export function rememberedSelection(saved: PrinterSettings | undefined) {
   const { presetSelection: current, scene } = useApp.getState();
@@ -107,6 +145,7 @@ export function rememberedSelection(saved: PrinterSettings | undefined) {
       filament_map: colours.map(() => 1),
       filament_nozzle_map: colours.map(() => 0),
       filament_volume_map: colours.map(() => 0),
+      ...saved?.filamentMixed,
     } satisfies Partial<FilamentSlotState>,
   };
 }
