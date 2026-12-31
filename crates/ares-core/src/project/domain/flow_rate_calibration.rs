@@ -21,14 +21,22 @@ fn nullable_get_at(values: &[Nullable<OrcaFloat>], index: usize) -> f64 {
     }
 }
 
+struct FlowRateObjectWrite<'a> {
+    object: usize,
+    params: FlowRateParams,
+    cur_flowrate: f64,
+    infill_line_width: f32,
+    internal_speed: &'a [Option<f64>],
+    top_speed: &'a [Option<f64>],
+}
+
 impl Project {
     fn flow_rate_speeds(
         &self,
         key: &str,
         line_width: f32,
         layer_height: f32,
-        linear: bool,
-        pass: i32,
+        params: FlowRateParams,
     ) -> Result<Vec<Option<f64>>, SliceError> {
         let extruder_nums = self.settings.project.print.nozzle_diameter.0.len().max(1);
         let extruder_types = &self.settings.printer.gcode.extruder_type.0;
@@ -65,7 +73,8 @@ impl Project {
                 .or_else(|| ratios.first())
                 .copied()
                 .unwrap_or(f64::NAN);
-            let max_speed = flow_rate::max_speed(max_vol, cur_flowrate, volume, linear, pass);
+            let max_speed =
+                flow_rate::max_speed(max_vol, cur_flowrate, volume, params.linear, params.pass);
             let print_index = parameter_index(
                 &self.settings,
                 key,
@@ -88,13 +97,16 @@ impl Project {
 
     fn write_flow_rate_object(
         &mut self,
-        object: usize,
-        params: FlowRateParams,
-        cur_flowrate: f64,
-        infill_line_width: f32,
-        internal_speed: &[Option<f64>],
-        top_speed: &[Option<f64>],
+        input: &FlowRateObjectWrite<'_>,
     ) -> Result<(), SliceError> {
+        let FlowRateObjectWrite {
+            object,
+            params,
+            cur_flowrate,
+            infill_line_width,
+            internal_speed,
+            top_speed,
+        } = *input;
         self.ensure_objects_on_bed(&[object]);
         let modifier = flow_rate::parse_modifier(self.objects[object].name());
         let print_flow_ratio = flow_rate::flow_ratio(params.linear, cur_flowrate, modifier);
@@ -240,25 +252,23 @@ impl Project {
             "internal_solid_infill_speed",
             infill_line_width,
             layer_height_f32,
-            params.linear,
-            params.pass,
+            params,
         )?;
         let top_speed = self.flow_rate_speeds(
             "top_surface_speed",
             infill_line_width,
             layer_height_f32,
-            params.linear,
-            params.pass,
+            params,
         )?;
         for object in 0..self.objects.len() {
-            self.write_flow_rate_object(
+            self.write_flow_rate_object(&FlowRateObjectWrite {
                 object,
                 params,
                 cur_flowrate,
                 infill_line_width,
-                &internal_speed,
-                &top_speed,
-            )?;
+                internal_speed: &internal_speed,
+                top_speed: &top_speed,
+            })?;
         }
         let mut edits = CalibrationPresetEdits::default();
         edits.process_scalar(
