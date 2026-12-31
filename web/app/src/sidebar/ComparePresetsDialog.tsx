@@ -45,29 +45,32 @@ async function updateCompatibility(kind: PresetKind, previous: Side, next: Side,
   const catalog = await presetCatalog();
   let { machine, process, filament } = next;
   if (kind === "machine" && previous.machine) {
-    const oldProcess = await catalog.compatiblePrint(previous.machine, previous.process).catch(() => null);
-    const wasProcess = oldProcess === previous.process;
-    const newProcess = machine ? await catalog.compatiblePrint(machine, previous.process).catch(() => null) : null;
-    if (wasProcess && newProcess !== null && newProcess !== previous.process) process = newProcess;
-    const oldFilament = await catalog
-      .selectCompatibleFilaments(previous.machine, previous.process, [previous.filament], installed)
-      .catch(() => [previous.filament]);
-    const wasFilament = oldFilament[0] === previous.filament;
-    if (machine && process) {
-      const newFilament = await catalog
-        .selectCompatibleFilaments(machine, process, [previous.filament], installed)
-        .catch(() => [previous.filament]);
-      if (wasFilament && newFilament[0] !== previous.filament) filament = newFilament[0] ?? "";
-    }
+    const [oldProcess, newProcess] = await Promise.all([
+      catalog.compatiblePrint(previous.machine, previous.process).catch(() => null),
+      machine ? catalog.compatiblePrint(machine, previous.process).catch(() => null) : Promise.resolve(null),
+    ]);
+    if (oldProcess === previous.process && newProcess !== null && newProcess !== previous.process) process = newProcess;
+    const [oldFilament, newFilament] = await Promise.all([
+      catalog
+        .selectCompatibleFilaments(previous.machine, previous.process, [previous.filament], installed)
+        .catch(() => [previous.filament]),
+      machine && process
+        ? catalog
+            .selectCompatibleFilaments(machine, process, [previous.filament], installed)
+            .catch(() => [previous.filament])
+        : Promise.resolve([previous.filament]),
+    ]);
+    if (oldFilament[0] === previous.filament && newFilament[0] !== previous.filament) filament = newFilament[0] ?? "";
   } else if (kind === "process" && machine) {
-    const oldFilament = await catalog
-      .selectCompatibleFilaments(machine, previous.process, [previous.filament], installed)
-      .catch(() => [previous.filament]);
-    const wasFilament = oldFilament[0] === previous.filament;
-    const newFilament = await catalog
-      .selectCompatibleFilaments(machine, process, [previous.filament], installed)
-      .catch(() => [previous.filament]);
-    if (wasFilament && newFilament[0] !== previous.filament) filament = newFilament[0] ?? "";
+    const [oldFilament, newFilament] = await Promise.all([
+      catalog
+        .selectCompatibleFilaments(machine, previous.process, [previous.filament], installed)
+        .catch(() => [previous.filament]),
+      catalog
+        .selectCompatibleFilaments(machine, process, [previous.filament], installed)
+        .catch(() => [previous.filament]),
+    ]);
+    if (oldFilament[0] === previous.filament && newFilament[0] !== previous.filament) filament = newFilament[0] ?? "";
   }
   return { machine, process, filament };
 }

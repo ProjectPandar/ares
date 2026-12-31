@@ -8,22 +8,32 @@ use super::{
 };
 use crate::{ConfigOverrides, ProfileKind, SliceError};
 
+pub struct PresetTransferOptions<'a> {
+    pub source: PresetRef<'a>,
+    pub source_overrides: &'a ConfigOverrides,
+    pub destination: PresetRef<'a>,
+    pub destination_overrides: &'a ConfigOverrides,
+    pub options: &'a [String],
+}
+
 pub fn preset_transfer_options(
     catalog_json: &str,
-    source: PresetRef<'_>,
-    source_overrides: &ConfigOverrides,
-    destination: PresetRef<'_>,
-    destination_overrides: &ConfigOverrides,
-    options: &[String],
+    request: PresetTransferOptions<'_>,
 ) -> Result<PresetConfig, SliceError> {
-    let kind = spec(source.kind)?;
-    let (_, from) = edited_config(catalog_json, source, source_overrides)?;
-    let (_, mut to) = edited_config(catalog_json, destination, destination_overrides)?;
-    if kind.kind == ProfileKind::Machine && options.iter().any(|key| key == "extruders_count") {
+    let kind = spec(request.source.kind)?;
+    let (_, from) = edited_config(catalog_json, request.source, request.source_overrides)?;
+    let (_, mut to) = edited_config(
+        catalog_json,
+        request.destination,
+        request.destination_overrides,
+    )?;
+    if kind.kind == ProfileKind::Machine
+        && request.options.iter().any(|key| key == "extruders_count")
+    {
         let count = variant_count(from.0.get("nozzle_diameter"));
         resize_printer_extruders(&mut to, count)?;
     }
-    for key in options {
+    for key in request.options {
         if key == "extruders_count" {
             continue;
         }

@@ -80,28 +80,37 @@ impl PresetCatalog {
     }
 
     #[wasm_bindgen(js_name = presetTransferOptions)]
-    pub fn preset_transfer_options(
-        &self,
-        kind: &str,
-        left: &str,
-        left_edits: &str,
-        right: &str,
-        right_edits: &str,
-        options: &str,
-    ) -> Result<String, JsValue> {
-        let left_edits = ConfigOverrides::from_json(left_edits.as_bytes())
+    pub fn preset_transfer_options(&self, kind: &str, request: &str) -> Result<String, JsValue> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Request {
+            left: String,
+            left_edits: String,
+            right: String,
+            right_edits: String,
+            options: Vec<String>,
+        }
+        let request: Request =
+            serde_json::from_str(request).map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let left_edits = ConfigOverrides::from_json(request.left_edits.as_bytes())
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        let right_edits = ConfigOverrides::from_json(right_edits.as_bytes())
+        let right_edits = ConfigOverrides::from_json(request.right_edits.as_bytes())
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
-        let options: Vec<String> =
-            serde_json::from_str(options).map_err(|error| JsValue::from_str(&error.to_string()))?;
         let config = ares_core::preset_transfer_options(
             self.catalog_json(),
-            PresetRef { kind, name: left },
-            &left_edits,
-            PresetRef { kind, name: right },
-            &right_edits,
-            &options,
+            ares_core::PresetTransferOptions {
+                source: PresetRef {
+                    kind,
+                    name: &request.left,
+                },
+                source_overrides: &left_edits,
+                destination: PresetRef {
+                    kind,
+                    name: &request.right,
+                },
+                destination_overrides: &right_edits,
+                options: &request.options,
+            },
         )
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&config).map_err(|error| JsValue::from_str(&error.to_string()))

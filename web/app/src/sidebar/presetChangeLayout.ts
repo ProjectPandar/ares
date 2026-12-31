@@ -36,7 +36,7 @@ function placements(kind: PresetKind): Map<string, Placement> {
           }
           continue;
         }
-        if (row.kind === "option" && !index.has(row.key))
+        if ((row.kind === "option" || row.kind === "widget") && !index.has(row.key))
           index.set(row.key, {
             page: page.title,
             group: group.title,

@@ -22,7 +22,7 @@ pub use preset_compare::{
     DIFFERENT_TECHNOLOGY_MESSAGE, MISSING_PRESET_MESSAGE, PresetCompare, PresetCompareEdit,
     preset_compare, preset_names,
 };
-pub use preset_compare_transfer::preset_transfer_options;
+pub use preset_compare_transfer::{PresetTransferOptions, preset_transfer_options};
 pub use preset_editor::{
     PresetRef, preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
     preset_dirty_options_with_count, preset_name_taken, process_config, process_dirty_options,

@@ -173,9 +173,17 @@ fn transfer_options_copies_whole_values_and_resizes_printer_extruders() {
     let empty = ConfigOverrides::from_json(b"{}").unwrap();
     let (source, destination) = refs("machine", "M2", "M1");
     let options = vec!["extruders_count".to_owned(), "printable_height".to_owned()];
-    let config =
-        ares_core::preset_transfer_options(&input, source, &empty, destination, &empty, &options)
-            .unwrap();
+    let config = ares_core::preset_transfer_options(
+        &input,
+        ares_core::PresetTransferOptions {
+            source,
+            source_overrides: &empty,
+            destination,
+            destination_overrides: &empty,
+            options: &options,
+        },
+    )
+    .unwrap();
     let value = serde_json::to_value(&config).unwrap();
     assert_eq!(value["printable_height"], "210");
     assert_eq!(value["nozzle_diameter"].as_array().unwrap().len(), 2);

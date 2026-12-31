@@ -191,11 +191,13 @@ export function handleCatalog(
         JSON.parse(
           catalog.presetTransferOptions(
             request.presetKind,
-            request.left,
-            request.leftEdits,
-            request.right,
-            request.rightEdits,
-            request.options,
+            JSON.stringify({
+              left: request.left,
+              leftEdits: request.leftEdits,
+              right: request.right,
+              rightEdits: request.rightEdits,
+              options: JSON.parse(request.options),
+            }),
           ),
         ),
         [],
