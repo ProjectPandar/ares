@@ -357,11 +357,7 @@ pub(crate) fn store_counts(
             Ok(RawConfigValue::Text(format!("{key}:{}", counts.join(","))))
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
-    if entries.is_empty() {
-        out.remove(COUNT_KEY);
-    } else {
-        out.insert(COUNT_KEY.to_owned(), RawConfigValue::List(entries));
-    }
+    out.insert(COUNT_KEY.to_owned(), RawConfigValue::List(entries));
     Ok(())
 }
 
