@@ -281,16 +281,6 @@ export function ViewportView({
   useColorPainting(viewport, scene, painting, paintChannel);
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
   useCenterOfMassMarkers(viewport, editable, shown, toolpaths);
-  useEffect(() => {
-    if (!assembleView || gizmo) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault();
-      deselectAll();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [assembleView, gizmo]);
   // Esc closes an open tool before the selection (GLGizmosManager::on_key, GLGizmosManager.cpp:901-910).
   useEffect(() => {
     if (!shown || !gizmo || gizmo === "measure" || gizmo === "assemble") return;
@@ -446,7 +436,11 @@ export function ViewportView({
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
   return (
-    <div className="viewport" data-instances={instances} data-selection={JSON.stringify(selectedTargets)}>
+    <div
+      className="viewport"
+      data-instances={instances}
+      data-selection={viewerProbesEnabled() ? JSON.stringify(selectedTargets) : undefined}
+    >
       <div className="viewport-canvas" ref={host} data-testid="viewport" />
       <ViewCube
         viewport={viewport}

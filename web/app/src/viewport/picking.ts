@@ -46,6 +46,7 @@ export function attachPicking(
   handlers: {
     onPick: (objectId: number | null) => void;
     onPickTarget?: (target: { object: number; volume: number } | null, event: PointerEvent) => void;
+    hasPickTarget?: () => boolean;
     onPickPlate?: (plate: number) => void;
     onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
     layerEditing?: () => boolean;
@@ -69,7 +70,7 @@ export function attachPicking(
       const editing = handlers.layerEditing?.() ?? false;
       const target = pick(canvas, camera, models, plates, event);
       if (event.button === 0) {
-        if (handlers.onPickTarget) {
+        if (handlers.onPickTarget && handlers.hasPickTarget?.()) {
           handlers.onPickTarget(target && "object" in target ? target : null, event);
         } else if (editing) {
           if (target && "object" in target) handlers.onPick(target.object);

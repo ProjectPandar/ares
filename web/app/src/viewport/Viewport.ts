@@ -8,14 +8,6 @@ import * as camera from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
 
-type CameraView = {
-  position: THREE.Vector3;
-  quaternion: THREE.Quaternion;
-  up: THREE.Vector3;
-  zoom: number;
-  target: THREE.Vector3;
-};
-
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
@@ -27,6 +19,7 @@ import { SelectionRectangleTool } from "./selectionRectangleTool";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import { applyAssemble, restoreAssemble } from "./assembly/models";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
 import { useApp } from "../state/store";
@@ -34,6 +27,15 @@ import { useSupportBrush } from "../state/supportPainting";
 import { useSeamBrush } from "../state/seamPainting";
 import { useFuzzyBrush } from "../state/fuzzyPainting";
 import { useColorBrush } from "../state/colorPainting";
+
+type CameraView = {
+  position: THREE.Vector3;
+  quaternion: THREE.Quaternion;
+  up: THREE.Vector3;
+  zoom: number;
+  target: THREE.Vector3;
+};
+
 import { PaintOverlay } from "./paintOverlay";
 import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
@@ -45,7 +47,6 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
-import { applyAssemble } from "./assembly/models";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -306,6 +307,7 @@ export class Viewport {
       {
         onPick: (objectId) => this.onPick?.(objectId),
         onPickTarget: (target, event) => this.onPickTarget?.(target, event),
+        hasPickTarget: () => this.onPickTarget !== undefined,
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
         layerEditing: () => this.#layerEditing,
@@ -567,7 +569,8 @@ export class Viewport {
   }
   #updateAssembly() {
     const parts = applyAssemble(this.#models, this.#loadedScene, this.#assembleView);
-    this.container.dataset.assembly = this.#assembleView ? JSON.stringify(parts) : "";
+    if (viewerProbesEnabled()) this.container.dataset.assembly = this.#assembleView ? JSON.stringify(parts) : "";
+    else delete this.container.dataset.assembly;
   }
   #captureView(): CameraView {
     return {
@@ -623,7 +626,11 @@ export class Viewport {
     }
     this.#bed.visible = !enabled;
     if (enabled) this.#models.visible = true;
-    this.#updateAssembly();
+    if (enabled) this.#updateAssembly();
+    else if (changed) {
+      restoreAssemble(this.#models, this.#loadedScene);
+      this.#measure.applyVisibility();
+    }
     if (changed) {
       if (enabled) {
         if (this.#assemblyView) this.#restoreView(this.#assemblyView);
@@ -701,7 +708,6 @@ export class Viewport {
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
-    this.render();
   }
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {
@@ -869,7 +875,7 @@ export class Viewport {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();
     }
-    if (this.#assembleView) {
+    if (this.#assembleView && viewerProbesEnabled()) {
       const rect = this.container.getBoundingClientRect();
       const box = new THREE.Box3();
       const center = new THREE.Vector3();

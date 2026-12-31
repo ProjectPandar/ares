@@ -15,20 +15,19 @@ export interface AssemblyPart {
  */
 export function applyAssemble(models: THREE.Group, scene: Scene | null, enabled: boolean): AssemblyPart[] {
   const parts: AssemblyPart[] = [];
-  if (!scene) return parts;
+  if (!scene || !enabled) return parts;
   let groupIndex = 0;
   for (const [objectIndex, object] of scene.objects.entries()) {
     for (const [instanceIndex, instance] of object.instances.entries()) {
       const group = models.children[groupIndex++];
       if (!(group instanceof THREE.Group)) continue;
       const assemble = instance.assembleTransform ?? instance.matrix;
-      if (enabled) group.matrix.fromArray(assemble);
-      else group.matrix.fromArray(instance.matrix);
+      group.matrix.fromArray(assemble);
       for (const [volumeIndex, volume] of object.volumes.entries()) {
         const mesh = group.children[volumeIndex];
         if (!(mesh instanceof THREE.Mesh)) continue;
-        mesh.visible = !enabled || volume.type === "ModelPart";
-        if (enabled && volume.type === "ModelPart") {
+        mesh.visible = volume.type === "ModelPart";
+        if (volume.type === "ModelPart") {
           const instanceMatrix = new THREE.Matrix4().fromArray(assemble);
           const volumeMatrix = new THREE.Matrix4().fromArray(volume.matrix);
           const matrix = instanceMatrix.multiply(volumeMatrix);
@@ -44,4 +43,21 @@ export function applyAssemble(models: THREE.Group, scene: Scene | null, enabled:
   }
   models.updateMatrixWorld(true);
   return parts;
+}
+
+/** Restores normal instance matrices and visibility after leaving the assembly view. */
+export function restoreAssemble(models: THREE.Group, scene: Scene | null): void {
+  if (!scene) return;
+  let groupIndex = 0;
+  for (const object of scene.objects) {
+    for (const instance of object.instances) {
+      const group = models.children[groupIndex++];
+      if (!(group instanceof THREE.Group)) continue;
+      group.matrix.fromArray(instance.matrix);
+      for (const mesh of group.children) {
+        if (mesh instanceof THREE.Mesh) mesh.visible = true;
+      }
+    }
+  }
+  models.updateMatrixWorld(true);
 }

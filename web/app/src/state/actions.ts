@@ -136,13 +136,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
           ? withoutProject(selection)
           : selection,
       ...(projectPresets
-        ? {
-            compatible: null,
-            printerPanel: null,
-            processDraft: {},
-            printerDraft: {},
-            filamentDrafts: {},
-          }
+        ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
         : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
