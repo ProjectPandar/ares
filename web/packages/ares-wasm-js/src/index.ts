@@ -40,6 +40,7 @@ export * from "./publicExports.js";
  */
 export class AresSlicer extends ConfigMethods {
   readonly #client: WorkerClient;
+  readonly #options: AresSlicerOptions;
   #nextCatalogId = 0;
   #nextSessionId = 0;
   #nextModelFileId = 0;
@@ -51,6 +52,7 @@ export class AresSlicer extends ConfigMethods {
     const client = new WorkerClient(options);
     super(client);
     this.#client = client;
+    this.#options = options;
   }
 
   /** Resolves once the WebAssembly module is instantiated in the worker. */
@@ -696,7 +698,20 @@ export class AresSlicer extends ConfigMethods {
       (body, onStatus) => this.#client.send(body, onStatus),
       sessionId,
       this.readGlobalProcessOverrides,
+      (onCrash) => this.#newHelperClient(onCrash),
     );
+  }
+
+  #newHelperClient(onCrash?: (message: string) => void): WorkerClient | undefined {
+    const createWorker = this.#options.createWorker;
+    if (!createWorker) return undefined;
+    return new WorkerClient({
+      worker: createWorker(),
+      wasmUrl: this.#options.helperWasmUrl ?? this.#options.wasmUrl,
+      stepWasmUrl: this.#options.stepWasmUrl,
+      jsRunnerUrl: this.#options.jsRunnerUrl,
+      onCrash,
+    });
   }
 
   async #openSession(create: (sessionId: number) => RequestBody): Promise<PlaterSession> {

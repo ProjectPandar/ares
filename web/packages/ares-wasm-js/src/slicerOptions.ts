@@ -19,4 +19,8 @@ export interface AresSlicerOptions {
   jsRunnerUrl?: string | URL;
   /** Called once with the HardCrash text when the module traps; every call fails with it from then on. */
   onCrash?: (message: string) => void;
+  /** Creates a worker for a helper engine of `sliceAll`; required when `engines` is above 1. */
+  createWorker?: () => Worker;
+  /** The helper engines' WebAssembly URL; defaults to `wasmUrl`. */
+  helperWasmUrl?: string | URL;
 }

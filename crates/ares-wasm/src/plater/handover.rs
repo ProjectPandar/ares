@@ -41,6 +41,12 @@ impl PlaterSession {
 
 #[wasm_bindgen]
 impl PlaterSession {
+    /// The loaded file's name, for a helper engine that opens the session's saved project.
+    #[wasm_bindgen(js_name = sourceFilename)]
+    pub fn source_filename(&self) -> String {
+        self.filename.clone()
+    }
+
     /// Helper sessions call this before slicing so the next successful slice retains its
     /// preview input for `takeSliceHandOver`.
     #[wasm_bindgen(js_name = enableSliceHandOver)]

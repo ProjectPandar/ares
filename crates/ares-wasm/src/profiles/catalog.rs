@@ -34,6 +34,12 @@ impl PresetCatalog {
         Self::from_json_str(catalog_json).map_err(|error| JsValue::from_str(&error))
     }
 
+    /// The catalog's `{vendors, imports}` JSON, e.g. to open the same catalog in a helper engine.
+    #[wasm_bindgen(js_name = catalogJson)]
+    pub fn catalog_json_string(&self) -> String {
+        self.catalog_json().to_owned()
+    }
+
     /// Loads and pads this catalog's presets once (`PresetBundle::load_presets`),
     /// so later profile and project loads reuse them without copying JSON across WASM.
     #[wasm_bindgen(js_name = loadPresetBundle)]

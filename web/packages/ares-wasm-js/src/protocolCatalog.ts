@@ -131,6 +131,7 @@ export type WorkerRequestHead =
     }
   | { id: number; kind: "loadPresetBundle"; catalog: string | number }
   | { id: number; kind: "catalogCreate"; catalogId: number }
+  | { id: number; kind: "catalogJson"; catalogId: number }
   | {
       id: number;
       kind: "catalogAddVendor";

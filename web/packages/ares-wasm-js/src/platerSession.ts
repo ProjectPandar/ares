@@ -6,6 +6,7 @@ import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
+import type { SliceHandOver } from "./sliceHandover.js";
 import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type { TextFontMetadata, TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 import type {
@@ -42,6 +43,35 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
+  }
+
+  /** @internal The loaded file's name, for a helper engine opening this session's saved project. */
+  async sourceFilename(): Promise<string> {
+    return (await this.request({ kind: "platerSourceFilename", sessionId: this.sessionId })) as string;
+  }
+
+  /** @internal Enables slice hand-over capture for this helper session. */
+  async enableSliceHandOver(): Promise<void> {
+    await this.request({ kind: "platerEnableSliceHandOver", sessionId: this.sessionId });
+  }
+
+  /** @internal Takes plate `plate`'s preview input and window slice snapshot out of this helper session. */
+  async takeSliceHandOver(plate: number): Promise<SliceHandOver> {
+    return (await this.request({
+      kind: "platerTakeSliceHandOver",
+      sessionId: this.sessionId,
+      plate,
+    })) as SliceHandOver;
+  }
+
+  /** @internal Accepts a helper hand-over into this main session and keeps its preview. */
+  async acceptSliceHandOver(plate: number, handover: SliceHandOver): Promise<void> {
+    await this.request({
+      kind: "platerAcceptSliceHandOver",
+      sessionId: this.sessionId,
+      plate,
+      handover,
+    });
   }
 
   /** Current edited machine/process/filament presets, including those adopted from an imported project. */

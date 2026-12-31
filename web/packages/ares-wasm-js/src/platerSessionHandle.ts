@@ -2,6 +2,7 @@ import type { CenterOfMassMarkers, PackedCenterOfMassMarkers } from "./centerOfM
 import { wrapCenterOfMassMarkers } from "./centerOfMass.js";
 import type { PlaterEdit, RequestBody } from "./protocol.js";
 import type { PlaterLayout, SlicingStatus } from "./types.js";
+import type { WorkerClient } from "./workerClient.js";
 
 type PlaterSessionCall = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
 
@@ -13,6 +14,7 @@ export class PlaterSessionHandle {
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
   readonly #call: PlaterSessionCall;
   readonly #sessionId: number;
+  readonly #newHelperClient?: (onCrash?: (message: string) => void) => WorkerClient | undefined;
   #nextSnapshotId = 0;
 
   /** @internal */
@@ -20,10 +22,17 @@ export class PlaterSessionHandle {
     call: PlaterSessionCall,
     sessionId: number,
     readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>,
+    newHelperClient?: (onCrash?: (message: string) => void) => WorkerClient | undefined,
   ) {
     this.#call = call;
     this.#sessionId = sessionId;
     this.readGlobalProcessOverrides = readGlobalProcessOverrides;
+    this.#newHelperClient = newHelperClient;
+  }
+
+  /** @internal Creates a helper engine client for `sliceAll`. */
+  newHelperClient(onCrash?: (message: string) => void): WorkerClient | undefined {
+    return this.#newHelperClient?.(onCrash);
   }
 
   protected get sessionId(): number {

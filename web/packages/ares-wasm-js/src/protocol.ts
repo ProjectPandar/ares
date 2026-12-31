@@ -24,6 +24,7 @@ import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 import type { WorkerRequestHead } from "./protocolCatalog.js";
 import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
+import type { SliceHandOver } from "./sliceHandover.js";
 
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
@@ -301,6 +302,33 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "platerSliceWithProfiles";
+      sessionId: number;
+      plate: number | undefined;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | { id: number; kind: "platerSourceFilename"; sessionId: number }
+  | { id: number; kind: "platerEnableSliceHandOver"; sessionId: number }
+  | { id: number; kind: "platerTakeSliceHandOver"; sessionId: number; plate: number }
+  | {
+      id: number;
+      kind: "platerAcceptSliceHandOver";
+      sessionId: number;
+      plate: number;
+      handover: SliceHandOver;
+    }
+  | {
+      id: number;
+      kind: "platerSliceHandOver";
+      sessionId: number;
+      plate: number | undefined;
+      overrides: string;
+      allowMixTemp?: boolean;
+    }
+  | {
+      id: number;
+      kind: "platerSliceWithProfilesHandOver";
       sessionId: number;
       plate: number | undefined;
       catalog: string | number;

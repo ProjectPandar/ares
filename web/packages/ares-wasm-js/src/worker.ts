@@ -68,6 +68,7 @@ import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleCutPlane } from "./workerCutPlane.js";
+import { acceptSliceHandOverResult, sliceHandOverResult, takeSliceHandOverResult } from "./workerHandOver.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
 import { handleConfigRuleRequest } from "./workerConfigRules.js";
@@ -308,6 +309,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "guideModels":
       return [JSON.parse(guideModels(request.input)), []];
     case "catalogCreate":
+    case "catalogJson":
     case "catalogAddVendor":
     case "catalogAddImport":
     case "catalogFilter":
@@ -505,6 +507,35 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       );
       keepPlateViewer(sessionId, plate);
       return result;
+    }
+    case "platerSourceFilename":
+      return [session(request.sessionId).sourceFilename(), []];
+    case "platerEnableSliceHandOver":
+      session(request.sessionId).enableSliceHandOver();
+      return [undefined, []];
+    case "platerTakeSliceHandOver":
+      return takeSliceHandOverResult(session(request.sessionId), request.plate);
+    case "platerAcceptSliceHandOver":
+      return acceptSliceHandOverResult(request.sessionId, request.plate, request.handover, session(request.sessionId));
+    case "platerSliceHandOver": {
+      const { sessionId, plate, overrides, allowMixTemp } = request;
+      const output = await session(sessionId).sliceProcessed(
+        plate,
+        overrides,
+        allowMixTemp ?? false,
+        reportStatus(request.id),
+      );
+      return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
+    }
+    case "platerSliceWithProfilesHandOver": {
+      const { sessionId, plate, catalog, selection, options } = request;
+      const output = await session(sessionId).sliceWithProfilesProcessed(
+        catalogHandleFor(catalog, catalogs),
+        selection,
+        options,
+        reportStatus(request.id),
+      );
+      return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
     }
     case "platerLayerHeightProfile": {
       const { sessionId, object, edit, settings } = request;

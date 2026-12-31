@@ -164,6 +164,8 @@ export const checks = [
         stepWasmUrl?: string | URL;
         jsRunnerUrl?: string | URL;
         onCrash?: (message: string) => void;
+        createWorker?: () => Worker;
+        helperWasmUrl?: string | URL;
       }
     >
   >(),
