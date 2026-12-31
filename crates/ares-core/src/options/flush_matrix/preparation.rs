@@ -230,7 +230,10 @@ pub(crate) fn rebuild_matrix(
             .collect();
         raw.insert_strings("filament_is_support", &values);
     }
-    let support = &settings.filament.gcode.filament_is_support.0;
+    let support = context
+        .loaded_support
+        .as_deref()
+        .unwrap_or(&settings.filament.gcode.filament_is_support.0);
     // OrcaSlicer.cpp:3925–3934 checks before completing the FFF defaults.
     if context.sparse_filament_slots && support.len() != colors.len() {
         return Err(SliceError::FilamentSupportCount {
@@ -366,6 +369,24 @@ fn restore_cli_padded_overrides(
         .map_err(SliceError::InvalidInput)?
         .apply_present(settings);
     Ok(())
+}
+
+pub(super) fn loaded_support(raw: &ProjectSettingsRaw) -> Option<Vec<crate::OrcaBool>> {
+    let flag = |token: &str| matches!(token.trim(), "1" | "true");
+    match raw.get("filament_is_support")? {
+        RawConfigValue::List(values) => Some(
+            values
+                .iter()
+                .map(|value| crate::OrcaBool(value.token().is_some_and(|token| flag(&token))))
+                .collect(),
+        ),
+        RawConfigValue::Text(text) => Some(
+            text.split(',')
+                .map(|token| crate::OrcaBool(flag(token)))
+                .collect(),
+        ),
+        _ => None,
+    }
 }
 
 /// `OrcaSlicer.cpp:3982-3989`: CLI `m_extra_config` wins over `m_print_config`

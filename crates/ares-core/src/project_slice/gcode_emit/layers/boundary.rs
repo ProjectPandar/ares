@@ -225,6 +225,11 @@ pub(super) fn append<'a>(
         layer_retract_pending,
     );
     motion::flush_pending_retract_lift(output, state, live_writer_z, will_move_z);
+    if layer_index == 0 {
+        // GCode.cpp:6733-6746: the layer config refresh runs after the first
+        // before-layer-change template and before layer_change_gcode.
+        state.filament_map_layers = true;
+    }
     if !belt_prologue {
         motion::tool_selection::install_layer_heads(state, traversal); // GCode.cpp:6733
     }

@@ -48,7 +48,13 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
             value
         }
     };
-    for (slot, head) in map.filament_map.0.iter().enumerate() {
+    let fallback = map
+        .filament_map
+        .0
+        .is_empty()
+        .then(|| project_filament_map(project));
+    let map_values = fallback.as_deref().unwrap_or(&map.filament_map.0);
+    for (slot, head) in map_values.iter().enumerate() {
         let head = usize::try_from(clamp(head.0) - 1).unwrap_or(usize::MAX);
         if unprintable
             .get(head)
@@ -70,26 +76,36 @@ pub(super) fn check(project: &Project, new_extruder_count: usize) -> Result<(), 
         .filter_map(|id| usize::try_from(id).ok()?.checked_sub(1))
         .filter(|&slot| slot < count)
         .any(|slot| {
+            // OrcaSlicer.cpp:6900 guards only the printable mask length; a used
+            // filament missing from a short filament_map does not print.
             let Some(mask) = masks.get(slot) else {
                 return false;
             };
-            let extruder = map
-                .filament_map
-                .0
-                .get(slot)
-                .map_or(1, |value| clamp(value.0));
-            (mask.0 as u32)
-                .checked_shr(extruder as u32 - 1)
-                .unwrap_or(0)
-                & 1
-                == 0
+            let Some(extruder) = map_values.get(slot) else {
+                return true;
+            };
+            // Invalid map entries are handled by the existing map validation.
+            (1..=physical_count as i32).contains(&extruder.0)
+                && (mask.0 as u32)
+                    .checked_shr(extruder.0 as u32 - 1)
+                    .unwrap_or(0)
+                    & 1
+                    == 0
         });
     if rejected {
         return Err(SliceError::FilamentNotSupportedByMappedExtruder { plate_index });
     }
     Ok(())
 }
-
+fn project_filament_map(project: &Project) -> Vec<OrcaInt> {
+    let Some(value) = project.documents().project_settings_raw.get("filament_map") else {
+        return Vec::new();
+    };
+    (0..value.len())
+        .filter_map(|index| value.element(index)?.token()?.trim().parse::<i32>().ok())
+        .map(OrcaInt)
+        .collect()
+}
 /// PartPlate::get_extruders_under_cli (PartPlate.cpp:3247–3415) before mixed expansion.
 pub(super) fn used_slots(project: &Project) -> Vec<i32> {
     let settings = project.settings();
