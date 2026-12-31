@@ -32,7 +32,7 @@ test("Add Handy models loads a bundled model on demand with its file name and un
   await openApp(page);
   expect(requested).toEqual([]);
   const menu = await openDefaultMenu(page);
-  await menu.getByRole("menuitem", { name: "Add Handy models", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Add Handy models" }).click();
   const submenu = page.getByRole("menu", { name: "Add Handy models", exact: true });
   await expect(submenu.getByRole("menuitem")).toHaveText(labels);
   expect(requested).toEqual([]);
@@ -57,7 +57,7 @@ test("Plate menu offers Add Handy models in source order and loads its model", a
       items.map((item) => (item.querySelector(".menu-label")?.textContent ?? item.textContent ?? "").trim()),
     );
   expect(names.slice(-3)).toEqual(["Add Primitive", "Add Handy models", "Add Models"]);
-  await menu.getByRole("menuitem", { name: "Add Handy models", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Add Handy models" }).click();
   const submenu = page.getByRole("menu", { name: "Add Handy models", exact: true });
   await expect(submenu.getByRole("menuitem")).toHaveText(labels);
   await submenu.getByRole("menuitem", { name: "Cali Cat", exact: true }).click();
