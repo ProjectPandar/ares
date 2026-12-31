@@ -262,8 +262,8 @@ fn write_stl(path: &Path, vertices: &[[f32; 3]], triangles: &[[u32; 3]]) {
             bytes.extend_from_slice(&0.0f32.to_le_bytes());
         }
         for &index in triangle {
-            for axis in 0..3 {
-                bytes.extend_from_slice(&vertices[index as usize][axis].to_le_bytes());
+            for coordinate in vertices[index as usize] {
+                bytes.extend_from_slice(&coordinate.to_le_bytes());
             }
         }
         bytes.extend_from_slice(&0u16.to_le_bytes());
@@ -283,7 +283,8 @@ fn run_probe(probe: &Path, input: &Path) -> Vec<[f32; 3]> {
     for line in text.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         assert_eq!(words.len(), 9, "probe line: {line}");
-        for chunk in words.chunks_exact(3) {
+        let (chunks, _) = words.as_chunks::<3>();
+        for chunk in chunks {
             points.push([
                 f32::from_bits(u32::from_str_radix(chunk[0], 16).unwrap()),
                 f32::from_bits(u32::from_str_radix(chunk[1], 16).unwrap()),
