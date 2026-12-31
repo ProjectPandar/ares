@@ -83,3 +83,24 @@ test("hidden roles and options survive a reslice and a plate change, and Line Ty
   await expect.poll(() => settledPixel(page, INNER_POINT), "Line Type shows Inner wall again").toBe(baseInner);
   expect(await settledPixel(page, TRAVEL_POINT), "Line Type keeps Travel shown").toBe(shownTravel);
 });
+
+test("Filament Options stands below Time Estimation", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles("../tests/parity/custom-gcode-overview/two-plates.3mf");
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
+  await page.getByTestId("view-type").selectOption("ColorPrint");
+  await expect(page.getByTestId("filament-legend")).toBeVisible();
+  const headings = await page
+    .getByTestId("slice-summary")
+    .locator("h3, .legend-options-header")
+    .evaluateAll((nodes) =>
+      nodes.filter((node) => node.getBoundingClientRect().height > 0).map((node) => node.textContent?.trim() ?? ""),
+    );
+  expect(headings).toEqual(["G-code", "Time Estimation", "Options"]);
+});
