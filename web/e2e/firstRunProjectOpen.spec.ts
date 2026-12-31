@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { seedFirstRun, test } from "./failureDiagnostics";
+import { disableFileAccess, seedFirstRun, test } from "./failureDiagnostics";
 import { normalize } from "./orcaGcode";
 import { configLine, orcaPlate } from "./platerOracle";
 import { PROJECT_CONFIG } from "./presetSelectOracle";
@@ -159,6 +159,7 @@ for (const option of ["has_filament_switcher", "enable_filament_dynamic_map"]) {
       const project = savedWith(name, `${out}${name}`, options);
       const context = await browser.newContext();
       await seedFirstRun(context);
+      await disableFileAccess(context);
       slices.push(await sliceOpened(await context.newPage(), project, out));
       await context.close();
     }

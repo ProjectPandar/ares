@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, expect, type Locator, type Page } from "@playwright/test";
-import { seedFirstRun, test } from "./failureDiagnostics";
+import { disableFileAccess, seedFirstRun, test } from "./failureDiagnostics";
 import { moving, smallFonts, tabSweep } from "./a11y";
 import { chromiumLaunch } from "./chromiumLaunch";
 import { act, choose, type Input, PRESETS } from "./lhPresets";
@@ -258,6 +258,7 @@ test("touch flow: import, presets, slice, preview and download match the desktop
       acceptDownloads: true,
     });
     await seedFirstRun(context);
+    await disableFileAccess(context);
     desktop = await mainFlow(await context.newPage(), "mouse", `${artifacts}desktop/`);
   } finally {
     await browser.close();

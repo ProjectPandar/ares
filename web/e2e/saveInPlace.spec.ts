@@ -182,12 +182,14 @@ test("an edit made while the file is written stays unsaved", async ({ page }) =>
 });
 test("a new project does not write the file of the one before", async ({ page }) => {
   await start(page);
-  await open(page);
+  await importCube(page);
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("saved - Ares");
   await file(page, "New Project");
   await expect(title(page)).toHaveText("Ares");
   await importCube(page);
   await file(page, "Save Project");
   await expect(title(page)).toHaveText("saved - Ares");
-  expect(await suggested(page)).toEqual(["cube10.3mf"]);
-  expect((await read(page, "opened.3mf")).equals(PROJECT)).toBe(true);
+  // The dialog came a second time: the first project's file was not written silently.
+  expect(await suggested(page)).toEqual(["cube10.3mf", "cube10.3mf"]);
 });

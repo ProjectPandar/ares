@@ -59,6 +59,14 @@ export const isolationHeaders = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
+/** A context whose pages keep the hidden file inputs and the download, like Firefox and Safari. */
+export const disableFileAccess = (target: Page | BrowserContext) =>
+  target.addInitScript(() => {
+    const w = window as unknown as { showOpenFilePicker?: unknown; showSaveFilePicker?: unknown };
+    delete w.showOpenFilePicker;
+    delete w.showSaveFilePicker;
+  });
+
 /** Pages of `target` without an app config start with `FIRST_RUN_CONFIG`. */
 export const seedFirstRun = (target: Page | BrowserContext) =>
   target.addInitScript((record) => {
@@ -76,12 +84,7 @@ export const test = base.extend<{
   fileAccess: [false, { option: true }],
   fileAccessSeed: [
     async ({ page, fileAccess }, use) => {
-      if (!fileAccess)
-        await page.context().addInitScript(() => {
-          const w = window as unknown as { showOpenFilePicker?: unknown; showSaveFilePicker?: unknown };
-          delete w.showOpenFilePicker;
-          delete w.showSaveFilePicker;
-        });
+      if (!fileAccess) await disableFileAccess(page.context());
       await use();
     },
     { auto: true },
