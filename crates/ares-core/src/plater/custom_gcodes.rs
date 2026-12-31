@@ -91,7 +91,7 @@ impl PlaterSession {
         }
         let model = crate::Project::from_stl_objects(request.filename, Vec::new());
         let (template, pause) = crate::profiles::with_edited_profile_source(
-            crate::project_slice::ProjectInput::Model(&model),
+            crate::project_slice::ProjectInput::Model(&model, 1),
             (request, composition),
             &super::NO_EDITS,
             |source| {

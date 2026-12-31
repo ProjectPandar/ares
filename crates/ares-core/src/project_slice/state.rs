@@ -57,9 +57,6 @@ pub(super) fn load_project_source(
             filename,
         ),
     )?;
-    if !source.cli {
-        preparation.mark_plater_flow_calc();
-    }
     let defer_bed = saved_project_input && saved_diagnostic.is_some();
     if !defer_bed
         && let Some(report) = bed_reduction

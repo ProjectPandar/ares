@@ -120,12 +120,18 @@ impl Project {
             events.push(crate::SavedProjectDiagnostic::BedReduction { old, new });
         }
         let plate_count = self.plates.len().max(self.cli_saved_plate_count as usize);
-        if self.has_plate_records || plate_count > 1 {
-            events.extend(std::iter::repeat_n(
-                crate::SavedProjectDiagnostic::NozzleInfoFallback,
-                plate_count,
-            ));
-        }
+        let fallback_plates = (0..plate_count)
+            .filter(|&plate| {
+                self.documents
+                    .slice_plates
+                    .get(plate)
+                    .is_none_or(crate::project::domain::SliceInfoPlate::requires_fallback)
+            })
+            .count();
+        events.extend(std::iter::repeat_n(
+            crate::SavedProjectDiagnostic::NozzleInfoFallback,
+            fallback_plates,
+        ));
         let filament_count = self
             .documents
             .project_settings_raw

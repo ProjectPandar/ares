@@ -15,5 +15,4 @@ pub(crate) use value::{
 
 pub(crate) use writer::{
     config_block_with_compat_temperatures, validate_flush_matrix, write_config_block,
-    write_config_block_lenient,
 };
