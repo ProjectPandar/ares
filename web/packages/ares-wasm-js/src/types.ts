@@ -148,6 +148,8 @@ export interface SceneVolume {
   splittable: boolean;
   /** The painting's timestamp per channel: 0 unpainted as loaded, and a new value each time that channel changes. */
   paintTimestamps: PaintTimestamps;
+  /** Texture-displacement paint timestamp per layer slot (0..7). */
+  texturePaintTimestamps: number[];
   /** The part tab's keys the volume holds, Orca-serialized (`ModelVolume::config`). */
   options?: Record<string, string>;
   /** `ModelVolume::is_precise_seam` subtype wire name. */
@@ -197,6 +199,8 @@ export interface SceneObject {
   usedFilaments: number[];
   /** `ModelObject::is_*_painted` per paint channel. */
   painted: PaintedChannels;
+  /** Whether any model part has texture-displacement paint on each slot 0..7. */
+  texturePainted: boolean[];
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
   /** `ModelObject::layer_height_profile` has more than four values. */
@@ -238,9 +242,20 @@ export interface PlaterLayout {
    */
   objects: (Pick<
     SceneObject,
-    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options" | "layerConfigRanges"
+    | "id"
+    | "filament"
+    | "instances"
+    | "enableSupport"
+    | "usedFilaments"
+    | "painted"
+    | "texturePainted"
+    | "options"
+    | "layerConfigRanges"
   > & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "options">[];
+    volumes: Pick<
+      SceneVolume,
+      "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "texturePaintTimestamps" | "options"
+    >[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */

@@ -83,15 +83,43 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "remapFilaments":
       return session.remapFilaments(edit.object, new Int32Array(edit.targets));
     case "beginPaintTool":
-      return session.beginPaintTool(edit.object, edit.channel);
+      return session.beginPaintTool(edit.object, edit.channel, edit.slot);
     case "releasePaint":
-      return session.releasePaint(edit.object, edit.channel);
+      return session.releasePaint(edit.object, edit.channel, edit.slot);
     case "closePaintTool":
-      return session.closePaintTool(edit.object, edit.channel);
+      return session.closePaintTool(edit.object, edit.channel, edit.slot);
     case "gapFill":
       return session.gapFill(edit.object, edit.channel, edit.gapArea);
     case "erasePaint":
       return session.erasePaint(edit.object, edit.channel);
+    case "addTextureLayer":
+      return session.addTextureLayer(edit.object, edit.texture?.name, edit.texture?.path, edit.texture?.imageData);
+    case "setTextureLayerTexture":
+      return session.setTextureLayerTexture(
+        edit.object,
+        edit.slot,
+        JSON.stringify({ name: edit.name, path: edit.path }),
+        edit.imageData,
+      );
+    case "importCustomTexture":
+      return session.importCustomTexture(
+        edit.object,
+        edit.slot,
+        JSON.stringify({ name: edit.name, path: edit.path }),
+        edit.imageData,
+      );
+    case "removeTextureLayer":
+      return session.removeTextureLayer(edit.object, edit.slot);
+    case "moveTextureLayer":
+      return session.moveTextureLayer(edit.object, edit.slot, edit.toIndex);
+    case "setTextureLayerSettings":
+      return session.setTextureLayerSettings(edit.object, JSON.stringify(edit.layer));
+    case "setTextureOptions":
+      return session.setTextureOptions(edit.object, JSON.stringify(edit.options));
+    case "selectWholeModelTexture":
+      return session.selectWholeModelTexture(edit.object, edit.slot);
+    case "eraseWholeModelTexture":
+      return session.eraseWholeModelTexture(edit.object, edit.slot);
     case "editFilamentSlots":
       return session.editFilamentSlots(JSON.stringify(edit.edit));
     case "addPlate":

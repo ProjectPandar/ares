@@ -13,7 +13,8 @@ use wasm_bindgen::prelude::*;
 mod paint;
 use paint::PaintTimestamps;
 pub(crate) use paint::{
-    PaintedChannels, SceneVolumeFilaments, painted_channels, used_filaments, volume_filaments,
+    PaintedChannels, SceneVolumeFilaments, painted_channels, texture_painted, used_filaments,
+    volume_filaments,
 };
 mod fields;
 
@@ -212,6 +213,7 @@ pub(super) fn pack_project_scene(
                 instances: scene_instances(object),
                 used_filaments: used_filaments(project, object),
                 painted: painted_channels(object),
+                texture_painted: texture_painted(object),
                 is_cut: object.is_cut(),
                 has_variable_layer: object.has_variable_layer_height(),
                 health: SceneHealth::of(object.mesh_health()),
@@ -293,6 +295,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
                     filament: None,
                     effective_filament: 1,
                     paint_timestamps: PaintTimestamps::default(),
+                    texture_paint_timestamps: [0; 8],
                 },
                 matrix: identity,
                 vertex_offset: 0,
@@ -315,6 +318,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             }],
             used_filaments: vec![1],
             painted: PaintedChannels::default(),
+            texture_painted: [false; 8],
             is_cut: false,
             has_variable_layer: false,
             health: SceneHealth::none(),

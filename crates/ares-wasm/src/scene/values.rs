@@ -42,6 +42,9 @@ pub(super) struct SceneObject<'a> {
     pub(super) used_filaments: Vec<i32>,
     /// `ModelObject::is_*_painted` per paint channel.
     pub(super) painted: PaintedChannels,
+    /// Whether any model part is texture-displacement painted on each slot 0..7.
+    #[serde(rename = "texturePainted")]
+    pub(super) texture_painted: [bool; 8],
     /// `ModelObject::is_cut`: valid cut information is attached.
     #[serde(rename = "isCut")]
     pub(super) is_cut: bool,

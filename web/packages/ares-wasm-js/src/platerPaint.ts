@@ -1,6 +1,7 @@
 import { PlaterGeometryMethods } from "./platerGeometry.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PaintChannel, PlaterLayout } from "./types.js";
+import type { PaintToolChannel } from "./textureDisplacementProtocol.js";
 
 /**
  * One painting press (`GLGizmoPainterBase::gizmo_event` LeftDown): mesh triangle `triangle` of a model part
@@ -28,6 +29,8 @@ export interface PaintPress {
   upDirection?: [number, number, number];
   /** Ray hits sampled along the drag from the current screen position back to the last one. */
   samples?: { volume: number; triangle: number; hit: [number, number, number] }[];
+  /** Texture-displacement layer slot, set by the texture channel call. */
+  slot?: number;
 }
 
 /** The painted leaves of one touched model part, for live drawing before release. */
@@ -55,22 +58,30 @@ export class PlaterPaintMethods extends PlaterGeometryMethods {
   async paintFacets(
     object: number,
     volume: number,
-    channel: PaintChannel,
+    channel: PaintToolChannel,
     press: PaintPress,
+    slot?: number,
   ): Promise<PaintStepResult[]> {
-    const request = { kind: "platerPaintStep", sessionId: this.sessionId, object, volume, channel, press } as const;
+    const request = {
+      kind: "platerPaintStep",
+      sessionId: this.sessionId,
+      object,
+      volume,
+      channel,
+      press: slot === undefined ? press : { ...press, slot },
+    } as const;
     return (await this.request(request)) as PaintStepResult[];
   }
 
   /** Opens the painting tool on scene object `object` and channel: loads one live selector per model part. */
-  async beginPaintTool(object: number, channel: PaintChannel): Promise<PlaterLayout> {
-    const edit = { op: "beginPaintTool", object, channel } as const;
+  async beginPaintTool(object: number, channel: PaintToolChannel, slot?: number): Promise<PlaterLayout> {
+    const edit = { op: "beginPaintTool", object, channel, ...(slot === undefined ? {} : { slot }) } as const;
     return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
   }
 
   /** Stroke end on `object`: serialises every changed live selector into its painting as one edit. */
-  async releasePaint(object: number, channel: PaintChannel): Promise<PlaterLayout> {
-    const edit = { op: "releasePaint", object, channel } as const;
+  async releasePaint(object: number, channel: PaintToolChannel, slot?: number): Promise<PlaterLayout> {
+    const edit = { op: "releasePaint", object, channel, ...(slot === undefined ? {} : { slot }) } as const;
     return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
   }
 
@@ -81,8 +92,8 @@ export class PlaterPaintMethods extends PlaterGeometryMethods {
   }
 
   /** Drops the live selectors of `object` on `channel` when the painting tool closes. */
-  async closePaintTool(object: number, channel: PaintChannel): Promise<PlaterLayout> {
-    const edit = { op: "closePaintTool", object, channel } as const;
+  async closePaintTool(object: number, channel: PaintToolChannel, slot?: number): Promise<PlaterLayout> {
+    const edit = { op: "closePaintTool", object, channel, ...(slot === undefined ? {} : { slot }) } as const;
     return (await this.request({ kind: "platerEdit", sessionId: this.sessionId, edit })) as PlaterLayout;
   }
 
@@ -93,8 +104,20 @@ export class PlaterPaintMethods extends PlaterGeometryMethods {
   }
 
   /** The painted leaves of volume `volume` of scene object `object`, to draw its painting. */
-  async paintedFacets(object: number, volume: number, channel: PaintChannel): Promise<PaintedFacets> {
-    const request = { kind: "platerPaintedFacets", sessionId: this.sessionId, object, volume, channel } as const;
+  async paintedFacets(
+    object: number,
+    volume: number,
+    channel: PaintToolChannel,
+    slot?: number,
+  ): Promise<PaintedFacets> {
+    const request = {
+      kind: "platerPaintedFacets",
+      sessionId: this.sessionId,
+      object,
+      volume,
+      channel,
+      ...(slot === undefined ? {} : { slot }),
+    } as const;
     return (await this.request(request)) as PaintedFacets;
   }
 }

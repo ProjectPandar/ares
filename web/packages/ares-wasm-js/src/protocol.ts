@@ -5,7 +5,6 @@ import type {
   CurrentPrinter,
   DirectProjectSliceOptions,
   InstalledPrinters,
-  PaintChannel,
   PresetKind,
   LayerHeightProfileEdit,
   CoordinateType,
@@ -20,6 +19,7 @@ import type { BrimEarsWorkerRequest } from "./brimEarsProtocol.js";
 import type { PlaterEdit } from "./protocolEdits.js";
 import type { GeometryFileReadRequest, ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.js";
 import type { PaintPress } from "./platerPaint.js";
+import type { PaintToolChannel } from "./textureDisplacementProtocol.js";
 import type { AllPlatesInput } from "./toolpaths.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type { LayerRangeWorkerRequest } from "./layerRangesProtocol.js";
@@ -565,7 +565,8 @@ export type WorkerRequest =
       sessionId: number;
       object: number;
       volume: number;
-      channel: PaintChannel;
+      channel: PaintToolChannel;
+      slot?: number;
     }
   | {
       id: number;
@@ -573,8 +574,17 @@ export type WorkerRequest =
       sessionId: number;
       object: number;
       volume: number;
-      channel: PaintChannel;
+      channel: PaintToolChannel;
       press: PaintPress;
+    }
+  | { id: number; kind: "platerTextureDisplacement"; sessionId: number; object: number }
+  | { id: number; kind: "platerTexturePicture"; sessionId: number; object: number; slot: number }
+  | {
+      id: number;
+      kind: "platerBakeTextureDisplacement";
+      sessionId: number;
+      object: number;
+      cancel?: Int32Array;
     }
   | { id: number; kind: "platerBoundingSphere"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }

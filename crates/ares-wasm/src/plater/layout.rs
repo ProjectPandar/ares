@@ -61,6 +61,8 @@ struct LayoutObject {
     #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
     painted: scene::PaintedChannels,
+    #[serde(rename = "texturePainted")]
+    texture_painted: [bool; 8],
 }
 
 #[derive(Serialize)]
@@ -186,6 +188,7 @@ impl PlaterSession {
                             .collect(),
                         used_filaments: scene::used_filaments(self.session.project(), object),
                         painted: scene::painted_channels(object),
+                        texture_painted: scene::texture_painted(object),
                     })
                 })
                 .collect::<Result<Vec<_>, JsValue>>()?,

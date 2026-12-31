@@ -506,7 +506,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [texture, [texture.buffer]];
     }
     case "platerPaintedFacets":
-      return paintedFacets(session(request.sessionId), request.object, request.volume, request.channel);
+      return paintedFacets(session(request.sessionId), request.object, request.volume, request.channel, request.slot);
     case "platerPaintStep":
       return paintStep(
         session(request.sessionId),
@@ -515,6 +515,22 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         request.channel,
         JSON.stringify(request.press),
       );
+    case "platerTextureDisplacement":
+      return [session(request.sessionId).textureDisplacement(request.object), []];
+    case "platerTexturePicture": {
+      const picture = session(request.sessionId).texturePicture(request.object, request.slot);
+      return picture ? [picture, [picture.buffer]] : [undefined, []];
+    }
+    case "platerBakeTextureDisplacement": {
+      const active = session(request.sessionId);
+      const report = (percent: number) =>
+        self.postMessage({
+          id: request.id,
+          status: { percent, text: "Baking texture displacement" },
+        });
+      const outcome = JSON.parse(active.bakeTextureDisplacement(request.object, request.cancel, report));
+      return [{ outcome, layout: JSON.parse(active.layout()) }, []];
+    }
     case "platerSaveProject": {
       const [meta, pixels] = picturePayload(request.pictures);
       return bytesResult(session(request.sessionId).saveProject(request.overrides, meta, pixels));

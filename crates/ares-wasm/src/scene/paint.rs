@@ -10,6 +10,7 @@ pub(crate) struct SceneVolumeFilaments {
     pub(crate) effective_filament: i32,
     /// The painting's timestamp per channel, to redraw changed paint (`GLVolume::simple_render`).
     pub(crate) paint_timestamps: PaintTimestamps,
+    pub(crate) texture_paint_timestamps: [u64; 8],
 }
 
 #[derive(Serialize, Default)]
@@ -46,6 +47,15 @@ pub(crate) fn painted_channels(object: &ProjectObject) -> PaintedChannels {
     }
 }
 
+pub(crate) fn texture_painted(object: &ProjectObject) -> [bool; 8] {
+    std::array::from_fn(|slot| {
+        object
+            .volumes()
+            .iter()
+            .any(|volume| volume.is_texture_displacement_painted(slot))
+    })
+}
+
 /// Color Painting's used filaments (`update_used_filaments`) below the project's filament count.
 pub(crate) fn used_filaments(project: &Project, object: &ProjectObject) -> Vec<i32> {
     object.used_filaments(project.settings().filament.gcode.filament_colour.0.len())
@@ -59,5 +69,8 @@ pub(crate) fn volume_filaments(
         filament: volume.filament(),
         effective_filament: volume.effective_filament(object),
         paint_timestamps: paint_timestamps(volume),
+        texture_paint_timestamps: std::array::from_fn(|slot| {
+            volume.texture_displacement_timestamp(slot)
+        }),
     }
 }

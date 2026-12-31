@@ -54,6 +54,7 @@ mod spiral_vase;
 mod split;
 mod step;
 mod stl_files;
+mod texture_displacement;
 mod transform;
 mod volume_config;
 pub use import::{import_three_mf, import_three_mf_with_catalog};

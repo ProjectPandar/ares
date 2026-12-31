@@ -1,5 +1,5 @@
 import type { PlateSliderTicks, PlateTicks, TickType } from "./layerTicks.js";
-import { PlaterPaintMethods } from "./platerPaint.js";
+import { PlaterTextureDisplacementMethods } from "./platerTextureDisplacement.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PlaterLayout, PlateTicksSettings } from "./types.js";
 import * as worker from "./workerClient.js";
@@ -9,7 +9,7 @@ import * as worker from "./workerClient.js";
  * Preview computes for it, and the slider's commit. `PlaterSession` extends this, as it extends the
  * plate's grouping methods, so a tick change travels the session's own worker channel.
  */
-export class PlaterTicks extends PlaterPaintMethods {
+export class PlaterTicks extends PlaterTextureDisplacementMethods {
   protected constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
   }

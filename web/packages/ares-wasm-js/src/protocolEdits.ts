@@ -8,6 +8,7 @@ import type { PlaterAlignEdit } from "./alignProtocol.js";
 import type { MeasureEdit } from "./measureProtocol.js";
 import type { PrimitiveEdit } from "./primitiveProtocol.js";
 import type { LayerRangesEdit } from "./layerRangesProtocol.js";
+import type { PaintToolChannel, TextureLayerJson, TextureOptionsJson } from "./textureDisplacementProtocol.js";
 
 type Vec3 = [number, number, number];
 
@@ -34,11 +35,29 @@ export type PlaterEdit =
   | LayerRangesEdit
   | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
   | { op: "remapFilaments"; object: number; targets: readonly number[] }
-  | { op: "beginPaintTool"; object: number; channel: PaintChannel }
-  | { op: "releasePaint"; object: number; channel: PaintChannel }
-  | { op: "closePaintTool"; object: number; channel: PaintChannel }
+  | { op: "beginPaintTool"; object: number; channel: PaintToolChannel; slot?: number }
+  | { op: "releasePaint"; object: number; channel: PaintToolChannel; slot?: number }
+  | { op: "closePaintTool"; object: number; channel: PaintToolChannel; slot?: number }
   | { op: "gapFill"; object: number; channel: PaintChannel; gapArea: number }
   | { op: "erasePaint"; object: number; channel: PaintChannel }
+  | {
+      op: "addTextureLayer";
+      object: number;
+      texture?: { name: string; path: string; imageData: Uint8Array };
+    }
+  | {
+      op: "setTextureLayerTexture" | "importCustomTexture";
+      object: number;
+      slot: number;
+      name: string;
+      path: string;
+      imageData: Uint8Array;
+    }
+  | { op: "removeTextureLayer"; object: number; slot: number }
+  | { op: "moveTextureLayer"; object: number; slot: number; toIndex: number }
+  | { op: "setTextureLayerSettings"; object: number; layer: TextureLayerJson }
+  | { op: "setTextureOptions"; object: number; options: TextureOptionsJson }
+  | { op: "selectWholeModelTexture" | "eraseWholeModelTexture"; object: number; slot: number }
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }
   | { op: "duplicatePlate" }

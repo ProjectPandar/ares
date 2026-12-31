@@ -1,4 +1,4 @@
-import type { PaintChannel } from "./types.js";
+import type { PaintToolChannel } from "./textureDisplacementProtocol.js";
 import type { PaintedFacets, PaintStepResult } from "./platerPaint.js";
 import type { PlaterSession } from "./wasm/ares_wasm.js";
 
@@ -7,9 +7,10 @@ export function paintedFacets(
   session: PlaterSession,
   object: number,
   volume: number,
-  channel: PaintChannel,
+  channel: PaintToolChannel,
+  slot?: number,
 ): [PaintedFacets, Transferable[]] {
-  const data = session.paintedFacets(object, volume, channel);
+  const data = session.paintedFacets(object, volume, channel, slot);
   const facets = { timestamp: data.timestamp, counts: data.takeCounts(), positions: data.takePositions() };
   data.free();
   return [facets, [facets.counts.buffer, facets.positions.buffer]];
@@ -20,7 +21,7 @@ export function paintStep(
   session: PlaterSession,
   object: number,
   volume: number,
-  channel: PaintChannel,
+  channel: PaintToolChannel,
   press: string,
 ): [PaintStepResult[], Transferable[]] {
   const data = session.paintFacets(object, volume, channel, press);

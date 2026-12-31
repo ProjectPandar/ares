@@ -4,6 +4,8 @@ export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSl
 export { PlaterSession } from "./platerSession.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
 export { PlaterPaintMethods, type PaintedFacets, type PaintPress, type PaintStepResult } from "./platerPaint.js";
+export { PlaterTextureDisplacementMethods } from "./platerTextureDisplacement.js";
+export type * from "./textureDisplacementProtocol.js";
 export type {
   BrimEarEntry,
   BrimEarExPolygon,
