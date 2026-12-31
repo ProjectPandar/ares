@@ -86,6 +86,12 @@ export function activatePlateViewer(sessionId: number, plate: number): boolean {
   return plateViewer !== undefined;
 }
 
+const ZERO_FILAMENT_CHANGE_STATS: SliceResult["filamentChangeStats"] = {
+  single: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
+  best: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
+  curr: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
+};
+
 /** A plain STL slice records no moves, so it has neither preview data nor a printable-area check. */
 export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transferable[]] {
   const gcodeCheckResult = emptyGCodeCheckResult();
@@ -97,11 +103,7 @@ export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transfe
       primeTowerOutside: false,
       warnings: [],
       filamentMap: [],
-      filamentChangeStats: {
-        single: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
-        best: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
-        curr: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
-      },
+      filamentChangeStats: ZERO_FILAMENT_CHANGE_STATS,
     },
     [gcode.buffer],
   ];

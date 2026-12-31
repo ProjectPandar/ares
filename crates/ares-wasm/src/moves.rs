@@ -87,6 +87,7 @@ impl SliceOutput {
         serde_json::to_string(&self.filament_change_stats)
             .expect("FilamentChangeStatsSet serializes")
     }
+
     /// Core slicing and validation warnings as JSON.
     #[wasm_bindgen(getter, js_name = warnings)]
     pub fn warnings(&self) -> String {

@@ -24,6 +24,7 @@ export function LegendFilamentGrouping({ toolpaths, viewType }: { toolpaths: Too
   const [confirming, setConfirming] = useState(false);
   if (!panel?.bbl || panel.nozzleDiameters.length <= 1) return null;
   if (viewType !== "Summary" && viewType !== "ColorPrint") return null;
+  if (slice.status !== "done") return null;
   const settings = scene?.settings ?? null;
   const filamentSettings = scene?.filamentSettings ?? settings?.filament ?? null;
   const colours = stringList(settings?.filament, "filament_colour");
@@ -35,14 +36,7 @@ export function LegendFilamentGrouping({ toolpaths, viewType }: { toolpaths: Too
   const maps = slice.status === "done" ? slice.filamentMap : [];
   const nozzle = (filament: number) => (maps[filament] === 1 ? 1 : 2);
   const filaments = (side: number) => used.filter((filament) => nozzle(filament) === side);
-  const stats = slice.status === "done" ? slice.filamentChangeStats : null;
-  const { anyMoreToBest, anyLessToSingle, tip } = groupingComparison(
-    stats ?? {
-      single: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
-      best: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
-      curr: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
-    },
-  );
+  const { anyMoreToBest, anyLessToSingle, tip } = groupingComparison(slice.filamentChangeStats);
   const chip = (filament: number) => {
     const type = types[filament] ?? "";
     const color = colours[filament] ?? "#888888";
