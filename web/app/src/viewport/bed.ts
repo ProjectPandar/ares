@@ -104,8 +104,8 @@ export function recolorPlates(group: THREE.Group, current: number, materials: Pl
   materials.colors = colors;
   // Index labels are drawn only with more than one plate.
   group.children.slice(0, -1).forEach((plate, index) => {
-    const label = plate.children[4];
-    if (label instanceof THREE.Sprite) {
+    const label = plate.children.find((child): child is THREE.Sprite => child instanceof THREE.Sprite);
+    if (label) {
       drawLabel(
         label.material.map!.image as HTMLCanvasElement,
         String(index + 1),
@@ -152,7 +152,7 @@ function buildBed(
   surface.position.z = -0.03;
   surface.userData.plateIndex = plateIndex;
   surface.userData.bedSurface = true;
-  surface.renderOrder = -2;
+  surface.renderOrder = -101;
   group.add(surface);
 
   const xs = polygon.map(([x]) => x);
@@ -177,14 +177,13 @@ function buildBed(
   minorLines.userData.grid = true;
   majorLines.userData.grid = true;
   majorLines.renderOrder = -100;
-  group.add(minorLines, majorLines);
 
   const outline = new THREE.LineLoop(
     new THREE.BufferGeometry().setFromPoints(polygon.map(([x, y]) => new THREE.Vector3(x, y, -0.26))),
     outlineMaterial,
   );
   outline.renderOrder = -100;
-  if (showGrid) group.add(outline);
+  if (showGrid) group.add(minorLines, majorLines, outline);
   return group;
 }
 

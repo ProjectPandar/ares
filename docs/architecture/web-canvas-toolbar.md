@@ -51,3 +51,13 @@ Prime tower: the Prepare view draws no prime tower today, so the plane box does 
 | Focus mode | Focus-mode zoom state | `CanvasToolbar.tsx` | `focus_mode`, off, stored | existing slice 2 |
 | Labels | Object name labels over instances, current plate, hidden while a gizmo runs; the `Sequence#: N` line for print-by-object / as-object-list is deferred until the page has `ModelInstance::arrange_order` after a slice (`GLCanvas3D.cpp:10286-10302, 939-951`) | `Viewport.setObjectLabels` | `show_labels`, off, stored (`GLCanvas3D.cpp:1762,10302`); `Ctrl+E` only in Prepare (`MainFrame.cpp:958-960,3550`) | `~/ares-evidence/w36/todo668/w25-b-labels/screenshots/plate.png` |
 | Center of mass | Center-of-mass markers | `CenterOfMassOverlay` | `show_center_of_mass`, off, stored | existing |
+## Rows outside slice 2 and the main-window View menu
+
+| Row | Source | State / key | Ares today |
+|---|---|---|---|
+| Perspective | `GLCanvas3D.cpp:11405-11413` | `use_perspective_camera` (AppConfig) | `Viewport` uses one `PerspectiveCamera`; orthographic switch belongs to the perspective slice |
+| Realistic View | `GLCanvas3D.cpp:11393-11400` | `opengl_realistic_mode` (AppConfig) | stored setting only until the W25 model material provides a realistic pass |
+| Show raw G-code (belt only) | `GLCanvas3D.cpp:11459-11473` | runtime `is_belt_show_designed`; Preview only and `is_belt_view()` | no belt designed/upright viewer mode; row hidden unless belt preview exists |
+| Main window View menu: Labels, Overhangs, Outline, Gridlines, Wireframe | `MainFrame.cpp:3440-3600` | same AppConfig/runtime states as the canvas menu (`show_labels`, `show_overhang`, `show_outline`, `show_plate_gridlines`, `show_wireframe`) | one state per switch for both menus; rows whose renderer is deferred are omitted until their effect exists |
+
+Deferred to slice 3 (W25 material): Outline (`GLCanvas3D.cpp:9849-9910` wireframe shader), X-Ray (`resources/shaders/140/xray.fs`, `GLCanvas3D.cpp:9962-10005`), Labels (`GLCanvas3D::Labels::render`, `:879`), Overhangs (`resources/shaders/140/gouraud.fs:254-264`, `Plater.cpp:7410`), Wireframe (`gouraud.fs` `show_wireframe`).
