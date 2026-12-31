@@ -83,4 +83,30 @@ documented original-UB row.
 
 ## Harness B: window against window
 
-_pending_
+The same 1248 selections of seed 20280108. For each selection the Ares window
+route loads the 10 mm cube at the bed centre, composes with
+`GuiProfileSliceRequest` (`machine`, `process`, `filaments`, `curr_bed_type`
+override) and saves a project 3MF with `save_project_with_profiles`; the saved
+project is then sliced by both the seeded v2.5.5 original and the Ares CLI with
+`--slice 0 --outputdir out project.3mf`. All 1248 projects saved; comparison is
+exit code, stdout, stderr, output files and `00000.log` with the usual
+normalization.
+
+| result | rows |
+| --- | ---: |
+| identical | 1211 |
+| refused by both with same exit code and message | 37 |
+| different | 0 |
+| timeout / save error | 0 |
+
+Of the 37 refusals, 33 are identical in every output including the log; 4 are
+Prusa MK3S rows (`0.8`, `0.6`, `0.4`, `0.25` nozzle) where the original writes
+`normative_check: postprocess not supported, array size 1`
+(`OrcaSlicer.cpp:1849-1851`) to `00000.log` before exiting 237, while Ares
+exits 237 with the same stdout, stderr and `result.json` and leaves that one
+line out of the log. No G-code or result difference remains.
+
+Window observations: the Goofoo Velo+ Tool row is identical through the window
+route (the saved project carries Ares' computed flush matrix, no NaN cast);
+SeeMeCNC RostockMAX v4 (uppercase `System` in the bundle) slices identically;
+all four `User`-from printers and all Namma rows are identical.
