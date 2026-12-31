@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
@@ -43,11 +43,13 @@ test("an opened project without chosen presets applies a prime-tower width edit 
   );
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  mkdirSync(info.outputDir, { recursive: true });
   await page.getByTestId("import-input").setInputFiles(towerFixture(info.outputDir + "/"));
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   // PartPlate.cpp:4092-4150: margin 1, auto margin 15, tolerance 5; width 25 -> max x 298, stored 280 stays.
   await expect.poll(() => probedTowers(page)).toEqual([[280], [100]]);
   await expect(page.getByTestId("wipe-tower-notice")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Multimaterial", exact: true }).click();
   const field = widthField(page);
   await field.fill("60");
   await field.press("Enter");
