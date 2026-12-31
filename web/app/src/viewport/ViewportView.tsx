@@ -293,6 +293,7 @@ export function ViewportView({
     if (!shown || !gizmo || gizmo === "measure" || gizmo === "assemble") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (document.querySelector('[role="menu"][aria-label="View menu"]')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       setGizmo(null);
@@ -542,7 +543,7 @@ export function ViewportView({
           canFitObjects={scene !== null}
         />
       )}
-      {scene && <CanvasToolbar viewport={viewport} canvas={editable ? "prepare" : "preview"} />}
+      <CanvasToolbar viewport={viewport} canvas={editable ? "prepare" : "preview"} />
       {editable && plater && !assembleView && (
         <PlaterToolbar
           gizmo={gizmo}

@@ -145,3 +145,56 @@ test("Axes show the world origin on plate one and stay there after Add plate", a
   expect(isAxis(await bedSquare(page, [10, 0, 0]))).toBe(true);
   expect(isAxis(await bedSquare(page, [274, 0, 0]))).toBe(false);
 });
+
+async function openWithObjects(page: Page) {
+  page.setDefaultTimeout(20_000);
+  await openApp(page);
+  await importAppFixture(page, "section-pixels.3mf", new Uint8Array(fixture()));
+  await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
+}
+
+test("A click outside closes the View menu", async ({ page }) => {
+  await openWithObjects(page);
+  const menu = await openMenu(page);
+  await expect(menu).toBeVisible();
+  const box = (await viewport(page).locator("canvas").boundingBox())!;
+  await page.mouse.click(box.x + box.width - 40, box.y + box.height / 2);
+  await expect(menu).toHaveCount(0);
+});
+
+test("Escape closes the View menu before the open tool", async ({ page }) => {
+  await openWithObjects(page);
+  await page.getByTestId("object-list").locator('[data-object-id="3"]').click();
+  const move = page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Move", exact: true });
+  await move.click();
+  await expect(move).toHaveAttribute("aria-pressed", "true");
+  const menu = await openMenu(page);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(move).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(move).toHaveAttribute("aria-pressed", "false");
+});
+
+for (const [width, height] of [
+  [1568, 900],
+  [1024, 768],
+  [320, 640],
+] as const)
+  test(`The View menu fits a window of ${width} px`, async ({ page }) => {
+    page.setDefaultTimeout(20_000);
+    await page.setViewportSize({ width, height });
+    await openApp(page);
+    const menu = await openMenu(page);
+    const box = (await menu.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    for (const name of ["3D Navigator", "Center of mass"]) {
+      const row = menu.getByRole("menuitemcheckbox", { name, exact: true });
+      const before = await row.getAttribute("aria-checked");
+      await row.click();
+      await expect(row).toHaveAttribute("aria-checked", before === "true" ? "false" : "true");
+    }
+  });
