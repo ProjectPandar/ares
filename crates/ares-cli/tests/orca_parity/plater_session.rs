@@ -12,6 +12,8 @@ use crate::runner::{OrcaRunner, repo_root};
 mod align_parts;
 #[path = "plater_assemble.rs"]
 mod assemble;
+#[path = "plater_session/bed_change.rs"]
+mod bed_change;
 #[path = "brim_ears_split.rs"]
 mod brim_ears_split;
 #[path = "plater_brim_plate_origin.rs"]

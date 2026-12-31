@@ -6,6 +6,7 @@ export interface ModelFileQuestionResult {
 }
 
 export interface ModelFileQuestion {
+  id: number;
   title: string;
   message: string;
   showAutoDrop: boolean;
@@ -13,6 +14,8 @@ export interface ModelFileQuestion {
 }
 
 /** One model-file window question (`Plater::load_files` / `load_model_objects`). */
+let nextQuestionId = 0;
+
 export function askModelFileQuestion(
   title: string,
   message: string,
@@ -21,6 +24,7 @@ export function askModelFileQuestion(
   return new Promise((resolve) => {
     useApp.setState({
       modelFileQuestion: {
+        id: ++nextQuestionId,
         title,
         message,
         showAutoDrop,

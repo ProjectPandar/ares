@@ -1,10 +1,10 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { importFile, importPathFiles, openThreeMf } from "../state/actions";
+import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
+import { cancelStepImport, resolveStepImport } from "../state/importSession";
 import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
 import { registerShortcutHost } from "../shortcuts/host";
 import { isProjectUpToDate } from "../state/projectDirty";
-import { withUnsavedProjectConfirm } from "../state/projectClose";
 import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
@@ -19,7 +19,6 @@ import { FixModelNotices } from "./FixModelNotices";
 import { ObjectInfoNotice } from "./ObjectInfoNotice";
 import { SimplifyNotices } from "./SimplifyNotices";
 import { ToolErrorNotice } from "./ToolErrorNotice";
-import { MultipartDialog } from "./MultipartDialog";
 import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { NoticeDialog } from "./NoticeDialog";
@@ -43,7 +42,8 @@ import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
-import { ThreeMfImportDialog } from "./ThreeMfImportDialog";
+import { FileArchiveDialog } from "./FileArchiveDialog";
+import { ProjectDropDialog } from "./ProjectDropDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
 const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => ({ default: module.SetupWizard })));
@@ -55,7 +55,6 @@ export function Shell() {
   const engine = useApp((state) => state.engine);
   const importing = useApp((state) => state.loadingFile);
   const wizard = useApp((state) => state.wizard);
-  const stlImport = useApp((state) => state.stlImport);
   const stepImport = useApp((state) => state.stepImport);
   const pendingImportFile = useApp((state) => state.pendingImportFile);
   const primitiveMessage = useApp((state) => state.primitiveMessage);
@@ -71,6 +70,7 @@ export function Shell() {
   const [preferencesTab, setPreferencesTab] = useState<"general" | "control" | "graphics">("general");
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
+  const zipInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
   const router = useRouter();
   // One Sidebar and both tab panes, built once; the route shows one (Plater::priv::set_current_panel,
@@ -132,6 +132,7 @@ export function Shell() {
     <div className="shell">
       <TitleBar
         importInput={importInput}
+        zipInput={zipInput}
         projectInput={projectInput}
         onShortcuts={() => {
           setShortcutsPage(undefined);
@@ -161,9 +162,7 @@ export function Shell() {
           if (!hasFiles(event) || engine !== "ready") return;
           event.preventDefault();
           setDragging(false);
-          const files = [...event.dataTransfer.files];
-          if (files.length === 1 && /\.3mf$/i.test(files[0].name)) openThreeMf(files[0], true);
-          else void extractDroppedPathFiles(event.dataTransfer).then(importPathFiles);
+          void extractDroppedPathFiles(event.dataTransfer).then((items) => importPathFiles(items, "drop"));
         }}
       >
         <div className="page" hidden={pathname === "/devices"}>
@@ -189,34 +188,24 @@ export function Shell() {
       <CloseProjectDialog />
       <SaveProjectAsDialog />
       {pendingImportFile && (
-        <ThreeMfImportDialog
+        <ProjectDropDialog
+          key={pendingImportFile.name}
           filename={pendingImportFile.name}
-          onClose={() => useApp.setState({ pendingImportFile: null })}
+          onClose={() => cancelPendingImport()}
           onPick={(strategy) => {
-            useApp.setState({ pendingImportFile: null });
             void router.navigate({ to: "/prepare" });
-            if (strategy === 30) void withUnsavedProjectConfirm(() => importFile(pendingImportFile, strategy));
-            else void importFile(pendingImportFile, strategy);
+            resolvePendingImport(strategy);
           }}
         />
       )}
       <StatusBar />
-      {stlImport && (
-        // A replaced dialog's late close event must not clear the import that replaced it.
-        <MultipartDialog
-          key={stlImport.id}
-          files={stlImport.files}
-          onClose={() => useApp.setState((state) => (state.stlImport?.id === stlImport.id ? { stlImport: null } : {}))}
-        />
-      )}
       <ModelFilePromptDialog />
       {stepImport && (
         <StepMeshDialog
           key={stepImport.id}
           file={stepImport}
-          onClose={() =>
-            useApp.setState((state) => (state.stepImport?.id === stepImport.id ? { stepImport: null } : {}))
-          }
+          onConfirm={(_, options) => resolveStepImport(options)}
+          onClose={() => cancelStepImport(stepImport.id)}
         />
       )}
       {shortcutsOpen && (
@@ -256,6 +245,7 @@ export function Shell() {
         message={partMessage}
         onClose={() => useApp.setState({ partMessage: null })}
       />
+      <FileArchiveDialog />
       <ModelFileQuestionDialog />
       <RenameDialog />
       <PlateNameDialog />

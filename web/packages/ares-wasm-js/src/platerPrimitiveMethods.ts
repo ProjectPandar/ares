@@ -1,9 +1,18 @@
 import { PlaterMeasureMethods } from "./platerMeasureMethods.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
-import type { ModelFileDecisions, PartVolumeType, PlaterLayout, PrimitiveShape, PrimitiveSizeField } from "./types.js";
+import type {
+  ModelFileDecisions,
+  PartVolumeType,
+  PlaterLayout,
+  PreparedGeometry,
+  PrimitiveShape,
+  PrimitiveSizeField,
+} from "./types.js";
 
 /** Add Primitive / Add Part and Change Type on a plater session (`GUI_ObjectList.cpp:2547-2805,6006-6193`). */
 export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
+  private nextGeometryId = 0;
+
   protected constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
   }
@@ -44,6 +53,38 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
       mergeFiles,
       autoDrop,
     }) as Promise<PlaterLayout>;
+  }
+
+  prepareGeometryFiles(
+    handles: readonly { handleId: number; decisions: ModelFileDecisions }[],
+    mergeFiles: boolean,
+    autoDrop: boolean,
+  ): Promise<PreparedGeometry> {
+    return this.request({
+      kind: "platerPrepareGeometryFiles",
+      sessionId: this.sessionId,
+      preparedId: this.nextGeometryId++,
+      handles: [...handles],
+      mergeFiles,
+      autoDrop,
+    }) as Promise<PreparedGeometry>;
+  }
+
+  addGeometryFiles(prepared: PreparedGeometry, answers: readonly boolean[]): Promise<PlaterLayout> {
+    return this.request({
+      kind: "platerAddGeometryFiles",
+      sessionId: this.sessionId,
+      preparedId: prepared.preparedId,
+      answers: [...answers],
+    }) as Promise<PlaterLayout>;
+  }
+
+  discardGeometryFiles(prepared: PreparedGeometry): Promise<void> {
+    return this.request({
+      kind: "platerDiscardGeometryFiles",
+      sessionId: this.sessionId,
+      preparedId: prepared.preparedId,
+    }) as Promise<void>;
   }
 
   loadPartFile(

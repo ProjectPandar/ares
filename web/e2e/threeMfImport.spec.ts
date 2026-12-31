@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { pickProjectDrop, projectDropDialog } from "./projectDrop";
 import { unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { chooseHeldGeometryPreset, openHeldGeometryWithPresets } from "./heldGeometryPresets";
@@ -109,7 +110,7 @@ test("canceling a 3MF drop lets the next immediate drop open its own dialog", as
     Array.from(readFileSync(fixture)),
   );
 
-  const dialog = page.getByRole("dialog", { name: "Load 3MF" });
+  const dialog = projectDropDialog(page);
   await expect(dialog.getByText("first.3mf", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog.getByText("second.3mf", { exact: true })).toBeVisible();
@@ -141,7 +142,7 @@ test("3MF drop cancellation preserves the project and geometry keeps its current
     await dataTransfer.dispose();
   };
   await drop();
-  const dialog = page.getByRole("dialog", { name: "Load 3MF" });
+  const dialog = projectDropDialog(page);
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).not.toBeVisible();
@@ -150,9 +151,9 @@ test("3MF drop cancellation preserves the project and geometry keeps its current
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   await drop();
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Import geometry only", exact: true }).click();
+  await pickProjectDrop(dialog, "Import geometry only");
   await expect(dialog).not.toBeVisible();
-  await expect(page.getByTestId("object-count")).toHaveText("1");
+  await expect(page.getByTestId("object-count")).toHaveText("4");
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText("Snapmaker A250");
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText("0.16 Optimal");
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
@@ -172,9 +173,11 @@ test("3MF drop cancellation preserves the project and geometry keeps its current
   await page
     .getByTestId("import-input")
     .setInputFiles(`${root}tests/parity/three-mf-geometry-import/malformed-model.3mf`);
-  await dialog.getByRole("button", { name: "Open as project", exact: true }).click();
+  await pickProjectDrop(dialog, "Open as project");
+  const question = page.getByRole("alertdialog", { name: "Ares - Save" });
+  await question.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Import failed: Loading of a model file failed.");
-  await expect(page.getByTestId("object-count")).toHaveText("1");
+  await expect(page.getByTestId("object-count")).toHaveText("4");
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText("0.16 Optimal");
   await expect(page.getByRole("button", { name: /Export G-code/ })).toBeEnabled();
   await page.screenshot({ path: `${artifacts}project-current-geometry.png` });
@@ -232,7 +235,7 @@ test("File Import opens a project directly on an empty plate", async ({ page }) 
   await openBlankSession(page);
   await chooseImportFile(page, "tests/parity/arachne/default-prisms.3mf");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
-  await expect(page.getByRole("dialog", { name: "Load 3MF" })).toHaveCount(0);
+  await expect(projectDropDialog(page)).toHaveCount(0);
   await expect(page.getByTestId("object-count")).toHaveText("3");
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText("Snapmaker A250");
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toContainText("0.16 Optimal");
@@ -252,9 +255,9 @@ test("File Import offers project and geometry on an occupied plate and Cancel pr
   await expect(object).toHaveAttribute("aria-selected", "true");
 
   await chooseImportFile(page, "tests/parity/arachne/default-prisms.3mf");
-  const dialog = page.getByRole("dialog", { name: "Load 3MF" });
-  await expect(dialog.getByRole("button", { name: "Open as project", exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Import geometry only", exact: true })).toBeVisible();
+  const dialog = projectDropDialog(page);
+  await expect(dialog.getByRole("radio", { name: "Open as project", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Import geometry only", exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
