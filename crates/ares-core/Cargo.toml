@@ -64,6 +64,10 @@ name = "plater_move_plate"
 path = "tests/plater_move_plate.rs"
 
 [[test]]
+name = "imex_plate_modes"
+path = "tests/imex_plate_modes.rs"
+
+[[test]]
 name = "fix_model"
 path = "tests/fix_model.rs"
 
