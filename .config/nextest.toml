@@ -20,6 +20,8 @@ default-filter = '''
     test(=object_emission_cases::fuzzy_allwalls_rng_order::fuzzy_allwalls_seeded_oracle_ordered_bytes) |
     test(=object_emission_cases::fuzzy_allwalls_rng_order::fuzzy_external_seeded_oracle_control) |
     test(=object_emission_cases::fuzzy_allwalls_rng_order::fuzzy_all_seeded_oracle_control) |
+    test(=painted_cases::painted_fuzzy::skin_order::painted_fuzzy_skin_order_minimal_seeded_bytes) |
+    test(=painted_cases::painted_fuzzy::skin_order::painted_fuzzy_skin_order_whole_side_seeded_bytes) |
     test(=painted_cases::painted_fuzzy::noise::painted_fuzzy_classic_noise_seeded_oracle_bytes) |
     test(=painted_cases::painted_fuzzy::noise::painted_fuzzy_perlin_noise_seeded_oracle_bytes) |
     test(=painted_cases::painted_fuzzy::noise::painted_fuzzy_billow_noise_seeded_oracle_bytes) |
@@ -74,6 +76,7 @@ path = "junit.xml"
 default-filter = '''
 !binary_id(=ares-cli::damaged_projects) & !(binary_id(=ares-cli::orca_parity) & (
     test(=object_emission_cases::fuzzy_allwalls_rng_order::official_fuzzy_allwalls_oracle_is_explicitly_unstable) |
+    test(=painted_cases::painted_fuzzy::skin_order::official_painted_fuzzy_skin_order_is_nondeterministic) |
     test(=smoke::printer_sweep) |
     test(=stock_presets::sweep::tests::stock_printer_sweep)
 ))
