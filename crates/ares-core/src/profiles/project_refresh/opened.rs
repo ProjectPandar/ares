@@ -228,22 +228,16 @@ fn append_project_documents(
         if !record.project_local || !seen.insert((kind, record.name.clone())) {
             continue;
         }
-        let bytes = if !record.config.string("inherits").is_empty() {
-            if let Some(bytes) = project_bytes.get(&(kind, record.name.clone())) {
-                bytes.clone()
-            } else {
-                crate::project::export::write_preset_config(
-                    &record.config.0,
-                    &record.name,
-                    &record.version,
-                )?
-            }
-        } else {
-            crate::project::export::write_preset_config(
+        let bytes = match project_bytes
+            .get(&(kind, record.name.clone()))
+            .filter(|_| !record.config.string("inherits").is_empty())
+        {
+            Some(bytes) => bytes.clone(),
+            None => crate::project::export::write_preset_config(
                 &record.config.0,
                 &record.name,
                 &record.version,
-            )?
+            )?,
         };
         let document = String::from_utf8(bytes).map_err(|_| {
             crate::SliceError::InvalidInput("preset document is not valid UTF-8".to_owned())
