@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
@@ -33,14 +33,8 @@ async function editMenu(page: Page, name: string) {
   return menu.getByRole("menuitem", { name, exact: true });
 }
 
-function prepareSaved(path: string) {
-  const entries = unzipSync(readFileSync(path));
-  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as Record<string, unknown>;
-  config.print_compatible_printers = [];
-  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
-  writeFileSync(path, zipSync(entries));
-  return config;
-}
+/** The project configuration of a save, as JSON text. */
+const savedConfig = (path: string) => strFromU8(unzipSync(readFileSync(path))["Metadata/project_settings.config"]);
 
 test("Select All, Select All Plates and Deselect All follow the Edit menu, plate menu and keys", async ({ page }) => {
   test.setTimeout(180_000);
@@ -126,7 +120,6 @@ test("Duplicate Current Plate copies the plate, shifts it and saves a matching p
   const model = strFromU8(entries["3D/3dmodel.model"]);
   expect(model.match(/<item /g)).toHaveLength(3);
   expect(strFromU8(entries["Metadata/model_settings.config"]).match(/<plate>/g)).toHaveLength(3);
-  const savedConfig = prepareSaved(saved);
   await page.getByTestId("project-input").setInputFiles(saved);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await plateRow(page, 3).click();
@@ -139,7 +132,7 @@ test("Duplicate Current Plate copies the plate, shifts it and saves a matching p
       leg,
       native === null
         ? "skipped"
-        : withoutCliGroups(native, { full_fff_config: JSON.stringify(savedConfig) }) === browser
+        : withoutCliGroups(native, { full_fff_config: savedConfig(saved) }) === browser
           ? "PASS"
           : "FAIL",
     ]),
