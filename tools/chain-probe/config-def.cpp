@@ -20,7 +20,7 @@ int main() {
             {"key", def.opt_key},
             {"type", static_cast<int>(def.type)},
             {"nullable", def.nullable},
-            {"default", def.default_value ? def.default_value->serialize() : std::string()},
+            {"default", def.create_default_option()->serialize()},
             {"label", def.label},
             {"full_label", def.full_label},
             {"category", def.category},
