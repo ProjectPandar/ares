@@ -5,6 +5,8 @@ import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { downloadProject } from "./saveProjectSupport";
+import { clickCanvas, project, volumeWorldPoint } from "./cameraProjection";
+import { uiProbe } from "./platerOpsOracle";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = `${root}tests/parity/planar-cut/separate-instances.3mf`;
@@ -107,4 +109,26 @@ test("c the entry is disabled for an object with one instance", async ({ page })
   await objectRows(page).first().click({ button: "right" });
   const entry = menu(page).getByRole("menuitem", { name: "Set as Individual Objects", exact: true });
   await expect(entry).toBeDisabled();
+});
+
+test("d canvas right click on a middle copy separates that individual instance", async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page, FIXTURE);
+  const probe = await uiProbe(page);
+  const instance = probe.objects[0].instances[1].matrix;
+  const volume = probe.objects[0].volumes[0].matrix;
+  const point = volumeWorldPoint(instance, volume);
+  await clickCanvas(page, await project(page, point), "right");
+  const entry = menu(page).getByRole("menuitem", { name: "Set as An Individual Object", exact: true });
+  await expect(entry).toBeEnabled();
+  await entry.click();
+  await expect.poll(() => objectRows(page).count()).toBe(2);
+  await expect(objectRows(page).first()).toContainText("×2");
+  const one = savedParts(await saveAs(page, "canvas-one.3mf"));
+  expect(one.items.map((item) => item.transform)).toEqual([
+    [80, 50, 6],
+    [107, 77, 6],
+    [93.5, 63.5, 6],
+  ]);
+  expect(one.items.every((item) => item.printable)).toBe(true);
 });
