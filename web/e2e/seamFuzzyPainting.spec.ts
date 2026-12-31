@@ -148,7 +148,7 @@ test("Paint-on fuzzy skin paints Circle/Triangle/Fill, right erases, warning lin
   await press(page, top[2]);
   await expect.poll(() => painted(page, "fuzzy")).toBe(true);
   await tools.getByRole("button", { name: "Fill", exact: true }).click();
-  await setRange(panel, /Smart fill angle/, "50");
+  await setRange(page, /Smart fill angle/, "50");
   await press(page, top[3]);
   await expect.poll(() => painted(page, "fuzzy")).toBe(true);
   const filled = `${work}filled.3mf`;

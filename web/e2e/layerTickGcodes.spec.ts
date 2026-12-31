@@ -95,12 +95,22 @@ async function saveProject(page: Page, path: string) {
   return path;
 }
 
-/** The model layer at print Z `z`: the lines after its ;Z: line and before the next ;Z:. */
+/** The model layer at print Z `z`: the lines after its layer marker and before the next layer marker. */
 function layerLines(lines: string[], z: number) {
-  const start = lines.findIndex((line) => line.startsWith(";Z:") && Math.abs(Number(line.slice(3)) - z) < 0.006);
-  expect(start).toBeGreaterThan(0);
-  const end = lines.findIndex((line, index) => index > start && line.startsWith(";Z:"));
-  return lines.slice(start + 1, end < 0 ? undefined : end);
+  const snapmaker = lines.findIndex((line) => line.startsWith(";Z:") && Math.abs(Number(line.slice(3)) - z) < 0.006);
+  if (snapmaker > 0) {
+    const end = lines.findIndex((line, index) => index > snapmaker && line.startsWith(";Z:"));
+    return lines.slice(snapmaker + 1, end < 0 ? undefined : end);
+  }
+  const bambu = lines.findIndex(
+    (line, index) =>
+      line.startsWith("; Z_HEIGHT:") &&
+      Math.abs(Number(line.slice(11)) - z) < 0.006 &&
+      lines.slice(Math.max(0, index - 3), index).some((previous) => previous === "; CHANGE_LAYER"),
+  );
+  expect(bambu).toBeGreaterThan(0);
+  const end = lines.findIndex((line, index) => index > bambu && line === "; CHANGE_LAYER");
+  return lines.slice(bambu + 1, end < 0 ? undefined : end);
 }
 
 test("Pause adds its machine script at the layer, and delete removes it", async ({ page }) => {

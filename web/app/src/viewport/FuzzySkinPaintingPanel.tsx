@@ -1,9 +1,10 @@
 import type { SceneObject } from "@ares-slicer/wasm";
-import { useEffect, useId } from "react";
+import { useId } from "react";
 import { enablePaintedFuzzySkin, eraseAllFuzzy, useFuzzyBrush } from "../state/fuzzyPainting";
 import { useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
-import { leaveGizmo } from "../state/undoRedo";
+import { showToolError } from "../state/toolError";
+import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
 
 const TOOLS: [name: string, tool: "circle" | "sphere" | "triangle" | "fill"][] = [
@@ -24,19 +25,8 @@ export function FuzzySkinPaintingPanel({ object, onClose }: { object: SceneObjec
   const warning = String(effective) === "disabled_fuzzy";
   const titleId = useId();
   const brush = useFuzzyBrush();
-  useEffect(() => {
-    void useApp
-      .getState()
-      .plater?.beginPaintTool(object.id, "fuzzy")
-      .catch(() => undefined);
-    return () => {
-      void leaveGizmo("Paint-on fuzzy skin editing");
-      void useApp
-        .getState()
-        .plater?.closePaintTool(object.id, "fuzzy")
-        .catch(() => undefined);
-    };
-  }, [object.id]);
+  usePaintTool(object.id, "fuzzy", onClose);
+  const run = (work: Promise<unknown>) => void work.catch(showToolError);
   return (
     <section className="popup color-painting support-painting" aria-labelledby={titleId}>
       <header className="dialog-header">
@@ -103,7 +93,7 @@ export function FuzzySkinPaintingPanel({ object, onClose }: { object: SceneObjec
         {warning && (
           <div className="fuzzy-warning">
             <p>Warning: Fuzzy skin is disabled, painted fuzzy skin will not take effect!</p>
-            <button type="button" className="link-button" onClick={() => void enablePaintedFuzzySkin(object.id)}>
+            <button type="button" className="link-button" onClick={() => run(enablePaintedFuzzySkin(object.id))}>
               Enable painted fuzzy skin for this object
             </button>
           </div>
@@ -113,7 +103,7 @@ export function FuzzySkinPaintingPanel({ object, onClose }: { object: SceneObjec
             type="button"
             className="button"
             disabled={!object.painted.fuzzy || slicing}
-            onClick={() => void eraseAllFuzzy(object.id)}
+            onClick={() => run(eraseAllFuzzy(object.id))}
           >
             Erase all
           </button>

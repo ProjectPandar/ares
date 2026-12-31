@@ -5,6 +5,7 @@ import { paintFuzzyPress, useFuzzyBrush } from "../state/fuzzyPainting";
 import { applyLayout } from "../state/plates";
 import { paintSeamPress, useSeamBrush } from "../state/seamPainting";
 import { paintSupportPress, useSupportBrush } from "../state/supportPainting";
+import { showToolError } from "../state/toolError";
 import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
 import type { PaintPressTarget } from "./paintedVolumes";
@@ -71,6 +72,7 @@ export function useColorPainting(
   ]);
   useEffect(() => {
     if (!viewport || !plater || !scene) return;
+    let cancelled = false;
     for (const object of scene.objects) {
       for (const volume of object.volumes) {
         if (
@@ -87,17 +89,24 @@ export function useColorPainting(
           .then((facets) => {
             const state = useApp.getState();
             if (
+              !cancelled &&
               state.plater === plater &&
               paintTimestamp(state.scene, object.id, volume.id, "color") === facets.timestamp
             )
               viewport.painted.set(object.id, volume.id, "color", facets);
           })
-          .catch(() => undefined);
+          .catch((error) => {
+            if (!cancelled) showToolError(error);
+          });
       }
     }
+    return () => {
+      cancelled = true;
+    };
   }, [viewport, plater, scene]);
   useEffect(() => {
     if (!viewport || !plater || !scene || (channel !== "seam" && channel !== "fuzzy")) return;
+    let cancelled = false;
     for (const object of scene.objects) {
       for (const volume of object.volumes) {
         if (
@@ -114,14 +123,20 @@ export function useColorPainting(
           .then((facets) => {
             const state = useApp.getState();
             if (
+              !cancelled &&
               state.plater === plater &&
               paintTimestamp(state.scene, object.id, volume.id, channel) === facets.timestamp
             )
               viewport.painted.set(object.id, volume.id, channel, facets);
           })
-          .catch(() => undefined);
+          .catch((error) => {
+            if (!cancelled) showToolError(error);
+          });
       }
     }
+    return () => {
+      cancelled = true;
+    };
   }, [viewport, plater, scene, channel]);
   useEffect(() => {
     const release = async (targets: PaintPressTarget[]) => {
@@ -159,8 +174,9 @@ export function useColorPainting(
           layout = await state.plater.releasePaint(target.object, target.volume, activeChannel);
         }
         if (layout && useApp.getState().plater === state.plater) applyLayout(layout, state.currentPlate);
-      } catch {
+      } catch (error) {
         // Keep the snapshot so the failed stroke can be undone.
+        showToolError(error);
       }
     };
     const offPress = viewport?.painted.handlePress(async (target) => {
@@ -175,8 +191,8 @@ export function useColorPainting(
                 ? await paintFuzzyPress(target)
                 : await paintPress(target);
         if (step) viewport.painted.set(target.object, step.volume, activeChannel, step);
-      } catch {
-        // The stroke error surfaces when the release commits.
+      } catch (error) {
+        showToolError(error);
       }
     });
     const offRelease = viewport?.painted.handleRelease((targets) => release(targets));

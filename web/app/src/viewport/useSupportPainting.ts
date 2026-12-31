@@ -1,6 +1,7 @@
 import type { Scene } from "@ares-slicer/wasm";
 import { useEffect } from "react";
 import { useSupportBrush } from "../state/supportPainting";
+import { showToolError } from "../state/toolError";
 import { useApp } from "../state/store";
 import type { Viewport } from "./Viewport";
 
@@ -25,6 +26,7 @@ export function useSupportPainting(viewport: Viewport | null, scene: Scene | nul
   }, [viewport, active, brush.highlightAngle, scene, selected]);
   useEffect(() => {
     if (!viewport || !plater || !scene) return;
+    let cancelled = false;
     for (const object of scene.objects) {
       for (const volume of object.volumes) {
         if (
@@ -40,11 +42,20 @@ export function useSupportPainting(viewport: Viewport | null, scene: Scene | nul
           .paintedFacets(object.id, volume.id, "support")
           .then((facets) => {
             const state = useApp.getState();
-            if (state.plater === plater && paintTimestamp(state.scene, object.id, volume.id) === facets.timestamp)
+            if (
+              !cancelled &&
+              state.plater === plater &&
+              paintTimestamp(state.scene, object.id, volume.id) === facets.timestamp
+            )
               viewport.painted.set(object.id, volume.id, "support", facets);
           })
-          .catch(() => undefined);
+          .catch((error) => {
+            if (!cancelled) showToolError(error);
+          });
       }
     }
+    return () => {
+      cancelled = true;
+    };
   }, [viewport, plater, scene]);
 }

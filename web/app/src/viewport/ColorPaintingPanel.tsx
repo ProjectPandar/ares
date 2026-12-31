@@ -5,7 +5,8 @@ import { applyGapFill, useGapFill } from "../state/gapFill";
 import { activeFilamentNames, remapFilaments } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { useApp } from "../state/store";
-import { enterGizmo, leaveGizmo } from "../state/undoRedo";
+import { showToolError } from "../state/toolError";
+import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
 
 const limitNotice = (count: number) =>
@@ -30,7 +31,7 @@ const TOOLS: [name: string, tool?: PaintTool][] = [
  * filaments (`update_used_filaments`, :978-1004), each opening a "To:" popup of every filament
  * (`render_filament_remap_ui`, :1006-1096), and Remap and Reset over the remap table.
  */
-export function ColorPaintingPanel({ object }: { object: SceneObject }) {
+export function ColorPaintingPanel({ object, onClose }: { object: SceneObject; onClose: () => void }) {
   const selection = useApp((state) => state.presetSelection);
   const scene = useApp((state) => state.scene);
   const slicing = useApp((state) => state.slice.status === "slicing");
@@ -46,20 +47,8 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
   const mapping = targets.some((target, index) => target !== index + 1);
   const brush = useColorBrush();
   const gapArea = useGapFill((state) => state.gapArea);
-  useEffect(() => {
-    enterGizmo();
-    void useApp
-      .getState()
-      .plater?.beginPaintTool(object.id, "color")
-      .catch(() => undefined);
-    return () => {
-      void leaveGizmo("Color painting editing");
-      void useApp
-        .getState()
-        .plater?.closePaintTool(object.id, "color")
-        .catch(() => undefined);
-    };
-  }, [object.id]);
+  usePaintTool(object.id, "color", onClose);
+  const run = (work: Promise<unknown>) => void work.catch(showToolError);
   // `init_extruders_data` (v2.5.5 `6adcdcb1`): keep the selected filament while it is in range; reset to the first
   // when a filament or mixed slot list change removes it.
   useEffect(() => {
@@ -125,7 +114,7 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
               type="button"
               className="button"
               disabled={slicing}
-              onClick={() => void applyGapFill(object.id, "color")}
+              onClick={() => run(applyGapFill(object.id, "color"))}
             >
               Apply
             </button>
@@ -135,7 +124,7 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
           type="button"
           className="button"
           disabled={!object.painted.color || slicing}
-          onClick={() => void eraseAllPaint(object.id)}
+          onClick={() => run(eraseAllPaint(object.id))}
         >
           Erase all
         </button>
@@ -174,7 +163,7 @@ export function ColorPaintingPanel({ object }: { object: SceneObject }) {
               onClick={() => {
                 // The table returns to the identity after Remap (:485-489).
                 setTable(identity);
-                void remapFilaments(object.id, targets);
+                run(remapFilaments(object.id, targets));
               }}
             >
               Remap

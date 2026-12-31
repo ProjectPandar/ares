@@ -95,14 +95,16 @@ function expectedLegend(moves: Move[], gcode: string) {
     rows,
     total: used.length > 1 ? ["Total", ...[...totals, ...(total ? [grand] : [])].map(cell)] : null,
     colours: used.map((id) => colours[id]),
-    options: [
-      [8, "Travel"],
-      [9, "Wipe"],
-      [1, "Retract"],
-      [2, "Unretract"],
-      [3, "Seams"],
-      [4, "Filament changes"],
-    ]
+    options: (
+      [
+        [8, "Travel"],
+        [9, "Wipe"],
+        [1, "Retract"],
+        [2, "Unretract"],
+        [3, "Seams"],
+        [4, "Filament changes"],
+      ] as const
+    )
       .filter(([type]) => moves.some((move) => !move.internalOnly && move.type === type))
       .map(([, label]) => label),
   };
