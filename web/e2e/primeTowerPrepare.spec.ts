@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
@@ -40,18 +41,59 @@ async function project(page: import("@playwright/test").Page, point: readonly nu
   ];
 }
 
-test("Prepare draws the prime tower box before a slice", async ({ page }) => {
-  test.setTimeout(300_000);
+function edited(edit: (config: Record<string, unknown>) => void): Uint8Array {
+  const entries = unzipSync(BYTES);
+  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"]!)) as Record<string, unknown>;
+  edit(config);
+  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config, null, 4));
+  return zipSync(entries);
+}
+
+const POS: [number, number] = [15, 150];
+// From crates/ares-wasm/tests/prime_tower_preview.rs / reference program: size 28.1068 x 28.1068 x 6, filaments [1, 2].
+const SIZE = 28.1068;
+const HEIGHT = 6;
+const rgb = (value: string) => value.split(",").map(Number);
+
+async function openTop(page: import("@playwright/test").Page, bytes: Uint8Array) {
   await openApp(page);
-  await importAppFixture(page, "ordinary-by-layer-tower.3mf", BYTES);
+  await importAppFixture(page, "tower.3mf", bytes);
   await poll(async () => (await uiProbe(page)).objects.length).toBeGreaterThan(0);
   await page.keyboard.press("ControlOrMeta+1");
   await page.getByRole("button", { name: "Fit to plate" }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
-  // PrimeTowerPreview for by-object-filament-header/ordinary-by-layer-tower.3mf: pos (15, 220), size (26.15685, 26.15685).
-  const centre = await project(page, [15 + 28.1068 / 2, 150 + 28.1068 / 2, 5]);
-  const beside = await project(page, [15 + 28.1068 + 5, 150 + 28.1068 / 2, 5]);
-  const tower = await pixel(page, centre);
-  const plate = await pixel(page, beside);
-  expect(tower).not.toBe(plate);
+}
+
+test("Prepare draws one slab per filament colour", async ({ page }) => {
+  test.setTimeout(300_000);
+  const bytes = edited((config) => {
+    config.filament_colour = ["#ff0000", "#0000ff"];
+  });
+  await openTop(page, bytes);
+  const front = await pixel(page, await project(page, [POS[0] + SIZE / 2, POS[1] + SIZE / 4, HEIGHT / 2]));
+  const back = await pixel(page, await project(page, [POS[0] + SIZE / 2, POS[1] + (SIZE * 3) / 4, HEIGHT / 2]));
+  const [fr, fg, fb] = rgb(front);
+  const [br, bg, bb] = rgb(back);
+  expect(fr, `front ${front}`).toBeGreaterThan(fg);
+  expect(fr, `front ${front}`).toBeGreaterThan(fb);
+  expect(bb, `back ${back}`).toBeGreaterThan(br);
+  expect(bb, `back ${back}`).toBeGreaterThan(bg);
+});
+
+test("The prime tower turns about its corner", async ({ page }) => {
+  test.setTimeout(300_000);
+  const bytes = edited((config) => {
+    config.wipe_tower_rotation_angle = "30";
+  });
+  await openTop(page, bytes);
+  const a = (30 * Math.PI) / 180;
+  const half = SIZE / 2;
+  const turned = [
+    POS[0] + half * Math.cos(a) - half * Math.sin(a),
+    POS[1] + half * Math.sin(a) + half * Math.cos(a),
+    HEIGHT / 2,
+  ];
+  const tower = await pixel(page, await project(page, turned));
+  const far = await pixel(page, await project(page, [POS[0] + SIZE + 5, POS[1] + SIZE / 2, HEIGHT / 2]));
+  expect(tower).not.toBe(far);
 });
