@@ -96,19 +96,19 @@ export function resetArrangeSettings() {
  * plate alone (`PREPARE_STATE_MENU`), made current first as its arrange icon does
  * (Plater.cpp:23397-23410). A failed arrange shows why and leaves the plater as it was.
  */
-export async function arrange(plate?: number) {
+export async function arrange(plate?: number, snapshot = true) {
   const { plater, arrange: current, slice, arranging } = useApp.getState();
   if (!plater || !current || slice.status === "slicing" || arranging) return;
   if (plate !== undefined) await selectPlate(plate);
   if (useApp.getState().plater !== plater) return;
-  takeSnapshot();
+  if (snapshot) takeSnapshot();
   useApp.setState({ arranging: true, arrangeError: undefined });
   try {
     const layout = await plater.arrange(current.settings, plate);
     if (useApp.getState().plater === plater) applyLayout(layout, useApp.getState().currentPlate);
   } catch (error) {
     if (useApp.getState().plater === plater) {
-      await discardSnapshot();
+      if (snapshot) await discardSnapshot();
       useApp.setState({ arrangeError: (error as Error).message });
     }
   } finally {
