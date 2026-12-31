@@ -380,6 +380,13 @@ export interface ProjectSettings {
   project: OptionMap;
 }
 
+/** Preset edits returned once by calibration preparation for the browser drafts. */
+export interface CalibrationPresetEdits {
+  printer?: { name: string; values: OptionMap };
+  process?: { name: string; values: OptionMap };
+  filament?: { name: string; values: OptionMap };
+}
+
 export interface Scene {
   format: "3mf" | "stl" | "step" | "obj" | "amf" | "drc";
   objects: SceneObject[];

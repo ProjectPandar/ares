@@ -8,6 +8,7 @@ import { sliceReadyForPrint } from "../state/sliceCheck";
 import { flushEmbossText } from "../state/embossController";
 import { useApp } from "../state/store";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
+import { CalibrationMenu } from "./CalibrationMenu";
 import { CloudMenu } from "./CloudMenu";
 import { EditMenu } from "./EditMenu";
 import { FileMenu } from "./FileMenu";
@@ -47,6 +48,7 @@ export function TitleBar({
         <EditMenu />
         <MainMenu onPreferences={onPreferences} />
         <CloudMenu onSignIn={onSignIn} />
+        <CalibrationMenu />
         <input
           ref={input}
           type="file"

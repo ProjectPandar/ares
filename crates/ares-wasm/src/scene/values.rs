@@ -23,6 +23,8 @@ pub(super) struct SceneMetadata<'a> {
     pub(super) model_file: Option<ModelFileInfo>,
     #[serde(rename = "plateRuleValues")]
     pub(super) plate_rule_values: BTreeMap<String, String>,
+    #[serde(rename = "calibrationEdits", skip_serializing_if = "Option::is_none")]
+    pub(super) calibration_edits: Option<&'a ares_core::CalibrationPresetEdits>,
 }
 
 #[derive(Serialize)]

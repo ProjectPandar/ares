@@ -198,6 +198,7 @@ impl ModelFileHandle {
                 filament_slots: None,
                 model_file: Some(info),
                 plate_rule_values: std::collections::BTreeMap::new(),
+                calibration_edits: None,
             },
         )
         .map_err(crate::plater::js_error)

@@ -116,8 +116,9 @@ pub(super) fn finish_classic_hierarchy(
 pub(super) fn finish_classic_traversal(
     prepared: PreparedPostClassicHierarchy,
     cancel: &crate::CancelToken,
+    calibration: Option<crate::CalibParams>,
 ) -> Result<PreparedPostClassicTraversal, SliceError> {
-    traversal::finish(prepared, cancel)
+    traversal::finish(prepared, cancel, calibration)
 }
 
 pub(super) fn finish_classic_raw_paths(
@@ -178,6 +179,7 @@ pub(super) fn finish_classic_infill_boundary(
 
 pub(super) fn finish_arachne_only_infill_boundary(
     prepared: PreparedPostClassicPrelude,
+    calibration: Option<crate::CalibParams>,
 ) -> Result<PreparedPostClassicInfillBoundary, SliceError> {
     top_split::config::validate_project(&prepared)?;
     for object in &prepared.objects {
@@ -281,6 +283,7 @@ pub(super) fn finish_arachne_only_infill_boundary(
             adaptive_octrees: crate::fill::adaptive::AdaptiveOctreeCache::new(),
             placeholder_cache:
                 crate::project_slice::gcode_emit::placeholders::PlaceholderCache::default(),
+            calibration,
         }),
         objects: boundary_objects,
     })

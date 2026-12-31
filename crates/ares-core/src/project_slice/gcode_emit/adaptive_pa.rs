@@ -18,8 +18,18 @@ pub(super) struct Options {
 }
 
 impl Options {
-    pub(super) fn new(full: &ProjectSettings, tool: usize) -> Self {
-        let enabled = enabled(full, tool);
+    pub(super) fn new(
+        full: &ProjectSettings,
+        tool: usize,
+        calibration: Option<crate::CalibParams>,
+    ) -> Self {
+        let is_pa_calib = calibration.is_some_and(|params| {
+            matches!(
+                params.mode,
+                crate::CalibMode::PaLine | crate::CalibMode::PaPattern | crate::CalibMode::PaTower
+            )
+        });
+        let enabled = !is_pa_calib && enabled(full, tool);
         // GCode.cpp:9790 short-circuits before reading overhangs.
         let overhangs = enabled
             && vector_at::bool_def(

@@ -48,9 +48,9 @@ pub use plater::{
     create_plater_session_from_model_files, create_plater_session_from_model_files_with_profiles,
     create_plater_session_from_step, create_plater_session_from_step_with_profiles,
     create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
-    create_plater_session_with_profiles, import_three_mf, import_three_mf_with_catalog,
-    printer_nozzle_count, printer_purge_mode, process_extruder_switch,
-    recalculate_flushing_volumes,
+    create_plater_session_with_profiles, create_temperature_calibration_session, import_three_mf,
+    import_three_mf_with_catalog, printer_nozzle_count, printer_purge_mode,
+    process_extruder_switch, recalculate_flushing_volumes,
 };
 pub use raw_moves::MoveBuffers;
 pub use warnings::SliceFailure;

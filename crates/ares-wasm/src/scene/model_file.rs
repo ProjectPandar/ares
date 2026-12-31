@@ -38,6 +38,7 @@ pub fn scene_from_bytes_named(filename: &str, input: &[u8]) -> Result<SceneData,
                 filament_slots: None,
                 model_file: Some(info),
                 plate_rule_values: std::collections::BTreeMap::new(),
+                calibration_edits: None,
             },
         );
     }
@@ -52,6 +53,7 @@ pub fn scene_from_bytes_named(filename: &str, input: &[u8]) -> Result<SceneData,
             filament_slots: None,
             model_file: Some(info),
             plate_rule_values: std::collections::BTreeMap::new(),
+            calibration_edits: None,
         },
     )
 }

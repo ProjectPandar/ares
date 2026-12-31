@@ -65,7 +65,7 @@ impl ArachneSpacings {
         // (`PerimeterGenerator.cpp:2103`): the plain external/internal
         // spacing average.
         let spacing2 = scale
-            .checked_scale(0.5 * f64::from(ext_spacing_mm + perimeter_spacing_mm))
+            .checked_scale_f32(0.5_f32 * (ext_spacing_mm + perimeter_spacing_mm))
             .ok_or_else(|| {
                 SliceError::InvalidInput(
                     "Arachne perimeter spacing exceeds the coordinate range".to_owned(),

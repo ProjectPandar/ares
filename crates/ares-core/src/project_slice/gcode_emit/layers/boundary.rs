@@ -27,6 +27,7 @@ pub(super) struct BoundaryAdvance<'a> {
 /// Per-layer inputs to `GCode.cpp::change_layer`.
 pub(super) struct LayerBoundary<'a> {
     pub(super) layer_index: usize,
+    pub(super) object_index: usize,
     pub(super) layer_z: f64,
     pub(super) layer_height: f64,
     /// The per-object `first_layer` (`GCode.cpp:4589`): the leading
@@ -60,6 +61,7 @@ pub(super) fn append<'a>(
     }: Boundary<'a>,
     LayerBoundary {
         layer_index,
+        object_index,
         layer_z,
         layer_height,
         first_layer,
@@ -266,6 +268,16 @@ pub(super) fn append<'a>(
         },
         (!belt_prologue, layer_tools.has_wipe_tower),
     )?;
+    super::super::calibration::append_layer(
+        output,
+        state,
+        traversal,
+        super::super::calibration::CalibrationLayer {
+            index: state.layer_chunk_index,
+            z: layer_z,
+            object_index,
+        },
+    );
 
     // The BBL first-layer-inspection scan (`GCode.cpp:4780-4790`) opens
     // between the layer-change gcode and the acceleration reset, so it

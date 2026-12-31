@@ -25,13 +25,23 @@ pub(in crate::project_slice::gcode_emit) struct HeadSlots {
     pub(in crate::project_slice::gcode_emit) travel: usize,
 }
 
+pub(in crate::project_slice::gcode_emit) struct RegionApply<'a> {
+    pub(in crate::project_slice::gcode_emit) full: &'a crate::options::ProjectSettings,
+    pub(in crate::project_slice::gcode_emit) current: Option<&'a crate::RegionOptions>,
+    pub(in crate::project_slice::gcode_emit) wipe_travel_speed: f64,
+    pub(in crate::project_slice::gcode_emit) nozzle: f64,
+    pub(in crate::project_slice::gcode_emit) calibration: Option<crate::CalibParams>,
+}
+
 impl MotionOptions {
     pub(in crate::project_slice::gcode_emit) fn from_traversal(
         traversal: &crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal,
         filament: usize,
         heads: HeadSlots,
     ) -> Self {
-        fields::assemble(traversal, context::prelude(traversal, filament, heads))
+        let mut options = fields::assemble(traversal, context::prelude(traversal, filament, heads));
+        options.apply_calibration(traversal.calibration);
+        options
     }
 
     pub(in crate::project_slice::gcode_emit) fn apply_object(
@@ -46,18 +56,20 @@ impl MotionOptions {
             object,
             self.nozzle_config_index,
         );
+        self.apply_calibration(traversal.calibration);
     }
 
     /// `GCode.cpp:6136/6163`: re-apply the whole region config before
     /// emitting that region's perimeter/infill entities — the same
     /// `region::apply` the initial build runs for the first region.
-    pub(in crate::project_slice::gcode_emit) fn apply_region(
-        &mut self,
-        full: &crate::options::ProjectSettings,
-        current: Option<&crate::RegionOptions>,
-        wipe_travel_speed: f64,
-        nozzle: f64,
-    ) {
-        region::apply(self, full, current, wipe_travel_speed, nozzle);
+    pub(in crate::project_slice::gcode_emit) fn apply_region(&mut self, args: RegionApply<'_>) {
+        region::apply(
+            self,
+            args.full,
+            args.current,
+            args.wipe_travel_speed,
+            args.nozzle,
+        );
+        self.apply_calibration(args.calibration);
     }
 }
