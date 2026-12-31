@@ -114,6 +114,35 @@ impl HubAmsSync<'_> {
     }
 }
 
+pub(in crate::profiles) fn slot_state(raw: &ProjectSettingsRaw) -> FilamentSlotState {
+    let strings = |key| preset::strings(raw, key);
+    let numbers = |key: &str| -> Vec<f64> {
+        preset::strings(raw, key)
+            .iter()
+            .filter_map(|value| value.parse().ok())
+            .collect()
+    };
+    let ints = |key: &str| -> Vec<i32> {
+        preset::strings(raw, key)
+            .iter()
+            .filter_map(|value| value.parse().ok())
+            .collect()
+    };
+    FilamentSlotState {
+        filaments: strings("filament_settings_id"),
+        flush_multiplier: numbers("flush_multiplier"),
+        flush_volumes_vector: numbers("flush_volumes_vector"),
+        flush_volumes_matrix: numbers("flush_volumes_matrix"),
+        filament_colour: strings("filament_colour"),
+        filament_multi_colour: strings("filament_multi_colour"),
+        filament_colour_type: strings("filament_colour_type"),
+        filament_map: ints("filament_map"),
+        filament_nozzle_map: ints("filament_nozzle_map"),
+        filament_volume_map: ints("filament_volume_map"),
+        mixed: MixedSlots::default(),
+    }
+}
+
 fn capture(project: &Project, raw: &ProjectSettingsRaw) -> AmsSyncState {
     let object = &project.settings().process.object;
     let strings = |key| raw.contains_key(key).then(|| preset::strings(raw, key));
@@ -127,8 +156,8 @@ fn capture(project: &Project, raw: &ProjectSettingsRaw) -> AmsSyncState {
     };
     AmsSyncState {
         slots: FilamentSlotState {
-            mixed: MixedSlots::default(),
-            ..project.stored_slots()
+            mixed: project.stored_slots().mixed,
+            ..slot_state(raw)
         },
         support_filament: object.support_filament.0,
         support_interface_filament: object.support_interface_filament.0,

@@ -63,7 +63,7 @@ export function publishedSelection(
   const filamentMap = list("filament_map");
   return {
     ...names,
-    filamentProject: settings ? projectFilamentState(settings) : undefined,
+    filamentProject,
     ...(bedType ? { bedType } : {}),
     ...(nozzleVolumeTypes ? { nozzleVolumeTypes } : {}),
     ...(filamentMapMode ? { filamentMapMode } : {}),

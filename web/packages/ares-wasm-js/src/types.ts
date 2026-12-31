@@ -572,6 +572,7 @@ export interface OpenedPresets {
   filaments: OpenedPreset[];
   project_presets: { name: string; kind: "machine" | "process" | "filament"; parent: string | null }[];
   documents: OpenedPresetDocument[];
+  slots: FilamentSlotState;
 }
 
 /** One material entry of a published project (`PublishedMaterialEntry`). */

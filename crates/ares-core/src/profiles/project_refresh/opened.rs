@@ -80,6 +80,7 @@ pub struct OpenedPresets {
     pub filaments: Vec<OpenedPreset>,
     pub project_presets: Vec<ProjectEmbeddedPreset>,
     pub documents: Vec<OpenedPresetDocument>,
+    pub slots: crate::FilamentSlotState,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -183,6 +184,7 @@ impl OpenedSelection {
             filaments,
             project_presets: self.project_presets.clone(),
             documents: self.documents.clone(),
+            slots: crate::profiles::ams_sync::slot_state(&self.raw),
         }
     }
 

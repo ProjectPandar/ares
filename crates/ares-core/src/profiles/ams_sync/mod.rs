@@ -12,6 +12,7 @@ mod project;
 mod types;
 
 pub(crate) use project::HubAmsSync;
+pub(in crate::profiles) use project::slot_state;
 
 pub use hub::HubAmsDevice;
 pub use types::{
