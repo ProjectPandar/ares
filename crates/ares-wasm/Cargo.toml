@@ -54,3 +54,7 @@ path = "tests/encode_roundtrip.rs"
 [[test]]
 name = "measure_tool"
 path = "tests/measure_tool.rs"
+
+[[test]]
+name = "settings_search"
+path = "tests/settings_search.rs"

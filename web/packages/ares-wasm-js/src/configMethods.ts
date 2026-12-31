@@ -1,5 +1,6 @@
 import type { PrintConfigDef } from "./configDef.js";
 import type { ConfigRulesRequest, ConfigRulesResult } from "./configRules.js";
+import type { SettingsSearchMatch } from "./settingsSearch.js";
 import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 import type { NozzleCountState } from "./nozzleCount.js";
 import type { PurgeModeState } from "./purgeMode.js";
@@ -18,6 +19,11 @@ export class ConfigMethods extends ViewerMethods {
   /** `PrintConfigDef` option metadata (labels, units, enums, ranges, modes) for settings UIs. */
   printConfigDef(): Promise<PrintConfigDef> {
     return this.#client.call({ kind: "printConfigDef" });
+  }
+
+  /** GUI settings search (Search.cpp/fts_fuzzy_match.h) over the catalog JSON built from config defs + layouts. */
+  searchSettings(catalogJson: string, query: string, mode: string, optionKind = "all"): Promise<SettingsSearchMatch[]> {
+    return this.#client.call({ kind: "settingsSearch", catalogJson, query, mode, optionKind });
   }
 
   /** `Preset::get_default_bed_type`, with an inherited hint and resolved catalog model ID. */

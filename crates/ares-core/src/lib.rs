@@ -79,6 +79,7 @@ pub use options::registry::{
     print_options_with_variant, printer_extruder_options, printer_options_with_variant_1,
     printer_options_with_variant_2,
 };
+pub use options::search::search_settings;
 pub use options::{
     AmsCounts, ArcFittingMode, AuthorizationType, BedExcludeVolumeMode, BedTemperatureFormula,
     CliFilamentMaps, ConfigOverrides, CsvTable, DefaultBedType, DifferentExtrudersSupport,

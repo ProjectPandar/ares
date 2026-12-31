@@ -22,6 +22,7 @@ import init, {
   profileSettings,
   recalculateFlushingVolumes,
   resolveDefaultBedType,
+  searchSettings,
   sliceProjectPlateProcessedWithCatalog,
   sliceProjectPlateProcessedWithCatalogAndPlugin,
   sliceProjectPlateProcessedWithCatalogHandle,
@@ -87,6 +88,8 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
       return [definition, []];
     }
+    case "settingsSearch":
+      return [JSON.parse(searchSettings(request.catalogJson, request.query, request.mode, request.optionKind)), []];
     case "resolveDefaultBedType":
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "filamentTypeDisplay":

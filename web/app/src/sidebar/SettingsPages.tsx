@@ -147,6 +147,10 @@ function Row({
   }
 }
 
+const searchTargetPage = (visible: LayoutPage[], focusKey: string | undefined, focusPage: string | undefined) =>
+  (focusPage ? visible.find((page) => page.title === focusPage) : undefined) ??
+  (focusKey ? optionPage(visible, focusKey) : undefined);
+
 const rowKeys = (row: LayoutRow) =>
   row.kind === "line" ? row.options.map(({ key }) => key) : row.kind === "separator" ? [] : [row.key];
 
@@ -204,6 +208,7 @@ export function SettingsPages({
   focusKey,
   focusToken,
   ruleKind,
+  focusPage,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
@@ -216,6 +221,8 @@ export function SettingsPages({
   focusToken?: number;
   /** Evaluate the core field rules for this settings kind. */
   ruleKind?: RuleKind;
+  /** Target page title of a search jump (Extruder N for printer nozzles). */
+  focusPage?: string;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
@@ -228,10 +235,12 @@ export function SettingsPages({
     () =>
       defs.size
         ? pages.filter(
-            (page) => pageVisible(defs, page, mode) || (focusKey !== undefined && optionPage([page], focusKey)),
+            (page) =>
+              pageVisible(defs, page, mode) ||
+              (focusKey !== undefined && (optionPage([page], focusKey) || page.title === focusPage)),
           )
         : pages,
-    [defs, pages, mode, focusKey],
+    [defs, pages, mode, focusKey, focusPage],
   );
   const current = shown.find((page) => page.title === title) ?? shown[0];
   const filamentPage =
@@ -259,14 +268,15 @@ export function SettingsPages({
   const appliedFocus = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (focusToken === undefined || appliedTitle.current === focusToken) return;
-    const target = focusKey ? optionPage(shown, focusKey) : undefined;
+    const target = searchTargetPage(shown, focusKey, focusPage);
     if (!target) return;
     appliedTitle.current = focusToken;
     if (title !== target.title) queueMicrotask(() => setTitle(target.title));
-  }, [focusToken, focusKey, shown, title]);
+  }, [focusToken, focusKey, focusPage, shown, title]);
+  const hasContext = context !== null;
   useEffect(() => {
-    if (focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
-    const target = optionPage(shown, focusKey);
+    if (!hasContext || focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
+    const target = searchTargetPage(shown, focusKey, focusPage);
     if (target && title !== target.title) return;
     let inner = 0;
     const frame = requestAnimationFrame(() => {
@@ -274,7 +284,13 @@ export function SettingsPages({
         const field = document.querySelector(`[data-option="${CSS.escape(focusKey)}"]`) as HTMLElement | null;
         if (!field) return;
         field.scrollIntoView({ block: "center" });
-        field.focus();
+        const row = field.closest<HTMLElement>(".option-row");
+        if (field.matches(":disabled") && row) {
+          row.tabIndex = -1;
+          row.focus();
+        } else {
+          field.focus();
+        }
         appliedFocus.current = focusToken;
       });
     });
@@ -282,7 +298,7 @@ export function SettingsPages({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(inner);
     };
-  }, [focusToken, focusKey, title, shown]);
+  }, [focusToken, focusKey, focusPage, title, shown, hasContext]);
   return (
     <>
       <div className="process-tabs" role="tablist">
