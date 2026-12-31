@@ -80,4 +80,5 @@ fn create_helpers_match_upstream() {
 mod clone_compare;
 mod compare;
 mod custom_compare;
+mod diff;
 mod printer_page2_compare;
