@@ -229,6 +229,9 @@ fn parse_face(line: &[u8], mut pos: usize, data: &mut ObjData) -> bool {
         let Some(coord) = parse_corner(line, &mut pos) else {
             return false;
         };
+        // ObjVertex::coordIdx is int: strtol's long narrows to int before the
+        // negative-index adjustment (`Format/objparser.cpp:222-258`).
+        let coord = coord as i32 as i64;
         let coord = if coord < 0 {
             coord + data.positions.len() as i64
         } else {

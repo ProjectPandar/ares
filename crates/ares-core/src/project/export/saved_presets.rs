@@ -4,7 +4,7 @@ use super::saved_assets::ImageChanges;
 use super::{deferred, geometry, invalid, project_settings, write_package};
 use crate::{
     CliSavedProjectTransform, ConfigOverrides, ConfigSubstitution, LoadSettingsRequest,
-    NativeRefreshPresets, PresetCatalogHandle, SliceError, UpwardMachineSource,
+    NativeRefreshPresets, PresetCatalogHandle, Project, SliceError, UpwardMachineSource,
     options::flush_matrix,
     profiles::ProjectPresetRefresh,
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
@@ -21,6 +21,15 @@ mod saved_export;
 pub(in crate::project::export) use plates::saved_plates;
 pub(crate) use plates::sliced_plate_instances;
 pub(super) use plates::{assign_geometric, plate_maps};
+
+/// CLI options and diagnostic sink for one unsliced saved-project export.
+pub struct SavedExportOptions<'a> {
+    pub uptodate: bool,
+    pub skip_modified_gcodes: bool,
+    pub orient: Option<crate::OrientationDiagnostic<'a>>,
+    pub arrange: orient::ArrangeFlags,
+    pub diagnostics: &'a mut Vec<crate::SavedProjectDiagnostic>,
+}
 
 /// Unsliced export input, with the first positional 3MF loaded before preset selection.
 pub struct CliUnsliced3mf<'a> {
@@ -191,8 +200,19 @@ impl<'a> CliUnsliced3mf<'a> {
             orient::ArrangeFlags,
         ),
     ) -> Result<Vec<u8>, SliceError> {
-        self.export_with_refresh_and_overrides_diagnostics(presets, refresh, catalog, flags)
-            .map(|(bytes, _)| bytes)
+        let mut diagnostics = Vec::new();
+        self.export_with_refresh_and_overrides_diagnostics(
+            presets,
+            refresh,
+            catalog,
+            SavedExportOptions {
+                uptodate: flags.0,
+                skip_modified_gcodes: flags.1,
+                orient: flags.2,
+                arrange: flags.3,
+                diagnostics: &mut diagnostics,
+            },
+        )
     }
 
     pub fn export_with_refresh_and_overrides_diagnostics(
@@ -200,13 +220,15 @@ impl<'a> CliUnsliced3mf<'a> {
         (presets, overrides): (LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
-        (uptodate, skip_modified_gcodes, orient, arrange): (
-            bool,
-            bool,
-            Option<crate::OrientationDiagnostic<'_>>,
-            orient::ArrangeFlags,
-        ),
-    ) -> Result<(Vec<u8>, Vec<crate::SavedProjectDiagnostic>), SliceError> {
+        options: SavedExportOptions<'_>,
+    ) -> Result<Vec<u8>, SliceError> {
+        let SavedExportOptions {
+            uptodate,
+            skip_modified_gcodes,
+            orient,
+            arrange,
+            diagnostics,
+        } = options;
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
         });
@@ -215,7 +237,6 @@ impl<'a> CliUnsliced3mf<'a> {
             .iter()
             .filter(|file| !file.json.is_empty())
             .count();
-        let mut saved_load_events = Vec::new();
         let saved_settings = if let Some((archive, mut loaded)) = self.saved.take() {
             let is_bbl_family = loaded.is_bbl_family_3mf();
             if uptodate && !is_bbl_family {
@@ -251,14 +272,14 @@ impl<'a> CliUnsliced3mf<'a> {
                 return self.finish_single_saved(
                     (archive, project, is_bbl_family),
                     &preparation,
-                    (overrides, loaded_filament_count),
+                    (overrides, loaded_filament_count, diagnostics),
                     (orient, arrange, recoloured, regenerate_thumbnails),
                 );
             }
             // OrcaSlicer.cpp:1767-1896,3167-3200: a leading saved 3MF supplies
             // the composed project settings and system-preset fills even when
             // trailing STL/plain inputs follow.
-            saved_load_events = project.take_saved_project_load_events();
+            diagnostics.extend(project.take_saved_project_load_events());
             let raw = project_settings::saved_settings(
                 &project,
                 &preparation,
@@ -293,6 +314,14 @@ impl<'a> CliUnsliced3mf<'a> {
             loaded.project_presets,
             loaded.writer_members,
         );
+        if saved_settings.is_none() {
+            diagnostics.extend(Project::cli_palette_diagnostics_for_settings(
+                presets.settings,
+                presets.filaments,
+                presets.loaded_sources,
+                overrides,
+            )?);
+        }
         let (embedded, bbl_family, mut loaded_metadata) = match loaded.embedded {
             Some(embedded) => (embedded.settings, embedded.bbl_family, embedded.metadata),
             None => (None, false, BTreeMap::new()),
@@ -329,21 +358,25 @@ impl<'a> CliUnsliced3mf<'a> {
             ),
             (None, self.min_save, true),
         )?;
-        Ok((bytes, saved_load_events))
+        Ok(bytes)
     }
 
     fn finish_single_saved(
         &self,
         (archive, mut project, is_bbl_family): (ProjectArchive<'a>, crate::Project, bool),
         preparation: &crate::options::flush_matrix::PreparationContext,
-        (overrides, loaded_filament_count): (&ConfigOverrides, usize),
+        (overrides, loaded_filament_count, diagnostics): (
+            &ConfigOverrides,
+            usize,
+            &mut Vec<crate::SavedProjectDiagnostic>,
+        ),
         (orient, arrange, recoloured, regenerate_thumbnails): (
             Option<crate::OrientationDiagnostic<'_>>,
             orient::ArrangeFlags,
             bool,
             bool,
         ),
-    ) -> Result<(Vec<u8>, Vec<crate::SavedProjectDiagnostic>), SliceError> {
+    ) -> Result<Vec<u8>, SliceError> {
         if !is_bbl_family {
             // OrcaSlicer.cpp:1978 grounds non-BBL 3MF objects onto the bed at load.
             project.ensure_import_objects_on_bed();
@@ -359,6 +392,7 @@ impl<'a> CliUnsliced3mf<'a> {
             && (!self.transforms.is_empty() || orient.is_some() || self.ensure_on_bed))
             .then(|| plates::saved_plates(&project))
             .flatten();
+        diagnostics.extend(project.take_saved_project_load_events());
         project.apply_cli_saved_transforms(None, &self.transforms)?;
         let image_changes = ImageChanges {
             selected: None,
@@ -371,7 +405,6 @@ impl<'a> CliUnsliced3mf<'a> {
         if self.ensure_on_bed {
             project.ensure_import_objects_on_bed();
         }
-        let events = project.take_saved_project_load_events();
         let bytes = saved_export::export_saved(
             (archive, self.filename),
             (&project, saved_plates),
@@ -384,6 +417,6 @@ impl<'a> CliUnsliced3mf<'a> {
                 loaded_filament_count,
             },
         )?;
-        Ok((bytes, events))
+        Ok(bytes)
     }
 }

@@ -287,6 +287,7 @@ pub(super) fn export(
                     tab_slicedata,
                 ),
                 &mut cache_failure.borrow_mut(),
+                &mut diagnostics.borrow_mut(),
             )?;
             #[cfg(target_os = "linux")]
             {

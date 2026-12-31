@@ -28,7 +28,8 @@ impl fmt::Display for SliceError {
             Self::InvalidInput(message) => f.write_str(message),
             Self::LoadedFilamentsExceedProject { loaded, embedded } => write!(
                 f,
-                "loaded filament selection has {loaded} slots but the project embeds {embedded}; load at most {embedded} files or add the filament to the project first"
+                "loaded filament selection has {loaded} slots but the project embeds {embedded}; load at most {} files or add the filament to the project first",
+                embedded.saturating_add(1)
             ),
             Self::DownwardCheckRequiresSavedPlates => f.write_str(
                 "--downward-check with --downward-settings requires a 3MF project with saved plates",

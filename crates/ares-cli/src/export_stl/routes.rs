@@ -1,7 +1,7 @@
 use ares_core::ConfigOverrides;
 
-use std::path::Path;
 use std::sync::Arc;
+use std::{io, path::Path};
 
 use crate::{CliFailure, SliceArgs, args::DirectSliceArgs};
 
@@ -11,7 +11,13 @@ pub(super) fn export_raw_transformed<'a>(
     inputs_paths: Vec<(&'a [u8], &'a str, &'a str)>,
     args: &super::validate::ExportRequest<'_>,
     transforms: &[ares_core::CliSavedProjectTransform],
-) -> Result<Vec<ares_core::StlExport>, ares_core::SliceError> {
+) -> Result<
+    (
+        Vec<ares_core::StlExport>,
+        Vec<ares_core::SavedProjectDiagnostic>,
+    ),
+    ares_core::SliceError,
+> {
     let overrides = ConfigOverrides::default();
     let presets = ares_core::LoadSettingsRequest {
         loaded_sources: None,
@@ -77,7 +83,32 @@ pub(crate) fn run_direct_with_report(
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, &report)?;
     }
-    args.saved_transform.validate_scale(&report)?;
+    if let Err(failure) = args.saved_transform.validate_scale(&report) {
+        if let Some(project) = admission.project() {
+            let source = project
+                .upward_source()
+                .map_err(|error| io::Error::other(error.to_string()))?;
+            let resources = crate::installed_resources::resolve(None)?;
+            args.diagnostics.project_vendors(
+                source,
+                (&[], &[], None),
+                (None, None, false),
+                Some(&resources),
+            );
+        }
+        if args.uptodate && args.load_settings.is_none() {
+            args.diagnostics.variant_misses(None, (&[], None));
+        }
+        if let Some(ratio) = args.saved_transform.invalid_scale_ratio() {
+            args.diagnostics
+                .error(format_args!("Invalid params:invalid scale ratio {ratio}"));
+        }
+        let upward = admission.project().map_or_else(
+            || Ok(Vec::new()),
+            |project| crate::compatible_machine::project_upward(project, None),
+        )?;
+        return Err(failure.with_upward_report(upward));
+    }
     if let Some(message) = args.saved_transform.take_ground_error() {
         return Err(crate::direct_stl::ground::parse_failure_logged(
             message,
