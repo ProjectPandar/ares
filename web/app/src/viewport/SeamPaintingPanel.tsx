@@ -3,12 +3,15 @@ import { useId } from "react";
 import { eraseAllSeam, useSeamBrush } from "../state/seamPainting";
 import { useApp } from "../state/store";
 import { showToolError } from "../state/toolError";
+import { PaintActions } from "./PaintActions";
+import { PaintTools, type PaintToolEntry } from "./PaintTools";
+import { seamShortcuts } from "./paintShortcuts";
 import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
 
-const TOOLS: [name: string, tool: "circle" | "sphere"][] = [
-  ["Circle", "circle"],
-  ["Sphere", "sphere"],
+const TOOLS: PaintToolEntry<"circle" | "sphere">[] = [
+  { name: "Circle", tool: "circle", icon: "circle_paint" },
+  { name: "Sphere", tool: "sphere", icon: "toolbar_modifier_sphere" },
 ];
 
 /** GLGizmoSeam's window (`GLGizmoSeam.cpp:46, 197-260`): Circle/Sphere, Brush size 0.05..8, Vertical, Erase all. */
@@ -27,21 +30,7 @@ export function SeamPaintingPanel({ object, onClose }: { object: SceneObject; on
       </header>
       <div className="dialog-body">
         <span id={`${titleId}-tool`}>Tool type</span>
-        <div className="paint-tools" role="group" aria-label="Tool type">
-          {TOOLS.map(([name, tool]) => (
-            <button
-              key={name}
-              type="button"
-              className="button"
-              title={name}
-              aria-label={name}
-              aria-pressed={brush.tool === tool}
-              onClick={() => useSeamBrush.setState({ tool })}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+        <PaintTools tools={TOOLS} selected={brush.tool} onSelect={(tool) => useSeamBrush.setState({ tool })} />
         <label className="paint-slider">
           <span>Brush size</span>
           <input
@@ -75,19 +64,12 @@ export function SeamPaintingPanel({ object, onClose }: { object: SceneObject; on
             Vertical
           </label>
         </div>
-        <div className="paint-actions">
-          <button
-            type="button"
-            className="button"
-            disabled={!object.painted.seam || slicing}
-            onClick={() => run(eraseAllSeam(object.id))}
-          >
-            Erase all
-          </button>
-          <button type="button" className="button" onClick={onClose}>
-            Done
-          </button>
-        </div>
+        <PaintActions
+          onClose={onClose}
+          erase={() => run(eraseAllSeam(object.id))}
+          eraseDisabled={!object.painted.seam || slicing}
+          shortcuts={seamShortcuts(brush.tool)}
+        />
       </div>
     </section>
   );
