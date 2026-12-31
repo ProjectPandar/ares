@@ -1,4 +1,4 @@
-import type { PlaterLayout, ProcessSettingsClipboard } from "@ares-slicer/wasm";
+import type { ProcessSettingsClipboard } from "@ares-slicer/wasm";
 import { applyRefreshed } from "./platerOps";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 import { presetCatalog } from "./presetCatalog";
@@ -13,11 +13,6 @@ export interface ProcessSettingsTarget {
 
 export function processSettingsKind(target: ProcessSettingsTarget): ProcessSettingsClipboard["kind"] {
   return target.volume === undefined ? "object" : "volume";
-}
-
-export function canPasteProcessSettings(targets: readonly ProcessSettingsTarget[]): boolean {
-  const clipboard = useApp.getState().processSettingsClipboard;
-  return !!clipboard && targets.length > 0 && clipboard.kind === processSettingsKind(targets[0]);
 }
 
 /** `ObjectList::copy_settings_to_clipboard` (`GUI_ObjectList.cpp:1398-1421`): no snapshot. */
@@ -72,7 +67,7 @@ export async function pasteProcessSettings(targets: readonly ProcessSettingsTarg
       await discardSnapshot();
       return false;
     }
-    if (!(await applyRefreshed(plater, result.layout as PlaterLayout, currentPlate))) {
+    if (!(await applyRefreshed(plater, result.layout, currentPlate))) {
       await discardSnapshot();
       return false;
     }

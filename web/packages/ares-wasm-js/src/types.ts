@@ -222,12 +222,12 @@ export interface ScenePlate {
   outside?: [number, number, number][];
 }
 
-/** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */
 export interface ProcessSettingsClipboard {
   kind: "object" | "volume";
   options: Record<string, string>;
 }
 
+/** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */
 export interface PlaterLayout {
   filamentSlots: FilamentSlots;
   /** Notices for objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */

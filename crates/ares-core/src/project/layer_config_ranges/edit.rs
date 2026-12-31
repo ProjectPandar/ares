@@ -152,5 +152,3 @@ impl LayerConfigRange {
             .map_err(|error| SliceError::InvalidInput(error.to_string()))
     }
 }
-
-impl LayerConfigRange {}

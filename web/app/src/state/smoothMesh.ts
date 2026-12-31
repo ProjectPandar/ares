@@ -1,4 +1,4 @@
-import type { PlaterLayout, SceneObject } from "@ares-slicer/wasm";
+import type { SceneObject } from "@ares-slicer/wasm";
 import { applyRefreshed } from "./platerOps";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { confirmWarning } from "./confirmDialog";
@@ -48,7 +48,7 @@ export async function smoothMesh(objectId: number, volumeId?: number) {
   try {
     const result = await plater.smoothMesh(objectId, volumeId ?? null, keepPaintingAfterMeshChange());
     if (useApp.getState().plater !== plater) return;
-    if (!(await applyRefreshed(plater, result.layout as PlaterLayout, currentPlate))) return;
+    if (!(await applyRefreshed(plater, result.layout, currentPlate))) return;
     if (result.notice) await showNotice("OrcaSlicer warning", result.notice);
   } catch (error) {
     await discardSnapshot();

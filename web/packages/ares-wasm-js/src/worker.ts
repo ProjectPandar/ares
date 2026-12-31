@@ -126,7 +126,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
-      return sceneResult(loadScene(request.input, request.filename ?? ""));
+      return sceneResult(loadScene(request.input, request.filename));
     case "modelFileRead": {
       const modelHandle = readModelFile(request.input, request.filename);
       try {
