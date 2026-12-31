@@ -281,24 +281,18 @@ export function useEmbossEditor(onClose: () => void) {
     const current = metadataRef.current;
     const base = settingsRef.current;
     if (!current || !base) return;
-    const active = base.style.prop.boldness !== null || current.bold;
-    if (active) {
+    if (base.style.prop.boldness !== null || current.bold)
       await toggleFaces((entry, cur) => entry.metadata?.bold === false && cur.bold, { boldness: null });
-    } else {
-      await toggleFaces((entry) => entry.metadata?.bold === true, { boldness: 20 });
-    }
+    else await toggleFaces((entry) => entry.metadata?.bold === true, { boldness: 20 });
   };
 
   const toggleItalic = async () => {
     const current = metadataRef.current;
     const base = settingsRef.current;
     if (!current || !base) return;
-    const active = base.style.prop.skew !== null || current.italic;
-    if (active) {
+    if (base.style.prop.skew !== null || current.italic)
       await toggleFaces((entry, cur) => entry.metadata?.italic === false && cur.italic, { skew: null });
-    } else {
-      await toggleFaces((entry) => entry.metadata?.italic === true, { skew: 0.2 });
-    }
+    else await toggleFaces((entry) => entry.metadata?.italic === true, { skew: 0.2 });
   };
 
   const done = async () => {
