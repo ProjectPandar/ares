@@ -60,7 +60,7 @@ async function seed(page: Page, failOpen = false) {
       }
     },
     {
-      config: { ...FIRST_RUN_CONFIG, preferences: { backup_switch: true, backup_interval: 10 } },
+      config: { ...FIRST_RUN_CONFIG, preferences: { autoBackup: true, backupIntervalSeconds: 10 } },
       fail: failOpen,
     },
   );
@@ -389,4 +389,62 @@ test("(j) no backup starts while a plate is being sliced", async ({ page }) => {
   await page.clock.runFor(10_000);
   await page.clock.runFor(10_000);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
+});
+
+test("(k) the preference row switches the backup and moves the next one", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page);
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("treeitem").nth(1).click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill("130");
+  await position.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
+    .toBe(0);
+  const openGeneral = async () => {
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Preferences", exact: true });
+    await dialog.getByRole("tab", { name: "General", exact: true }).click();
+    return dialog;
+  };
+  let dialog = await openGeneral();
+  const checkbox = dialog.getByRole("checkbox", { name: "Auto backup", exact: true });
+  const field = dialog.getByRole("textbox", { name: "Auto backup interval in seconds", exact: true });
+  await expect(checkbox).toBeChecked();
+  await expect(field).toHaveValue("10");
+  await checkbox.uncheck();
+  await expect(field).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(30_000);
+  expect(await backupRequests(page)).toBe(0);
+  dialog = await openGeneral();
+  await dialog.getByRole("checkbox", { name: "Auto backup", exact: true }).check();
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(1_000);
+  expect(await backupRequests(page)).toBe(1);
+  dialog = await openGeneral();
+  const interval = dialog.getByRole("textbox", { name: "Auto backup interval in seconds", exact: true });
+  await interval.fill("60x");
+  await expect(interval).toHaveValue("60");
+  await interval.press("Enter");
+  await page.keyboard.press("Escape");
+  await position.fill("140");
+  await position.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
+    .toBe(0);
+  await page.clock.runFor(10_000);
+  expect(await backupRequests(page)).toBe(1);
+  await page.clock.runFor(60_000);
+  expect(await backupRequests(page)).toBe(2);
+  dialog = await openGeneral();
+  await dialog.getByRole("checkbox", { name: "Auto arrange plate after cloning", exact: true }).uncheck();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  dialog = await openGeneral();
+  await expect(dialog.getByRole("checkbox", { name: "Auto backup", exact: true })).toBeChecked();
+  await expect(dialog.getByRole("textbox", { name: "Auto backup interval in seconds", exact: true })).toHaveValue("60");
 });
