@@ -5,7 +5,8 @@ import { openProject } from "./mixedFilamentProject";
 import { discardProject } from "./projectDrop";
 import { shownTab } from "./shownTab";
 import { pixel } from "./pixels";
-import { readFileSync } from "node:fs";
+import { downloadProjectFile } from "./projectDownload";
+import { mkdirSync, readFileSync } from "node:fs";
 import { strFromU8, unzipSync } from "fflate";
 
 const MULTI = fileURLToPath(
@@ -13,6 +14,9 @@ const MULTI = fileURLToPath(
 );
 const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const PAIR = fileURLToPath(new URL("../../tests/parity/assembly-view/multi-selection.3mf", import.meta.url));
+const TWO_GAP = fileURLToPath(
+  new URL("../../tests/parity/mixed-filament-runtime/multi-gap-control.3mf", import.meta.url),
+);
 const ASSEMBLED = fileURLToPath(
   new URL("../../tests/parity/filament-group-flush-context/x2d_pla_three_objects_default_purge.3mf", import.meta.url),
 );
@@ -109,6 +113,41 @@ test("Assembly View fits the parts with filament colour and Return restores the 
     .toBe(true);
 });
 
+test("an opened project keeps its two objects 30 mm apart and saves their assemble transforms", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await openProject(page, TWO_GAP);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await expect(host(page)).not.toHaveAttribute("data-drawing");
+  const probe = JSON.parse((await shownTab(page).locator(".viewport").getAttribute("data-instances"))!) as {
+    objects: { instances: { matrix: number[] }[] }[];
+  };
+  const xs = probe.objects.flatMap(({ instances }) => instances.map(({ matrix }) => matrix[12]!)).sort((a, b) => a - b);
+  expect(xs).toHaveLength(2);
+  expect(xs[1]! - xs[0]!).toBeCloseTo(30, 5);
+  mkdirSync(STATE_ARTIFACTS, { recursive: true });
+  await page.screenshot({ path: `${STATE_ARTIFACTS}ares-entry.png` });
+  const saved = info.outputPath("saved.3mf");
+  await downloadProjectFile(page, saved);
+  const xml = strFromU8(unzipSync(readFileSync(saved))["Metadata/model_settings.config"]);
+  const items = xml
+    .split("<assemble_item ")
+    .slice(1)
+    .map((item) => {
+      const id = item.split('object_id="')[1]!.split('"')[0]!;
+      const transform = item.split('transform="')[1]!.split('"')[0]!;
+      return [id, transform];
+    })
+    .sort();
+  expect(items).toEqual([
+    ["4", "1 0 0 0 1 0 0 0 1 115 128 0"],
+    ["6", "1 0 0 0 1 0 0 0 1 145 128 2.5"],
+  ]);
+});
+
 test("two-part object enables Assembly View", async ({ page }) => {
   await openProject(page, MULTI);
   await expect(page.getByRole("button", { name: "Assembly View", exact: true })).toBeEnabled();
@@ -143,6 +182,7 @@ test("Delete All switches Assembly View off", async ({ page }) => {
   await expect(page.getByTestId("viewport").first()).toHaveAttribute("data-assemble-view", "off");
 });
 
+const STATE_ARTIFACTS = fileURLToPath(new URL("../../target/web-e2e/assembly-view/", import.meta.url));
 const host = (page: import("@playwright/test").Page) => shownTab(page).getByTestId("viewport");
 const frame = (page: import("@playwright/test").Page) => shownTab(page).locator(".viewport").first();
 const tree = (page: import("@playwright/test").Page) => page.getByTestId("object-list");
