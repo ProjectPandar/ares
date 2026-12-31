@@ -18,6 +18,13 @@ test("assembly filament strip assigns slots to objects, parts and keys and undo"
   await enterAssembly(page, GAP);
   const buttons = strip(page).getByRole("button");
   await expect(buttons).toHaveCount(3);
+  const empty = await probe(page);
+  await page.mouse.click(10, 10);
+  await buttons.nth(1).click();
+  expect(await probe(page)).toEqual(empty);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
   for (let index = 0; index < 3; index += 1) {
     const box = (await buttons.nth(index).boundingBox())!;
     expect([box.width, box.height]).toEqual([64, 48]);
@@ -50,13 +57,38 @@ test("assembly filament strip assigns slots to objects, parts and keys and undo"
     .toBe(2);
   const canvas = (await host(page).locator("canvas").boundingBox())!;
   await page.mouse.click(canvas.x + 8, canvas.y + canvas.height - 8);
-  const empty = await probe(page);
+  const beforeEmpty = await probe(page);
   await buttons.nth(1).click();
-  expect(await probe(page)).toEqual(empty);
+  expect(await probe(page)).toEqual(beforeEmpty);
   await expect(shownTab(page).getByRole("button", { name: "Return", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Return", exact: true }).click();
   await expect(strip(page)).toHaveCount(0);
   expect(before.length).toBeGreaterThan(0);
   const mid = before.find((item) => item.object === 10) ?? before[0]!;
   expect(await pixel(page, [mid.x, mid.y])).toContain(",");
+});
+
+test("Prepare digit keys assign slots and the strip follows added slots and overflow", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(GAP);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await tree(page).locator('[data-object-id="10"]').click();
+  await page.keyboard.press("2");
+  await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(2);
+  await page.keyboard.press("1");
+  await page.keyboard.press("0");
+  await expect.poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.filament).toBe(2);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(strip(page).getByRole("button")).toHaveCount(3);
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+  await expect(strip(page).getByRole("button")).toHaveCount(4);
+  await page.setViewportSize({ width: 420, height: 640 });
+  await expect(strip(page).getByRole("button", { name: "Next filaments" })).toBeVisible();
+  const before = await strip(page).evaluate((el) => el.scrollLeft);
+  await strip(page).getByRole("button", { name: "Next filaments" }).click();
+  expect(await strip(page).evaluate((el) => el.scrollLeft)).toBeGreaterThan(before);
+  await page.setViewportSize({ width: 1200, height: 850 });
+  await expect(strip(page).getByRole("button", { name: "Next filaments" })).toHaveCount(0);
 });

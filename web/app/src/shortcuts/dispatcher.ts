@@ -92,7 +92,7 @@ export function handleShortcutEvent(event: KeyboardEvent): boolean {
     !chord.ctrl &&
     !chord.alt &&
     !chord.rawCtrl &&
-    /^[1-9]$/.test(chord.key) &&
+    /^[0-9]$/.test(chord.key) &&
     shortcutHost().currentGizmo?.() !== "mmuSegmentation"
   ) {
     pressFilamentDigit(chord.key);

@@ -122,7 +122,6 @@
   transform: translateX(-50%);
 }
 .assembly-filaments-slots {
-  display: block;
   padding: 4px;
   overflow-x: auto;
   scrollbar-width: none;
