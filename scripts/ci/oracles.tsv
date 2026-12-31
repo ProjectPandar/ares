@@ -17,6 +17,7 @@ preset-select               one    orca-slicer                        ARES_ORCA_
 gcode-thumbnails            one    gcode-thumbnail-observer           ARES_GCODE_THUMBNAILS_BIN
 three-mf-import             one    three-mf-import                    ARES_ORCA_THREE_MF_IMPORT_BIN
 triangle-paint              one    triangle-paint                     ARES_TRIANGLE_PAINT_BIN
+config-def                  one    config-def                         ARES_CONFIG_DEF_BIN
 cut-plane                   one    cut-plane                          ARES_ORCA_CUT_PLANE_BIN
 brim-ears                   one    brim-ears-probe                    ARES_ORCA_BRIM_EARS_BIN
 config-rules                one    config-rules-actions               ARES_ORCA_CONFIG_RULES_BIN
