@@ -93,8 +93,30 @@ export async function askUnsavedPresetDialog(request: UnsavedDialogRequest): Pro
   }
   const catalog = await presetCatalog();
   if (request.remember) {
-    const remembered = await catalog.rememberedPresetAction(rememberedPresetValue(), request.actions);
-    if (remembered && remembered !== "save") {
+    const remembered =
+      rememberedPresetValue() === 3
+        ? "save"
+        : await catalog.rememberedPresetAction(rememberedPresetValue(), request.actions);
+    if (remembered === "save" && request.onSave) {
+      const selected = allSelected(request.sections);
+      const names = Object.fromEntries(request.sections.map((section) => [section.id, section.source]));
+      let needsName = false;
+      for (const section of request.sections) {
+        const info = await catalog.presetInfo(section.kind, section.source);
+        if (await catalog.saveNeedsNameDialog(info)) {
+          needsName = true;
+          break;
+        }
+      }
+      if (!needsName) {
+        try {
+          await request.onSave(selected, names, undefined);
+          return { action: "save", selected, names };
+        } catch {
+          // Show the dialog so its Save action can report the error and let the user retry.
+        }
+      }
+    } else if (remembered) {
       return { action: remembered, selected: allSelected(request.sections) };
     }
   }

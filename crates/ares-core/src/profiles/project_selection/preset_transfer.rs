@@ -483,8 +483,9 @@ pub fn unsaved_header(preset_name: &str, transfer: bool) -> String {
 pub const SAVE_PRESET_CHOICE_KEY: &str = "save_preset_choise";
 pub const SAVE_PROJECT_CHOICE_KEY: &str = "save_project_choise";
 
-/// `UnsavedChangesDialog::ShowModal` (`:916-930`): action number 1/2/3, used only
-/// when the matching button is offered. A remembered Save still opens the dialog.
+/// `UnsavedChangesDialog::ShowModal` (`:916-930`): action number 1/2/3. The bit test
+/// `(1 << result) & (m_buttons | DONT_SAVE)` requires Transfer to have `KEEP`, Discard to
+/// have `SAVE`, and accepts Save because `DONT_SAVE` is always OR'ed in.
 pub fn remembered_preset_action(
     value: Option<i64>,
     actions: &[UnsavedAction],
@@ -500,7 +501,7 @@ pub fn remembered_preset_action(
         UnsavedAction::Discard => actions.contains(&UnsavedAction::Save),
         UnsavedAction::Save => true,
     };
-    (allowed && !(action == UnsavedAction::Save)).then_some(action)
+    allowed.then_some(action)
 }
 
 /// Save opens another name dialog only for system, default or bundle presets;

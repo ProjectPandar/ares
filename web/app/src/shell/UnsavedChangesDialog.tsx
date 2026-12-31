@@ -498,9 +498,6 @@ function UnsavedChangesDialogBody({
               Save
             </button>
           )}
-          <button type="button" className="button" disabled={busy} onClick={() => act("cancel")}>
-            Cancel
-          </button>
         </footer>
       </dialog>
       {saveNeeds && (
