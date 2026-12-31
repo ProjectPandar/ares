@@ -11,9 +11,10 @@ import { FROM_PROJECT } from "./projectPresets";
 import { type AppState, useApp } from "./store";
 
 async function imexModeSettings(
-  snapshot: Pick<AppState, "presetSelection" | "processDraft" | "overrides">,
+  snapshot: Pick<AppState, "presetSelection" | "processDraft" | "overrides"> & { plates?: AppState["scene"] },
 ): Promise<PlateImexModesSettings | undefined> {
-  const { file, scene } = useApp.getState();
+  const { file } = useApp.getState();
+  const scene = snapshot.plates ?? useApp.getState().scene;
   if (!file || !scene) return undefined;
   if (snapshot.presetSelection) {
     const { profiles, request } = await profileSliceRequest(scene, snapshot.presetSelection, snapshot.processDraft);
@@ -26,7 +27,9 @@ async function imexModeSettings(
 
 /** Loads the session's IMEX modes for the current edited presets. */
 export async function loadPlateImexModes(
-  snapshot?: Pick<AppState, "presetSelection" | "processDraft" | "printerDraft" | "filamentDrafts" | "overrides">,
+  snapshot?: Pick<AppState, "presetSelection" | "processDraft" | "printerDraft" | "filamentDrafts" | "overrides"> & {
+    plates?: AppState["scene"];
+  },
 ) {
   const initial = useApp.getState();
   const { plater } = initial;
@@ -44,7 +47,6 @@ export async function loadPlateImexModes(
     return (
       state.plater === plater &&
       state.file === initial.file &&
-      state.scene === initial.scene &&
       state.presetSelection === presetSelection &&
       state.processDraft === processDraft &&
       state.printerDraft === printerDraft &&
@@ -53,13 +55,12 @@ export async function loadPlateImexModes(
     );
   };
   try {
-    const settings = await imexModeSettings({ presetSelection, processDraft, overrides });
+    const settings = await imexModeSettings({ presetSelection, processDraft, overrides, plates: snapshot?.plates });
     if (!isCurrent()) return;
     const plateImex = await plater.plateImexModes(settings);
     if (!isCurrent()) return;
     useApp.setState({ plateImex });
-  } catch (error) {
-    console.error("plateImex query failed", error);
+  } catch {
     if (isCurrent()) useApp.setState({ plateImex: null });
   }
 }
@@ -68,7 +69,9 @@ export async function loadPlateImexModes(
 export function usePlateImexModes(enabled: boolean) {
   const plater = useApp((state) => state.plater);
   const file = useApp((state) => state.file);
-  const scene = useApp((state) => state.scene);
+  const hasScene = useApp((state) => state.scene !== null);
+  // Only an IDEX/IQEX printer has per-plate states that follow the scene.
+  const plates = useApp((state) => (state.plateImex?.isImex ? state.scene : null));
   const presetSelection = useApp((state) => state.presetSelection);
   const processDraft = useApp((state) => state.processDraft);
   const printerDraft = useApp((state) => state.printerDraft);
@@ -76,10 +79,10 @@ export function usePlateImexModes(enabled: boolean) {
   const overrides = useApp((state) => state.overrides);
   useEffect(() => {
     if (!enabled) return;
-    if (!plater || !file || !scene) {
+    if (!plater || !file || !hasScene) {
       useApp.setState({ plateImex: null });
       return;
     }
-    void loadPlateImexModes({ presetSelection, processDraft, printerDraft, filamentDrafts, overrides });
-  }, [enabled, plater, file, scene, presetSelection, processDraft, printerDraft, filamentDrafts, overrides]);
+    void loadPlateImexModes({ presetSelection, processDraft, printerDraft, filamentDrafts, overrides, plates });
+  }, [enabled, plater, file, hasScene, plates, presetSelection, processDraft, printerDraft, filamentDrafts, overrides]);
 }
