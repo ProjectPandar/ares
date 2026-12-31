@@ -47,7 +47,8 @@ test("switching a changed process asks with old and new values; Cancel and Disca
   await expect(row).toContainText("0.2");
   await expect(row).toContainText("0.3");
   await expect(prompt.getByRole("button", { name: "Transfer", exact: true })).toBeVisible();
-  await prompt.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(prompt.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+  await prompt.locator("header button.close").click();
   await expect(prompt).toHaveCount(0);
   await expect(combo(page)).toHaveText(PROCESS);
   await expect(layerHeight(page)).toHaveValue("0.3");
@@ -196,7 +197,7 @@ test("a long value clips with a tooltip and Compare the full values opens a moda
   await page.keyboard.press("Escape");
   await expect(compare).toHaveCount(0);
   await expect(prompt).toBeVisible();
-  await prompt.getByRole("button", { name: "Cancel", exact: true }).click();
+  await prompt.locator("header button.close").click();
 });
 
 test("Save on an own preset overwrites it without a name dialog", async ({ page }) => {
@@ -251,7 +252,7 @@ test("a single filament slot asks on pick and keeps the value on Cancel", async 
     .click();
   const prompt = dialog(page);
   await expect(prompt).toBeVisible({ timeout: 5000 });
-  await prompt.getByRole("button", { name: "Cancel", exact: true }).click();
+  await prompt.locator("header button.close").click();
   await expect(prompt).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveText(PRESETS.filament);
   await edit.click();

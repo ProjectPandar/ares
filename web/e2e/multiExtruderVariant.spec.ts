@@ -132,7 +132,7 @@ test("U1 machine variants and plate type reach the selected preset slice", async
     if (value === "0.8") {
       const discard = page.getByRole("dialog", { name: "Transfer or discard changes", exact: true });
       await expect(discard).toBeVisible();
-      await discard.getByRole("button", { name: "Cancel", exact: true }).click();
+      await discard.locator("header button.close").click();
       await expect(discard).toHaveCount(0);
       await expect(page.getByTestId("preset-filtering")).toHaveCount(0);
       await expect(printer(page)).toHaveAttribute("title", "Snapmaker U1 (0.4+0.6 nozzle)");

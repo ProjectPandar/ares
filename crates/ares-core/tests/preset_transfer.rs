@@ -225,7 +225,14 @@ fn project_and_remembered_choices_follow_the_source_masks() {
             Some(3),
             &[UnsavedAction::Transfer, UnsavedAction::Discard]
         ),
-        None
+        Some(UnsavedAction::Save)
+    );
+    assert_eq!(
+        ares_core::remembered_preset_action(
+            Some(3),
+            &[UnsavedAction::Discard, UnsavedAction::Save]
+        ),
+        Some(UnsavedAction::Save)
     );
     assert!(
         ares_core::unsaved_header("P", true)

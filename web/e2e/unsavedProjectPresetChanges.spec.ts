@@ -151,7 +151,7 @@ test("open project with changed presets and an empty plate cancels or discards",
     "You have previously modified your settings.\nYou can save or discard the preset values you have modified.",
   );
   await expect(dialog.getByRole("button", { name: "Transfer", exact: true })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.locator("header button.close").click();
   await expect(dialog).toHaveCount(0);
   await expect(layerHeight(page)).toHaveValue("0.3");
   expect(await filamentDensity(page)).toBe("1.41");
@@ -226,6 +226,36 @@ test("New Project Save on an own process preset needs no name dialog and keeps i
     timeout: 60_000,
   });
   await expect(layerHeight(page)).toHaveValue("0.25");
+});
+
+test("Remember my choice with Save saves the presets on the next project", async ({ page }) => {
+  await setup(page);
+  await editBoth(page);
+  await newProject(page);
+  const dialog = projectDialog(page, "Creating a new project");
+  await dialog.getByRole("checkbox", { name: "Remember my choice." }).check();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save preset", exact: true });
+  await save.getByRole("textbox", { name: "Process preset name", exact: true }).fill("My Remembered Process");
+  await save.getByRole("textbox", { name: "Filament preset name", exact: true }).fill("My Remembered Filament");
+  await save.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(save).toHaveCount(0, { timeout: 60_000 });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText("My Remembered Process", {
+    timeout: 60_000,
+  });
+  await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveText(
+    "My Remembered Filament",
+    { timeout: 60_000 },
+  );
+  await layerHeight(page).fill("0.25");
+  await layerHeight(page).press("Enter");
+  await expect(layerHeight(page)).toHaveValue("0.25");
+  await setFilamentDensity(page, "1.42");
+  await newProject(page);
+  await expect(projectDialog(page, "Creating a new project")).toHaveCount(0);
+  await expect(layerHeight(page)).toHaveValue("0.25");
+  expect(await filamentDensity(page)).toBe("1.42");
 });
 
 test("Preferences clears the remembered preset choice", async ({ page }) => {

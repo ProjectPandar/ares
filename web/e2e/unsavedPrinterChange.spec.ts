@@ -82,7 +82,7 @@ test("printer change asks for process and filament; Cancel keeps both values", a
   await pickPrinter(page, "Bambu Lab P1S");
   const first = prompt(page);
   await expect(first).toBeVisible();
-  await first.getByRole("button", { name: "Cancel", exact: true }).click();
+  await first.locator("header button.close").click();
   await expect(first).toHaveCount(0);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await expect(printer(page)).toHaveAttribute("title", "Bambu Lab H2D 0.4 nozzle");
@@ -214,7 +214,7 @@ test("filament pick with several slots asks nothing; the editor asks", async ({ 
   await expect(prompt(page)).toHaveCount(0);
   await openFilament(page, 2);
   await expect(prompt(page)).toBeVisible();
-  await prompt(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await prompt(page).locator("header button.close").click();
   await expect(prompt(page)).toHaveCount(0);
   await expect(dialog).toHaveCount(0);
   await openFilament(page, 2);
