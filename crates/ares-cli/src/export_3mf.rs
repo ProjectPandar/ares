@@ -3,12 +3,12 @@ use std::path::Path;
 use crate::{
     CliFailure,
     args::DirectSliceArgs,
-    direct_stl::repetitions,
     preset_sources::{ExportPresets, as_load_settings_files, take_cli_config_overrides},
 };
 mod archive;
 mod assemble;
 mod errors;
+mod finish;
 mod model;
 mod models;
 mod options;
@@ -63,7 +63,6 @@ pub(super) async fn run_direct(
         if admission.project().is_some() {
             let _ = admission.take_models(args, &version_report, presets.as_ref())?;
         }
-        repetitions::admit(args, &version_report)?;
         if args.inputs.is_empty() {
             return Err(CliFailure::project_export_empty(&version_report, &output));
         }
@@ -106,16 +105,13 @@ pub(super) async fn run_direct(
     let orient_saved = args.orient == Some(1) && unsliced_project_route;
     let arrange_saved =
         unsliced_project_route && saved::auto_arrange_saved(args, stl, sliced, &models);
-    #[cfg(target_os = "linux")]
-    let mut unsliced_export =
-        !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced;
-    #[cfg(not(target_os = "linux"))]
     let unsliced_export =
         !sliced || stl_unsliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced;
     let plain_input = plain_3mf || plain_multi || obj_unsliced;
     let saved_zero = saved_input && args.selection == Some(0);
     let mut upward_report = Vec::new();
     let mut downward_report = Vec::new();
+    let mut downward_failure: Option<CliFailure> = None;
     let unsliced_project = if !stl
         && (!sliced || plain_range_unsliced || plain_multi_unsliced || obj_unsliced)
         && !models.is_empty()
@@ -233,7 +229,7 @@ pub(super) async fn run_direct(
             Ok(imported) => {
                 let imported = stl::apply_object_options(imported, args, &version_report)?;
                 technology?;
-                repetitions::admit(args, &version_report)?;
+                crate::direct_stl::repetitions::admit(args, &version_report)?;
                 if args.uptodate {
                     args.diagnostics
                         .variant_misses(None, (presets.settings, presets.loaded_sources));
@@ -284,12 +280,16 @@ pub(super) async fn run_direct(
         let identity = admission
             .project()
             .and_then(|project| project.saved_printer_identity());
-        let targets = crate::downward::load(
+        let (targets, failure) = match crate::downward::load(
             &args.project_actions,
             &version_report,
             (identity.as_ref(), None),
             warnings,
-        )?;
+        ) {
+            Ok(targets) => (targets, None),
+            Err(failure) => (Vec::new(), Some(failure)),
+        };
+        downward_failure = failure;
         if let Some(saved) = admission.project().and_then(|project| project.project()) {
             downward_report = saved.check_downward(args.selection.unwrap_or(0), &targets);
         }
@@ -303,26 +303,34 @@ pub(super) async fn run_direct(
             &version_report,
         )?;
         upward_report = crate::compatible_machine::export_upward(source, refresh.as_ref())?;
-        repetitions::admit(args, &version_report)?;
-        let mut events = Vec::new();
-        let exported = project.export_with_refresh_and_overrides_diagnostics(
-            (presets, &overrides),
-            refresh.as_ref(),
-            catalog.as_ref(),
-            ares_core::SavedExportOptions {
-                uptodate: args.uptodate,
-                skip_modified_gcodes: args.project_actions.skip_modified_gcodes,
-                orient: crate::orientation::diagnostic(orient_saved),
-                arrange: (
-                    arrange_saved,
-                    args.arrange.disabled(),
-                    args.arrange.allow_rotations,
-                    args.arrange.allow_multicolor_oneplate,
-                    args.arrange.align_to_y_axis,
-                ),
-                diagnostics: &mut events,
-            },
+        let uptodate = args.uptodate;
+        let skip_modified_gcodes = args.project_actions.skip_modified_gcodes;
+        let arrange_flags = (
+            arrange_saved,
+            args.arrange.disabled(),
+            args.arrange.allow_rotations,
+            args.arrange.allow_multicolor_oneplate,
+            args.arrange.align_to_y_axis,
         );
+        let diagnostics = std::cell::RefCell::new(&mut args.diagnostics);
+        let log_bed = |old, new| diagnostics.borrow_mut().bed_reduction(old, new);
+        let mut events = Vec::new();
+        let exported = project
+            .with_repetitions(args.repetitions.unwrap_or(1), downward_failure.is_some())
+            .export_with_refresh_and_overrides_diagnostics(
+                (presets, &overrides),
+                refresh.as_ref(),
+                catalog.as_ref(),
+                ares_core::SavedExportOptions {
+                    uptodate,
+                    skip_modified_gcodes,
+                    orient: crate::orientation::diagnostic(orient_saved),
+                    arrange: arrange_flags,
+                    diagnostics: &mut events,
+                    on_bed_reduction: Some(&log_bed),
+                },
+            );
+        drop(diagnostics);
         args.diagnostics.saved_project_diagnostics(events);
         exported
     } else {
@@ -346,55 +354,42 @@ pub(super) async fn run_direct(
         )?
     }
     .map_err(|err| {
-        errors::map_export_error(
+        finish::map_error(
             err,
-            errors::ExportErrorContext {
-                args,
-                output: &output,
-                version_report: &version_report,
+            args,
+            (
+                &output,
+                &version_report,
                 sliced,
                 stl,
                 stl_selected,
                 saved_zero,
-                plain_sliced: plain_3mf && !plain_range_unsliced,
-                multi_sliced: plain_multi_sliced || amf_sliced,
+                plain_3mf && !plain_range_unsliced,
+                plain_multi_sliced || amf_sliced,
                 unsliced_export,
-                upward_report: std::mem::take(&mut upward_report),
-                downward_report: std::mem::take(&mut downward_report),
-            },
+            ),
+            &mut downward_failure,
+            (&mut upward_report, &mut downward_report),
         )
     })?;
-    #[cfg(target_os = "linux")]
-    if (plain_multi_sliced || amf_sliced) && completed.is_empty() {
-        unsliced_export = true;
-    }
-    pipe.export_milestones();
-    if !archive::publish(&output, &archive, &mut args.diagnostics) {
-        if sliced && !stl_selected && (plain_input || (stl && !arranged_stl)) {
-            completed.push((1, sliced_plate));
-        }
-        return Err(archive::failure(&output, &version_report, completed)
-            .with_upward_report(upward_report)
-            .with_downward_report(downward_report));
-    }
-    #[cfg(target_os = "linux")]
-    model::finish_success(
+    finish::publish_and_finish(
         args,
-        &version_report,
-        warnings,
-        (
+        pipe,
+        (&output, &version_report, &archive, warnings),
+        finish::FinishFlags {
+            sliced,
             stl,
-            stl_unsliced,
+            stl_selected,
             arranged_stl,
             plain_input,
             unsliced_export,
-        ),
-        options::ExportSuccessReports {
-            upward: &upward_report,
-            downward: &downward_report,
-            sliced_plate,
-            completed: &completed,
+            stl_unsliced,
+            multi_sliced: plain_multi_sliced || amf_sliced,
         },
-    );
-    Ok(())
+        (
+            &mut completed,
+            sliced_plate,
+            (&upward_report, &downward_report),
+        ),
+    )
 }

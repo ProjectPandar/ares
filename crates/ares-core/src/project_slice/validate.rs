@@ -39,7 +39,7 @@ pub(crate) fn validate_source(
                 load: context.slicedata_load.as_mut(),
                 fallback: context.cli_slicedata_fallback,
             },
-            (None, None, None),
+            (None, None, None, None),
         )?
     };
     Ok(applied)

@@ -335,7 +335,7 @@ fn export(
                 let upward = if saved_any && let Some(loaded) = &loaded {
                     let input = saved_project_bytes(&files);
                     loaded
-                        .saved_diagnostics(input, files.len() > 1, &mut *args.diagnostics)
+                        .saved_diagnostics(input, files.len() > 1, args.diagnostics)
                         .ok()
                 } else {
                     None

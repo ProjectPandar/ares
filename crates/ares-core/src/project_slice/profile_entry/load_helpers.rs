@@ -346,8 +346,36 @@ pub(crate) fn load_and_place_with_preparation(
     ),
     crate::SliceError,
 > {
-    let (mut loaded, preparation) =
+    let (loaded, preparation) =
         super::load_with_profile_preparation(project, profile, upward_report, loaded)?;
+    let (loaded, arranged_without_rotations) = place_with_preparation(
+        loaded,
+        &preparation,
+        project,
+        profile,
+        (
+            (orient_before_placement, arrange_model),
+            (
+                allow_rotations,
+                align_to_y_axis,
+                avoid_extrusion_cali_region,
+                allow_multicolor_oneplate,
+            ),
+        ),
+    )?;
+    Ok((loaded, preparation, arranged_without_rotations))
+}
+
+pub(super) fn place_with_preparation(
+    mut loaded: crate::Project,
+    preparation: &crate::options::flush_matrix::PreparationContext,
+    project: &crate::project_slice::ProjectSource<'_>,
+    profile: crate::project_slice::ProfileInput<'_>,
+    (
+        (orient_before_placement, arrange_model),
+        (allow_rotations, align_to_y_axis, avoid_extrusion_cali_region, allow_multicolor_oneplate),
+    ): (PlacementChoice, ArrangeChoice),
+) -> Result<(crate::Project, bool), crate::SliceError> {
     let mut arranged_without_rotations = false;
     if orient_before_placement {
         crate::plater::apply_cli_orientation(
@@ -378,10 +406,10 @@ pub(crate) fn load_and_place_with_preparation(
                 avoid_extrusion_cali_region,
                 allow_multicolor_oneplate,
             },
-            (&preparation, project.overrides),
+            (preparation, project.overrides),
         )?;
         loaded = arranged;
         arranged_without_rotations = without_rotations;
     }
-    Ok((loaded, preparation, arranged_without_rotations))
+    Ok((loaded, arranged_without_rotations))
 }
