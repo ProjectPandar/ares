@@ -242,6 +242,7 @@ pub(super) fn pack_project_scene(
         model_file,
         plate_rule_values,
         print_volume: ScenePrintVolume::from_shading(&shading),
+        support_normal_z: ares_core::plater::selection_support_normal_z(project.settings()),
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
@@ -300,6 +301,9 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
         substituted_settings: Vec::new(),
         filament_slots: None,
         plate_rule_values: BTreeMap::new(),
+        support_normal_z: ares_core::plater::selection_support_normal_z(
+            &ares_core::ProjectSettings::default(),
+        ),
         objects: vec![SceneObject {
             id: 1,
             name: object_name,
