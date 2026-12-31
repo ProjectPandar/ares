@@ -37,7 +37,7 @@ import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js"
 import { crash, trapped } from "./workerCrash.js";
 import { errorMessage, failureOf, postResponse } from "./workerErrors.js";
 import { loadJsRunner } from "./workerJsRunner.js";
-import { paintedFacets } from "./workerPaint.js";
+import { paintStep, paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import { sceneResult } from "./workerScene.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
@@ -344,7 +344,15 @@ async function handle(request: WorkerRequest): Promise<[unknown, Transferable[]]
       return [texture, [texture.buffer]];
     }
     case "platerPaintedFacets":
-      return paintedFacets(session(request.sessionId), request.object, request.volume);
+      return paintedFacets(session(request.sessionId), request.object, request.volume, request.channel);
+    case "platerPaintStep":
+      return paintStep(
+        session(request.sessionId),
+        request.object,
+        request.volume,
+        request.channel,
+        JSON.stringify(request.press),
+      );
     case "platerSaveProject": {
       const project = session(request.sessionId).saveProject(request.overrides);
       return [project, [project.buffer]];

@@ -2,7 +2,7 @@ export * from "./toolpaths.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
 export { PlaterGroupingMethods, type PlateFilamentGrouping } from "./platerGrouping.js";
-export { PlaterPaintMethods, type PaintedFacets, type PaintPress } from "./platerPaint.js";
+export { PlaterPaintMethods, type PaintedFacets, type PaintPress, type PaintStepResult } from "./platerPaint.js";
 export type {
   BrimEarEntry,
   BrimEarExPolygon,

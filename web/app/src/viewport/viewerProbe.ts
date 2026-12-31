@@ -52,7 +52,7 @@ export function instancesProbe(scene: Scene | null) {
           enableSupport: object.enableSupport ?? null,
           options: object.options ?? {},
           usedFilaments: object.usedFilaments,
-          mmPainted: object.mmPainted,
+          painted: object.painted,
           isCut: object.isCut === true,
           instances: object.instances.map(({ id, printable, auto_drop, matrix }) => ({
             id,

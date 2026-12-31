@@ -13,8 +13,18 @@ import type { InstanceRef, Sphere } from "./instanceDrag";
 import { buildMoveGizmo } from "./moveGizmo";
 import { buildScaleGizmo, type ScaleHit } from "./scaleGizmo";
 
-/** GLGizmosManager's Move (M), Rotate (R), Scale (S), Flatten (F), Cut (C) and Color Painting (N) gizmos. */
-export type GizmoMode = "move" | "rotate" | "scale" | "flatten" | "cut" | "mmuSegmentation" | "brimEars";
+/** GLGizmosManager's Move (M), Rotate (R), Scale (S), Flatten (F), Cut (C), Support Painting (L), Color Painting (N), Brim Ears (E), Seam Painting (P) and Fuzzy Skin (H) gizmos. */
+export type GizmoMode =
+  | "move"
+  | "rotate"
+  | "scale"
+  | "flatten"
+  | "cut"
+  | "supportPainting"
+  | "seamPainting"
+  | "fuzzyPainting"
+  | "mmuSegmentation"
+  | "brimEars";
 
 /** A press on a gizmo: a move arrow, a rotate ring, or a scale grabber. */
 export type GizmoHit =
@@ -163,7 +173,12 @@ export class Gizmos {
     delete this.container.dataset.gizmo;
     if (!group || !this.mode || this.mode === "flatten" || this.mode === "cut" || this.mode === "brimEars") return;
     const box = new THREE.Box3().setFromObject(group);
-    if (this.mode === "mmuSegmentation") {
+    if (
+      this.mode === "mmuSegmentation" ||
+      this.mode === "supportPainting" ||
+      this.mode === "seamPainting" ||
+      this.mode === "fuzzyPainting"
+    ) {
       const { min, max } = box;
       const corner = (i: number) =>
         new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z);

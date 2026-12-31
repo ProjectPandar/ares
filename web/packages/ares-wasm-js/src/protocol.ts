@@ -1,81 +1,28 @@
-import type { FilamentSlotEdit } from "./filamentSlots.js";
-import type { ClipboardEdit } from "./clipboardProtocol.js";
-import type { CutEdit } from "./cutProtocol.js";
-import type { DropEdit } from "./dropProtocol.js";
-import type { PlateTicks } from "./layerTicks.js";
-import type { PaintPress } from "./platerPaint.js";
 import type {
-  FilamentTarget,
   ArrangeSettings,
   ConfigValue,
   CurrentPrinter,
   DirectProjectSliceOptions,
   InstalledPrinters,
+  PaintChannel,
   PresetKind,
   LayerHeightProfileEdit,
   CoordinateType,
   InstanceKey,
-  ScaleEdit,
 } from "./types.js";
 import type { CatalogAmsRequest, FilamentSlotState } from "./amsSync.js";
 import type { ExtruderSwitchRequest } from "./extruderSwitch.js";
 import type { NozzleCountRequest } from "./nozzleCount.js";
 import type { PlaterProjectOptionRequest } from "./purgeMode.js";
-import type { PlaterAlignEdit } from "./alignProtocol.js";
 import type { BrimEarsWorkerRequest } from "./brimEarsProtocol.js";
+import type { PlaterEdit } from "./protocolEdits.js";
+import type { PaintPress } from "./platerPaint.js";
 
-type Vec3 = [number, number, number];
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
 export type { DropEdit } from "./dropProtocol.js";
-/** One plater session edit; `object` and `instance` index `Scene.objects` and its `instances`. */
-export type PlaterEdit =
-  | { op: "autoOrient"; selectedObject: number | null; currentPlate: number | null }
-  | { op: "translate"; object: number; instance: number; displacement: Vec3; coordinates: CoordinateType }
-  | { op: "setPosition"; object: number; instance: number; axis: 0 | 1 | 2; value: number; coordinates: CoordinateType }
-  | { op: "rotate"; object: number; instance: number; radians: Vec3 }
-  | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
-  | CutEdit
-  | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
-  | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit; coordinates: CoordinateType }
-  | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
-  | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
-  | { op: "scaleToFit"; object: number; instance: number }
-  | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
-  | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
-  | { op: "setObjectOption"; object: number; key: string; value: string | undefined }
-  | { op: "resetObjectOptions"; object: number }
-  | { op: "setFilamentCell"; target: FilamentTarget; slot: number; count: number }
-  | { op: "remapFilaments"; object: number; targets: readonly number[] }
-  | { op: "paintFacets"; object: number; volume: number; press: PaintPress }
-  | { op: "erasePaint"; object: number }
-  | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
-  | { op: "addPlate" }
-  | { op: "deletePlate"; index: number }
-  | { op: "lockPlate"; index: number; locked: boolean }
-  | { op: "setPlateTicks"; plate: number; ticks: PlateTicks }
-  | { op: "selectPlate"; index: number }
-  | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
-  | { op: "deleteObject"; object: number }
-  | { op: "splitToObjects"; object: number; keepZ: boolean }
-  | { op: "splitToParts"; object: number; volume: number }
-  | { op: "centerObject"; object: number }
-  | { op: "centerObjects"; objects: readonly number[] }
-  | PlaterAlignEdit
-  | { op: "fillBedWithCopies" | "fillBedWithInstances"; object: number; instance: number; settings: ArrangeSettings }
-  | DropEdit
-  | { op: "togglePrintable"; object: number; instance: number | undefined }
-  | { op: "setPrintable"; objects: readonly number[]; value: boolean }
-  | { op: "toggleAutoDrop"; objects: readonly number[] }
-  | { op: "setAutoDrop"; objects: readonly number[]; value: boolean }
-  | ClipboardEdit
-  | { op: "assemble"; objects: readonly number[]; instances: readonly InstanceKey[] }
-  | { op: "deleteInstance"; object: number; instance: number }
-  | { op: "deleteAllObjects" }
-  | { op: "deletePlateObjects" }
-  | { op: "setNumberOfCopies"; object: number; num: number }
-  | { op: "arrange"; plate: number | undefined; settings: ArrangeSettings };
+export type { PlaterEdit } from "./protocolEdits.js";
 
 export type WorkerRequest =
   | { id: number; kind: "init"; wasmUrl: string; jsRunnerUrl?: string }
@@ -332,7 +279,23 @@ export type WorkerRequest =
       settings: { overrides: string } | { catalog: number; selection: string; options: string };
     }
   | { id: number; kind: "platerLayerHeightTexture"; sessionId: number; object: number }
-  | { id: number; kind: "platerPaintedFacets"; sessionId: number; object: number; volume: number }
+  | {
+      id: number;
+      kind: "platerPaintedFacets";
+      sessionId: number;
+      object: number;
+      volume: number;
+      channel: PaintChannel;
+    }
+  | {
+      id: number;
+      kind: "platerPaintStep";
+      sessionId: number;
+      object: number;
+      volume: number;
+      channel: PaintChannel;
+      press: PaintPress;
+    }
   | { id: number; kind: "platerBoundingSphere"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerAbsoluteRotation"; sessionId: number; object: number; instance: number }
   | {

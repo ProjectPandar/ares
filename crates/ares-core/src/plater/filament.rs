@@ -12,8 +12,8 @@ pub struct FilamentTarget {
 }
 
 pub(crate) type FilamentEdits = BTreeMap<FilamentTarget, Option<i32>>;
-/// The painting a Color Painting remap left on each model part, by object and part id.
-pub(crate) type PaintEdits = BTreeMap<(u32, u32), FacetsAnnotation>;
+/// Painting edits by object, part and channel, as a slot change or Replay applies them.
+pub(crate) type PaintEdits = BTreeMap<(u32, u32, crate::PaintChannel), FacetsAnnotation>;
 
 fn validate_slot(slot: i32, count: i32) -> Result<(), SliceError> {
     if !(0..=count).contains(&slot) {

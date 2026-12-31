@@ -44,8 +44,9 @@ pub use filament::FilamentTarget;
 pub(crate) use filament::{FilamentEdits, PaintEdits};
 mod layer_height;
 mod paint;
+mod paint_stroke;
 pub use layer_height::LayerHeightProfileEdit;
-pub use paint::{PaintTool, PaintedFacets};
+pub use paint::{PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets};
 mod lay_on_face;
 mod printable;
 pub use lay_on_face::{

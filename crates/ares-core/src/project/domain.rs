@@ -20,6 +20,7 @@ mod mesh;
 pub(crate) mod mixed_filament;
 mod mixed_slot;
 mod multipart;
+mod paint_channel;
 mod placement;
 mod repair;
 mod shared_mesh;
@@ -72,6 +73,7 @@ pub(crate) use documents::{
     ConfigComposer, ProjectDocuments, ProjectPreset, ProjectPresetKind, SliceInfoPlate,
 };
 pub use object::{ProjectModel, ProjectObject};
+pub use paint_channel::PaintChannel;
 pub(crate) use profile_input::SelectedProfile;
 pub(crate) use volume_offsets::normalize_volume_offsets;
 pub use wipe_tower_positions::pad_wipe_tower_positions;

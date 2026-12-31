@@ -113,8 +113,8 @@ export function updateInstances(models: THREE.Group, scene: Scene): boolean {
   return true;
 }
 
-/** Color Painting's states: NONE, then filaments 1 to `EnforcerBlockerType::ExtruderMax` (16). */
-const PAINT_STATES = [...Array(17).keys()];
+/** Color Painting's states: NONE, then filaments 1 to `EnforcerBlockerType::ExtruderMax` (32). */
+const PAINT_STATES = [...Array(33).keys()];
 
 /**
  * Assigns each model mesh its geometry and material for the current selection and filament palette. A painted part
@@ -129,20 +129,36 @@ export function applySelectionMaterials(
   painted?: PaintedVolumes,
 ) {
   models.traverse((node) => {
-    if (!(node instanceof THREE.Mesh)) return;
+    if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay") return;
     const selected = node.userData.objectId === objectId;
     const type = node.userData.volumeType as VolumeType;
     const filament = node.userData.filament as number;
     const paint = type === "ModelPart" ? painted?.geometry(node) : undefined;
-    const base = node.userData.baseGeometry as THREE.BufferGeometry;
-    // The unpainted mesh stays for the press; its buffers are freed while the painting draws.
-    if (paint && node.geometry === base) base.dispose();
-    node.geometry = paint ?? base;
-    node.material =
-      selected && type === "ModelPart" && layerHeight
-        ? layerHeight
-        : paint
+    // The base mesh stays for picking and the unpainted faces; painted leaves draw as an overlay mesh.
+    let overlay = node.children.find((child) => child.name === "paint-overlay") as THREE.Mesh | undefined;
+    if (paint) {
+      if (!overlay) {
+        overlay = new THREE.Mesh(paint, materials.get(type, selected, filament));
+        overlay.name = "paint-overlay";
+        overlay.matrixAutoUpdate = false;
+        overlay.renderOrder = 1;
+        overlay.raycast = () => {};
+        node.add(overlay);
+      }
+      overlay.geometry = paint;
+      overlay.material =
+        painted?.active === "color"
           ? PAINT_STATES.map((state) => materials.get(type, selected, state || filament))
-          : materials.get(type, selected, filament);
+          : [
+              materials.get(type, selected, filament),
+              materials.get("SupportEnforcer", selected, 1),
+              materials.get("SupportBlocker", selected, 2),
+            ];
+      overlay.visible = true;
+    } else if (overlay) {
+      overlay.visible = false;
+    }
+    node.material =
+      selected && type === "ModelPart" && layerHeight ? layerHeight : materials.get(type, selected, filament);
   });
 }
