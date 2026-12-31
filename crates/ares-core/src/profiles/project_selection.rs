@@ -36,6 +36,8 @@ pub use preset_transfer::{
     remembered_preset_action, save_needs_name_dialog, unsaved_header,
 };
 pub(crate) use project_presets::project_embedded_presets;
+mod self_index;
+pub(crate) use self_index::number_filament_columns;
 mod typed;
 pub(super) mod variants;
 
