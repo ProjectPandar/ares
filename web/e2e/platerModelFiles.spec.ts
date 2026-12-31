@@ -6,8 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
 import { normalize } from "./orcaGcode";
-import { orcaPlate } from "./platerOracle";
-import { withoutCliGroups } from "./platerExport";
+import { orcaSavedPlate } from "./platerOracle";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -15,8 +14,6 @@ const artifacts = fileURLToPath(new URL("../../target/web-e2e/plater-model-files
 const FIXTURE = "tests/parity/mm-flush-into-infill-labels/project.3mf";
 const objectList = (page: Page) => page.getByTestId("object-list");
 const viewport = (page: Page) => shownTab(page).locator(".viewport");
-/** The project configuration of a save, as JSON text. */
-const savedConfig = (path: string) => strFromU8(unzipSync(readFileSync(path))["Metadata/project_settings.config"]);
 
 async function openProject(page: Page) {
   await page.goto("/");
@@ -40,17 +37,13 @@ async function oracleCompare(page: Page, saved: string, label: string) {
   await sliceAndExport(page, gcodePath);
   const browser = normalize(readFileSync(gcodePath, "utf8"), "Ares").replaceAll(`(${basename(saved)})`, "");
   const legs = {
-    official: orcaPlate(saved, 1, "official"),
-    seeded: orcaPlate(saved, 1, "seeded"),
+    official: orcaSavedPlate(saved, 1, "official"),
+    seeded: orcaSavedPlate(saved, 1, "seeded"),
   };
   const results = Object.fromEntries(
     Object.entries(legs).map(([leg, native]) => [
       leg,
-      native === null
-        ? "skipped"
-        : withoutCliGroups(native, { full_fff_config: savedConfig(saved) }) === browser
-          ? "PASS"
-          : "FAIL",
+      native === null ? "skipped" : native === browser ? "PASS" : "FAIL",
     ]),
   );
   writeFileSync(`${artifacts}${label}-result.json`, `${JSON.stringify({ results }, null, 2)}\n`);

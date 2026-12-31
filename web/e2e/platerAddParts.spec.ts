@@ -1,13 +1,11 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { strFromU8, unzipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { saveProject, sliceAndExport } from "./colourPaintingProject";
 import { normalize } from "./orcaGcode";
-import { orcaPlate } from "./platerOracle";
-import { withoutCliGroups } from "./platerExport";
+import { orcaSavedPlate } from "./platerOracle";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -42,9 +40,6 @@ async function addVolume(
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 }
-
-/** The project configuration of a save, as JSON text. */
-const savedConfig = (path: string) => strFromU8(unzipSync(readFileSync(path))["Metadata/project_settings.config"]);
 
 test("parts add, Change Type, refusal, undo/redo and saved slicing match OrcaSlicer", async ({ page }) => {
   test.setTimeout(300_000);
@@ -185,17 +180,13 @@ test("parts add, Change Type, refusal, undo/redo and saved slicing match OrcaSli
   const gcode = readFileSync(gcodePath, "utf8");
   const browser = normalize(gcode, "Ares").replaceAll(`(${basename(saved)})`, "");
   const legs = {
-    official: orcaPlate(saved, 1, "official"),
-    seeded: orcaPlate(saved, 1, "seeded"),
+    official: orcaSavedPlate(saved, 1, "official"),
+    seeded: orcaSavedPlate(saved, 1, "seeded"),
   };
   const results = Object.fromEntries(
     Object.entries(legs).map(([leg, native]) => [
       leg,
-      native === null
-        ? "skipped"
-        : withoutCliGroups(native, { full_fff_config: savedConfig(saved) }) === browser
-          ? "PASS"
-          : "FAIL",
+      native === null ? "skipped" : native === browser ? "PASS" : "FAIL",
     ]),
   );
   writeFileSync(
