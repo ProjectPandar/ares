@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    BackupMember, ConfigOverrides, CoordinateType, PaintChannel, PaintTool, PartType,
-    PlaterSession, PositionEdit, PrimitiveShape, backup_archive,
+    BackupMember, ConfigOverrides, CoordinateType, ObjectInfoSelection, PaintChannel, PaintTool,
+    PartType, PlaterSession, PositionEdit, PrimitiveShape, backup_archive,
 };
 
 const TWO_OBJECTS: &[u8] =
@@ -149,6 +149,10 @@ fn deleting_the_first_object_still_restores_the_second_from_its_old_member() {
 #[test]
 fn adding_a_part_then_restoring_equals_the_normal_save() {
     let mut session = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
+    session.delete_object(1).unwrap();
+    session
+        .add_primitive(PrimitiveShape::Cube, &[10.0, 10.0, 10.0], false)
+        .unwrap();
     let overrides = ConfigOverrides::default();
     let first = session.backup_with_overrides(&overrides).unwrap();
     session
@@ -170,6 +174,53 @@ fn adding_a_part_then_restoring_equals_the_normal_save() {
         restored.save_project(&overrides).unwrap(),
         reopened.save_project(&overrides).unwrap()
     );
+}
+
+#[test]
+fn copies_keep_complete_members_and_restore_after_deleting_the_first() {
+    let mut session = PlaterSession::load(TWO_OBJECTS.to_vec()).unwrap();
+    let overrides = ConfigOverrides::default();
+    let first = session.backup_with_overrides(&overrides).unwrap();
+    assert_eq!(first.written.len(), 2);
+    for member in &first.written {
+        let text = String::from_utf8_lossy(&member.bytes);
+        assert!(text.contains("<mesh>"));
+        assert!(text.contains("<vertex "));
+    }
+    let before = session
+        .selection_info(
+            &[ObjectInfoSelection {
+                object: 1,
+                instance: Some(0),
+                volume: None,
+            }],
+            false,
+        )
+        .unwrap()
+        .text;
+    let position = session.instance_transform(1, 0).unwrap();
+    session.delete_object(0).unwrap();
+    let second = session.backup_with_overrides(&overrides).unwrap();
+    assert_eq!(second.removed.len(), 1);
+    let remaining: Vec<BackupMember> = members(&[first])
+        .into_iter()
+        .filter(|member| !second.removed.contains(&member.name))
+        .collect();
+    let archive = backup_archive(&second.manifest, &remaining).unwrap();
+    let restored = PlaterSession::load(archive).unwrap();
+    let after = restored
+        .selection_info(
+            &[ObjectInfoSelection {
+                object: 0,
+                instance: Some(0),
+                volume: None,
+            }],
+            false,
+        )
+        .unwrap()
+        .text;
+    assert_eq!(after, before);
+    assert_eq!(restored.instance_transform(0, 0).unwrap(), position);
 }
 
 #[test]
