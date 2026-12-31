@@ -50,6 +50,7 @@ import { handleConfigValues } from "./workerConfigValues.js";
 import { handlePlaterQueries } from "./workerPlaterQueries.js";
 import { sceneResult } from "./workerScene.js";
 import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
+import { primeTowerPreviewsResult } from "./workerPrimeTower.js";
 import type { WorkerRequest } from "./protocol.js";
 import { startWorker } from "./workerQueue.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
@@ -392,18 +393,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return plateTicksResult(request, sessions, catalogs);
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
-    case "platerPrimeTowerPreviews": {
-      const active = session(request.sessionId);
-      if (!request.settings) return [active.primeTowerPreviews(), []];
-      const result =
-        "overrides" in request.settings
-          ? active.primeTowerPreviewsWithOverrides(request.settings.overrides)
-          : active.primeTowerPreviewsWithProfiles(
-              catalogHandleFor(request.settings.catalog, catalogs),
-              JSON.stringify([request.settings.selection, request.settings.options]),
-            );
-      return [result, []];
-    }
+    case "platerPrimeTowerPreviews":
+      return primeTowerPreviewsResult(request, sessions, catalogs);
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
     case "platerEdit":
