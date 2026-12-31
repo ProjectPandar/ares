@@ -402,8 +402,8 @@ test("svg from surface field moves the SVG and saves and reopens", async ({ page
   await expect(fromSurface).toBeVisible();
   await expect(fromSurface).toBeEnabled();
   const beforeVolume = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name !== "cube10.stl")!;
-  await commitNumber(fromSurface, "-0.5");
-  await expect(fromSurface).toHaveValue("-0.5");
+  await commitNumber(fromSurface, "-4");
+  await expect(fromSurface).toHaveValue("-4");
   await expect
     .poll(async () => {
       const volume = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name !== "cube10.stl");
