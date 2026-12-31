@@ -1,6 +1,9 @@
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { choose, PRESETS } from "./lhPresets";
+import { downloadProjectFile } from "./projectDownload";
 
 const OTHER = "0.14mm Detail @LH Stinger";
 const TRANSFER_TIP =
@@ -43,6 +46,14 @@ const rowFor = (box: ReturnType<typeof boxOf>, page: Page, label: string) =>
 test("Transfer shows controls after differences and copies only ticked values", async ({ page }) => {
   test.setTimeout(150_000);
   await setupLh(page);
+  await page
+    .getByTestId("import-input")
+    .setInputFiles(fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url)));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const clean = fileURLToPath(new URL("../../target/web-e2e/compare-transfer/pre.3mf", import.meta.url));
+  mkdirSync(fileURLToPath(new URL("../../target/web-e2e/compare-transfer/", import.meta.url)), { recursive: true });
+  await downloadProjectFile(page, clean);
+  await expect(page.locator(".titlebar-title")).not.toContainText("*");
   const box = await openCompare(page);
   await pickIn(box, "Right process preset", OTHER);
   await expect(box.getByTestId("compare-tree")).toBeVisible();
@@ -86,11 +97,41 @@ test("Transfer shows controls after differences and copies only ticked values", 
   await expect(box).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText(OTHER);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.locator(".titlebar-title")).toContainText("*");
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
+  await expect(
+    page.getByText("The current project has unsaved changes. Would you like to save before continuing?"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(
+    page.getByText("The current project has unsaved changes. Would you like to save before continuing?"),
+  ).toHaveCount(0);
   const sidebar = page.getByTestId("sidebar");
   await sidebar.getByRole("tab", { name: "Strength", exact: true }).click();
   await expect(sidebar.getByRole("spinbutton", { name: "wall_loops", exact: true })).toHaveValue(oldValue);
   await sidebar.getByRole("tab", { name: "Quality", exact: true }).click();
   await expect(sidebar.getByRole("textbox", { name: "layer_height", exact: true })).toHaveValue(rightLayer);
+});
+
+test("parent and child checkboxes follow each other and unticked rows are grey", async ({ page }) => {
+  test.setTimeout(150_000);
+  await setupLh(page);
+  const box = await openCompare(page);
+  await pickIn(box, "Right process preset", OTHER);
+  await box.getByRole("checkbox", { name: "Transfer values from left to right", exact: true }).check();
+  const walls = box.getByRole("checkbox", { name: "Select Walls", exact: true });
+  const wall = box.getByRole("checkbox", { name: "Select Wall loops", exact: true });
+  await expect(walls).toBeChecked();
+  await expect(wall).toBeChecked();
+  await walls.uncheck();
+  await expect(wall).not.toBeChecked();
+  const row = rowFor(box, page, "Wall loops");
+  await expect(row).toHaveClass(/unticked/);
+  await expect(row.locator("td").nth(1)).toHaveCSS("color", "rgb(128, 128, 128)");
+  await wall.check();
+  await expect(walls).toBeChecked();
+  await expect(row).not.toHaveClass(/unticked/);
 });
 
 test("dirty active preset disables Transfer until the right preset is the active one", async ({ page }) => {
