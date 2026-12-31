@@ -1,5 +1,5 @@
 import type { SceneObject, TextureLayerJson } from "@ares-slicer/wasm";
-import { FloatRow, LayerPicker } from "./texturePanelParts";
+import { DragNumberField, LayerPicker } from "./texturePanelParts";
 import { useEffect, useId, useState } from "react";
 import {
   bakeTextureDisplacement,
@@ -67,8 +67,9 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
         </div>
       </header>
       <div className="dialog-body">
-        <div className="paint-label">Paint</div>
         <div className="texture-row texture-row-paint">
+          <span className="paint-label">Paint</span>
+          {layer && <span className="texture-into">into {layer.name || "this layer"}</span>}
           <div className="paint-tools" role="group" aria-label="Paint mode">
             <button
               type="button"
@@ -78,7 +79,7 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               title="Paint - add the active layer where you click or drag. The right button erases, and so does Shift."
               onClick={() => useTextureBrush.setState({ eraseMode: false })}
             >
-              <OrcaIcon name="texture_displacement_add" size={16} themePair />
+              <OrcaIcon name="texture_displacement_add" size={16} />
             </button>
             <button
               type="button"
@@ -88,12 +89,11 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               title="Erase - remove the active layer where you click or drag. The right button paints."
               onClick={() => useTextureBrush.setState({ eraseMode: true })}
             >
-              <OrcaIcon name="texture_displacement_add_negative" size={16} themePair />
+              <OrcaIcon name="texture_displacement_add_negative" size={16} />
             </button>
           </div>
-          {layer && <span className="texture-into">into {layer.name || "this layer"}</span>}
         </div>
-        <div className="texture-row">
+        <div className="texture-row texture-row-tools">
           <button
             type="button"
             className="paint-tool"
@@ -104,8 +104,6 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
           >
             <OrcaIcon name="texture_displacement_brush" size={16} />
           </button>
-        </div>
-        <div className="texture-row texture-row-selection">
           <button
             type="button"
             className="paint-tool"
@@ -126,20 +124,18 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
           >
             <OrcaIcon name="texture_displacement_erase_all" size={16} />
           </button>
-        </div>
-        <div className="texture-row texture-brush-row">
-          <label className="paint-slider texture-radius">
-            <span>Brush size</span>
-            <input
-              type="range"
-              min={0.1}
-              max={8}
-              step={0.1}
-              value={brush.radius}
-              onChange={(event) => useTextureBrush.setState({ radius: Number(event.target.value) })}
-            />
-            <span>{brush.radius.toFixed(2)} mm</span>
-          </label>
+          <DragNumberField
+            label="Brush size"
+            hideLabel
+            value={brush.radius}
+            min={0.1}
+            max={8}
+            step={0.1}
+            digits={2}
+            unit="mm"
+            title="Brush size"
+            onChange={(radius) => useTextureBrush.setState({ radius })}
+          />
           <div className="paint-tools" role="group" aria-label="Brush type">
             <button
               type="button"
@@ -163,7 +159,10 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
             </button>
           </div>
         </div>
-        <div className="paint-label">Texture layers</div>
+        <div className="texture-layers-head">
+          <span className="paint-label">Texture layers</span>
+          <span className="texture-layer-count">{layers.length} / 8</span>
+        </div>
         {loading && !layer && <p className="texture-loading">Loading…</p>}
         {layer && (
           <div className="texture-layer-card" aria-current="true">
@@ -187,39 +186,40 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               >
                 {layer.name || "Texture"}
               </button>
-              <span className="texture-layer-summary">
-                {painted ? `${layer.depth_mm.toFixed(3)} mm` : "not painted"}
-              </span>
+              {!painted && <span className="texture-layer-summary">not painted</span>}
             </div>
-            <FloatRow
+            <DragNumberField
               label="Depth"
               value={layer.depth_mm}
               min={0.01}
               max={10}
               step={0.001}
-              display="mm"
+              digits={3}
+              unit="mm"
               title="Height of the relief: how far white in the texture lifts the surface, in millimetres. Black does not move it at all, unless Midlevel says otherwise."
               disabled={baking}
               onChange={(depth_mm) => patch({ depth_mm })}
             />
-            <FloatRow
+            <DragNumberField
               label="Tile size"
               value={layer.tiling_scale}
               min={0.2}
               max={200}
               step={0.01}
-              display="mm"
+              digits={2}
+              unit="mm"
               title="How wide one copy of the texture is on the model. Smaller repeats the pattern more often and makes its detail finer; with Tile off, this is the size of the single copy."
               disabled={baking || layer.projection_method === 5}
               onChange={(tiling_scale) => patch({ tiling_scale })}
             />
-            <FloatRow
+            <DragNumberField
               label="Rotation"
               value={layer.rotation_deg}
               min={0}
               max={360}
               step={1}
-              display="°"
+              digits={0}
+              unit="°"
               title="Turns the texture on the surface, in degrees - for lining a pattern up with an edge of the model."
               disabled={baking}
               onChange={(rotation_deg) => patch({ rotation_deg })}

@@ -23,20 +23,90 @@
   min-height: 24px;
 }
 
-.popup.texture-displacement .texture-into {
-  color: var(--text-secondary);
+.popup.texture-displacement .texture-row-paint {
+  gap: 6px;
 }
 
-.popup.texture-displacement .texture-row-selection {
+.popup.texture-displacement .paint-label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.popup.texture-displacement .texture-row-paint .texture-into {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin: 0 0 0 auto;
+  line-height: 24px;
+}
+
+.popup.texture-displacement .texture-into {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup.texture-displacement .texture-row-tools {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.popup.texture-displacement .texture-row-tools .paint-tools {
   gap: 4px;
 }
 
-.popup.texture-displacement .texture-brush-row {
-  gap: 10px;
+.popup.texture-displacement .paint-tools {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
 }
 
-.popup.texture-displacement .texture-radius {
-  flex: 1 1 auto;
+.popup.texture-displacement .paint-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.popup.texture-displacement .paint-tool:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.popup.texture-displacement .paint-tool[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.popup.texture-displacement .paint-tool:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.popup.texture-displacement .paint-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.popup.texture-displacement .texture-layers-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.popup.texture-displacement .texture-layer-count {
+  margin-left: auto;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .popup.texture-displacement .texture-layer-card {
@@ -102,39 +172,68 @@
   white-space: nowrap;
 }
 
-.popup.texture-displacement .texture-float-row {
+.popup.texture-displacement .texture-number {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
   min-height: 24px;
 }
 
-.popup.texture-displacement .texture-float-row[data-disabled] {
-  opacity: 0.5;
+.popup.texture-displacement .texture-number.compact {
+  flex: 0 0 auto;
 }
 
 .popup.texture-displacement .texture-float-label {
   min-width: 58px;
 }
 
-.popup.texture-displacement .texture-float-row input[type="range"] {
+.popup.texture-displacement .texture-number-input {
   flex: 1 1 auto;
-  min-width: 40px;
-}
-
-.popup.texture-displacement .texture-float-row input[type="number"] {
-  width: 56px;
-  padding: 2px 4px;
+  min-width: 0;
+  height: 24px;
+  padding: 2px 6px;
   border: 1px solid var(--border-strong);
   border-radius: 3px;
   background: var(--panel);
   color: var(--text);
   font: inherit;
+  text-align: center;
+  cursor: ew-resize;
 }
 
-.popup.texture-displacement .texture-float-unit {
-  min-width: 16px;
-  color: var(--text-secondary);
+.popup.texture-displacement .texture-number-input:not([readonly]) {
+  cursor: text;
+}
+
+.popup.texture-displacement .texture-number.compact .texture-number-input {
+  flex: 0 0 68px;
+  width: 68px;
+  padding: 2px 2px;
+}
+
+.popup.texture-displacement .texture-edit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.popup.texture-displacement .texture-edit-button:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.popup.texture-displacement .texture-edit-button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .popup.texture-displacement .texture-footer {
@@ -146,11 +245,13 @@
 .popup.texture-displacement .texture-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
 .popup.texture-displacement .texture-actions .button {
-  flex: 1 1 0;
+  flex: 0 0 auto;
+  width: 88px;
 }
 
 .popup.texture-displacement .texture-actions .texture-bake {

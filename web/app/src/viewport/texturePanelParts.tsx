@@ -1,19 +1,22 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchLibraryTexture, imageFileToTexture, setTexturePicture } from "../state/textureDisplacement";
 import { showToolError } from "../state/toolError";
+import { OrcaIcon } from "../shell/icons";
 import { TEXTURE_PICTURES, texturePictureUrl } from "./texturePictures";
 
 const PICTURE_ACCEPT = ".png,.jpg,.jpeg,.bmp,image/png,image/jpeg,image/bmp";
 
-export function FloatRow({
+export function DragNumberField({
   label,
   value,
   min,
   max,
   step,
-  display,
+  digits,
+  unit,
   title,
   disabled,
+  hideLabel,
   onChange,
 }: {
   label: string;
@@ -21,39 +24,84 @@ export function FloatRow({
   min: number;
   max: number;
   step: number;
-  display: string;
+  digits: number;
+  unit: string;
   title?: string;
   disabled?: boolean;
+  hideLabel?: boolean;
   onChange: (value: number) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const drag = useRef<{ x: number; value: number } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (editing) input.current?.select();
+  }, [editing]);
+  const display = unit === "°" ? `${value.toFixed(digits)}°` : `${value.toFixed(digits)} ${unit}`;
+  const clamp = (next: number) => Math.min(max, Math.max(min, next));
+  const rounded = (next: number) => Number((Math.round(next / step) * step).toFixed(digits));
+  const startEdit = () => {
+    if (disabled) return;
+    setDraft(value.toFixed(digits));
+    setEditing(true);
+  };
+  const commit = () => {
+    if (!editing) return;
+    const parsed = Number(draft.replace(",", "."));
+    setEditing(false);
+    if (Number.isFinite(parsed)) onChange(rounded(clamp(parsed)));
+  };
   return (
-    <label className="texture-float-row" title={title} data-disabled={disabled ? "" : undefined}>
-      <span className="texture-float-label">{label}</span>
+    <div className={`texture-number${hideLabel ? " compact" : ""}`} title={title}>
+      {!hideLabel && <span className="texture-float-label">{label}</span>}
       <input
-        type="range"
-        aria-label={`${label} slider`}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
-      <input
-        type="number"
+        ref={input}
+        className="texture-number-input"
+        type="text"
+        inputMode="decimal"
         aria-label={label}
-        min={min}
-        max={max}
-        step={step}
-        value={value}
+        title={title}
+        value={editing ? draft : display}
+        readOnly={!editing}
         disabled={disabled}
-        onChange={(event) => {
-          const next = Number(event.target.value);
-          if (Number.isFinite(next)) onChange(Math.min(max, Math.max(min, next)));
+        onPointerDown={(event) => {
+          if (disabled || editing) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { x: event.clientX, value };
+        }}
+        onPointerMove={(event) => {
+          if (!drag.current) return;
+          const next = drag.current.value + ((event.clientX - drag.current.x) * (max - min)) / 300;
+          onChange(rounded(clamp(next)));
+        }}
+        onPointerUp={(event) => {
+          if (!drag.current) return;
+          drag.current = null;
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onDoubleClick={startEdit}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+          if (event.key === "Escape") setEditing(false);
         }}
       />
-      <span className="texture-float-unit">{display}</span>
-    </label>
+      <button
+        type="button"
+        className="texture-edit-button"
+        aria-label={`Edit ${label}`}
+        title={`Edit ${label}`}
+        disabled={disabled}
+        onClick={() => (editing ? commit() : startEdit())}
+      >
+        <OrcaIcon name="edit" size={16} />
+      </button>
+    </div>
   );
 }
 

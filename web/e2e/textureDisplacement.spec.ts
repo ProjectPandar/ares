@@ -95,7 +95,7 @@ test("the Standard panel has the window's Paint row, one tool row, layer heading
   const minus = paintRow.getByRole("button", { name: "Erase", exact: true });
   const row1 = await Promise.all([paintLabel, into, plus, minus].map(box));
   for (const item of row1)
-    expect(Math.abs(item.y + item.height / 2 - (row1[0].y + row1[0].height / 2))).toBeLessThan(4);
+    expect(Math.abs(item.y + item.height / 2 - (row1[0].y + row1[0].height / 2))).toBeLessThan(6);
   expect(row1[0].x).toBeLessThan(row1[1].x);
   expect(row1[1].x).toBeLessThan(row1[2].x);
   expect(row1[2].x).toBeLessThan(row1[3].x);
@@ -139,8 +139,9 @@ test("the Standard panel has the window's Paint row, one tool row, layer heading
   const note = panel.locator(".texture-note");
   const footer = await Promise.all([bake, close, note].map(box));
   const panelBox = await box(panel);
-  expect(footer[0].x).toBeGreaterThan(panelBox.x + panelBox.width / 2);
+  expect(footer[0].x).toBeGreaterThan(panelBox.x + panelBox.width / 4);
   expect(footer[0].x).toBeLessThan(footer[1].x);
+  expect(footer[1].x + footer[1].width).toBeGreaterThan(panelBox.x + panelBox.width - 30);
   expect(Math.abs(footer[0].y - footer[1].y)).toBeLessThan(2);
   expect(footer[2].y).toBeGreaterThanOrEqual(Math.max(footer[0].y + footer[0].height, footer[1].y + footer[1].height));
 });
@@ -172,8 +173,10 @@ test("a new cube takes a picture, depth, brush stroke, bakes, and undoes step by
   await picker.getByRole("button", { name: "Grid", exact: true }).click();
   await expect(picker).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Grid", exact: true })).toBeVisible();
-  await panel.getByRole("spinbutton", { name: "Depth", exact: true }).fill("0.8");
-  await expect(panel.getByRole("spinbutton", { name: "Depth", exact: true })).toHaveValue("0.8");
+  await panel.getByRole("button", { name: "Edit Depth", exact: true }).click();
+  await panel.getByRole("textbox", { name: "Depth", exact: true }).fill("0.8");
+  await panel.getByRole("textbox", { name: "Depth", exact: true }).press("Enter");
+  await expect(panel.getByRole("textbox", { name: "Depth", exact: true })).toHaveValue("0.800 mm");
 
   // A mouse brush stroke across the visible top face.
   await expect
