@@ -16,7 +16,10 @@ pub(crate) fn prepare_multi_extruder_cli_defaults(
     extruder_count: usize,
 ) {
     if extruder_count <= 1
-        || settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::Manual
+        || !matches!(
+            settings.project.gcode.filament_map_mode,
+            ProjectFilamentMapMode::AutoForFlush | ProjectFilamentMapMode::AutoForMatch
+        )
     {
         return;
     }
