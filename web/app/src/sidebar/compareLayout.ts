@@ -1,5 +1,5 @@
 import type { ConfigOptionDef, ConfigOptionMode, PresetCompare, PresetKind } from "@ares-slicer/wasm";
-import { FILAMENT_OPTIONS_WITH_VARIANT } from "./compareVariants";
+import { PRINTER_VARIANT_KEYS, PROCESS_VARIANT_KEYS } from "./compareVariants";
 import { presetRowPlacement } from "./presetChangeLayout";
 import { presetValueText } from "./presetValueText";
 
@@ -22,22 +22,6 @@ export interface CompareGroup {
 }
 
 const RANK: Record<ConfigOptionMode, number> = { simple: 0, advanced: 1, expert: 2, develop: 3 };
-const VECTOR_TYPES = new Set<ConfigOptionDef["type"]>([
-  "ints",
-  "ints_nullable",
-  "bools",
-  "bools_nullable",
-  "floats",
-  "floats_nullable",
-  "strings",
-  "percents",
-  "percents_nullable",
-  "floats_or_percents",
-  "points",
-  "enums",
-  "enums_nullable",
-]);
-
 /** `SettingsIndex::append_options` / `get_option` (`SettingsIndex.cpp:70-114,204-226`). */
 function shownInMode(
   kind: PresetKind,
@@ -47,9 +31,9 @@ function shownInMode(
 ): boolean {
   if (!def) return true;
   if (RANK[def.mode] <= RANK[mode]) return true;
-  if (kind === "filament") return !FILAMENT_OPTIONS_WITH_VARIANT.has(key);
-  if (key === "printable_area") return true;
-  return !VECTOR_TYPES.has(def.type);
+  if (kind === "filament") return true;
+  const variant = kind === "process" ? PROCESS_VARIANT_KEYS : PRINTER_VARIANT_KEYS;
+  return !variant.has(key);
 }
 
 export interface ComparePage {

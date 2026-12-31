@@ -110,7 +110,6 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     process: [],
   });
   const [hoverInfo, setHoverInfo] = useState<string | null>(null);
-  const [updating, setUpdating] = useState(false);
   const sideSeq = useRef({ left: 0, right: 0 });
   const machineNames = useMemo(() => {
     const names = [...systemPrinters.map(({ name }) => name), ...importedNames(imports, "machine")];
@@ -147,7 +146,7 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     };
   }, [showAll, left, right]);
   const compareKey = PRESET_TYPE_ORDER.map((kind) => `${left[kind]}\u0000${right[kind]}`).join("|");
-  const busy = updating || results?.key !== compareKey;
+  const busy = results?.key !== compareKey;
   useEffect(() => {
     let stale = false;
     const key = compareKey;
@@ -249,24 +248,20 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     const previous = side === "left" ? left : right;
     let next = { ...previous, [kind]: name };
     if (kind !== "filament") {
-      setUpdating(true);
       next = await updateCompatibility(kind, previous, next, [...useApp.getState().installedFilaments]);
     }
     if (sideSeq.current[side] !== sequence) return;
     (side === "left" ? setLeft : setRight)(next);
-    if (kind !== "filament") setUpdating(false);
   };
   const makeEqual = async (kind: PresetKind) => {
     const sequence = ++sideSeq.current.right;
     const previous = right;
     let next = { ...previous, [kind]: left[kind] };
     if (kind !== "filament") {
-      setUpdating(true);
       next = await updateCompatibility(kind, previous, next, [...useApp.getState().installedFilaments]);
     }
     if (sideSeq.current.right !== sequence) return;
     setRight(next);
-    if (kind !== "filament") setUpdating(false);
   };
   const sideCombo = (kind: PresetKind, side: "left" | "right") => {
     const selected = side === "left" ? left[kind] : right[kind];
