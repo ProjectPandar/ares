@@ -156,6 +156,7 @@ test("(d) deleting an object removes its member", async ({ page }) => {
   const before = await backupDb(page);
   expect(before.members).toHaveLength(2);
   const writes = await page.evaluate(() => (window as unknown as { aresMemberWrites: number }).aresMemberWrites);
+  const tree = page.getByTestId("object-list");
   await tree.getByRole("treeitem").nth(1).click({ button: "right" });
   await page.getByRole("menu", { name: "Object menu" }).getByRole("menuitem", { name: "Delete" }).click();
   await tick(page);
