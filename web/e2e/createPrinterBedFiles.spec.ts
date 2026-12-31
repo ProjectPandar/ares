@@ -108,3 +108,76 @@ test("Create Printer stores the bed files with the printer and draws them after 
   await page.keyboard.press("ControlOrMeta+1");
   await expect.poll(() => countColor(page, [255, 0, 0])).toBeGreaterThan(50);
 });
+
+test("Create Nozzle keeps page 1 model and bed with page 2 base", async ({ page }) => {
+  page.setDefaultTimeout(40_000);
+  test.setTimeout(300_000);
+  await openProject(page);
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
+  const selection = page.getByRole("dialog", { name: "Printer Selection" });
+  await selection.getByRole("checkbox", { name: "All Creality models", exact: true }).check();
+  await selection.getByRole("button", { name: "Confirm" }).click();
+  await expect(selection).toHaveCount(0, { timeout: 60_000 });
+
+  let dialog = await openWizard(page, "Create Printer");
+  await dialog.getByLabel("Hot Bed STL", { exact: true }).setInputFiles({
+    name: "My Bed.stl",
+    mimeType: "model/stl",
+    buffer: MODEL,
+  });
+  await dialog.getByLabel("Hot Bed SVG", { exact: true }).setInputFiles({
+    name: "logo.svg",
+    mimeType: "image/svg+xml",
+    buffer: LOGO,
+  });
+  await fillFirstPage(dialog);
+  await finishWizard(page, dialog, 0);
+  let success = page.getByRole("dialog", { name: "Printer Created Successfully" });
+  await expect(success).toBeVisible({ timeout: 60_000 });
+  await success.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  const docs = async () =>
+    page.evaluate(() => {
+      const raw = JSON.parse(localStorage.getItem("ares.machinePresets") ?? "null") as { documents: string[] };
+      return raw.documents.map((text) => JSON.parse(text) as Record<string, unknown>);
+    });
+  const ownName = "Anycubic Anycubic Kobra 2 Max 0.4 nozzle";
+  const own = (await docs()).find((item) => item.name === ownName)!;
+
+  dialog = await openWizard(page, "Create Printer");
+  await dialog.getByRole("radio", { name: "Create Nozzle for Existing Printer" }).check();
+  await dialog.getByLabel("Printer", { exact: true }).selectOption(ownName);
+  await dialog.getByLabel("Nozzle Diameter", { exact: true }).selectOption("0.6");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  const vendor = dialog.getByLabel("Printer Preset Vendor");
+  await expect(vendor.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await vendor.selectOption("Creality");
+  const model = dialog.getByLabel("Printer Preset Model", { exact: true });
+  await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await model.selectOption({ index: 1 });
+  await dialog.getByRole("radio", { name: "Create Based on Current Printer" }).check();
+  const filamentBoxes = dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox");
+  await expect(filamentBoxes.first()).toBeVisible({ timeout: 30_000 });
+  await filamentBoxes.first().check();
+  await dialog.getByRole("group", { name: "Process Preset Template" }).getByRole("checkbox").first().check();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  success = page.getByRole("dialog", { name: "Printer Created Successfully" });
+  await expect(success).toBeVisible({ timeout: 60_000 });
+  await success.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  const all = await docs();
+  const created = all.find((item) => String(item.name).endsWith(" 0.6 nozzle"))!;
+  expect(created).toBeTruthy();
+  expect(created.nozzle_diameter).toEqual(["0.6"]);
+  expect(created.printer_model).toBe(own.printer_model);
+  expect(created.printable_area).toEqual(own.printable_area);
+  expect(created.printable_height).toBe(own.printable_height);
+  expect(created.bed_custom_model).toBe(own.bed_custom_model);
+  expect(created.bed_custom_texture).toBe(own.bed_custom_texture);
+  expect(created.machine_start_gcode).not.toBe(own.machine_start_gcode);
+  expect(String(created.machine_start_gcode)).not.toHaveLength(0);
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText("0.6 nozzle");
+  await page.keyboard.press("ControlOrMeta+1");
+  await expect.poll(() => countColor(page, [255, 0, 0])).toBeGreaterThan(50);
+});
