@@ -39,7 +39,7 @@ export async function finishWizard(page: Page, dialog: Locator, filamentIndex: n
   const model = dialog.getByLabel("Printer Preset Model");
   await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
   await model.selectOption({ index: 1 });
-  await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
+  await dialog.getByRole("radio", { name: "Create Based on Current Printer" }).check();
   const filamentBoxes = dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox");
   await expect(filamentBoxes.nth(filamentIndex)).toBeVisible({ timeout: 30_000 });
   const filamentLabel = await filamentBoxes

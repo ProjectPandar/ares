@@ -89,3 +89,66 @@
 .dialog.create-printer-dialog.second {
   width: 726px;
 }
+.create-template-pair {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+.create-template-pair select:first-child {
+  width: 150px;
+}
+.create-template-pair select:last-child {
+  width: 280px;
+  max-width: 100%;
+}
+.create-list-box {
+  border: 1px solid var(--border);
+  background: var(--field);
+  border-radius: 6px;
+  padding: 5px 10px;
+  margin: 5px 0 0;
+  min-width: 0;
+}
+.create-list-box legend {
+  font-weight: 550;
+  padding: 0 4px;
+}
+.create-list-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.create-list-actions {
+  display: flex;
+  gap: 15px;
+  border-top: 1px solid var(--border);
+  margin-top: 5px;
+  padding-top: 3px;
+}
+.create-text-button {
+  border: 0;
+  background: none;
+  color: var(--accent-fill);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+}
+.dialog-footer .footer-return {
+  margin-right: auto;
+}
+.create-success-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .create-template-pair {
+    flex-wrap: wrap;
+  }
+  .create-template-pair select {
+    width: 100% !important;
+  }
+  .create-list-grid {
+    grid-template-columns: 1fr;
+  }
+}

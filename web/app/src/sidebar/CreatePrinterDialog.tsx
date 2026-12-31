@@ -57,14 +57,14 @@ export function CreatePrinterDialog({
         )}
       </div>
       <footer className="dialog-footer">
-        <button type="button" className="button" disabled={s.busy} onClick={close}>
-          Cancel
-        </button>
         {s.page === "second" && (
-          <button type="button" className="button" disabled={s.busy} onClick={() => s.setPage("first")}>
+          <button type="button" className="button footer-return" disabled={s.busy} onClick={() => s.setPage("first")}>
             Return
           </button>
         )}
+        <button type="button" className="button" disabled={s.busy} onClick={close}>
+          Cancel
+        </button>
         {s.page === "first" ? (
           <button type="button" className="button primary" disabled={s.busy} onClick={() => void s.next()}>
             OK

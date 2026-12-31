@@ -44,7 +44,7 @@ test("Create Printer adds filament, process and printer presets that slice with 
   const model = dialog.getByLabel("Printer Preset Model");
   await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
   await model.selectOption({ index: 1 });
-  await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
+  await dialog.getByRole("radio", { name: "Create Based on Current Printer" }).check();
   await expect(dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox")).not.toHaveCount(
     0,
     {
@@ -218,7 +218,7 @@ test("Create Printer accepts own vendor/model/nozzle and refuses blocked charact
   const model = dialog.getByLabel("Printer Preset Model", { exact: true });
   await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
   await model.selectOption({ index: 1 });
-  await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
+  await dialog.getByRole("radio", { name: "Create Based on Current Printer" }).check();
   const filamentBox = dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox").first();
   await expect(filamentBox).toBeVisible({ timeout: 30_000 });
   await filamentBox.check();
@@ -275,7 +275,7 @@ test("creating a printer keeps a mixed filament slot", async ({ page }) => {
   const model = dialog.getByLabel("Printer Preset Model", { exact: true });
   await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
   await model.selectOption({ index: 1 });
-  await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
+  await dialog.getByRole("radio", { name: "Create Based on Current Printer" }).check();
   const filament = dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox").first();
   await expect(filament).toBeVisible({ timeout: 30_000 });
   await filament.check();
