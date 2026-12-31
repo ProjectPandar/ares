@@ -15,19 +15,22 @@ import { updateCompatible } from "./presets";
 import { addImportFiles, removeImportFiles } from "./presetCatalog";
 import { slicer } from "./slicer";
 import { type PresetSelection, useApp } from "./store";
+import { firstString } from "../sidebar/options";
 
-function draftOf(preset: OpenedPreset): ConfigOverrides {
-  return Object.fromEntries(Object.entries(preset.values).filter(([key]) => key !== "filament_extruder_variant"));
+function draftOf(preset: OpenedPreset, keepVariant: boolean): ConfigOverrides {
+  return Object.fromEntries(
+    Object.entries(preset.values).filter(([key]) => keepVariant || key !== "filament_extruder_variant"),
+  );
 }
 
 /** Overlay values as the draft edits of the receiver presets. */
-export function publishedDrafts(opened: OpenedPresets) {
-  const processDraft = opened.process.dirty ? draftOf(opened.process) : {};
-  const printerDraft = opened.printer.dirty ? draftOf(opened.printer) : {};
+export function publishedDrafts(opened: OpenedPresets, keepVariant = false) {
+  const processDraft = opened.process.dirty ? draftOf(opened.process, keepVariant) : {};
+  const printerDraft = opened.printer.dirty ? draftOf(opened.printer, keepVariant) : {};
   const filamentDrafts: Record<string, ConfigOverrides> = {};
   for (const filament of opened.filaments) {
     if (!filament.dirty || Object.keys(filament.values).length === 0) continue;
-    filamentDrafts[filament.name] = draftOf(filament);
+    filamentDrafts[filament.name] = draftOf(filament, keepVariant);
   }
   return { processDraft, printerDraft, filamentDrafts };
 }
@@ -37,18 +40,38 @@ export function publishedSelection(
   opened: OpenedPresets,
   previous: PresetSelection | null,
   settings: ProjectSettings | null,
+  published: boolean,
 ): PresetSelection {
-  const base: PresetSelection = previous ?? {
+  const names = {
     printer: opened.printer.name,
     process: opened.process.name,
     filaments: opened.filaments.map(({ name }) => name),
   };
+  if (published) {
+    const base: PresetSelection = previous ?? names;
+    return {
+      ...base,
+      ...names,
+      filamentProject: settings ? projectFilamentState(settings) : base.filamentProject,
+    };
+  }
+  const project = settings?.project;
+  const list = (key: string) => {
+    const value = project?.[key];
+    if (Array.isArray(value)) return value.map(String);
+    return typeof value === "string" && value ? value.split(/[;,]/).map(String) : undefined;
+  };
+  const bedType = firstString(project, "curr_bed_type");
+  const nozzleVolumeTypes = list("nozzle_volume_type");
+  const filamentMapMode = firstString(project, "filament_map_mode");
+  const filamentMap = list("filament_map");
   return {
-    ...base,
-    printer: opened.printer.name,
-    process: opened.process.name,
-    filaments: opened.filaments.map(({ name }) => name),
-    filamentProject: settings ? projectFilamentState(settings) : base.filamentProject,
+    ...names,
+    filamentProject: settings ? projectFilamentState(settings) : undefined,
+    ...(bedType ? { bedType } : {}),
+    ...(nozzleVolumeTypes ? { nozzleVolumeTypes } : {}),
+    ...(filamentMapMode ? { filamentMapMode } : {}),
+    ...(filamentMap ? { filamentMap } : {}),
   };
 }
 
@@ -57,12 +80,13 @@ export function publishedImport(
   opened: OpenedPresets | null,
   report: PublishedOpenReport | null,
   settings: ProjectSettings | null,
+  published: boolean,
 ) {
   if (!opened) return null;
   return {
-    presetSelection: publishedSelection(opened, useApp.getState().presetSelection, settings),
+    presetSelection: publishedSelection(opened, useApp.getState().presetSelection, settings, published),
     compatible: { status: "filtering" as const },
-    ...publishedDrafts(opened),
+    ...publishedDrafts(opened, !published),
     publishedOpen: report,
     ...(report ? { projectName: "Untitled", projectFile: null } : {}),
   };

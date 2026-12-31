@@ -132,7 +132,9 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     }
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
-    const publishedPatch = opened ? publishedProject.publishedImport(opened, publishedOpen, scene.settings) : null;
+    const publishedPatch = opened
+      ? publishedProject.publishedImport(opened, publishedOpen, scene.settings, published)
+      : null;
     const appliedPresetImports =
       publishedPatch && publishedFiles ? publishedProject.applyPublishedPresetFiles(publishedFiles) : null;
     const geometry = imported?.info.effective_strategy === "geometry";
