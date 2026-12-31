@@ -8,6 +8,7 @@ const paint: PaintShortcut = ["Left mouse button", "Paint"];
 const erase: PaintShortcut = ["Shift+Left mouse button", "Erase"];
 const brushSize: PaintShortcut = ["Ctrl+Mouse wheel", "Brush size"];
 const fillAngle: PaintShortcut = ["Ctrl+Mouse wheel", "Smart fill angle"];
+const gapArea: PaintShortcut = ["Ctrl+Mouse wheel", "Gap area"];
 const enforceSupport: PaintShortcut = ["Left mouse button", "Enforce supports"];
 const blockSupport: PaintShortcut = ["Right mouse button", "Block supports"];
 const enforceSeam: PaintShortcut = ["Left mouse button", "Enforce seam"];
@@ -15,15 +16,15 @@ const blockSeam: PaintShortcut = ["Right mouse button", "Block seam"];
 const addFuzzy: PaintShortcut = ["Left mouse button", "Add fuzzy skin"];
 const removeFuzzy: PaintShortcut = ["Shift+Left mouse button", "Remove fuzzy skin"];
 
-/** Keys the Color Painting panel actually handles; Toggle Wireframe and Gap area's wheel are not wired yet. */
+/** Keys the Color Painting panel actually handles; Toggle Wireframe is not wired yet. */
 export function colorShortcuts(tool: PaintTool): readonly PaintShortcut[] {
   if (tool === "fill") return [paint, erase, fillAngle];
-  if (tool === "gapFill") return [];
+  if (tool === "gapFill") return [gapArea];
   return [paint, erase, brushSize];
 }
 
 export function supportShortcuts(tool: SupportTool): readonly PaintShortcut[] {
-  if (tool === "gapFill") return [];
+  if (tool === "gapFill") return [gapArea];
   if (tool === "fill") return [enforceSupport, blockSupport, erase, fillAngle];
   return [enforceSupport, blockSupport, erase, brushSize];
 }

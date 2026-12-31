@@ -360,3 +360,52 @@ test("Color Painting's Gap Fill control is shared and only applies on Apply", as
   await expect(colorPanel.getByLabel(/Gap area/)).toBeVisible();
   await expect(colorPanel.getByRole("button", { name: "Apply", exact: true })).toBeVisible();
 });
+
+test("Ctrl+wheel changes Gap area in both Color Painting and Support Painting", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPainted(page);
+  const wheelSteps = async (direction: 1 | -1, count: number) => {
+    const canvas = (await viewport(page).locator("canvas").boundingBox())!;
+    await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+    await page.keyboard.down("Control");
+    for (let index = 0; index < count; index += 1) await page.mouse.wheel(0, direction * -100);
+    await page.keyboard.up("Control");
+  };
+  const check = async (region: ReturnType<typeof supportPanel>) => {
+    const gap = region.getByLabel(/Gap area/);
+    await expect(gap).toHaveValue("0");
+    await wheelSteps(1, 3);
+    await expect(gap).toHaveValue("0.6");
+    await expect(region.getByText("0.60", { exact: true })).toBeVisible();
+    await wheelSteps(1, 30);
+    await expect(gap).toHaveValue("5");
+    await expect(region.getByText("5.00", { exact: true })).toBeVisible();
+    await wheelSteps(-1, 30);
+    await expect(gap).toHaveValue("0");
+    await expect(region.getByText("0.00", { exact: true })).toBeVisible();
+  };
+  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Color Painting", exact: true })
+    .click();
+  const colorPanel = page.getByRole("region", { name: "Color Painting", exact: true });
+  await expect(colorPanel).toBeVisible();
+  await colorPanel
+    .getByRole("group", { name: "Tool type", exact: true })
+    .getByRole("button", { name: "Gap Fill", exact: true })
+    .click();
+  await check(colorPanel);
+  await colorPanel.getByRole("button", { name: "Shortcuts", exact: true }).hover();
+  await expect(colorPanel.getByRole("tooltip")).toContainText("Gap area");
+  await colorPanel.getByRole("button", { name: "Done", exact: true }).click();
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Support Painting", exact: true })
+    .click();
+  await expect(supportPanel(page)).toBeVisible();
+  await supportTool(page, "Gap Fill").click();
+  await check(supportPanel(page));
+  await supportPanel(page).getByRole("button", { name: "Shortcuts", exact: true }).hover();
+  await expect(supportPanel(page).getByRole("tooltip")).toContainText("Gap area");
+});

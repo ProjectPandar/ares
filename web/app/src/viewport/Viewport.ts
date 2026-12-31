@@ -25,6 +25,7 @@ import { useSupportBrush } from "../state/supportPainting";
 import { useSeamBrush } from "../state/seamPainting";
 import { useFuzzyBrush } from "../state/fuzzyPainting";
 import { useColorBrush } from "../state/colorPainting";
+import { wheelGapArea } from "../state/gapFill";
 import { PaintOverlay } from "./paintOverlay";
 import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
@@ -232,6 +233,9 @@ export class Viewport {
             event.preventDefault();
             const height = Math.min(8, Math.max(0.1, brush.height + step * 0.2));
             useColorBrush.setState({ height: Math.round(height * 100) / 100 });
+          } else if (brush.tool === "gapFill") {
+            event.preventDefault();
+            wheelGapArea(step);
           }
         } else if (this.painted.active === "support") {
           const brush = useSupportBrush.getState();
@@ -242,6 +246,9 @@ export class Viewport {
           } else if (brush.tool === "fill") {
             event.preventDefault();
             useSupportBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          } else if (brush.tool === "gapFill") {
+            event.preventDefault();
+            wheelGapArea(step);
           }
         } else if (this.painted.active === "seam") {
           event.preventDefault();
