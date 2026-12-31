@@ -274,3 +274,6 @@ mod zip_archive_reader;
 
 #[path = "plater_delete_volumes.rs"]
 mod plater_delete_volumes;
+
+#[path = "plater_separate_instances.rs"]
+mod plater_separate_instances;
