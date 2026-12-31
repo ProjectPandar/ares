@@ -5,14 +5,13 @@
 
 use std::collections::BTreeSet;
 
-use super::eigen::{scale_transform, translation_transform};
 use super::plate_list::InstanceKey;
 use super::scale::{EPSILON, rounded};
-use super::selection::{self, SyncRotationType, TransformationType};
+use super::selection::{self, SyncRotationType};
 use super::session::check_axis;
-use super::transformation::{affine, linear};
+use super::transformation::linear;
 use super::{PlaterSession, transformation};
-use crate::geometry::{Matrix3, compute_rotation_scaling};
+use crate::geometry::Matrix3;
 use crate::{Point3d, Project, SliceError, Transform3d};
 
 /// `ECoordinatesType` (`GUI_Geometry.hpp:7`), restricted to the two types one whole copy offers.
@@ -77,20 +76,20 @@ fn oriented_box(project: &Project, key: InstanceKey, axes: &[[f64; 3]; 3]) -> ([
     (center, size(bbox))
 }
 
-fn object_axes(project: &Project, key: InstanceKey) -> [[f64; 3]; 3] {
+pub(in crate::plater) fn object_axes(project: &Project, key: InstanceKey) -> [[f64; 3]; 3] {
     let transform = selection::instance_transform(project, key);
     columns(linear(
         transformation::without_scaling_factor(transform).without_translation(),
     ))
 }
 
-fn object_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
+pub(super) fn object_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
     oriented_box(project, key, &object_axes(project, key)).1
 }
 
 /// `Selection::get_full_unscaled_instance_local_bounding_box` (`Selection.cpp:1088-1105`):
 /// every volume's box in the object's own frame, ignoring the instance matrix.
-fn local_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
+pub(super) fn local_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for volume in project.objects()[key.0].volumes() {
         let transform = volume.transform();
@@ -198,65 +197,6 @@ pub(super) fn set_position(
     session.translate_instances_in(&[key], displacement, coordinates)
 }
 
-/// `Selection::scale_and_translate` (`Selection.cpp:1627-1706`) in Object coordinates.
-fn scale_object(
-    project: &mut Project,
-    key: InstanceKey,
-    (scale, transformation_type): ([f64; 3], TransformationType),
-) {
-    let relative: [f64; 3] = match transformation_type {
-        TransformationType::Absolute => {
-            let current = object_box_size(project, key);
-            let original = local_box_size(project, key);
-            std::array::from_fn(|axis| {
-                if current[axis] > 0.0 {
-                    original[axis] * scale[axis] / current[axis]
-                } else {
-                    1.0
-                }
-            })
-        }
-        TransformationType::Relative => scale,
-    };
-    let transform = selection::instance_transform(project, key);
-    let offset = transformation::get_offset(transform);
-    let selected = BTreeSet::from([key]);
-    let center = selection::selection_bounding_box_center(project, &selected);
-    let world_pivot = std::array::from_fn(|axis| center[axis] - offset[axis]);
-    let Some(inverse) = transform.without_translation().try_inverse_affine() else {
-        return;
-    };
-    let local_pivot = linear_vector(linear(inverse), world_pivot);
-    let (rotation, inst_scale) = compute_rotation_scaling(linear(transform));
-    let scale_trafo = affine(inst_scale, [0.0; 3]).then(scale_transform(relative));
-    let edited = translation_transform(world_pivot)
-        .then(translation_transform(offset))
-        .then(affine(rotation, [0.0; 3]))
-        .then(scale_trafo)
-        .then(translation_transform(local_pivot.map(|value| -value)));
-    project.set_instance_transform(key.0, key.1, edited);
-    selection::synchronize_unselected_instances(
-        project,
-        &[(key, transform)],
-        SyncRotationType::General,
-    );
-}
-
-pub(super) fn scale(
-    project: &mut Project,
-    key: InstanceKey,
-    factor: ([f64; 3], TransformationType),
-    coordinates: CoordinateType,
-) -> Result<(), crate::SliceError> {
-    match coordinates {
-        CoordinateType::World => selection::scale(project, key, factor),
-        CoordinateType::Object => {
-            scale_object(project, key, factor);
-            Ok(())
-        }
-    }
-}
-
 /// The Object/World handle frame and Object move axes of one copy
 /// (`Selection.cpp:1126-1200`, `Selection.cpp:1288-1290`, `Geometry.cpp:431-464, 624-628`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -288,9 +228,7 @@ impl PlaterSession {
             CoordinateType::World => (identity, identity),
             CoordinateType::Object => (
                 object_axes(&self.project, key),
-                columns(linear(transformation::rotation_matrix(
-                    selection::instance_transform(&self.project, key),
-                ))),
+                move_axes(&self.project, key),
             ),
         };
         let (center, size) = oriented_box(&self.project, key, &axes);
@@ -303,4 +241,10 @@ impl PlaterSession {
             move_axes,
         })
     }
+}
+
+pub(in crate::plater) fn move_axes(project: &Project, key: InstanceKey) -> [[f64; 3]; 3] {
+    columns(linear(transformation::rotation_matrix(
+        selection::instance_transform(project, key),
+    )))
 }

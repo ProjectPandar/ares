@@ -18,6 +18,7 @@ import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
+import { CanvasToolbar } from "./CanvasToolbar";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
@@ -28,7 +29,9 @@ import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
-import { useWireframe } from "../state/wireframe";
+import { showToolError } from "../state/toolError";
+import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
+import { useViewMenu } from "./viewMenuState";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { THUMBNAIL_SIZE, currentPlateScene } from "./viewportViewSupport";
@@ -67,7 +70,6 @@ export function ViewportView({
   const brushWidth = useRef(2);
   const layerHeightControls = useState({ quality: 0.5, radius: 5, keepMin: false });
   const [viewport, setViewport] = useState<Viewport | null>(null);
-  const showWireframe = useWireframe(({ show }) => show);
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
@@ -165,10 +167,6 @@ export function ViewportView({
     viewport?.setLayerEditing(editable && shown && layerHeightOpen);
   }, [viewport, editable, shown, layerHeightOpen]);
 
-  useEffect(() => {
-    viewport?.setShowWireframe(Boolean(editable && shown && showWireframe));
-  }, [viewport, editable, shown, showWireframe]);
-
   // set_current_panel binds the shown canvas's events and unbinds the hidden one's
   // (GLCanvas3D::bind_event_handlers / unbind_event_handlers, Plater.cpp:12740-12787).
   useEffect(() => {
@@ -190,6 +188,7 @@ export function ViewportView({
       );
     };
     return registerShortcutHost({
+      isPrepare: () => editable,
       zoomBy: (delta) => instance.zoomBy(delta),
       cameraAxes: () => instance.cameraAxes(),
       viewPlate: () => {
@@ -207,7 +206,7 @@ export function ViewportView({
       canGizmo,
       currentGizmo: () => gizmoRef.current,
     });
-  }, [viewport, shown]);
+  }, [viewport, shown, editable]);
 
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
@@ -362,6 +361,26 @@ export function ViewportView({
   }, [viewport, editable]);
   // A layout effect: a result is set before its first enabled view below.
   useLayoutEffect(() => viewport?.setToolpaths(toolpaths), [viewport, toolpaths]);
+  // `GLVolume::SinkingContours::update`: core decides which parts sink; keep the old line until the answer.
+  useEffect(() => {
+    if (!viewport || !editable || !plater || !scene) {
+      viewport?.setSinkingContours(null);
+      return;
+    }
+    let live = true;
+    void plater
+      .sinkingContours()
+      .then((contours) => {
+        if (live) viewport.setSinkingContours(contours);
+      })
+      .catch((reason: unknown) => {
+        if (live) showToolError(reason);
+      });
+    return () => {
+      live = false;
+    };
+  }, [viewport, editable, plater, scene]);
+
   // A new scene or slice result is re-framed: Prepare the plate, Preview the print.
   useEffect(() => {
     if (!viewport) return;
@@ -394,27 +413,105 @@ export function ViewportView({
     return () => viewport.detach();
   }, [viewport, shown]);
 
+  const sectionRatio = useSectionView((state) => state.ratio);
+  const sectionNormal = useSectionView((state) => state.normal);
+  const sectionToken = useRef(0);
+  useEffect(() => {
+    if (!viewport) return;
+    viewport.section.setWheelHandler((delta) => setSectionRatio(useSectionView.getState().ratio + delta));
+    return () => {
+      viewport.section.setWheelHandler(undefined);
+    };
+  }, [viewport]);
+  useEffect(() => {
+    if (!viewport || !editable) return;
+    if (!scene) return;
+    if (sectionRatio === 0) {
+      viewport.section.setPlane(null);
+      viewport.section.setCaps(null);
+      viewport.render();
+      return;
+    }
+    let normal = sectionNormal;
+    if (!normal) {
+      const forward = viewport.section.cameraForward();
+      normal = [-forward[0], -forward[1], -forward[2]];
+      setSectionNormal(normal);
+      return;
+    }
+    const token = ++sectionToken.current;
+    let cancelled = false;
+    void (async () => {
+      if (!plater) return;
+      const output = await plater.sectionCaps(normal, sectionRatio, token);
+      if (cancelled || token !== sectionToken.current) return;
+      if (!output || output.length === 0) {
+        viewport.section.setPlane(null);
+        viewport.section.setCaps(null);
+        viewport.render();
+        return;
+      }
+      const offset = output[0];
+      viewport.section.setPlane({ normal, offset });
+      viewport.section.setCaps(output.length >= 10 ? output.subarray(1) : null);
+      viewport.render();
+    })().catch((reason: unknown) => {
+      if (!cancelled) showToolError(reason);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
+
+  const viewMenu = useViewMenu();
+  useEffect(() => {
+    viewport?.setOutline(viewMenu.outline);
+  }, [viewport, viewMenu.outline]);
+  const overhangNormalZ = scene?.supportNormalZ ?? loaded?.supportNormalZ ?? 0;
+  useEffect(() => {
+    if (editable) viewport?.setOverhang(viewMenu.overhang, overhangNormalZ);
+  }, [viewport, viewMenu.overhang, editable, overhangNormalZ]);
+  useEffect(() => {
+    if (editable) viewport?.setShowWireframe(viewMenu.wireframe);
+  }, [viewport, viewMenu.wireframe, editable]);
+  const paintingGizmo =
+    gizmo === "mmuSegmentation" || gizmo === "supportPainting" || gizmo === "seamPainting" || gizmo === "fuzzyPainting";
+  useEffect(() => {
+    if (editable) viewport?.setXray(viewMenu.xray && layerHeightOverlay === undefined && !paintingGizmo);
+  }, [viewport, viewMenu.xray, editable, layerHeightOverlay, paintingGizmo]);
+  useEffect(() => {
+    if (editable) viewport?.setObjectLabels(viewMenu.labels && shown);
+  }, [viewport, viewMenu.labels, editable, shown]);
+  useEffect(() => {
+    viewport?.setViewEffects({
+      axes: viewMenu.axes,
+      gridlines: viewMenu.gridlines,
+    });
+  }, [viewport, viewMenu.axes, viewMenu.gridlines]);
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
   return (
     <div className="viewport" data-instances={instances}>
       <div className="viewport-canvas" ref={host} data-testid="viewport" />
-      <ViewCube
-        viewport={viewport}
-        active={active}
-        onView={(preset) => {
-          viewport?.setView(preset);
-          setActive(preset);
-        }}
-        onFit={(target) => {
-          if (target === "plate") {
-            viewport?.setView("plate");
-            setActive("plate");
-          }
-          viewport?.zoomTo(target);
-        }}
-        canFitObjects={scene !== null}
-      />
+      {viewMenu.navigator && (
+        <ViewCube
+          viewport={viewport}
+          active={active}
+          onView={(preset) => {
+            viewport?.setView(preset);
+            setActive(preset);
+          }}
+          onFit={(target) => {
+            if (target === "plate") {
+              viewport?.setView("plate");
+              setActive("plate");
+            }
+            viewport?.zoomTo(target);
+          }}
+          canFitObjects={scene !== null}
+        />
+      )}
+      {scene && <CanvasToolbar viewport={viewport} canvas={editable ? "prepare" : "preview"} />}
       {editable && plater && (
         <PlaterToolbar
           gizmo={gizmo}

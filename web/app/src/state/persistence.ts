@@ -80,6 +80,17 @@ export interface StoredConfig {
   useInches?: boolean;
   /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default false. */
   showCenterOfMass?: boolean;
+  /** `show_outline` (`AppConfig.cpp:413-414`), default false. */
+  showOutline?: boolean;
+  /** `show_overhang` (`AppConfig.cpp:424-425`), default false. */
+  showOverhang?: boolean;
+  /** `show_labels` (`AppConfig.cpp:419-420`), default false. */
+  showLabels?: boolean;
+  show3dNavigator?: boolean;
+  showCanvasZoomButton?: boolean;
+  showPlateGridlines?: boolean;
+  focusMode?: boolean;
+  showAxes?: boolean;
   /** `primitive_size` per shape: space separated values (`GUI_ObjectList.cpp:2566-2582,2600-2601`). */
   primitiveSize?: Record<string, string>;
   /** `enable_primitive_size_dialog`, seeded true (`AppConfig.cpp:708-710`). */
@@ -190,6 +201,16 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.stepImport === undefined || isStepImport(value.stepImport)) &&
     (value.useInches === undefined || typeof value.useInches === "boolean") &&
     (value.showCenterOfMass === undefined || typeof value.showCenterOfMass === "boolean") &&
+    [
+      value.show3dNavigator,
+      value.showCanvasZoomButton,
+      value.showOutline,
+      value.showOverhang,
+      value.showLabels,
+      value.showPlateGridlines,
+      value.focusMode,
+    ].every((v) => v === undefined || typeof v === "boolean") &&
+    (value.showAxes === undefined || typeof value.showAxes === "boolean") &&
     (value.primitiveSize === undefined ||
       (isRecord(value.primitiveSize) &&
         Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&

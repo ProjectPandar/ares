@@ -139,6 +139,7 @@ use source::ProjectBytes;
 pub(crate) use source::{ProfileInput, ProjectInput, ProjectSource};
 pub(crate) use state::used_slots;
 pub(crate) use state::{BedShape, Circle, ObjectState, PrintVolume, instance_partly_outside};
+pub use state::{PrintVolumeBed, PrintVolumeShading, print_volume_shading};
 mod support_material;
 pub use support_material::{InstalledSupport, SupportLayerView, SupportPath};
 mod top_empty_layers;

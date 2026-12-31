@@ -6,6 +6,8 @@ import type {
   ScaleEdit,
   Scene,
   SceneObject,
+  SelectionMode,
+  SelectionTransformOperation,
 } from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
@@ -92,6 +94,8 @@ function applyLayoutState(
       ),
       plates: layout.plates,
       wipeTower: layout.wipeTower,
+      printVolume: layout.printVolume,
+      supportNormalZ: layout.supportNormalZ,
       filamentSlots: layout.filamentSlots,
       filamentSettings: layout.filamentSettings,
       plateRuleValues: layout.plateRuleValues ?? scene!.plateRuleValues,
@@ -185,6 +189,25 @@ export async function lockPlate(index: number, locked: boolean) {
 }
 
 type Vec3 = [number, number, number];
+
+/** One `transformSelection` call for a whole selection (Selection::translate/rotate/scale_and_translate). */
+export async function transformSelection(
+  mode: SelectionMode,
+  keys: readonly number[],
+  operation: SelectionTransformOperation,
+) {
+  await runSnapshottedEdit((plater) => plater.transformSelection(mode, keys, operation));
+}
+
+/** A Group operations field edit: one snapshot and one `transformSelection` call (`GizmoObjectManipulation.cpp:317-470`). */
+export async function editSelectionTransform(
+  mode: SelectionMode,
+  keys: readonly number[],
+  operation: SelectionTransformOperation,
+  snapshot: string,
+) {
+  await runPlaterEdit((plater) => plater.transformSelection(mode, keys, operation), { snapshot });
+}
 
 /** A canvas drag or move gizmo drag's total (Selection::translate, then GLCanvas3D::do_move). */
 export async function moveInstance(target: InstanceRef, displacement: Vec3, coordinates: CoordinateType = "world") {

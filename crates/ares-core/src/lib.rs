@@ -42,6 +42,11 @@ mod step;
 mod stl;
 mod stod;
 
+pub use geometry::section_cut::{
+    ClippingPlane, SectionCut, SectionCutOptions, SectionIsland, cut_mesh as cut_section_mesh,
+};
+pub use geometry::sinking_contour::sinking_contour_band;
+
 pub use cad::CadImportOptions;
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
@@ -147,7 +152,8 @@ pub use plater::{
     PlateValidationOutcome, PlaterEdits, PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot,
     PlaterValidation, PositionEdit, PreparedGeometry, PrimitiveShape, PrimitiveSizeField,
     ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit, SceneRuleFacts,
-    SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, closest_facet, create_primitive_mesh,
+    SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation, SlotPalette,
+    SpiralVaseNotice, StlFile, StlImportOptions, closest_facet, create_primitive_mesh,
     lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
     slice_plater_with_profiles, validate_plater_plate, validate_plater_with_profiles,
 };
@@ -265,10 +271,10 @@ pub use project::{
 pub use project::{ArchiveBrowseEntry, ZipArchiveReader};
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
-    CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, ResidentProjectOutput,
-    ResidentProjectSlice, SliceDataError, SliceDataLoad, SlicedPlate,
-    slice_cli_project_plate_validated, slice_cli_project_plate_validated_to_sink,
-    slice_cli_project_plate_validated_with_catalog,
+    CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, PrintVolumeBed,
+    PrintVolumeShading, ResidentProjectOutput, ResidentProjectSlice, SliceDataError, SliceDataLoad,
+    SlicedPlate, print_volume_shading, slice_cli_project_plate_validated,
+    slice_cli_project_plate_validated_to_sink, slice_cli_project_plate_validated_with_catalog,
     slice_cli_project_plate_validated_with_catalog_to_sink, slice_cli_project_plate_with_refresh,
     slice_cli_project_plates, slice_cli_project_plates_to_sink,
     slice_project_plate_processed_validated, slice_project_plate_processed_validated_with_catalog,

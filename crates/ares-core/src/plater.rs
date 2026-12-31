@@ -30,6 +30,7 @@ mod coordinates;
 mod current_plate;
 mod custom_gcodes;
 mod fill_bed;
+mod overhang;
 pub use custom_gcodes::LayerSliderMode;
 mod cut;
 pub use cut::{
@@ -78,7 +79,7 @@ pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes, recalculate_
 pub(crate) use mixed_slot::MixedEdit;
 pub use physical_slots::{FilamentSlot, FilamentSlotEdit, FilamentSlots, SlotPalette};
 pub(crate) use slot_colour::{SlotColour, SlotEdit};
-mod eigen;
+pub(crate) mod eigen;
 mod extruder_switch;
 mod initial_plate;
 mod instances;
@@ -133,11 +134,14 @@ pub use edits::PlaterEdits;
 pub(crate) use initial_plate::{
     initialize_slice_plates, reload_plate_membership_with_grid, reload_slice_plate_membership,
 };
+pub use overhang::selection_support_normal_z;
 pub use plate_grouping::{PlateFilamentGrouping, PlateGrouping};
 pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
-pub use selection::SelectionScaleMode;
+pub use selection::{
+    SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation, SinkingContour,
+};
 pub use session::measure::{AssemblyMode, MeasureMode};
 pub use session::menu_commands::ObjectOrder;
 pub use session::{

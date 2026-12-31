@@ -127,6 +127,8 @@ mod plater_plate_custom_gcodes;
 mod plater_plate_filament_edits;
 #[path = "plater_plate_sync_and_lock_save.rs"]
 mod plater_plate_sync_and_lock_save;
+#[path = "plater_section_caps.rs"]
+mod plater_section_caps;
 #[path = "plater_selected_filament_slots.rs"]
 mod plater_selected_filament_slots;
 #[path = "plater_selected_preset_slot_edits.rs"]
@@ -265,6 +267,8 @@ mod plater_split_flat;
 #[path = "nlohmann_json_stream.rs"]
 mod nlohmann_json_stream;
 
+#[path = "assembly_view_writers.rs"]
+mod assembly_view_writers;
 #[path = "live_validation.rs"]
 mod live_validation;
 #[path = "placement_validation.rs"]
