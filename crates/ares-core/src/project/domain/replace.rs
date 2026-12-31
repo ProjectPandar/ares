@@ -93,7 +93,7 @@ impl Project {
         } else if old.converted_from() == Some(crate::StlUnit::Meters) {
             scale_new_volume(&mut new_volume, 1000.0);
         }
-        new_volume.set_source_provenance(filename, new_offset, 0, 0);
+        new_volume.set_source_provenance(filename, new_offset, (0, 0));
         new_volume.clear_emboss_data();
         let new_triangles = new_volume.mesh().triangles().len();
         if keep_painting {

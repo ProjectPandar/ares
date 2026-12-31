@@ -445,7 +445,7 @@ impl ProjectVolume {
         self.region_overrides = old.region_overrides.clone();
         self.other_options = old.other_options.clone();
         self.config_edits = old.config_edits.clone();
-        self.cut_connector = old.cut_connector.clone();
+        self.cut_connector = old.cut_connector;
     }
 
     pub(crate) fn set_transform(&mut self, transform: Transform3d) {
@@ -456,8 +456,7 @@ impl ProjectVolume {
         &mut self,
         filename: &str,
         offset: [f64; 3],
-        object_index: i32,
-        volume_index: i32,
+        (object_index, volume_index): (i32, i32),
     ) {
         self.source_provenance.input_file = filename.to_owned();
         self.source_provenance.offset = [Some(offset[0]), Some(offset[1]), Some(offset[2])];
