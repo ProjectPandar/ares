@@ -1,3 +1,4 @@
+import { openProjectDialog } from "../state/loadFiles";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isRestarting, leaveQuestionShown } from "../state/autoBackup";
@@ -119,7 +120,7 @@ export function Shell() {
           setShortcutsPage(page);
           setShortcutsOpen(true);
         },
-        openProjectDialog: () => projectInput.current?.click(),
+        openProjectDialog: () => void openProjectDialog(projectInput.current),
         openImportDialog: () => importInput.current?.click(),
         sendToPrinter: () => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send"),
         navigate: (target) => void router.navigate({ to: target }),

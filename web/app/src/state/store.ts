@@ -161,6 +161,7 @@ export interface AppState {
   projectName: string | null;
   /** The project's 3MF file stem (`get_project_filename`): null for a new project. */
   projectFile: string | null;
+  projectHandle: FileSystemFileHandle | null;
   /** ProjectDirtyStateManager's current dirty flag, for the title `*` and Save enablement. */
   projectDirty: boolean;
   /** The undo stack differs from its saved position (`isUndoStackModified`). */
@@ -385,6 +386,7 @@ export const useApp = create<AppState>(() => ({
   file: null,
   projectName: null,
   projectFile: null,
+  projectHandle: null,
   projectDirty: false,
   undoModified: false,
   closeProjectPrompt: null,

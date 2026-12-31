@@ -65,7 +65,27 @@ export const seedFirstRun = (target: Page | BrowserContext) =>
     if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", record);
   }, JSON.stringify(FIRST_RUN_CONFIG));
 
-export const test = base.extend<{ failureDiagnostics: void; firstRunConfig: boolean; firstRunSeed: void }>({
+export const test = base.extend<{
+  failureDiagnostics: void;
+  firstRunConfig: boolean;
+  firstRunSeed: void;
+  fileAccess: boolean;
+  fileAccessSeed: void;
+}>({
+  /** Whether the page keeps the browser's own open and save dialogs, which a test cannot answer. */
+  fileAccess: [false, { option: true }],
+  fileAccessSeed: [
+    async ({ page, fileAccess }, use) => {
+      if (!fileAccess)
+        await page.context().addInitScript(() => {
+          const w = window as unknown as { showOpenFilePicker?: unknown; showSaveFilePicker?: unknown };
+          delete w.showOpenFilePicker;
+          delete w.showSaveFilePicker;
+        });
+      await use();
+    },
+    { auto: true },
+  ],
   /** Whether a page without an app config starts with `FIRST_RUN_CONFIG` instead of the setup wizard. */
   firstRunConfig: [true, { option: true }],
   firstRunSeed: [

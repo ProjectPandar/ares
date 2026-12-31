@@ -1,3 +1,4 @@
+import { pickProjectFile, writesFiles } from "./projectHandle";
 /**
  * `Plater::load_files`, `Plater::add_file` and `Plater::open_3mf_file`
  * (`Plater.cpp:8980-10510, 16692-16755, 18815-19190`): one file dispatcher for
@@ -99,6 +100,13 @@ async function addThreeMfGeometryFile(file: File, step: UndoStep) {
     { nameProject: false },
   );
   if (added) step.label = null;
+}
+
+/** File > Open Project… (MainFrame.cpp:3084): the browser's dialog, or the file input where it has none. */
+export async function openProjectDialog(input: HTMLInputElement | null) {
+  if (!writesFiles()) return input?.click();
+  const file = await pickProjectFile();
+  if (file) openProjectFile(file);
 }
 
 export function openProjectFile(file: File) {

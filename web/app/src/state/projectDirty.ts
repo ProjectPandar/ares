@@ -129,11 +129,10 @@ function refreshDirty() {
 }
 
 /** Save succeeded (download started) or load_project finished: this is the clean state. */
-export function markProjectSaved() {
-  const state = useApp.getState();
-  savedBaseline = baseline(state);
-  backupBaseline = savedBaseline;
-  markUndoStackSaved();
+export function markProjectSaved(point: ProjectBaseline = backupPoint()) {
+  savedBaseline = point;
+  backupBaseline = point;
+  markUndoStackSaved(point.undoPosition);
   refreshDirty();
 }
 
@@ -163,7 +162,7 @@ useApp.subscribe((state, previous) => {
     backupBaseline = { ...current, undoPosition: null };
     const projectName = state.file?.name ?? null;
     if (state.projectName !== projectName || state.projectFile !== null)
-      useApp.setState({ projectName, projectFile: null });
+      useApp.setState({ projectName, projectFile: null, projectHandle: null });
   }
   refreshDirty();
 });

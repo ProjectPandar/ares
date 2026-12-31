@@ -7,6 +7,7 @@ import { canExportSlicedFile, exportGeneric3mf, exportSlicedFile, exportStl } fr
 import { clearRecentProjects } from "../state/recentFiles";
 import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
 import { canExportToolpaths, exportToolpathsObj } from "../state/toolpathExport";
+import { openProjectDialog } from "../state/loadFiles";
 import { useApp } from "../state/store";
 import { OrcaIcon } from "./icons";
 import { shortcutAria, shortcutDisplay } from "../shortcuts/labels";
@@ -97,7 +98,7 @@ export function FileMenu({
     {
       label: "Open Project…",
       shortcut: "OpenProject",
-      run: ready && !loadingFile && !slicing ? () => projectInput.current!.click() : undefined,
+      run: ready && !loadingFile && !slicing ? () => void openProjectDialog(projectInput.current) : undefined,
     },
     {
       label: "Recent files",

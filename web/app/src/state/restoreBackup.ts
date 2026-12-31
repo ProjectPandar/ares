@@ -21,10 +21,11 @@ const askRestore = () =>
 /** `load_project(backup, origin)` and `backup_soon` (`Plater.cpp:16204-16345, 8384`); a failed load keeps the backup. */
 async function restore({ owner, origin, manifest }: BackupOwnerRecord) {
   const projectName = origin || "Untitled";
+  const projectHandle = useApp.getState().projectHandle;
   const bytes = await slicer.backupArchive(manifest, await readBackupMembers(owner));
   await importFile(new File([bytes], `${projectName}.3mf`), RESTORE);
   if (useApp.getState().loadError) return;
-  useApp.setState({ projectName, projectFile: origin || null });
+  useApp.setState({ projectName, projectFile: origin || null, projectHandle });
   markProjectUnsaved();
   if (await performBackup()) await clearBackup(owner);
 }

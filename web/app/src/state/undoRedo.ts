@@ -58,8 +58,8 @@ const changed = () => {
   const modified = isUndoStackModified();
   if (useApp.getState().undoModified !== modified) useApp.setState({ undoModified: modified });
 };
-export function markUndoStackSaved() {
-  savedIndex = active;
+export function markUndoStackSaved(position: number | null = active) {
+  savedIndex = position;
   changed();
 }
 

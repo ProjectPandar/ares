@@ -5,6 +5,7 @@ import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./three
 import { importModelFile } from "./modelImport";
 import { isThreeMfFile } from "./modelFiles";
 import { projectStem } from "./fileNames";
+import { projectHandleOf } from "./projectHandle";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { setSelectionMode } from "./selectionMode";
 import { currentPreferences } from "./preferenceActions";
@@ -194,7 +195,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       if (isCurrent()) await seedNozzleCount();
     }
     if (isCurrent() && strategy === 30) {
-      useApp.setState({ projectFile: projectStem(file.name, "Untitled") });
+      useApp.setState({ projectFile: projectStem(file.name, "Untitled"), projectHandle: projectHandleOf(file) });
       markProjectClean();
     }
   } catch (error) {

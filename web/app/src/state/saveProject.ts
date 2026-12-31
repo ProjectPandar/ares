@@ -2,10 +2,12 @@ import { download } from "./actions";
 import { projectStem } from "./fileNames";
 import { filamentPicksCommitted } from "./filamentQueue";
 import { documentArguments } from "./presetSlice";
+import { pickSaveFile, writeProjectFile, writesFiles } from "./projectHandle";
+import { backupPoint, markProjectSaved } from "./projectDirty";
+import { showNotice } from "./unsavedChanges";
 import { presetSliceBlocker } from "./presets";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
-import { markProjectSaved } from "./projectDirty";
 import { dropBackup } from "./autoBackup";
 import { addRecentProject, recentError } from "./recentFiles";
 import { useApp } from "./store";
@@ -38,7 +40,9 @@ export function saveProjectBlocker({
  * The current scene as saved-project bytes (Plater::save_project) and the project file stem, or
  * undefined when the project changed meanwhile.
  */
-export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; stem: string } | undefined> {
+export async function projectBytes(): Promise<
+  { bytes: Uint8Array<ArrayBuffer>; stem: string; point: ReturnType<typeof backupPoint> } | undefined
+> {
   const opening = stlSessionOpened();
   const selectedFile = useApp.getState().file;
   await opening;
@@ -51,6 +55,7 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
   // Upstream's filament events have ended before Save runs.
   await filamentPicksCommitted();
   if (!stillOpen()) return;
+  const point = backupPoint();
   const args = await documentArguments();
   if (!stillOpen()) return;
   const bytes =
@@ -58,19 +63,30 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
       ? await plater!.saveProjectWithProfiles(args.catalog, args.profiles, args.request, pictures)
       : await plater!.saveProject(args.overrides, pictures);
   if (!stillOpen()) return undefined;
-  return { bytes, stem: projectStem(file!.name, "Untitled") };
+  return { bytes, stem: projectStem(file!.name, "Untitled"), point };
 }
 
-async function saveProjectNamed(name?: string) {
+const WRITE_FAILED =
+  "Failed to save the project.\nPlease check whether the folder exists online or if other programs have the project file open.";
+
+async function saveProjectNamed(name?: string, handle: FileSystemFileHandle | null = null) {
   const file = useApp.getState().file;
   useApp.setState({ saveError: undefined });
   try {
+    if (handle && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") return false;
     const project = await projectBytes();
     if (!project) return false;
-    const stem = projectStem(name ?? useApp.getState().projectName, "Untitled");
-    download(project.bytes, `${stem}.3mf`, "model/3mf");
-    useApp.setState({ projectFile: stem, ...(name !== undefined ? { projectName: stem } : {}) });
-    markProjectSaved();
+    const stem = projectStem(handle?.name ?? name ?? useApp.getState().projectName, "Untitled");
+    if (handle) {
+      try {
+        await writeProjectFile(handle, project.bytes);
+      } catch {
+        await showNotice("Save project", WRITE_FAILED);
+        return false;
+      }
+    } else download(project.bytes, `${stem}.3mf`, "model/3mf");
+    useApp.setState({ projectFile: stem, projectHandle: handle, ...(name !== undefined ? { projectName: stem } : {}) });
+    markProjectSaved(project.point);
     await dropBackup();
     void addRecentProject(`${stem}.3mf`, project.bytes).catch(recentError);
     return true;
@@ -81,7 +97,11 @@ async function saveProjectNamed(name?: string) {
 }
 
 /** Save Project as… asks for the name first (`Plater::save_project(true)`). */
-export function promptSaveProjectAs(): Promise<boolean> {
+export async function promptSaveProjectAs(): Promise<boolean> {
+  if (writesFiles()) {
+    const handle = await pickSaveFile(`${projectStem(useApp.getState().projectName, "Untitled")}.3mf`);
+    return handle ? saveProjectNamed(projectStem(handle.name, "Untitled"), handle) : false;
+  }
   return new Promise((resolve) => {
     if (useApp.getState().saveAsPrompt) {
       resolve(false);
@@ -99,8 +119,9 @@ export function promptSaveProjectAs(): Promise<boolean> {
 
 /** `Plater::save_project(false)`: without a project file name it behaves as Save As. */
 export async function saveProject() {
-  if (!useApp.getState().projectFile) return promptSaveProjectAs();
-  return saveProjectNamed();
+  const { projectFile, projectHandle } = useApp.getState();
+  if (!projectFile || (writesFiles() && !projectHandle)) return promptSaveProjectAs();
+  return saveProjectNamed(undefined, projectHandle);
 }
 
 /** `Plater::save_project(true)`: the chosen name becomes the project name. */
