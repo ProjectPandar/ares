@@ -23,6 +23,12 @@ export interface TemperatureCalibrationParams {
   testModel: number;
 }
 
+export interface FlowRateCalibrationParams {
+  linear: boolean;
+  pass: 1 | 2;
+  pattern: "archimedean" | "monotonic";
+}
+
 export interface PressureAdvanceCalibrationParams {
   mode: "tower" | "line" | "pattern";
   start: number;
@@ -34,7 +40,7 @@ export interface PressureAdvanceCalibrationParams {
 }
 
 interface CalibrationMode<Params> {
-  title: string;
+  title: (params: Params) => string;
   filename: (params: Params) => string;
   directory: string;
   missing: (params: Params, filename: string) => string;
@@ -126,7 +132,7 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
     plater = null;
     useApp.setState(({ slice }) => ({
       presetSelection: { ...selection, filamentProject: undefined },
-      file: { kind: "model", name: mode.title, bytes: model, decisions: {} },
+      file: { kind: "model", name: mode.title(params), bytes: model, decisions: {} },
       scene,
       plater: session,
       currentPlate: 0,
@@ -167,7 +173,7 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
 /** `Temp_Calibration_Dlg::on_start` → `Plater::calib_temp`; the model is fetched only when accepted. */
 export function startTemperatureCalibration(params: TemperatureCalibrationParams) {
   return startCalibration(params, {
-    title: "Nozzle temperature test",
+    title: () => "Nozzle temperature test",
     filename: (modeParams) =>
       modeParams.testModel >= 1
         ? `belt_temp_tower_${Math.round(modeParams.start)}_${Math.round(modeParams.end)}.stl`
@@ -195,7 +201,7 @@ export function startTemperatureCalibration(params: TemperatureCalibrationParams
 /** `PA_Calibration_Dlg::on_start` → `Plater::calib_pa` Tower/Line/Pattern paths. */
 export function startPressureAdvanceCalibration(params: PressureAdvanceCalibrationParams) {
   return startCalibration(params, {
-    title: "Pressure Advance Test",
+    title: () => "Pressure Advance Test",
     filename: (modeParams) => (modeParams.mode === "tower" ? "tower_with_seam.drc" : "pressure_advance_test.drc"),
     directory: "pressure_advance",
     missing: (_params, filename) => `Could not load calibration model ${filename}`,
@@ -213,6 +219,37 @@ export function startPressureAdvanceCalibration(params: PressureAdvanceCalibrati
         modeParams.printNumbers,
         modeParams.accelerations,
         modeParams.speeds,
+      ),
+  });
+}
+
+/** `FlowRateCalibrationDialog::on_start` → `Plater::calib_flowrate`; the model is fetched only when accepted. */
+export function startFlowRateCalibration(params: FlowRateCalibrationParams) {
+  return startCalibration(params, {
+    title: (modeParams) => {
+      if (!modeParams.linear) return `Flowrate Test - Pass${modeParams.pass}`;
+      return modeParams.pass === 2
+        ? "Orca YOLO Flow Calibration - Perfectionist version"
+        : "Orca YOLO Flow Calibration";
+    },
+    filename: (modeParams) => {
+      if (modeParams.linear) {
+        return modeParams.pass === 2 ? "Orca-LinearFlow_fine.3mf" : "Orca-LinearFlow.3mf";
+      }
+      return modeParams.pass === 2 ? "flowrate-test-pass2.3mf" : "flowrate-test-pass1.3mf";
+    },
+    directory: "filament_flow",
+    missing: (_modeParams, filename) => `Could not load calibration model ${filename}`,
+    create: (model, filename, catalog, profiles, options, modeParams) =>
+      slicer.createFlowRateCalibrationSession(
+        model,
+        filename,
+        catalog,
+        profiles,
+        options,
+        modeParams.linear,
+        modeParams.pass,
+        modeParams.pattern,
       ),
   });
 }

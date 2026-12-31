@@ -30,3 +30,17 @@ export interface PressureAdvanceCalibrationRequest {
   accelerations: number[];
   speeds: number[];
 }
+
+export interface FlowRateCalibrationRequest {
+  id: number;
+  kind: "platerCreateFlowRateCalibration";
+  sessionId: number;
+  input: Uint8Array;
+  filename: string;
+  catalog: string | number;
+  selection: string;
+  options: string;
+  linear: boolean;
+  pass: number;
+  pattern: "archimedean" | "monotonic";
+}

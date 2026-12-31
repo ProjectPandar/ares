@@ -551,6 +551,28 @@ export class AresSlicer extends ConfigMethods {
     }));
   }
 
+  /** Starts `Plater::calib_flowrate`: prepared flow-rate model bytes with its preset edits. */
+  createFlowRateCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    linear: boolean,
+    pass: number,
+    pattern: "archimedean" | "monotonic",
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFlowRateCalibration",
+      sessionId,
+      ...profilePayload(input, filename, ref, selection, options),
+      linear,
+      pass,
+      pattern,
+    }));
+  }
+
   /** Loads every named STL through the core's multipart load policy. */
   createPlaterSessionFromStlFiles(files: readonly StlFile[], choices: StlImportOptions): Promise<PlaterSession> {
     return this.#openSession((sessionId) => ({

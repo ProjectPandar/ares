@@ -1,7 +1,10 @@
 //! Calibration preparation transport (`Plater::calib_temp`): the browser fetches
 //! the selected calibration model and passes its bytes; the core has no file I/O.
 
-use ares_core::{CalibMode, CalibParams, GuiProfileSliceRequest, ProfileSliceRequest};
+use ares_core::{
+    CalibMode, CalibParams, FlowRateParams, GuiProfileSliceRequest, ProcessInfillPattern,
+    ProfileSliceRequest,
+};
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, PresetCatalog, ProfileSliceOptions, js_error};
@@ -134,6 +137,69 @@ pub fn create_pressure_advance_calibration_session(
     )
     .map_err(js_error)?
     .map_err(js_error)?;
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: Some(calibration_edits),
+    })
+}
+
+#[derive(serde::Deserialize)]
+struct FlowRateCalibrationRequest {
+    selection_json: String,
+    options_json: String,
+    linear: bool,
+    pass: i32,
+    pattern: String,
+}
+
+/// `Plater::calib_flowrate` (`Plater.cpp:17270-17434`): the four flow-rate
+/// models are loaded by the browser and prepared with the dialog's mode/pass.
+#[wasm_bindgen(js_name = createFlowRateCalibrationSession)]
+pub fn create_flow_rate_calibration_session(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    request_json: String,
+) -> Result<PlaterSession, JsValue> {
+    let FlowRateCalibrationRequest {
+        selection_json,
+        options_json,
+        linear,
+        pass,
+        pattern,
+    } = serde_json::from_str(&request_json).map_err(js_error)?;
+    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+    let overrides = options.overrides();
+    let request = GuiProfileSliceRequest(ProfileSliceRequest {
+        filename: &filename,
+        catalog_json: catalog.catalog_json(),
+        selection_json: &selection_json,
+        plate: None,
+        overrides: &overrides,
+        placement: ares_core::Placement::None,
+    });
+    let pattern = match pattern.as_str() {
+        "archimedean" => ProcessInfillPattern::ArchimedeanChords,
+        "monotonic" => ProcessInfillPattern::Monotonic,
+        _ => {
+            return Err(js_error(format!(
+                "unknown flow rate calibration pattern: {pattern}"
+            )));
+        }
+    };
+    let (session, calibration_edits) =
+        crate::poll_ready(ares_core::PlaterSession::calibrate_flow_rate(
+            input,
+            request,
+            FlowRateParams {
+                linear,
+                pass,
+                pattern,
+            },
+        ))
+        .map_err(js_error)?
+        .map_err(js_error)?;
     Ok(PlaterSession {
         session,
         filename,
