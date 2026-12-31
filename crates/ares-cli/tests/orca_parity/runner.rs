@@ -163,6 +163,8 @@ mod object_layer_profiles;
 
 #[path = "runner/config_block_roundtrip.rs"]
 mod config_block_roundtrip;
+#[path = "runner/config_definitions.rs"]
+mod config_definitions;
 #[path = "runner/native_plate_origin_migration.rs"]
 mod native_plate_origin_migration;
 
