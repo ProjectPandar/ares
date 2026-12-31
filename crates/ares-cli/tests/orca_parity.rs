@@ -400,3 +400,6 @@ pub(crate) use case_support::vendor_inventory::vendors;
 mod support_ironing_raft_offset;
 #[path = "orca_parity/support_touching_grid.rs"]
 mod support_touching_grid;
+
+#[path = "orca_parity/filament_change_stats.rs"]
+mod filament_change_stats;

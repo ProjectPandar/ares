@@ -1,24 +1,16 @@
 //! `Print::statistics_by_extruder()` (`ToolOrdering.cpp:212-258,3206-3290`,
-//! `GCode.cpp:4740-4760,4836-4838`) against the Native probe
-//! (`tools/chain-probe/filament-change-stats.nix`).
-
+//! `GCode.cpp:4740-4760,4836-4838`) against the Native `print_statistics.json`
+//! probe. The probe patch is in `tools/chain-probe/print-statistics.patch`.
 use std::io::{Cursor, Read, Write};
-use std::process::Command;
 
-use ares_core::{
-    ConfigOverrides, GenerationMetadata, ProcessedGCode, SlicerContext,
-    slice_project_plate_processed,
-};
+use ares_core::{ConfigOverrides, GenerationMetadata, ProcessedGCode, SlicerContext};
 use serde_json::{Value, json};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
-fn fixture(name: &str) -> String {
-    let path = format!("{}/../../tests/parity/{name}", env!("CARGO_MANIFEST_DIR"));
-    assert!(
-        std::path::Path::new(&path).is_file(),
-        "missing fixture {path}"
-    );
-    path
+use crate::runner::{self, OrcaRunner};
+
+fn fixture(name: &str) -> std::path::PathBuf {
+    runner::repo_root().join("tests/parity").join(name)
 }
 
 fn rewrite_project(source: &str, edit: impl FnOnce(&mut Value, &mut String)) -> Vec<u8> {
@@ -69,7 +61,7 @@ fn ares(project: &[u8]) -> ProcessedGCode {
     tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()
-        .block_on(slice_project_plate_processed(
+        .block_on(runner::application::slice_project_plate_processed(
             project,
             GenerationMetadata::default(),
             Some(1),
@@ -79,26 +71,12 @@ fn ares(project: &[u8]) -> ProcessedGCode {
         .unwrap()
 }
 
-fn native(project: &[u8]) -> Option<Value> {
-    let bin = std::env::var("ARES_FILAMENT_CHANGE_STATS_BIN").ok()?;
+fn native(runner: &OrcaRunner, project: &[u8]) -> Value {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("input.3mf");
     std::fs::write(&input, project).unwrap();
-    let output = dir.path().join("out");
-    std::fs::create_dir(&output).unwrap();
-    let status = Command::new(&bin)
-        .args(["--slice", "0", "--outputdir"])
-        .arg(&output)
-        .arg(&input)
-        .env("ORCA_REPLAY_SEED", "0")
-        .status()
-        .unwrap();
-    assert!(status.success(), "native probe failed for {bin}");
-    let json: Value = serde_json::from_slice(
-        &std::fs::read(output.join("plate_1.print_statistics.json")).unwrap(),
-    )
-    .unwrap();
-    Some(json["filament_change_stats"].clone())
+    let (dump, _) = runner.print_statistics_reference(&input).unwrap().unwrap();
+    dump["filament_change_stats"].clone()
 }
 
 fn assert_matches_native(label: &str, project: &[u8]) -> ProcessedGCode {
@@ -109,15 +87,19 @@ fn assert_matches_native(label: &str, project: &[u8]) -> ProcessedGCode {
         "best": [stats.best.filament_flush_weight, stats.best.flush_filament_change_count, stats.best.filament_change_count],
         "curr": [stats.curr.filament_flush_weight, stats.curr.flush_filament_change_count, stats.curr.filament_change_count],
     });
-    if let Some(expected) = native(project) {
-        assert_eq!(ours, expected, "{label}: filament change stats");
-    }
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return result;
+    };
+    let expected = native(&runner, project);
+    assert_eq!(ours, expected, "{label}: filament change stats");
     result
 }
 
 const X2D: &str = "filament-group-flush-context/x2d_pla_three_objects_default_purge.3mf";
 const X1C: &str = "bridge-fan-requests/x1c-two-filaments.3mf";
 const H2C: &str = "filament-group-flush-mechanisms/h2c_auto_flush_four_pla.3mf";
+const X1C_MIXED: &str = "mixed-filament-runtime/alternating.3mf";
+const X2D_MIXED: &str = "filament-group-flush-context/x2d_pla_three_objects_default_purge.3mf";
 
 fn manual_edit(maps: &[&str]) -> impl FnOnce(&mut Value, &mut String) {
     let maps = maps
@@ -190,6 +172,11 @@ fn by_object_sums_objects_like_native() {
 }
 
 #[test]
+fn four_filament_auto_for_flush_matches_native() {
+    assert_matches_native("h2c four filaments", &std::fs::read(fixture(H2C)).unwrap());
+}
+
+#[test]
 fn one_nozzle_puts_current_in_single_like_native() {
     let result = assert_matches_native("x1c one nozzle", &std::fs::read(fixture(X1C)).unwrap());
     let stats = result.result.filament_change_stats;
@@ -199,6 +186,22 @@ fn one_nozzle_puts_current_in_single_like_native() {
 }
 
 #[test]
-fn four_filament_auto_for_flush_matches_native() {
-    assert_matches_native("h2c four filaments", &std::fs::read(fixture(H2C)).unwrap());
+fn mixed_components_use_pre_enforcement_sequences() {
+    assert_matches_native("x1c mixed", &std::fs::read(fixture(X1C_MIXED)).unwrap());
+    let project = rewrite_project(X2D_MIXED, |config, model| {
+        config["filament_is_mixed"] = json!(["0", "0", "1"]);
+        config["filament_mixed_components"] = json!(["", "", "1,2"]);
+        config["filament_map_mode"] = json!("Manual");
+        config["filament_map"] = json!(["1", "1", "1"]);
+        *model = model
+            .replace(
+                "key=\"filament_map_mode\" value=\"Auto For Flush\"",
+                "key=\"filament_map_mode\" value=\"Manual\"",
+            )
+            .replace(
+                "key=\"filament_maps\" value=\"1 1 1\"",
+                "key=\"filament_maps\" value=\"1 1 1\"",
+            );
+    });
+    assert_matches_native("x2d mixed manual", &project);
 }
