@@ -297,3 +297,30 @@ for that opening).
 Window texts: tool name "Texture Displacement"; panel headings "Paint", "Texture layers", "Result" (Pro); dialogs: "Choose a texture image (height map)" with wildcard "Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"; errors "Maximum number of texture displacement layers reached.", "Could not load the selected texture.", "Nothing is painted, there is nothing to bake.", "The bake produced no displacement, so nothing was changed and the paint was kept. Check that the painted layer has a texture and a non-zero depth.", "The triangle budget limited the detail: this resolution needs %1% triangles, the budget kept %2%. Raise Budget or use a coarser Resolution for the full detail."; undo names as listed in (f) table and layer actions.
 
 Shipped picture library (`resources/textures/displacement/`): 44 PNG files, 5,444,493 bytes total (5.3 MB): Bark, Basket Weave, Bricks, Bricks weathered, Bubbles, Camouflage, Carbon Fibre, Chainmail, Chevron, Cobblestone, Colour Bricks, Cracked Earth, Diamond Plate, Fine Knurl, Grid, Hammered, Herringbone, Hexagons, Hex Tiles, Honeycomb, Knurl, Leather, Mosaic Tiles, Noise, Perforated, Pyramids, Quilt, Ripples, Roof Tiles, Rope, Sand Ripples, Scales, Slate, Star Tiles, Stone Wall, Studs, Tartan, Terrazzo, Triangles, Waffle, Waves, Weave, Wood Grain, Wood Planks. The tree has no separate licence file beside the images; they ship with OrcaSlicer under the project licence, and user-imported images are copied to `<data_dir>/textures/displacement` after conversion to 8-bit grayscale PNG (`TextureLibrary.cpp:238-388`).
+
+## (h) Web page P1 (open, choose a picture, paint, bake)
+
+Shown controls, in table (f) order and Standard only: Paint/Erase, Brush, Select
+whole model, Erase whole model, Brush size with Circle/Sphere, the active
+Texture layers row (thumbnail, name, painted summary), Depth, Tile size,
+Rotation, Bake/Stop, Close and the result note. The toolbar button
+`toolbar_texture_displacement.svg` and key `D` open it, not in Assembly View
+(`Shortcuts.cpp:123`, `GLGizmoTextureDisplacement.cpp:576-579`); opening an
+empty stack adds the first library layer (`Bark`) under its own snapshot
+"Add texture displacement layer". The picture picker lists the 44 shipped
+pictures from `OrcaSlicer/resources/textures/displacement` (served through
+`resourceAssets("textures/displacement")`, requested only while the picker is
+open with `loading="lazy"`) plus "Import custom texture" for PNG/JPG/BMP.
+The page converts an own file to an opaque PNG for the bake; for now it
+stays in the project and is not added to a personal texture library (the
+original copies it to the user folder and remembers it there).
+
+Not shown yet (no dead buttons): Standard/Pro switch and Dock/Undock; Face
+and Connected area with Angle threshold; View Normal/Fast/Checker/Distortion,
+Wireframe and Auto; Add layer, Adjust image, Move up/down and Remove; More
+settings (Offset, Midlevel, Smoothing, Edge fade and amount, Invert, Colors,
+Mix filaments, Mixed colors, Denoise, Mapping, UV editor and projection
+frame, Tile and Repeat/Mirrored, Blend, Adjust placement); Pro preparation
+(Subdivide, Remesh, Result options, Budget/Resolution) and the live relief
+preview; the shortcut help button. Own textures are not listed back in the
+picker. Those are P2-P4.
