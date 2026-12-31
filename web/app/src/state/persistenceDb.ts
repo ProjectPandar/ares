@@ -87,6 +87,7 @@ export interface RecoveryRecord {
   file: ModelFile;
   printer: string | null;
   owner: string;
+  projectHandle?: FileSystemFileHandle | null;
 }
 
 const RECOVERY_DB = "ares-recovery";

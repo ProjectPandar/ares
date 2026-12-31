@@ -12,9 +12,9 @@ import { useApp } from "./store";
 
 /** Reloads the page for a new worker and module, keeping the current file and printer for recoverSession. */
 export async function restartEngine() {
-  const { file, presetSelection } = useApp.getState();
+  const { file, presetSelection, projectHandle } = useApp.getState();
   setRestarting();
-  if (file) await saveRecovery({ file, printer: presetSelection?.printer ?? null, owner: backupOwner });
+  if (file) await saveRecovery({ file, printer: presetSelection?.printer ?? null, owner: backupOwner, projectHandle });
   location.reload();
 }
 
@@ -26,8 +26,11 @@ export async function restartEngine() {
 export async function recoverSession() {
   const record = await takeRecovery();
   if (!record) return false;
-  const { file, printer, owner } = record;
-  if (await restoreRecoveryOwner(owner)) return true;
+  const { file, printer, owner, projectHandle } = record;
+  if (await restoreRecoveryOwner(owner)) {
+    if (projectHandle) useApp.setState({ projectHandle });
+    return true;
+  }
   if (file.kind === "single") await importFile(new File([file.bytes as Uint8Array<ArrayBuffer>], file.name));
   else if (file.kind === "model")
     await importModelFile(new File([file.bytes as Uint8Array<ArrayBuffer>], file.name), file.decisions);
@@ -42,5 +45,6 @@ export async function recoverSession() {
     );
   }
   if (printer !== null && useApp.getState().presetSelection?.printer !== printer) await selectPrinter(printer);
+  if (projectHandle) useApp.setState({ projectHandle });
   return true;
 }

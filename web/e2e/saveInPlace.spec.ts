@@ -1,0 +1,193 @@
+// Save writes the project's own file where the browser can: docs/architecture/web-save-in-place.md.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, type Page } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
+import { test } from "./failureDiagnostics";
+
+test.use({ fileAccess: true });
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const PROJECT = readFileSync(`${root}tests/parity/orca_cli_ender3.3mf`);
+const CUBE = `${root}tests/parity/cube10.stl`;
+
+async function start(page: Page, save: string | null = "saved.3mf") {
+  await page.addInitScript((name) => {
+    const suggested: (string | undefined)[] = [];
+    const entry = async (path: string) =>
+      (await navigator.storage.getDirectory()).getFileHandle(path, { create: true });
+    Object.assign(window, { suggested });
+    window.showOpenFilePicker = async () => [await file("opened.3mf")];
+    window.showSaveFilePicker = async (options) => {
+      suggested.push(options?.suggestedName);
+      if (name === null) throw new DOMException("The user aborted a request.", "AbortError");
+      return entry(name);
+    };
+  }, save);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+}
+const suggested = (page: Page) => page.evaluate(() => (window as unknown as { suggested: string[] }).suggested);
+async function read(page: Page, name: string) {
+  const bytes = await page.evaluate(async (path) => {
+    const handle = await (await navigator.storage.getDirectory()).getFileHandle(path);
+    return [...new Uint8Array(await (await handle.getFile()).arrayBuffer())];
+  }, name);
+  return Buffer.from(bytes);
+}
+async function positions(page: Page, name: string) {
+  const model = strFromU8(unzipSync(await read(page, name))["3D/3dmodel.model"]!);
+  return [...model.matchAll(/<item [^>]*transform="([^"]+)"/g)].map((item) => Number(item[1]!.split(" ").at(9)));
+}
+const title = (page: Page) => page.locator(".titlebar-title");
+async function file(page: Page, item: string) {
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+const ready = (page: Page) => expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+async function open(page: Page) {
+  await page.evaluate(
+    async (bytes) => {
+      const folder = await navigator.storage.getDirectory();
+      const stream = await (await folder.getFileHandle("opened.3mf", { create: true })).createWritable();
+      await stream.write(new Uint8Array(bytes));
+      await stream.close();
+    },
+    [...PROJECT],
+  );
+  await file(page, "Open Project…");
+  await expect(title(page)).toHaveText("opened.3mf - Ares", { timeout: 60_000 });
+  await ready(page);
+}
+async function importCube(page: Page) {
+  await page.getByTestId("import-input").setInputFiles(CUBE);
+  await ready(page);
+}
+async function move(page: Page, x: number) {
+  const row = page
+    .getByTestId("object-list")
+    .getByRole("treeitem", { name: /cube10\.stl/ })
+    .first();
+  if ((await row.getAttribute("aria-selected")) !== "true") await row.click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill(String(x));
+  await position.press("Enter");
+  await expect(position).toHaveValue(`${x}.00`);
+}
+
+test("Save writes the opened file each time, without a download", async ({ page }) => {
+  const downloads: string[] = [];
+  page.on("download", (download) => downloads.push(download.suggestedFilename()));
+  await start(page);
+  await open(page);
+  for (const x of [130, 140]) {
+    await move(page, x);
+    await expect(title(page)).toHaveText("*opened.3mf - Ares");
+    await file(page, "Save Project");
+    await expect(title(page)).toHaveText("opened.3mf - Ares");
+    expect(await positions(page, "opened.3mf")).toContain(x);
+  }
+  expect(await suggested(page)).toEqual([]);
+  expect(downloads).toEqual([]);
+});
+test("a new project asks for its file once", async ({ page }) => {
+  await start(page, "My cube.3mf");
+  await importCube(page);
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("My cube - Ares");
+  await move(page, 120);
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("My cube - Ares");
+  expect(await positions(page, "My cube.3mf")).toEqual([120]);
+  expect(await suggested(page)).toEqual(["cube10.3mf"]);
+});
+test("Save as starts a new file and leaves the first one as it was", async ({ page }) => {
+  await start(page);
+  await open(page);
+  await move(page, 130);
+  await file(page, "Save Project as…");
+  await expect(title(page)).toHaveText("saved - Ares");
+  await move(page, 140);
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("saved - Ares");
+  expect(await positions(page, "saved.3mf")).toContain(140);
+  expect((await read(page, "opened.3mf")).equals(PROJECT)).toBe(true);
+});
+test("a closed dialog and a refused permission save nothing", async ({ page }) => {
+  await start(page, null);
+  await importCube(page);
+  await file(page, "Save Project");
+  await expect.poll(() => suggested(page)).toHaveLength(1);
+  await expect(title(page)).toHaveText(/^\*/);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await open(page);
+  await page.evaluate(() => {
+    FileSystemHandle.prototype.requestPermission = async () => "denied";
+  });
+  await move(page, 130);
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("*opened.3mf - Ares");
+  expect((await read(page, "opened.3mf")).equals(PROJECT)).toBe(true);
+});
+test("a file that cannot be written is reported and stays as it was", async ({ page }) => {
+  await start(page);
+  await open(page);
+  await page.evaluate(() => {
+    const { createWritable } = FileSystemFileHandle.prototype;
+    FileSystemFileHandle.prototype.createWritable = async function () {
+      FileSystemFileHandle.prototype.createWritable = createWritable;
+      throw new DOMException("The file is locked.", "NoModificationAllowedError");
+    };
+  });
+  await move(page, 130);
+  await file(page, "Save Project");
+  const message = page.getByRole("dialog", { name: "Save project", exact: true });
+  await expect(message).toContainText("Failed to save the project.");
+  await message.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(title(page)).toHaveText("*opened.3mf - Ares");
+  expect((await read(page, "opened.3mf")).equals(PROJECT)).toBe(true);
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("opened.3mf - Ares");
+  expect(await positions(page, "opened.3mf")).toContain(130);
+});
+test("an edit made while the file is written stays unsaved", async ({ page }) => {
+  await start(page);
+  await open(page);
+  await page.evaluate(() => {
+    const { createWritable } = FileSystemFileHandle.prototype;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    Object.assign(window, { release, writing: false });
+    FileSystemFileHandle.prototype.createWritable = async function (options) {
+      Object.assign(window, { writing: true });
+      await gate;
+      return createWritable.call(this, options);
+    };
+  });
+  await move(page, 130);
+  await file(page, "Save Project");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { writing: boolean }).writing)).toBe(true);
+  await move(page, 140);
+  await page.evaluate(() => (window as unknown as { release: () => void }).release());
+  await expect.poll(() => positions(page, "opened.3mf")).toContain(130);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(title(page)).toHaveText("*opened.3mf - Ares");
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("opened.3mf - Ares");
+  expect(await positions(page, "opened.3mf")).toContain(140);
+});
+test("a new project does not write the file of the one before", async ({ page }) => {
+  await start(page);
+  await open(page);
+  await file(page, "New Project");
+  await expect(title(page)).toHaveText("Ares");
+  await importCube(page);
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("saved - Ares");
+  expect(await suggested(page)).toEqual(["cube10.3mf"]);
+  expect((await read(page, "opened.3mf")).equals(PROJECT)).toBe(true);
+});

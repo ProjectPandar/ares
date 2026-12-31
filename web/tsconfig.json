@@ -8,5 +8,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["e2e", "pages", "playwright.config.ts", "playwright.pages.config.ts"]
+  "include": ["e2e", "pages", "app/src/fileSystemAccess.d.ts", "playwright.config.ts", "playwright.pages.config.ts"]
 }
