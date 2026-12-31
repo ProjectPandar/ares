@@ -3,7 +3,10 @@ import type {
   OptionMap,
   OptionValue,
   ParsedPresetBundle,
+  PresetCatalog,
+  ProfileSelection,
   ProfileSliceOptions,
+  ProjectPresetSelection,
   Scene,
   SliceResult,
   SlicingStatus,
@@ -11,6 +14,7 @@ import type {
 import { currentPreferences } from "./preferenceActions";
 import { extruderOverrides } from "./extruders";
 import { presetCatalog } from "./presetCatalog";
+import { FROM_PROJECT } from "./projectPresets";
 import { slicer } from "./slicer";
 import { decodeOptions } from "./typedSettings";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
@@ -36,6 +40,39 @@ export async function profileRequest(
     overrides: includeOverrides ? await overrideTokens({ ...filamentProject, ...processDraft }) : undefined,
   };
   return { selection: { machine: printer, process: process!, filaments }, options };
+}
+
+export type DocumentArguments =
+  | {
+      kind: "profiles";
+      catalog: PresetCatalog;
+      profiles: ProfileSelection | ProjectPresetSelection;
+      request: ProfileSliceOptions;
+    }
+  | { kind: "overrides"; overrides: Record<string, string | string[]> };
+
+/** Arguments of Save Project and both window exports: the chosen presets, the project's own presets, or the geometry's overrides. */
+export async function documentArguments(): Promise<DocumentArguments> {
+  const { file, scene, presetSelection, overrides, processDraft } = useApp.getState();
+  if (presetSelection) {
+    const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
+    return { kind: "profiles", catalog: await presetCatalog(), profiles, request };
+  }
+  if (file!.kind === "stl-batch" || file!.kind === "step" || file!.kind === "model") {
+    return { kind: "overrides", overrides: await overrideTokens(overrides) };
+  }
+  const preset_edits = await presetEdits();
+  return {
+    kind: "profiles",
+    catalog: await presetCatalog(),
+    profiles: FROM_PROJECT,
+    request: {
+      seed: 0,
+      placement: "none",
+      overrides: await overrideTokens(overrides),
+      ...(preset_edits.length ? { preset_edits } : {}),
+    },
+  };
 }
 
 export type PresetEdit = {
