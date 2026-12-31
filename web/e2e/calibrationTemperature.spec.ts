@@ -122,7 +122,7 @@ test("Calibration > Temperature dialog matches Temp_Calibration_Dlg and slices l
   await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
   await expect(temp).toBeHidden({ timeout: 60_000 });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
-  await expect(page.locator(".titlebar-title")).toHaveText("Nozzle temperature test - Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*Nozzle temperature test - Ares");
   await expect(page.getByTestId("object-list").getByRole("treeitem", { name: "temperature_tower.drc" })).toBeVisible();
 
   // Slice in the browser and save the prepared project for the pinned probe.

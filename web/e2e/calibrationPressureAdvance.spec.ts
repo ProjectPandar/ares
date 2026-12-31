@@ -100,7 +100,7 @@ test("Calibration > Pressure advance dialog matches PA_Calibration_Dlg and slice
   await pa.getByRole("button", { name: "OK", exact: true }).click();
   await expect(pa).toBeHidden({ timeout: 60_000 });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
-  await expect(page.locator(".titlebar-title")).toHaveText("Pressure Advance Test - Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*Pressure Advance Test - Ares");
   await expect(page.getByTestId("object-list").getByRole("treeitem", { name: "tower_with_seam.drc" })).toBeVisible();
 
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
