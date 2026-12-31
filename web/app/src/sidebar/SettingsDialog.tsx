@@ -6,6 +6,7 @@ import { resetPrinterDraft, setPrinterOverride, setPrinterOverrides } from "../s
 import { deletePrinterPreset } from "../state/printerPresetActions";
 import { useApp } from "../state/store";
 import { decodeOptions, tabValues } from "../state/typedSettings";
+import { slotElement } from "./optionFieldShared";
 import { ModeSwitch } from "./ModeSwitch";
 import { SettingsPages } from "./SettingsPages";
 import { FILAMENT_PAGES, PRINTER_PAGES } from "./presetLayout";
@@ -70,6 +71,13 @@ export function SettingsDialog({
     if (deletePrompt && confirmDelete.current && !confirmDelete.current.open) confirmDelete.current.showModal();
   }, [deletePrompt]);
   const selectedFilament = selection?.filaments[slot];
+  const projectNames =
+    project?.filament_settings_id ?? settings?.project?.filament_settings_id ?? typed?.project?.filament_settings_id;
+  const projectSlotName =
+    project || (!selection && settings)
+      ? String(Array.isArray(projectNames) ? (projectNames[slot] ?? "") : (projectNames ?? ""))
+      : "";
+  const fetchName = selectedName ?? (projectSlotName || undefined);
   useEffect(() => {
     if (!project) return;
     let stale = false;
@@ -81,17 +89,17 @@ export function SettingsDialog({
     };
   }, [project, defs]);
   useEffect(() => {
-    if (!selectedName) return;
+    if (!fetchName) return;
     let stale = false;
     void presetCatalog().then(async (catalog) => {
-      const config = await catalog.presetConfig(printer ? "machine" : "filament", selectedName);
+      const config = await catalog.presetConfig(printer ? "machine" : "filament", fetchName);
       const decoded = await decodeOptions(defs, config);
-      if (!stale) setFetched({ name: selectedName, vendors, imports, values: { ...config, ...decoded } });
+      if (!stale) setFetched({ name: fetchName, vendors, imports, values: { ...config, ...decoded } });
     });
     return () => {
       stale = true;
     };
-  }, [selectedName, defs, printer, vendors, imports]);
+  }, [fetchName, defs, printer, vendors, imports]);
   const values = selectedName
     ? fetched?.name === selectedName && fetched.vendors === vendors && fetched.imports === imports
       ? fetched.values
@@ -256,19 +264,25 @@ export function SettingsDialog({
                   ? {
                       overrides: printer ? draft : { ...(project ? overrides : {}), ...draft },
                       onWrite: (key: string, value: OptionValue | undefined) => {
+                        const presetName =
+                          typeof name === "string" && name
+                            ? name
+                            : (selectedFilament ??
+                              (Array.isArray(values.filament_settings_id)
+                                ? String(values.filament_settings_id[slot] ?? "")
+                                : String(values.filament_settings_id ?? "")));
+                        const original = fetched?.name === presetName ? fetched.values[key] : values[key];
+                        const stored =
+                          value === undefined || !Array.isArray(original) || Array.isArray(value)
+                            ? value
+                            : (original.map((item, index) =>
+                                index === 0 ? slotElement(value, original[0]) : item,
+                              ) as OptionValue);
                         if (printer) {
-                          setPrinterOverride(key, value, values[key]);
+                          setPrinterOverride(key, stored, original);
                           return;
                         }
-                        const projectName = Array.isArray(values.filament_settings_id)
-                          ? String(values.filament_settings_id[slot] ?? "")
-                          : String(values.filament_settings_id ?? "");
-                        setFilamentOverride(
-                          typeof name === "string" && name ? name : (selectedFilament ?? projectName),
-                          key,
-                          value,
-                          values[key],
-                        );
+                        setFilamentOverride(presetName, key, stored, original);
                       },
                       ...(printer ? { onOpenBedShape: () => setBedShape(bedShapeValues(values, draft)) } : {}),
                     }

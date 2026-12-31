@@ -283,8 +283,18 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       ];
     }
     case "recalculateFlushingVolumes": {
-      const { catalogId, selection, options, slot } = request;
-      return [JSON.parse(recalculateFlushingVolumes(catalogFor(catalogId, catalogs), selection, options, slot)), []];
+      const { catalogId, selection, options, slots } = request;
+      return [
+        JSON.parse(
+          recalculateFlushingVolumes(
+            catalogFor(catalogId, catalogs),
+            selection,
+            options,
+            slots === undefined ? undefined : Int32Array.from(slots),
+          ),
+        ),
+        [],
+      ];
     }
     case "sliceStl":
       replaceViewer();

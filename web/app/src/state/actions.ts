@@ -23,7 +23,7 @@ import {
   sessionRestored,
   updateCompatible,
 } from "./presets";
-import { saveProjectSelection, withoutProject } from "./presetPersistence";
+import { projectFilamentState, saveProjectSelection } from "./presetPersistence";
 import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
@@ -121,17 +121,10 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
     const geometry = imported?.info.effective_strategy === "geometry";
-    // The import replaces the scene; a replaced 3MF's project config, and the palette and flush data the selection
-    // took from it, go with that scene as on New project (newProject below).
-    const replacesProject = Boolean(useApp.getState().scene?.settings);
     // Plater.cpp:9451–9622 only loads the project presets and project config when config was loaded; any other file
     // adds its model only (Model::read_from_file, Plater.cpp:9835), so the selection keeps its palette and flush data.
     useApp.setState({
-      presetSelection: projectPresets
-        ? null
-        : selection && replacesProject && !geometry
-          ? withoutProject(selection)
-          : selection,
+      presetSelection: projectPresets ? null : selection,
       ...(projectPresets
         ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
         : {}),
@@ -212,14 +205,17 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
 
 /**
  * Plater::new_project (Plater.cpp:16064) with the Keep answer: the model, its plates and slices go, the
- * selected presets and their edits stay. An opened 3MF's own presets go with its scene.
+ * selected presets, their edits and the project's palette and flush data stay. A selection without its
+ * own filamentProject takes the opened project's config from the scene before the scene goes away.
  */
 export async function newProject() {
   cancelSessionImports();
   await filamentPicksCommitted();
-  const { plater, presetSelection: selection } = useApp.getState();
+  const { plater, presetSelection: selection, scene } = useApp.getState();
+  const savedProject =
+    selection && !selection.filamentProject ? projectFilamentState(scene?.settings ?? null) : undefined;
   useApp.setState({
-    ...(selection ? { presetSelection: withoutProject(selection) } : { compatible: null, printerPanel: null }),
+    ...(selection ? { presetSelection: selection } : { compatible: null, printerPanel: null }),
     file: null,
     scene: null,
     sessionSettings: null,
@@ -254,7 +250,7 @@ export async function newProject() {
     objectInfoLoad: null,
   });
   void plater?.free();
-  if (selection) await updateCompatible();
+  if (selection) await updateCompatible(savedProject);
 }
 export function selectObject(id: number | null) {
   setSelectionMode("instance");

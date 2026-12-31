@@ -528,7 +528,7 @@ async function commitFilamentPick(slot: number, filament: string) {
   let failure: Error | undefined;
   if (currentPreferences().autoCalculateFlush === "all") {
     try {
-      project = (await recalculatedProject({ ...selection, filaments }, slot + 1)) ?? project;
+      project = (await recalculatedProject({ ...selection, filaments }, [slot + 1])) ?? project;
     } catch (error) {
       failure = error as Error;
     }
