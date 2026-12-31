@@ -99,8 +99,15 @@ pub(super) fn merged_profile_raw(
         "compatible_machine_expression_group",
         "compatible_process_expression_group",
     ];
+    // full_fff_config has joined the device options and stores their counts for several filaments only
+    // (PresetBundle.cpp:5973-6000, 6076).
+    let window = profile.full_fff_config.is_some();
+    if window {
+        merged.remove(crate::profiles::FILAMENT_DEV_COUNT_KEY);
+    }
     for (key, value) in profile_raw.entries() {
-        if filament_keys.contains(key) || dynamic_groups.contains(&key.as_str()) {
+        let per_slot = filament_keys.contains(key) && !(window && device::is_key(key));
+        if per_slot || dynamic_groups.contains(&key.as_str()) {
             continue;
         }
         merged.insert(key.clone(), value.clone());
@@ -334,11 +341,12 @@ pub(super) fn merged_profile_raw(
         merged.insert(key, value);
     }
 
-    device::apply(
-        &mut merged,
-        filament_raws,
-        selected > 0 && selected == embedded_count,
-        profile.full_fff_config.is_some(),
-    )?;
+    if !window {
+        device::apply(
+            &mut merged,
+            filament_raws,
+            selected > 0 && selected == embedded_count,
+        )?;
+    }
     Ok(merged)
 }

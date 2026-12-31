@@ -25,6 +25,7 @@ pub use project_refresh::{
     ProjectEmbeddedPreset,
 };
 pub mod published;
+pub(crate) use project_refresh::filament_dev::COUNT_KEY as FILAMENT_DEV_COUNT_KEY;
 pub(crate) use project_refresh::keys::is_printer_option_key as printer_option_key;
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
