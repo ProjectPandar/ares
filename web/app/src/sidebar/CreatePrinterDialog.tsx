@@ -180,6 +180,9 @@ export function CreatePrinterDialog({
         if (stale) return;
         setPage2Choices(result);
         if (!page2Vendor && result.vendors.length > 0) setPage2Vendor(result.vendors[0]);
+      })
+      .catch((cause: unknown) => {
+        if (!stale) setError((cause as Error).message);
       });
     return () => {
       stale = true;
@@ -199,6 +202,9 @@ export function CreatePrinterDialog({
           diagnostics: [],
           missing_parents: [],
         });
+      })
+      .catch((cause: unknown) => {
+        if (!stale) setError((cause as Error).message);
       });
     return () => {
       stale = true;
