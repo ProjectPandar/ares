@@ -117,7 +117,7 @@ fn preset(
         })
         .cloned()
         .collect();
-    let values = dirty_options
+    let mut values: BTreeMap<String, OpenedValue> = dirty_options
         .iter()
         .filter_map(|key| {
             state
@@ -128,6 +128,23 @@ fn preset(
                 .map(|value| (key.clone(), OpenedValue::from(value)))
         })
         .collect();
+    let edited_inherits = state
+        .edited
+        .config
+        .0
+        .get("inherits")
+        .and_then(|value| value.token())
+        .unwrap_or_default();
+    let selected_inherits = state
+        .selected
+        .config
+        .0
+        .get("inherits")
+        .and_then(|value| value.token())
+        .unwrap_or_default();
+    if edited_inherits != selected_inherits {
+        values.insert("inherits".to_owned(), OpenedValue::Text(edited_inherits));
+    }
     OpenedPreset {
         name: state.edited.name.clone(),
         dirty: state.dirty,
