@@ -256,6 +256,8 @@ test("Object handles of one copy of a two-copy object sync the other copy and sl
   test.setTimeout(300_000);
   const dir = `${artifacts}copies/`;
   const project = await openProject(page, dir, COPIES, "two-instances.3mf");
+  await page.getByTestId("object-list").getByRole("button", { name: "Toggle parts" }).click();
+  await page.getByTestId("object-list").getByRole("treeitem", { name: "Instance 1", exact: true }).click();
   await setField(page, "Rotate (relative)", "Z", "45");
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
@@ -391,4 +393,38 @@ test("Object Scale handles follow a body drag during the drag and stay there aft
   const frame = (await shownGizmo(page))!;
   await page.mouse.up();
   await expectHandlesStay(page, "body drag", rest, preview, frame);
+});
+
+test("Object coordinates move each selected copy along its own rotation", async ({ page }) => {
+  test.setTimeout(300_000);
+  const dir = `${artifacts}copies-object-move/`;
+  await openProject(page, dir, COPIES, "two-instances.3mf");
+  const list = page.getByTestId("object-list");
+  await list.getByRole("button", { name: "Toggle parts" }).click();
+  await list.getByRole("treeitem", { name: "Instance 1", exact: true }).click();
+  await setField(page, "Rotate (relative)", "Z", "45");
+  // Whole object: both copies selected. The arrow follows the first selected volume's instance
+  // axes (`Selection::get_bounding_box_in_reference_system`, copy A's Rz45), while each copy
+  // moves along its own rotation (`Selection::translate`, `Selection.cpp:1283-1297`).
+  await list.locator(".object-row:not(.plate-row)").first().click();
+  await coordinates(page).selectOption("object");
+  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await gizmoButton(page, "Move").click();
+  await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "move", coordinates: "object" });
+  const before = await matrices(page);
+  const preview = await dragHandle(page, "x", 0.8);
+  const after = await previewMatchesRelease(page, preview, 0);
+  // Copy B keeps identity rotation and moves along world X by the same length as copy A's own X.
+  const a = [(after[12] - before[0][12]) / c, (after[13] - before[0][13]) / c, 0];
+  expect(a[0]).toBeGreaterThan(0.2);
+  expect(Math.abs(a[0] - a[1])).toBeLessThan(1e-6);
+  expect(Math.abs(after[12] - before[0][12] - (after[13] - before[0][13]))).toBeLessThan(1e-6);
+  await expect
+    .poll(async () => {
+      const now = await matrices(page);
+      return Math.max(Math.abs(now[1][12] - before[1][12] - a[0]), Math.abs(now[1][13] - before[1][13]));
+    }, "copy B moves along its own X by the same length")
+    .toBeLessThan(1e-6);
+  expect(distance(after.slice(0, 12), RZ45), "copy A keeps Rz45 linear").toBeLessThan(1e-6);
+  expect(preview.length).toBe(16);
 });
