@@ -4,7 +4,7 @@ mod measured;
 mod model;
 
 /// `parse_hex` (`FilamentMixer.cpp:100-108`): `#%02x%02x%02x` of a string of seven or more characters.
-fn parse_hex(hex: &str) -> Option<[u8; 3]> {
+pub(crate) fn parse_hex(hex: &str) -> Option<[u8; 3]> {
     let digits = hex.strip_prefix('#')?.get(..6)?;
     let channel = |index: usize| u8::from_str_radix(&digits[2 * index..2 * index + 2], 16).ok();
     Some([channel(0)?, channel(1)?, channel(2)?])

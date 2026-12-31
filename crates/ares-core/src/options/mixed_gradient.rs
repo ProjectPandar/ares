@@ -1,3 +1,4 @@
+use crate::filament_mixer::{blend_color_multi, parse_hex};
 use serde::Serialize;
 
 enum NumberError {
@@ -250,4 +251,52 @@ pub fn mixed_gradient_preview(range: &str, curve: &str) -> GradientPreview {
         anchors: output,
         samples,
     }
+}
+
+/// `mixed_gradient_ramp` (`FilamentBitmapUtils.cpp:215-284`): the vertical fade of a two-component
+/// mixed gradient slot, ordered bottom-to-top (`ramp[0]` is the bottom, the last band the top).
+/// An invalid component colour becomes `#D9D9D9`; any other slot returns an empty ramp.
+pub fn mixed_gradient_ramp(
+    gradient: bool,
+    components: &[i32],
+    colours: &[String],
+    range: &str,
+    curve: &str,
+) -> Vec<String> {
+    if !gradient || components.len() != 2 {
+        return Vec::new();
+    }
+    let component_colour = |id: i32| {
+        usize::try_from(id - 1)
+            .ok()
+            .and_then(|index| colours.get(index))
+            .filter(|colour| parse_hex(colour).is_some())
+            .cloned()
+            .unwrap_or_else(|| "#D9D9D9".to_owned())
+    };
+    let first = component_colour(components[0]);
+    let second = component_colour(components[1]);
+    let parsed = if curve.is_empty() {
+        Vec::new()
+    } else {
+        parse_curve(curve).unwrap_or_default()
+    };
+    let [start, end] = parse_range(range);
+    let anchors = if parsed.len() >= 2 {
+        parsed
+    } else {
+        vec![([0.0, start], [None, None]), ([1.0, end], [None, None])]
+    };
+    let sampled = Curve::new(anchors).expect("anchors contain at least two points");
+    (0..64)
+        .map(|index| {
+            let t = (index as f64 + 0.5) / 64.0;
+            let first_weight = (sampled.sample(t) * 10000.0).round() as i32;
+            let second_weight = 10000 - first_weight;
+            blend_color_multi(
+                &[first.as_str(), second.as_str()],
+                &[first_weight, second_weight],
+            )
+        })
+        .collect()
 }
