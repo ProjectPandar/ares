@@ -1,5 +1,5 @@
 // Plate icon column and name edit icon (`PartPlate::render_icons`, PartPlate.cpp:2586-2755).
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
@@ -63,7 +63,6 @@ test("plate icons draw the source column and name edit icon, hover tooltips, dar
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   const path = `${artifacts}icons.3mf`;
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, saveProjectFixture());
   await openFixture(page, path);
   const list = await icons(page);
@@ -93,7 +92,6 @@ test("plate icon clicks run the existing page functions and lock shows the lock 
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   const path = `${artifacts}actions.3mf`;
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, saveProjectFixture());
   await openFixture(page, path);
 
@@ -141,7 +139,6 @@ test("H2D adds the filament grouping icon and opens the grouping dialog", async 
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   const path = `${artifacts}h2d-icons.3mf`;
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, saveProjectFixture());
   await openFixture(page, path);
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
@@ -165,7 +162,6 @@ test("move front puts the clicked plate first and undo restores the old order", 
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   const path = `${artifacts}move-front.3mf`;
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, saveProjectFixture());
   await openFixture(page, path);
   await expect(page.getByRole("treeitem", { name: /Plate 1 \(Bracket plate\)/ })).toBeVisible();
@@ -186,11 +182,9 @@ test("move front puts the clicked plate first and undo restores the old order", 
 });
 
 test("hovering the empty bed draws no frames and icon hover draws only when the icon changes", async ({ page }) => {
-  test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   const path = `${artifacts}hover-frames.3mf`;
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, saveProjectFixture());
   await openFixture(page, path);
   await settled(page);
@@ -206,13 +200,11 @@ test("hovering the empty bed draws no frames and icon hover draws only when the 
   const draws = () => page.evaluate(() => (window as unknown as { hoverDraws: number }).hoverDraws);
   await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.75);
   await page.mouse.move(box.x + box.width * 0.36, box.y + box.height * 0.75);
-  await page.waitForTimeout(100);
   expect(await draws()).toBe(0);
   const deletePoint = await point(page, 0, "delete");
   await page.mouse.move(deletePoint.x, deletePoint.y);
   await expect.poll(draws).toBe(1);
   await page.mouse.move(deletePoint.x + 1, deletePoint.y + 1);
-  await page.waitForTimeout(100);
   expect(await draws()).toBe(1);
   const orientPoint = await point(page, 0, "orient");
   await page.mouse.move(orientPoint.x, orientPoint.y);
