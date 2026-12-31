@@ -527,6 +527,7 @@ export class Viewport {
     this.#scene.remove(this.#bed);
     disposeGeometries(this.#bed);
     this.#bed = buildPlates(shape, origins, current, this.#plateMaterials, this.#overlays);
+    this.#bedView = undefined;
     this.#scene.add(this.#bed);
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
@@ -962,6 +963,7 @@ export class Viewport {
       this.#plateMaterials,
       this.#overlays,
     );
+    this.#bedView = undefined;
     this.#scene.add(this.#bed);
     this.render();
   }
