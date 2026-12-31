@@ -113,7 +113,7 @@ test("range rows print exact half ties as C printf does", async ({ page }) => {
   const files = unzipSync(readFileSync("../tests/parity/custom-gcode-overview/two-plates.3mf"));
   const path = "Metadata/project_settings.config";
   const config = JSON.parse(strFromU8(files[path]));
-  config.outer_wall_speed = "12.5";
+  config.outer_wall_speed = "4.5";
   files[path] = strToU8(JSON.stringify(config));
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
@@ -129,5 +129,5 @@ test("range rows print exact half ties as C printf does", async ({ page }) => {
   await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
   await page.getByTestId("view-type").selectOption("Speed");
   const rows = page.getByTestId("legend").locator(".legend-range li");
-  await expect(rows.last()).toHaveText(printf(12.5, 0));
+  await expect(rows.last()).toHaveText(printf(4.5, 0));
 });
