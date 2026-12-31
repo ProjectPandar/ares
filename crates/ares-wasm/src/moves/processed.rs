@@ -33,6 +33,8 @@ impl SliceOutput {
             prime_tower_outside: output.prime_tower_outside,
             estimation,
             custom_gcode_overview: Vec::new(),
+            filament_map: output.result.filament_map.clone(),
+            filament_change_stats: output.result.filament_change_stats,
         }
     }
 }

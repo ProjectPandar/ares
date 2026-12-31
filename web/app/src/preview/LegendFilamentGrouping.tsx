@@ -2,10 +2,10 @@
 import type { Toolpaths } from "@ares-slicer/wasm";
 import { useState } from "react";
 import { slicePlate } from "../state/actions";
-import { extruderState } from "../state/extruders";
 import { openPlateGroupingDialog, readPlateGrouping, writePlateGrouping } from "../state/plateGrouping";
 import { useApp } from "../state/store";
 import { stringList } from "../sidebar/options";
+import { groupingComparison } from "./filamentGroupingText";
 
 const SUPPORT_PREFIX_TYPES = new Set(["PLA", "PA", "ABS"]);
 
@@ -20,6 +20,7 @@ export function LegendFilamentGrouping({ toolpaths, viewType }: { toolpaths: Too
   const scene = useApp((state) => state.scene);
   const plateGrouping = useApp((state) => state.plateGrouping);
   const currentPlate = useApp((state) => state.currentPlate);
+  const slice = useApp((state) => state.slice);
   const [confirming, setConfirming] = useState(false);
   if (!panel?.bbl || panel.nozzleDiameters.length <= 1) return null;
   if (viewType !== "Summary" && viewType !== "ColorPrint") return null;
@@ -31,19 +32,17 @@ export function LegendFilamentGrouping({ toolpaths, viewType }: { toolpaths: Too
     (value) => value === "1" || value.toLowerCase() === "true",
   );
   const used = toolpaths.filamentLegend.rows.map((row) => row.extruderId);
-  const fallbackMaps = extruderState().storedMap.map(Number);
-  const maps = plateGrouping?.maps ?? used.map((_, index) => fallbackMaps[index] ?? 1);
+  const maps = slice.status === "done" ? slice.filamentMap : [];
   const nozzle = (filament: number) => (maps[filament] === 1 ? 1 : 2);
   const filaments = (side: number) => used.filter((filament) => nozzle(filament) === side);
-  const legend = toolpaths.filamentLegend;
-  const flushWeight = legend.flushedVolumes.reduce(
-    (sum, volume, index) => sum + volume * (legend.filamentDensities[index] ?? 0) * 0.001,
-    0,
+  const stats = slice.status === "done" ? slice.filamentChangeStats : null;
+  const { anyMoreToBest, anyLessToSingle, tip } = groupingComparison(
+    stats ?? {
+      single: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
+      best: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
+      curr: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
+    },
   );
-  const curWeight = Math.trunc(flushWeight);
-  const curChanges = legend.stats.totalFilamentChanges;
-  const nonOptimal = (plateGrouping?.mode ?? "Auto For Flush") !== "Auto For Flush";
-  const showSingle = !nonOptimal && curChanges > 0;
   const chip = (filament: number) => {
     const type = types[filament] ?? "";
     const color = colours[filament] ?? "#888888";
@@ -77,16 +76,14 @@ export function LegendFilamentGrouping({ toolpaths, viewType }: { toolpaths: Too
         </div>
       </div>
       <p className="filament-group-guidance">Please place filaments on the printer based on grouping result.</p>
-      {nonOptimal ? (
-        <div className="filament-group-tips">
+      {anyMoreToBest ? (
+        <div className="filament-group-tips filament-group-not-optimal">
           <p>Tips:</p>
           <p>Current grouping of slice result is not optimal.</p>
-          <p>{`Increase ${curWeight} filament and ${curChanges} changes compared to optimal grouping.`}</p>
+          <p>{tip}</p>
         </div>
       ) : (
-        showSingle && (
-          <p className="filament-group-tips">{`Save ${curWeight} filament and ${curChanges} changes compared to a printer with one nozzle.`}</p>
-        )
+        anyLessToSingle && tip && <p className="filament-group-tips">{tip}</p>
       )}
       <div className="filament-group-actions">
         <a
@@ -99,7 +96,7 @@ export function LegendFilamentGrouping({ toolpaths, viewType }: { toolpaths: Too
         >
           ?
         </a>
-        {nonOptimal && (
+        {anyMoreToBest && (
           <button type="button" className="link-button" onClick={() => setConfirming(true)}>
             Set to Optimal
           </button>

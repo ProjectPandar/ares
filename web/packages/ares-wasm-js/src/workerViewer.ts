@@ -89,7 +89,22 @@ export function activatePlateViewer(sessionId: number, plate: number): boolean {
 /** A plain STL slice records no moves, so it has neither preview data nor a printable-area check. */
 export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transferable[]] {
   const gcodeCheckResult = emptyGCodeCheckResult();
-  return [{ gcode, toolpaths: null, gcodeCheckResult, primeTowerOutside: false, warnings: [] }, [gcode.buffer]];
+  return [
+    {
+      gcode,
+      toolpaths: null,
+      gcodeCheckResult,
+      primeTowerOutside: false,
+      warnings: [],
+      filamentMap: [],
+      filamentChangeStats: {
+        single: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
+        best: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
+        curr: { filament_flush_weight: 0, flush_filament_change_count: 0, filament_change_count: 0 },
+      },
+    },
+    [gcode.buffer],
+  ];
 }
 
 export function processedResult(output: SliceOutput): [SliceResult, Transferable[]] {
@@ -103,7 +118,11 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let checkJson: string;
     let warnings: SlicingWarning[];
     let customGcodeOverview: Toolpaths["customGcodeOverview"];
+    let filamentMap: number[];
+    let filamentChangeStats: SliceResult["filamentChangeStats"];
     try {
+      filamentMap = Array.from(output.filamentMap);
+      filamentChangeStats = JSON.parse(output.filamentChangeStats) as SliceResult["filamentChangeStats"];
       gcode = owned(output.takeGcode());
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
@@ -180,7 +199,16 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       ? [heightsWidths.buffer, segmentPositions.buffer, segmentAngles.buffer]
       : [];
     const result: [SliceResult, Transferable[]] = [
-      { gcode, toolpaths, pathConflict, gcodeCheckResult, primeTowerOutside, warnings },
+      {
+        gcode,
+        toolpaths,
+        pathConflict,
+        gcodeCheckResult,
+        primeTowerOutside,
+        warnings,
+        filamentMap: filamentMap!,
+        filamentChangeStats: filamentChangeStats!,
+      },
       [
         gcode.buffer,
         values.buffer,

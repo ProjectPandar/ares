@@ -449,8 +449,24 @@ export interface GCodeCheckResult {
   filamentPrintableConflict: number[];
 }
 
+export interface FilamentChangeStats {
+  filament_flush_weight: number;
+  flush_filament_change_count: number;
+  filament_change_count: number;
+}
+
+export interface FilamentChangeStatsSet {
+  single: FilamentChangeStats;
+  best: FilamentChangeStats;
+  curr: FilamentChangeStats;
+}
+
 export interface SliceResult {
   gcode: Uint8Array<ArrayBuffer>;
+  /** `Print::get_filament_maps()` of the finished slice: 1-based nozzle per filament. */
+  filamentMap: number[];
+  /** `Print::statistics_by_extruder()` (`Print.hpp:1027-1035`). */
+  filamentChangeStats: FilamentChangeStatsSet;
   /** Preview data; `null` for `sliceStl`, which the engine does not record moves for yet. */
   toolpaths: Toolpaths | null;
   /** The non-fatal conflict found during path preparation, if any. */

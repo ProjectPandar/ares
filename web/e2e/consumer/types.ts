@@ -20,6 +20,7 @@ import {
   type Rgb,
   type ViewColors,
   type ViewerRenderSettings,
+  type FilamentChangeStatsSet,
   type ConfigValue,
   type CustomGCodeOverviewRow,
   EXTRUSION_ROLES,
@@ -171,6 +172,8 @@ export const checks = [
         gcodeCheckResult: GCodeCheckResult;
         primeTowerOutside: boolean;
         warnings: SlicingWarning[];
+        filamentMap: number[];
+        filamentChangeStats: FilamentChangeStatsSet;
       }
     >
   >(),

@@ -1,6 +1,6 @@
 use crate::MoveBuffers;
 use ares_core::gcode_processor::{
-    ChunkedMoves, GCodeCheckResult, PathConflict, PrintEstimatedStatistics,
+    ChunkedMoves, FilamentChangeStatsSet, GCodeCheckResult, PathConflict, PrintEstimatedStatistics,
 };
 use ares_vgcode::{
     CustomGCodeOverviewRow, FilamentLegend, MovesSlider, OptionType, SequentialView, ViewerImpl,
@@ -20,6 +20,8 @@ pub struct SliceOutput {
     prime_tower_outside: bool,
     estimation: crate::estimation::Estimation,
     pub(crate) custom_gcode_overview: Vec<CustomGCodeOverviewRow>,
+    filament_map: Vec<i32>,
+    filament_change_stats: FilamentChangeStatsSet,
 }
 
 mod processed;
@@ -73,6 +75,18 @@ impl SliceOutput {
         self.prime_tower_outside
     }
 
+    /// `Print::get_filament_maps()` of the finished slice: 1-based nozzle per filament.
+    #[wasm_bindgen(getter, js_name = filamentMap)]
+    pub fn filament_map(&self) -> Vec<i32> {
+        self.filament_map.clone()
+    }
+
+    /// `Print::statistics_by_extruder()` as JSON.
+    #[wasm_bindgen(getter, js_name = filamentChangeStats)]
+    pub fn filament_change_stats(&self) -> String {
+        serde_json::to_string(&self.filament_change_stats)
+            .expect("FilamentChangeStatsSet serializes")
+    }
     /// Core slicing and validation warnings as JSON.
     #[wasm_bindgen(getter, js_name = warnings)]
     pub fn warnings(&self) -> String {
