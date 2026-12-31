@@ -158,3 +158,12 @@ pub(super) fn fold_to_ascii(c: char, out: &mut Vec<char>) {
     };
     out.extend(mapped.chars());
 }
+
+/// `Slic3r::fold_utf8_to_ascii` (`ASCIIFolding.cpp:1949-1972`).
+pub(crate) fn fold_utf8_to_ascii(value: &str) -> String {
+    let mut folded = Vec::with_capacity(value.len());
+    for c in value.chars() {
+        fold_to_ascii(c, &mut folded);
+    }
+    folded.into_iter().collect()
+}

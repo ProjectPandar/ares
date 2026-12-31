@@ -173,6 +173,7 @@ pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList}
 pub use project::obj::MtlLookup;
 pub use project::{PlatePictureSet, PlatePictures};
 pub use project_slice::center_of_mass;
+pub use project_slice::gcode_emit::sliced_export_filename;
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 pub use project_slice::inspect_project::{
     CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_from_models,

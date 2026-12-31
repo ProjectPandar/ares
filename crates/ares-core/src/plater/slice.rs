@@ -189,11 +189,14 @@ pub async fn slice_plater_with_profiles<'a>(
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
     let composition = request.composition();
+    let source_filename = request.request().filename.to_owned();
     let request = ProfileSliceRequest {
         placement: crate::Placement::None,
         ..request.request()
     };
-    let context = with_session_calibration(session, context).with_gui_toolpath_outside_ok(true);
+    let context = with_session_calibration(session, context)
+        .with_gui_toolpath_outside_ok(true)
+        .with_source_filename(source_filename);
     let edits = session.edits_with_reloaded_towers()?;
     let request = (request, composition);
     crate::profiles::with_edited_profile_source(session.source(), request, &edits, |mut source| {

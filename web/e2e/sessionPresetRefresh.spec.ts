@@ -49,7 +49,7 @@ async function sliceAndSave(page: Page, work: string, records: "recorded" | "unr
     page.waitForEvent("download"),
     action(page, "Export G-code file").click(),
   ]);
-  const capture = `${work}refresh_plate_1.gcode`;
+  const capture = `${work}${gcodeDownload.suggestedFilename()}`;
   await gcodeDownload.saveAs(capture);
 
   await page.getByRole("link", { name: "Prepare" }).click();
