@@ -97,7 +97,6 @@ int main(int argc, char **argv) {
     if (!in) return 3;
     std::ofstream out(argv[3], std::ios::binary);
     if (!out) return 3;
-    tbb::global_control lanes(tbb::global_control::max_allowed_parallelism, 1);
     if (mode == "weld") {
         if (argc != 5) return 2;
         uint64_t qb = std::strtoull(argv[4], nullptr, 16);
