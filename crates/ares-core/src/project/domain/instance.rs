@@ -53,16 +53,7 @@ impl Project {
     /// `Plater.cpp:10417-10424`: an instance without an assemble frame copies its transformation.
     pub fn initialize_assemble(&mut self) {
         for object in &mut self.objects {
-            for (index, instance) in object.instances.iter_mut().enumerate() {
-                if instance.assemble.is_some() {
-                    continue;
-                }
-                let transform = instance.transform;
-                instance.set_assemble((transform, [0.0; 3]));
-                if let Some(imported) = object.import_instances.get_mut(index) {
-                    imported.set_assemble((transform, [0.0; 3]));
-                }
-            }
+            initialize_object_assemble(object);
         }
     }
 
@@ -86,6 +77,15 @@ impl Project {
 }
 
 impl ProjectInstance {
+    fn initialize_assemble(&mut self) -> Option<Transform3d> {
+        if self.assemble.is_some() {
+            return None;
+        }
+        let transform = self.transform;
+        self.set_assemble((transform, [0.0; 3]));
+        Some(transform)
+    }
+
     pub(crate) fn new(
         identity: [u32; 3],
         printable: bool,
@@ -260,5 +260,17 @@ impl Project {
             .assemble()
             .unwrap_or((Transform3d::IDENTITY, [0.0; 3]));
         placed.set_assemble((with_scaling_factor(assemble, scaling), offset));
+    }
+}
+
+/// Copies the instance transformation into the assemble frame of each uninitialized instance.
+fn initialize_object_assemble(object: &mut super::ProjectObject) {
+    for (index, instance) in object.instances.iter_mut().enumerate() {
+        let transform = instance.initialize_assemble();
+        if let (Some(transform), Some(imported)) =
+            (transform, object.import_instances.get_mut(index))
+        {
+            imported.set_assemble((transform, [0.0; 3]));
+        }
     }
 }
