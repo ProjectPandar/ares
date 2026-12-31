@@ -122,6 +122,7 @@ pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
 pub use selection::SelectionScaleMode;
+pub use session::measure::{AssemblyMode, MeasureMode};
 pub use session::menu_commands::ObjectOrder;
 pub use session::{
     FixModelFailure, FixModelReport, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection,

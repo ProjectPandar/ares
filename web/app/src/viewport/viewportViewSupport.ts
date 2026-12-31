@@ -40,4 +40,5 @@ export const GIZMO_KEYS: Record<string, GizmoMode> = {
   p: "seamPainting",
   h: "fuzzyPainting",
   u: "measure",
+  y: "assemble",
 };
