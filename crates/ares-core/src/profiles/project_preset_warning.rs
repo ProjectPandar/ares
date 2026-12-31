@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use super::ProfileKind;
+use super::catalog::Catalog;
 use super::project_refresh::preset::{is_gcode_key, strings};
-use super::{PresetCatalogHandle, ProfileKind};
 use crate::SliceError;
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
@@ -23,23 +24,12 @@ pub struct ProjectPresetWarning {
     pub names: Vec<String>,
 }
 
-impl PresetCatalogHandle {
-    fn trusted_preset(&self, kind: ProfileKind, name: &str) -> bool {
-        self.catalog().trusted_preset(kind, name)
-    }
-}
-
 fn resized(mut values: Vec<String>, length: usize) -> Vec<String> {
     values.resize(length, String::new());
     values
 }
 
-fn validate_preset(
-    catalog: &PresetCatalogHandle,
-    kind: ProfileKind,
-    name: &str,
-    inherit: &str,
-) -> bool {
+fn validate_preset(catalog: &Catalog, kind: ProfileKind, name: &str, inherit: &str) -> bool {
     if catalog.trusted_preset(kind, name) {
         return true;
     }
@@ -48,7 +38,7 @@ fn validate_preset(
 
 pub(crate) fn validate_project_presets(
     settings: &ProjectSettingsRaw,
-    catalog: &PresetCatalogHandle,
+    catalog: &Catalog,
 ) -> Result<Option<ProjectPresetWarning>, SliceError> {
     let filament_count = settings
         .get("filament_diameter")

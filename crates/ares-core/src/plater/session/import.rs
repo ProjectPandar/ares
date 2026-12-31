@@ -26,10 +26,10 @@ impl PlaterSession {
             {
                 None
             } else {
-                let catalog = crate::profiles::PresetCatalogHandle::from_json(catalog_json)?;
+                let loaded = crate::profiles::loaded_catalog(catalog_json)?;
                 crate::profiles::validate_project_presets(
                     &documents.project_settings_raw,
-                    &catalog,
+                    &loaded.catalog,
                 )?
             }
         };
