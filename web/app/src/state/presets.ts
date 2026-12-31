@@ -18,6 +18,9 @@ import {
   presetCatalog,
   publishProcess,
   restoreSavedProcesses,
+  sharedCompatiblePrint,
+  sharedFilterCompatible,
+  sharedSelectCompatibleFilaments,
   startupPresetCatalog,
   updateInstalledFilaments,
   updateSystemPrinters,
@@ -116,10 +119,12 @@ export async function updateCompatible(
   useApp.setState({ compatible: { status: "filtering" } });
   try {
     const catalog = await presetCatalog();
+    if (!stillSelected()) return;
     const start = performance.now();
-    const presets = await catalog
-      .filterCompatible(selection.printer, selection.process)
-      .finally(() => performance.measure("ares:filter-compatible-presets", { start }));
+    const presets = await sharedFilterCompatible(selection.printer, selection.process).finally(() =>
+      performance.measure("ares:filter-compatible-presets", { start }),
+    );
+    if (!stillSelected()) return;
     // PresetComboBoxes.cpp:1216-1226: each filament's type and vendor for the combo's grouping.
     const values = await catalog.presetValues("filament", presets.filaments, [
       "filament_type",
@@ -146,12 +151,10 @@ export async function updateCompatible(
       return;
     }
     const { scene, installedFilaments } = useApp.getState();
-    const selected = await catalog.selectCompatibleFilaments(
-      selection.printer,
-      selection.process,
-      selection.filaments,
-      [...installedFilaments],
-    );
+    const selected = await sharedSelectCompatibleFilaments(selection.printer, selection.process, selection.filaments, [
+      ...installedFilaments,
+    ]);
+    if (!stillSelected()) return;
     const { filaments, ...filamentProject } = await catalog.normalizeFilamentSlots(selection.printer, {
       ...(project ?? selection.filamentProject ?? projectFilamentState(scene?.settings ?? null)),
       filaments: selected,
@@ -272,7 +275,7 @@ async function requestPrinterSelection(
     } else remembered = rememberedSelection(stored ?? saved);
     const process =
       printer && remembered
-        ? ((await (await presetCatalog()).compatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)
+        ? ((await sharedCompatiblePrint(printer, remembered.process).catch(() => null)) ?? undefined)
         : undefined;
     const leave = prompt
       ? await confirmPrinterLeave(printer, process, remembered?.filaments)
@@ -423,7 +426,7 @@ export async function deleteProcessPreset(name: string) {
   const current = useApp.getState().presetSelection;
   if (!current) return;
   const preferred = replacement
-    ? await catalog.compatiblePrint(current.printer, replacement).catch(() => replacement)
+    ? await sharedCompatiblePrint(current.printer, replacement).catch(() => replacement)
     : replacement;
   if (!preferred) return;
   const leave = await confirmProcessDependentLeave(preferred);

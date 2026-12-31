@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { OrcaIcon } from "../shell/icons";
 import { importedNames, presetCatalog } from "../state/presets";
+import { sharedCompatiblePrint, sharedFilterCompatible, sharedSelectCompatibleFilaments } from "../state/presetCatalog";
 import { transferCompareValues } from "../state/compareTransfer";
 import { overrideTokens } from "../state/presetSlice";
 import { useApp } from "../state/store";
@@ -42,33 +43,32 @@ function groupsFor(kind: PresetKind, names: string[], selected: string, imports:
 
 /** `DiffPresetDialog::update_compatibility` (`UnsavedChangesDialog.cpp:2551-2612`): OnlyIfWasCompatible. */
 async function updateCompatibility(kind: PresetKind, previous: Side, next: Side, installed: string[]): Promise<Side> {
-  const catalog = await presetCatalog();
   let { machine, process, filament } = next;
   if (kind === "machine" && previous.machine) {
     const [oldProcess, newProcess] = await Promise.all([
-      catalog.compatiblePrint(previous.machine, previous.process).catch(() => null),
-      machine ? catalog.compatiblePrint(machine, previous.process).catch(() => null) : Promise.resolve(null),
+      sharedCompatiblePrint(previous.machine, previous.process).catch(() => null),
+      machine ? sharedCompatiblePrint(machine, previous.process).catch(() => null) : Promise.resolve(null),
     ]);
     if (oldProcess === previous.process && newProcess !== null && newProcess !== previous.process) process = newProcess;
     const [oldFilament, newFilament] = await Promise.all([
-      catalog
-        .selectCompatibleFilaments(previous.machine, previous.process, [previous.filament], installed)
-        .catch(() => [previous.filament]),
+      sharedSelectCompatibleFilaments(previous.machine, previous.process, [previous.filament], installed).catch(() => [
+        previous.filament,
+      ]),
       machine && process
-        ? catalog
-            .selectCompatibleFilaments(machine, process, [previous.filament], installed)
-            .catch(() => [previous.filament])
+        ? sharedSelectCompatibleFilaments(machine, process, [previous.filament], installed).catch(() => [
+            previous.filament,
+          ])
         : Promise.resolve([previous.filament]),
     ]);
     if (oldFilament[0] === previous.filament && newFilament[0] !== previous.filament) filament = newFilament[0] ?? "";
   } else if (kind === "process" && machine) {
     const [oldFilament, newFilament] = await Promise.all([
-      catalog
-        .selectCompatibleFilaments(machine, previous.process, [previous.filament], installed)
-        .catch(() => [previous.filament]),
-      catalog
-        .selectCompatibleFilaments(machine, process, [previous.filament], installed)
-        .catch(() => [previous.filament]),
+      sharedSelectCompatibleFilaments(machine, previous.process, [previous.filament], installed).catch(() => [
+        previous.filament,
+      ]),
+      sharedSelectCompatibleFilaments(machine, process, [previous.filament], installed).catch(() => [
+        previous.filament,
+      ]),
     ]);
     if (oldFilament[0] === previous.filament && newFilament[0] !== previous.filament) filament = newFilament[0] ?? "";
   }
@@ -134,10 +134,11 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     if (showAll || !left.machine || !right.machine) return;
     let stale = false;
     void (async () => {
-      const catalog = await presetCatalog();
+      await Promise.resolve();
+      if (stale) return;
       const [leftCompatible, rightCompatible] = await Promise.all([
-        catalog.filterCompatible(left.machine, left.process || undefined),
-        catalog.filterCompatible(right.machine, right.process || undefined),
+        sharedFilterCompatible(left.machine, left.process || undefined),
+        sharedFilterCompatible(right.machine, right.process || undefined),
       ]);
       if (!stale) setFiltered({ left: leftCompatible, right: rightCompatible });
     })().catch(() => {});
