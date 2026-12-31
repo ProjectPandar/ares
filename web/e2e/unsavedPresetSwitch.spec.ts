@@ -73,6 +73,107 @@ test("switching a changed process asks with old and new values; Cancel and Disca
   await expect(layerHeight(page)).toHaveValue("0.14");
 });
 
+test("first window table is left aligned, indented, 22px wiki and fits 320px", async ({ page }) => {
+  await setup(page);
+  await editProcess(page);
+  await combo(page).click();
+  await page
+    .getByRole("listbox", { name: "Process preset", exact: true })
+    .getByRole("option", { name: OTHER, exact: true })
+    .click();
+  const prompt = dialog(page);
+  await expect(prompt).toBeVisible();
+  const table = prompt.locator(".unsaved-table");
+  await expect(table).toBeVisible();
+  const textLeft = (locator: import("@playwright/test").Locator) =>
+    locator.evaluate((el) => {
+      const target = el.querySelector(".unsaved-label") ?? el;
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      return range.getBoundingClientRect().left;
+    });
+  const typeLeft = await textLeft(prompt.locator(".unsaved-type"));
+  const pageLeft = await textLeft(prompt.locator(".unsaved-page"));
+  const groupLeft = await textLeft(prompt.locator(".unsaved-group"));
+  const optionLeft = await textLeft(prompt.locator(".unsaved-row .unsaved-option-cell"));
+  expect(typeLeft, `${typeLeft} < ${pageLeft} < ${groupLeft} < ${optionLeft}`).toBeLessThan(pageLeft);
+  expect(pageLeft).toBeLessThan(groupLeft);
+  expect(groupLeft).toBeLessThan(optionLeft);
+  expect(pageLeft - typeLeft).toBeGreaterThanOrEqual(8);
+  expect(groupLeft - pageLeft).toBeGreaterThanOrEqual(8);
+  expect(optionLeft - groupLeft).toBeGreaterThanOrEqual(8);
+
+  const alignment = await table.evaluate((el) => {
+    const headers = [...el.querySelectorAll("thead th")];
+    const rangeLeft = (node: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().left;
+    };
+    const row = el.querySelector(".unsaved-row")!;
+    const box = el.getBoundingClientRect();
+    return {
+      layout: getComputedStyle(el).tableLayout,
+      width: box.width,
+      parentWidth: el.parentElement!.clientWidth,
+      headerAlign: headers.map((header) => getComputedStyle(header).textAlign),
+      headerBackground: getComputedStyle(headers[0]).backgroundColor,
+      columnWidths: headers.map((header) => header.getBoundingClientRect().width / box.width),
+      oldDelta: Math.abs(rangeLeft(headers[1]) - rangeLeft(row.querySelector(".unsaved-old")!)),
+      newDelta: Math.abs(rangeLeft(headers[2]) - rangeLeft(row.querySelector(".unsaved-new")!)),
+    };
+  });
+  expect(alignment.layout).toBe("fixed");
+  expect(Math.abs(alignment.width - alignment.parentWidth)).toBeLessThanOrEqual(1);
+  expect(alignment.headerAlign).toEqual(["left", "left", "left"]);
+  expect(alignment.headerBackground).not.toBe("rgba(0, 0, 0, 0)");
+  expect(alignment.columnWidths[0]).toBeGreaterThan(0.45);
+  expect(alignment.columnWidths[0]).toBeLessThan(0.55);
+  expect(alignment.columnWidths[1]).toBeGreaterThan(0.2);
+  expect(alignment.columnWidths[1]).toBeLessThan(0.3);
+  expect(alignment.oldDelta).toBeLessThanOrEqual(1);
+  expect(alignment.newDelta).toBeLessThanOrEqual(1);
+
+  const list = prompt.locator(".unsaved-list");
+  await expect(list).toHaveCount(1);
+  const listBox = await list.evaluate((el) => ({
+    height: el.getBoundingClientRect().height,
+    overflow: getComputedStyle(el).overflowY,
+  }));
+  expect(listBox.height).toBeGreaterThanOrEqual(220);
+  expect(listBox.height).toBeLessThanOrEqual(260);
+  expect(["auto", "scroll"]).toContain(listBox.overflow);
+
+  const wiki = prompt.getByRole("link", { name: "Wiki Guide", exact: true });
+  const wikiBox = (await wiki.boundingBox())!;
+  expect(wikiBox.width).toBeCloseTo(22, 0);
+  expect(wikiBox.height).toBeCloseTo(22, 0);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  const fit = await prompt.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const outside = [...el.querySelectorAll("*")]
+      .filter((node) => {
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden") return false;
+        const rect = node.getBoundingClientRect();
+        return rect.width > 0 && (rect.left < box.left - 0.5 || rect.right > box.right + 0.5);
+      })
+      .map((node) => `${node.tagName}.${node.className}`);
+    return {
+      left: box.left,
+      right: box.right,
+      outside: outside.slice(0, 10),
+      documentWidth: document.documentElement.scrollWidth,
+      viewport: innerWidth,
+    };
+  });
+  expect(fit.left).toBeGreaterThanOrEqual(0);
+  expect(fit.right).toBeLessThanOrEqual(320);
+  expect(fit.outside).toEqual([]);
+  expect(fit.documentWidth).toBeLessThanOrEqual(fit.viewport);
+});
+
 test("switching to a compatible process does not ask about a changed filament", async ({ page }) => {
   await setup(page);
   const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
