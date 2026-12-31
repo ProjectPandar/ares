@@ -8,39 +8,28 @@ use crate::{ProfileRequest, SliceError};
 
 impl PlaterSession {
     pub fn copy_process_settings(
-        &mut self,
+        &self,
         target: ProcessSettingsTarget,
-    ) -> Result<bool, SliceError> {
+    ) -> Result<ProcessSettingsClipboard, SliceError> {
         let (kind, options) = self.project.process_settings_copy(target)?;
-        self.process_settings_clipboard = Some(ProcessSettingsClipboard { kind, options });
-        Ok(true)
-    }
-
-    pub fn can_paste_process_settings(&self, targets: &[ProcessSettingsTarget]) -> bool {
-        let Some(clipboard) = &self.process_settings_clipboard else {
-            return false;
-        };
-        targets
-            .first()
-            .is_some_and(|target| target.kind() == clipboard.kind)
+        Ok(ProcessSettingsClipboard { kind, options })
     }
 
     pub fn paste_process_settings<'a>(
         &mut self,
         targets: &[ProcessSettingsTarget],
+        clipboard: &ProcessSettingsClipboard,
         request: impl ProfileRequest<'a>,
     ) -> Result<bool, SliceError> {
-        if !self.can_paste_process_settings(targets) {
+        if !targets
+            .first()
+            .is_some_and(|target| target.kind() == clipboard.kind)
+        {
             return Ok(false);
         }
-        let clipboard = self
-            .process_settings_clipboard
-            .as_ref()
-            .expect("checked clipboard")
-            .clone();
         let global =
             self.with_profile_project(request, |project| project.global_process_tokens())?;
         self.project
-            .process_settings_paste(targets, &clipboard, &global)
+            .process_settings_paste(targets, clipboard, &global)
     }
 }

@@ -29,6 +29,7 @@ import { SimplifyMenuItem } from "./SimplifyMenuItem";
 import { SmoothMeshMenuItem } from "./SmoothMeshMenuItem";
 import { ObjectMenuParameterTable } from "./ObjectMenuParameterTable";
 import { ObjectMenuProcessSettings } from "./ObjectMenuProcessSettings";
+import { ObjectMenuMore } from "./ObjectMenuMore";
 import { shortcutAria } from "../shortcuts/labels";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
@@ -93,6 +94,16 @@ export function ObjectMenu({
   );
   const parts = partsSelection(scene ?? null, targets);
   const singleTarget = targets.length === 1 ? targets[0] : null;
+  const replaceVolume =
+    volume !== undefined
+      ? (sceneObjects?.[object]?.volumes.findIndex(({ id }) => id === volume) ?? -1)
+      : (sceneObjects?.[object]?.volumes.length ?? 0) === 1
+        ? 0
+        : -1;
+  const replaceTarget =
+    singleTarget && object >= 0 && sceneObjects?.[object]?.isCut !== true && replaceVolume >= 0
+      ? { object, volume: replaceVolume }
+      : null;
   // Whole-object multi-selection, as object indices, for the multi-selection
   // menu's Center (GUI_Factories.cpp:2224); volume/instance targets keep the
   // single-target menu only (deferred volume mode).
@@ -465,6 +476,9 @@ export function ObjectMenu({
             onClose={onClose}
           />
         </>
+      )}
+      {replaceTarget && (
+        <ObjectMenuMore object={replaceTarget.object} volume={replaceTarget.volume} disabled={busy} onClose={onClose} />
       )}
       {volume === undefined && (
         <ObjectMenuStlExport targets={targets} busy={busy} onClose={onClose} multiple={targets.length > 1} />

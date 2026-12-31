@@ -420,6 +420,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
     case "platerAddModelFile":
     case "platerLoadPartFile":
+    case "platerReplaceVolumeWithModelFile":
     case "platerPrepareGeometryFiles":
     case "platerAddGeometryFiles":
     case "platerDiscardGeometryFiles":

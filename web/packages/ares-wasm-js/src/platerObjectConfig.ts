@@ -139,6 +139,11 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
   }
 
   /** ObjectList::paste_settings_into_list: snapshot owned by the caller; returns the new layout. */
+  /** `ObjectList::smooth_mesh`: the layout plus the first broken-part notice, if any. */
+  smoothMesh(object: number, volume: number | null, keepPainting: boolean): Promise<SmoothMeshResult> {
+    return this.edit<SmoothMeshResult>({ op: "smoothMesh", object, volume, keepPainting });
+  }
+
   async pasteProcessSettings(
     targets: readonly (readonly [number, number | null])[],
     clipboard: ProcessSettingsClipboard,

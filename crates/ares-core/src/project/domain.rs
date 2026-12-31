@@ -33,6 +33,7 @@ pub(crate) mod painting;
 pub(crate) mod placement;
 pub(crate) mod process_settings;
 mod repair;
+pub(crate) mod replace;
 mod shared_mesh;
 mod sharing;
 mod simplify;
@@ -436,6 +437,59 @@ impl ProjectVolume {
 
     /// Rebinds `mesh_preparation` to this volume's already-normalized live frame and unique id
     /// while preserving `source_shift` (`ModelVolume::Source::mesh_offset`, `Model.cpp:649-670`).
+    pub(crate) fn set_volume_type_for_replace(&mut self, volume_type: ProjectVolumeType) {
+        self.volume_type = volume_type;
+    }
+
+    pub(crate) fn copy_config_from(&mut self, old: &Self) {
+        self.region_overrides = old.region_overrides.clone();
+        self.other_options = old.other_options.clone();
+        self.config_edits = old.config_edits.clone();
+        self.cut_connector = old.cut_connector.clone();
+    }
+
+    pub(crate) fn set_transform(&mut self, transform: Transform3d) {
+        self.transform = transform;
+    }
+
+    pub(crate) fn set_source_provenance(
+        &mut self,
+        filename: &str,
+        offset: [f64; 3],
+        object_index: i32,
+        volume_index: i32,
+    ) {
+        self.source_provenance.input_file = filename.to_owned();
+        self.source_provenance.offset = [Some(offset[0]), Some(offset[1]), Some(offset[2])];
+        self.source_provenance.object_index = object_index;
+        self.source_provenance.volume_index = volume_index;
+    }
+
+    pub(crate) fn clear_emboss_data(&mut self) {
+        self.emboss_shape = None;
+        self.text_configuration = None;
+    }
+
+    pub(crate) fn mesh_init_shift(&self) -> Point3d {
+        self.mesh_preparation.init_shift
+    }
+
+    pub(crate) fn mark_converted_from_inches(&mut self) {
+        self.source_provenance.converted_from_inches = true;
+    }
+
+    pub(crate) fn mark_converted_from_meters(&mut self) {
+        self.source_provenance.converted_from_meters = true;
+    }
+
+    pub(crate) fn copy_painting_by_triangle(&mut self, old: &Self, triangles: usize) {
+        self.mesh.supported_facets = old.mesh.supported_facets.copy_triangles(triangles);
+        self.mesh.seam_facets = old.mesh.seam_facets.copy_triangles(triangles);
+        self.mesh.mmu_segmentation_facets =
+            old.mesh.mmu_segmentation_facets.copy_triangles(triangles);
+        self.mesh.fuzzy_skin_facets = old.mesh.fuzzy_skin_facets.copy_triangles(triangles);
+    }
+
     pub(crate) fn reset_live_mesh_preparation(&mut self) {
         self.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
         self.mesh_preparation.component = self.transform;
