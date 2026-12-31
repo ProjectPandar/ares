@@ -58,7 +58,7 @@ pub(super) fn replace_nil_from_defaults(
             .entries()
             .filter(|(key, _)| {
                 is_variant_key(key)
-                    && registry::option_metadata(key).is_some_and(|metadata| metadata.nullable)
+                    && registry::option_accepts_nil(key)
                     && !super::project_refresh::keys::is_filament_extruder_override_key(key)
                     && defaults.get(key).is_some()
             })

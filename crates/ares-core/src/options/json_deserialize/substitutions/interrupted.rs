@@ -182,7 +182,7 @@ pub(super) fn interrupted_floats_or_percents_value(
 ) -> Result<Option<RawConfigValue>, EmbeddedLoadError> {
     use OptionValueKind as Kind;
     if definition.kind != Kind::FloatsOrPercents
-        || option_metadata(definition.key).is_none_or(|metadata| metadata.nullable)
+        || crate::options::registry::option_accepts_nil(definition.key)
     {
         return Ok(None);
     }

@@ -98,7 +98,7 @@ fn saved_value(
     value: &RawConfigValue,
     parent: Option<&RawConfigValue>,
 ) -> Result<RawConfigValue, SliceError> {
-    let nullable = crate::options::registry::option_metadata(key).is_some_and(|meta| meta.nullable);
+    let nullable = crate::options::registry::option_accepts_nil(key);
     let definition = crate::options::registry::option_definition(key);
     let vector =
         definition.is_some_and(|def| crate::options::json_deserialize::is_vector(def.kind));
