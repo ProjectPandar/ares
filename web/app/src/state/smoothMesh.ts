@@ -46,9 +46,10 @@ export async function smoothMesh(objectId: number, volumeId?: number) {
   if (warning && !(await confirmWarning(warning))) return;
   takeSnapshot("smooth_mesh");
   try {
-    const layout = await plater.smoothMesh(objectId, volumeId ?? null, keepPaintingAfterMeshChange());
+    const result = await plater.smoothMesh(objectId, volumeId ?? null, keepPaintingAfterMeshChange());
     if (useApp.getState().plater !== plater) return;
-    if (!(await applyRefreshed(plater, layout as PlaterLayout, currentPlate))) return;
+    if (!(await applyRefreshed(plater, result.layout as PlaterLayout, currentPlate))) return;
+    if (result.notice) await showNotice("OrcaSlicer warning", result.notice);
   } catch (error) {
     await discardSnapshot();
     if (useApp.getState().plater === plater)

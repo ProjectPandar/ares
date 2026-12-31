@@ -126,11 +126,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.decreaseInstances(edit.object, edit.num);
     case "deleteObject":
       return session.deleteObject(edit.object);
-    case "smoothMesh": {
-      const notice = session.smoothMesh(edit.object, edit.volume ?? undefined, edit.keepPainting);
-      if (notice) throw new Error(notice);
-      return undefined;
-    }
+    case "smoothMesh":
+      return session.smoothMesh(edit.object, edit.volume ?? undefined, edit.keepPainting);
     case "splitToObjects":
       return session.splitToObjects(edit.object, edit.keepZ, edit.keepPainting ?? false);
     case "splitToParts":
@@ -348,7 +345,7 @@ export function handlePlaterEdit(
 ): [unknown, Transferable[]] {
   const session = sessionFor(request.sessionId, sessions);
   if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
-  applyEdit(session, request.edit, clipboard());
+  const result = applyEdit(session, request.edit, clipboard());
   // A tick change invalidates its own plate's slice alone for ToolChange/Custom/Template/Pause
   // (Plater.cpp:8205-8210). ColorChange/Unknown, plate switches and selection copies keep slices
   // (PartPlate.cpp:4761, Plater.cpp:18185-18189).
@@ -368,6 +365,8 @@ export function handlePlaterEdit(
     request.edit.op !== "selectPlate"
   )
     dropPlateViewers(request.sessionId);
+  if (request.edit.op === "smoothMesh")
+    return [{ layout: JSON.parse(session.layout()), notice: result as string | null }, []];
   return [JSON.parse(session.layout()), []];
 }
 

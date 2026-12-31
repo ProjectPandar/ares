@@ -1,6 +1,11 @@
 import { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 import type { PlaterLayout } from "./types.js";
 
+export interface SmoothMeshResult {
+  layout: PlaterLayout;
+  notice: string | null;
+}
+
 /** The object tab's edits of a model object's config (`TabPrintModel`, Tab.cpp:3927-4055). */
 export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
   /**
@@ -123,6 +128,11 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
 
   pasteProcessSettings(object: number, volume: number | null = null): Promise<PlaterLayout> {
     return this.edit({ op: "pasteProcessSettings", object, volume });
+  }
+
+  /** `ObjectList::smooth_mesh`: the layout plus the first broken-part notice, if any. */
+  smoothMesh(object: number, volume: number | null, keepPainting: boolean): Promise<SmoothMeshResult> {
+    return this.edit<SmoothMeshResult>({ op: "smoothMesh", object, volume, keepPainting });
   }
 
   async canPasteProcessSettings(object: number, volume: number | null = null): Promise<boolean> {
