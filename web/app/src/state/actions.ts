@@ -134,6 +134,13 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const selection = useApp.getState().presetSelection;
     const publishedPatch =
       publishedOpen && opened ? publishedProject.publishedImport(opened, publishedOpen, scene.settings) : null;
+    const publishedPending = publishedPatch
+      ? {
+          keys: publishedPatch.publishedOpen.pending_published_keys,
+          material: publishedPatch.publishedOpen.pending_material_keys,
+          legacy: publishedPatch.publishedOpen.pending_legacy_process,
+        }
+      : null;
     const appliedPresetImports =
       publishedPatch && publishedFiles ? publishedProject.applyPublishedPresetFiles(publishedFiles) : null;
     const geometry = imported?.info.effective_strategy === "geometry";
@@ -146,12 +153,15 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       presetSelection:
         publishedPatch?.presetSelection ??
         (projectPresets ? null : selection && replacesProject && !geometry ? withoutProject(selection) : selection),
-      ...(publishedPatch ?? {
-        publishedOpen: geometry ? useApp.getState().publishedOpen : null,
-        ...(projectPresets
-          ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
-          : {}),
-      }),
+      ...(publishedPatch
+        ? { publishedPending }
+        : {
+            publishedOpen: geometry ? useApp.getState().publishedOpen : null,
+            publishedPending: geometry && useApp.getState().publishedOpen ? useApp.getState().publishedPending : null,
+            ...(projectPresets
+              ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
+              : {}),
+          }),
       ...(appliedPresetImports ? { presetImports: appliedPresetImports } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
@@ -263,6 +273,7 @@ export async function newProject() {
     exportError: undefined,
     loadWarning: undefined,
     publishedOpen: null,
+    publishedPending: null,
     fixModelNotices: [],
     objectInfoLoad: null,
   });

@@ -9,6 +9,7 @@ import {
   type MixedDependencyIssue,
 } from "../state/publishDialogEntries";
 import { exportPublishedProject } from "../state/publishExport";
+import { applyPublishSelection } from "../state/publishDialogSelection";
 import { useApp } from "../state/store";
 import type { PublishModelRow, PublishModelTab } from "../sidebar/publishModel";
 import { OrcaIcon } from "./icons";
@@ -33,25 +34,9 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
   const [pseudo, setPseudo] = useState<Pseudo>(null);
   const [menu, setMenu] = useState(false);
   const [warning, setWarning] = useState<MixedDependencyIssue[] | null>(null);
-  const [checked, setChecked] = useState<Set<string>>(() => {
-    const result = new Set<string>();
-    for (const tab of model.tabs)
-      for (const group of tab.groups)
-        for (const row of group.rows) if (row.kind === "setting" && row.ticked) result.add(row.id);
-    return result;
-  });
-  const [materials, setMaterials] = useState<Record<number, MaterialState>>(() => {
-    const result: Record<number, MaterialState> = {};
-    for (const tab of model.tabs) {
-      if (tab.section !== "filament" || tab.slot === undefined) continue;
-      const state = emptyMaterial();
-      if (!tab.mixed)
-        for (const group of tab.groups)
-          for (const row of group.rows) if (row.kind === "setting" && row.ticked) state.keys[row.id] = true;
-      result[tab.slot] = state;
-    }
-    return result;
-  });
+  const [initial] = useState(() => applyPublishSelection(model, keys, values, useApp.getState().publishedPending));
+  const [checked, setChecked] = useState<Set<string>>(initial.checked);
+  const [materials, setMaterials] = useState<Record<number, MaterialState>>(initial.materials);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -253,6 +238,7 @@ export function PublishDialogBody({ data }: { data: PublishDialogData }) {
     activeTab?.section === "filament" && activeTab.slot !== undefined ? materialOf(activeTab.slot) : null;
   const publish = async () => {
     const { selectedKeys, entries } = buildPublishSelection(model, keys, values, defs, settingIds, checked, materialOf);
+    useApp.setState({ publishedPending: { keys: selectedKeys, material: entries, legacy: false } });
     setWarning(null);
     closePublishDialog();
     try {

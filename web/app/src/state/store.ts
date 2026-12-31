@@ -13,6 +13,7 @@ import type {
   OptionMap,
   OptionScopes,
   ParsedPresetBundle,
+  PublishedMaterialEntry,
   PublishedOpenReport,
   SliceResult,
   PlaterSession,
@@ -251,6 +252,8 @@ export interface AppState {
   loadWarning?: string;
   /** The opened published-project report and pending Publish selection (`Plater.cpp:9150-9262,9656-9690`). */
   publishedOpen: PublishedOpenReport | null;
+  /** The Publish dialog selection remembered by the session (`Plater.cpp:19991-20009`). */
+  publishedPending: { keys: string[]; material: PublishedMaterialEntry[]; legacy: boolean } | null;
   /** Window STL export notifications (`Plater::export_stl`). */
   exportNotices?: string[];
   /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
@@ -420,6 +423,7 @@ export const useApp = create<AppState>(() => ({
   wipeTowerNotices: [],
   fixModelNotices: [],
   publishedOpen: null,
+  publishedPending: null,
   objectInfoLoad: null,
   mixedSublayerWarning: false,
   selectedObject: null,

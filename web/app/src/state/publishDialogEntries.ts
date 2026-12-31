@@ -1,6 +1,6 @@
 import type { ConfigOptionDef, OptionMap, PublishedMaterialEntry, PublishKeyLists } from "@ares-slicer/wasm";
 import type { PublishPageModel } from "../sidebar/publishModel";
-import { mixedComponents, normalizeFilamentType, rawSlot } from "./publishDialogData";
+import { mixedComponents, normalizeFilamentType, rawSlot } from "./publishDialogValues";
 
 export interface MaterialState {
   enable: boolean;
