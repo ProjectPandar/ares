@@ -73,16 +73,28 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = replaceVolumeWithModelFile)]
     pub fn replace_volume_with_model_file(
         &mut self,
-        object: usize,
-        volume: usize,
+        request_json: String,
         handle: &mut ModelFileHandle,
-        filename: &str,
-        keep_painting: bool,
     ) -> Result<String, JsValue> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct ReplaceRequest {
+            object: usize,
+            volume: usize,
+            filename: String,
+            keep_painting: bool,
+        }
+        let request: ReplaceRequest =
+            serde_json::from_str(&request_json).map_err(super::js_error)?;
         let loaded = handle.take_loaded()?;
         let outcome = self
             .session
-            .replace_volume_with_model((object, volume), loaded, filename, keep_painting)
+            .replace_volume_with_model(
+                (request.object, request.volume),
+                loaded,
+                &request.filename,
+                request.keep_painting,
+            )
             .map_err(super::js_error)?;
         Ok(match outcome {
             ares_core::ReplaceVolumeOutcome::Replaced => "replaced".to_owned(),

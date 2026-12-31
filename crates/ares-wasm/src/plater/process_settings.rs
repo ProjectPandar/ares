@@ -15,14 +15,6 @@ fn target(object: usize, volume: Option<usize>) -> ProcessSettingsTarget {
     }
 }
 
-fn targets(json: &str) -> Result<Vec<ProcessSettingsTarget>, JsValue> {
-    let entries: Vec<(usize, Option<usize>)> = serde_json::from_str(json).map_err(js_error)?;
-    Ok(entries
-        .into_iter()
-        .map(|(object, volume)| target(object, volume))
-        .collect())
-}
-
 #[wasm_bindgen]
 impl PlaterSession {
     #[wasm_bindgen(js_name = copyProcessSettings)]
@@ -41,27 +33,34 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = pasteProcessSettings)]
     pub fn paste_process_settings(
         &mut self,
-        targets_json: String,
-        clipboard_json: String,
+        request_json: String,
         catalog: &PresetCatalog,
-        selection_json: String,
-        options_json: String,
     ) -> Result<bool, JsValue> {
-        let targets = targets(&targets_json)?;
-        let clipboard: ProcessSettingsClipboard =
-            serde_json::from_str(&clipboard_json).map_err(js_error)?;
-        let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+        #[derive(serde::Deserialize)]
+        struct PasteRequest {
+            targets: Vec<(usize, Option<usize>)>,
+            clipboard: ProcessSettingsClipboard,
+            selection: String,
+            options: String,
+        }
+        let request: PasteRequest = serde_json::from_str(&request_json).map_err(js_error)?;
+        let targets = request
+            .targets
+            .into_iter()
+            .map(|(object, volume)| target(object, volume))
+            .collect::<Vec<_>>();
+        let options = ProfileSliceOptions::parse(&request.options).map_err(js_error)?;
         let overrides = options.overrides();
-        let request = GuiProfileSliceRequest(ProfileSliceRequest {
+        let profile = GuiProfileSliceRequest(ProfileSliceRequest {
             filename: &self.filename,
             catalog_json: catalog.catalog_json(),
-            selection_json: &selection_json,
+            selection_json: &request.selection,
             plate: options.plate,
             overrides: &overrides,
             placement: options.placement(),
         });
         self.session
-            .paste_process_settings(&targets, &clipboard, request)
+            .paste_process_settings(&targets, &request.clipboard, profile)
             .map_err(js_error)
     }
 }

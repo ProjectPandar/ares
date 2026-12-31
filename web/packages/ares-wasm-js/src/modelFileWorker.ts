@@ -80,11 +80,13 @@ export function handleModelFile(
     modelFiles.delete(request.handleId);
     try {
       const outcome = active.replaceVolumeWithModelFile(
-        request.object,
-        request.volume,
+        JSON.stringify({
+          object: request.object,
+          volume: request.volume,
+          filename: request.filename,
+          keepPainting: request.keepPainting,
+        }),
         handle,
-        request.filename,
-        request.keepPainting,
       );
       return [{ outcome, layout: JSON.parse(active.layout()) }, []];
     } finally {

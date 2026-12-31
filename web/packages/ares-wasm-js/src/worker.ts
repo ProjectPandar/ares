@@ -402,11 +402,13 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerPasteProcessSettings": {
       const plater = session(request.sessionId);
       const changed = plater.pasteProcessSettings(
-        JSON.stringify(request.targets),
-        JSON.stringify(request.clipboard),
+        JSON.stringify({
+          targets: request.targets,
+          clipboard: request.clipboard,
+          selection: request.selection,
+          options: request.options,
+        }),
         catalogHandleFor(request.catalog, catalogs),
-        request.selection,
-        request.options,
       );
       return [{ changed, layout: JSON.parse(plater.layout()) }, []];
     }
