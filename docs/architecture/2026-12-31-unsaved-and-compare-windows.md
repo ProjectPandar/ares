@@ -321,7 +321,29 @@ exists in `web/app/src` or `crates/ares-core/src`.
 
 ![Original 2.5.5 Transfer on and Ares dark Transfer on](2026-12-31-compare-transfer-on-dark.png)
 
-*Transfer checkbox on in the original 2.5.5 window and in Ares light and dark themes.*
+*Transfer checkbox on in the original 2.5.5 window and in Ares light and dark themes: Simple
+mode rows and values match row by row (Strength: Walls/Wall loops 6 vs 2; Infill/Sparse 25% vs
+15%, Skin 25% vs 15%, Skeleton 25% vs 15%); differences: none.*
+
+![Original 2.5.5 Advanced and Ares Advanced](2026-12-31-compare-transfer-same-presets-advanced.png)
+
+*Advanced mode rows match row by row: the same Strength rows plus Speed/Other layers speed
+Outer wall 60 vs 200, Inner wall 300 vs 300, Sparse 270 vs 270, Internal solid 250 vs 250, Top
+200 vs 200; differences: none.*
+
+Mode filter: `SettingsIndex::append_options`/`get_option` (`SettingsIndex.cpp:70-114,204-226`)
+keeps hidden options without variants in every mode and skips hidden vector options (process and
+printer vector types except `printable_area`, filament `FILAMENT_OPTIONS_WITH_VARIANT`) until the
+mode shows them (`compareLayout.ts`, `compareVariants.ts`).
+
+- Mode/perf/refactor follow-up: compare rows follow the settings mode (`Simple` hides the
+  Speed vector rows, `Advanced` shows them with the same first-value display as 2.5.5); the
+  aria-busy state waits for comparison results and `fddf0b2803` is reverted; `CompareTree` uses
+  one container row component and `someTicked`; core timing with BBL+Creality loaded is 4009.7 ms
+  for the first process compare (cold 8.1 MB catalog parse and collection resolution), then
+  1.4-2.0 ms warm (no reparse per call); the page change measured 3076 ms total with three
+  compare roundtrips of 1236/1246/1257 ms waiting behind the same-change compatibility/filter
+  worker work.
 
 - SyncExtruderParams (F) remains as proposed below.
 
