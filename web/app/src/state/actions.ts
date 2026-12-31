@@ -123,7 +123,7 @@ export async function importFile(file: File, strategy = 30) {
       return;
     }
     if (plater) await installVendors(plater);
-    const scene = plater ? await plater.scene() : await slicer.loadScene(bytes);
+    const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);
     const loadWarning =
       [substitutionsWarning(scene.substitutedSettings), plater && invalidValuesWarning(await plater.invalidValues())]
         .filter(Boolean)

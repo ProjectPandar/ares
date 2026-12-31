@@ -1,0 +1,60 @@
+//! Add Models / Load part file bindings around the named model-file boundary.
+
+use serde::Deserialize;
+use wasm_bindgen::prelude::*;
+
+use crate::ModelFileBatch;
+
+use super::PlaterSession;
+use super::primitives::part_type;
+
+#[wasm_bindgen]
+impl PlaterSession {
+    /// Finish an already parsed model file into this open plater and return
+    /// the layout JSON (`Plater::load_files` + `load_model_objects`).
+    #[wasm_bindgen(js_name = addModelFiles)]
+    pub fn add_model_files(
+        &mut self,
+        batch: &mut ModelFileBatch,
+        merge_files: bool,
+        auto_drop: bool,
+    ) -> Result<String, JsValue> {
+        let files = batch.take_files();
+        if files.len() == 1 && !merge_files {
+            let (loaded, decisions) = files.into_iter().next().expect("one file");
+            self.session
+                .add_model_file(loaded, decisions, auto_drop)
+                .map_err(super::js_error)?;
+        } else {
+            self.session
+                .add_model_files(files, merge_files, auto_drop)
+                .map_err(super::js_error)?;
+        }
+        self.layout()
+    }
+
+    /// `ObjectList::load_modifier`: load one named model file as a volume on
+    /// the selected object and return the layout JSON.
+    #[wasm_bindgen(js_name = loadPartFile)]
+    pub fn load_part_file(
+        &mut self,
+        object: usize,
+        instance: usize,
+        metadata_json: &str,
+        input: Vec<u8>,
+    ) -> Result<String, JsValue> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct PartRequest {
+            filename: String,
+            volume_type: String,
+        }
+        let request: PartRequest = serde_json::from_str(metadata_json)
+            .map_err(|error| JsValue::from_str(&format!("invalid part file request: {error}")))?;
+        let part_type = part_type(&request.volume_type)?;
+        self.session
+            .load_part_file((object, instance), &request.filename, &input, part_type)
+            .map_err(super::js_error)?;
+        self.layout()
+    }
+}

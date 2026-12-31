@@ -1,4 +1,4 @@
-import { PlaterMeasureMethods } from "./platerMeasureMethods.js";
+import { PlaterPrimitiveMethods } from "./platerPrimitiveMethods.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./configRules.js";
@@ -35,7 +35,7 @@ import * as worker from "./workerClient.js";
  * `instances`; coordinates are world (plater scene) millimetres. Each edit resolves to the
  * new layout. Create with `AresSlicer.createPlaterSession`; `free` it when replaced.
  */
-export class PlaterSession extends PlaterMeasureMethods {
+export class PlaterSession extends PlaterPrimitiveMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
