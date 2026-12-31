@@ -74,7 +74,7 @@ async function open(page: Page, failOpen = false) {
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${FIXTURE}`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.evaluate(() => window.dispatchEvent(new Event("ares-start-auto-backup")));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
 }
 
 const backupDb = (page: Page) =>
@@ -104,10 +104,29 @@ const backupDb = (page: Page) =>
     };
   });
 
+/** Every request of the page is answered; the page's own promise chain ran before the reply was counted. */
+const settled = (page: Page) =>
+  expect
+    .poll(
+      () => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()),
+      {
+        timeout: 30_000,
+      },
+    )
+    .toBe(0);
+/** One backup interval of page time. */
+/** One backup interval of page time. The page clock has fractions of a millisecond, so a timer can be due just after 10 s. */
+async function tick(page: Page) {
+  await settled(page);
+  await page.clock.runFor(10_500);
+}
+
 test("(a) opened and unchanged: two ticks send no backup request", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page);
-  await page.clock.fastForward(20_000);
+  await tick(page);
+  await tick(page);
+  await settled(page);
   expect(await backupRequests(page)).toBe(0);
 });
 
@@ -119,7 +138,7 @@ test("(b) moving an object stores the manifest and two members, and another tick
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
   await position.fill("120");
   await position.press("Enter");
-  await page.clock.fastForward(10_000);
+  await tick(page);
   await expect
     .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
     .toBe(true);
@@ -129,7 +148,7 @@ test("(b) moving an object stores the manifest and two members, and another tick
   expect(stored.owners[0].manifest.byteLength).toBeGreaterThan(0);
   expect(stored.members).toHaveLength(2);
   expect(await backupRequests(page)).toBe(1);
-  await page.clock.fastForward(10_000);
+  await tick(page);
   expect(await backupRequests(page)).toBe(1);
 });
 
@@ -142,10 +161,12 @@ test("(f) when the backup database fails, three ticks show one warning and Save 
   await position.fill("120");
   await position.press("Enter");
   for (const count of [1, 2, 3]) {
-    await page.clock.runFor(10_000);
-    await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(count);
+    await tick(page);
+    await expect.poll(() => backupRequests(page), { timeout: 15_000 }).toBe(count);
+    await settled(page);
     await expect(page.getByTestId("backup-warning")).toHaveCount(1);
   }
+  await page.clock.resume();
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
   const saveAs = page.getByRole("dialog", { name: "Save file as" });
@@ -170,7 +191,7 @@ test("(g) an edit during a running backup is backed up at the next interval", as
   await position.fill("120");
   await position.press("Enter");
   await holdReplies(page);
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
   await expect.poll(() => heldReplies(page), { timeout: 30_000 }).toBe(1);
   await position.fill("130");
@@ -180,8 +201,7 @@ test("(g) an edit during a running backup is backed up at the next interval", as
     .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
     .toBe(true);
   await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
-  await page.clock.runFor(10_000);
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(2);
   await expect
     .poll(async () => {
@@ -197,7 +217,6 @@ test("(g) an edit during a running backup is backed up at the next interval", as
 test("(h) continuous edits delay a backup by at most 10 s", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page);
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
   const tree = page.getByTestId("object-list");
   await tree.getByRole("treeitem").nth(1).click();
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
@@ -225,7 +244,7 @@ test("(c) painting one object writes only this object's member", async ({ page }
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
   await position.fill("120");
   await position.press("Enter");
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect
     .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
     .toBe(true);
@@ -249,8 +268,7 @@ test("(c) painting one object writes only this object's member", async ({ page }
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
     .toBe(0);
-  await page.clock.runFor(10_000);
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(2);
   await expect
     .poll(async () => {
@@ -276,7 +294,7 @@ test("(d) deleting an object removes its member", async ({ page }) => {
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
   await position.fill("120");
   await position.press("Enter");
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect
     .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
     .toBe(true);
@@ -286,8 +304,7 @@ test("(d) deleting an object removes its member", async ({ page }) => {
   const writes = await page.evaluate(() => (window as unknown as { aresMemberWrites: number }).aresMemberWrites);
   await tree.getByRole("treeitem").nth(1).click({ button: "right" });
   await page.getByRole("menu", { name: "Object menu" }).getByRole("menuitem", { name: "Delete" }).click();
-  await page.clock.runFor(10_000);
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(2);
   await expect
     .poll(async () => {
@@ -311,11 +328,12 @@ test("(e) saving removes the backup while a cancelled save keeps it", async ({ p
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
   await position.fill("120");
   await position.press("Enter");
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect
     .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
     .toBe(true);
   await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  await page.clock.resume();
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Save file as" });
@@ -326,8 +344,7 @@ test("(e) saving removes the backup while a cancelled save keeps it", async ({ p
   await dialog.getByRole("textbox", { name: "Project name" }).fill("Saved");
   await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Save", exact: true }).click()]);
   await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(0);
-  await page.clock.runFor(10_000);
-  await page.clock.runFor(10_000);
+  await tick(page);
   expect(await backupRequests(page)).toBe(1);
 });
 
@@ -339,11 +356,12 @@ test("(i) the first backup after a save is complete", async ({ page }) => {
   const position = page.getByRole("textbox", { name: "Position X", exact: true });
   await position.fill("120");
   await position.press("Enter");
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect
     .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
     .toBe(true);
   await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+  await page.clock.resume();
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Save file as" });
@@ -359,8 +377,7 @@ test("(i) the first backup after a save is complete", async ({ page }) => {
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
     .toBe(0);
-  await page.clock.runFor(10_000);
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
   expect((await backupDb(page)).members).toHaveLength(2);
 });
@@ -380,15 +397,13 @@ test("(j) no backup starts while a plate is being sliced", async ({ page }) => {
   await holdReplies(page);
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBe(1);
-  await page.clock.runFor(10_000);
-  await page.clock.runFor(10_000);
+  await page.clock.runFor(20_000);
   expect(await backupRequests(page)).toBe(0);
   await releaseReplies(page);
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
     .toBe(0);
-  await page.clock.runFor(10_000);
-  await page.clock.runFor(10_000);
+  await tick(page);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
 });
 
@@ -439,7 +454,7 @@ test("(k) the preference row switches the backup and moves the next one", async 
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()))
     .toBe(0);
-  await page.clock.runFor(10_000);
+  await tick(page);
   expect(await backupRequests(page)).toBe(1);
   await page.clock.runFor(60_000);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(2);
