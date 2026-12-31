@@ -156,7 +156,11 @@ test("(g) an edit during a running backup is backed up at the next interval", as
   await page.clock.runFor(10_000);
   await page.clock.runFor(10_000);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(2);
-  const stored = await backupDb(page);
-  const model = new TextDecoder().decode(unzipSync(stored.owners[0].manifest)["3D/3dmodel.model"]);
-  expect(model).toContain("130");
+  await expect
+    .poll(async () => {
+      const stored = await backupDb(page);
+      if (!stored.owners[0]) return "";
+      return new TextDecoder().decode(unzipSync(stored.owners[0].manifest)["3D/3dmodel.model"]);
+    })
+    .toContain("130");
 });
