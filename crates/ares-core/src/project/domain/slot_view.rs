@@ -1,5 +1,5 @@
 use super::Project;
-use crate::project::raw_settings::RawConfigValue;
+use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 use crate::{FilamentSlot, FilamentSlotState, MixedSlots};
 
 impl Project {

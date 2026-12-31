@@ -135,7 +135,7 @@ pub(in crate::profiles) fn slot_state(raw: &ProjectSettingsRaw) -> FilamentSlotS
         filament_map: parsed(raw, "filament_map"),
         filament_nozzle_map: parsed(raw, "filament_nozzle_map"),
         filament_volume_map: parsed(raw, "filament_volume_map"),
-        mixed: crate::project::domain::mixed_slots(raw, colours.len()),
+        mixed: crate::project::mixed_slots(raw, colours.len()),
     }
 }
 
