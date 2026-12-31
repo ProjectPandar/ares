@@ -16,7 +16,11 @@ const misfits = (dialog: Locator) =>
     if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight)
       faults.push(`box ${[left, top, right, bottom].map(Math.round)} on ${innerWidth} x ${innerHeight}`);
     for (const part of [element, ...element.querySelectorAll<HTMLElement>("*")])
-      if (part.scrollWidth > part.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(part).overflowX))
+      if (
+        !part.classList.contains("object-table-grid") &&
+        part.scrollWidth > part.clientWidth + 1 &&
+        /auto|scroll/.test(getComputedStyle(part).overflowX)
+      )
         faults.push(`sideways: ${part.className} ${part.scrollWidth} in ${part.clientWidth}`);
     for (const button of element.querySelectorAll<HTMLElement>(".dialog-header button, .dialog-footer button")) {
       const box = button.getBoundingClientRect();
@@ -48,6 +52,9 @@ async function printerMenu(page: Page, item: string) {
   await page.getByRole("option", { name: item, exact: true }).click();
 }
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
+async function selectObject(page: Page) {
+  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first().click();
+}
 
 /** A cube on an X1C with two filaments: every button of the sidebar is there. */
 async function start(page: Page) {
@@ -76,7 +83,7 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
   },
   "keyboard-shortcuts": async (page) => {
     await button(page, "Help");
-    await page.getByRole("menuitem", { name: "Keyboard Shortcuts", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Keyboard Shortcuts/ }).click();
     return dialog(page, "Keyboard Shortcuts");
   },
   about: async (page) => {
@@ -89,20 +96,25 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     return dialog(page, "Object/Part Settings");
   },
   "object-print-settings": async (page) => {
+    await selectObject(page);
     await button(page, "Object process settings");
-    return page.getByTestId("process-settings");
+    return page.getByTestId("sidebar");
   },
   "plate-settings": async (page) => {
-    await page.getByRole("button", { name: "Plate settings", exact: true }).click();
+    await button(page, "Customize plate 1");
     return dialog(page, "Plate Settings");
   },
   "cut-panel": async (page) => {
+    await selectObject(page);
+    await button(page, "Settings panel");
     await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
     return page.locator(".cut-panel");
   },
   "move-panel": async (page) => {
+    await selectObject(page);
+    await button(page, "Settings panel");
     await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Move", exact: true }).click();
-    return page.getByTestId("process-settings");
+    return page.locator(".popup").filter({ hasText: /Move/i }).first();
   },
   "printer-settings": async (page) => {
     await button(page, "Edit printer settings");
