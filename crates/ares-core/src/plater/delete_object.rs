@@ -50,10 +50,20 @@ fn single_object_actions(
         let (&instance, volumes) = instances.iter().next().unwrap();
         if volumes.len() == volumes_count {
             push_action(actions, SelectionAction::Instance(object, instance));
-        } else {
-            for &volume in volumes {
-                push_action(actions, SelectionAction::Volume(object, volume));
-            }
+            return;
+        }
+        let modifiers = volumes
+            .iter()
+            .filter(|&&volume| {
+                item.volumes()[volume].volume_type() != crate::ProjectVolumeType::ModelPart
+            })
+            .count();
+        if modifiers > 0 && modifiers < volumes.len() && instances_count > 1 {
+            push_action(actions, SelectionAction::Instance(object, instance));
+            return;
+        }
+        for &volume in volumes {
+            push_action(actions, SelectionAction::Volume(object, volume));
         }
         return;
     }
