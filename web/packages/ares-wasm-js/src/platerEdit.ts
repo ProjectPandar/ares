@@ -110,6 +110,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.orderObjects(edit.order, edit.allPlates);
     case "invalidateCut":
       return session.invalidateCut(edit.object);
+    case "deleteAllConnectors":
+      return session.deleteAllConnectors(edit.object);
     case "deletePlate":
       return session.deletePlate(edit.index);
     case "lockPlate":

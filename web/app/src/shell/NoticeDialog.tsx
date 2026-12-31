@@ -40,6 +40,11 @@ export function NoticeDialog() {
             {notice.cancelLabel}
           </button>
         )}
+        {notice.secondaryLabel && (
+          <button className="button" value="secondary" onClick={() => notice.onSecondary?.()}>
+            {notice.secondaryLabel}
+          </button>
+        )}
         <button className="button primary" value={notice.onConfirm ? "confirm" : "ok"}>
           {notice.confirmLabel ?? "OK"}
         </button>

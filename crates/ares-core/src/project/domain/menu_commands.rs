@@ -59,6 +59,37 @@ impl Project {
     }
 }
 
+impl Project {
+    /// Removes every connector volume of the cut objects sharing `object`'s cut id
+    /// (`ObjectList::delete_all_connectors_for_object`, `GUI_ObjectList.cpp:3759-3794`).
+    /// Returns the indices of objects left without a solid volume, highest first.
+    pub(crate) fn delete_all_connectors(&mut self, object: usize) -> Option<Vec<usize>> {
+        let identity = self.objects.get(object)?.cut_identity?;
+        let mut empty = Vec::new();
+        for (index, item) in self.objects.iter_mut().enumerate() {
+            if item.cut_identity != Some(identity) {
+                continue;
+            }
+            item.volumes.retain(|volume| !volume.is_cut_connector());
+            let has_solid = item
+                .volumes
+                .iter()
+                .any(|volume| volume.volume_type() == crate::ProjectVolumeType::ModelPart);
+            if item.volumes.is_empty() || !has_solid {
+                empty.push(index);
+                continue;
+            }
+            item.ensure_on_bed_allow_negative_z();
+            item.import_instances = item.instances.clone();
+            for volume in &mut item.volumes {
+                volume.reset_live_mesh_preparation();
+            }
+        }
+        empty.reverse();
+        Some(empty)
+    }
+}
+
 fn record_plate_id(record: &PlateSettings) -> Option<u32> {
     record
         .metadata

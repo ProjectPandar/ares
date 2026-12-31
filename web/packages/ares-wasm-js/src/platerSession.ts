@@ -346,6 +346,10 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "orderObjects", order, allPlates });
   }
 
+  deleteAllConnectors(object: number): Promise<PlaterLayout> {
+    return this.edit({ op: "deleteAllConnectors", object });
+  }
+
   invalidateCut(object: number): Promise<PlaterLayout> {
     return this.edit({ op: "invalidateCut", object });
   }

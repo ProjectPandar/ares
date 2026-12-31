@@ -114,6 +114,26 @@ impl PlaterSession {
         Ok(self.project.invalidate_cut(object))
     }
 
+    /// `ObjectList::delete_all_connectors_for_object` (`GUI_ObjectList.cpp:3759-3794`):
+    /// removes connectors from every object sharing the cut id and deletes objects without solids.
+    pub fn delete_all_connectors(&mut self, object: usize) -> Result<bool, SliceError> {
+        if object >= self.project.objects().len() {
+            return Err(SliceError::InvalidInput(format!(
+                "there is no object {object}"
+            )));
+        }
+        let Some(empty) = self.project.delete_all_connectors(object) else {
+            return Ok(false);
+        };
+        for index in empty {
+            self.delete_object(index)?;
+        }
+        for index in 0..self.project.objects().len() {
+            self.finish_object_edit(index);
+        }
+        Ok(true)
+    }
+
     /// `ObjectList::order_objects` (`GUI_ObjectList.cpp:7121-7160`): stable sort
     /// of the objects on the current plate (or every plate) by `order`; when the
     /// ascending order already holds, sorts descending. Returns whether the

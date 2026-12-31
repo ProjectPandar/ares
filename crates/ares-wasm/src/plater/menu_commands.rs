@@ -40,6 +40,15 @@ impl PlaterSession {
         self.session.uses_plate_name()
     }
 
+    /// `ObjectList::delete_all_connectors_for_object` (`GUI_ObjectList.cpp:3759-3794`).
+    #[wasm_bindgen(js_name = deleteAllConnectors)]
+    pub fn delete_all_connectors(&mut self, object: usize) -> Result<(), JsValue> {
+        self.session
+            .delete_all_connectors(object)
+            .map(|_| ())
+            .map_err(js_error)
+    }
+
     /// `ObjectList::order_objects` (`GUI_ObjectList.cpp:7121-7160`): `order` is
     /// `name`, `filament`, `height` or `size`.
     #[wasm_bindgen(js_name = orderObjects)]

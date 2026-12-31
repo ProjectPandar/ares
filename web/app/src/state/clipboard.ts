@@ -1,7 +1,7 @@
 import type { DeleteVolumeRefusal, InstanceKey, PlaterLayout } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyLayout } from "./plates";
-import { invalidateCut } from "./menuCommands";
+import { deleteAllConnectors, invalidateCut } from "./menuCommands";
 import { getSelectionOrigin, selectedVolumeTriples } from "./selection";
 import { useApp, type AppState } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -192,6 +192,8 @@ function showDialog(
   confirmLabel?: string,
   onConfirm?: () => void,
   cancelLabel?: string,
+  secondaryLabel?: string,
+  onSecondary?: () => void,
 ): Promise<void> {
   return new Promise((resolve) => {
     useApp.setState({
@@ -201,6 +203,8 @@ function showDialog(
         confirmLabel,
         cancelLabel,
         onConfirm,
+        secondaryLabel,
+        onSecondary,
         resolve: () => {
           useApp.setState({ noticeDialog: null });
           resolve();
@@ -227,7 +231,19 @@ async function showRefusals(refusals: readonly DeleteVolumeRefusal[], object: nu
     const text = connector
       ? `${CUT_TEXT}\nTo save cut correspondence you can delete all connectors from all related objects.`
       : CUT_TEXT;
-    await showDialog(title, text, "Invalidate cut info", () => void invalidateCut(object), "Cancel");
+    if (connector) {
+      await showDialog(
+        title,
+        text,
+        "Invalidate cut info",
+        () => void invalidateCut(object),
+        "Cancel",
+        "Delete all connectors",
+        () => void deleteAllConnectors(object),
+      );
+    } else {
+      await showDialog(title, text, "Invalidate cut info", () => void invalidateCut(object), "Cancel");
+    }
   }
 }
 
