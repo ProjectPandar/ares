@@ -186,6 +186,14 @@ export function layerHeightProfileRequest(
   return { kind: "platerLayerHeightProfile", sessionId, object, edit, settings: payload } as const;
 }
 
+export function plateTicksRequest(sessionId: number, plate: number, settings?: LayerHeightProfileSettings) {
+  if (!settings) return { kind: "platerPlateTicks", sessionId, plate } as const;
+  const payload = Array.isArray(settings)
+    ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
+    : { overrides: JSON.stringify(settings) };
+  return { kind: "platerPlateTicks", sessionId, plate, settings: payload } as const;
+}
+
 export function flushingVolumesRequest(sessionId: number, route: FlushingVolumesRoute<PresetCatalog>) {
   const wire = "catalog" in route ? { ...route, catalog: catalogRef(route.catalog) } : route;
   return { kind: "platerFlushingVolumes", sessionId, route: wire } as const;

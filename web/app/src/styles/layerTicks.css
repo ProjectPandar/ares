@@ -60,3 +60,72 @@
   align-items: center;
   gap: 6px;
 }
+/* The tick label block is orange (IMSlider.cpp:719-724) and its line/ticks are grey. */
+.layer-slider-tick {
+  color: rgb(144, 144, 144);
+}
+.layer-slider-tick::after {
+  content: none;
+}
+.layer-slider-tick-label {
+  padding: 2px 4px;
+  border-radius: 2px;
+  background: rgb(255, 111, 0);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+}
+.layer-slider-tick-icon {
+  color: rgb(144, 144, 144);
+  font-size: 12px;
+  line-height: 1;
+}
+.layer-slider-tick-line {
+  width: 9px;
+  border-top: 2px solid rgb(144, 144, 144);
+}
+/* draw_tick_on_mouse_position: grey ticks left and right of the groove (IMSlider.cpp:891-913). */
+.layer-slider-hover-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+}
+.layer-slider-hover-line {
+  position: absolute;
+  width: 8px;
+  height: 1px;
+  background: rgb(144, 144, 144);
+}
+.layer-slider-hover-line.left {
+  left: calc(50% - 22px);
+}
+.layer-slider-hover-line.right {
+  left: calc(50% + 14px);
+}
+/* Custom G-code / Jump to layer modal windows. */
+.layer-tick-dialog textarea,
+.layer-tick-dialog input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+}
+/* The ToolChange colour band along the groove (`draw_colored_band`, IMSlider.cpp:619-689). */
+.layer-slider-band {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 6px;
+  height: 100%;
+  margin-left: -3px;
+  border-radius: 3px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.layer-slider-band-segment {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+}

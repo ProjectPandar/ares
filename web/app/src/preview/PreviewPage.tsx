@@ -190,7 +190,14 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
             </Suspense>
           )}
         </div>
-        {toolpaths && toolpaths.layerZs.length > 0 && <LayerSlider zs={toolpaths.layerZs} view={view} />}
+        {toolpaths && toolpaths.layerZs.length > 0 && (
+          <LayerSlider
+            zs={toolpaths.layerZs}
+            layerTimes={toolpaths.layerTimes}
+            totalTime={toolpaths.estimation.time}
+            view={view}
+          />
+        )}
         {toolpaths && (
           <Suspense>
             <MovesSlider toolpaths={toolpaths} view={view} onMoves={setMoves} steps={LAYER_STEPS} shown={shown} />

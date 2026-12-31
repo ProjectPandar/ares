@@ -110,6 +110,14 @@ impl ConfigOverrides {
         })
     }
 
+    /// The scalar override token of `key`, if present.
+    pub(crate) fn scalar(&self, key: &str) -> Option<&str> {
+        self.values
+            .get(key)
+            .and_then(|value| value.tokens.first())
+            .map(String::as_str)
+    }
+
     /// Decodes direct print options for subsequent [`Self::validate_cli_config`] validation.
     pub fn from_cli_json(json: &[u8]) -> Result<Self, SliceError> {
         let mut overrides = Self::from_entries(cli::parse_entries(json)?, true)?;

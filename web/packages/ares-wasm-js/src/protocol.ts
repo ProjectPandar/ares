@@ -262,7 +262,13 @@ export type WorkerRequest =
   | { id: number; kind: "platerLayOnFacePlanes"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
-  | { id: number; kind: "platerPlateTicks"; sessionId: number; plate: number }
+  | {
+      id: number;
+      kind: "platerPlateTicks";
+      sessionId: number;
+      plate: number;
+      settings?: { overrides: string } | { catalog: string | number; selection: string; options: string };
+    }
   | {
       id: number;
       kind: "platerEdit";

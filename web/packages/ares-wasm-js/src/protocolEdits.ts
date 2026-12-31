@@ -2,7 +2,7 @@ import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
 import type { DropEdit } from "./dropProtocol.js";
-import type { PlateTicks } from "./layerTicks.js";
+import type { PlateTicks, TickType } from "./layerTicks.js";
 import type { ArrangeSettings, CoordinateType, FilamentTarget, InstanceKey, PaintChannel, ScaleEdit } from "./types.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
 
@@ -36,7 +36,7 @@ export type PlaterEdit =
   | { op: "addPlate" }
   | { op: "deletePlate"; index: number }
   | { op: "lockPlate"; index: number; locked: boolean }
-  | { op: "setPlateTicks"; plate: number; ticks: PlateTicks }
+  | { op: "setPlateTicks"; plate: number; ticks: PlateTicks; eventType?: TickType }
   | { op: "selectPlate"; index: number }
   | { op: "increaseInstances" | "decreaseInstances"; object: number; num: number }
   | { op: "deleteObject"; object: number }

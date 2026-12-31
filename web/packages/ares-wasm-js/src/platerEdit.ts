@@ -285,11 +285,20 @@ export function handlePlaterEdit(
   const session = sessionFor(request.sessionId, sessions);
   if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
   applyEdit(session, request.edit, clipboard());
-  // A tick change invalidates its own plate's slice alone (Plater.cpp:8205-8210).
-  // Switching the active plate or copying the selection never invalidates cached slices
+  // A tick change invalidates its own plate's slice alone for ToolChange/Custom/Template/Pause
+  // (Plater.cpp:8205-8210). ColorChange/Unknown, plate switches and selection copies keep slices
   // (PartPlate.cpp:4761, Plater.cpp:18185-18189).
-  if (request.edit.op === "setPlateTicks") dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
-  else if (request.edit.op !== "copySelection" && request.edit.op !== "selectPlate")
+  if (request.edit.op === "setPlateTicks") {
+    const kind = request.edit.eventType;
+    if (
+      kind === undefined ||
+      kind === "ToolChange" ||
+      kind === "Custom" ||
+      kind === "Template" ||
+      kind === "PausePrint"
+    )
+      dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
+  } else if (request.edit.op !== "copySelection" && request.edit.op !== "selectPlate")
     dropPlateViewers(request.sessionId);
   return [JSON.parse(session.layout()), []];
 }
