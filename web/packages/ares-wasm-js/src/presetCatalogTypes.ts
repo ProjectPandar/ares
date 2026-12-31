@@ -164,6 +164,7 @@ export interface PrinterCreatePlan {
   source_printer: string;
   printable_area: string[] | null;
   printable_height: number | null;
+  system_preset: { message: string; preset: string } | null;
 }
 export interface CreatePrinterPresetsRequest {
   input: PrinterCreateInput;

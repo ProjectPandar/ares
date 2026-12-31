@@ -8,9 +8,11 @@ import type {
   PrinterPage2Choices,
 } from "@ares-slicer/wasm";
 import { DialogHeader } from "../shell/DialogHeader";
+import { saveSelection } from "../state/presetPersistence";
 import { commitCreatedPresets } from "../state/presetBatch";
 import { presetCatalog } from "../state/presetCatalog";
 import { selectPrinter, updateCompatible } from "../state/presets";
+import { useApp } from "../state/store";
 import { localTimestamp } from "./createFilamentFlow";
 import { QuestionBox } from "./createFilamentPrompts";
 
@@ -76,15 +78,14 @@ export function CreatePrinterDialog({
   const [processes, setProcesses] = useState<string[]>([]);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [question, setQuestion] = useState<{ message: string; resolve: (yes: boolean) => void }>();
-  const [rewritten, setRewritten] = useState(false);
-  const [forceFilament, setForceFilament] = useState(false);
-  const [forceProcess, setForceProcess] = useState(false);
+  const [question, setQuestion] = useState<{ message: string; noLabel?: string; resolve: (yes: boolean) => void }>();
+  const rewritten = useRef(false);
   const [customModel, setCustomModel] = useState(false);
-  const [customVendorName] = useState("");
-  const [customModelName] = useState("");
+  const [customVendorName, setCustomVendorName] = useState("");
+  const [customModelName, setCustomModelName] = useState("");
   const [customNozzle, setCustomNozzle] = useState(false);
   const [customNozzleValue, setCustomNozzleValue] = useState("");
+  const [blockedKeys, setBlockedKeys] = useState<number[]>([]);
 
   useEffect(() => {
     dialog.current!.showModal();
@@ -96,7 +97,8 @@ export function CreatePrinterDialog({
           catalog.filamentCreateChoices("", []),
         ]),
       )
-      .then(([opts, list]) => {
+      .then(([opts, list, filament]) => {
+        setBlockedKeys(filament.blocked_keys);
         setOptions(opts);
         setChoices(list);
         setBedX(opts.bed_x);
@@ -125,12 +127,35 @@ export function CreatePrinterDialog({
     };
   }
 
+  function ask(message: string, noLabel = "No") {
+    return new Promise<boolean>((resolve) =>
+      setQuestion({
+        message,
+        noLabel,
+        resolve: (yes) => {
+          setQuestion(undefined);
+          resolve(yes);
+        },
+      }),
+    );
+  }
+
   async function next() {
     setError(undefined);
     setBusy(true);
     try {
       const catalog = await presetCatalog();
       const result = await catalog.printerCreatePlan(input());
+      if (result.system_preset) {
+        if (await ask(result.system_preset.message)) {
+          await selectPrinter(result.system_preset.preset, undefined, true);
+          dialog.current?.close();
+          onClose();
+          return;
+        }
+        setError(undefined);
+        return;
+      }
       setPlan(result);
       const base = choices?.printers.find((entry) => entry.name === sourcePrinter) ?? choices?.printers[0];
       setPage("second");
@@ -140,28 +165,7 @@ export function CreatePrinterDialog({
         setTemplate(current?.default_template ?? base.default_template);
       }
     } catch (cause) {
-      const message = (cause as Error).message;
-      if (message.startsWith("The system preset does not allow creation.")) {
-        const proceed = await new Promise<boolean>((resolve) =>
-          setQuestion({
-            message,
-            resolve: (yes) => {
-              setQuestion(undefined);
-              resolve(yes);
-            },
-          }),
-        );
-        if (proceed) {
-          const existing = message.split("\n").at(-1) ?? "";
-          if (existing) await selectPrinter(existing, undefined, true);
-          dialog.current?.close();
-          onClose();
-          return;
-        }
-        setError(undefined);
-        return;
-      }
-      setError(message);
+      setError((cause as Error).message);
     } finally {
       setBusy(false);
     }
@@ -213,97 +217,81 @@ export function CreatePrinterDialog({
     try {
       const catalog = await presetCatalog();
       const printerName = plan.printer_name;
-      if (!rewritten && (await catalog.printerCreateNameExists(printerName))) {
-        const message = await catalog.printerCreateMessage("name_exists");
-        const proceed = await new Promise<boolean>((resolve) =>
-          setQuestion({
-            message,
-            resolve: (yes) => {
-              setQuestion(undefined);
-              resolve(yes);
-            },
-          }),
-        );
-        if (!proceed) return;
-        setRewritten(true);
+      if (!rewritten.current && (await catalog.printerCreateNameExists(printerName))) {
+        if (!(await ask(await catalog.printerCreateMessage("name_exists"), "Cancel"))) return;
+        rewritten.current = true;
       }
-      const filamentExists = (
-        await Promise.all(
-          availableFilaments.map(async (source) => {
-            const prefix = source.split(" @")[0];
-            return catalog.presetNameTaken("filament", `${prefix} @ ${printerName}`);
-          }),
-        )
-      ).some(Boolean);
-      if (filaments.length === 0 && !filamentExists) {
-        setError(await catalog.printerCreateMessage("missing_filament"));
-        return;
+      if (filaments.length === 0) {
+        const filamentExists = (
+          await Promise.all(
+            availableFilaments.map(async (source) => {
+              const prefix = source.split(" @")[0];
+              return catalog.presetNameTaken("filament", `${prefix} @ ${printerName}`);
+            }),
+          )
+        ).some(Boolean);
+        if (!filamentExists) {
+          setError(await catalog.printerCreateMessage("missing_filament"));
+          return;
+        }
       }
-      const processExists = (
-        await Promise.all(
-          availableProcesses.map(async (source) => {
-            const prefix = source.split(" @")[0];
-            return catalog.processNameTaken(`${prefix} @${printerName}`);
-          }),
-        )
-      ).some(Boolean);
-      if (processes.length === 0 && !processExists) {
-        setError(await catalog.printerCreateMessage("missing_process"));
-        return;
+      if (processes.length === 0) {
+        const processExists = (
+          await Promise.all(
+            availableProcesses.map(async (source) => {
+              const prefix = source.split(" @")[0];
+              return catalog.processNameTaken(`${prefix} @${printerName}`);
+            }),
+          )
+        ).some(Boolean);
+        if (!processExists) {
+          setError(await catalog.printerCreateMessage("missing_process"));
+          return;
+        }
       }
-      const result = await catalog.createPrinterPresets({
-        input: { ...input(), source_printer: basePrinter || sourcePrinter },
-        filament_sources: filaments,
-        process_sources: processes,
-        process_template: template,
-        force_rewritten: rewritten,
-        force_filament: forceFilament,
-        force_process: forceProcess,
-        timestamp: localTimestamp(),
-      });
-      if (result.filament_failures.length > 0 && !forceFilament && !rewritten) {
-        const message = await catalog.printerCreateMessage("filament_failed", result.filament_failures);
-        const proceed = await new Promise<boolean>((resolve) =>
-          setQuestion({
-            message,
-            resolve: (yes) => {
-              setQuestion(undefined);
-              resolve(yes);
-            },
-          }),
-        );
-        if (!proceed) return;
-        setForceFilament(true);
-        setBusy(false);
-        await create();
-        return;
-      }
-      if (result.process_failures.length > 0 && !forceProcess && !rewritten) {
-        const message = await catalog.printerCreateMessage("process_failed", result.process_failures);
-        const proceed = await new Promise<boolean>((resolve) =>
-          setQuestion({
-            message,
-            resolve: (yes) => {
-              setQuestion(undefined);
-              resolve(yes);
-            },
-          }),
-        );
-        if (!proceed) return;
-        setForceProcess(true);
-        setBusy(false);
-        await create();
-        return;
-      }
-      if (result.presets.length > 0) {
+      let forceFilament = false;
+      let forceProcess = false;
+      for (;;) {
+        const result = await catalog.createPrinterPresets({
+          input: { ...input(), source_printer: basePrinter || sourcePrinter },
+          filament_sources: filaments,
+          process_sources: processes,
+          process_template: template,
+          force_rewritten: rewritten.current,
+          force_filament: forceFilament,
+          force_process: forceProcess,
+          timestamp: localTimestamp(),
+        });
+        if (result.printer_failures.length > 0 && !rewritten.current) {
+          if (!(await ask(await catalog.printerCreateMessage("name_exists"), "Cancel"))) return;
+          rewritten.current = true;
+          continue;
+        }
+        if (result.filament_failures.length > 0 && !forceFilament && !rewritten.current) {
+          if (!(await ask(await catalog.printerCreateMessage("filament_failed", result.filament_failures)))) return;
+          forceFilament = true;
+          continue;
+        }
+        if (result.process_failures.length > 0 && !forceProcess && !rewritten.current) {
+          if (!(await ask(await catalog.printerCreateMessage("process_failed", result.process_failures)))) return;
+          forceProcess = true;
+          continue;
+        }
+        if (result.presets.length === 0) throw new Error("No presets were created.");
         await commitCreatedPresets(
           result.presets.map((preset) => ({ kind: preset.kind, name: preset.name, document: preset.document })),
           true,
         );
+        const current = useApp.getState().presetSelection;
+        if (current) {
+          const selected = { ...current, printer: printerName };
+          useApp.setState({ presetSelection: selected, printerDraft: {} });
+          saveSelection(selected);
+        }
         await updateCompatible();
-        await selectPrinter(printerName, undefined, true);
+        setPage("success");
+        break;
       }
-      setPage("success");
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -346,15 +334,17 @@ export function CreatePrinterDialog({
                 <span>Create Nozzle for Existing Printer</span>
               </label>
             </div>
-            <label className="check">
-              <input
-                type="checkbox"
-                aria-label="Can't find my printer model"
-                checked={customModel}
-                onChange={(event) => setCustomModel(event.target.checked)}
-              />
-              <span>Can't find my printer model</span>
-            </label>
+            {!createNozzle && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  aria-label="Can't find my printer model"
+                  checked={customModel}
+                  onChange={(event) => setCustomModel(event.target.checked)}
+                />
+                <span>Can't find my printer model</span>
+              </label>
+            )}
             {createNozzle ? (
               <label className="field">
                 <span>Printer</span>
@@ -376,6 +366,33 @@ export function CreatePrinterDialog({
                   })}
                 </select>
               </label>
+            ) : customModel ? (
+              <>
+                <label className="field">
+                  <span>Input Custom Vendor</span>
+                  <input
+                    aria-label="Input Custom Vendor"
+                    value={customVendorName}
+                    onKeyDown={(event) => {
+                      const code = event.key === "Enter" ? 13 : event.key.length === 1 ? event.key.charCodeAt(0) : 0;
+                      if (code && blockedKeys.includes(code)) event.preventDefault();
+                    }}
+                    onChange={(event) => setCustomVendorName(event.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>Input Custom Model</span>
+                  <input
+                    aria-label="Input Custom Model"
+                    value={customModelName}
+                    onKeyDown={(event) => {
+                      const code = event.key === "Enter" ? 13 : event.key.length === 1 ? event.key.charCodeAt(0) : 0;
+                      if (code && blockedKeys.includes(code)) event.preventDefault();
+                    }}
+                    onChange={(event) => setCustomModelName(event.target.value)}
+                  />
+                </label>
+              </>
             ) : (
               <>
                 <label className="field">
@@ -412,6 +429,10 @@ export function CreatePrinterDialog({
                 <input
                   aria-label="Input Custom Nozzle Diameter"
                   value={customNozzleValue}
+                  onKeyDown={(event) => {
+                    const code = event.key === "Enter" ? 13 : event.key.length === 1 ? event.key.charCodeAt(0) : 0;
+                    if (code && code !== 44 && code !== 46 && blockedKeys.includes(code)) event.preventDefault();
+                  }}
                   onChange={(event) => setCustomNozzleValue(event.target.value)}
                 />
               ) : (
@@ -473,9 +494,7 @@ export function CreatePrinterDialog({
                   value={page2Vendor}
                   onChange={(event) => {
                     setPage2Vendor(event.target.value);
-                    setRewritten(false);
-                    setForceFilament(false);
-                    setForceProcess(false);
+                    rewritten.current = false;
                   }}
                 >
                   <option value="">Select Vendor</option>
@@ -499,9 +518,7 @@ export function CreatePrinterDialog({
                     setProcesses([]);
                     if (chosen) {
                       setBasePrinter(chosen.preset);
-                      setRewritten(false);
-                      setForceFilament(false);
-                      setForceProcess(false);
+                      rewritten.current = false;
                       const selected = choices?.printers.find((entry) => entry.name === chosen.preset);
                       setTemplate(Boolean(selected?.default_template));
                     }

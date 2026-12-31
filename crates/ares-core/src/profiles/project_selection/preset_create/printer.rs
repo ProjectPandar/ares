@@ -66,6 +66,12 @@ pub struct PrinterCreateInput {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct SystemPresetRefusal {
+    pub message: String,
+    pub preset: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct PrinterCreatePlan {
     pub model_name: String,
     pub nozzle: String,
@@ -74,6 +80,7 @@ pub struct PrinterCreatePlan {
     pub source_printer: String,
     pub printable_area: Option<Vec<String>>,
     pub printable_height: Option<f64>,
+    pub system_preset: Option<SystemPresetRefusal>,
 }
 
 pub fn printer_create_plan(
@@ -99,8 +106,8 @@ pub fn printer_create_plan(
                 "You have not selected the vendor and model or input the custom vendor and model.",
             ));
         }
-        let vendor = remove_special(ascii_trim(&input.vendor));
-        let model = remove_special(ascii_trim(&input.model));
+        let vendor = remove_special(&input.vendor);
+        let model = remove_special(&input.model);
         if vendor.is_empty() || model.is_empty() {
             return Err(invalid(
                 "There may be escape characters in the custom printer vendor or model. Please delete and re-enter.",
@@ -163,9 +170,21 @@ pub fn printer_create_plan(
                 diameters.push_str("  ");
             }
         }
-        return Err(invalid(format!(
-            "The system preset does not allow creation.\nPlease re-enter the printer model or nozzle diameter.\n\nAvailable nozzle profiles for this printer:\n{diameters}\n\nChoose YES to switch existing preset:\n{printer_name}"
-        )));
+        return Ok(PrinterCreatePlan {
+            model_name,
+            nozzle,
+            printer_name: printer_name.clone(),
+            nozzle_diameter: diameter,
+            source_printer: input.source_printer.clone(),
+            printable_area,
+            printable_height,
+            system_preset: Some(SystemPresetRefusal {
+                message: format!(
+                    "The system preset does not allow creation.\nPlease re-enter the printer model or nozzle diameter.\n\nAvailable nozzle profiles for this printer:\n{diameters}\n\nChoose YES to switch existing preset:\n{printer_name}"
+                ),
+                preset: printer_name,
+            }),
+        });
     }
     Ok(PrinterCreatePlan {
         model_name,
@@ -175,6 +194,7 @@ pub fn printer_create_plan(
         source_printer: input.source_printer.clone(),
         printable_area,
         printable_height,
+        system_preset: None,
     })
 }
 

@@ -36,8 +36,8 @@ test("Create Printer refuses invalid input with the core messages", async ({ pag
   await expect(dialog.getByRole("alert")).toContainText(
     "You have not selected the vendor and model or input the custom vendor and model.",
   );
-  await dialog.getByLabel("Printer Vendor").selectOption("Creality");
-  await dialog.getByLabel("Printer Model").selectOption("Creality K1");
+  await dialog.getByLabel("Printer Vendor", { exact: true }).selectOption("Creality");
+  await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Creality K1");
   await dialog.getByLabel("Bed Size X").fill("0");
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
   // CreatePresetsDialog.cpp:3323-3327: bed size/origin check.
@@ -50,9 +50,9 @@ test("Create Printer adds filament, process and printer presets that slice with 
   test.setTimeout(300_000);
   await openProject(page);
   const dialog = await openWizard(page, "Create Printer");
-  await dialog.getByLabel("Printer Vendor").selectOption("Anycubic");
-  await dialog.getByLabel("Printer Model").selectOption("Anycubic Kobra 2 Max");
-  await dialog.getByLabel("Nozzle Diameter").selectOption("0.4");
+  await dialog.getByLabel("Printer Vendor", { exact: true }).selectOption("Anycubic");
+  await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Anycubic Kobra 2 Max");
+  await dialog.getByLabel("Nozzle Diameter", { exact: true }).selectOption("0.4");
   if (process.env.ARES_PRINTER_SCREENSHOT_DIR)
     await page.screenshot({ path: `${process.env.ARES_PRINTER_SCREENSHOT_DIR}/page1.png` });
   await dialog.getByRole("button", { name: "OK", exact: true }).click();
@@ -91,8 +91,8 @@ test("Create Printer adds filament, process and printer presets that slice with 
   const newProcess = `${processLabel.split(" @")[0]} @${printerName}`;
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   const list = page.getByRole("listbox", { name: "Printer preset", exact: true });
-  await expect(list.getByRole("option", { name: printerName, exact: true })).toBeVisible({ timeout: 30_000 });
-  await list.getByRole("option", { name: printerName, exact: true }).click();
+  await expect(list.getByRole("option", { name: printerName, exact: true }).first()).toBeVisible({ timeout: 30_000 });
+  await list.getByRole("option", { name: printerName, exact: true }).first().click();
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText(printerName);
   await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
   const filamentList = page.getByRole("listbox", { name: "Filament 1 preset", exact: true });
@@ -118,4 +118,164 @@ test("Create Printer adds filament, process and printer presets that slice with 
   expect(gcode).toContain(`; printer_settings_id = ${printerName}\n`);
   expect(gcode).toContain(`; print_settings_id = ${newProcess}\n`);
   expect(gcode).toContain(`; filament_settings_id = "${newFilament}"\n`);
+});
+
+async function createFromWizard(page: Page, filamentIndex: number) {
+  const dialog = await openWizard(page, "Create Printer");
+  await dialog.getByLabel("Printer Vendor", { exact: true }).selectOption("Anycubic");
+  await dialog.getByLabel("Printer Model", { exact: true }).selectOption("Anycubic Kobra 2 Max");
+  await dialog.getByLabel("Nozzle Diameter", { exact: true }).selectOption("0.4");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  const vendor = dialog.getByLabel("Printer Preset Vendor");
+  await expect(vendor.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await vendor.selectOption({ index: 1 });
+  const model = dialog.getByLabel("Printer Preset Model");
+  await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await model.selectOption({ index: 1 });
+  await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
+  const filamentBoxes = dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox");
+  await expect(filamentBoxes.nth(filamentIndex)).toBeVisible({ timeout: 30_000 });
+  const filamentLabel = await filamentBoxes
+    .nth(filamentIndex)
+    .evaluate((el) => el.closest("label")?.textContent?.trim() ?? "");
+  await filamentBoxes.nth(filamentIndex).check();
+  const processBox = dialog.getByRole("group", { name: "Process Preset Template" }).getByRole("checkbox").first();
+  await processBox.check();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  return { dialog, filamentLabel };
+}
+
+test("creating the same printer again asks, then overwrites", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openProject(page);
+  const success = page.getByRole("dialog", { name: "Printer Created Successfully" });
+  await createFromWizard(page, 0);
+  await expect(success).toBeVisible({ timeout: 60_000 });
+  await success.getByRole("button", { name: "Cancel", exact: true }).click();
+  const printerName = "Anycubic Anycubic Kobra 2 Max 0.4 nozzle";
+
+  // Ask again: Cancel keeps the dialog with nothing changed.
+  await openWizard(page, "Create Printer");
+  const second = await createFromWizard(page, 0);
+  const question = second.dialog.getByRole("alertdialog", { name: "Create filament question" });
+  await expect(question).toContainText("already has a preset with the same name");
+  await question.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(second.dialog).toBeVisible();
+  await expect(success).toHaveCount(0);
+
+  // Again with Yes: the presets are really written again with another filament.
+  const extra = second.dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox").nth(1);
+  const extraLabel = await extra.evaluate((el) => el.closest("label")?.textContent?.trim() ?? "");
+  await extra.check();
+  await second.dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(question).toContainText("already has a preset with the same name");
+  await question.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(success).toBeVisible({ timeout: 60_000 });
+  await success.getByRole("button", { name: "Cancel", exact: true }).click();
+  const secondFilament = `${extraLabel.split(" @")[0]} @${printerName}`;
+  await page.getByRole("button", { name: "Filament 1 preset", exact: true }).click();
+  const list = page.getByRole("listbox", { name: "Filament 1 preset", exact: true });
+  await expect(list.getByRole("option", { name: secondFilament, exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press("Escape");
+
+  // Delete only the printer preset; filaments and processes stay.
+  await page.evaluate((name) => {
+    const key = "ares.machinePresets";
+    const raw = JSON.parse(localStorage.getItem(key)!) as { documents: string[] };
+    raw.documents = raw.documents.filter((text) => (JSON.parse(text) as { name?: string }).name !== name);
+    localStorage.setItem(key, JSON.stringify(raw));
+  }, printerName);
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+
+  // Filament failure Yes, process failure Yes, success.
+  await createFromWizard(page, 0);
+  await expect(question).toContainText("Create filament presets failed. As follows:");
+  await question.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(question).toContainText("Create process presets failed. As follows:");
+  await question.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(success).toBeVisible({ timeout: 60_000 });
+  await success.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  const printers = page.getByRole("listbox", { name: "Printer preset", exact: true });
+  await expect(printers.getByRole("option", { name: printerName, exact: true }).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.keyboard.press("Escape");
+
+  // Delete only the printer preset again; No at the process question leaves the dialog open and creates nothing.
+  await page.evaluate((name) => {
+    const key = "ares.machinePresets";
+    const raw = JSON.parse(localStorage.getItem(key)!) as { documents: string[] };
+    raw.documents = raw.documents.filter((text) => (JSON.parse(text) as { name?: string }).name !== name);
+    localStorage.setItem(key, JSON.stringify(raw));
+  }, printerName);
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  const fifth = await createFromWizard(page, 0);
+  await expect(question).toContainText("Create filament presets failed. As follows:");
+  await question.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(question).toContainText("Create process presets failed. As follows:");
+  await question.getByRole("button", { name: "No", exact: true }).click();
+  await expect(fifth.dialog).toBeVisible();
+  await expect(success).toHaveCount(0);
+  const created = await page.evaluate((name) => {
+    const raw = JSON.parse(localStorage.getItem("ares.machinePresets") ?? '{"documents":[]}') as {
+      documents: string[];
+    };
+    return raw.documents.some((text) => (JSON.parse(text) as { name?: string }).name === name);
+  }, printerName);
+  expect(created).toBe(false);
+});
+
+test("Create Printer accepts own vendor/model/nozzle and refuses blocked characters and spaces", async ({
+  page,
+}, info) => {
+  test.setTimeout(300_000);
+  await openProject(page);
+  let dialog = await openWizard(page, "Create Printer");
+  await dialog.getByLabel("Can't find my printer model").check();
+  await dialog.getByLabel("Input Custom Vendor").fill("@");
+  await dialog.getByLabel("Input Custom Model").fill("My Model");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "There may be escape characters in the custom printer vendor or model. Please delete and re-enter.",
+  );
+  await dialog.getByLabel("Input Custom Vendor").fill("   ");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "All inputs in the custom printer vendor or model are spaces. Please re-enter.",
+  );
+  await dialog.getByLabel("Input Custom Vendor").fill("My Vendor");
+  await dialog.getByLabel("Input Custom Model").fill("My Model");
+  await dialog.getByLabel("Can't find my nozzle diameter").check();
+  await dialog.getByLabel("Input Custom Nozzle Diameter").fill("0.35");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  const vendor = dialog.getByLabel("Printer Preset Vendor");
+  await expect(vendor.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await vendor.selectOption({ index: 1 });
+  const model = dialog.getByLabel("Printer Preset Model", { exact: true });
+  await expect(model.locator("option")).not.toHaveCount(1, { timeout: 30_000 });
+  await model.selectOption({ index: 1 });
+  await dialog.getByText("Create Based on Current Printer", { exact: true }).click();
+  const filamentBox = dialog.getByRole("group", { name: "Filament Preset Template" }).getByRole("checkbox").first();
+  await expect(filamentBox).toBeVisible({ timeout: 30_000 });
+  await filamentBox.check();
+  await dialog.getByRole("group", { name: "Process Preset Template" }).getByRole("checkbox").first().check();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  const success = page.getByRole("dialog", { name: "Printer Created Successfully" });
+  await expect(success).toBeVisible({ timeout: 60_000 });
+  await success.getByRole("button", { name: "Cancel", exact: true }).click();
+  const printerName = "My Vendor My Model 0.35 nozzle";
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toContainText(printerName);
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(status(page)).toContainText("Slice complete", { timeout: 240_000 });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export G-code" }).click(),
+  ]);
+  const path = info.outputPath("custom-printer.gcode");
+  await download.saveAs(path);
+  const gcode = readFileSync(path, "utf8");
+  expect(gcode).toContain(`; printer_settings_id = ${printerName}\n`);
 });
