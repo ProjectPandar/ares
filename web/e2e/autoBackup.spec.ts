@@ -108,6 +108,11 @@ test("(b) moving an object stores the manifest and two members, and another tick
 test("(f) when the backup database fails, three ticks show one warning and Save still downloads", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, true);
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("treeitem").nth(1).click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill("120");
+  await position.press("Enter");
   await page.clock.fastForward(30_000);
   await expect(page.getByTestId("backup-warning")).toHaveCount(1);
   expect(await backupRequests(page)).toBe(2);
