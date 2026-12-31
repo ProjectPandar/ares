@@ -3,8 +3,8 @@
 //! index first, refuse the last solid part, and restore all volumes through one snapshot.
 
 use ares_core::{
-    ConfigOverrides, CutDowel, CutDowelShape, DeleteVolumeOutcome, FilamentTarget, PlaterSession,
-    ProjectVolumeType, Transform3d,
+    ConfigOverrides, CutDowel, CutDowelShape, DeleteVolumeOutcome, FilamentTarget, PartType,
+    PlaterSession, ProjectVolumeType, Transform3d,
 };
 
 const THREE_PARTS: &[u8] = include_bytes!(
@@ -195,6 +195,35 @@ fn f_one_part_of_one_copy_in_volume_mode_deletes_the_shared_part() {
     assert_eq!(object.instances().len(), 2);
     assert_eq!(object.volumes().len(), 1);
     assert_eq!(object.volumes()[0].name(), name);
+}
+
+#[test]
+fn g_mixed_modifier_selection_in_one_copy_of_many_deletes_that_copy() {
+    let mut session = PlaterSession::load(THREE_PARTS.to_vec()).unwrap();
+    session.increase_instances(0, 1).unwrap();
+    session
+        .set_part_type(&[(0, 1)], PartType::ParameterModifier)
+        .unwrap();
+    assert_eq!(session.project().objects()[0].instances().len(), 2);
+    let object = &session.project().objects()[0];
+    assert_eq!(object.volumes().len(), 3);
+    let part = object
+        .volumes()
+        .iter()
+        .position(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+        .unwrap();
+    let modifier = object
+        .volumes()
+        .iter()
+        .position(|volume| volume.volume_type() != ProjectVolumeType::ModelPart)
+        .unwrap();
+    let outcome = session
+        .delete_selection(&[(0, 1, part), (0, 1, modifier)])
+        .unwrap();
+    assert_eq!(outcome, DeleteVolumeOutcome::Deleted);
+    let object = &session.project().objects()[0];
+    assert_eq!(object.instances().len(), 1);
+    assert_eq!(object.volumes().len(), 3);
 }
 
 fn cut_connector_volume(session: &mut PlaterSession) -> (usize, usize) {
