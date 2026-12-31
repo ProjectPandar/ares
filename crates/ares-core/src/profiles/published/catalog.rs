@@ -9,6 +9,25 @@ use crate::profiles::{PresetCatalogHandle, PresetSelection};
 
 use super::keys::{normalize_filament_type, publish_base_key};
 
+/// `setting_id` of each selected filament preset, for the Publish dialog's material entries.
+pub fn publish_setting_ids(
+    catalog_json: &str,
+    names: &[String],
+) -> Result<Vec<String>, SliceError> {
+    let loaded = crate::profiles::project_selection::loaded_catalog(catalog_json)?;
+    let candidates = published_filament_candidates(&loaded.catalog, None, None, &[])?;
+    Ok(names
+        .iter()
+        .map(|name| {
+            candidates
+                .iter()
+                .find(|candidate| candidate.name == *name)
+                .map(|candidate| candidate.setting_id.clone())
+                .unwrap_or_default()
+        })
+        .collect())
+}
+
 pub(super) fn uniquify(base: &str, exists: &impl Fn(&str) -> bool) -> String {
     if !exists(base) {
         return base.to_owned();

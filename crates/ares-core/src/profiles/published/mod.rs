@@ -11,8 +11,10 @@ mod overlay_materials;
 mod overlay_place;
 mod overlay_relocate;
 mod overlay_slot;
+mod slots;
 mod variant;
 
+pub use catalog::publish_setting_ids;
 pub use filter::filter_published_config;
 pub(crate) use filter::filter_published_config_raw;
 pub use keys::{
@@ -23,6 +25,7 @@ pub use keys::{
     publishable_printer_z_hop_options,
 };
 pub(crate) use overlay::{PublishedOverlayInput, PublishedOverlayOutput, apply_published_overlay};
+pub use slots::publish_used_filament_slots;
 pub use variant::{PublishResolvedColumn, publish_filament_columns};
 
 use std::collections::BTreeMap;
