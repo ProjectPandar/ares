@@ -2,7 +2,9 @@
 //! `GUI_Factories.cpp:2529-2544`).
 
 use ares_core::plater::ProcessSettingsTarget;
-use ares_core::{ConfigOverrides, Placement, PlaterSession, ProfileSliceRequest};
+use ares_core::{
+    ConfigOverrides, Placement, PlaterSession, ProcessSettingsClipboard, ProfileSliceRequest,
+};
 
 use crate::runner::repo_root;
 
@@ -24,10 +26,14 @@ fn project_request<'a>(overrides: &'a ConfigOverrides) -> ProfileSliceRequest<'a
     }
 }
 
-fn paste(session: &mut PlaterSession, targets: &[ProcessSettingsTarget]) -> bool {
+fn paste(
+    session: &mut PlaterSession,
+    targets: &[ProcessSettingsTarget],
+    clipboard: &ProcessSettingsClipboard,
+) -> bool {
     let overrides = ConfigOverrides::default();
     session
-        .paste_process_settings(targets, project_request(&overrides))
+        .paste_process_settings(targets, clipboard, project_request(&overrides))
         .unwrap()
 }
 
@@ -63,12 +69,11 @@ fn copy_paste_process_settings_object_matches_original_key_rules() {
     let target = ProcessSettingsTarget::Object {
         object: first_index,
     };
-    assert!(session.copy_process_settings(target).unwrap());
+    let clipboard = session.copy_process_settings(target).unwrap();
     let paste_target = ProcessSettingsTarget::Object {
         object: second_index,
     };
-    assert!(session.can_paste_process_settings(&[paste_target]));
-    assert!(paste(&mut session, &[paste_target]));
+    assert!(paste(&mut session, &[paste_target], &clipboard));
     let options = session.project().object_options(second_index);
     assert_eq!(options.get("wall_loops").map(String::as_str), Some("4"));
     assert_eq!(
@@ -113,13 +118,12 @@ fn copy_paste_process_settings_part_filters_object_keys_and_keeps_extruder() {
         object: index,
         volume: source,
     };
-    assert!(session.copy_process_settings(target).unwrap());
+    let clipboard = session.copy_process_settings(target).unwrap();
     let paste_target = ProcessSettingsTarget::Volume {
         object: index,
         volume: destination,
     };
-    assert!(session.can_paste_process_settings(&[paste_target]));
-    assert!(paste(&mut session, &[paste_target]));
+    assert!(paste(&mut session, &[paste_target], &clipboard));
     let options = session.project().volume_options(index, destination);
     assert_eq!(options.get("wall_loops").map(String::as_str), Some("5"));
     assert_eq!(
@@ -142,13 +146,12 @@ fn copy_paste_process_settings_type_gate_and_layer_range() {
         .set_object_option(index, "wall_loops", Some("4"))
         .unwrap();
     let object_target = ProcessSettingsTarget::Object { object: index };
-    assert!(session.copy_process_settings(object_target).unwrap());
+    let clipboard = session.copy_process_settings(object_target).unwrap();
     let volume_target = ProcessSettingsTarget::Volume {
         object: index,
         volume,
     };
-    assert!(!session.can_paste_process_settings(&[volume_target]));
-    assert!(!paste(&mut session, &[volume_target]));
+    assert!(!paste(&mut session, &[volume_target], &clipboard));
     assert!(
         !session
             .project()
@@ -172,12 +175,11 @@ fn copy_paste_process_settings_type_gate_and_layer_range() {
         object: index,
         range,
     };
-    assert!(session.copy_process_settings(layer_target).unwrap());
+    let clipboard = session.copy_process_settings(layer_target).unwrap();
     session
         .set_layer_range_option(index, range, "wall_loops", Some("5"))
         .unwrap();
-    assert!(session.can_paste_process_settings(&[layer_target]));
-    assert!(paste(&mut session, &[layer_target]));
+    assert!(paste(&mut session, &[layer_target], &clipboard));
     let tokens = session.project().objects()[index]
         .layer_config_ranges()
         .iter()
@@ -222,4 +224,32 @@ fn copy_paste_process_settings_part_drops_keys_equal_to_the_object_value() {
         options.get("sparse_infill_density").map(String::as_str),
         Some("40%")
     );
+}
+
+#[test]
+fn copy_paste_process_settings_clipboard_is_per_application_and_pastes_to_two_objects() {
+    let mut source = load(PARTS);
+    let index = 0usize;
+    source
+        .set_object_option(index, "wall_loops", Some("4"))
+        .unwrap();
+    let clipboard = source
+        .copy_process_settings(ProcessSettingsTarget::Object { object: index })
+        .unwrap();
+    let mut target = load(TWO);
+    let targets = [
+        ProcessSettingsTarget::Object { object: 0 },
+        ProcessSettingsTarget::Object { object: 1 },
+    ];
+    assert!(paste(&mut target, &targets, &clipboard));
+    for index in 0..2 {
+        assert_eq!(
+            target
+                .project()
+                .object_options(index)
+                .get("wall_loops")
+                .map(String::as_str),
+            Some("4")
+        );
+    }
 }
