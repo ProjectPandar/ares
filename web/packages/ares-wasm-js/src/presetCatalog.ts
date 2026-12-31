@@ -188,14 +188,40 @@ export class PresetCatalog extends PresetCatalogBase {
     })) as PresetChangeRow[];
   }
 
-  async comparePresets(kind: PresetKind, left: string, right: string): Promise<PresetCompare> {
+  async comparePresets(
+    kind: PresetKind,
+    left: string,
+    right: string,
+    edited?: { name: string; edits: Record<string, string | string[]> },
+  ): Promise<PresetCompare> {
     return (await this.call({
       kind: "catalogPresetCompare",
       catalogId: this.catalogId,
       presetKind: kind,
       left,
       right,
+      edited: edited ? JSON.stringify(edited) : undefined,
     })) as PresetCompare;
+  }
+
+  async presetTransferOptions(
+    kind: PresetKind,
+    left: string,
+    leftEdits: Record<string, string | string[]>,
+    right: string,
+    rightEdits: Record<string, string | string[]>,
+    options: string[],
+  ): Promise<OptionMap> {
+    return (await this.call({
+      kind: "catalogPresetTransferOptions",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      left,
+      leftEdits: JSON.stringify(leftEdits),
+      right,
+      rightEdits: JSON.stringify(rightEdits),
+      options: JSON.stringify(options),
+    })) as OptionMap;
   }
 
   async presetNames(kind: PresetKind): Promise<string[]> {

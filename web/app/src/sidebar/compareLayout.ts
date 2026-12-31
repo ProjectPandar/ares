@@ -1,20 +1,22 @@
-import type { ConfigOptionDef, PresetChangeRow, PresetCompare, PresetKind } from "@ares-slicer/wasm";
+import type { ConfigOptionDef, PresetCompare, PresetKind } from "@ares-slicer/wasm";
 import { presetRowPlacement } from "./presetChangeLayout";
-import { FILAMENT_PAGES, PRINTER_PAGES } from "./presetLayout";
 import { presetValueText } from "./presetValueText";
-import { PROCESS_PAGES } from "./processLayout";
-import type { LayoutPage } from "./layoutTypes";
 
 export interface CompareRow {
   key: string;
   label: string;
+  oldFull: string;
+  newFull: string;
   oldText: string;
   newText: string;
+  oldColor?: string;
+  newColor?: string;
+  long: boolean;
 }
 
 export interface CompareGroup {
   title: string;
-  icon?: string;
+  icon: string;
   rows: CompareRow[];
 }
 
@@ -23,9 +25,6 @@ export interface ComparePage {
   icon?: string;
   groups: CompareGroup[];
 }
-
-const pagesFor = (kind: PresetKind): LayoutPage[] =>
-  kind === "process" ? PROCESS_PAGES : kind === "filament" ? FILAMENT_PAGES : PRINTER_PAGES;
 
 const PAGE_ICONS: Record<PresetKind, Record<string, string>> = {
   process: {
@@ -55,17 +54,35 @@ const PAGE_ICONS: Record<PresetKind, Record<string, string>> = {
   },
 };
 
-const GROUP_ICONS: Record<PresetKind, Record<string, Record<string, string>>> = Object.fromEntries(
-  (["machine", "filament", "process"] as PresetKind[]).map((kind) => [
-    kind,
-    Object.fromEntries(
-      pagesFor(kind).map((page) => [
-        page.title,
-        Object.fromEntries(page.groups.map((group) => [group.title, group.icon ?? ""])),
-      ]),
-    ),
-  ]),
-) as Record<PresetKind, Record<string, Record<string, string>>>;
+/** `DiffViewCtrl::get_short_string` (`UnsavedChangesDialog.cpp:738-753`). */
+export function shortValue(full: string): { text: string; long: boolean } {
+  if (full.length === 0 || full.startsWith("#") || (!full.includes("\n") && full.length < 30))
+    return { text: full, long: false };
+  let max = 30;
+  const newline = full.indexOf("\n");
+  if (newline >= 0 && newline < max) max = newline;
+  return { text: `${full.slice(0, max)}...`, long: true };
+}
+
+function compareRow(key: string, label: string, oldFull: string, newFull: string): CompareRow {
+  const oldShort = shortValue(oldFull);
+  const newShort = shortValue(newFull);
+  const oldColor = oldFull.startsWith("#") ? oldFull : undefined;
+  const newColor = newFull.startsWith("#") ? newFull : undefined;
+  const oldText = oldColor ? "" : newColor ? "Undefined" : oldShort.text;
+  const newText = newColor ? "" : oldColor ? "Undefined" : newShort.text;
+  return {
+    key,
+    label,
+    oldFull,
+    newFull,
+    oldText,
+    newText,
+    oldColor,
+    newColor,
+    long: oldShort.long || newShort.long,
+  };
+}
 
 /** Group the comparison rows into the category/group tree of `DiffViewCtrl`. */
 export function comparePages(
@@ -78,33 +95,33 @@ export function comparePages(
   for (const row of result.rows) {
     const base = row.key.split("#")[0];
     const def = defs.get(base);
-    const placement = presetRowPlacement(kind, row.key, def, row as PresetChangeRow);
+    const placement = presetRowPlacement(kind, row.key, def, row);
     const pageTitle = placement.page;
     const groupTitle = placement.group;
     let page = pages.find((item) => item.title === pageTitle);
     if (!page) {
       page = {
         title: pageTitle,
-        icon: PAGE_ICONS[kind][pageTitle] ?? (pageTitle === "General" ? "param_information" : undefined),
+        icon:
+          PAGE_ICONS[kind][pageTitle] ??
+          (pageTitle === "General" ? PAGE_ICONS.machine["Basic information"] : undefined),
         groups: [],
       };
       pages.push(page);
     }
     let group = page.groups.find((item) => item.title === groupTitle);
     if (!group) {
-      group = {
-        title: groupTitle,
-        icon: GROUP_ICONS[kind][pageTitle]?.[groupTitle] ?? (pageTitle === "General" ? "param_information" : undefined),
-        rows: [],
-      };
+      group = { title: groupTitle, icon: "node_dot", rows: [] };
       page.groups.push(group);
     }
-    group.rows.push({
-      key: row.key,
-      label: placement.label,
-      oldText: presetValueText(row.key, row.old, defs),
-      newText: presetValueText(row.key, row.new, defs),
-    });
+    group.rows.push(
+      compareRow(
+        row.key,
+        placement.label,
+        presetValueText(row.key, row.old, defs),
+        presetValueText(row.key, row.new, defs),
+      ),
+    );
   }
   return pages;
 }

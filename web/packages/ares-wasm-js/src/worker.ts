@@ -328,6 +328,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPresetSaveAs":
     case "catalogPresetChangeRows":
     case "catalogPresetCompare":
+    case "catalogPresetTransferOptions":
     case "catalogPresetNames":
     case "catalogPresetTransfer":
     case "catalogPresetSavedConfig":

@@ -341,6 +341,18 @@ export type WorkerRequest =
       presetKind: PresetKind;
       left: string;
       right: string;
+      edited?: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetTransferOptions";
+      catalogId: number;
+      presetKind: PresetKind;
+      left: string;
+      leftEdits: string;
+      right: string;
+      rightEdits: string;
+      options: string;
     }
   | {
       id: number;

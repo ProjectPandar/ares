@@ -69,7 +69,7 @@ fn index_of(key: &str) -> Option<usize> {
         .and_then(|(_, index)| index.parse().ok())
 }
 
-fn edited_config(
+pub(super) fn edited_config(
     catalog_json: &str,
     source: PresetRef<'_>,
     overrides: &ConfigOverrides,
@@ -211,7 +211,7 @@ pub fn preset_change_rows(
     rows_of(kind.kind, &original, &edited)
 }
 
-fn variant_count(value: Option<&RawConfigValue>) -> usize {
+pub(super) fn variant_count(value: Option<&RawConfigValue>) -> usize {
     match value {
         Some(RawConfigValue::List(values)) => values.len(),
         _ => 1,
@@ -548,7 +548,10 @@ pub fn preset_keep_config(
     Ok(config)
 }
 
-fn resize_printer_extruders(config: &mut PresetConfig, count: usize) -> Result<(), SliceError> {
+pub(super) fn resize_printer_extruders(
+    config: &mut PresetConfig,
+    count: usize,
+) -> Result<(), SliceError> {
     use crate::options::{json_deserialize, registry};
     let value = serde_json::to_value(&config.0)
         .map_err(|error| SliceError::InvalidInput(error.to_string()))?;

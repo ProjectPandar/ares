@@ -46,6 +46,7 @@ export interface PresetChangeRow {
 export interface PresetCompare {
   rows: PresetChangeRow[];
   message: string | null;
+  different: boolean;
 }
 export interface PresetTransferResult {
   rows: PresetChangeRow[];

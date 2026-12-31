@@ -6,10 +6,10 @@ use super::{
     PresetChangeRow, PresetConfig, PresetRef,
     loaded::loaded_catalog,
     preset_compare_order::{FILAMENT_ORDER, PRINTER_ORDER, PROCESS_ORDER},
-    preset_editor::spec,
+    preset_editor::{draft, spec},
     preset_transfer::HIDDEN,
 };
-use crate::{ProfileKind, SliceError, project::raw_settings::RawConfigValue};
+use crate::{ConfigOverrides, ProfileKind, SliceError, project::raw_settings::RawConfigValue};
 
 pub const MISSING_PRESET_MESSAGE: &str = "One of the presets does not exist";
 pub const DIFFERENT_TECHNOLOGY_MESSAGE: &str = "Compared presets has different printer technology";
@@ -18,6 +18,13 @@ pub const DIFFERENT_TECHNOLOGY_MESSAGE: &str = "Compared presets has different p
 pub struct PresetCompare {
     pub rows: Vec<PresetChangeRow>,
     pub message: Option<String>,
+    pub different: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct PresetCompareEdit<'a> {
+    pub name: &'a str,
+    pub edits: &'a ConfigOverrides,
 }
 
 fn pure_key(key: &str) -> &str {
@@ -55,6 +62,7 @@ fn missing() -> PresetCompare {
     PresetCompare {
         rows: Vec::new(),
         message: Some(MISSING_PRESET_MESSAGE.to_owned()),
+        different: false,
     }
 }
 
@@ -63,6 +71,7 @@ pub fn preset_compare(
     catalog_json: &str,
     left: PresetRef<'_>,
     right: PresetRef<'_>,
+    edited: Option<PresetCompareEdit<'_>>,
 ) -> Result<PresetCompare, SliceError> {
     let kind = spec(left.kind)?;
     let loaded = loaded_catalog(catalog_json)?;
@@ -73,14 +82,27 @@ pub fn preset_compare(
     let Some(right_at) = collection.find(right.name) else {
         return Ok(missing());
     };
-    let left_config = &collection.records[left_at].config;
-    let right_config = &collection.records[right_at].config;
+    let left_stored = &collection.records[left_at].config;
+    let right_stored = &collection.records[right_at].config;
+    let mut left_draft = None;
+    let mut right_draft = None;
+    if let Some(edit) = edited {
+        if left.name == edit.name {
+            left_draft = Some(draft(&kind, left_stored, edit.edits, None)?.0);
+        }
+        if right.name == edit.name {
+            right_draft = Some(draft(&kind, right_stored, edit.edits, None)?.0);
+        }
+    }
+    let left_config = left_draft.as_ref().unwrap_or(left_stored);
+    let right_config = right_draft.as_ref().unwrap_or(right_stored);
     let left_tech = technology(left_config);
     let right_tech = technology(right_config);
     if left_tech != right_tech {
         return Ok(PresetCompare {
             rows: Vec::new(),
             message: Some(DIFFERENT_TECHNOLOGY_MESSAGE.to_owned()),
+            different: false,
         });
     }
 
@@ -105,6 +127,7 @@ pub fn preset_compare(
     } else {
         right_config.dirty_options_deep(left_config, deep)?
     };
+    let different = !dirty.is_empty();
     let mut compared = Vec::new();
     for key in dirty {
         let base = pure_key(&key);
@@ -129,6 +152,7 @@ pub fn preset_compare(
     Ok(PresetCompare {
         rows,
         message: None,
+        different,
     })
 }
 

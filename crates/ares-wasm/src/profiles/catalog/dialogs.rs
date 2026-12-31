@@ -49,12 +49,62 @@ impl PresetCatalog {
     }
 
     #[wasm_bindgen(js_name = presetCompare)]
-    pub fn preset_compare(&self, kind: &str, left: &str, right: &str) -> Result<String, JsValue> {
+    pub fn preset_compare(
+        &self,
+        kind: &str,
+        left: &str,
+        right: &str,
+        edited: Option<String>,
+    ) -> Result<String, JsValue> {
+        #[derive(Deserialize)]
+        struct Edited {
+            name: String,
+            edits: ConfigOverrides,
+        }
+        let edited = match edited {
+            Some(json) => Some(
+                serde_json::from_str::<Edited>(&json)
+                    .map_err(|error| JsValue::from_str(&error.to_string()))?,
+            ),
+            None => None,
+        };
         let left = PresetRef { kind, name: left };
         let right = PresetRef { kind, name: right };
-        let compare = ares_core::preset_compare(self.catalog_json(), left, right)
+        let edit = edited.as_ref().map(|edit| ares_core::PresetCompareEdit {
+            name: &edit.name,
+            edits: &edit.edits,
+        });
+        let compare = ares_core::preset_compare(self.catalog_json(), left, right, edit)
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         serde_json::to_string(&compare).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetTransferOptions)]
+    pub fn preset_transfer_options(
+        &self,
+        kind: &str,
+        left: &str,
+        left_edits: &str,
+        right: &str,
+        right_edits: &str,
+        options: &str,
+    ) -> Result<String, JsValue> {
+        let left_edits = ConfigOverrides::from_json(left_edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let right_edits = ConfigOverrides::from_json(right_edits.as_bytes())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let options: Vec<String> =
+            serde_json::from_str(options).map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let config = ares_core::preset_transfer_options(
+            self.catalog_json(),
+            PresetRef { kind, name: left },
+            &left_edits,
+            PresetRef { kind, name: right },
+            &right_edits,
+            &options,
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&config).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
     #[wasm_bindgen(js_name = presetNames)]
