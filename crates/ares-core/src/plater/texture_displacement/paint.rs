@@ -129,7 +129,7 @@ impl PlaterSession {
         (object, volume): (u32, u32),
         slot: u8,
     ) -> Result<PaintedFacets, SliceError> {
-        let (timestamp, triangles) = self.texture_part_info((object, volume), slot)?;
+        let timestamp = self.texture_part_info((object, volume), slot)?.0;
         if let Some(live) = self.texture_paint_selectors.get(&(object, volume, slot)) {
             return Ok(facets_from_selector(&live.selector, 1, timestamp));
         }
@@ -145,7 +145,6 @@ impl PlaterSession {
         let selector = self
             .project
             .texture_paint_selector((object, volume), slot)?;
-        let _ = triangles;
         Ok(facets_from_selector(&selector, 1, timestamp))
     }
 
