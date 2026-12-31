@@ -146,8 +146,9 @@ fn bed_assets_matches_the_original_probe() {
     let user_catalog = probe_catalog(&probe_resources, user_imports(&probe));
     let full_users = compare_users(&probe, &probe_resources, &user_catalog);
     let full_shapes = compare_shapes(&probe, &probe_resources, &user_catalog);
+    let full_parts = compare_bed_parts(&probe, &base_catalog);
     println!(
-        "bed-assets probe: system printers {system_equal}/{system_total}, model names {names_equal}/{}, model ids {ids_equal}/{}, users {full_users}/4, shapes {full_shapes}/3",
+        "bed-assets probe: system printers {system_equal}/{system_total}, model names {names_equal}/{}, model ids {ids_equal}/{}, users {full_users}/4, shapes {full_shapes}/3, bed parts {full_parts}/48",
         model_names.len(),
         model_ids.len()
     );
@@ -156,6 +157,7 @@ fn bed_assets_matches_the_original_probe() {
     assert_eq!(ids_equal, model_ids.len());
     assert_eq!(full_users, 4);
     assert_eq!(full_shapes, 3);
+    assert_eq!(full_parts, 48);
     #[cfg(unix)]
     std::fs::remove_dir_all(&probe_resources).unwrap();
 }
