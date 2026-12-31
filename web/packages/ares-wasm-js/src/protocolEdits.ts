@@ -48,6 +48,7 @@ export type PlaterEdit =
   | { op: "orderObjects"; order: "name" | "filament" | "height" | "size"; allPlates: boolean }
   | { op: "invalidateCut"; object: number }
   | { op: "deleteAllConnectors"; object: number }
+  | { op: "splitInstances"; object: number; instances: readonly number[] }
   | { op: "deletePlate"; index: number }
   | { op: "lockPlate"; index: number; locked: boolean }
   | { op: "setPlateTicks"; plate: number; ticks: PlateTicks; eventType?: TickType }

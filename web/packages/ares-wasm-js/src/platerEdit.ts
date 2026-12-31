@@ -112,6 +112,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.invalidateCut(edit.object);
     case "deleteAllConnectors":
       return session.deleteAllConnectors(edit.object);
+    case "splitInstances":
+      return session.splitInstances(edit.object, Uint32Array.from(edit.instances));
     case "deletePlate":
       return session.deletePlate(edit.index);
     case "lockPlate":
