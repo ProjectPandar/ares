@@ -49,6 +49,16 @@ export interface CadImportOptions {
 }
 
 /** Ares scene data returned by `loadScene` (GLCanvas3D volumes, 3DBed plate source). */
+export type PrimitiveShape = "Cube" | "Cylinder" | "Sphere" | "Cone" | "Disc" | "Torus";
+
+export type PartVolumeType =
+  "ModelPart" | "NegativeVolume" | "ParameterModifier" | "SupportBlocker" | "SupportEnforcer" | "PreciseSeam";
+
+export interface PrimitiveSizeField {
+  label: string;
+  value: number;
+}
+
 export type VolumeType = "ModelPart" | "NegativeVolume" | "ParameterModifier" | "SupportEnforcer" | "SupportBlocker";
 
 /** Column-major 4x4 affine matrix (Three.js `Matrix4.fromArray` order). */
@@ -102,6 +112,10 @@ export interface SceneVolume {
   splittable: boolean;
   /** The painting's timestamp per channel: 0 unpainted as loaded, and a new value each time that channel changes. */
   paintTimestamps: PaintTimestamps;
+  /** `ModelVolume::is_precise_seam` subtype wire name. */
+  preciseSeam?: string;
+  isText?: boolean;
+  isSvg?: boolean;
 }
 
 export interface SceneInstance {

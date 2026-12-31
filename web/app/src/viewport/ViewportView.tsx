@@ -12,6 +12,7 @@ import { useApp } from "../state/store";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
+import { DefaultMenu } from "../sidebar/DefaultMenu";
 import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
 import { bedFromSettings } from "./bedShape";
 import type { ViewPreset, ZoomTarget } from "./camera";
@@ -72,6 +73,7 @@ export function ViewportView({
   const gizmoOpen = useRef(false);
   const measureOpen = useRef(false);
   const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
+  const [emptyMenu, setEmptyMenu] = useState<[number, number] | null>(null);
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
@@ -112,10 +114,14 @@ export function ViewportView({
       instance.onContextPick = (hit, at) => {
         if (measureOpen.current) return;
         if (!hit) {
+          const wasSelected = useApp.getState().selectedObject !== null;
           selectObject(null);
           setMenu(null);
+          if (!wasSelected && !gizmoOpen.current) setEmptyMenu(at);
+          else setEmptyMenu(null);
           return;
         }
+        setEmptyMenu(null);
         const volume = useApp.getState().filamentSelection.some((item) => sameTarget(item, hit))
           ? hit.volume
           : undefined;
@@ -380,6 +386,7 @@ export function ViewportView({
           layerHeightControls={layerHeightControls}
         />
       )}
+      {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}
       {menu && (
         <ObjectMenu
           objectId={menu.objectId}

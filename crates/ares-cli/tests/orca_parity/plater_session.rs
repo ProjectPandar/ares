@@ -36,6 +36,8 @@ mod drop;
 mod fill_bed;
 #[path = "plater_instances.rs"]
 mod instances;
+#[path = "plater_model_files.rs"]
+mod model_files;
 #[path = "plater_moves.rs"]
 mod moves;
 #[path = "plater_number_of_instances.rs"]
@@ -50,6 +52,12 @@ mod plate_delete_all;
 mod plate_filament_edits;
 #[path = "plater_plate_offset.rs"]
 mod plate_offset;
+#[path = "plater_primitives.rs"]
+mod primitives;
+#[path = "plater_primitives_parts.rs"]
+mod primitives_parts;
+#[path = "plater_primitives_review.rs"]
+mod primitives_review;
 #[path = "plater_split.rs"]
 mod split;
 #[path = "plater_tower_positions.rs"]

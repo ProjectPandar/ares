@@ -7,7 +7,7 @@ use crate::{Point3d, SliceError, Transform3d};
 
 use super::{Project, ProjectInstance, ProjectObject, ProjectVolume};
 
-mod merge;
+pub(super) mod merge;
 use merge::{
     append_split_members, assembly_bounds, assembly_center, assembly_full_bounds,
     assign_volume_ids, local_brim_points, merge_members, remove_partial_instances,

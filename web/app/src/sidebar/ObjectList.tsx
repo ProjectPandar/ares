@@ -107,7 +107,9 @@ function ObjectNode({
             role="treeitem"
             aria-selected={selectedRow({ volume: volume.id })}
             className={`object-row object-part${selectedRow({ volume: volume.id }) ? " selected" : ""}`}
-            title={volume.type}
+            title={
+              volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
+            }
             onClick={(event) =>
               chooseFilamentTarget({ object: object.id, volume: volume.id }, cmdDown(event) ? "toggle" : "select")
             }
@@ -185,8 +187,17 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
             className={`object-row plate-row${index === current ? " selected" : ""}`}
             onClick={() => void selectPlate(index)}
             onContextMenu={(event) => {
-              // ObjectList shows the plate menu on a plate item's right click (GUI_ObjectList.cpp:1699).
+              // ObjectList's right click selects the plate row, making it current and
+              // clearing the canvas selection before the plate menu opens
+              // (OnContextMenu / list_manipulation, GUI_ObjectList.cpp:1699).
               event.preventDefault();
+              useApp.setState({
+                selectedObject: null,
+                selectedInstance: null,
+                filamentSelection: [],
+                optionJump: null,
+              });
+              void selectPlate(index);
               setPlateMenu({ plate: index, at: [event.clientX, event.clientY] });
             }}
           >

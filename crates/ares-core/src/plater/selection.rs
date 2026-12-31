@@ -210,24 +210,7 @@ pub(super) fn instance_min_z(project: &Project, key: InstanceKey) -> f64 {
 /// `instance_convex_hull_bounding_box` (`:1628-1638`); the hull's extreme
 /// points are mesh vertices, so both give this box.
 pub(super) fn instance_bounding_box(project: &Project, key: InstanceKey) -> BoundingBox {
-    let transform = instance_transform(project, key);
-    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
-    for volume in model_parts(project, key.0) {
-        let matrix = transform.then(volume.transform());
-        if let Some(hull) = volume.mesh().convex_hull_3d() {
-            for &[x, y, z] in &hull.vertices {
-                merge(
-                    &mut bbox,
-                    matrix.transform_point(Point3d::new(f64::from(x), f64::from(y), f64::from(z))),
-                );
-            }
-        } else {
-            for vertex in volume.mesh().vertices() {
-                merge(&mut bbox, matrix.transform_point(*vertex));
-            }
-        }
-    }
-    bbox
+    project.instance_bounding_box(key.0, key.1)
 }
 
 fn model_parts(project: &Project, object: usize) -> impl Iterator<Item = &crate::ProjectVolume> {

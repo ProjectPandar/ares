@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { deletePlateObjects } from "../state/plates";
 import { useApp } from "../state/store";
+import { AddModelsItem } from "./AddModelsItem";
+import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
 
 /**
  * The object list's plate menu (MenuFactory::create_plate_menu, GUI_Factories.cpp:1958), as far as
@@ -39,6 +41,8 @@ export function PlateMenu({
       aria-label="Plate menu"
       style={{ left: position[0], top: position[1] }}
     >
+      <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
+      <AddModelsItem disabled={slicing} onClose={onClose} />
       <button
         type="button"
         role="menuitem"
