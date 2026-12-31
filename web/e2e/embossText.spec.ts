@@ -632,9 +632,20 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
   if ((await objectList(page).locator(".object-row.object-part").count()) === 0) await toggle.click();
   const cutDigest = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Cut")!.digest;
   const alphaDigest = (await uiProbe(page)).objects[0].volumes.find(({ name }) => name === "Alpha")!.digest;
-  await partRow(page, "Cut").click();
-  await page.keyboard.press("Delete");
-  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") === undefined).toBe(true);
+  const deleteCut = async () => {
+    await partRow(page, "Cut").click({ button: "right" });
+    await page
+      .getByRole("menu", { name: "Object menu" })
+      .getByRole("menuitem", { name: "Edit text", exact: true })
+      .click();
+    const cutPanel = panel(page);
+    await expect(cutPanel).toBeVisible();
+    await cutPanel.getByLabel("Text", { exact: true }).fill("");
+    await clickEmptyBed(page);
+    await expect(cutPanel).toHaveCount(0);
+    await expect.poll(async () => withVolume(await uiProbe(page), "Cut") === undefined).toBe(true);
+  };
+  await deleteCut();
 
   await partRow(page, "Alpha").click({ button: "right" });
   await page
@@ -655,9 +666,7 @@ test("emboss edits follow the volume ids after undo and redo shift the part indi
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toHaveCount(0);
 
-  await partRow(page, "Cut").click();
-  await page.keyboard.press("Delete");
-  await expect.poll(async () => withVolume(await uiProbe(page), "Cut") === undefined).toBe(true);
+  await deleteCut();
   await partRow(page, "Alpha").click({ button: "right" });
   await page
     .getByRole("menu", { name: "Object menu" })
@@ -687,14 +696,17 @@ test("emboss double click opens a text and leaves an open Cut tool alone", async
   await page.getByRole("menu", { name: "Default menu" }).getByRole("menuitem", { name: "Text", exact: true }).click();
   const dialog = panel(page);
   await expect(dialog).toBeVisible();
+  await dialog.getByLabel("Text", { exact: true }).fill("HHHH");
+  await expect.poll(async () => withVolume(await uiProbe(page), "HHHH") !== undefined).toBe(true);
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
   const box = await page.locator('[data-testid="viewport"]:visible').boundingBox();
   if (!box) throw new Error("no viewport");
   const center = [box.x + box.width * 0.5, box.y + box.height * 0.5] as const;
   await page.mouse.dblclick(center[0], center[1]);
   await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByLabel("Text", { exact: true })).toHaveValue("Embossed text");
+  await expect(panel(page).getByLabel("Text", { exact: true })).toHaveValue("HHHH");
   await page.keyboard.press("Escape");
   await expect(panel(page)).toHaveCount(0);
 
