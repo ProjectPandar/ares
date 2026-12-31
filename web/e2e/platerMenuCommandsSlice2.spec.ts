@@ -197,7 +197,7 @@ test("Auto Rotate in the plate menu rotates the current plate and undoes as Orie
     .toEqual(before.probe.objects[0].instances[0].matrix);
 });
 
-test("Clone on an instance row clones only that instance", async ({ page }) => {
+test("Instance row menu separates the selected copy as an individual object", async ({ page }) => {
   test.setTimeout(180_000);
   await open(page, TWO_INSTANCES);
   const object = objectRows(page).first();
@@ -205,17 +205,15 @@ test("Clone on an instance row clones only that instance", async ({ page }) => {
   const instance = objectList(page).locator(".object-part").filter({ hasText: "Instance 2" });
   await expect(instance).toBeVisible();
   await instance.click({ button: "right" });
-  const menu = page.getByRole("menu", { name: "Object menu", exact: true });
-  await expect(menu.getByRole("menuitem", { name: "Clone", exact: true })).toBeVisible();
-  await menu.getByRole("menuitem", { name: "Clone", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Clone", exact: true });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("checkbox", { name: "Auto arrange plate after cloning:", exact: true }).uncheck();
-  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Instance menu", exact: true });
+  await expect(menu.getByRole("menuitem")).toHaveText(["Set as An Individual Object"]);
+  await menu.getByRole("menuitem", { name: "Set as An Individual Object", exact: true }).click();
   await expect.poll(async () => (await probe(page)).probe.objects.length).toBe(2);
+  expect((await probe(page)).probe.objects[0].instances).toHaveLength(1);
   expect((await probe(page)).probe.objects[1].instances).toHaveLength(1);
   await page.keyboard.press("Control+z");
   await expect.poll(async () => (await probe(page)).probe.objects.length).toBe(1);
+  expect((await probe(page)).probe.objects[0].instances).toHaveLength(2);
 });
 
 test("Invalidate cut info clears cut identity and removes saved cut information", async ({ page }) => {
