@@ -353,6 +353,24 @@ fn published_open_strips_metadata_and_reports_overlay() {
     assert_eq!(report.pending_material_keys.len(), 1);
     assert!(!report.pending_legacy_process);
     assert_eq!(report.skipped_keys, vec!["missing_key".to_owned()]);
+    let opened = session.opened_presets().expect("opened presets");
+    assert!(opened.process.dirty);
+    assert!(
+        opened
+            .process
+            .dirty_options
+            .contains(&"layer_height".to_owned())
+    );
+    assert!(
+        opened
+            .process
+            .dirty_options
+            .contains(&"wall_loops".to_owned())
+    );
+    assert_eq!(
+        opened.process.values.get("layer_height"),
+        Some(&ares_core::OpenedValue::Text("0.28".to_owned()))
+    );
     let expected_notice = "Some published settings could not be applied:\n-missing_key";
     assert!(report.notifications().contains(&expected_notice.to_owned()));
     assert_eq!(report, session.published_open().unwrap());

@@ -43,7 +43,7 @@ async fn open(bytes: &[u8], name: &str) -> PlaterSession {
     )
     .await
     .unwrap();
-    PlaterSession::from_import_with_presets(imported, name, &catalog).unwrap()
+    PlaterSession::from_import_with_presets(imported, name, &catalog, &[]).unwrap()
 }
 
 const P1: &[u8] =
