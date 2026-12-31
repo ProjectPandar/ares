@@ -94,6 +94,7 @@ workflow_sha256=$(hash_file "$ROOT/.github/workflows/tier1.yml")
 producer_workflow_sha256=$(hash_file "$ROOT/$PRODUCER_WORKFLOW_REL")
 run_web_build_sha256=$(hash_file "$ROOT/scripts/ci/run-web-build.sh")
 build_wasm_sha256=$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/build-wasm.mjs")
+wasm_opt_sha256=$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/wasm-opt.mjs")
 rust_toolchain_sha256=$(hash_file "$ROOT/rust-toolchain.toml")
 toolchain_image_sha256=$(hash_file "$ROOT/scripts/ci/toolchain-image.env")
 cargo_lock_sha256=$(hash_file "$ROOT/Cargo.lock")
@@ -175,6 +176,7 @@ verify_recipe() {
   require_manifest_value producer_workflow_sha256 "$(hash_file "$ROOT/$PRODUCER_WORKFLOW_REL")" "$artifact_root/manifest"
   require_manifest_value run_web_build_sha256 "$(hash_file "$ROOT/scripts/ci/run-web-build.sh")" "$artifact_root/manifest"
   require_manifest_value build_wasm_sha256 "$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/build-wasm.mjs")" "$artifact_root/manifest"
+  require_manifest_value wasm_opt_sha256 "$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/wasm-opt.mjs")" "$artifact_root/manifest"
   require_manifest_value rust_toolchain_sha256 "$(hash_file "$ROOT/rust-toolchain.toml")" "$artifact_root/manifest"
   require_manifest_value toolchain_image_sha256 "$(hash_file "$ROOT/scripts/ci/toolchain-image.env")" "$artifact_root/manifest"
   require_manifest_value cargo_lock_sha256 "$(hash_file "$ROOT/Cargo.lock")" "$artifact_root/manifest"

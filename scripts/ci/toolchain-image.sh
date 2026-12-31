@@ -10,7 +10,7 @@ compute_hash() {
   (
     cd "${REPO_ROOT}"
     {
-      cat scripts/ci/toolchain-image.env
+      grep -v '^WASM_OPT_' scripts/ci/toolchain-image.env
       cat scripts/ci/ci-toolchain.Dockerfile
       cat rust-toolchain.toml
     } | sha256sum | cut -c1-12
@@ -69,14 +69,6 @@ case "$cmd" in
     }
     printf '%s' "${WASM_OPT_SHA256}" | grep -Eq '^[0-9a-f]{64}$' || {
       echo "wasm-opt SHA-256 is not a 64-digit hex digest: ${WASM_OPT_SHA256}" >&2
-      exit 1
-    }
-    grep -q "ARG WASM_OPT_VERSION=${WASM_OPT_VERSION}" "${REPO_ROOT}/scripts/ci/ci-toolchain.Dockerfile" || {
-      echo "wasm-opt Dockerfile version mismatch: toolchain-image.env=${WASM_OPT_VERSION}" >&2
-      exit 1
-    }
-    grep -q "ARG WASM_OPT_SHA256=${WASM_OPT_SHA256}" "${REPO_ROOT}/scripts/ci/ci-toolchain.Dockerfile" || {
-      echo "wasm-opt Dockerfile SHA-256 mismatch" >&2
       exit 1
     }
     grep -q 'pins.WASM_OPT_VERSION' "${REPO_ROOT}/flake.nix" && grep -q 'pins.WASM_OPT_SHA256' "${REPO_ROOT}/flake.nix" || {
