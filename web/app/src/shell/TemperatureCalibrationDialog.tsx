@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { startTemperatureCalibration } from "../state/calibration";
 import { useApp } from "../state/store";
-import { DialogHeader } from "./DialogHeader";
+import { CalibrationDialog } from "./CalibrationDialog";
+import { CalibrationNumber } from "./CalibrationNumber";
+import { unsigned } from "./calibrationInput";
 
 const FILAMENT_TYPES = ["PLA", "ABS/ASA", "PETG", "PCTG", "TPU", "PA-CF", "PET-CF", "Custom"] as const;
 const RANGES: Record<(typeof FILAMENT_TYPES)[number], [number, number]> = {
@@ -21,17 +23,8 @@ const SCALE_TOOLTIP =
   "Turn scaling off only if you wish to print the reference model exactly as-is.";
 const WIKI = "https://www.orcaslicer.com/wiki/temp_calib";
 
-/** Read an unsigned decimal like wxTextValidator(wxFILTER_NUMERIC) + ToULong. */
-function unsigned(text: string): number | undefined {
-  const trimmed = text.trim();
-  if (!/^\d+$/.test(trimmed)) return undefined;
-  const value = Number(trimmed);
-  return Number.isSafeInteger(value) ? value : undefined;
-}
-
 /** `Temp_Calibration_Dlg` (`calib_dlg.cpp:430-665`), original texts, defaults and validation. */
 export function TemperatureCalibrationDialog() {
-  const dialog = useRef<HTMLDialogElement>(null);
   const belt = useApp((state) => state.printerPanel?.beltPrinter ?? false);
   const [filamentType, setFilamentType] = useState<(typeof FILAMENT_TYPES)[number]>("PLA");
   const [testModel, setTestModel] = useState<"Standard" | "Overhang">("Standard");
@@ -40,7 +33,6 @@ export function TemperatureCalibrationDialog() {
   const [resize, setResize] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const close = () => useApp.setState({ calibrationDialog: null });
-  useEffect(() => dialog.current!.showModal(), []);
   const changeFilament = (value: (typeof FILAMENT_TYPES)[number]) => {
     setFilamentType(value);
     const [nextStart, nextEnd] = RANGES[value];
@@ -80,117 +72,84 @@ export function TemperatureCalibrationDialog() {
     });
   };
   return (
-    <dialog
-      ref={dialog}
-      className="dialog temperature-calibration"
-      role="dialog"
-      aria-labelledby="temperature-calibration-title"
-      onClose={(event) => {
-        if (event.target === event.currentTarget) {
-          event.stopPropagation();
-          close();
-        }
-      }}
+    <CalibrationDialog
+      id="temperature-calibration-title"
+      title="Temperature calibration"
+      wiki={WIKI}
+      message={message}
+      onMessageClose={() => setMessage(null)}
+      onOk={onStart}
     >
-      <DialogHeader id="temperature-calibration-title" title="Temperature calibration" close={close} />
-      <div className="dialog-body">
+      <fieldset className="calibration-group">
+        <legend>Filament type</legend>
+        <div className="calibration-radios">
+          {FILAMENT_TYPES.map((type) => (
+            <label key={type}>
+              <input
+                type="radio"
+                name="temperature-filament-type"
+                value={type}
+                checked={filamentType === type}
+                onChange={() => changeFilament(type)}
+              />
+              {type}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {belt && (
         <fieldset className="calibration-group">
-          <legend>Filament type</legend>
+          <legend>Test model</legend>
           <div className="calibration-radios">
-            {FILAMENT_TYPES.map((type) => (
-              <label key={type}>
+            {(["Standard", "Overhang"] as const).map((model) => (
+              <label key={model}>
                 <input
                   type="radio"
-                  name="temperature-filament-type"
-                  value={type}
-                  checked={filamentType === type}
-                  onChange={() => changeFilament(type)}
+                  name="temperature-test-model"
+                  value={model}
+                  checked={testModel === model}
+                  onChange={() => setTestModel(model)}
                 />
-                {type}
+                {model}
               </label>
             ))}
           </div>
         </fieldset>
-        {belt && (
-          <fieldset className="calibration-group">
-            <legend>Test model</legend>
-            <div className="calibration-radios">
-              {(["Standard", "Overhang"] as const).map((model) => (
-                <label key={model}>
-                  <input
-                    type="radio"
-                    name="temperature-test-model"
-                    value={model}
-                    checked={testModel === model}
-                    onChange={() => setTestModel(model)}
-                  />
-                  {model}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
-        <fieldset className="calibration-group">
-          <legend>Settings</legend>
-          <div className="calibration-row">
-            <label htmlFor="temperature-start">Start temp: </label>
-            <input
-              id="temperature-start"
-              inputMode="numeric"
-              value={start}
-              onChange={(event) => setStart(event.target.value)}
-              onBlur={() => validateOnBlur(start, setStart)}
-            />
-            <span>℃</span>
-          </div>
-          <div className="calibration-row">
-            <label htmlFor="temperature-end">End temp: </label>
-            <input
-              id="temperature-end"
-              inputMode="numeric"
-              value={end}
-              onChange={(event) => setEnd(event.target.value)}
-              onBlur={() => validateOnBlur(end, setEnd)}
-            />
-            <span>℃</span>
-          </div>
-          <div className="calibration-row">
-            <label htmlFor="temperature-step">Temp step: </label>
-            <input id="temperature-step" value="5" disabled readOnly />
-            <span>℃</span>
-          </div>
-          <label className="calibration-checkbox" title={SCALE_TOOLTIP}>
-            <input type="checkbox" checked={resize} onChange={(event) => setResize(event.target.checked)} />
-            Auto-scale for nozzle
-          </label>
-        </fieldset>
-      </div>
-      <footer className="dialog-footer">
-        <button
-          type="button"
-          className="button wiki-button"
-          title={`Wiki Guide\n${WIKI}`}
-          aria-label="Wiki Guide"
-          onClick={() => window.open(WIKI, "_blank", "noopener")}
-        >
-          ?
-        </button>
-        <button type="button" className="button primary" onClick={onStart}>
-          OK
-        </button>
-      </footer>
-      {message && (
-        <div className="calibration-notice" role="alertdialog" aria-label="Temperature calibration warning">
-          <div className="dialog-body">
-            <p className="notice warning">{message}</p>
-          </div>
-          <footer className="dialog-footer">
-            <button type="button" className="button primary" onClick={() => setMessage(null)}>
-              OK
-            </button>
-          </footer>
-        </div>
       )}
-    </dialog>
+      <fieldset className="calibration-group">
+        <legend>Settings</legend>
+        <CalibrationNumber
+          id="temperature-start"
+          label="Start temp: "
+          unit="℃"
+          inputMode="numeric"
+          value={start}
+          onChange={setStart}
+          onBlur={() => validateOnBlur(start, setStart)}
+        />
+        <CalibrationNumber
+          id="temperature-end"
+          label="End temp: "
+          unit="℃"
+          inputMode="numeric"
+          value={end}
+          onChange={setEnd}
+          onBlur={() => validateOnBlur(end, setEnd)}
+        />
+        <CalibrationNumber
+          id="temperature-step"
+          label="Temp step: "
+          unit="℃"
+          value="5"
+          onChange={() => {}}
+          disabled
+          readOnly
+        />
+        <label className="calibration-checkbox" title={SCALE_TOOLTIP}>
+          <input type="checkbox" checked={resize} onChange={(event) => setResize(event.target.checked)} />
+          Auto-scale for nozzle
+        </label>
+      </fieldset>
+    </CalibrationDialog>
   );
 }
