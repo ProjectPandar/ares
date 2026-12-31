@@ -52,7 +52,7 @@ export type SelectionHandlers = {
     keys: readonly SelectionKey[];
     single: boolean;
   } | null;
-  geometry: (keys: readonly number[]) => Promise<SelectionGeometry>;
+  geometry: (keys: readonly number[], coordinates: CoordinateType) => Promise<SelectionGeometry>;
   transform: (mode: SelectionMode, keys: readonly number[], operation: SelectionTransformOperation) => Promise<void>;
 };
 

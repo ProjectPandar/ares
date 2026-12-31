@@ -353,6 +353,8 @@ export interface SelectionGeometry {
   size: [number, number, number];
   sphereCenter: [number, number, number];
   sphereRadius: number;
+  axes: [[number, number, number], [number, number, number], [number, number, number]];
+  moveAxes: [[[number, number, number], [number, number, number], [number, number, number]]];
 }
 
 /** `ECoordinatesType` (`GUI_Geometry.hpp:7`) choices the web sends for one whole copy. */

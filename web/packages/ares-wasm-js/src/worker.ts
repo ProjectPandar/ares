@@ -393,7 +393,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerArrangeSettings":
       return handlePlaterQueries(request, sessions);
     case "platerSelectionGeometry":
-      return [JSON.parse(session(request.sessionId).selectionGeometry(Uint32Array.from(request.keys))), []];
+      return [
+        JSON.parse(session(request.sessionId).selectionGeometry(Uint32Array.from(request.keys), request.coordinates)),
+        [],
+      ];
     case "platerSinkingContours": {
       const contours = session(request.sessionId).sinkingContours() as {
         object: number;

@@ -298,11 +298,12 @@ export class Gizmos {
   }
 
   /** Places the open gizmo on a whole selection's world box and bounding sphere. */
-  placeSelection(
-    geometry: SelectionGeometry,
-    scaleAxisEnabled: boolean,
-    axes: [THREE.Vector3, THREE.Vector3, THREE.Vector3] = AXES,
-  ) {
+  placeSelection(geometry: SelectionGeometry, scaleAxisEnabled: boolean) {
+    const axes = geometry.axes.map((axis) => new THREE.Vector3(...axis)) as [
+      THREE.Vector3,
+      THREE.Vector3,
+      THREE.Vector3,
+    ];
     if (this.#group) {
       this.scene.remove(this.#group);
       disposeTree(this.#group);

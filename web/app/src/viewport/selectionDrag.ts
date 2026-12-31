@@ -104,6 +104,22 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
       }
     }
   }
+  const moveAxes = new Map<string, number[][]>();
+  const seenCopies = new Set<string>();
+  let copyIndex = 0;
+  for (const [object, , instance] of data.keys) {
+    const key = `${object}:${instance}`;
+    if (seenCopies.has(key)) continue;
+    seenCopies.add(key);
+    moveAxes.set(
+      key,
+      data.geometry.moveAxes[copyIndex++] ?? [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+    );
+  }
   const firstKey = data.keys[0]!;
   const firstTarget = { object: firstKey[0], instance: firstKey[2] };
   const firstEntry =
@@ -163,20 +179,16 @@ export function beginSelectionDrag(data: SelectionDragData): SelectionPreview {
       for (const entry of selected) {
         entry.group.matrix.copy(entry.matrix);
         if (kind === "translate" && objectTranslation) {
-          // Each copy moves by its own instance rotation times the object displacement
+          // Each copy moves by its `moveAxes` times the object displacement
           // (`Selection::translate`, `Selection.cpp:1283-1297`).
-          const e = entry.matrix.elements;
-          const columns = [
-            [e[0], e[1], e[2]],
-            [e[4], e[5], e[6]],
-            [e[8], e[9], e[10]],
-          ].map((column) => {
-            const length = Math.hypot(column[0], column[1], column[2]);
-            return length > 0 ? column.map((value) => value / length) : column;
-          });
+          const axes = moveAxes.get(`${entry.object}:${entry.instance}`) ?? [
+            [1, 0, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+          ];
           const d = [objectTranslation.x, objectTranslation.y, objectTranslation.z];
           for (let row = 0; row < 3; row += 1) {
-            const shift = columns[0][row] * d[0] + columns[1][row] * d[1] + columns[2][row] * d[2];
+            const shift = axes[0][row] * d[0] + axes[1][row] * d[1] + axes[2][row] * d[2];
             entry.group.matrix.elements[12 + row] += shift;
           }
         } else {

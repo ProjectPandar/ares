@@ -643,7 +643,7 @@ export class Viewport {
     const visible = this.#edit && this.#models.visible;
     if (this.#selectionTransform) {
       const geometry = visible ? this.#selectionGizmoGeometry() : null;
-      if (geometry) this.#gizmos.placeSelection(geometry, this.#scaleAxisEnabled(), this.#selectionObjectAxes());
+      if (geometry) this.#gizmos.placeSelection(geometry, this.#scaleAxisEnabled());
       else this.#gizmos.place(null);
       this.render();
       return;
@@ -651,21 +651,6 @@ export class Viewport {
     const group = visible ? this.#selection.group() : undefined;
     this.#gizmos.place(group ?? null);
     this.render();
-  }
-  #selectionObjectAxes(): [THREE.Vector3, THREE.Vector3, THREE.Vector3] {
-    const world = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)] as [
-      THREE.Vector3,
-      THREE.Vector3,
-      THREE.Vector3,
-    ];
-    if (this.#selection.coordinates !== "object") return world;
-    const key = this.#selectionTransform?.keys[0];
-    const matrix = key ? this.#loadedScene?.objects[key[0]]?.instances[key[2]]?.matrix : undefined;
-    if (!key || !matrix) return world;
-    const axes = [0, 1, 2].map((column) =>
-      new THREE.Vector3(matrix[column * 4], matrix[column * 4 + 1], matrix[column * 4 + 2]).normalize(),
-    ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
-    return axes;
   }
   #scaleAxisEnabled() {
     return this.#selectionTransform?.mode === "volume" && this.#selectionTransform.keys.length === 1;
@@ -685,24 +670,7 @@ export class Viewport {
     return meshes;
   }
   #selectionGizmoGeometry(): SelectionGeometry | null {
-    const base = this.#selectionGeometry;
-    if (!base) return null;
-    if (this.#gizmos.mode === "rotate") return base;
-    const box = new THREE.Box3();
-    const meshes = this.#selectionMeshes();
-    if (meshes.length === 0) return base;
-    for (const mesh of meshes) {
-      mesh.updateWorldMatrix(true, false);
-      box.expandByObject(mesh, true);
-    }
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-    return {
-      center: [center.x, center.y, center.z],
-      size: [size.x, size.y, size.z],
-      sphereCenter: base.sphereCenter,
-      sphereRadius: base.sphereRadius,
-    };
+    return this.#selectionGeometry;
   }
   #refreshSelectionGizmo() {
     const selection = this.#edit?.selection?.state() ?? null;
@@ -718,7 +686,7 @@ export class Viewport {
     this.#selectionGeometry = null;
     this.#gizmos.refresh(undefined, undefined, undefined, this.#selection.coordinates);
     this.#placeGizmo();
-    void this.#edit!.selection!.geometry(flatSelectionKeys(selection.keys))
+    void this.#edit!.selection!.geometry(flatSelectionKeys(selection.keys), this.#selection.coordinates)
       .then((geometry) => {
         if (request !== this.#selectionGeometryRequest) return;
         this.#selectionGeometry = geometry;

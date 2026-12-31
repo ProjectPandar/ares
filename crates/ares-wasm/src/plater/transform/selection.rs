@@ -17,6 +17,8 @@ struct GeometryJson {
     size: [f64; 3],
     sphere_center: [f64; 3],
     sphere_radius: f64,
+    axes: [[f64; 3]; 3],
+    move_axes: Vec<[[f64; 3]; 3]>,
 }
 
 fn world() -> String {
@@ -104,16 +106,18 @@ impl PlaterSession {
     /// The world-space selection box and bounding sphere of `keys` (flat `(object, part,
     /// instance)` triples), JSON `{center, size, sphereCenter, sphereRadius}`.
     #[wasm_bindgen(js_name = selectionGeometry)]
-    pub fn selection_geometry(&self, keys: Vec<u32>) -> Result<String, JsValue> {
+    pub fn selection_geometry(&self, keys: Vec<u32>, coordinates: &str) -> Result<String, JsValue> {
         let geometry = self
             .session
-            .selection_geometry(&selection_keys(&keys)?)
+            .selection_geometry(&selection_keys(&keys)?, coordinate_type(coordinates)?)
             .map_err(js_error)?;
         serde_json::to_string(&GeometryJson {
             center: geometry.center,
             size: geometry.size,
             sphere_center: geometry.sphere_center,
             sphere_radius: geometry.sphere_radius,
+            axes: geometry.axes,
+            move_axes: geometry.move_axes,
         })
         .map_err(js_error)
     }

@@ -72,12 +72,14 @@ pub enum SelectionOperation {
 /// The world-space selection box and bounding sphere used to place the group handles
 /// (`Selection::get_bounding_box`, `Selection::get_bounding_sphere`, `Selection.cpp:998-1010,
 /// 1207-1236`).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SelectionGeometry {
     pub center: [f64; 3],
     pub size: [f64; 3],
     pub sphere_center: [f64; 3],
     pub sphere_radius: f64,
+    pub axes: [[f64; 3]; 3],
+    pub move_axes: Vec<[[f64; 3]; 3]>,
 }
 
 /// The validated selection of one `transform_selection` call.
@@ -149,22 +151,85 @@ impl PlaterSession {
         Ok(sorted.into_iter().collect())
     }
 
-    /// The world-space box and bounding sphere of the selected volumes (`Selection::get_bounding_box`
-    /// and `Selection::get_bounding_sphere`) for the group handles and panel.
+    /// The oriented selection box along the first selected volume's instance axes
+    /// (`Selection::get_bounding_box_in_reference_system`, `Selection.cpp:1130-1206`) and
+    /// `move_axes` for every selected copy in sorted key order (`Geometry.cpp:431-459`).
     pub fn selection_geometry(
         &self,
         keys: &[SelectionKey],
+        coordinates: CoordinateType,
     ) -> Result<SelectionGeometry, SliceError> {
         let keys = self.validate_selection_keys(keys)?;
-        let bbox = volume::selection_box(&self.project, &keys);
-        let size = std::array::from_fn(|axis| bbox.1[axis] - bbox.0[axis]);
-        let center = std::array::from_fn(|axis| 0.5 * (bbox.0[axis] + bbox.1[axis]));
+        let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let (axes, move_axes) = match coordinates {
+            CoordinateType::World => (identity, vec![identity; keys.len()]),
+            CoordinateType::Object => {
+                let first = keys[0];
+                let axes = crate::plater::coordinates::object_axes_for(
+                    &self.project,
+                    (first.object, first.instance),
+                );
+                let mut copies: Vec<(usize, usize)> = Vec::new();
+                for key in &keys {
+                    if !copies.contains(&(key.object, key.instance)) {
+                        copies.push((key.object, key.instance));
+                    }
+                }
+                let move_axes = copies
+                    .iter()
+                    .map(|&(object, instance)| {
+                        crate::plater::coordinates::move_axes_for(&self.project, (object, instance))
+                    })
+                    .collect();
+                (axes, move_axes)
+            }
+        };
+        let mut min = [f64::MAX; 3];
+        let mut max = [f64::MIN; 3];
+        for key in &keys {
+            let object = &self.project.objects()[key.object];
+            let volume = &object.volumes()[key.volume];
+            let world = object.instances()[key.instance]
+                .transform()
+                .then(volume.transform());
+            let mesh = volume.mesh();
+            let vertices: Vec<[f32; 3]> = if let Some(hull) = mesh.convex_hull_3d() {
+                hull.vertices.clone()
+            } else {
+                mesh.vertices()
+                    .iter()
+                    .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                    .collect()
+            };
+            for vertex in vertices {
+                let p = world.transform_point(crate::Point3d::new(
+                    f64::from(vertex[0]),
+                    f64::from(vertex[1]),
+                    f64::from(vertex[2]),
+                ));
+                let world_point = [p.x, p.y, p.z];
+                for axis in 0..3 {
+                    let value = axes[axis][0] * world_point[0]
+                        + axes[axis][1] * world_point[1]
+                        + axes[axis][2] * world_point[2];
+                    min[axis] = min[axis].min(value);
+                    max[axis] = max[axis].max(value);
+                }
+            }
+        }
+        let size: [f64; 3] = std::array::from_fn(|axis| max[axis] - min[axis]);
+        let mean: [f64; 3] = std::array::from_fn(|axis| 0.5 * (min[axis] + max[axis]));
+        let center: [f64; 3] = std::array::from_fn(|row| {
+            axes[0][row] * mean[0] + axes[1][row] * mean[1] + axes[2][row] * mean[2]
+        });
         let (sphere_center, sphere_radius) = volume::selection_sphere(&self.project, &keys);
         Ok(SelectionGeometry {
             center,
             size,
             sphere_center,
             sphere_radius,
+            axes,
+            move_axes,
         })
     }
 
