@@ -420,6 +420,8 @@ export interface ProfileSliceOptions {
    * drops it to the bed, like the OrcaSlicer CLI's `--center`; `"none"` (default) slices it where it is.
    */
   placement?: "none" | "center";
+  /** `Print::set_check_multi_filaments_compatibility(!allow)` (`Print.hpp:1360`). */
+  allow_mix_temp?: boolean;
 }
 
 /** A picked Measure feature's display label and world-space geometry. */

@@ -139,7 +139,7 @@ test("keep_painting stored value controls whether Fix Model drops painting", asy
       nozzleVolumeTypes: {},
       preferredFilamentMapMode: "Auto For Flush",
     };
-    record.keepPainting = true;
+    record.preferences = { ...(record.preferences ?? {}), keepPainting: true };
     localStorage.setItem("ares.config", JSON.stringify(record));
   });
   await page.reload();

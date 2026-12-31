@@ -120,7 +120,7 @@ test("single-part split to objects follows keep_painting off and on", async ({ p
       nozzleVolumeTypes: {},
       preferredFilamentMapMode: "Auto For Flush",
     };
-    record.keepPainting = true;
+    record.preferences = { ...(record.preferences ?? {}), keepPainting: true };
     localStorage.setItem("ares.config", JSON.stringify(record));
   });
   await page.reload();

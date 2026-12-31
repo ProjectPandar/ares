@@ -6,6 +6,7 @@ import { importModelFile } from "./modelImport";
 import { isNamedModelFile, isStepFile, isThreeMfFile } from "./modelFiles";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { saveConfig } from "./persistence";
+import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
 import {
   filamentPicksCommitted,
@@ -24,9 +25,9 @@ import {
   cancelSessionImports,
   handOffPreviousSession,
   invalidValuesWarning,
-  openStepImport,
   substitutionsWarning,
 } from "./importSession";
+import { openStepFile } from "./stepImport";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
@@ -74,6 +75,19 @@ export function showFieldError(fieldError: { key: string; message: string } | nu
   useApp.setState({ fieldError });
 }
 
+const LOAD_GEOMETRY_ONLY = 4;
+const OPEN_AS_PROJECT = 30;
+
+/** Opens a 3MF by Load behavior (Plater.cpp:18977-19040): asks or imports with the decided strategy. */
+export function openThreeMf(file: File, importing: boolean) {
+  const action = threeMfLoadAction(importing);
+  if (action === "ask") {
+    useApp.setState({ loadingFile: false, pendingImportFile: file });
+    return;
+  }
+  void importFile(file, action === "geometry" ? LOAD_GEOMETRY_ONLY : OPEN_AS_PROJECT);
+}
+
 let stlImports = 0;
 
 function dispatchModelFiles(files: File[]) {
@@ -81,10 +95,10 @@ function dispatchModelFiles(files: File[]) {
     const file = files[0];
     if (isStepFile(file.name)) {
       useApp.setState({ loadingFile: false });
-      void openStepImport(file);
-    } else if (isThreeMfFile(file.name) && useApp.getState().scene?.objects.length)
-      useApp.setState({ loadingFile: false, pendingImportFile: file });
-    else if (isThreeMfFile(file.name) || isNamedModelFile(file.name)) void importFile(file);
+      void openStepFile(file);
+    } else if (isThreeMfFile(file.name)) {
+      openThreeMf(file, true);
+    } else if (isNamedModelFile(file.name)) void importFile(file);
     else void importModelFile(file);
   } else if (files.every((file) => isNamedModelFile(file.name)))
     useApp.setState({ loadingFile: false, stlImport: { id: ++stlImports, files }, loadError: undefined });
@@ -104,7 +118,11 @@ export function importPathFiles(items: readonly { path: string; file: File }[]) 
 export const importFiles = (files: File[]) =>
   importPathFiles(files.map((file) => ({ path: file.webkitRelativePath || file.name, file })));
 
-export async function importFile(file: File, strategy = 30) {
+/**
+ * Applies a picked 3MF strategy from `ThreeMfImportDialog`; `importFile` itself is the strategy choice and does
+ * not re-read Load behavior.
+ */
+export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
   if (!isThreeMfFile(file.name)) {
     await importModelFile(file);
     return;
@@ -349,13 +367,22 @@ async function slicePlates(indices: number[]) {
       if (presetSelection) {
         result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
       } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
-        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus);
+        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus, {
+          allowMixTemp: currentPreferences().enableHighLowTempMixedPrinting,
+        });
       } else if (plater) {
         const tokens = await overrideTokens(overrides);
         result = await plater.sliceWithProfiles(
           await presetCatalog(),
           FROM_PROJECT,
-          { plate, seed: 0, placement: "none", overrides: tokens, render_thumbnails: true },
+          {
+            plate,
+            seed: 0,
+            placement: "none",
+            overrides: tokens,
+            render_thumbnails: true,
+            allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
+          },
           onStatus,
         );
       } else {

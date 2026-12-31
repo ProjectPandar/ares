@@ -191,8 +191,9 @@ export function sliceRequest(
   sessionId: number,
   plate: number | undefined,
   overrides: Record<string, string | string[]>,
+  allowMixTemp = false,
 ) {
-  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides) } as const;
+  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides), allowMixTemp } as const;
 }
 
 export function layerHeightProfileRequest(

@@ -1,4 +1,11 @@
-import type { MovesSlider, MovesView, ViewColors, ViewRange, ViewerTextureOptions } from "./toolpaths.js";
+import type {
+  MovesSlider,
+  MovesView,
+  ViewColors,
+  ViewRange,
+  ViewerRenderSettings,
+  ViewerTextureOptions,
+} from "./toolpaths.js";
 import type { RequestBody } from "./protocol.js";
 
 export interface ViewerChannel {
@@ -36,8 +43,19 @@ export class ViewerMethods {
    * (see `viewRange`), which the color ranges cover. Also returns the view's
    * color range for the legend.
    */
-  viewColors(viewType: string, visibleRoles: number, visibleOptions: number): Promise<ViewColors> {
-    return this.#client.call({ kind: "viewColors", viewType, visibleRoles, visibleOptions });
+  viewColors(
+    viewType: string,
+    visibleRoles: number,
+    visibleOptions: number,
+    settings: ViewerRenderSettings = {},
+  ): Promise<ViewColors> {
+    return this.#client.call({
+      kind: "viewColors",
+      viewType,
+      visibleRoles,
+      visibleOptions,
+      ...settings,
+    });
   }
 
   /** From now on the worker packs `Toolpaths.textures` of each slice result, in rows of up to `maxTextureSize` texels. */
@@ -82,6 +100,7 @@ export class ViewerMethods {
     viewType: string,
     visibleRoles: number,
     visibleOptions: number,
+    settings: ViewerRenderSettings = {},
   ): Promise<MovesView> {
     const raw = await this.#client.call<
       Omit<MovesView, "colors"> & { colorKey?: string; colors?: Uint8Array<ArrayBuffer> }
@@ -92,6 +111,7 @@ export class ViewerMethods {
       visibleRoles,
       visibleOptions,
       cachedColors: true,
+      ...settings,
     });
     const { colorKey, colors, colorsProbe, ...rest } = raw;
     if (colorKey !== undefined) {

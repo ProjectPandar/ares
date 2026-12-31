@@ -208,6 +208,13 @@ export interface WireMovesView extends Omit<MovesView, "colors"> {
   colors?: Uint8Array<ArrayBuffer>;
 }
 
+function applyRenderSettings(vertices: VertexBuffers, request: ViewerRequest) {
+  if (request.kind !== "viewColors" && request.kind !== "movesHigher") return;
+  vertices.setDimPreviousLayers(request.dimPreviousLayers ?? false);
+  vertices.setDimPreviousLayersBrightness(request.dimBrightness ?? 0.4);
+  vertices.setTranslucentFilaments(request.translucent ?? true);
+}
+
 export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] {
   switch (request.kind) {
     case "viewRange": {
@@ -219,6 +226,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
     case "viewColors": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       const { viewType, visibleRoles, visibleOptions } = request;
+      applyRenderSettings(viewer, request);
       const colors = readColors(viewer, viewType, visibleRoles, visibleOptions);
       const value: ViewColors = {
         colors,
@@ -247,6 +255,7 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
     case "movesHigher": {
       if (!viewer) throw new Error("No toolpaths: slice a project first");
       const { higher, viewType, visibleRoles, visibleOptions, cachedColors } = request;
+      applyRenderSettings(viewer, request);
       const [lower, high] = viewer.setMovesHigher(higher);
       const range = [...viewer.setMovesRange()] as ViewRange;
       viewer.prepareVertexColors(viewType, visibleRoles, visibleOptions);
@@ -255,11 +264,14 @@ export function handleViewer(request: ViewerRequest): [unknown, Transferable[]] 
         sentColorsEpoch = viewerColorEpoch;
         sentMovesColors.clear();
       }
-      const colorKey = `${viewerColorEpoch}:${viewType}:${visibleRoles}:${visibleOptions}:${grayed ? 1 : 0}`;
+      const settingsKey = `${request.dimPreviousLayers ? 1 : 0}:${request.dimBrightness ?? 0.4}:${request.translucent === false ? 0 : 1}`;
+      const colorKey = `${viewerColorEpoch}:${viewType}:${visibleRoles}:${visibleOptions}:${grayed ? 1 : 0}:${settingsKey}`;
       const reuseColors = cachedColors === true && sentMovesColors.has(colorKey);
       const colors = reuseColors
         ? undefined
-        : readRanges(new Uint8Array(3 * viewer.count), 3, (first, count) => viewer!.vertexColorsRange(first, count));
+        : readRanges(new Uint8Array(4 * viewer.count), 4, (first, count) =>
+            viewer!.vertexColorsRgbaRange(first, count),
+          );
       const value: WireMovesView = {
         range,
         thumbs: [lower, high],

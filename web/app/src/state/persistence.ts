@@ -5,6 +5,7 @@
  * record or import entry that does not match its schema is deleted.
  */
 import type { CadImportOptions, InstalledPrinters } from "@ares-slicer/wasm";
+import { cleanPreferencesConfig, type PreferencesConfig } from "./preferences";
 import type { ModelFile, Theme, ViewMode } from "./store";
 
 const CONFIG_KEY = "ares.config";
@@ -50,8 +51,8 @@ export interface StoredConfig {
   mode: ViewMode;
   /** `show_gcode_window` (AppConfig.cpp:301-302). */
   gcodeWindow: boolean;
-  /** `keep_painting` ("Keep painted feature after mesh change", Preferences.cpp:2376-2377); missing is off. */
-  keepPainting: boolean;
+  /** Wired Preferences dialog values in AppConfig; missing keys use `DEFAULT_PREFERENCES`. */
+  preferences?: Partial<PreferencesConfig>;
   /** Section `vendors` (`AppConfig::VendorMap`): the setup wizard's installed printer models and nozzles. */
   installedPrinters: InstalledPrinters;
   /** Section `presets`: the selected printer, if a preset printer is selected. */
@@ -68,7 +69,7 @@ export interface StoredConfig {
   arrange?: Record<string, string>;
   /** STEP import defaults (`linear_deflection`, `angle_deflection`, `is_split_compound`, AppConfig.cpp:699-706). */
   stepImport?: CadImportOptions;
-  /** Measure tool unit (`GLGizmoMeasure::on_init`): remembered like other app settings. */
+  /** `use_inches` (`AppConfig.cpp:210-211`); also the Measure and Assemble tools' unit (`StoredConfig.useInches`). */
   useInches?: boolean;
   /** `primitive_size` per shape: space separated values (`GUI_ObjectList.cpp:2566-2582,2600-2601`). */
   primitiveSize?: Record<string, string>;
@@ -85,7 +86,6 @@ const DEFAULTS: StoredConfig = {
   // OrcaSlicer starts in simple mode (GUI_App::get_saved_mode).
   mode: "simple",
   gcodeWindow: true,
-  keepPainting: false,
   installedPrinters: {},
   printer: null,
   printers: {},
@@ -149,7 +149,6 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.theme === "dark" || value.theme === "light") &&
     (value.mode === "simple" || value.mode === "advanced" || value.mode === "expert") &&
     typeof value.gcodeWindow === "boolean" &&
-    typeof value.keepPainting === "boolean" &&
     isRecord(value.installedPrinters) &&
     Object.values(value.installedPrinters).every(
       (models) => isRecord(models) && Object.values(models).every(isStrings),
@@ -189,7 +188,7 @@ function loadConfig(): StoredConfig | null {
       // The manual Pandar print host of earlier builds is dropped: the Cloud sign-in replaces it.
       delete config.printHost;
       config.installedPrinters ??= {};
-      config.keepPainting ??= false;
+      if ("preferences" in config) config.preferences = cleanPreferencesConfig(config.preferences);
       if (version === VERSION && isStoredConfig(config)) return config as unknown as StoredConfig;
     } catch {
       // Not JSON: dropped below.
@@ -208,7 +207,7 @@ export const storedConfig: StoredConfig = loaded ?? DEFAULTS;
 
 /** The one read of the `keep_painting` preference (`AppConfig::get_bool`; missing is off). */
 export function keepPaintingAfterMeshChange(): boolean {
-  return storedConfig.keepPainting;
+  return storedConfig.preferences?.keepPainting ?? false;
 }
 
 export function saveConfig(patch: Partial<StoredConfig>) {

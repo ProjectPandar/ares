@@ -1,6 +1,6 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { importFile, importPathFiles, slicePlate } from "../state/actions";
+import { importFile, importPathFiles, openThreeMf, slicePlate } from "../state/actions";
 import { exportSlicedFile } from "../state/exports";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
@@ -11,7 +11,7 @@ import { deselectAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
-import { cmdDown, isShortcut } from "./keys";
+import { cmdDown, isShortcut, preferencesChord } from "./keys";
 import { LoadWarning } from "./LoadWarning";
 import { FixModelNotices } from "./FixModelNotices";
 import { ObjectInfoNotice } from "./ObjectInfoNotice";
@@ -22,6 +22,7 @@ import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { DiscardProcessDialog } from "./DiscardProcessDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
+import { PreferencesDialog } from "./PreferencesDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { SliceConflictNotice } from "./SliceConflictNotice";
 import { ExportNotice } from "./ExportNotice";
@@ -57,9 +58,9 @@ export function Shell() {
   const partMessage = useApp((state) => state.partMessage);
   const renameMessage = useApp((state) => state.renameMessage);
   const [dragging, setDragging] = useState(false);
-  const [dropFile, setDropFile] = useState<File | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
@@ -95,6 +96,11 @@ export function Shell() {
       }
       if (!isShortcut(event) || event.altKey) return;
       const { engine: status, loadingFile, scene, slice } = useApp.getState();
+      if (preferencesChord(event)) {
+        event.preventDefault();
+        setPreferencesOpen(true);
+        return;
+      }
       if (cmdDown(event)) {
         const key = event.key.toLowerCase();
         if (event.shiftKey || !["o", "i", "r", "g"].includes(key)) return;
@@ -126,6 +132,7 @@ export function Shell() {
         onShortcuts={() => setShortcutsOpen(true)}
         onAbout={() => setAboutOpen(true)}
         onSignIn={() => setCloudDialog("sign-in")}
+        onPreferences={() => setPreferencesOpen(true)}
       />
       <TabBar onPrint={() => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send")} />
       <main
@@ -145,8 +152,7 @@ export function Shell() {
           event.preventDefault();
           setDragging(false);
           const files = [...event.dataTransfer.files];
-          if (files.length === 1 && /\.3mf$/i.test(files[0].name) && useApp.getState().scene?.objects.length)
-            setDropFile(files[0]);
+          if (files.length === 1 && /\.3mf$/i.test(files[0].name)) openThreeMf(files[0], true);
           else void extractDroppedPathFiles(event.dataTransfer).then(importPathFiles);
         }}
       >
@@ -179,19 +185,8 @@ export function Shell() {
           onClose={() => useApp.setState({ pendingImportFile: null })}
           onPick={(strategy) => {
             useApp.setState({ pendingImportFile: null });
-            void importFile(pendingImportFile, strategy);
-          }}
-        />
-      )}
-      {dropFile && (
-        <ThreeMfImportDialog
-          filename={dropFile.name}
-          onClose={() => setDropFile(null)}
-          onPick={(strategy) => {
-            setDropFile(null);
-            // Plater.cpp:18936–18942 selects Prepare after confirmation, before loading.
             void router.navigate({ to: "/prepare" });
-            void importFile(dropFile, strategy);
+            void importFile(pendingImportFile, strategy);
           }}
         />
       )}
@@ -215,6 +210,7 @@ export function Shell() {
         />
       )}
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {preferencesOpen && <PreferencesDialog onClose={() => setPreferencesOpen(false)} />}
       <EngineCrashDialog />
       <DiscardProcessDialog />
       <SpiralVaseDialog />

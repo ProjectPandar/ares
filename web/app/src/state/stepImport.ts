@@ -1,6 +1,7 @@
 import type { CadImportOptions, PlaterSession } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
-import { beginSessionImport, handOffPreviousSession } from "./importSession";
+import { beginSessionImport, handOffPreviousSession, openStepImport } from "./importSession";
+import { currentPreferences } from "./preferenceActions";
 import { saveConfig, storedConfig } from "./persistence";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { updatePrinterPanel } from "./printer";
@@ -43,6 +44,18 @@ export function saveStepImportDefaults(options: CadImportOptions) {
       splitCompound: options.splitCompound,
     },
   });
+}
+
+/** Opens a STEP file: its parameters dialog when enabled, else the saved defaults directly (`Plater.cpp:9837`). */
+export function openStepFile(file: File) {
+  if (currentPreferences().enableStepMeshSetting) {
+    void openStepImport(file);
+    return;
+  }
+  void file.arrayBuffer().then(
+    (buffer) => importStepFile({ name: file.name, bytes: new Uint8Array(buffer) }, savedStepImportOptions()),
+    (error: Error) => useApp.setState({ loadError: error.message }),
+  );
 }
 
 /** Replace the loaded project only after the STEP model loads into a plater session with `options`. */

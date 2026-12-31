@@ -46,7 +46,7 @@ export type WorkerRequest =
   | { id: number; kind: "optionScopes" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
-  | { id: number; kind: "allPlatesStats"; plates: AllPlatesInput[] }
+  | { id: number; kind: "allPlatesStats"; plates: AllPlatesInput[]; useInches?: boolean }
   | LayerRangeWorkerRequest
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | { id: number; kind: "loadScene"; input: Uint8Array; filename?: string }
@@ -469,6 +469,7 @@ export type WorkerRequest =
       sessionId: number;
       plate: number | undefined;
       overrides: string;
+      allowMixTemp?: boolean;
     }
   | {
       id: number;
@@ -611,6 +612,9 @@ export type WorkerRequest =
       viewType: string;
       visibleRoles: number;
       visibleOptions: number;
+      dimPreviousLayers?: boolean;
+      dimBrightness?: number;
+      translucent?: boolean;
     }
   | {
       id: number;
@@ -635,6 +639,9 @@ export type WorkerRequest =
       visibleRoles: number;
       visibleOptions: number;
       cachedColors?: boolean;
+      dimPreviousLayers?: boolean;
+      dimBrightness?: number;
+      translucent?: boolean;
     }
   | MeasureWorkerRequest;
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";
