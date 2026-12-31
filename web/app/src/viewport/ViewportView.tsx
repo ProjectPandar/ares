@@ -478,9 +478,16 @@ export function ViewportView({
   }, [viewport, shown]);
 
   const instances = useMemo(() => instancesProbe(scene), [scene]);
+  const paintStamps = useMemo(
+    () =>
+      viewerProbesEnabled()
+        ? JSON.stringify(scene?.objects.map((object) => object.volumes.map((volume) => volume.paintTimestamps)))
+        : undefined,
+    [scene],
+  );
 
   return (
-    <div className="viewport" data-instances={instances}>
+    <div className="viewport" data-instances={instances} data-paint={paintStamps}>
       <div className="viewport-canvas" ref={host} data-testid="viewport" />
       <ViewCube
         viewport={viewport}
