@@ -48,6 +48,15 @@ impl Project {
 
     pub(crate) fn apply_slot_options(&mut self, change: SlotChange) -> Result<(), SliceError> {
         let slots = self.filament_slots();
+        let last = match change {
+            SlotChange::Insert { .. } => slots.len() + 1,
+            SlotChange::Remove { .. } => slots.len(),
+        };
+        if change.at() as usize > last {
+            return Err(SliceError::InvalidInput(
+                "The filament slot edits do not fit the selected presets".into(),
+            ));
+        }
         let count = match change {
             SlotChange::Insert { .. } => slots.len() + 1,
             SlotChange::Remove { .. } => slots.len() - 1,

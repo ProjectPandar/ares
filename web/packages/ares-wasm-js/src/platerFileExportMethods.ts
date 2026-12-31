@@ -1,4 +1,5 @@
-import type { PlatePictures } from "./types.js";
+import type { PresetCatalog } from "./presetCatalog.js";
+import type { PlatePictures, ProfileSelection, ProfileSliceOptions, ProjectPresetSelection } from "./types.js";
 import { PlaterNozzleCountMethods } from "./platerNozzleCount.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import * as worker from "./workerClient.js";
@@ -24,6 +25,29 @@ export class PlaterFileExportMethods extends PlaterNozzleCountMethods {
       ...request,
       plateIds: [...plateIds],
       gcodes: gcodes.map((gcode) => gcode.slice()),
+    })) as Uint8Array<ArrayBuffer>;
+  }
+
+  /** The window sliced-file export with the settings of the selected presets. */
+  async exportSlicedFileWithProfiles(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection | ProjectPresetSelection,
+    options: ProfileSliceOptions,
+    plates: { ids: readonly number[]; gcodes: readonly Uint8Array[] },
+    pictures?: PlatePictures,
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    const request = worker.presetRequest(
+      "platerExportSlicedWithProfiles",
+      this.sessionId,
+      catalog,
+      selection,
+      options,
+      pictures,
+    );
+    return (await this.request({
+      ...request,
+      plateIds: [...plates.ids],
+      gcodes: plates.gcodes.map((gcode) => gcode.slice()),
     })) as Uint8Array<ArrayBuffer>;
   }
 }

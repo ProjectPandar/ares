@@ -60,6 +60,13 @@ pub enum FilamentSlotEdit {
     Recalculate {
         slot: Option<i32>,
     },
+    /// The caller's selection took over [`FlushingVolumes::stored`](crate::FlushingVolumes), so it
+    /// holds the edits made so far.
+    TakenOver,
+    /// Other presets replace the opened project's own, whose slot edits wait for them.
+    LeaveProject,
+    /// The opened project's own presets are selected again.
+    ReturnToProject,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -164,6 +171,12 @@ impl NewSlot {
 }
 
 impl SlotChange {
+    pub(crate) fn at(self) -> i32 {
+        match self {
+            Self::Insert { at, .. } | Self::Remove { at, .. } => at,
+        }
+    }
+
     pub(crate) fn inserted(self) -> Option<NewSlot> {
         match self {
             Self::Insert { slot, .. } => Some(slot),
@@ -304,6 +317,9 @@ impl PlaterSession {
                 multipliers,
             } => return self.store_flushing_volumes(matrices, multipliers),
             FilamentSlotEdit::Recalculate { slot } => return self.recalculate_flush(slot),
+            FilamentSlotEdit::TakenOver => return Ok(self.take_over_slots()),
+            FilamentSlotEdit::LeaveProject => return Ok(self.leave_project_slots()),
+            FilamentSlotEdit::ReturnToProject => return Ok(self.return_to_project_slots()),
             FilamentSlotEdit::EditMixed {
                 slot,
                 components,

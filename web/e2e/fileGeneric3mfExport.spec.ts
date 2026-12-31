@@ -5,6 +5,7 @@ import { unzipSync } from "fflate";
 import { expect, type Download, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { export3mfProbeForLane, type Generic3mfLane, runExport3mfProbe } from "./fileGeneric3mfOracle";
+import { PROJECT_CONFIG, withSidebarValues } from "./presetSelectOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/file-generic-3mf-export/", import.meta.url));
@@ -67,6 +68,16 @@ function normalizeVersion(name: string, bytes: Uint8Array): Buffer {
   return Buffer.from(bytes);
 }
 
+/** The probe has no sidebar and exports the project config as it was read. */
+function withWindowConfig(name: string, bytes: Uint8Array): Uint8Array {
+  if (name !== PROJECT_CONFIG) return bytes;
+  const text = (config: object) => `${JSON.stringify(config, null, "\t")}\n`;
+  const config = JSON.parse(Buffer.from(bytes).toString("utf8"));
+  expect(text(config), "layout of the original's project config").toBe(Buffer.from(bytes).toString("utf8"));
+  return Buffer.from(text(withSidebarValues(config)));
+}
+
+const MODEL_SETTINGS = "Metadata/model_settings.config";
 const PICTURE_MEMBER = /^Metadata\/(?:plate|plate_no_light|top|pick)_\d+(?:_small)?\.png$/;
 
 function normalizePictureMember(name: string, bytes: Uint8Array): Buffer {
@@ -85,10 +96,16 @@ function normalizePictureMember(name: string, bytes: Uint8Array): Buffer {
   return Buffer.from(bytes);
 }
 
+/** The window numbers the instances anew in every run; the page keeps the file's numbers, which label its G-code. */
+const IDENTIFY_ID = /(<metadata key="identify_id" value=")(\d+)/g;
+const identifyIds = (bytes: Uint8Array) =>
+  [...Buffer.from(bytes).toString("utf8").matchAll(IDENTIFY_ID)].map(([, , id]) => id);
+
 function normalizeModelSettings(bytes: Uint8Array): Buffer {
   const text = Buffer.from(bytes)
     .toString("utf8")
-    .replace(/^\s*<metadata key="(?:thumbnail_file|thumbnail_no_light_file|top_file|pick_file)"[^>]*\/>\r?\n/gm, "");
+    .replace(/^\s*<metadata key="(?:thumbnail_file|thumbnail_no_light_file|top_file|pick_file)"[^>]*\/>\r?\n/gm, "")
+    .replace(IDENTIFY_ID, "$1");
   const start = text.indexOf("  <object ");
   const end = text.indexOf("  <plate>");
   if (start < 0 || end < 0) return Buffer.from(text);
@@ -151,15 +168,19 @@ for (const lane of lanes) {
       );
       for (const name of order) {
         const actualBytes = Buffer.from(unpacked[name]);
-        const expectedBytes = Buffer.from(expected.members.get(name)!);
+        const expectedBytes = Buffer.from(withWindowConfig(name, expected.members.get(name)!));
         const same =
-          name === "Metadata/model_settings.config"
+          name === MODEL_SETTINGS
             ? normalizeModelSettings(actualBytes).equals(normalizeModelSettings(expectedBytes))
             : normalizePictureMember(name, normalizeVersion(name, actualBytes)).equals(
                 normalizePictureMember(name, normalizeVersion(name, expectedBytes)),
               );
         expect(same, `${path} ${name} bytes`).toBe(true);
       }
+      const stored = unzipSync(readFileSync(fixture(path)))[MODEL_SETTINGS];
+      expect(identifyIds(stored), `${path} instance numbers`).toEqual(
+        expect.arrayContaining(identifyIds(unpacked[MODEL_SETTINGS])),
+      );
       results.push({ fixture: path, members: order, bytes: actual.length });
     }
     writeFileSync(`${artifacts}generic-${lane}.json`, `${JSON.stringify(results, null, 2)}\n`);

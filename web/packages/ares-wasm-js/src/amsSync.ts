@@ -1,4 +1,15 @@
-export interface FilamentSlotState {
+/** The mixed slots' options by slot (PresetBundle.cpp:4527-4560); absent without a mixed slot. */
+export interface MixedSlots {
+  filament_is_mixed?: boolean[];
+  filament_mixed_components?: string[];
+  filament_mixed_sublayer_ratios?: string[];
+  filament_mixed_gradient?: boolean[];
+  filament_mixed_gradient_range?: string[];
+  filament_mixed_gradient_curve?: string[];
+  filament_mixed_gradient_per_part?: boolean[];
+}
+
+export interface FilamentSlotState extends MixedSlots {
   filaments: string[];
   flush_multiplier: number[];
   flush_volumes_vector: number[];
@@ -48,13 +59,6 @@ export type AmsSyncMode =
 export interface AmsSyncState extends FilamentSlotState {
   support_filament: number;
   support_interface_filament: number;
-  filament_is_mixed?: boolean[];
-  filament_mixed_components?: string[];
-  filament_mixed_sublayer_ratios?: string[];
-  filament_mixed_gradient?: boolean[];
-  filament_mixed_gradient_range?: string[];
-  filament_mixed_gradient_curve?: string[];
-  filament_mixed_gradient_per_part?: boolean[];
 }
 
 export interface AmsSyncRequest extends AmsSyncProject {
