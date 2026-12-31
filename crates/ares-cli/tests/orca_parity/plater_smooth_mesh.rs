@@ -5,7 +5,6 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::process::Command;
 
-use ares_core::plater::{smooth_mesh_error_notice, smooth_mesh_warning};
 use ares_core::{
     ConfigOverrides, IndexedTriangleSet, PaintChannel, PaintTool, PlaterSession, ProjectVolume,
     ProjectVolumeType,
@@ -397,25 +396,4 @@ fn smooth_mesh_cut_object_keeps_cut_information() {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     let mut archive = ZipArchive::new(std::io::Cursor::new(saved)).unwrap();
     assert!(archive.by_name("Metadata/cut_information.xml").is_ok());
-}
-
-#[test]
-fn smooth_mesh_messages_match_original() {
-    assert_eq!(smooth_mesh_warning("Cube", false, 1_000_000), None);
-    assert_eq!(
-        smooth_mesh_warning("Cube", false, 1_000_001).as_deref(),
-        Some(
-            "Object \"Cube\" will exceed 1 million faces after this subdivision, which may increase slicing time. Do you want to continue?"
-        )
-    );
-    assert_eq!(
-        smooth_mesh_warning("Part1", true, 1_000_001).as_deref(),
-        Some(
-            "Part \"Part1\" will exceed 1 million faces after this subdivision, which may increase slicing time. Do you want to continue?"
-        )
-    );
-    assert_eq!(
-        smooth_mesh_error_notice("Part1"),
-        "\"Part1\" part's mesh contains errors. Please repair it first."
-    );
 }

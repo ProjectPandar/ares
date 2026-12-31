@@ -114,7 +114,7 @@ mod session;
 mod simplify;
 mod smooth_mesh;
 pub use process_settings_clipboard::ProcessSettingsTarget;
-pub use smooth_mesh::{smooth_mesh_error_notice, smooth_mesh_warning};
+pub use smooth_mesh::smooth_mesh_error_notice;
 mod slice;
 mod slice_tower_fit;
 mod snapshot;

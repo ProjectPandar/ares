@@ -23,8 +23,8 @@ excluded: it is smoothed like any object and its `cut_information.xml` / `is_cut
 - `PlaterSession::smooth_mesh(object, volume, keep_painting)` (`plater/smooth_mesh.rs`) ports
   `ObjectList::smooth_mesh`: whole object (every volume) or one part; per-volume save/restore painting;
   `replace_mesh` + `ensure_on_bed`; clears pending paint edits, marks the object for slicing; returns the
-  first error-notice text if a volume fails. `smooth_mesh_warning` / `smooth_mesh_error_notice` carry the
-  original texts.
+  first error-notice text if a volume fails. `smooth_mesh_error_notice` carries the original error text;
+  the page's `smoothMesh.ts` owns the 1 million face question text and limit.
 - WASM exposes `smoothMesh(object, volume, keepPainting)` and keeps the probe probe-free; the page entry
   sits beside `Simplify Model` (before `Fix Model`) for a single object or part, disabled by
   `object.openEdges > 0`, opens the original Yes/No warning above 1 million resulting faces and takes one

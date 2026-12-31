@@ -4,19 +4,6 @@
 use super::PlaterSession;
 use crate::SliceError;
 
-/// Face count above which the original asks before subdividing.
-pub const SMOOTH_MESH_FACE_LIMIT: u64 = 1_000_000;
-
-/// `show_warning_dlg` message: the dialog title prefix is `Object ` or `Part `.
-pub fn smooth_mesh_warning(name: &str, is_part: bool, face_count: u64) -> Option<String> {
-    (face_count > SMOOTH_MESH_FACE_LIMIT).then(|| {
-        format!(
-            "{} \"{name}\" will exceed 1 million faces after this subdivision, which may increase slicing time. Do you want to continue?",
-            if is_part { "Part" } else { "Object" }
-        )
-    })
-}
-
 /// `show_smooth_mesh_error_dlg` message when `TriangleMeshDeal::smooth_triangle_mesh` reports `ok = false`.
 pub fn smooth_mesh_error_notice(name: &str) -> String {
     format!("\"{name}\" part's mesh contains errors. Please repair it first.")
