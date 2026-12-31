@@ -27,6 +27,8 @@ fn printer_plan_checks_names_nozzle_and_printable_area() {
         origin_x: "10".into(),
         origin_y: "15".into(),
         max_height: "200".into(),
+        bed_custom_model: String::new(),
+        bed_custom_texture: String::new(),
     };
     let plan = printer_create_plan(&catalog(), &input).unwrap();
     assert_eq!(plan.model_name, "New Printer");
@@ -95,6 +97,8 @@ fn nozzle_input() -> PrinterCreateInput {
         origin_x: "0".into(),
         origin_y: "0".into(),
         max_height: "200".into(),
+        bed_custom_model: String::new(),
+        bed_custom_texture: String::new(),
     }
 }
 

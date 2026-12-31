@@ -63,6 +63,10 @@ pub struct PrinterCreateInput {
     pub origin_x: String,
     pub origin_y: String,
     pub max_height: String,
+    #[serde(default)]
+    pub bed_custom_model: String,
+    #[serde(default)]
+    pub bed_custom_texture: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -404,10 +408,13 @@ pub fn create_printer_presets(
             "printable_height".to_owned(),
             Value::String(format_number(plan.printable_height.unwrap_or_default())),
         );
-        overrides.insert("bed_custom_model".to_owned(), Value::String(String::new()));
+        overrides.insert(
+            "bed_custom_model".to_owned(),
+            Value::String(request.input.bed_custom_model.clone()),
+        );
         overrides.insert(
             "bed_custom_texture".to_owned(),
-            Value::String(String::new()),
+            Value::String(request.input.bed_custom_texture.clone()),
         );
     }
     let document = save_clone(
