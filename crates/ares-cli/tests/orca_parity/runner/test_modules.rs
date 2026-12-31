@@ -39,6 +39,8 @@ mod by_object_object_bottom;
 #[path = "cache_contract_tests.rs"]
 mod cache_contract_tests;
 #[cfg(test)]
+#[path = "calibration_flow_rate.rs"]
+mod calibration_flow_rate;
 #[path = "calibration_flowrate_special_order.rs"]
 mod calibration_flowrate_special_order;
 #[cfg(test)]

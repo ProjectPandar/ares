@@ -15,6 +15,15 @@ pub(crate) mod pa_pattern_gcode;
 pub(crate) mod temperature;
 pub use edits::{CalibrationPresetEdit, CalibrationPresetEdits};
 
+/// `Plater::calib_flowrate` arguments (`Plater.cpp:17394`): linear YOLO vs
+/// percent, pass 1/2 and the top-surface infill pattern from the dialog.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FlowRateParams {
+    pub linear: bool,
+    pub pass: i32,
+    pub pattern: crate::ProcessInfillPattern,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum CalibMode {
     #[default]
