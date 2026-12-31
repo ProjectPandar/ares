@@ -44,6 +44,7 @@ let running = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let lastTick = Date.now();
 let lastEdit = Date.now();
+let waitDue: number | undefined;
 let lastState = useApp.getState();
 
 function clearTimer() {
@@ -105,7 +106,6 @@ async function tick() {
   timer = undefined;
   if (!started) return;
   const now = Date.now();
-  lastTick = now;
   const interval = readInterval();
   if (interval === 0) return;
   if (running) {
@@ -114,18 +114,25 @@ async function tick() {
   }
   const state = useApp.getState();
   if (state.slice.status === "slicing") {
+    waitDue = undefined;
+    lastTick = now;
     scheduleAt(lastTick + interval);
     return;
   }
   if (isProjectUpToDateForBackup(state)) {
+    waitDue = undefined;
+    lastTick = now;
     scheduleAt(lastTick + interval);
     return;
   }
+  waitDue ??= now;
   const age = now - lastEdit;
-  if (age < MESH_WAIT_MS) {
-    scheduleAt(now + Math.min(MESH_WAIT_MS - age, 10_000));
+  if (age < MESH_WAIT_MS && now < waitDue + 10_000) {
+    scheduleAt(Math.min(lastEdit + MESH_WAIT_MS, waitDue + 10_000));
     return;
   }
+  waitDue = undefined;
+  lastTick = now;
   running = true;
   try {
     await performBackup();
