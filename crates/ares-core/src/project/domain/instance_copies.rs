@@ -65,6 +65,23 @@ impl Project {
         object.instances.push(instance);
     }
 
+    /// `ModelObject::delete_volume(idx)`.
+    pub(crate) fn delete_volume(
+        &mut self,
+        object: usize,
+        volume: usize,
+    ) -> Result<(), crate::SliceError> {
+        let last_left = self.objects[object].volumes.len() == 2;
+        let new_id = if last_left {
+            let id = self.next_volume_id;
+            self.next_volume_id += 1;
+            id
+        } else {
+            0
+        };
+        self.objects[object].delete_volume(volume, new_id)
+    }
+
     /// `Model::delete_object(idx)`.
     pub(crate) fn delete_object(&mut self, object: usize) {
         self.objects.remove(object);

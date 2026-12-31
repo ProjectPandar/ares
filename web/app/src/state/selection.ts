@@ -35,31 +35,36 @@ function plateTargets(scene: Scene, plateIndex: number): FilamentSelection[] {
   return targets;
 }
 
-/** The number of distinct volume rows a selection covers (`Selection::m_list.size()`). */
-function selectedVolumeCount(scene: Scene, selection: readonly FilamentSelection[]): number {
-  const selected = new Set<number>();
-  const volumes = scene.objects.reduce((count, object) => count + object.volumes.length * object.instances.length, 0);
-  let offset = 0;
-  const offsets: number[] = [];
-  for (const object of scene.objects) {
-    offsets.push(offset);
-    offset += object.volumes.length * object.instances.length;
-  }
+/** Every selected `(object, instance, volume)` triple, deduplicated in scene order. */
+export function selectedVolumeTriples(
+  scene: Scene,
+  selection: readonly FilamentSelection[],
+): [number, number, number][] {
+  const seen = new Set<string>();
+  const triples: [number, number, number][] = [];
   for (const target of selection) {
     const objectIndex = scene.objects.findIndex(({ id }) => id === target.object);
     if (objectIndex < 0) continue;
     const object = scene.objects[objectIndex];
     const instances = target.instance !== undefined ? [target.instance] : object.instances.map((_, index) => index);
-    const selectedVolumes = target.volume !== undefined ? [target.volume] : object.volumes.map((_, index) => index);
+    const volumes = target.volume !== undefined ? [target.volume] : object.volumes.map((_, index) => index);
     for (const instance of instances) {
       if (instance < 0 || instance >= object.instances.length) continue;
-      for (const volume of selectedVolumes) {
+      for (const volume of volumes) {
         if (volume < 0 || volume >= object.volumes.length) continue;
-        selected.add(offsets[objectIndex] + instance * object.volumes.length + volume);
+        const key = `${objectIndex}:${instance}:${volume}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        triples.push([objectIndex, instance, volume]);
       }
     }
   }
-  return Math.min(selected.size, volumes);
+  return triples;
+}
+
+/** The number of distinct volume rows a selection covers (`Selection::m_list.size()`). */
+export function selectedVolumeCount(scene: Scene, selection: readonly FilamentSelection[]): number {
+  return selectedVolumeTriples(scene, selection).length;
 }
 
 function currentSelection() {

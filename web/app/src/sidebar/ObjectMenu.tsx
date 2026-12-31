@@ -1,3 +1,4 @@
+import { deleteSelection } from "../state/clipboard";
 import { instanceEdits } from "./instanceEdits";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -455,6 +456,18 @@ export function ObjectMenu({
             slicing={slicing}
             onClose={onClose}
           />
+          <button
+            type="button"
+            role="menuitem"
+            title="Delete the selected objects"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void deleteSelection();
+            }}
+          >
+            Delete
+          </button>
         </>
       )}
       {volume === undefined && (

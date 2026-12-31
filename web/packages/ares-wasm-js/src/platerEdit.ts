@@ -1,4 +1,6 @@
+import type { DeleteVolumeRefusal, DeleteVolumeResult } from "./clipboardProtocol.js";
 import type { PlaterEdit, RequestBody, WorkerRequest } from "./protocol.js";
+export type { DeleteVolumeRefusal, DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
 import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
 import { dropPlateViewer, dropPlateViewers } from "./workerViewer.js";
 
@@ -203,6 +205,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.cutSelection(Uint32Array.from(edit.selection.flat()), clipboard);
     case "deleteSelection":
       return session.deleteSelection(Uint32Array.from(edit.selection.flat()));
+    case "deleteVolumeRows":
+      return session.deleteVolumeRows(edit.object, Uint32Array.from(edit.volumeIds));
     case "assemble":
       return session.assemble(Uint32Array.from(edit.objects), Uint32Array.from(edit.instances.flat()));
     case "pasteClipboard":
@@ -339,7 +343,7 @@ export function handlePlaterEdit(
 ): [unknown, Transferable[]] {
   const session = sessionFor(request.sessionId, sessions);
   if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
-  applyEdit(session, request.edit, clipboard());
+  const edited = applyEdit(session, request.edit, clipboard());
   // A tick change invalidates its own plate's slice alone for ToolChange/Custom/Template/Pause
   // (Plater.cpp:8205-8210). ColorChange/Unknown, plate switches and selection copies keep slices
   // (PartPlate.cpp:4761, Plater.cpp:18185-18189).
@@ -359,6 +363,15 @@ export function handlePlaterEdit(
     request.edit.op !== "selectPlate"
   )
     dropPlateViewers(request.sessionId);
+  if (request.edit.op === "deleteSelection" || request.edit.op === "deleteVolumeRows") {
+    return [
+      {
+        layout: JSON.parse(session.layout()),
+        refusals: JSON.parse(edited as string) as DeleteVolumeRefusal[],
+      } satisfies DeleteVolumeResult,
+      [],
+    ];
+  }
   return [JSON.parse(session.layout()), []];
 }
 
