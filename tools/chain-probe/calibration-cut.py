@@ -30,6 +30,7 @@ CUTS = [
     ("src/slic3r/GUI/Plater.cpp", r"^void adjust_settings_for_flowrate_calib\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_flowrate\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_retraction\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_max_vol_speed\("),
 ]
 
 

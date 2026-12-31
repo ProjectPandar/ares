@@ -47,6 +47,9 @@ mod calibration_flow_rate_saved;
 #[path = "calibration_flowrate_special_order.rs"]
 mod calibration_flowrate_special_order;
 #[cfg(test)]
+#[path = "calibration_max_flow.rs"]
+mod calibration_max_flow;
+#[cfg(test)]
 #[path = "calibration_pa_cases.rs"]
 mod calibration_pa_cases;
 #[path = "calibration_pa_helpers.rs"]
