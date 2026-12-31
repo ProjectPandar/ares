@@ -223,6 +223,7 @@ pub struct PublishKeyLists {
     pub denylist: Vec<String>,
     pub mixed_keys: Vec<String>,
     pub full_keys: Vec<String>,
+    pub print_options_with_variant: Vec<String>,
 }
 
 pub fn publish_key_lists() -> PublishKeyLists {
@@ -241,6 +242,10 @@ pub fn publish_key_lists() -> PublishKeyLists {
         denylist: denylist.iter().map(|key| (*key).to_owned()).collect(),
         mixed_keys: MIXED_KEYS.iter().map(|key| (*key).to_owned()).collect(),
         full_keys,
+        print_options_with_variant: crate::print_options_with_variant()
+            .iter()
+            .map(|key| (*key).to_owned())
+            .collect(),
     }
 }
 

@@ -8,4 +8,6 @@ export interface PublishKeyLists {
   mixed_keys: string[];
   /** `full_keys_for_slot`: `Preset::filament_options()` minus the denylist plus `filament_colour`. */
   full_keys: string[];
+  /** `print_options_with_variant`: process keys the dialog splits per extruder. */
+  print_options_with_variant: string[];
 }

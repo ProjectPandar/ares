@@ -62,17 +62,31 @@ const rowOptions = (row: LayoutRow): LayoutOption[] =>
 
 const sorted = (rows: PublishModelRow[]) => rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
-const rawText = (value: unknown, index?: number): string => {
-  if (value === undefined || value === null) return "";
+const slotText = (value: unknown, slot: number): string => {
   if (Array.isArray(value)) {
-    const at = index === undefined ? 0 : index < value.length ? index : 0;
-    return value[at] === undefined || value[at] === null ? "" : String(value[at]);
+    const item = value[slot];
+    return item === undefined || item === null ? "" : String(item);
   }
-  return String(value);
+  return slot === 0 && value !== undefined && value !== null ? String(value) : "";
 };
 
 const rawList = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+
+/** `material_display_name` (`PublishSettingsDialog.cpp:154-161`): cut at '@', trim right, keep empty-bare names. */
+function materialDisplayName(name: string): string {
+  const at = name.indexOf("@");
+  if (at < 0) return name;
+  const bare = name.slice(0, at).trimEnd();
+  return bare === "" ? name : bare;
+}
+
+const layoutOptId = (option: LayoutOption): string => {
+  if (option.key.includes("#") || option.index === undefined || option.index < 0) return option.key;
+  return `${option.key}#${option.index}`;
+};
+
+const pureKey = (option: LayoutOption): string => option.key.split("#")[0];
 
 function textRow(
   id: string,
@@ -130,7 +144,6 @@ function printerTabs(input: PublishModelInput, dirty: ReadonlySet<string>): Publ
       if (group.title !== "Retraction" && group.title !== "Z-Hop") continue;
       for (const row of group.rows) {
         for (const option of rowOptions(row)) {
-          if (!input.keys.allowlist.includes(option.key)) continue;
           const id = `${option.key}#${extruder.variant}`;
           if (added.has(id)) continue;
           const result = optionRow(id, option.key, id, input.printer, input.defs, input.keys, dirty);
@@ -157,19 +170,24 @@ function normalizeType(value: string, defs: ReadonlyMap<string, ConfigOptionDef>
 }
 
 function mixedLabel(values: OptionMap, slot: number): string {
-  const components = rawText(values.filament_mixed_components, slot)
+  const components = slotText(values.filament_mixed_components, slot)
     .split(",")
     .map((token) => Number.parseInt(token, 10))
     .filter((value) => Number.isFinite(value));
   if (components.length === 0) return "Mixed filament";
-  const gradient = ["1", "true"].includes(rawText(values.filament_mixed_gradient, slot).toLowerCase());
-  const ratios = rawText(values.filament_mixed_sublayer_ratios, slot)
+  const gradient = ["1", "true"].includes(slotText(values.filament_mixed_gradient, slot).toLowerCase());
+  let ratios = slotText(values.filament_mixed_sublayer_ratios, slot)
     .split(",")
     .map((token) => Number.parseFloat(token))
-    .filter((value) => Number.isFinite(value));
-  const shares = ratios.length === components.length ? ratios : components.map(() => 1 / components.length);
+    .filter((value) => Number.isFinite(value) && value > 0);
+  if (ratios.length !== components.length) {
+    ratios = components.map(() => 1 / components.length);
+  } else {
+    const sum = ratios.reduce((total, value) => total + value, 0);
+    if (sum > 0 && Math.abs(sum - 1) > 1e-6) ratios = ratios.map((value) => value / sum);
+  }
   return components
-    .map((component, index) => (gradient ? `${component}` : `${component} (${Math.round(shares[index] * 100)}%)`))
+    .map((component, index) => (gradient ? `${component}` : `${component} (${Math.trunc(ratios[index] * 100 + 0.5)}%)`))
     .join(gradient ? " → " : " + ");
 }
 
@@ -181,7 +199,7 @@ function filamentTabs(input: PublishModelInput, dirty: ReadonlySet<string>): Pub
   const types = rawList(input.filament.filament_type);
   const tabs: PublishModelTab[] = [];
   for (const slot of slots) {
-    const mixed = ["1", "true"].includes(rawText(input.filament.filament_is_mixed, slot).toLowerCase());
+    const mixed = ["1", "true"].includes(slotText(input.filament.filament_is_mixed, slot).toLowerCase());
     if (mixed) {
       tabs.push({
         id: `filament:${slot}`,
@@ -193,10 +211,11 @@ function filamentTabs(input: PublishModelInput, dirty: ReadonlySet<string>): Pub
       });
       continue;
     }
-    const name = input.filamentTitles?.[slot] ?? rawText(names[slot]).split("@")[0].trim();
-    const type = rawText(types[slot]);
-    const title = name || type || "Material";
-    const color = rawText(input.filament.filament_colour, slot);
+    const rawName = input.filamentTitles?.[slot] ?? slotText(names, slot);
+    const bare = rawName.slice(rawName.lastIndexOf("/") + 1);
+    const title = rawName ? materialDisplayName(bare) : slotText(types, slot) || "Material";
+    const type = slotText(types, slot);
+    const color = slotText(input.filament.filament_colour, slot);
     const groups: PublishModelGroup[] = [
       {
         title: "Material",
@@ -218,8 +237,8 @@ function filamentTabs(input: PublishModelInput, dirty: ReadonlySet<string>): Pub
           const vector = input.filament[base];
           const index = Array.isArray(vector) && vector.length > 0 && slot >= vector.length ? 0 : slot;
           const valueKey = `${base}#${index}`;
-          const ticked = dirty.has(base) || dirty.has(`${base}#${slot}`) || dirty.has(`${base}#${index}`);
-          const result = optionRow(base, base, valueKey, input.filament, input.defs, input.keys, dirty, valueKey);
+          const ticked = dirty.has(base) || dirty.has(`${base}#${slot}`);
+          const result = optionRow(base, base, valueKey, input.filament, input.defs, input.keys, dirty, base);
           const rowModel = result && { ...result, ticked: result.ticked || ticked, bold: result.bold || ticked };
           if (!rowModel) continue;
           added.add(base);
@@ -245,11 +264,17 @@ function processTabs(input: PublishModelInput, dirty: ReadonlySet<string>): Publ
     for (const group of page.groups) {
       for (const row of group.rows) {
         for (const option of rowOptions(row)) {
-          if (option.index !== undefined && option.index >= 0) {
+          const key = pureKey(option);
+          if (
+            extruders.length > 0 &&
+            option.index !== undefined &&
+            option.index >= 0 &&
+            input.keys.print_options_with_variant.includes(key)
+          ) {
             for (const [at, extruder] of extruders.entries()) {
-              const id = `${option.key}#${extruder.variant}`;
+              const id = `${key}#${extruder.variant}`;
               if (extruderAdded.has(id)) continue;
-              const result = optionRow(id, option.key, id, input.process, input.defs, input.keys, dirty);
+              const result = optionRow(id, key, id, input.process, input.defs, input.keys, dirty);
               if (!result) continue;
               extruderAdded.add(id);
               const groups = extruderGroups[at];
@@ -259,10 +284,11 @@ function processTabs(input: PublishModelInput, dirty: ReadonlySet<string>): Publ
             }
             continue;
           }
-          if (added.has(option.key)) continue;
-          const result = optionRow(option.key, option.key, option.key, input.process, input.defs, input.keys, dirty);
+          if (added.has(key)) continue;
+          const id = layoutOptId(option);
+          const result = optionRow(id, key, id, input.process, input.defs, input.keys, dirty);
           if (!result) continue;
-          added.add(option.key);
+          added.add(key);
           const current = pageGroups.get(group.title) ?? { title: group.title, icon: group.icon, rows: [] };
           current.rows.push(result);
           pageGroups.set(group.title, current);
