@@ -180,13 +180,19 @@ fn check_pa_settings(
     for (key, expected) in expected.as_object().unwrap() {
         let expected = expected.as_str().unwrap();
         let actual = token(&actual[key]);
+        let parse = |value: &str, side: &str| -> f64 {
+            value
+                .trim()
+                .parse()
+                .unwrap_or_else(|error| panic!("{label}: {key} {side} {value:?}: {error}"))
+        };
         let expected_values: Vec<f64> = expected
             .split(',')
-            .map(|value| value.trim().parse().unwrap())
+            .map(|value| parse(value, "expected"))
             .collect();
         let actual_values: Vec<f64> = actual
             .split(',')
-            .map(|value| value.trim().parse().unwrap())
+            .map(|value| parse(value, "actual"))
             .collect();
         assert_eq!(
             actual_values.len(),
