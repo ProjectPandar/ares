@@ -276,21 +276,39 @@ fn resolved_fields(
     position: usize,
     kind: ProfileKind,
 ) -> Result<ProjectSettingsRaw, SliceError> {
+    let layers = catalog.resolved_layers(position)?;
+    // Preset.cpp:1906-1914: a user preset inheriting a printer starts from the
+    // completed parent config and only pads shorter inherited vectors. The user
+    // layer itself has no vendor variant layout to extend; extending the
+    // flattened parent map would truncate a longer parent vector (Namma).
+    let skip_user_extend = kind == ProfileKind::Machine
+        && catalog.records[position].scope == Scope::User
+        && catalog.records[position]
+            .document
+            .inherits
+            .as_deref()
+            .is_some_and(|parent| !parent.is_empty());
+    let last_layer = layers.len().saturating_sub(1);
     let mut raw = ProjectSettingsRaw::default();
     raw.extend(super::super::project_refresh::default_preset_fields(kind)?);
-    for layer in catalog.resolved_layers(position)? {
+    for (index, layer) in layers.into_iter().enumerate() {
         let mut authored = ProjectSettingsRaw::default();
         authored.extend(layer.fields.clone());
         authored.handle_legacy();
         super::super::preset_normalization::replace_nil_from_defaults(&mut authored, &raw)?;
         raw.extend_raw(&authored);
-        super::super::preset_normalization::extend_default_config_length(&mut raw)?;
+        if !(skip_user_extend && index == last_layer) {
+            super::super::preset_normalization::extend_default_config_length(&mut raw)?;
+        }
         if kind == ProfileKind::Machine && layer.instantiation.as_deref() != Some("false") {
             super::super::preset_normalization::normalize_machine(&mut raw)?;
         }
     }
     if kind == ProfileKind::Machine {
         super::super::preset_normalization::normalize_machine(&mut raw)?;
+        if skip_user_extend {
+            super::super::preset_normalization::complete_machine_variants(&mut raw, true)?;
+        }
     }
     let default_keys = super::super::project_refresh::default_preset_fields_ref(kind)?;
     let invalid: Vec<String> = raw

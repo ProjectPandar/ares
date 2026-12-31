@@ -30,7 +30,6 @@ impl std::fmt::Display for PresetDocumentError {
 fn preset_metadata_key(key: &str) -> bool {
     [
         "version",
-        "is_custom_defined",
         "name",
         "url",
         "type",
@@ -40,12 +39,15 @@ fn preset_metadata_key(key: &str) -> bool {
         "description",
         "instantiation",
         "renamed_from",
-        "inherits",
-        "include",
-        "includes",
     ]
     .iter()
     .any(|name| key.eq_ignore_ascii_case(name))
+}
+
+fn preserved_profile_key(key: &str) -> bool {
+    ["include", "includes"]
+        .iter()
+        .any(|name| key.eq_ignore_ascii_case(name))
 }
 
 /// `Config.cpp:886-929` (`parse_str_arr`): every element must share one JSON
@@ -183,7 +185,19 @@ pub fn sanitize_preset_document(
     // Config.cpp:939-1058 walks keys in BTreeMap order, skipping invalid scalar
     // JSON types and breaking out of the loop on the first invalid JSON array.
     for (key, value) in raw_fields {
+        if key.eq_ignore_ascii_case("is_custom_defined") {
+            continue;
+        }
         if preset_metadata_key(&key) {
+            if !matches!(value, RawConfigValue::Text(_)) {
+                return Err(PresetDocumentError::Document(format!(
+                    "Invalid type of metadata {key}"
+                )));
+            }
+            fields.insert(key, value);
+            continue;
+        }
+        if preserved_profile_key(&key) {
             fields.insert(key, value);
             continue;
         }
@@ -210,6 +224,15 @@ pub fn sanitize_preset_document(
                 else {
                     continue;
                 };
+                if let Some(definition) = crate::options::registry::option_definition(&target_key)
+                    && definition.kind == crate::options::registry::OptionValueKind::Strings
+                    && let RawConfigValue::Text(wire) = &value
+                    && crate::options::json_deserialize::decode(definition.kind, wire).is_err()
+                {
+                    return Err(PresetDocumentError::OptionValue(format!(
+                        "Invalid value provided for parameter {target_key}: {wire}"
+                    )));
+                }
                 let (key, value) = load_field(target_key, value, &mut substitutions)
                     .map_err(PresetDocumentError::OptionValue)?;
                 fields.insert(key, value);
