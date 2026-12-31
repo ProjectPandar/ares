@@ -21,6 +21,7 @@ mod preset_normalization;
 mod project_preset_warning;
 mod project_refresh;
 mod project_selection;
+pub(crate) use project_preset_warning::validate_project_presets;
 pub use project_preset_warning::{ProjectPresetWarning, ProjectPresetWarningKind};
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,

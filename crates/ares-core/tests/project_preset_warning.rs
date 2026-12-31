@@ -1,7 +1,10 @@
 //! `PresetBundle::validate_presets` (`PresetBundle.cpp:3356-3420`) over an archive's
-//! embedded settings and the installed catalog, before any project selection.
+//! embedded settings and the installed catalog, during the project import.
 
-use ares_core::{PresetCatalogHandle, ProjectPresetWarning, ProjectPresetWarningKind};
+use ares_core::{
+    ConfigOverrides, LoadStrategy, Placement, ProfileSliceRequest, ProjectPresetWarning,
+    ProjectPresetWarningKind,
+};
 use serde_json::{Value, json};
 
 const ROOT_RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -45,8 +48,7 @@ fn project_3mf(settings: &Value, published: bool) -> Vec<u8> {
     buffer.into_inner()
 }
 
-fn installed_catalog() -> PresetCatalogHandle {
-    let mut catalog = PresetCatalogHandle::new();
+fn installed_catalog() -> String {
     let files = json!({
         "model.json": {"name": "Installed Model", "nozzle_diameter": "0.4"},
         "machine.json": {
@@ -74,20 +76,35 @@ fn installed_catalog() -> PresetCatalogHandle {
         },
         "files": files
     });
-    catalog.add_vendor(vendor.to_string().as_bytes()).unwrap();
-    catalog
+    json!({"vendors": [vendor], "imports": []}).to_string()
 }
 
 fn project(settings: Value) -> Vec<u8> {
     project_3mf(&settings, false)
 }
 
-fn warning(bytes: &[u8]) -> Option<ProjectPresetWarning> {
-    installed_catalog().project_preset_warning(bytes).unwrap()
+async fn warning(bytes: &[u8]) -> Option<ProjectPresetWarning> {
+    let catalog = installed_catalog();
+    let overrides = ConfigOverrides::default();
+    let imported = ares_core::import_three_mf(
+        bytes,
+        LoadStrategy::LOAD_CONFIG,
+        ProfileSliceRequest {
+            filename: "project.3mf",
+            catalog_json: &catalog,
+            selection_json: r#"{"from_project":true}"#,
+            plate: None,
+            overrides: &overrides,
+            placement: Placement::None,
+        },
+    )
+    .await
+    .unwrap();
+    imported.info.preset_warning
 }
 
-#[test]
-fn customized_presets_are_the_sorted_untrusted_printer_and_filament_names() {
+#[tokio::test]
+async fn customized_presets_are_the_sorted_untrusted_printer_and_filament_names() {
     let bytes = project(json!({
         "printer_settings_id": "Missing Printer",
         "filament_settings_id": ["Missing PLA", "Installed PLA", "Missing ABS"],
@@ -95,7 +112,7 @@ fn customized_presets_are_the_sorted_untrusted_printer_and_filament_names() {
         "inherits_group": ["", "", "", "", ""]
     }));
     assert_eq!(
-        warning(&bytes),
+        warning(&bytes).await,
         Some(ProjectPresetWarning {
             kind: ProjectPresetWarningKind::CustomizedPresets,
             names: vec![
@@ -107,19 +124,19 @@ fn customized_presets_are_the_sorted_untrusted_printer_and_filament_names() {
     );
 }
 
-#[test]
-fn a_project_preset_inheriting_an_installed_preset_is_trusted() {
+#[tokio::test]
+async fn a_project_preset_inheriting_an_installed_preset_is_trusted() {
     let bytes = project(json!({
         "printer_settings_id": "Installed Printer",
         "filament_settings_id": ["Project Custom PLA"],
         "filament_diameter": ["1.75"],
         "inherits_group": ["", "Installed PLA", ""]
     }));
-    assert_eq!(warning(&bytes), None);
+    assert_eq!(warning(&bytes).await, None);
 }
 
-#[test]
-fn modified_gcode_keys_come_from_the_middle_filament_columns() {
+#[tokio::test]
+async fn modified_gcode_keys_come_from_the_middle_filament_columns() {
     let bytes = project(json!({
         "printer_settings_id": "Installed Printer",
         "filament_settings_id": ["Installed PLA", "Installed PLA"],
@@ -132,7 +149,7 @@ fn modified_gcode_keys_come_from_the_middle_filament_columns() {
         ]
     }));
     assert_eq!(
-        warning(&bytes),
+        warning(&bytes).await,
         Some(ProjectPresetWarning {
             kind: ProjectPresetWarningKind::ModifiedGcode,
             names: vec![
@@ -143,8 +160,8 @@ fn modified_gcode_keys_come_from_the_middle_filament_columns() {
     );
 }
 
-#[test]
-fn undecodable_different_settings_keeps_keys_before_the_error() {
+#[tokio::test]
+async fn undecodable_different_settings_keeps_keys_before_the_error() {
     let bytes = project(json!({
         "printer_settings_id": "Installed Printer",
         "filament_settings_id": ["Installed PLA", "Installed PLA"],
@@ -157,7 +174,7 @@ fn undecodable_different_settings_keeps_keys_before_the_error() {
         ]
     }));
     assert_eq!(
-        warning(&bytes),
+        warning(&bytes).await,
         Some(ProjectPresetWarning {
             kind: ProjectPresetWarningKind::ModifiedGcode,
             names: vec!["filament_start_gcode".to_owned()]
@@ -165,8 +182,8 @@ fn undecodable_different_settings_keeps_keys_before_the_error() {
     );
 }
 
-#[test]
-fn printer_and_last_filament_columns_are_outside_the_upstream_gcode_loop() {
+#[tokio::test]
+async fn printer_and_last_filament_columns_are_outside_the_upstream_gcode_loop() {
     let bytes = project(json!({
         "printer_settings_id": "Installed Printer",
         "filament_settings_id": ["Installed PLA", "Installed PLA"],
@@ -178,35 +195,47 @@ fn printer_and_last_filament_columns_are_outside_the_upstream_gcode_loop() {
             "machine_end_gcode"
         ]
     }));
-    assert_eq!(warning(&bytes), None);
+    assert_eq!(warning(&bytes).await, None);
 }
 
-#[test]
-fn published_projects_and_archives_without_project_config_do_not_ask() {
+#[tokio::test]
+async fn a_missing_filament_diameter_counts_as_one_filament() {
+    let bytes = project(json!({
+        "printer_settings_id": "Installed Printer",
+        "filament_settings_id": ["Missing PLA"]
+    }));
+    assert_eq!(
+        warning(&bytes).await,
+        Some(ProjectPresetWarning {
+            kind: ProjectPresetWarningKind::CustomizedPresets,
+            names: vec!["Missing PLA".to_owned()]
+        })
+    );
+}
+
+#[tokio::test]
+async fn published_projects_and_archives_without_project_config_do_not_ask() {
     let settings = json!({
         "printer_settings_id": "Missing Printer",
         "filament_settings_id": ["Missing PLA"],
         "filament_diameter": ["1.75"]
     });
     assert_eq!(
-        warning(&project_3mf(&settings, true)),
+        warning(&project_3mf(&settings, true)).await,
         None,
         "published 3MF skips the warning"
     );
     assert_eq!(
-        installed_catalog()
-            .project_preset_warning(&project_3mf(&json!({}), false))
-            .unwrap(),
+        warning(&project_3mf(&json!({}), false)).await,
         None,
         "empty project config skips the warning"
     );
 }
 
-#[test]
-fn a_real_orca_project_with_no_installed_presets_warns() {
+#[tokio::test]
+async fn a_real_orca_project_with_no_installed_presets_warns() {
     let bytes = include_bytes!("../../../tests/parity/adaptive-octree-spacing/baseline.3mf");
-    let catalog = PresetCatalogHandle::new();
-    let result = catalog.project_preset_warning(bytes).unwrap();
+    let result = warning(bytes).await;
     assert_eq!(
         result,
         Some(ProjectPresetWarning {

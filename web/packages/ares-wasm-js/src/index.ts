@@ -11,7 +11,6 @@ import type {
   GuideModel,
   OptionMap,
   ParsedPresetBundle,
-  ProjectPresetWarning,
   ModelFileDecisions,
   ModelFileInfo,
   ZipArchiveEntry,
@@ -442,15 +441,6 @@ export class AresSlicer extends ConfigMethods {
     const catalogId = this.#nextCatalogId++;
     await this.#client.send({ kind: "catalogCreate", catalogId });
     return new PresetCatalog((body) => this.#client.send(body), catalogId);
-  }
-
-  /** `PresetBundle::validate_presets` over a project archive before it is loaded. */
-  async projectPresetWarning(input: Uint8Array, catalog: string | PresetCatalog): Promise<ProjectPresetWarning | null> {
-    return (await this.#client.call({
-      kind: "projectPresetWarning",
-      input: input.slice(),
-      catalog: typeof catalog === "string" ? catalog : catalog.workerId,
-    })) as ProjectPresetWarning | null;
   }
 
   /** Imports with Native LoadStrategy bits; `currentCatalog` can supplement the geometry fallback. */

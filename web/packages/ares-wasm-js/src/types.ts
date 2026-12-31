@@ -401,14 +401,6 @@ export type FlushingVolumesRoute<Catalog = number> =
     };
 
 /** Selected preset names (`ProfileSelection`); filament order is the extruder order. */
-/** `PresetBundle::validate_presets` result for an archive before its project loads. */
-export type ProjectPresetWarningKind = "modified_gcode" | "customized_presets";
-
-export interface ProjectPresetWarning {
-  kind: ProjectPresetWarningKind;
-  names: string[];
-}
-
 export interface ProfileSelection {
   machine: string;
   process: string;
