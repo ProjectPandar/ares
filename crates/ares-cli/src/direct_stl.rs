@@ -182,6 +182,9 @@ pub(super) async fn run(
             }
             gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
+            for event in saved_diagnostics.borrow_mut().drain(..) {
+                args.diagnostics.saved_project_diagnostic(event);
+            }
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
@@ -326,6 +329,9 @@ pub(super) async fn run(
             }
             gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
+            for event in saved_diagnostics.borrow_mut().drain(..) {
+                args.diagnostics.saved_project_diagnostic(event);
+            }
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),

@@ -41,6 +41,9 @@ pub(super) fn slice_arranged(
     let failure = |failure: ares_core::StlPlateFailure,
                    diagnostics: &mut DiagnosticLog,
                    completed: &mut Vec<(u32, SlicedPlate)>| {
+        for event in saved_diagnostics.borrow_mut().drain(..) {
+            diagnostics.saved_project_diagnostic(event);
+        }
         slice_failure(
             (input, output),
             (diagnostics, no_check),
