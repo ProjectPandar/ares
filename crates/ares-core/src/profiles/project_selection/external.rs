@@ -1,6 +1,6 @@
 use super::{
     super::project_refresh::preset::{dirty_keys, strings},
-    LoadedCatalog, PresetConfig, collection,
+    PresetConfig, collection,
 };
 use crate::{
     ProfileKind, SliceError,
@@ -8,7 +8,7 @@ use crate::{
 };
 
 pub(super) struct ExternalFilamentArgs<'a> {
-    pub(super) catalog: &'a LoadedCatalog,
+    pub(super) collection: collection::Collection,
     pub(super) source: &'a ProjectSettingsRaw,
     pub(super) filament_ids: &'a [String],
     pub(super) inherited: &'a [String],
@@ -72,7 +72,7 @@ fn filament_value(
 
 pub(super) fn load_external_filaments(
     ExternalFilamentArgs {
-        catalog,
+        mut collection,
         source,
         filament_ids,
         inherited,
@@ -198,7 +198,6 @@ pub(super) fn load_external_filaments(
         configs.push(config);
     }
 
-    let mut collection = catalog.collection(ProfileKind::Filament)?.clone();
     let mut states = Vec::with_capacity(filament_count);
     for filament in (0..filament_count).rev() {
         let mut protected = dirty_keys(differences, filament + 1)?;
@@ -308,14 +307,13 @@ fn variant_range(
 /// Local preset configs of the project's filament slots (`filament_settings_id`, else the
 /// inherited parent), used to guess missing per-filament device option counts.
 pub(super) fn filament_slot_presets<'a>(
-    catalog: &'a LoadedCatalog,
+    collection: &'a collection::Collection,
     source: &ProjectSettingsRaw,
     inherited: &[String],
     count: usize,
-) -> Result<Vec<Option<&'a ProjectSettingsRaw>>, SliceError> {
-    let collection = catalog.collection(ProfileKind::Filament)?;
+) -> Vec<Option<&'a ProjectSettingsRaw>> {
     let names = strings(source, "filament_settings_id");
-    Ok((0..count)
+    (0..count)
         .map(|slot| {
             let name = names.get(slot).map(String::as_str).unwrap_or("");
             let parent = inherited.get(slot + 1).map(String::as_str).unwrap_or("");
@@ -324,5 +322,5 @@ pub(super) fn filament_slot_presets<'a>(
                 .or_else(|| collection.find(parent))
                 .map(|position| &collection.records[position].config.0)
         })
-        .collect())
+        .collect()
 }

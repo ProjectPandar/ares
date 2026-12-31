@@ -134,8 +134,16 @@ pub(super) fn refresh(
     let version = file_version
         .or(project.documents().preset_file_version.as_deref())
         .unwrap_or("0.0.0.0");
-    let slot_presets =
-        external::filament_slot_presets(catalog, &combined, inherited.group(), filament_count)?;
+    let mut collections = catalog.collections()?.clone();
+    for collection in &mut collections {
+        collection.load_project_embedded_presets(&project.documents().project_presets)?;
+    }
+    let slot_presets = external::filament_slot_presets(
+        &collections[ProfileKind::Filament as usize],
+        &combined,
+        inherited.group(),
+        filament_count,
+    );
     let splitter = crate::profiles::project_refresh::FilamentDevValueSplitter::new(
         &mut combined,
         &slot_presets,
@@ -166,7 +174,7 @@ pub(super) fn refresh(
             combined.remove("compatible_printers");
             combined.remove("compatible_prints");
         }
-        let mut collection = catalog.collection(kind)?.clone();
+        let mut collection = collections[kind as usize].clone();
         let mut protected = dirty_keys(&differences, slot)?;
         protected.extend(
             [
@@ -229,7 +237,7 @@ pub(super) fn refresh(
     } else {
         drop(load);
         external::load_external_filaments(external::ExternalFilamentArgs {
-            catalog,
+            collection: collections[ProfileKind::Filament as usize].clone(),
             source: &combined,
             filament_ids: &filament_ids,
             inherited: inherited.group(),
