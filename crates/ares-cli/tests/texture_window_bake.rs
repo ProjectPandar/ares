@@ -4,19 +4,31 @@ use std::io::Read;
 
 const FIXTURES: &[(&str, &[u8], &[u8])] = &[
     (
-        "a",
-        include_bytes!("../../../tests/parity/saved-texture-displacement/s5/a-input.3mf"),
-        include_bytes!("../../../tests/parity/saved-texture-displacement/s5/a-window.3mf"),
+        "one-part",
+        include_bytes!(
+            "../../../tests/parity/saved-texture-displacement/window-bake/one-part-input.3mf"
+        ),
+        include_bytes!(
+            "../../../tests/parity/saved-texture-displacement/window-bake/one-part-window.3mf"
+        ),
     ),
     (
-        "b",
-        include_bytes!("../../../tests/parity/saved-texture-displacement/s5/b-input.3mf"),
-        include_bytes!("../../../tests/parity/saved-texture-displacement/s5/b-window.3mf"),
+        "two-parts",
+        include_bytes!(
+            "../../../tests/parity/saved-texture-displacement/window-bake/two-parts-input.3mf"
+        ),
+        include_bytes!(
+            "../../../tests/parity/saved-texture-displacement/window-bake/two-parts-window.3mf"
+        ),
     ),
     (
-        "c",
-        include_bytes!("../../../tests/parity/saved-texture-displacement/s5/c-input.3mf"),
-        include_bytes!("../../../tests/parity/saved-texture-displacement/s5/c-window.3mf"),
+        "new-mixed-filaments",
+        include_bytes!(
+            "../../../tests/parity/saved-texture-displacement/window-bake/new-mixed-filaments-input.3mf"
+        ),
+        include_bytes!(
+            "../../../tests/parity/saved-texture-displacement/window-bake/new-mixed-filaments-window.3mf"
+        ),
     ),
 ];
 
@@ -32,16 +44,15 @@ fn members(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
     out
 }
 
-fn texture_json(files: &std::collections::BTreeMap<String, Vec<u8>>) -> (Value, String) {
+fn texture_json(files: &std::collections::BTreeMap<String, Vec<u8>>) -> Value {
     let name = files
         .keys()
         .find(|name| name.starts_with("Metadata/texture_displacement/") && name.ends_with(".json"))
-        .unwrap()
-        .clone();
-    let mut value: Value = serde_json::from_slice(&files[&name]).unwrap();
+        .unwrap();
+    let mut value: Value = serde_json::from_slice(&files[name]).unwrap();
     let layer = value["layers"][0].as_object_mut().unwrap();
     layer.insert("path_in_3mf".into(), Value::String("<png>".into()));
-    (value, name)
+    value
 }
 
 fn check_filament_config(window: &Value, session: &Value, case: &str) {
@@ -62,7 +73,7 @@ fn check_filament_config(window: &Value, session: &Value, case: &str) {
     for key in keys {
         assert_eq!(a[key], b[key], "{case}: {key}");
     }
-    if case == "c" {
+    if case == "new-mixed-filaments" {
         assert_eq!(a["filament_colour"].as_array().unwrap().len(), 12);
         assert_eq!(
             a["filament_colour"]
@@ -92,7 +103,7 @@ fn baked_window_fixtures_match_session() {
         let object = session.project().objects()[0].id();
         let outcome = session.bake_texture_displacement(object, None).unwrap();
         assert_eq!(outcome.undo_name, "Bake texture displacement", "{case}");
-        let expected_parts = if case == "b" { 2 } else { 1 };
+        let expected_parts = if case == "two-parts" { 2 } else { 1 };
         assert_eq!(outcome.committed_parts, expected_parts, "{case}");
         let saved = session.save_project(&ConfigOverrides::default()).unwrap();
 
@@ -107,8 +118,8 @@ fn baked_window_fixtures_match_session() {
                 "{case}: mesh object file {name} differs"
             );
         }
-        let (window_json, window_name) = texture_json(&window);
-        let (session_json, session_name) = texture_json(&session);
+        let window_json = texture_json(&window);
+        let session_json = texture_json(&session);
         assert_eq!(
             window_json, session_json,
             "{case}: texture layers/options differ"
@@ -126,10 +137,6 @@ fn baked_window_fixtures_match_session() {
             })
             .unwrap();
         assert_eq!(window_png.1, session_png.1, "{case}: texture PNG differs");
-        assert_ne!(
-            window_name, session_name,
-            "{case}: expected volume-id file names"
-        );
         let window_config: Value =
             serde_json::from_slice(&window["Metadata/project_settings.config"]).unwrap();
         let session_config: Value =

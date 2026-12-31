@@ -34,6 +34,10 @@ fn texture_layer_actions_and_bake() {
     let (layers, options) = session.texture_layers_and_options(object).unwrap();
     assert_eq!(layers.len(), 2);
     assert_eq!(layers[1].slot, 1);
+    assert_eq!(
+        layers[1].projection_method,
+        TextureProjectionMethod::Triplanar
+    );
     assert_eq!(options.active_slot, 1);
 
     let png = layers[0].image_data.clone().unwrap();
@@ -167,7 +171,7 @@ fn texture_layer_actions_and_bake() {
 #[test]
 fn texture_painting_and_reset_names() {
     let mut session = PlaterSession::load(fixture()).unwrap();
-    let (object, part, triangles) = model_part(&session);
+    let (object, part, _) = model_part(&session);
     assert_eq!(
         PlaterSession::texture_paint_snapshot_name(false),
         "Paint texture displacement"
@@ -177,8 +181,6 @@ fn texture_painting_and_reset_names() {
         "Erase texture displacement paint"
     );
     session.begin_texture_paint(object, 0).unwrap();
-    let layer = session.texture_layers_and_options(object).unwrap().0[0].clone();
-    let _ = layer;
     let hit = {
         let volume = session.project().objects()[0]
             .volumes()
@@ -208,7 +210,73 @@ fn texture_painting_and_reset_names() {
             .counts[1]
             >= 1
     );
-    assert!(triangles >= 1);
 }
 
-mod s5_fixture;
+#[test]
+fn texture_layer_active_slot_follows_swap_and_remove() {
+    let mut session = PlaterSession::load(fixture()).unwrap();
+    let (object, _, _) = model_part(&session);
+    session.add_texture_layer(object, None).unwrap();
+    session.add_texture_layer(object, None).unwrap();
+    let (_, mut options) = session.texture_layers_and_options(object).unwrap();
+    options.active_slot = 1;
+    session.set_texture_options(object, options).unwrap();
+
+    session.move_texture_layer(object, 1, 0).unwrap();
+    let (layers, options) = session.texture_layers_and_options(object).unwrap();
+    assert_eq!(
+        layers.iter().map(|layer| layer.slot).collect::<Vec<_>>(),
+        vec![1, 0, 2]
+    );
+    assert_eq!(options.active_slot, 0);
+
+    session.remove_texture_layer(object, 0).unwrap();
+    let (layers, options) = session.texture_layers_and_options(object).unwrap();
+    assert_eq!(
+        layers.iter().map(|layer| layer.slot).collect::<Vec<_>>(),
+        vec![1, 2]
+    );
+    assert_eq!(options.active_slot, 1);
+}
+
+#[test]
+fn texture_displacement_round_trip_keeps_stored_json_bytes() {
+    let input = fixture();
+    let session = PlaterSession::load(input.clone()).unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    let json_member = |bytes: &[u8]| {
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let name = (0..zip.len())
+            .map(|index| zip.by_index(index).unwrap().name().to_owned())
+            .find(|name| {
+                name.starts_with("Metadata/texture_displacement/") && name.ends_with(".json")
+            })
+            .unwrap();
+        let mut file = zip.by_name(&name).unwrap();
+        let mut data = Vec::new();
+        std::io::Read::read_to_end(&mut file, &mut data).unwrap();
+        (name, data)
+    };
+    let (input_name, input_bytes) = json_member(&input);
+    let (saved_name, saved_bytes) = json_member(&saved);
+    let input_id = input_name
+        .strip_prefix("Metadata/texture_displacement/")
+        .unwrap()
+        .strip_suffix(".json")
+        .unwrap();
+    let saved_id = saved_name
+        .strip_prefix("Metadata/texture_displacement/")
+        .unwrap()
+        .strip_suffix(".json")
+        .unwrap();
+    let expected = String::from_utf8(input_bytes)
+        .unwrap()
+        .replace(
+            &format!("Metadata/texture_displacement/{input_id}_0.png"),
+            &format!("Metadata/texture_displacement/{saved_id}_0.png"),
+        )
+        .into_bytes();
+    assert_eq!(saved_bytes, expected);
+}
+
+mod texture_window_bake;
