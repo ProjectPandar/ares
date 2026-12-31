@@ -56,7 +56,8 @@ export function EmbossPanel({ onClose }: { onClose: () => void }) {
           path={settings?.style.path ?? ""}
           unknown={unknown}
           pendingPath={editor.pendingPath}
-          metadata={metadata}
+          bold={editor.bold}
+          italic={editor.italic}
           disabled={!editor.ready}
           onSelect={(path) => void editor.selectFont(path)}
           onAdd={(file) => void editor.addFont(file)}

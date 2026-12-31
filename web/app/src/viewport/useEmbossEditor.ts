@@ -429,6 +429,8 @@ export function useEmbossEditor(onClose: () => void) {
     error,
     changingType,
     prop,
+    bold: (prop?.boldness ?? null) !== null || metadata?.bold === true,
+    italic: (prop?.skew ?? null) !== null || metadata?.italic === true,
     unknown,
     disabled,
     currentType,
