@@ -18,15 +18,16 @@ async function developerConfig(page: Page) {
       if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
       const state = { imexQueries: 0 };
       (window as unknown as { plateImexCount: Count }).plateImexCount = state;
-      const post = Worker.prototype.postMessage;
-      Worker.prototype.postMessage = function (
+      const post = Worker.prototype.postMessage as (
         this: Worker,
-        message: { kind?: string },
-        ...rest: [Transferable[] | StructuredSerializeOptions | undefined]
-      ) {
-        if (message?.kind === "platerPlateImexModes") state.imexQueries += 1;
-        return post.call(this, message, ...rest);
+        message: unknown,
+        options?: Transferable[] | StructuredSerializeOptions,
+      ) => void;
+      const spy = function (this: Worker, message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+        if ((message as { kind?: string })?.kind === "platerPlateImexModes") state.imexQueries += 1;
+        post.call(this, message, options);
       };
+      Worker.prototype.postMessage = spy as typeof Worker.prototype.postMessage;
     },
     {
       ...FIRST_RUN_CONFIG,
