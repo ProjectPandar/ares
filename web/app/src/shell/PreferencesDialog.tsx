@@ -19,6 +19,7 @@ import {
 } from "../state/stepImport";
 import { ClearChoices } from "./ClearChoices";
 import { DialogHeader } from "./DialogHeader";
+import { AutoBackupPreference } from "./AutoBackupPreference";
 
 type Tab = "general" | "control" | "graphics";
 const TABS: [Tab, string][] = [
@@ -176,6 +177,7 @@ export function PreferencesDialog({
                     <option value="load_geometry_only">Load Geometry Only</option>
                   </select>
                 </label>
+                <AutoBackupPreference />
                 <label className="check">
                   <input
                     type="checkbox"

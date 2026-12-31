@@ -10,6 +10,10 @@ export interface PreferencesConfig {
   autoSliceAfterChange: boolean;
   /** `auto_slice_change_delay_seconds`, default 1 second; 0 slices immediately. */
   autoSliceChangeDelaySeconds: number;
+  /** `backup_switch` (`AppConfig.cpp:644-646`), default true. */
+  autoBackup: boolean;
+  /** `backup_interval` (`AppConfig.cpp:648-650`), default 10 seconds. */
+  backupIntervalSeconds: number;
   /** `remember_print_action` (`AppConfig.cpp:556-557`), default false. */
   rememberPrintAction: boolean;
   /** `max_recent_count` (`AppConfig.cpp:628-630`), default 18, clamped 0..999. */
@@ -61,6 +65,8 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   keepPainting: false,
   autoSliceAfterChange: false,
   autoSliceChangeDelaySeconds: 1,
+  autoBackup: true,
+  backupIntervalSeconds: 10,
   rememberPrintAction: false,
   maxRecentCount: 18,
   recentModels: false,
@@ -125,6 +131,14 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
   if ("keepPainting" in value && typeof value.keepPainting === "boolean") clean.keepPainting = value.keepPainting;
   if ("autoSliceAfterChange" in value && typeof value.autoSliceAfterChange === "boolean")
     clean.autoSliceAfterChange = value.autoSliceAfterChange;
+  if ("autoBackup" in value && typeof value.autoBackup === "boolean") clean.autoBackup = value.autoBackup;
+  if ("backupIntervalSeconds" in value)
+    clean.backupIntervalSeconds =
+      Number.isInteger(value.backupIntervalSeconds) &&
+      (value.backupIntervalSeconds as number) >= 0 &&
+      (value.backupIntervalSeconds as number) <= 2_147_483
+        ? (value.backupIntervalSeconds as number)
+        : DEFAULT_PREFERENCES.backupIntervalSeconds;
   if ("rememberPrintAction" in value && typeof value.rememberPrintAction === "boolean")
     clean.rememberPrintAction = value.rememberPrintAction;
   if ("maxRecentCount" in value)

@@ -4,27 +4,13 @@
  * a tick waits until the last edit is 3 s old (at most 10 s) so painting strokes are not split.
  */
 import { notifications } from "../notifications/center";
+import { currentPreferences } from "./preferenceActions";
 import { documentArguments } from "./presetSlice";
 import { backupPoint, isProjectChangedForBackup, isProjectUpToDateForBackup, markBackupSaved } from "./projectDirty";
 import { clearBackup, setBackupFailureHandler, storeBackup } from "./backupStore";
 import { useApp } from "./store";
 
-const DEFAULT_INTERVAL = 10;
 const MESH_WAIT_MS = 3_000;
-
-function storedPreference(): { enabled: boolean; interval: number } {
-  try {
-    const raw = JSON.parse(localStorage.getItem("ares.config") ?? "null") as {
-      preferences?: { backup_switch?: unknown; backup_interval?: unknown };
-    } | null;
-    const enabled = raw?.preferences?.backup_switch !== false;
-    const value = raw?.preferences?.backup_interval;
-    const interval = Number.isInteger(value) && (value as number) >= 0 ? (value as number) : DEFAULT_INTERVAL;
-    return { enabled, interval };
-  } catch {
-    return { enabled: true, interval: DEFAULT_INTERVAL };
-  }
-}
 
 /** This page load's backup owner id (new every load; never sessionStorage). */
 export const backupOwner = crypto.randomUUID();
@@ -47,8 +33,8 @@ function clearTimer() {
 }
 
 function readInterval() {
-  const { enabled, interval } = storedPreference();
-  return enabled && interval > 0 ? interval * 1000 : 0;
+  const preferences = currentPreferences();
+  return preferences.autoBackup && preferences.backupIntervalSeconds > 0 ? preferences.backupIntervalSeconds * 1000 : 0;
 }
 
 function scheduleAt(due: number) {
