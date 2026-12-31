@@ -384,7 +384,7 @@ export function ViewportView({
       gizmo,
     );
   }, [viewport, editable, plater, gizmo]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     gizmoOpen.current = gizmo !== null;
     measureOpen.current = gizmo === "measure" || gizmo === "assemble";
   }, [gizmo]);
