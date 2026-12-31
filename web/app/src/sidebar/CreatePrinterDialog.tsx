@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { createPortal } from "react-dom";
 import { DialogHeader } from "../shell/DialogHeader";
 import { OrcaIcon } from "../shell/icons";
 import { QuestionBox } from "./createFilamentPrompts";
@@ -20,7 +21,7 @@ export function CreatePrinterDialog({
   const s = useCreatePrinter(initialNozzle, onClose, dialog);
   const close = () => dialog.current!.close();
   if (s.page === "success") return <SuccessPage onClose={onClose} onPrinterSetting={onPrinterSetting} />;
-  return (
+  return createPortal(
     <dialog
       ref={dialog}
       className={`dialog create-printer-dialog ${s.page}`}
@@ -75,6 +76,7 @@ export function CreatePrinterDialog({
           </button>
         )}
       </footer>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
