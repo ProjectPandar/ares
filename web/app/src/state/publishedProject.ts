@@ -17,7 +17,7 @@ import { slicer } from "./slicer";
 import { type PresetSelection, useApp } from "./store";
 
 function draftOf(preset: OpenedPreset): ConfigOverrides {
-  return Object.fromEntries(Object.entries(preset.values));
+  return Object.fromEntries(Object.entries(preset.values).filter(([key]) => key !== "filament_extruder_variant"));
 }
 
 /** Overlay values as the draft edits of the receiver presets. */
