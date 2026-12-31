@@ -14,6 +14,21 @@ use super::{GeneratedPreset, filament_create_id};
 use crate::project::raw_settings::RawConfigValue;
 use crate::{ConfigOverrides, ProfileKind, SliceError};
 
+fn config_value(value: &RawConfigValue) -> Value {
+    match value {
+        RawConfigValue::Text(text) => json!(text),
+        RawConfigValue::Number(number) => Value::Number(number.clone()),
+        RawConfigValue::Flag(flag) => json!(flag),
+        RawConfigValue::List(items) => Value::Array(items.iter().map(config_value).collect()),
+        RawConfigValue::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| (k.clone(), config_value(v)))
+                .collect(),
+        ),
+        RawConfigValue::Null => Value::Null,
+    }
+}
+
 fn raw_string(value: Option<&RawConfigValue>) -> String {
     match value {
         Some(RawConfigValue::Text(text)) => text.clone(),
@@ -233,6 +248,8 @@ pub fn generate_process_presets_data(nozzle: f64) -> Vec<(&'static str, String)>
 #[derive(Clone, Debug, Deserialize)]
 pub struct CreatePrinterPresetsRequest {
     pub input: PrinterCreateInput,
+    #[serde(default)]
+    pub base_printer: String,
     pub filament_sources: Vec<String>,
     pub process_sources: Vec<String>,
     pub process_template: bool,
@@ -390,6 +407,23 @@ pub fn create_printer_presets(
         _ => 1,
     };
     let mut overrides = BTreeMap::new();
+    if request.input.create_nozzle {
+        let nozzle_source = super::super::preset_editor::preset_config(
+            catalog_json,
+            "machine",
+            &request.input.source_printer,
+        )?;
+        for key in [
+            "printable_area",
+            "printable_height",
+            "bed_custom_model",
+            "bed_custom_texture",
+        ] {
+            if let Some(value) = nozzle_source.0.get(key) {
+                overrides.insert(key.to_owned(), config_value(value));
+            }
+        }
+    }
     overrides.insert(
         "printer_model".to_owned(),
         Value::String(plan.model_name.clone()),
@@ -420,7 +454,11 @@ pub fn create_printer_presets(
     let document = save_clone(
         catalog_json,
         "machine",
-        &plan.source_printer,
+        if request.base_printer.is_empty() {
+            &plan.source_printer
+        } else {
+            &request.base_printer
+        },
         &plan.printer_name,
         (&overrides, request.force_rewritten),
     )?;
