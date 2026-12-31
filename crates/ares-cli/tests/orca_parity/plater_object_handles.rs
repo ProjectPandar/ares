@@ -276,23 +276,27 @@ fn plater_object_handles_selection_geometry_object_axes_follow_first_copy() {
         },
     ];
     let axes = [[c, c, 0.0], [-c, c, 0.0], [0.0, 0.0, 1.0]];
+    let identity_axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    // Copy A is turned Rz45 at (90,110); copy B is unrotated at (130,120).
+    let corners: [[[f64; 3]; 8]; 2] = std::array::from_fn(|copy| {
+        std::array::from_fn(|index| {
+            let x = if index & 1 == 0 { -5.0 } else { 5.0 };
+            let y = if index & 2 == 0 { -5.0 } else { 5.0 };
+            let z = if index & 4 == 0 { -5.0 } else { 5.0 };
+            if copy == 0 {
+                [c * x - c * y + 90.0, c * x + c * y + 110.0, z + 5.0]
+            } else {
+                [x + 130.0, y + 120.0, z + 5.0]
+            }
+        })
+    });
     let mut min = [f64::MAX; 3];
     let mut max = [f64::MIN; 3];
-    for x in [-5.0, 5.0] {
-        for y in [-5.0, 5.0] {
-            for z in [-5.0, 5.0] {
-                let world_a = [c * x - c * y + 90.0, c * x + c * y + 110.0, z + 5.0];
-                let world_b = [x + 130.0, y + 120.0, z + 5.0];
-                for world in [world_a, world_b] {
-                    for (axis, direction) in axes.iter().enumerate() {
-                        let value = direction[0] * world[0]
-                            + direction[1] * world[1]
-                            + direction[2] * world[2];
-                        min[axis] = min[axis].min(value);
-                        max[axis] = max[axis].max(value);
-                    }
-                }
-            }
+    for world in corners.iter().flatten() {
+        for (axis, direction) in axes.iter().enumerate() {
+            let value = direction[0] * world[0] + direction[1] * world[1] + direction[2] * world[2];
+            min[axis] = min[axis].min(value);
+            max[axis] = max[axis].max(value);
         }
     }
     let mean = std::array::from_fn::<f64, 3, _>(|axis| 0.5 * (min[axis] + max[axis]));
@@ -300,24 +304,35 @@ fn plater_object_handles_selection_geometry_object_axes_follow_first_copy() {
         axes[0][row] * mean[0] + axes[1][row] * mean[1] + axes[2][row] * mean[2]
     });
     let size = std::array::from_fn::<f64, 3, _>(|axis| max[axis] - min[axis]);
-    let identity_axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
     let assert_geometry = |geometry: &ares_core::plater::SelectionGeometry,
                            expected_move_axes: [[[f64; 3]; 3]; 2]| {
-        for axis in 0..3 {
-            assert!((geometry.center[axis] - center[axis]).abs() < 1e-9);
-            assert!((geometry.size[axis] - size[axis]).abs() < 1e-9);
-            for direction in 0..3 {
-                assert!((geometry.axes[axis][direction] - axes[axis][direction]).abs() < 1e-9);
-            }
-        }
+        assert!(
+            geometry
+                .center
+                .iter()
+                .zip(&center)
+                .all(|(&a, &b)| close(a, b))
+        );
+        assert!(geometry.size.iter().zip(&size).all(|(&a, &b)| close(a, b)));
+        assert!(
+            geometry
+                .axes
+                .iter()
+                .flatten()
+                .zip(axes.iter().flatten())
+                .all(|(&a, &b)| close(a, b))
+        );
         assert_eq!(geometry.move_axes.len(), 2);
-        for (copy, expected) in geometry.move_axes.iter().zip(&expected_move_axes) {
-            for direction in 0..3 {
-                for row in 0..3 {
-                    assert!((copy[direction][row] - expected[direction][row]).abs() < 1e-9);
-                }
-            }
-        }
+        assert!(
+            geometry
+                .move_axes
+                .iter()
+                .flatten()
+                .flatten()
+                .zip(expected_move_axes.iter().flatten().flatten())
+                .all(|(&a, &b)| close(a, b))
+        );
     };
     // keys = [B, A]; move axes follow the requested key order, the box uses the first (lowest)
     // selected volume's instance axes (copy A, Rz45).
@@ -336,10 +351,11 @@ fn plater_object_handles_selection_geometry_object_axes_follow_first_copy() {
         .selection_geometry(&keys, CoordinateType::Object)
         .unwrap();
     assert_eq!(mirrored.move_axes.len(), 2);
-    for direction in 0..3 {
-        for row in 0..3 {
-            let expected = if direction == row { 1.0 } else { 0.0 };
-            assert!((mirrored.move_axes[0][direction][row] - expected).abs() < 1e-9);
-        }
-    }
+    assert!(
+        mirrored.move_axes[0]
+            .iter()
+            .flatten()
+            .zip(identity_axes.iter().flatten())
+            .all(|(&a, &b)| close(a, b))
+    );
 }
