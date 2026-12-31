@@ -26,6 +26,8 @@ struct Layout<'a> {
     print_volume: ScenePrintVolume,
     #[serde(rename = "supportNormalZ")]
     support_normal_z: f64,
+    #[serde(rename = "hasAssembleView")]
+    has_assemble_view: bool,
 }
 
 #[derive(Serialize)]
@@ -172,6 +174,7 @@ impl PlaterSession {
         let project = self.session.project();
         let shading = ares_core::print_volume_shading(project).map_err(super::js_error)?;
         let layout = Layout {
+            has_assemble_view: project.has_assemble_view(),
             objects: project
                 .objects()
                 .iter()

@@ -233,6 +233,8 @@ export interface ScenePlate {
 
 /** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */
 export interface PlaterLayout {
+  /** `Plater::priv::has_assmeble_view()` after the edit. */
+  hasAssembleView: boolean;
   filamentSlots: FilamentSlots;
   /** Notices for objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
   spiralVaseNotices?: SpiralVaseNotice[];

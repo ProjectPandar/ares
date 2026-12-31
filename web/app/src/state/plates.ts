@@ -93,6 +93,7 @@ function applyLayoutState(
         },
       ),
       plates: layout.plates,
+      hasAssembleView: layout.hasAssembleView,
       wipeTower: layout.wipeTower,
       printVolume: layout.printVolume,
       supportNormalZ: layout.supportNormalZ,
