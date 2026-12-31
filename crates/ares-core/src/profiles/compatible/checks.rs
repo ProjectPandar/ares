@@ -81,7 +81,7 @@ pub(in crate::profiles) fn raw_expression_config(
 ) -> Config {
     let mut config = Config::default();
     for (key, value) in raw.entries() {
-        if let Some(value) = expression_value(value) {
+        if let Some(value) = expression_value(key, value) {
             config.insert(key.clone(), value);
         }
     }
@@ -300,11 +300,19 @@ const fn kind_name(kind: ProfileKind) -> &'static str {
 }
 
 /// The active preset's merged fields as an expression `Config`.
+/// `Preset::config` starts from the default preset (`PresetBundle.cpp:4885-4927`),
+/// so a key no chain member sets evaluates to its registered default.
 pub(super) fn expression_config(catalog: &Catalog, position: usize) -> Result<Config, SliceError> {
+    let kind = ProfileKind::parse(&catalog.document(position).kind)?;
     let mut config = Config::default();
+    for (key, value) in crate::profiles::project_refresh::default_preset_fields_ref(kind)? {
+        if let Some(value) = expression_value(key, value) {
+            config.insert(key.clone(), value);
+        }
+    }
     for member in catalog.chain_positions(position)? {
         for (key, value) in catalog.document(member).values() {
-            if let Some(value) = expression_value(&value) {
+            if let Some(value) = expression_value(&key, &value) {
                 config.insert(key, value);
             }
         }
@@ -312,8 +320,12 @@ pub(super) fn expression_config(catalog: &Catalog, position: usize) -> Result<Co
     Ok(config)
 }
 
-fn expression_value(value: &RawConfigValue) -> Option<Value> {
+fn expression_value(key: &str, value: &RawConfigValue) -> Option<Value> {
+    let kind = crate::option_definition(key).map(|definition| definition.kind);
     match value {
+        RawConfigValue::Text(text) if matches!(kind, Some(crate::OptionValueKind::Bool)) => Some(
+            Value::Bool(matches!(text.trim(), "1" | "true" | "True" | "TRUE")),
+        ),
         RawConfigValue::Text(text) => Some(Value::String(text.clone())),
         RawConfigValue::Number(number) => number
             .as_i64()
@@ -321,7 +333,10 @@ fn expression_value(value: &RawConfigValue) -> Option<Value> {
             .or_else(|| number.as_f64().map(Value::Number)),
         RawConfigValue::Flag(flag) => Some(Value::OptionBool(*flag)),
         RawConfigValue::List(values) => Some(Value::List(
-            values.iter().filter_map(expression_value).collect(),
+            values
+                .iter()
+                .filter_map(|value| expression_value(key, value))
+                .collect(),
         )),
         RawConfigValue::Object(_) | RawConfigValue::Null => None,
     }

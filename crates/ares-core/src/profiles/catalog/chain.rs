@@ -1,7 +1,7 @@
 //! Chain inspection: selectable lookup, scope/inherits metadata, and
 //! the parent-first chain walk (`PresetBundle` inherits semantics).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::Catalog;
 use super::Scope;
@@ -184,18 +184,41 @@ impl Catalog {
             })
     }
 
+    /// `PresetBundle.cpp:8384-8390`: collections are sorted after every vendor
+    /// install; printers and processes by name, filaments with `"Generic "`
+    /// first then by name (`Preset.hpp:1021-1044`).
+    pub(in crate::profiles) fn refresh_selectable_order(&mut self) {
+        let mut order: BTreeMap<ProfileKind, Vec<usize>> = BTreeMap::new();
+        for (position, record) in self.records.iter().enumerate() {
+            if self
+                .selectable
+                .get(&(record.kind, record.document.name.clone()))
+                == Some(&position)
+            {
+                order.entry(record.kind).or_default().push(position);
+            }
+        }
+        for (kind, positions) in &mut order {
+            positions.sort_by(|&left, &right| {
+                let (left, right) = (
+                    &self.records[left].document.name,
+                    &self.records[right].document.name,
+                );
+                if *kind == ProfileKind::Filament {
+                    super::sort_key(left).cmp(&super::sort_key(right))
+                } else {
+                    left.cmp(right)
+                }
+            });
+        }
+        self.selectable_order = order;
+    }
+
     pub(in crate::profiles) fn selectable_positions(&self, kind: ProfileKind) -> Vec<usize> {
-        // Upstream iterates `m_presets` in load order (`Preset.cpp:3355`); the
-        // record vector preserves vendor-then-index insertion order.
-        self.records
-            .iter()
-            .enumerate()
-            .filter(|(position, record)| {
-                record.kind == kind
-                    && self.selectable.get(&(kind, record.document.name.clone())) == Some(position)
-            })
-            .map(|(position, _)| position)
-            .collect()
+        self.selectable_order
+            .get(&kind)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub(in crate::profiles) fn system_preset_renames(

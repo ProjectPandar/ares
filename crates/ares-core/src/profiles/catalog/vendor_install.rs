@@ -32,6 +32,9 @@ impl Catalog {
             self.vendor_versions.truncate(vendor_index);
             self.vendor_models.truncate(vendor_index);
         }
+        if result.is_ok() {
+            self.refresh_selectable_order();
+        }
         result
     }
 
