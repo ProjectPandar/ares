@@ -37,11 +37,16 @@ interface RowContext {
  * the whole vector with that slot replaced; the slot is modified when it differs from the original.
  */
 function bound(context: RowContext, def: ConfigOptionDef, index: number | undefined, modelTarget: boolean) {
-  const at = index === undefined ? context.slot : (context.variantSlot ?? index);
-  const original = slotValue(context, def, at);
+  const at = index === undefined ? undefined : (context.variantSlot ?? index);
   const values = context.values[def.key];
   const edited = context.overrides?.[def.key];
-  if (at === undefined || !Array.isArray(values)) return { index: at, original, edited };
+  const scalarVector =
+    at === undefined && Array.isArray(values) && !["point", "points", "points_groups", "strings"].includes(def.type);
+  const original = slotValue(context, def, scalarVector ? 0 : at);
+  if (at === undefined || !Array.isArray(values)) {
+    if (!scalarVector) return { index: at, original, edited };
+    return { index: at, original, edited: Array.isArray(edited) ? edited[0] : edited };
+  }
   if (modelTarget) {
     const targetVector = Array.isArray(edited) ? edited : undefined;
     const slot = targetVector?.[at];
