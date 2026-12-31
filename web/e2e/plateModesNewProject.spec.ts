@@ -104,12 +104,6 @@ async function openNew(page: Page) {
     "title",
     "Xplorer IDEX 0.4 nozzle",
   );
-  const row = page
-    .getByTestId("object-list")
-    .getByRole("treeitem")
-    .filter({ hasText: /Object_1|cube|Bracket/i })
-    .first();
-  await row.click();
   const positionX = page.getByRole("textbox", { name: "Position X", exact: true });
   await positionX.fill("150");
   await positionX.press("Enter");
@@ -172,6 +166,10 @@ test("new project with Xplorer IDEX follows the edited presets and slices copy l
     }),
   );
   await page.getByTestId("preset-import-input").setInputFiles(processPreset);
+  const importResult = page.getByRole("dialog", { name: "Import result", exact: true });
+  await expect(importResult).toBeVisible();
+  await importResult.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(importResult).toHaveCount(0);
   await choose(page, "Process preset", "User presets", "Xplorer Copy Mode");
   await expect
     .poll(async () => (await hoverIcon(page, "imexMode")).tooltip)
