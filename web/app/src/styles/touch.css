@@ -163,7 +163,7 @@
 
 /* Preferences tabs (PreferencesDialog) reach 44 px on touch screens. */
 @media (pointer: coarse) {
-  .preferences-tab {
+  .dialog .preferences-tab {
     min-height: 44px;
   }
 }
