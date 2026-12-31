@@ -359,6 +359,11 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "movePlate", index });
   }
 
+  /** Sets the plate's own IDEX/IQEX mode; empty or `"primary"` erases the key. */
+  setPlateImexMode(plate: number, mode: string): Promise<PlaterLayout> {
+    return this.edit({ op: "setPlateImexMode", plate, mode });
+  }
+
   /** Makes plate `index` (0-based) current (`PartPlateList::select_plate`); "Arrange all" reads its skirt offset. */
   selectPlate(index: number): Promise<PlaterLayout> {
     return this.edit({ op: "selectPlate", index });

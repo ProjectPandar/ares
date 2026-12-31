@@ -112,6 +112,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.deletePlate(edit.index);
     case "movePlate":
       return session.movePlate(edit.index);
+    case "setPlateImexMode":
+      return session.setPlateImexMode(edit.plate, edit.mode);
     case "lockPlate":
       return session.lockPlate(edit.index, edit.locked);
     case "setPlateTicks":
@@ -355,6 +357,8 @@ export function handlePlaterEdit(
       kind === "PausePrint"
     )
       dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
+  } else if (request.edit.op === "setPlateImexMode") {
+    dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
   } else if (
     request.edit.op !== "copySelection" &&
     request.edit.op !== "copyLayerRanges" &&

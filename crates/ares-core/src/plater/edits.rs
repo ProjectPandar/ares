@@ -22,6 +22,8 @@ pub(crate) struct EditedPlate {
     pub(crate) sequences: Option<super::PlateSequences>,
     /// The plate's own `spiral_mode` edit over the source plate's metadata.
     pub(crate) spiral_mode: Option<bool>,
+    /// The plate's own `imex_parallel_mode` edit: `Some(mode)` writes the key, `None` erases it.
+    pub(crate) imex_mode: Option<String>,
 }
 
 /// An object's instances after "Add instance" / "Remove instance" / "Delete": the loaded

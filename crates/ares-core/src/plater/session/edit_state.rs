@@ -20,6 +20,7 @@ impl PlaterSession {
                 grouping: plate.grouping.clone(),
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,
+                imex_mode: plate.imex_mode.clone(),
                 instances: plate
                     .instances
                     .iter()

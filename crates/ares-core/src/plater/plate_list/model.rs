@@ -23,6 +23,9 @@ pub(in crate::plater) struct Plate {
     pub(in crate::plater) sequences: Option<super::super::PlateSequences>,
     /// The plate's own `spiral_mode` key (`PartPlate::m_config`; `PartPlate.cpp:575-596`).
     pub(in crate::plater) spiral_mode: Option<bool>,
+    /// The plate's own `imex_parallel_mode` key (`PartPlate::m_config`; `PartPlate.cpp:459-499`),
+    /// `None` when it is Primary/absent.
+    pub(in crate::plater) imex_mode: Option<String>,
 }
 
 impl Plate {
@@ -38,6 +41,7 @@ impl Plate {
             grouping: None,
             sequences: None,
             spiral_mode: None,
+            imex_mode: None,
         }
     }
 }

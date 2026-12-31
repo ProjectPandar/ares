@@ -18,6 +18,7 @@ mod fix_model;
 mod object_info;
 pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
+mod imex_mode;
 mod import;
 pub(super) mod menu_commands;
 mod plates;
@@ -121,6 +122,14 @@ pub struct PlaterPlate {
     /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): bed type, print sequence,
     /// first/other-layers sequences or spiral mode is set on the plate.
     pub has_plate_settings: bool,
+    /// `PartPlate::get_imex_mode`: stored mode, `"primary"` when absent.
+    pub imex_mode: String,
+    /// `PartPlate::get_effective_imex_mode`: stored non-Primary mode else process mode.
+    pub imex_effective_mode: String,
+    /// `imex_mode_kind` of the effective mode: `primary`, `copy`, `mirror` or `custom`.
+    pub imex_kind: &'static str,
+    /// `PartPlate::has_imex_multimaterial_conflict`.
+    pub imex_conflict: bool,
 }
 
 /// One `GLCanvas3D.cpp:3647-3661` prime-tower relocation notice, queued for the web layer.
@@ -263,6 +272,16 @@ impl PlaterSession {
                 .and_then(|settings| {
                     crate::project::plate_config::own_spiral_mode(&settings.metadata)
                 });
+            plate.imex_mode = project
+                .documents()
+                .model_settings
+                .plates
+                .get(index)
+                .and_then(|settings| {
+                    crate::project::plate_config::own_imex_mode(&settings.metadata)
+                })
+                .filter(|mode| !mode.is_empty() && *mode != "primary")
+                .map(str::to_owned);
         }
         Self {
             input,

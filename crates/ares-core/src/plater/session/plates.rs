@@ -127,6 +127,14 @@ impl PlaterSession {
                 shape: self.plates.shape_bounds(),
                 outside: plate.outside.iter().copied().collect(),
                 has_plate_settings: self.plate_has_settings(index),
+                imex_mode: self
+                    .plate_imex_mode(index)
+                    .unwrap_or_else(|_| "primary".to_owned()),
+                imex_effective_mode: self
+                    .plate_effective_imex_mode(index)
+                    .unwrap_or_else(|_| "primary".to_owned()),
+                imex_kind: self.plate_imex_kind(index).unwrap_or("primary"),
+                imex_conflict: self.plate_imex_conflict(index).unwrap_or(false),
             })
             .collect()
     }

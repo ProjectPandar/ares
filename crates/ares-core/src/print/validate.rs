@@ -9,7 +9,7 @@ mod estimated_tower;
 mod extrusion_width;
 mod extrusions;
 mod identity;
-mod imex;
+pub(crate) mod imex;
 mod layered_clearance;
 mod layered_exclusion;
 mod layered_wrapping;

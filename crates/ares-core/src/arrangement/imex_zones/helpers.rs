@@ -1,7 +1,7 @@
 //! The `IMEXHelpers` the zone layout calls (`libslic3r/IMEXHelpers.cpp`, `.hpp` at v2.5.0-beta
 //! `345efec64`): the mode lookup, the active-tool parsers and the gantry grouping.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::BoundingBoxf3;
 use crate::DynamicPrintConfig;
@@ -165,14 +165,60 @@ pub(crate) fn group_imex_active_tools_by_gantry(
 /// `find_imex_mode(cfg, name).active_tools` (`IMEXHelpers.cpp:648-678`): the mode's
 /// `imex_mode_active_tools` entry, "" when the name is missing or that array is short.
 pub(crate) fn find_imex_mode_active_tools(cfg: &DynamicPrintConfig, name: &str) -> String {
-    let names = cfg.option("imex_mode_names");
-    let tools = cfg.option("imex_mode_active_tools");
+    find_active_tools(
+        cfg.option("imex_mode_names").strings(),
+        cfg.option("imex_mode_active_tools").strings(),
+        name,
+    )
+}
+
+/// The same lookup over the typed printer preset's mode arrays.
+pub(crate) fn find_active_tools(names: &[String], tools: &[String], name: &str) -> String {
     names
-        .strings()
         .iter()
         .position(|candidate| candidate == name)
-        .and_then(|index| tools.strings().get(index).cloned())
+        .and_then(|index| tools.get(index).cloned())
         .unwrap_or_default()
+}
+
+/// `imex_mode_kind` (`IMEXHelpers.cpp:326-343`): Primary, Copy, Mirror or Custom from the
+/// mode's active tools.
+pub(crate) fn imex_mode_kind(active_tools_for_mode: &str) -> ImexModeKind {
+    let primary = imex_primary_tool_for_mode(active_tools_for_mode);
+    let mut roles = BTreeSet::new();
+    for (phys, role) in parse_imex_active_tools(active_tools_for_mode) {
+        if phys != primary && role != ImexRole::Primary {
+            roles.insert(role);
+        }
+    }
+    if roles.is_empty() {
+        ImexModeKind::Primary
+    } else if roles.contains(&ImexRole::Span) {
+        ImexModeKind::Custom
+    } else if roles.contains(&ImexRole::Mirror) {
+        ImexModeKind::Mirror
+    } else {
+        ImexModeKind::Copy
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ImexModeKind {
+    Primary,
+    Copy,
+    Mirror,
+    Custom,
+}
+
+impl ImexModeKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Primary => "primary",
+            Self::Copy => "copy",
+            Self::Mirror => "mirror",
+            Self::Custom => "custom",
+        }
+    }
 }
 
 /// `imex_hull_violates_zones` (`IMEXHelpers.cpp:703-712`): whether `hull`, scaled, meets any of

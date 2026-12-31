@@ -34,6 +34,7 @@ export type PlaterEdit =
   | { op: "addPlate" }
   | { op: "deletePlate"; index: number }
   | { op: "movePlate"; index: number }
+  | { op: "setPlateImexMode"; plate: number; mode: string }
   | { op: "lockPlate"; index: number; locked: boolean }
   | { op: "setPlateTicks"; plate: number; ticks: PlateTicks }
   | { op: "selectPlate"; index: number }

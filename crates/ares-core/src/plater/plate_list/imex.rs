@@ -14,7 +14,7 @@ impl PlateList {
     /// and the plate shape where the plate sits (`get_extents(m_shape)`).
     pub(in crate::plater) fn imex_zones(
         &self,
-        project: &Project,
+        _project: &Project,
         config: &DynamicPrintConfig,
     ) -> Vec<ImexZoneLayout> {
         let process_mode = config.option("imex_parallel_mode");
@@ -24,11 +24,7 @@ impl PlateList {
             .map(|plate| {
                 // `get_imex_mode` (`:457-465`): the plate's own mode, else Primary. A plate the
                 // session adds has no config of its own.
-                let plate_mode = plate
-                    .source
-                    .and_then(|source| project.plate_imex_mode(source))
-                    .filter(|mode| !mode.is_empty())
-                    .unwrap_or(IMEX_PRIMARY_MODE);
+                let plate_mode = plate.imex_mode.as_deref().unwrap_or(IMEX_PRIMARY_MODE);
                 let [x, y] = plate.origin;
                 let extents = BoundingBoxf {
                     min: [min[0] + x, min[1] + y],

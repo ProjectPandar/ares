@@ -310,6 +310,10 @@ impl Project {
                 &mut settings.metadata,
                 plate.spiral_mode,
             );
+            crate::project::plate_config::write_plate_imex_mode(
+                &mut settings.metadata,
+                plate.imex_mode.as_deref(),
+            );
             documents.model_settings.plates.push(settings);
             let Some(source) = source else {
                 continue;

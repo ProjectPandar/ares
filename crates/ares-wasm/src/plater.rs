@@ -253,6 +253,14 @@ impl PlaterSession {
         self.session.lock_plate(index, locked).map_err(js_error)
     }
 
+    /// `PartPlate::set_imex_mode`: empty or `"primary"` erases the plate's key; anything else stores it.
+    #[wasm_bindgen(js_name = setPlateImexMode)]
+    pub fn set_plate_imex_mode(&mut self, plate: usize, mode: &str) -> Result<bool, JsValue> {
+        self.session
+            .set_plate_imex_mode(plate, mode)
+            .map_err(js_error)
+    }
+
     /// "Arrange" (`ArrangeJob`): every plate, or with `plate` (0-based) that plate alone.
     pub fn arrange(&mut self, plate: Option<usize>, settings_json: &str) -> Result<(), JsValue> {
         let scope = plate.map_or(ArrangeScope::All, ArrangeScope::CurrentPlate);
@@ -343,6 +351,10 @@ impl PlaterSession {
                         .expect("a listed plate"),
                 ),
                 has_plate_settings: plate.has_plate_settings,
+                imex_mode: plate.imex_mode.clone(),
+                imex_effective_mode: plate.imex_effective_mode.clone(),
+                imex_kind: plate.imex_kind.to_owned(),
+                imex_conflict: plate.imex_conflict,
                 // A pair whose instance "Delete" removed names nothing to show.
                 instances: plate
                     .instances

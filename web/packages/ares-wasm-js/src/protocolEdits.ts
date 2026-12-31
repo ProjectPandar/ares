@@ -49,6 +49,7 @@ export type PlaterEdit =
   | { op: "invalidateCut"; object: number }
   | { op: "deletePlate"; index: number }
   | { op: "movePlate"; index: number }
+  | { op: "setPlateImexMode"; plate: number; mode: string }
   | { op: "lockPlate"; index: number; locked: boolean }
   | { op: "setPlateTicks"; plate: number; ticks: PlateTicks; eventType?: TickType }
   | { op: "selectPlate"; index: number }

@@ -113,6 +113,18 @@ pub(crate) struct ScenePlate {
     /// sequence, first/other-layers sequences or spiral mode.
     #[serde(rename = "hasPlateSettings")]
     pub(crate) has_plate_settings: bool,
+    /// `PartPlate::get_imex_mode`: stored plate mode, `"primary"` when absent.
+    #[serde(rename = "imexMode")]
+    pub(crate) imex_mode: String,
+    /// `PartPlate::get_effective_imex_mode`.
+    #[serde(rename = "imexEffectiveMode")]
+    pub(crate) imex_effective_mode: String,
+    /// `imex_mode_kind` of the effective mode.
+    #[serde(rename = "imexKind")]
+    pub(crate) imex_kind: String,
+    /// `PartPlate::has_imex_multimaterial_conflict`.
+    #[serde(rename = "imexConflict")]
+    pub(crate) imex_conflict: bool,
 }
 
 #[derive(Serialize)]

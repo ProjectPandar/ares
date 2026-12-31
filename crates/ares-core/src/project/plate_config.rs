@@ -193,6 +193,22 @@ pub(crate) fn own_spiral_mode(metadata: &[Metadata]) -> Option<bool> {
 }
 
 /// Writes or erases a plate's `spiral_mode` metadata (`bbs_3mf.cpp:8485-8487`).
+/// Writes or erases a plate's `imex_parallel_mode` metadata (`bbs_3mf.cpp:8510-8512`).
+pub(crate) fn write_plate_imex_mode(metadata: &mut Vec<Metadata>, value: Option<&str>) {
+    metadata.retain(|item| {
+        !matches!(
+            item.key.as_str(),
+            "imex_parallel_mode" | "ixex_parallel_mode"
+        )
+    });
+    if let Some(value) = value.filter(|mode| !mode.is_empty() && *mode != "primary") {
+        metadata.push(Metadata {
+            key: "imex_parallel_mode".to_owned(),
+            value: value.to_owned(),
+        });
+    }
+}
+
 pub(crate) fn write_plate_spiral_mode(metadata: &mut Vec<Metadata>, value: Option<bool>) {
     metadata.retain(|item| item.key != "spiral_mode");
     if let Some(value) = value {
@@ -241,7 +257,7 @@ pub(super) fn own_filament_map(
 
 /// The plate's own `imex_parallel_mode` (`bbs_3mf.cpp:4668-4669`, which also takes the attribute's
 /// name from before the IMEX rename, `:381-385`); the last one stored wins.
-pub(super) fn own_imex_mode(metadata: &[Metadata]) -> Option<&str> {
+pub(crate) fn own_imex_mode(metadata: &[Metadata]) -> Option<&str> {
     metadata
         .iter()
         .rfind(|item| {
