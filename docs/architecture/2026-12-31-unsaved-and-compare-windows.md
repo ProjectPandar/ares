@@ -230,7 +230,27 @@ exists in `web/app/src` or `crates/ares-core/src`.
 - D (type order, `: unsaved changes` titles, colour swatches, new/unticked colours, clip
   rule, dependent-only tooltips + wiki link, FullCompare marked lines and OK) is in
   `d00e5eee4c`, `97e5137bab`.
-- Compare presets (E) and SyncExtruderParams (F) remain as proposed below.
+- Corrections after A–D: full compare keeps the stored text and only marks differing
+  tokens, the remembered Save is answered only by `rememberedPresetAction`, the wiki button
+  is the round `toolbar_wiki` icon, and `textWidth` has no missing-context branches
+  (`3376ab2d56`, `68f53a9f92`, `138a3a7700`, `c02329e17f`).
+- E1 core: `preset_compare` compares one type (deep for printer/filament, shallow for
+  process), skips hidden options, synthesises `extruders_count` when FFF `extruder_colour`
+  lengths differ, returns the missing/technology messages, and sorts rows by tab order from
+  the generated layout tables; `preset_names` lists the visible presets of a type
+  (`955565389a`, `d107b64ef3`, `37a3450cf0`). Core tests `preset_compare` 4/4 pass.
+- E2 page (read-only): the Process header has the `Compare presets` button; the lazy dialog
+  shows the three preset pairs with equal/not_equal/question buttons, `Show all presets
+  (including incompatible)` toggling compatible lists, and the two-column tree grouped by
+  category/group with messages when no rows are shown. No Transfer yet
+  (`5b6b539647`, `7d5117d47e`). `comparePresets.spec.ts` and `unsavedPresetSwitch.spec.ts`
+  11/11 pass; typecheck and fmt:check pass.
+
+![Original 2.5.5 compare presets (left) and Ares read-only dialog (right)](2026-12-31-compare-presets-read-only.png)
+
+*Original 2.5.5 process comparison and the Ares read-only Compare presets window.*
+
+- Compare presets transfer (E3) and SyncExtruderParams (F) remain as proposed below.
 
 ## 6. Proposal in slices (each with a red test first)
 
