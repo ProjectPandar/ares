@@ -39,6 +39,7 @@ pub use cut::{
 };
 pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};
 mod delete_object;
+pub use delete_object::DeleteVolumeOutcome;
 mod drop;
 mod edits;
 mod export;

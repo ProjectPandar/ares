@@ -4,15 +4,11 @@
 
 use ares_core::{
     ConfigOverrides, CutDowel, CutDowelShape, DeleteVolumeOutcome, FilamentTarget, PlaterSession,
-    ProjectVolumeType, SliceError, Transform3d,
+    ProjectVolumeType, Transform3d,
 };
 
 const THREE_PARTS: &[u8] = include_bytes!(
     "../../../tests/parity/belt-placement/ir3-v2-multipart-three-parts-one-slot.3mf"
-);
-/// Object 0 is one solid part; object 1 has two.
-const ONE_AND_TWO: &[u8] = include_bytes!(
-    "../../../tests/parity/belt-placement/ir3-v2-distinct-objects-multipart-two-slots.3mf"
 );
 /// Object parts: 2, 2, 1.
 const THREE_OBJECTS: &[u8] =
@@ -36,6 +32,7 @@ fn deleting_two_of_three_parts_and_undo_restores_all() {
 fn deleting_the_last_solid_part_is_refused_without_a_change() {
     let mut session = PlaterSession::load(THREE_PARTS.to_vec()).unwrap();
     session.delete_volume(0, 1).unwrap();
+    session.delete_volume(0, 0).unwrap();
     let id = session.project().objects()[0].volumes()[0].id();
     let outcome = session.delete_volume(0, 0).unwrap();
     assert_eq!(outcome, DeleteVolumeOutcome::LastSolidPart);
@@ -93,14 +90,14 @@ fn the_only_part_left_gives_its_settings_to_the_object() {
 
 #[test]
 fn canvas_deletion_stops_at_a_refusal_and_keeps_earlier_deletions() {
-    let mut session = PlaterSession::load(ONE_AND_TWO.to_vec()).unwrap();
-    assert_eq!(session.project().objects()[0].volumes().len(), 1);
+    let mut session = PlaterSession::load(THREE_OBJECTS.to_vec()).unwrap();
+    assert_eq!(session.project().objects()[0].volumes().len(), 2);
     assert_eq!(session.project().objects()[1].volumes().len(), 2);
     let outcome = session
-        .delete_selected_volumes(&[(0, 0), (1, 0), (1, 1)])
+        .delete_selected_volumes(&[(0, 0), (0, 1), (1, 0), (1, 1)])
         .unwrap();
     assert_eq!(outcome, DeleteVolumeOutcome::LastSolidPart);
-    assert_eq!(session.project().objects()[0].volumes().len(), 1);
+    assert_eq!(session.project().objects()[0].volumes().len(), 2);
     assert_eq!(session.project().objects()[1].volumes().len(), 1);
 }
 
@@ -120,10 +117,7 @@ fn list_rows_skip_a_refusal_and_continue() {
         .delete_volume_rows(&[(0, 1), (2, 0), (1, 1)])
         .unwrap();
     assert_eq!(
-        outcomes
-            .into_iter()
-            .map(|(_, outcome)| outcome)
-            .collect::<Vec<_>>(),
+        outcomes,
         vec![
             DeleteVolumeOutcome::Deleted,
             DeleteVolumeOutcome::LastSolidPart,

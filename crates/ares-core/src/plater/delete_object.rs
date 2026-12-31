@@ -5,6 +5,18 @@
 use super::PlaterSession;
 use crate::{ProjectVolumeType, SliceError};
 
+/// `ObjectList::del_subobject_from_object` refusal values (`GUI_ObjectList.cpp:3056-3067`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeleteVolumeOutcome {
+    Deleted,
+    LastSolidPart,
+    PartOfCut {
+        connector: bool,
+        solid: bool,
+        negative: bool,
+    },
+}
+
 impl PlaterSession {
     /// `delete_object_from_model(object)`: `Model::delete_object`, then
     /// `notify_instance_removed(object, -1)`. The cut-object warning cannot apply: no session object
@@ -23,60 +35,102 @@ impl PlaterSession {
         Ok(())
     }
 
-    /// `ObjectList::del_subobject_from_object` / `delete_from_model_and_list`
-    /// (`GUI_ObjectList.cpp:3037-3090,4542-4611`): volumes are removed highest
-    /// index first; the last solid part and cut-object solid/negative volumes
-    /// are refused with the source text.
-    pub fn delete_volumes(&mut self, object: usize, volumes: &[usize]) -> Result<(), SliceError> {
+    /// Deletes ONE volume: `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3037-3095`).
+    /// Refusals return the outcome value in source order: last solid part first, then a
+    /// solid/negative volume of a cut object.
+    pub fn delete_volume(
+        &mut self,
+        object: usize,
+        volume: usize,
+    ) -> Result<DeleteVolumeOutcome, SliceError> {
         let item = self
             .project
             .objects()
             .get(object)
             .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
-        let mut selected = volumes.to_vec();
-        selected.sort_unstable();
-        selected.dedup();
-        if selected
-            .iter()
-            .any(|&volume| volume >= item.volumes().len())
-        {
-            return Err(SliceError::InvalidInput(
-                "there is no volume to delete".to_owned(),
-            ));
-        }
+        let target = item
+            .volumes()
+            .get(volume)
+            .ok_or_else(|| SliceError::InvalidInput("there is no volume to delete".to_owned()))?;
+        let kind = target.volume_type();
         let solid_count = item
             .volumes()
             .iter()
             .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
             .count();
-        let selected_solid = selected
-            .iter()
-            .filter(|&&volume| item.volumes()[volume].volume_type() == ProjectVolumeType::ModelPart)
-            .count();
-        if selected_solid > 0 && selected_solid == solid_count {
-            return Err(SliceError::InvalidInput(
-                "Deleting the last solid part is not allowed.".to_owned(),
-            ));
+        if kind == ProjectVolumeType::ModelPart && solid_count == 1 {
+            return Ok(DeleteVolumeOutcome::LastSolidPart);
         }
         if item.is_cut()
-            && selected.iter().any(|&volume| {
-                matches!(
-                    item.volumes()[volume].volume_type(),
-                    ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
-                )
-            })
+            && matches!(
+                kind,
+                ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
+            )
         {
-            return Err(SliceError::InvalidInput(
-                "This action will break a cut correspondence.\nAfter that, model consistency can't be guaranteed.\n\nTo manipulate with solid parts or negative volumes you have to invalidate cut information first.".to_owned(),
-            ));
+            return Ok(DeleteVolumeOutcome::PartOfCut {
+                connector: target.is_cut_connector(),
+                solid: kind == ProjectVolumeType::ModelPart,
+                negative: kind == ProjectVolumeType::NegativeVolume,
+            });
         }
-        for &volume in selected.iter().rev() {
-            self.project.delete_volume(object, volume);
-        }
+        self.project.delete_volume(object, volume)?;
         for instance in 0..self.project.objects()[object].instances().len() {
             self.notify_instance_update((object, instance), false);
         }
-        Ok(())
+        Ok(DeleteVolumeOutcome::Deleted)
+    }
+
+    /// Canvas/Delete key (`Selection::erase`, `Selection.cpp:1893-1996`): all parts of an
+    /// object selected delete the object; parts of several objects go in reversed
+    /// `(object, volume)` order; the first refusal ends the loop and deletions before it stay.
+    pub fn delete_selected_volumes(
+        &mut self,
+        selection: &[(usize, usize)],
+    ) -> Result<DeleteVolumeOutcome, SliceError> {
+        let unique: std::collections::BTreeSet<(usize, usize)> =
+            selection.iter().copied().collect();
+        let mut full_objects = if let Some(&(object, _)) = unique.first()
+            && unique.iter().all(|&(owner, _)| owner == object)
+            && self.project.objects().get(object).is_some_and(|item| {
+                item.volumes().len() == unique.len()
+                    && unique
+                        .iter()
+                        .enumerate()
+                        .all(|(expected, &(_, volume))| volume == expected)
+            }) {
+            std::collections::BTreeSet::from([object])
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        let mut deleted_objects = std::collections::BTreeSet::new();
+        for (object, volume) in unique.into_iter().rev() {
+            if deleted_objects.contains(&object) {
+                continue;
+            }
+            if full_objects.remove(&object) {
+                self.delete_object(object)?;
+                deleted_objects.insert(object);
+                continue;
+            }
+            let outcome = self.delete_volume(object, volume)?;
+            if outcome != DeleteVolumeOutcome::Deleted {
+                return Ok(outcome);
+            }
+        }
+        Ok(DeleteVolumeOutcome::Deleted)
+    }
+
+    /// List rows (`ObjectList::remove`, `GUI_ObjectList.cpp:4490-4572`): row order; a refused
+    /// row is skipped and later rows still run.
+    pub fn delete_volume_rows(
+        &mut self,
+        rows: &[(usize, usize)],
+    ) -> Result<Vec<DeleteVolumeOutcome>, SliceError> {
+        let mut outcomes = Vec::with_capacity(rows.len());
+        for &(object, volume) in rows {
+            outcomes.push(self.delete_volume(object, volume)?);
+        }
+        Ok(outcomes)
     }
 
     /// The plate menu's "Delete All" (`Selection::remove_curr_plate`, `Selection.cpp:507-525` at
