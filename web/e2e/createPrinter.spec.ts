@@ -320,3 +320,47 @@ test("creating a printer keeps a mixed filament slot", async ({ page }) => {
   await expect(panel(page)).toContainText("1 50% + 2 50%");
   expect([await colour(1), await colour(2)]).toEqual([colour0, colour1]);
 });
+
+test("a failed storage write during a replacement keeps the old printer", async ({ page }) => {
+  page.setDefaultTimeout(40_000);
+  test.setTimeout(300_000);
+  await openProject(page);
+  const success = page.getByRole("dialog", { name: "Printer Created Successfully" });
+  await createFromWizard(page, 0);
+  await expect(success).toBeVisible({ timeout: 60_000 });
+  await success.getByRole("button", { name: "Cancel", exact: true }).click();
+  const before = await page.evaluate(() => ({
+    printer: localStorage.getItem("ares.machinePresets"),
+    filament: localStorage.getItem("ares.filamentPresets"),
+    process: localStorage.getItem("ares.processPresets"),
+    config: localStorage.getItem("ares.config"),
+  }));
+  const second = await createFromWizard(page, 0);
+  await expect(second.dialog.getByRole("alertdialog", { name: "Create filament question" })).toBeVisible();
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    let writes = 0;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith("ares.") && ++writes >= 2) {
+        throw new DOMException("quota", "QuotaExceededError");
+      }
+      return original.call(this, key, value);
+    };
+  });
+  await second.dialog
+    .getByRole("alertdialog", { name: "Create filament question" })
+    .getByRole("button", { name: "Yes", exact: true })
+    .click();
+  await expect(second.dialog.getByRole("alert")).toContainText("quota");
+  await expect(second.dialog).toBeVisible();
+  await expect(success).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  const after = await page.evaluate(() => ({
+    printer: localStorage.getItem("ares.machinePresets"),
+    filament: localStorage.getItem("ares.filamentPresets"),
+    process: localStorage.getItem("ares.processPresets"),
+    config: localStorage.getItem("ares.config"),
+  }));
+  expect(after).toEqual(before);
+});
