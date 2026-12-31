@@ -257,7 +257,7 @@ impl PlaterSession {
         &self,
         (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
         positions: &mut TowerPositions,
-        notices: Option<&mut Vec<TowerMoveNotice>>,
+        mut notices: Option<&mut Vec<TowerMoveNotice>>,
     ) -> Result<Vec<Option<ShownTower>>, SliceError> {
         let count = self.plates.plates.len();
         let mut shown = vec![None; count];
