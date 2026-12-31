@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { unzipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
-import { holdReplies, installReplyHold, releaseReplies } from "./replyHold";
+import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE = "tests/parity/custom-gcode-overview/two-plates.3mf";
@@ -146,6 +146,7 @@ test("(g) an edit during a running backup is backed up at the next interval", as
   await holdReplies(page);
   await page.clock.runFor(10_000);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
+  await expect.poll(() => heldReplies(page), { timeout: 30_000 }).toBe(1);
   await position.fill("130");
   await position.press("Enter");
   await releaseReplies(page);
@@ -160,7 +161,27 @@ test("(g) an edit during a running backup is backed up at the next interval", as
     .poll(async () => {
       const stored = await backupDb(page);
       if (!stored.owners[0]) return "";
-      return new TextDecoder().decode(unzipSync(stored.owners[0].manifest)["3D/3dmodel.model"]);
+      const model = new TextDecoder().decode(unzipSync(stored.owners[0].manifest)["3D/3dmodel.model"]);
+      const items = [...model.matchAll(/<item [^>]*transform="([^"]+)"/g)];
+      const numbers = items[1]?.[1].split(" ").map(Number) ?? [];
+      return numbers.at(9);
     })
-    .toContain("130");
+    .toBe(130);
+});
+
+test("(h) continuous edits delay a backup by at most 10 s", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page);
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("treeitem").nth(1).click();
+  const position = page.getByRole("textbox", { name: "Position X", exact: true });
+  await position.fill("120");
+  await position.press("Enter");
+  await page.clock.runFor(10_000);
+  for (let value = 121; value <= 127; value += 1) {
+    await page.clock.runFor(2_000);
+    await position.fill(String(value));
+    await position.press("Enter");
+  }
+  await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
 });
