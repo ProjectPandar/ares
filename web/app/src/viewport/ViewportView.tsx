@@ -190,13 +190,15 @@ export function ViewportView({
         const available =
           mode === "measure"
             ? measureTargets(state.scene, state.filamentSelection).length > 0
-            : state.selectedObject !== null &&
-              (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
-              (mode !== "brimEars" ||
-                (object !== undefined &&
-                  (state.selectedInstance === null
-                    ? object.instances.length === 1
-                    : state.selectedInstance >= 0 && state.selectedInstance < object.instances.length)));
+            : mode === "assemble"
+              ? measureTargets(state.scene, state.filamentSelection).length >= 2
+              : state.selectedObject !== null &&
+                (mode !== "cut" || cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
+                (mode !== "brimEars" ||
+                  (object !== undefined &&
+                    (state.selectedInstance === null
+                      ? object.instances.length === 1
+                      : state.selectedInstance >= 0 && state.selectedInstance < object.instances.length)));
         if (available) setGizmo((open) => (open === mode ? null : mode));
         return;
       }
@@ -316,13 +318,13 @@ export function ViewportView({
       if (id !== undefined && useApp.getState().selectedObject !== id) selectObject(id);
     };
     viewport.setEditHandlers(
-      editable && plater && gizmo !== "measure" ? instanceEditHandlers(select) : undefined,
+      editable && plater && gizmo !== "measure" && gizmo !== "assemble" ? instanceEditHandlers(select) : undefined,
       gizmo,
     );
   }, [viewport, editable, plater, gizmo]);
   useEffect(() => {
     gizmoOpen.current = gizmo !== null;
-    measureOpen.current = gizmo === "measure";
+    measureOpen.current = gizmo === "measure" || gizmo === "assemble";
   }, [gizmo]);
   const copiesIndex = loaded?.objects.findIndex(({ id }) => id === copies) ?? -1;
   const cloneIndices = clone ?? [];

@@ -473,11 +473,20 @@ export interface MeasureRow {
   value: string;
 }
 
-/** The Measure tool window's selection and distance/angle table. */
+/** Flags of the Assembly face-face actions. */
+export interface MeasureAssemblyAction {
+  canSetToParallel: boolean;
+  canSetToCenterCoincidence: boolean;
+  hasParallelDistance: boolean;
+  canAroundCenterOfFaces: boolean;
+}
+
+/** The Measure/Assemble tool window's selection and distance/angle table. */
 export interface MeasureState {
   selection: [MeasureFeatureView | null, MeasureFeatureView | null];
   rows: MeasureRow[];
   canSetXyzDistance: boolean;
+  xyzEnabled: [boolean, boolean, boolean];
   useInches: boolean;
   units: string;
   dimension: MeasureDimension;
@@ -485,6 +494,14 @@ export interface MeasureState {
   canEditScale: boolean;
   hitVolumes: number;
   showResetTip: boolean;
+  tool: "measure" | "assemble";
+  assemblyMode: "face" | "point";
+  tip: string;
+  captions: [string, string];
+  warnings: string[];
+  sameModelObject: boolean;
+  parallelDistance: number;
+  assemblyAction: MeasureAssemblyAction | null;
 }
 
 export interface PlatePictures {

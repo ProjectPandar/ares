@@ -1,6 +1,6 @@
 import { useApp } from "../state/store";
 
-/** A failure reported by a painting or Brim Ears tool action. */
+/** A failure reported by a tool action. */
 export function ToolErrorNotice() {
   const error = useApp((state) => state.toolError);
   if (!error) return null;
