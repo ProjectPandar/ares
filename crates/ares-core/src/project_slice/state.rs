@@ -151,6 +151,9 @@ pub(super) fn load_project_source(
             saved_project_input,
         );
     }
+    if saved_project_input {
+        project.ensure_saved_load_prefix(&preparation, source.overrides);
+    }
     // CLI::run translates once before transforms and any forced arrangement.
     let bed_changed = old_bed.is_some_and(|bed| bed.changed(&project));
     let old_clearance = old_clearance.filter(|_| !bed_changed);

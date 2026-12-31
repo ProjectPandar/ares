@@ -349,6 +349,16 @@ impl Project {
             project = crate::plater::reload_slice_plate_membership(project);
         }
         preparation.bind_filament_count(filament_count);
+        let explicit_filaments = profile
+            .load_names
+            .is_some_and(|names| !names.loaded_filament_names.is_empty());
+        // Palette events describe the project before preparation writes the flush matrix.
+        project.record_saved_load_events(
+            &preparation,
+            overrides,
+            mapping_outcome,
+            (explicit_filaments, preset_self_index_warning),
+        )?;
         if full_fff_config.is_none() && cli_bbl_3mf {
             project.prepare_cli_flush_matrix(&preparation, overrides)?;
             project = project.recenter_cli_once(plate, profile.enable_timelapse)?;
@@ -362,15 +372,6 @@ impl Project {
         }
         project.initialize_cli_loaded_project_config(filament_count);
         project.bind_cli_filament_count(filament_count);
-        let explicit_filaments = profile
-            .load_names
-            .is_some_and(|names| !names.loaded_filament_names.is_empty());
-        project.record_saved_load_events(
-            &preparation,
-            overrides,
-            mapping_outcome,
-            (explicit_filaments, preset_self_index_warning),
-        )?;
         Ok((project, preparation))
     }
 }

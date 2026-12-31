@@ -115,7 +115,8 @@ pub(super) async fn run(
     #[cfg(not(target_os = "linux"))]
     let mut log_validation_warning = validation_warnings.callback();
     let log_slicedata = validation_warnings.slicedata_fallback();
-    let log_gcode = validation_warnings.gcode_callback(args.outputdir.clone());
+    let gcode = crate::diagnostics::GcodeRecorder::new(args.outputdir.clone());
+    let log_gcode = gcode.callback();
     let ordered_transforms = args.saved_transform.ordered().to_vec();
     let context = crate::custom_gcodes::load_direct_stl(
         context::base(args).with_cli_saved_transforms(&ordered_transforms),
@@ -167,6 +168,8 @@ pub(super) async fn run(
             if precheck && matches!(&processed, Err(SliceError::CliPrecheckComplete)) {
                 return Ok(None);
             }
+            gcode.flush(&mut args.diagnostics);
+            gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
@@ -301,6 +304,8 @@ pub(super) async fn run(
             if precheck && matches!(&processed, Err(SliceError::CliPrecheckComplete)) {
                 return Ok(None);
             }
+            gcode.flush(&mut args.diagnostics);
+            gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
@@ -338,6 +343,8 @@ pub(super) async fn run(
                 limit,
                 &mut completed,
             );
+            gcode.flush(&mut args.diagnostics);
+            gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
             arranged?;
             Vec::new()
