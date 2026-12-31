@@ -149,6 +149,9 @@ test("(g) an edit during a running backup is backed up at the next interval", as
   await position.fill("130");
   await position.press("Enter");
   await releaseReplies(page);
+  await expect
+    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
+    .toBe(true);
   await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
   await page.clock.runFor(10_000);
   await page.clock.runFor(10_000);
