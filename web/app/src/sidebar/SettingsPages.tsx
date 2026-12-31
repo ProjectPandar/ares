@@ -13,7 +13,7 @@ import {
   type RuleKind,
   useFieldRules,
 } from "./fieldRules";
-import { clearOptionJump, optionPage } from "../state/warningLinks";
+import { clearOptionJump, optionFocusKey, optionPage } from "../state/warningLinks";
 import { ExtruderCountRow } from "./ExtruderCountField";
 
 interface RowContext {
@@ -31,6 +31,8 @@ interface RowContext {
   ruleEditWriter?: (key: string) => RuleChangeWriter;
   /** The object tab keeps Enable support's legacy checkbox name and Reset button. */
   supportReset?: boolean;
+  /** Opens the printer bed shape dialog for the `printable_area` widget row. */
+  onOpenBedShape?: () => void;
 }
 
 /**
@@ -181,6 +183,38 @@ function Row({
           />
         );
       }
+      if (row.kind === "widget" && row.key === "printable_area") {
+        const edited = context.overrides?.printable_area !== undefined;
+        return (
+          <div className={`option-row${edited ? " edited" : ""}`} data-testid={`option-${row.key}`}>
+            <span className="option-label" title={def?.tooltip ?? undefined}>
+              {row.label ?? def?.label ?? row.key}
+            </span>
+            {edited && !readOnly && context.onWrite && (
+              <button
+                className="option-reset"
+                type="button"
+                title="Revert to original value"
+                aria-label={`Revert ${row.key}`}
+                onClick={() => context.onWrite!(row.key, undefined)}
+              >
+                ↺
+              </button>
+            )}
+            <span className="option-value">
+              <button
+                type="button"
+                className="button"
+                data-option={row.key}
+                disabled={!context.onOpenBedShape}
+                onClick={context.onOpenBedShape}
+              >
+                Set...
+              </button>
+            </span>
+          </div>
+        );
+      }
       if (!def) {
         return (
           <div className="option-row" data-option={row.key} data-testid={`option-${row.key}`}>
@@ -324,6 +358,7 @@ export function SettingsPages({
     rememberedPages.set(rememberAs, next);
     setTitle(next);
   };
+  const targetKey = focusKey ? optionFocusKey(focusKey) : undefined;
   // Until the engine has loaded PrintConfigDef the (empty) tab lists every page.
   const shown = useMemo(
     () =>
@@ -371,7 +406,7 @@ export function SettingsPages({
   const appliedFocus = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (focusToken === undefined || appliedTitle.current === focusToken) return;
-    const target = searchTargetPage(shown, focusKey, focusPage);
+    const target = searchTargetPage(shown, targetKey ?? focusKey, focusPage);
     if (!target) return;
     appliedTitle.current = focusToken;
     if (title !== target.title) {
@@ -380,16 +415,16 @@ export function SettingsPages({
         setTitle(target.title);
       });
     }
-  }, [focusToken, focusKey, focusPage, shown, title, rememberAs]);
+  }, [focusToken, focusKey, focusPage, targetKey, shown, title, rememberAs]);
   const hasContext = context !== null;
   useEffect(() => {
-    if (!hasContext || focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
-    const target = searchTargetPage(shown, focusKey, focusPage);
+    if (!hasContext || focusToken === undefined || !targetKey || appliedFocus.current === focusToken) return;
+    const target = searchTargetPage(shown, targetKey, focusPage);
     if (target && title !== target.title) return;
     let inner = 0;
     const frame = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => {
-        const field = document.querySelector(`[data-option="${CSS.escape(focusKey)}"]`) as HTMLElement | null;
+        const field = document.querySelector(`[data-option="${CSS.escape(targetKey)}"]`) as HTMLElement | null;
         if (!field) return;
         field.scrollIntoView({ block: "center" });
         const row = field.closest<HTMLElement>(".option-row");
@@ -406,7 +441,7 @@ export function SettingsPages({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(inner);
     };
-  }, [focusToken, focusKey, focusPage, title, shown, hasContext]);
+  }, [focusToken, targetKey, focusPage, title, shown, hasContext]);
   return (
     <>
       <div className="process-tabs" role="tablist">
@@ -435,7 +470,7 @@ export function SettingsPages({
             context={context}
             values={values}
             mode={mode}
-            focusKey={focusKey}
+            focusKey={targetKey ?? focusKey}
             rules={activeRuleKind ? rules : undefined}
             modelTarget={modelTarget}
           />

@@ -48,7 +48,7 @@ mod slot_view;
 pub(crate) mod split;
 pub(crate) mod text;
 pub use mesh::ProjectMesh;
-pub(crate) use shared_mesh::{center_vertices, materialize_meshes};
+pub(crate) use shared_mesh::{center_vertices, materialize_meshes, raw_stl_mesh_vertices};
 mod import_scope;
 mod instance;
 pub(crate) mod model_file;

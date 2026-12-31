@@ -1,15 +1,18 @@
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 
 use super::{
+    PresetConfig,
     collection::load_config,
     config::{scalar, typed},
     loaded::loaded_catalog,
     preset_editor::{PresetRef, draft, invalid, selected, spec},
     preset_name::require_valid_name,
 };
-use crate::{ConfigOverrides, ProfileKind, SliceError, project::raw_settings::RawConfigValue};
+use crate::{
+    ConfigOverrides, ProfileKind, SliceError,
+    profiles::catalog::Catalog,
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct PresetSaveOptions {
@@ -146,6 +149,120 @@ fn empty_strings(value: Option<&RawConfigValue>) -> bool {
     }
 }
 
+struct SavedDocument<'a> {
+    kind: ProfileKind,
+    edited: &'a PresetConfig,
+    parent: Option<(&'a str, &'a PresetConfig)>,
+    name: &'a str,
+    from: &'a str,
+    version: &'a str,
+    filament_id: &'a str,
+}
+
+fn saved_document_bytes(request: SavedDocument<'_>) -> Result<Vec<u8>, SliceError> {
+    let SavedDocument {
+        kind,
+        edited,
+        parent,
+        name,
+        from,
+        version,
+        filament_id,
+    } = request;
+    let spec = spec(match kind {
+        ProfileKind::Process => "process",
+        ProfileKind::Filament => "filament",
+        ProfileKind::Machine => "machine",
+    })?;
+    let mut raw = ProjectSettingsRaw::default();
+    if let Some((parent_name, parent)) = parent {
+        let mut keys = edited.diff(parent)?;
+        for key in [spec.id, "inherits"]
+            .into_iter()
+            .chain(spec.variant_keys.iter().copied())
+        {
+            if !keys.iter().any(|entry| entry == key) {
+                keys.push(key.to_owned());
+            }
+        }
+        for key in keys {
+            if key == "inherits" {
+                raw.insert(key, RawConfigValue::Text(parent_name.to_owned()));
+                continue;
+            }
+            let Some(value) = edited.0.get(&key) else {
+                continue;
+            };
+            raw.insert(
+                key.clone(),
+                saved_value(spec.kind, &key, value, parent.0.get(&key))?,
+            );
+        }
+    } else {
+        for (key, value) in edited.0.entries() {
+            raw.insert(key.clone(), document_value(key, value)?);
+        }
+        if spec.kind == ProfileKind::Filament && !filament_id.is_empty() {
+            raw.insert(
+                "filament_id".to_owned(),
+                RawConfigValue::Text(filament_id.to_owned()),
+            );
+        }
+    }
+    crate::project::write_preset_document(&raw, name, from, version)
+}
+
+/// The browser fallback for a preset whose stored file bytes are absent:
+/// `Preset::save(parent)` (`Preset.cpp:765-838`) with the catalog's resolved
+/// config and parent.
+pub(in crate::profiles) fn preset_export_document(
+    catalog: &Catalog,
+    position: usize,
+) -> Result<Vec<u8>, SliceError> {
+    let document = catalog.document(position);
+    let kind = ProfileKind::parse(&document.kind)?;
+    let name = document.name.clone();
+    let inherits = document
+        .inherits
+        .as_deref()
+        .is_some_and(|value| !value.is_empty());
+    let chain = catalog.chain_positions(position)?;
+    let parent_position = inherits
+        .then(|| chain.len().checked_sub(2).map(|index| chain[index]))
+        .flatten();
+    let parent = parent_position
+        .map(|parent| {
+            let (config, _) = load_config(catalog, kind, parent)?;
+            let name = catalog.document(parent).name.clone();
+            Ok((name, config))
+        })
+        .transpose()?;
+    let (mut edited, filament_id) = load_config(catalog, kind, position)?;
+    edited.set_string(super::collection::identity(kind), name.clone());
+    let version = document
+        .fields
+        .get("version")
+        .and_then(RawConfigValue::token)
+        .and_then(|version| crate::project::preset_version::parse(&version))
+        .unwrap_or_else(|| "0.0.0.0".to_owned());
+    let filament_id = if kind == ProfileKind::Filament && !inherits {
+        filament_id
+    } else {
+        String::new()
+    };
+    saved_document_bytes(SavedDocument {
+        kind,
+        edited: &edited,
+        parent: parent
+            .as_ref()
+            .map(|(parent_name, config)| (parent_name.as_str(), config)),
+        name: &name,
+        from: "User",
+        version: &version,
+        filament_id: &filament_id,
+    })
+}
+
 /// `Preset.cpp:3496-3650` `save_current_preset` and `:765-838` `Preset::save`.
 pub fn preset_save_as_with_options(
     catalog_json: &str,
@@ -230,37 +347,6 @@ pub fn preset_save_as_with_options(
     };
     edited.set_string("inherits", parent_name.clone());
     edited.set_string(spec.id, name.to_owned());
-    let mut document = BTreeMap::new();
-    if let Some(parent) = parent.as_ref() {
-        let mut keys = edited.diff(parent)?;
-        for key in [spec.id, "inherits"]
-            .into_iter()
-            .chain(spec.variant_keys.iter().copied())
-        {
-            if !keys.iter().any(|entry| entry == key) {
-                keys.push(key.to_owned());
-            }
-        }
-        for key in keys {
-            let Some(value) = edited.0.get(&key) else {
-                continue;
-            };
-            document.insert(
-                key.clone(),
-                saved_value(spec.kind, &key, value, parent.0.get(&key))?,
-            );
-        }
-    } else {
-        for (key, value) in edited.0.entries() {
-            document.insert(key.clone(), document_value(key, value)?);
-        }
-        if spec.kind == ProfileKind::Filament && !selected.filament_id.is_empty() {
-            document.insert(
-                "filament_id".to_owned(),
-                RawConfigValue::Text(selected.filament_id.clone()),
-            );
-        }
-    }
     let version = loaded
         .catalog
         .selectable_position(spec.kind, &selected.name)
@@ -268,14 +354,16 @@ pub fn preset_save_as_with_options(
         .filter(|version| !version.is_empty())
         .and_then(crate::project::preset_version::parse)
         .unwrap_or_else(|| selected.version.clone());
-    for (key, value) in [
-        ("name", name),
-        ("from", if save_to_project { "project" } else { "User" }),
-        ("version", &version),
-    ] {
-        document.insert(key.to_owned(), RawConfigValue::Text(value.to_owned()));
-    }
-    serde_json::to_vec(&document).map_err(|error| invalid(error.to_string()))
+    let from = if save_to_project { "project" } else { "User" };
+    saved_document_bytes(SavedDocument {
+        kind: spec.kind,
+        edited: &edited,
+        parent: parent.as_ref().map(|parent| (parent_name.as_str(), parent)),
+        name,
+        from,
+        version: &version,
+        filament_id: &selected.filament_id,
+    })
 }
 
 pub fn preset_save_as(

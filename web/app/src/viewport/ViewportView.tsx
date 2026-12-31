@@ -14,7 +14,8 @@ import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
 import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
-import { bedFromSettings } from "./bedShape";
+import { bedExcludeAreas, bedFromSettings } from "./bedShape";
+import { useBedAssets } from "./useBedAssets";
 import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
@@ -98,6 +99,7 @@ export function ViewportView({
   const [layerHeightOpen, setLayerHeightOpen] = useState(false);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
+  const { model: bedModel, texture: bedTexture } = useBedAssets();
   // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
   // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
   const [seenGizmoReset, setSeenGizmoReset] = useState(gizmoReset);
@@ -317,10 +319,20 @@ export function ViewportView({
   useEffect(() => {
     const origins = scene?.plates.map(({ origin }): [number, number] => origin ?? [0, 0]);
     const shape = bedFromSettings(scene?.settings ?? null);
-    if (!origins?.length) viewport?.setBed(shape);
-    else if (editable) viewport?.setBed(shape, origins, currentPlate);
-    else viewport?.setBed(shape, [origins[currentPlate]], 0);
+    const options = {
+      names: scene?.plates.map((plate) => plate.name ?? ""),
+      excludeAreas: bedExcludeAreas(scene?.settings ?? null),
+    };
+    if (!origins?.length) viewport?.setBed(shape, [[0, 0]], 0, options);
+    else if (editable) viewport?.setBed(shape, origins, currentPlate, options);
+    else viewport?.setBed(shape, [origins[currentPlate]], 0, options);
   }, [viewport, scene, currentPlate, editable]);
+  useEffect(() => {
+    viewport?.setBedModel(bedModel);
+  }, [viewport, bedModel]);
+  useEffect(() => {
+    viewport?.setBedTexture(bedTexture);
+  }, [viewport, bedTexture]);
   useEffect(() => {
     viewport?.setScene(
       drawn,

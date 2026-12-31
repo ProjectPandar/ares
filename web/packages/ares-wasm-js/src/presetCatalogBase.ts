@@ -1,5 +1,7 @@
+import type { BedAssets } from "./bedAssets.js";
 import type { OptionMap, PresetKind } from "./types.js";
 import type { PresetInfo, PresetNameCheck } from "./presetCatalogTypes.js";
+import type { PresetExportArchive, PresetExportChoices, PresetExportRequest } from "./typesPresets.js";
 import type { Call } from "./presetCatalogTypes.js";
 
 export class PresetCatalogBase {
@@ -31,6 +33,37 @@ export class PresetCatalogBase {
       names,
       keys,
     })) as OptionMap[];
+  }
+
+  /** Selected printer's bed model, texture and BBL flags, with `edits` applied. */
+  async bedAssets(name: string, edits: Record<string, string | string[]> = {}): Promise<BedAssets> {
+    return (await this.call({
+      kind: "catalogBedAssets",
+      catalogId: this.catalogId,
+      name,
+      edits: JSON.stringify(edits),
+    })) as BedAssets;
+  }
+
+  /** Export Preset Bundle dialog choice lists. */
+  async presetExportChoices(): Promise<PresetExportChoices> {
+    return (await this.call({
+      kind: "catalogPresetExportChoices",
+      catalogId: this.catalogId,
+    })) as PresetExportChoices;
+  }
+
+  /** Export the checked names of one dialog radio as `{fileName, bytes}` archives. */
+  async exportPresetBundle(request: PresetExportRequest): Promise<PresetExportArchive[]> {
+    return (await this.call({
+      kind: "catalogExportPresetBundle",
+      catalogId: this.catalogId,
+      request: { kind: request.kind, selected: request.selected, localTime: request.localTime },
+      bedFiles: Object.entries(request.bedFiles).map(([name, bytes]) => ({
+        name,
+        bytes: bytes as Uint8Array<ArrayBuffer>,
+      })),
+    })) as PresetExportArchive[];
   }
 
   async presetConfig(kind: PresetKind, name: string): Promise<OptionMap> {

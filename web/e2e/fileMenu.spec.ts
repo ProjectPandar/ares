@@ -43,7 +43,7 @@ const EXPORT_ROWS: Row[] = [
   ["Export all plate sliced file...", "", ""],
   ["Export G-code...", "", ""],
   ["Export toolpaths as OBJ…", "", "No toolpaths in the preview."],
-  ["Export Preset Bundle…", "", "Preset bundle export is not available yet."],
+  ["Export Preset Bundle…", "", ""],
 ];
 const SUBMENUS = ["Recent files", "Import", "Export"];
 /** Items enabled with the engine ready and nothing sliced. */
@@ -56,6 +56,7 @@ const ENABLED = [
   "Import 3MF/STL…",
   "Import ZIP Archive…",
   "Import Configs…",
+  "Export Preset Bundle…",
 ];
 
 /** The rows a menu should show, with the platform's Ctrl label and `aria-keyshortcuts` modifier. */
@@ -167,8 +168,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await expect(item("File", "Import")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  // Nothing is sliced, so no Export item is enabled: the first one takes the focus.
-  await expect(item("Export", "Export all objects as one STL...")).toBeFocused();
+  // Nothing is sliced, so the Export Preset Bundle entry is the only enabled Export item.
+  await expect(item("Export", "Export Preset Bundle…")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu("Export")).toHaveCount(0);
   await expect(item("File", "Export")).toBeFocused();

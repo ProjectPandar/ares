@@ -53,13 +53,22 @@ export { DEFAULT_RULE_STATE } from "./configRules.js";
 export type * from "./configRules.js";
 export type { NozzleCountDialog, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";
 export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
+export type * from "./bedShape.js";
 export type * from "./configDef.js";
 export type * from "./settingsSearch.js";
+export type * from "./bedAssets.js";
 export type * from "./filamentSlots.js";
 export type * from "./layerTicks.js";
 export type * from "./objectTable.js";
 export type * from "./types.js";
 export type * from "./textVolume.js";
+export type {
+  PresetExportArchive,
+  PresetExportChoices,
+  PresetExportKind,
+  PresetExportRequest,
+  PrinterAssetFile,
+} from "./typesPresets.js";
 export type {
   FixModelOutcome,
   FixModelResult,

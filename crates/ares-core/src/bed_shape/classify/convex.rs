@@ -5,7 +5,7 @@ use crate::geometry::CoordinateScale;
 
 /// `BuildVolume.cpp:30-41`: scaled `printable_area` matches its bounding-box area within
 /// `sqr(SCALED_EPSILON)` and has at least 4 vertices.
-pub(super) fn is_scaled_rectangle(area: &[crate::Point2d]) -> bool {
+pub(crate) fn is_scaled_rectangle(area: &[crate::Point2d]) -> bool {
     if area.len() < 4 {
         return false;
     }
@@ -21,7 +21,7 @@ pub(super) fn is_scaled_rectangle(area: &[crate::Point2d]) -> bool {
 }
 
 /// `BuildVolume.cpp:79`: `m_convex_hull.area() - m_area < sqr(SCALED_EPSILON)`.
-pub(super) fn is_convex_polygon(area: &[crate::Point2d], hull: &[[f64; 2]]) -> bool {
+pub(crate) fn is_convex_polygon(area: &[crate::Point2d], hull: &[[f64; 2]]) -> bool {
     let scaled_area: Vec<[f64; 2]> = area.iter().map(|p| scale_point([p.x, p.y])).collect();
     let scaled_hull: Vec<[f64; 2]> = hull.iter().map(|&p| scale_point(p)).collect();
     (signed_area(&scaled_hull) - signed_area(&scaled_area)) < scaled_epsilon_sq()
@@ -58,7 +58,7 @@ fn signed_area(points: &[[f64; 2]]) -> f64 {
 }
 
 /// Andrew's monotone chain convex hull.
-pub(super) fn convex_hull(points: &[crate::Point2d]) -> Vec<[f64; 2]> {
+pub(crate) fn convex_hull(points: &[crate::Point2d]) -> Vec<[f64; 2]> {
     let mut pts: Vec<[f64; 2]> = points.iter().map(|p| [p.x, p.y]).collect();
     pts.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
     pts.dedup();
@@ -89,7 +89,7 @@ pub(super) fn convex_hull(points: &[crate::Point2d]) -> Vec<[f64; 2]> {
 }
 
 /// Point-in-convex-polygon (CCW hull).
-pub(super) fn point_in_convex(hull: &[[f64; 2]], p: [f64; 2]) -> bool {
+pub(crate) fn point_in_convex(hull: &[[f64; 2]], p: [f64; 2]) -> bool {
     (0..hull.len()).all(|i| {
         let a = hull[i];
         let b = hull[(i + 1) % hull.len()];
