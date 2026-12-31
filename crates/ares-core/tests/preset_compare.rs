@@ -10,7 +10,9 @@ fn catalog() -> String {
         {"type": "filament", "name": "F2", "filament_settings_id": ["F2"], "version": "2.5.5.0", "from": "User", "inherits": "", "printer_technology": "FFF", "filament_type": ["PETG"], "filament_density": ["1.27"]},
         {"type": "machine", "name": "M1", "printer_settings_id": "M1", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_technology": "FFF", "extruder_colour": ["#FF0000"], "printable_height": "200", "nozzle_diameter": ["0.4"], "printer_extruder_variant": ["Direct Drive Standard"]},
         {"type": "machine", "name": "M2", "printer_settings_id": "M2", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_technology": "FFF", "extruder_colour": ["#FF0000", "#00FF00"], "printable_height": "210", "nozzle_diameter": ["0.4", "0.4"], "printer_extruder_variant": ["Direct Drive Standard", "Direct Drive Standard"]},
-        {"type": "machine", "name": "M3", "printer_settings_id": "M3", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_technology": "SLA", "extruder_colour": ["#FF0000"], "printable_height": "200", "nozzle_diameter": ["0.4"], "printer_extruder_variant": ["Direct Drive Standard"]}
+        {"type": "machine", "name": "M3", "printer_settings_id": "M3", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_technology": "SLA", "extruder_colour": ["#FF0000"], "printable_height": "200", "nozzle_diameter": ["0.4"], "printer_extruder_variant": ["Direct Drive Standard"]},
+        {"type": "machine", "name": "M4", "printer_settings_id": "M4", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_technology": "FFF", "printer_model": "Model A", "extruder_colour": ["#FF0000"], "printable_height": "200", "nozzle_diameter": ["0.4"], "printer_extruder_variant": ["Direct Drive Standard"]},
+        {"type": "machine", "name": "M5", "printer_settings_id": "M5", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_technology": "FFF", "printer_model": "Model B", "extruder_colour": ["#FF0000"], "printable_height": "200", "nozzle_diameter": ["0.4"], "printer_extruder_variant": ["Direct Drive Standard"]}
     ]}]})
     .to_string()
 }
@@ -154,13 +156,13 @@ fn comparison_uses_unsaved_edits_of_the_selected_preset_on_either_side() {
 #[test]
 fn comparison_is_different_when_only_unlisted_keys_differ() {
     let input = catalog();
-    let (left, right) = refs("process", "P1", "P4");
+    let (left, right) = refs("machine", "M4", "M5");
     let compared = ares_core::preset_compare(&input, left, right, None).unwrap();
     assert!(compared.different);
     assert!(compared.rows.is_empty());
     assert_eq!(compared.message, None);
 
-    let (left, right) = refs("process", "P1", "P1");
+    let (left, right) = refs("machine", "M4", "M4");
     let compared = ares_core::preset_compare(&input, left, right, None).unwrap();
     assert!(!compared.different);
 }
