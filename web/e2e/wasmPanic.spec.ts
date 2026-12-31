@@ -64,6 +64,10 @@ test("a wasm panic reports the HardCrash text and the engine restarts on the sam
   const logs: string[] = [];
   page.on("console", (message) => logs.push(message.text()));
   page.on("pageerror", (error) => logs.push(error.message));
+  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
+    ...FIRST_RUN_CONFIG,
+    preferences: { autoBackup: false },
+  });
   // The client's worker, for a request sent past the client.
   await page.addInitScript(() => {
     const post = Worker.prototype.postMessage;
