@@ -201,6 +201,7 @@ dependencies = [
  "ares-vgcode",
  "js-sys",
  "orx-parallel-wasm-allocator",
+ "rayon",
  "serde",
  "serde_json",
  "tempfile",

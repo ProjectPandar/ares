@@ -182,3 +182,22 @@ benchy/bunny/tree/normal:
 
 Loads differ between the browser table (96-206) and the native run (47-75),
 so this line is the order of magnitude, not a same-load ratio.
+
+## Prototype 2c: failures, terminate, second slice, start
+
+These are behavior runs on CPUs 24-27 with a prototype worker page that puts
+the threaded engine in a dedicated Worker (pool 4), rejects pending calls on
+terminate like `WorkerClient.terminate()`, and implements `restartEngine` as
+`location.reload()` (the same reload `web/app/src/state/engineRecovery.ts`
+does). Load average was ~60-100; times are single samples, not clean-CPU
+medians. The prototype export `protoPanicInPoolThread()` calls
+`rayon::spawn(|| panic!("pool thread panic"))` in `ares-wasm`.
+
+| case | what the page sees | working engine after restartEngine | memory |
+|---|---|---|---|
+| cold start | engine init + `initThreadPool(4)` succeeds in 0.36-0.45 s; wasm memory 14.3 MB; no errors | - | Chrome process tree RSS ~1.45 GB |
+| warm start (reload) | engine init + pool in 0.22-0.29 s; no errors | - | RSS ~1.37-1.57 GB after restart |
+| second slice, same page | benchy succeeds both times (6.6-7.3 s then 5.0-5.7 s), SHA-256 equal to A, no errors | not needed | wasm high-water 201-203 MB (one run 219 MB after the second slice); RSS +30-50 MB; high-water is retained |
+| terminate during a slice (bunny) | pending promise rejects with `Ares worker terminated` (WorkerClient behavior); no page error events | yes: reload + startEngine slices benchy in 5.3-5.5 s, SHA equal A | RSS drops ~90-350 MB on terminate (1823→1737 / 1873→1523 MB); the 5 worker CDP targets keep the same IDs until reload; after reload all 5 target IDs are new and RSS is 1.57 GB |
+| panic in one pool thread | `protoPanicInPoolThread()` returns; page events are empty, no HardCrash; the next benchy slice still succeeds (5.86 s, SHA equal A) | yes after reload (5.25 s, SHA equal A) | RSS unchanged on the panic (1566→1566 MB); after the following slice 1495 MB; reload gives 1365 MB |
+| panic in all 4 pool threads | page events still empty, no HardCrash; the next benchy slice hangs (10 s timeout, no rejection) | yes: reload gives a working engine (5.25 s, SHA equal A) | RSS 1397 MB before reload, 1365 MB after reload; memory is freed only when the page reloads |

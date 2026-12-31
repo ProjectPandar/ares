@@ -60,6 +60,13 @@ use wasm_bindgen::prelude::*;
 #[cfg(feature = "wasm-threads")]
 pub use wasm_bindgen_rayon::init_thread_pool;
 
+/// Prototype-only deterministic panic on a Rayon pool worker.
+#[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+#[wasm_bindgen(js_name = protoPanicInPoolThread)]
+pub fn proto_panic_in_pool_thread() {
+    rayon::spawn(|| panic!("pool thread panic"));
+}
+
 #[cfg(all(target_arch = "wasm32", feature = "wasm-allocator"))]
 #[global_allocator]
 static GLOBAL_ALLOCATOR: orx_parallel_wasm_allocator::WasmParallelAllocator<64> =
