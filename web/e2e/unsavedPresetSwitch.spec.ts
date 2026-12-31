@@ -48,10 +48,11 @@ test("switching a changed process asks with old and new values; Cancel and Disca
   await expect(row).toContainText("0.3");
   await expect(prompt.getByRole("button", { name: "Transfer", exact: true })).toBeVisible();
   await expect(prompt.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
-  await expect(prompt.getByRole("link", { name: "Wiki Guide", exact: true })).toHaveAttribute(
-    "href",
-    "https://www.orcaslicer.com/wiki/transfer_discard_changes",
-  );
+  const wiki = prompt.getByRole("link", { name: "Wiki Guide", exact: true });
+  await expect(wiki).toHaveAttribute("href", "https://www.orcaslicer.com/wiki/transfer_discard_changes");
+  await expect(wiki.locator("img.orca-icon")).toBeVisible();
+  await expect(wiki).toHaveText("");
+  await expect(wiki).toHaveCSS("border-radius", "50%");
   await expect(prompt.getByRole("button", { name: "Transfer", exact: true })).toHaveAttribute(
     "title",
     'All "New Value" settings modified in\n"0.20mm Daily @LH Stinger"\nwill be transferred to\n"0.14mm Detail @LH Stinger".',
@@ -102,6 +103,58 @@ test("switching to a compatible process does not ask about a changed filament", 
   await settings.getByRole("tab", { name: "Filament", exact: true }).click();
   await expect(settings.getByRole("textbox", { name: "filament_density", exact: true })).toHaveValue("1.41");
   await settings.locator("button.close").first().click();
+});
+
+test("full compare keeps the value text and marks only differing tokens", async ({ page }) => {
+  await setup(page);
+  const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const box = (await switcher.boundingBox())!;
+  await switcher.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
+  await page.getByRole("tab", { name: "Others", exact: true }).click();
+  const post = page.getByRole("textbox", { name: "post_process", exact: true });
+  await post.fill("alpha beta gamma");
+  await post.blur();
+  await expect(post).toHaveValue("alpha beta gamma");
+  await page.getByRole("button", { name: "Save As", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save preset", exact: true });
+  await save.getByRole("textbox", { name: "Preset name", exact: true }).fill("Compare Source");
+  await save.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(save).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText("Compare Source", {
+    timeout: 60_000,
+  });
+  await page.getByRole("tab", { name: "Others", exact: true }).click();
+  const edited = page.getByRole("textbox", { name: "post_process", exact: true });
+  await edited.fill("alpha beta\n\ngamma");
+  await edited.blur();
+  await expect(edited).toHaveValue("alpha beta\n\ngamma");
+  await combo(page).click();
+  await page
+    .getByRole("listbox", { name: "Process preset", exact: true })
+    .getByRole("option", { name: OTHER, exact: true })
+    .click();
+  const prompt = dialog(page);
+  await expect(prompt).toBeVisible();
+  await prompt.locator('[data-option="post_process"]').getByRole("button", { name: "Compare the full values" }).click();
+  const compare = page.locator("dialog.unsaved-compare-dialog");
+  await expect(compare).toBeVisible();
+  const fields = compare.locator(".unsaved-compare-text");
+  await expect(fields).toHaveCount(2);
+  expect(await fields.nth(0).evaluate((element) => element.textContent)).toBe("alpha beta gamma");
+  expect(await fields.nth(1).evaluate((element) => element.textContent)).toBe("alpha beta\n\ngamma");
+  await expect(fields.nth(0).locator(".unsaved-compare-modified")).toHaveText(["alpha", "beta"]);
+  await expect(fields.nth(1).locator(".unsaved-compare-modified")).toHaveText(["alpha beta"]);
+  const headers = compare.locator(".unsaved-compare-column h3");
+  await expect(headers).toHaveCount(2);
+  await expect(headers.nth(0)).toHaveCSS("font-weight", "700");
+  const boxes = await compare
+    .locator(".unsaved-compare-column")
+    .evaluateAll((columns) => columns.map((column) => column.getBoundingClientRect().toJSON() as DOMRect));
+  expect(boxes[0].width).toBeGreaterThanOrEqual(400);
+  expect(boxes[1].width).toBeGreaterThanOrEqual(400);
+  expect(Math.abs(boxes[0].top - boxes[1].top)).toBeLessThan(2);
+  await compare.getByRole("button", { name: "OK", exact: true }).click();
 });
 
 test("Transfer moves only ticked rows and keeps them as the target's edits", async ({ page }) => {

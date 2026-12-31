@@ -296,6 +296,7 @@ test("unsaved list values, colours, clip rule and full compare follow the origin
   await expect(colourRow.locator(".unsaved-swatch")).toHaveCSS("background-color", "rgb(17, 34, 51)");
 
   const layerRow = dialog.locator('[data-option="layer_height"]');
+  await expect(layerRow.locator(".unsaved-value").nth(1)).not.toHaveAttribute("style", /max-width/);
   await expect(layerRow.locator(".unsaved-value").nth(1)).toHaveCSS("color", "rgb(241, 117, 78)");
   await layerRow.getByRole("checkbox").uncheck();
   await expect(layerRow.locator(".unsaved-value").nth(1)).toHaveCSS("color", "rgb(128, 128, 128)");
