@@ -79,13 +79,7 @@ impl QuantizedPointMap {
         self.cells[self.slot(a, b, c)].val
     }
 
-    pub(super) fn get_or_insert_key(
-        &mut self,
-        a: i64,
-        b: i64,
-        c: i64,
-        value: i32,
-    ) -> (i32, bool) {
+    pub(super) fn get_or_insert_key(&mut self, a: i64, b: i64, c: i64, value: i32) -> (i32, bool) {
         let index = self.slot(a, b, c);
         let cell = &mut self.cells[index];
         if cell.val != -1 {

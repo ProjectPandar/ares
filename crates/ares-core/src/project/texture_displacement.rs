@@ -510,7 +510,9 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("\"view_project_matrix\":[1.0000000116860974e-07,1.2339999557298142e-05,"),
+            text.contains(
+                "\"view_project_matrix\":[1.0000000116860974e-07,1.2339999557298142e-05,"
+            ),
             "{text}"
         );
     }

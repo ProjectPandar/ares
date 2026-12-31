@@ -84,6 +84,43 @@ fn rebuild_frames(vid: &[i32], pos: &[Vec3f], nrm: &mut [Vec3f], edge_len: &mut 
     }
 }
 
+fn freeze_locked(vid: &[i32], tri_ct: usize, locked: &[u8], frozen: &mut [u8]) {
+    for (t, &flag) in locked.iter().take(tri_ct).enumerate() {
+        if flag != 0 {
+            for &v in &vid[t * 3..t * 3 + 3] {
+                frozen[v as usize] = 1;
+            }
+        }
+    }
+}
+
+struct MoveCheck<'a> {
+    pos: &'a [Vec3f],
+    vid: &'a [i32],
+    inc: &'a [u32],
+    start: &'a [u32],
+    nrm: &'a [Vec3f],
+}
+
+impl MoveCheck<'_> {
+    fn valid(&self, v: usize) -> bool {
+        let mut k = self.start[v];
+        while k < self.start[v + 1] {
+            let t = (self.inc[k as usize] as usize) / 3;
+            let a = self.pos[self.vid[t * 3] as usize];
+            let n2 = cross_f(
+                sub_f(self.pos[self.vid[t * 3 + 1] as usize], a),
+                sub_f(self.pos[self.vid[t * 3 + 2] as usize], a),
+            );
+            if squared_norm_f(n2) <= 0.0 || dot_f(normalize_f(n2), self.nrm[v]) < 0.0 {
+                return false;
+            }
+            k += 1;
+        }
+        true
+    }
+}
+
 pub fn relocate_to_contours(
     geometry: &TriSoup,
     sample: impl Fn(Vec3f, Vec3f, Vec3f) -> f32,
@@ -121,21 +158,15 @@ pub fn relocate_to_contours(
     }
     let mut inc = vec![0u32; count];
     let mut cursor = vec![0u32; nv];
-    for i in 0..count {
-        let v = vid[i] as usize;
+    for (i, &id) in vid.iter().enumerate() {
+        let v = id as usize;
         inc[(start[v] + cursor[v]) as usize] = i as u32;
         cursor[v] += 1;
     }
 
     let mut frozen = vec![0u8; nv];
     if !locked.is_empty() {
-        for t in 0..tri_ct.min(locked.len()) {
-            if locked[t] != 0 {
-                for k in 0..3 {
-                    frozen[vid[t * 3 + k] as usize] = 1;
-                }
-            }
-        }
+        freeze_locked(&vid, tri_ct, locked, &mut frozen);
     }
 
     let mut edge_len = vec![0f32; nv];
@@ -213,20 +244,14 @@ pub fn relocate_to_contours(
             }
             let old = pos[v];
             pos[v] = proposal[v];
-            let mut ok = true;
-            let mut k = start[v];
-            while k < start[v + 1] && ok {
-                let t = (inc[k as usize] as usize) / 3;
-                let a = pos[vid[t * 3] as usize];
-                let n2 = cross_f(
-                    sub_f(pos[vid[t * 3 + 1] as usize], a),
-                    sub_f(pos[vid[t * 3 + 2] as usize], a),
-                );
-                if squared_norm_f(n2) <= 0.0 || dot_f(normalize_f(n2), nrm[v]) < 0.0 {
-                    ok = false;
-                }
-                k += 1;
-            }
+            let check = MoveCheck {
+                pos: &pos,
+                vid: &vid,
+                inc: &inc,
+                start: &start,
+                nrm: &nrm,
+            };
+            let ok = check.valid(v);
             if ok {
                 applied += 1;
                 ever_moved[v] = 1;
@@ -244,8 +269,8 @@ pub fn relocate_to_contours(
     for &m in &ever_moved {
         result.moved += usize::from(m != 0);
     }
-    for i in 0..count {
-        result.geometry.pos[i] = pos[vid[i] as usize];
+    for (i, &id) in vid.iter().enumerate() {
+        result.geometry.pos[i] = pos[id as usize];
     }
     for t in 0..tri_ct {
         let mut n = cross_f(

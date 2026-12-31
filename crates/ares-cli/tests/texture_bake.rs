@@ -7,12 +7,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ares_core::texture_bake::{
-    DisplaceBounds, DisplaceSettings, FlipSettings, IndexedTriangleSet, PipelineMode,
-    PipelineSettings, RegularizeOptions, RelocateSettings, RepairOptions, TriSoup,
-    WELD_GRID_DECIMATION, WELD_GRID_EXPORT, WELD_GRID_GEOMETRY, apply_displacement,
-    clamp_below_bottom, count_area_slivers, count_edge_defects, decimate, flip_edges_to_height,
-    regularize_mesh, relocate_to_contours, resolve_t_junctions, run_pipeline, snap_bottom_to_flat,
-    subdivide, to_indexed_triangle_set, to_soup, weld_vertices,
+    DecimateRequest, DisplaceBounds, DisplaceSettings, FlipSettings, IndexedTriangleSet,
+    PipelineMode, PipelineRequest, PipelineSettings, RegularizeOptions, RelocateSettings,
+    RepairOptions, SubdivideRequest, TriSoup, WELD_GRID_DECIMATION, WELD_GRID_EXPORT,
+    WELD_GRID_GEOMETRY, apply_displacement, clamp_below_bottom, count_area_slivers,
+    count_edge_defects, decimate, flip_edges_to_height, regularize_mesh, relocate_to_contours,
+    resolve_t_junctions, run_pipeline, snap_bottom_to_flat, subdivide, to_indexed_triangle_set,
+    to_soup, weld_vertices,
 };
 
 const PROBE: &str = "ARES_TEXTURE_BAKE_BIN";
@@ -444,15 +445,21 @@ fn subdivide_matches_probe() {
         };
         let result = subdivide(
             soup,
-            max_edge,
-            if use_excluded { &excluded_faces } else { &[] },
-            fast,
-            safety_cap,
-            Some(&mut progress),
-            if within_mode != 0 {
-                Some(&within)
-            } else {
-                None
+            SubdivideRequest {
+                max_edge_length: max_edge,
+                face_excluded: if use_excluded {
+                    excluded_faces.as_slice()
+                } else {
+                    &[]
+                },
+                fast,
+                safety_cap,
+                on_progress: Some(&mut progress),
+                within: if within_mode != 0 {
+                    Some(&within)
+                } else {
+                    None
+                },
             },
         );
         let mut bytes = soup_bytes(&result.geometry);
@@ -734,6 +741,53 @@ fn flip_matches_probe() {
     }
 }
 
+fn repair_input(soup: &TriSoup, colors: &[i32], color_present: bool) -> Vec<u8> {
+    let mut input = soup_bytes(soup);
+    if color_present {
+        push_u32(&mut input, colors.len() as u32);
+        for &c in colors {
+            push_i32(&mut input, c);
+        }
+    }
+    input
+}
+
+fn append_repair_colors(bytes: &mut Vec<u8>, colors: &[i32], color_present: bool) {
+    push_u32(
+        bytes,
+        if color_present {
+            colors.len() as u32
+        } else {
+            0
+        },
+    );
+    if color_present {
+        for &c in colors {
+            push_i32(bytes, c);
+        }
+    }
+}
+
+fn painted_value(mode: u32, centroid: [f32; 3]) -> bool {
+    mode != 1 || centroid[0] < 5.0
+}
+
+fn within_value(mode: u32, p: &[f64; 3], r: f64) -> bool {
+    if mode == 1 {
+        p[0] < 4.0 + r * 0.1
+    } else {
+        p[2] > 2.0 - r * 0.05
+    }
+}
+
+fn color_value(mode: u32, centroid: [f32; 3]) -> i32 {
+    match mode {
+        1 => i32::from(centroid[0] > 5.0) * 2 - 1,
+        2 => 2,
+        _ => 0,
+    }
+}
+
 #[test]
 fn repair_matches_probe() {
     let Some(probe) = probe() else {
@@ -775,13 +829,7 @@ fn repair_matches_probe() {
             let colors: Vec<i32> = (0..soup.pos.len() / 3)
                 .map(|t| if t % 2 == 0 { 3 } else { 7 })
                 .collect();
-            let mut input = soup_bytes(soup);
-            if color_present {
-                push_u32(&mut input, colors.len() as u32);
-                for c in &colors {
-                    push_i32(&mut input, *c);
-                }
-            }
+            let input = repair_input(soup, &colors, color_present);
             for max_iters in [0, 1, 4] {
                 let options = RepairOptions {
                     max_iters,
@@ -796,29 +844,10 @@ fn repair_matches_probe() {
                 ];
                 let expected = run_probe(&probe, &args, &input);
                 let mut actual_colors = colors.clone();
-                let result = resolve_t_junctions(
-                    soup,
-                    &options,
-                    if color_present {
-                        Some(&mut actual_colors)
-                    } else {
-                        None
-                    },
-                );
+                let color_arg = color_present.then_some(&mut actual_colors);
+                let result = resolve_t_junctions(soup, &options, color_arg);
                 let mut bytes = soup_bytes(&result);
-                push_u32(
-                    &mut bytes,
-                    if color_present {
-                        actual_colors.len() as u32
-                    } else {
-                        0
-                    },
-                );
-                if color_present {
-                    for c in &actual_colors {
-                        push_i32(&mut bytes, *c);
-                    }
-                }
+                append_repair_colors(&mut bytes, &actual_colors, color_present);
                 assert_eq!(
                     bytes, expected,
                     "repair color={color_present} iters={max_iters}"
@@ -879,16 +908,18 @@ fn decimate_matches_probe() {
         };
         let result = decimate(
             &soup,
-            target,
-            harvest_flat,
-            harvest_tol,
-            if use_locked { &locked } else { &[] },
-            if progress_mode != 0 {
-                Some(&mut progress)
-            } else {
-                None
+            DecimateRequest {
+                target_triangles: target,
+                harvest_flat,
+                harvest_tol,
+                locked_faces: if use_locked { locked.as_slice() } else { &[] },
+                on_progress: if progress_mode != 0 {
+                    Some(&mut progress)
+                } else {
+                    None
+                },
+                face_color: if use_color { colors.as_slice() } else { &[] },
             },
-            if use_color { &colors } else { &[] },
         );
         let mut bytes = soup_bytes(&result.geometry);
         push_u32(&mut bytes, result.face_color.len() as u32);
@@ -904,10 +935,6 @@ fn decimate_matches_probe() {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "probe cases for pipeline modes and settings"
-)]
 #[test]
 fn pipeline_matches_probe() {
     let Some(probe) = probe() else {
@@ -1130,21 +1157,13 @@ fn pipeline_matches_probe() {
             safety_cap: case.safety_cap,
             painted: (case.painted_mode != 0).then(|| {
                 let mode = case.painted_mode;
-                Box::new(
-                    move |centroid: [f32; 3]| {
-                        if mode == 1 { centroid[0] < 5.0 } else { true }
-                    },
-                ) as Box<dyn Fn([f32; 3]) -> bool>
+                Box::new(move |centroid: [f32; 3]| painted_value(mode, centroid))
+                    as Box<dyn Fn([f32; 3]) -> bool>
             }),
             paint_within: (case.within_mode != 0).then(|| {
                 let mode = case.within_mode;
-                Box::new(move |p: &[f64; 3], r: f64| {
-                    if mode == 1 {
-                        p[0] < 4.0 + r * 0.1
-                    } else {
-                        p[2] > 2.0 - r * 0.05
-                    }
-                }) as Box<dyn Fn(&[f64; 3], f64) -> bool>
+                Box::new(move |p: &[f64; 3], r: f64| within_value(mode, p, r))
+                    as Box<dyn Fn(&[f64; 3], f64) -> bool>
             }),
             ..PipelineSettings::default()
         };
@@ -1191,17 +1210,7 @@ fn pipeline_matches_probe() {
             }
         };
         let color_sample = |centroid: [f32; 3], _normal: [f32; 3]| -> i32 {
-            match case.color_mode {
-                1 => {
-                    if centroid[0] > 5.0 {
-                        1
-                    } else {
-                        -1
-                    }
-                }
-                2 => 2,
-                _ => 0,
-            }
+            color_value(case.color_mode, centroid)
         };
         let mut calls = 0;
         let mut progress = |stage: &str, fraction: f64| -> bool {
@@ -1215,21 +1224,24 @@ fn pipeline_matches_probe() {
                 _ => calls < 3,
             }
         };
-        let result = run_pipeline(
-            &soup,
-            sample,
-            &settings,
-            &bounds,
-            case.mode,
-            if case.use_excluded { &excluded } else { &[] },
-            if case.progress_mode != 0 {
+        let request = PipelineRequest {
+            settings: &settings,
+            bounds: &bounds,
+            mode: case.mode,
+            face_excluded: if case.use_excluded {
+                excluded.as_slice()
+            } else {
+                &[]
+            },
+            on_progress: if case.progress_mode != 0 {
                 Some(&mut progress)
             } else {
                 None
             },
-            (case.color_mode != 0)
+            color_sample: (case.color_mode != 0)
                 .then_some(&color_sample as &ares_core::texture_bake::ColorSampleFn<'_>),
-        );
+        };
+        let result = run_pipeline(&soup, sample, request);
         let mut bytes = soup_bytes(&result.geometry);
         push_u32(&mut bytes, result.face_color.len() as u32);
         for c in &result.face_color {
@@ -1291,9 +1303,7 @@ fn torus_soup() -> TriSoup {
             let c = i * NV + (j + 1) % NV;
             let d = ((i + 1) % NU) * NV + (j + 1) % NV;
             for t in [[a, b, c], [b, d, c]] {
-                for vertex in t {
-                    pos.push(points[vertex]);
-                }
+                pos.extend(t.map(|vertex| points[vertex]));
             }
         }
     }
@@ -1474,7 +1484,14 @@ fn check_large_stages(probe: &Path, base: &TriSoup, refine: f64, bounds: Displac
         "0".into(),
     ];
     let expected = run_probe(probe, &args, &input);
-    let sub = subdivide(base, refine, &[], false, 16_000_000, None, None);
+    let sub = subdivide(
+        base,
+        SubdivideRequest {
+            max_edge_length: refine,
+            safety_cap: 16_000_000,
+            ..SubdivideRequest::default()
+        },
+    );
     assert!(
         sub.geometry.pos.len() / 3 >= 200_000,
         "{}",
@@ -1574,7 +1591,15 @@ fn check_large_stages(probe: &Path, base: &TriSoup, refine: f64, bounds: Displac
         "0".into(),
     ];
     let expected = run_probe(probe, &decimate_args, &input);
-    let dec = decimate(&refined, 50_000, true, harvest_tol, &[], None, &[]);
+    let dec = decimate(
+        &refined,
+        DecimateRequest {
+            target_triangles: 50_000,
+            harvest_flat: true,
+            harvest_tol,
+            ..DecimateRequest::default()
+        },
+    );
     let mut bytes = soup_bytes(&dec.geometry);
     push_u32(&mut bytes, dec.face_color.len() as u32);
     push_u32(&mut bytes, u32::from(dec.locked_over_budget));
@@ -1622,16 +1647,15 @@ fn check_large_stages(probe: &Path, base: &TriSoup, refine: f64, bounds: Displac
         let mut pipe_input = soup_bytes(base);
         pipe_input.extend_from_slice(&pipeline_params(mode, &settings, &bounds));
         let expected = run_probe(probe, &["pipeline".into(), "0".into()], &pipe_input);
-        let result = run_pipeline(
-            base,
-            probe_sample,
-            &settings,
-            &bounds,
+        let request = PipelineRequest {
+            settings: &settings,
+            bounds: &bounds,
             mode,
-            &[],
-            None,
-            None,
-        );
+            face_excluded: &[],
+            on_progress: None,
+            color_sample: None,
+        };
+        let result = run_pipeline(base, probe_sample, request);
         assert_eq!(
             pipeline_result_bytes(&result),
             expected,
@@ -1717,6 +1741,9 @@ fn snap_bottom_to_flat_matches_probe() {
         let dirty = snap_bottom_to_flat(&mut actual, bottom, tol);
         let mut bytes = soup_bytes(&actual);
         push_u32(&mut bytes, dirty as u32);
-        assert_eq!(bytes, expected, "snap_bottom_to_flat bottom={bottom} tol={tol}");
+        assert_eq!(
+            bytes, expected,
+            "snap_bottom_to_flat bottom={bottom} tol={tol}"
+        );
     }
 }

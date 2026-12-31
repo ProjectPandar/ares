@@ -96,6 +96,63 @@ impl SlotLists {
     }
 }
 
+struct Collapse {
+    u: i32,
+    v: i32,
+    w0: usize,
+    w1: usize,
+    m: Vec3d,
+}
+
+struct CollapseProbe {
+    u: i32,
+    v: i32,
+    m: Vec3d,
+    eff_max_len_sq: f64,
+    eff_normal_cos: f64,
+}
+
+fn freeze_excluded(state: &State, geometry: &TriSoup, frozen: &mut [u8]) {
+    for (t, &w) in geometry.exclude_weight.iter().step_by(3).enumerate() {
+        if w > 0.99f32 {
+            for &vertex in &state.corners[t * 3..t * 3 + 3] {
+                frozen[vertex as usize] = 1;
+            }
+        }
+    }
+}
+
+struct SharpFreeze<'a> {
+    state: &'a State<'a>,
+    edge_seen: QuantizedPointMap,
+    tri_thin2: Vec<f64>,
+    frozen: Vec<u8>,
+    extreme_aspect2: f64,
+    sharp_edge_cos: f64,
+}
+
+impl SharpFreeze<'_> {
+    fn mark_edge(&mut self, t: usize, u: i32, v: i32) {
+        let lo = u.min(v);
+        let hi = u.max(v);
+        let (other, inserted) =
+            self.edge_seen
+                .get_or_insert_key(i64::from(lo), i64::from(hi), 0, t as i32);
+        if inserted {
+            return;
+        }
+        let other = other as usize;
+        if self.tri_thin2[t] > self.extreme_aspect2 || self.tri_thin2[other] > self.extreme_aspect2
+        {
+            return;
+        }
+        if dot_d(self.state.tri_nrm[t], self.state.tri_nrm[other]) < self.sharp_edge_cos {
+            self.frozen[u as usize] = 1;
+            self.frozen[v as usize] = 1;
+        }
+    }
+}
+
 struct State<'a> {
     opts: &'a RegularizeOptions,
     vert: Vec<Vec3d>,
@@ -134,6 +191,26 @@ impl State<'_> {
         } else {
             [0.0; 3]
         };
+    }
+
+    fn sharp_frozen_vertices(&self, extreme_aspect2: f64, sharp_edge_cos: f64) -> Vec<u8> {
+        let tri_count = self.tri_deleted.len();
+        let tri_thin2: Vec<f64> = (0..tri_count).map(|t| self.tri_aspect_sq(t)).collect();
+        let mut freeze = SharpFreeze {
+            state: self,
+            edge_seen: QuantizedPointMap::new(1.0, (tri_count * 3).min(1 << 22)),
+            tri_thin2,
+            frozen: vec![0u8; self.vert.len()],
+            extreme_aspect2,
+            sharp_edge_cos,
+        };
+        for t in 0..tri_count {
+            let corners = &self.corners[t * 3..t * 3 + 3];
+            for (e, &u) in corners.iter().enumerate() {
+                freeze.mark_edge(t, u, corners[(e + 1) % 3]);
+            }
+        }
+        freeze.frozen
     }
 
     fn tri_aspect_sq(&self, t: usize) -> f64 {
@@ -185,6 +262,138 @@ impl State<'_> {
         &self.wing_scratch
     }
 
+    fn stamp_face_neighbors(&mut self, t: usize, v: i32, generation: u32) {
+        for &x in &self.corners[t * 3..t * 3 + 3] {
+            if x != v {
+                self.vert_stamp[x as usize] = generation;
+            }
+        }
+    }
+
+    fn stamp_link_neighbors(&mut self, v: i32, generation: u32) {
+        let mut s = self.slots.head[v as usize];
+        while s != -1 {
+            let t = (s as usize) / 3;
+            if self.tri_deleted[t] == 0 {
+                self.stamp_face_neighbors(t, v, generation);
+            }
+            s = self.slots.next[s as usize];
+        }
+    }
+
+    fn face_link_violation(&self, t: usize, probe: (i32, i32, (i32, i32), u32)) -> bool {
+        let (u, v, apexes, generation) = probe;
+        self.corners[t * 3..t * 3 + 3].iter().any(|&x| {
+            x != u
+                && x != v
+                && x != apexes.0
+                && x != apexes.1
+                && self.vert_stamp[x as usize] == generation
+        })
+    }
+
+    fn link_violation(&mut self, u: i32, v: i32, apexes: (i32, i32), generation: u32) -> bool {
+        let mut s = self.slots.head[u as usize];
+        while s != -1 {
+            let t = (s as usize) / 3;
+            if self.tri_deleted[t] == 0 && self.face_link_violation(t, (u, v, apexes, generation)) {
+                self.stats.link_condition += 1;
+                return true;
+            }
+            s = self.slots.next[s as usize];
+        }
+        false
+    }
+
+    fn collect_endpoint_affected(&mut self, endpoint: i32, wings: (usize, usize), generation: u32) {
+        let mut s = self.slots.head[endpoint as usize];
+        while s != -1 {
+            let t = (s as usize) / 3;
+            if self.tri_deleted[t] == 0
+                && t != wings.0
+                && t != wings.1
+                && self.tri_stamp[t] != generation
+            {
+                self.tri_stamp[t] = generation;
+                self.affected_scratch.push(t as i32);
+            }
+            s = self.slots.next[s as usize];
+        }
+    }
+
+    fn collect_affected(&mut self, u: i32, v: i32, w0: usize, w1: usize) {
+        self.stamp_gen += 1;
+        let generation = self.stamp_gen;
+        self.affected_scratch.clear();
+        for endpoint in [u, v] {
+            self.collect_endpoint_affected(endpoint, (w0, w1), generation);
+        }
+    }
+
+    fn corner_position(&self, t: usize, k: usize, probe: &CollapseProbe) -> Vec3d {
+        let x = self.corners[t * 3 + k];
+        if x == probe.u || x == probe.v {
+            probe.m
+        } else {
+            self.vert[x as usize]
+        }
+    }
+
+    fn validate_affected(&mut self, probe: &CollapseProbe) -> bool {
+        for &ti in &self.affected_scratch {
+            let t = ti as usize;
+            let p: [Vec3d; 3] = std::array::from_fn(|k| self.corner_position(t, k, probe));
+            let ab2 = squared_norm_d(sub_d(p[1], p[0]));
+            let bc2 = squared_norm_d(sub_d(p[2], p[1]));
+            let ca2 = squared_norm_d(sub_d(p[0], p[2]));
+            if ab2 > probe.eff_max_len_sq
+                || bc2 > probe.eff_max_len_sq
+                || ca2 > probe.eff_max_len_sq
+            {
+                self.stats.edge_cap += 1;
+                return false;
+            }
+            let n = cross_d(sub_d(p[1], p[0]), sub_d(p[2], p[0]));
+            let nlen = norm_d(n);
+            if nlen <= 0.0 {
+                self.stats.degenerate += 1;
+                return false;
+            }
+            let unit = [n[0] / nlen, n[1] / nlen, n[2] / nlen];
+            if dot_d(unit, self.orig_nrm[t]) < probe.eff_normal_cos {
+                self.stats.normal_change += 1;
+                return false;
+            }
+        }
+        true
+    }
+    fn apply_collapse(&mut self, collapse: &Collapse) {
+        self.vert[collapse.u as usize] = collapse.m;
+        for w in [collapse.w0, collapse.w1] {
+            self.tri_deleted[w] = 1;
+            for k in 0..3 {
+                self.slots.unlink((w * 3 + k) as i32, &self.corners);
+            }
+        }
+        let mut s = self.slots.head[collapse.v as usize];
+        while s != -1 {
+            let ns = self.slots.next[s as usize];
+            self.slots.unlink(s, &self.corners);
+            self.corners[s as usize] = collapse.u;
+            self.slots.link(s, &self.corners);
+            self.recompute_face_normal((s as usize) / 3);
+            s = ns;
+        }
+        let mut s = self.slots.head[collapse.u as usize];
+        while s != -1 {
+            let t = (s as usize) / 3;
+            if self.tri_deleted[t] == 0 {
+                self.recompute_face_normal(t);
+            }
+            s = self.slots.next[s as usize];
+        }
+    }
+
     fn try_collapse(&mut self, u: i32, v: i32) -> bool {
         if u == v {
             return false;
@@ -224,115 +433,26 @@ impl State<'_> {
 
         self.stamp_gen += 1;
         let generation = self.stamp_gen;
-        let mut s = self.slots.head[v as usize];
-        while s != -1 {
-            let t = (s as usize) / 3;
-            if self.tri_deleted[t] == 0 {
-                for k in 0..3 {
-                    let x = self.corners[t * 3 + k];
-                    if x != v {
-                        self.vert_stamp[x as usize] = generation;
-                    }
-                }
-            }
-            s = self.slots.next[s as usize];
+        self.stamp_link_neighbors(v, generation);
+        if self.link_violation(u, v, (apex1, apex2), generation) {
+            return false;
         }
-        s = self.slots.head[u as usize];
-        while s != -1 {
-            let t = (s as usize) / 3;
-            if self.tri_deleted[t] == 0 {
-                for k in 0..3 {
-                    let x = self.corners[t * 3 + k];
-                    if x != u
-                        && x != v
-                        && x != apex1
-                        && x != apex2
-                        && self.vert_stamp[x as usize] == generation
-                    {
-                        self.stats.link_condition += 1;
-                        return false;
-                    }
-                }
-            }
-            s = self.slots.next[s as usize];
-        }
-
         let m = scale_d(
             add_assign_tmp(self.vert[u as usize], self.vert[v as usize]),
             0.5,
         );
-
-        self.stamp_gen += 1;
-        let generation = self.stamp_gen;
-        self.affected_scratch.clear();
-        for endpoint in [u, v] {
-            let mut s = self.slots.head[endpoint as usize];
-            while s != -1 {
-                let t = (s as usize) / 3;
-                if self.tri_deleted[t] == 0 && t != w0 && t != w1 && self.tri_stamp[t] != generation
-                {
-                    self.tri_stamp[t] = generation;
-                    self.affected_scratch.push(t as i32);
-                }
-                s = self.slots.next[s as usize];
-            }
+        self.collect_affected(u, v, w0, w1);
+        let probe = CollapseProbe {
+            u,
+            v,
+            m,
+            eff_max_len_sq,
+            eff_normal_cos,
+        };
+        if !self.validate_affected(&probe) {
+            return false;
         }
-
-        for &ti in &self.affected_scratch {
-            let t = ti as usize;
-            let mut p = [[0.0; 3]; 3];
-            for k in 0..3 {
-                let x = self.corners[t * 3 + k];
-                p[k] = if x == u || x == v {
-                    m
-                } else {
-                    self.vert[x as usize]
-                };
-            }
-            let ab2 = squared_norm_d(sub_d(p[1], p[0]));
-            let bc2 = squared_norm_d(sub_d(p[2], p[1]));
-            let ca2 = squared_norm_d(sub_d(p[0], p[2]));
-            if ab2 > eff_max_len_sq || bc2 > eff_max_len_sq || ca2 > eff_max_len_sq {
-                self.stats.edge_cap += 1;
-                return false;
-            }
-            let n = cross_d(sub_d(p[1], p[0]), sub_d(p[2], p[0]));
-            let nlen = norm_d(n);
-            if nlen <= 0.0 {
-                self.stats.degenerate += 1;
-                return false;
-            }
-            let unit = [n[0] / nlen, n[1] / nlen, n[2] / nlen];
-            if dot_d(unit, self.orig_nrm[t]) < eff_normal_cos {
-                self.stats.normal_change += 1;
-                return false;
-            }
-        }
-
-        self.vert[u as usize] = m;
-        for w in [w0, w1] {
-            self.tri_deleted[w] = 1;
-            for k in 0..3 {
-                self.slots.unlink((w * 3 + k) as i32, &self.corners);
-            }
-        }
-        let mut s = self.slots.head[v as usize];
-        while s != -1 {
-            let ns = self.slots.next[s as usize];
-            self.slots.unlink(s, &self.corners);
-            self.corners[s as usize] = u;
-            self.slots.link(s, &self.corners);
-            self.recompute_face_normal((s as usize) / 3);
-            s = ns;
-        }
-        let mut s = self.slots.head[u as usize];
-        while s != -1 {
-            let t = (s as usize) / 3;
-            if self.tri_deleted[t] == 0 {
-                self.recompute_face_normal(t);
-            }
-            s = self.slots.next[s as usize];
-        }
+        self.apply_collapse(&Collapse { u, v, w0, w1, m });
         true
     }
 }
@@ -408,43 +528,9 @@ pub fn regularize_mesh(
         state.slots.link(s as i32, &state.corners);
     }
 
-    let mut frozen_vert = vec![0u8; vert_count];
-    {
-        let mut tri_thin2 = vec![0.0; tri_count];
-        for t in 0..tri_count {
-            tri_thin2[t] = state.tri_aspect_sq(t);
-        }
-        let mut edge_seen = QuantizedPointMap::new(1.0, (tri_count * 3).min(1 << 22));
-        for t in 0..tri_count {
-            for e in 0..3 {
-                let u = state.corners[t * 3 + e];
-                let v = state.corners[t * 3 + (e + 1) % 3];
-                let lo = u.min(v);
-                let hi = u.max(v);
-                let (other, inserted) =
-                    edge_seen.get_or_insert_key(i64::from(lo), i64::from(hi), 0, t as i32);
-                if inserted {
-                    continue;
-                }
-                let other = other as usize;
-                if tri_thin2[t] > extreme_aspect2 || tri_thin2[other] > extreme_aspect2 {
-                    continue;
-                }
-                if dot_d(state.tri_nrm[t], state.tri_nrm[other]) < opts.sharp_edge_cos {
-                    frozen_vert[u as usize] = 1;
-                    frozen_vert[v as usize] = 1;
-                }
-            }
-        }
-    }
+    let mut frozen_vert = state.sharp_frozen_vertices(extreme_aspect2, opts.sharp_edge_cos);
     if opts.preserve_excluded && !geometry.exclude_weight.is_empty() {
-        for t in 0..tri_count {
-            if geometry.exclude_weight[t * 3] > 0.99f32 {
-                for k in 0..3 {
-                    frozen_vert[state.corners[t * 3 + k] as usize] = 1;
-                }
-            }
-        }
+        freeze_excluded(&state, geometry, &mut frozen_vert);
     }
     state.frozen_vert = frozen_vert;
 
