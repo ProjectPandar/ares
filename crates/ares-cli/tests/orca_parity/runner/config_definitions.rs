@@ -29,7 +29,7 @@ fn base_type(code: i64) -> &'static str {
         16393 => "enums",
         16394 => "points_groups",
         16395 => "ints_groups",
-        other => return Box::leak(format!("type_{other}").into_boxed_str()),
+        other => Box::leak(format!("type_{other}").into_boxed_str()),
     }
 }
 
@@ -39,7 +39,7 @@ fn mode_name(code: i64) -> &'static str {
         1 => "advanced",
         2 => "expert",
         3 => "develop",
-        other => return Box::leak(format!("mode_{other}").into_boxed_str()),
+        other => Box::leak(format!("mode_{other}").into_boxed_str()),
     }
 }
 
@@ -56,7 +56,7 @@ fn gui_type_name(code: i64) -> &'static str {
         8 => "plugin_picker",
         9 => "plugin_config",
         10 => "printer_agent_select",
-        other => return Box::leak(format!("gui_type_{other}").into_boxed_str()),
+        other => Box::leak(format!("gui_type_{other}").into_boxed_str()),
     }
 }
 
@@ -66,7 +66,7 @@ fn printer_technology_name(code: i64) -> &'static str {
         1 => "sla",
         2 => "unknown",
         3 => "any",
-        other => return Box::leak(format!("technology_{other}").into_boxed_str()),
+        other => Box::leak(format!("technology_{other}").into_boxed_str()),
     }
 }
 
@@ -114,36 +114,30 @@ fn float_field(
     diffs: &mut Vec<String>,
     key: &str,
     field: &str,
-    original: f64,
+    original: Option<f64>,
     ares: &Value,
-    default: f64,
 ) {
-    match ares.as_f64() {
-        None if original == default => (),
-        None => record(diffs, key, field, original, "null"),
-        Some(value) if (original as f32) == (value as f32) => (),
-        Some(value) => record(diffs, key, field, original, value),
+    match (original, ares.as_f64()) {
+        (None, None) => (),
+        (Some(original), Some(value)) if (original as f32) == (value as f32) => (),
+        (Some(original), Some(value)) => record(diffs, key, field, original, value),
+        (Some(original), None) => record(diffs, key, field, original, "null"),
+        (None, Some(value)) => record(diffs, key, field, "null", value),
     }
 }
 
-fn int_field(
-    diffs: &mut Vec<String>,
-    key: &str,
-    field: &str,
-    original: i64,
-    ares: &Value,
-    default: i64,
-) {
+fn int_field(diffs: &mut Vec<String>, key: &str, field: &str, original: Option<i64>, ares: &Value) {
     let value = ares.as_i64().or_else(|| {
         ares.as_f64()
             .filter(|number| number.fract() == 0.0)
             .map(|number| number as i64)
     });
-    match value {
-        None if original == default => (),
-        None => record(diffs, key, field, original, "null"),
-        Some(value) if original == value => (),
-        Some(value) => record(diffs, key, field, original, value),
+    match (original, value) {
+        (None, None) => (),
+        (Some(original), Some(value)) if original == value => (),
+        (Some(original), Some(value)) => record(diffs, key, field, original, value),
+        (Some(original), None) => record(diffs, key, field, original, "null"),
+        (None, Some(value)) => record(diffs, key, field, "null", value),
     }
 }
 
@@ -231,29 +225,29 @@ fn compare_definition(probe: &Value, ares: &Value, diffs: &mut Vec<String>) {
     }
     let min_default = -(f32::MAX as f64);
     let max_default = f32::MAX as f64;
+    let min = probe["min"].as_f64().unwrap_or(min_default);
+    let max = probe["max"].as_f64().unwrap_or(max_default);
+    let max_literal = probe["max_literal"].as_f64().unwrap_or(1.0);
     float_field(
         diffs,
         &key,
         "min",
-        probe["min"].as_f64().unwrap_or(min_default),
+        (min != min_default).then_some(min),
         &ares["min"],
-        min_default,
     );
     float_field(
         diffs,
         &key,
         "max",
-        probe["max"].as_f64().unwrap_or(max_default),
+        (max != max_default).then_some(max),
         &ares["max"],
-        max_default,
     );
     float_field(
         diffs,
         &key,
         "max_literal",
-        probe["max_literal"].as_f64().unwrap_or(1.0),
+        (max_literal != 1.0).then_some(max_literal),
         &ares["max_literal"],
-        1.0,
     );
     let original_mode = mode_name(probe["mode"].as_i64().unwrap_or(0));
     let ares_mode = text(&ares["mode"]);
@@ -270,21 +264,21 @@ fn compare_definition(probe: &Value, ares: &Value, diffs: &mut Vec<String>) {
             record(diffs, &key, field, &probe[field], &ares[field]);
         }
     }
+    let height = probe["height"].as_i64().unwrap_or(-1);
+    let width = probe["width"].as_i64().unwrap_or(-1);
     int_field(
         diffs,
         &key,
         "height",
-        probe["height"].as_i64().unwrap_or(-1),
+        (height != -1).then_some(height),
         &ares["height"],
-        -1,
     );
     int_field(
         diffs,
         &key,
         "width",
-        probe["width"].as_i64().unwrap_or(-1),
+        (width != -1).then_some(width),
         &ares["width"],
-        -1,
     );
     for field in ["aliases", "shortcut"] {
         if string_array(&probe[field]) != string_array(&ares[field]) {

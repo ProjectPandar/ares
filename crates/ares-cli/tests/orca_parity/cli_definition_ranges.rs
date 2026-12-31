@@ -17,15 +17,7 @@ struct Observed {
     stderr: Vec<u8>,
 }
 
-fn run_side(
-    bin: &Path,
-    root: &Path,
-    engine: &str,
-    input: &[u8],
-    name: &str,
-    args: &[&str],
-) -> Observed {
-    let run = root.join(engine);
+fn run_side(bin: &Path, run: &Path, input: &[u8], name: &str, args: &[&str]) -> Observed {
     let cwd = run.join("cwd");
     let presets = cwd.join("presets");
     fs::create_dir_all(&presets).unwrap();
@@ -65,11 +57,10 @@ fn compare_case(label: &str, input: &[u8], name: &str, args: &[&str]) {
         .tempdir_in(crate::artifacts::root_from_env().unwrap())
         .unwrap()
         .keep();
-    let native = run_side(runner.bin(), &root, "native", input, name, args);
+    let native = run_side(runner.bin(), &root.join("native"), input, name, args);
     let ares = run_side(
         Path::new(env!("CARGO_BIN_EXE_ares")),
-        &root,
-        "ares",
+        &root.join("ares"),
         input,
         name,
         args,
