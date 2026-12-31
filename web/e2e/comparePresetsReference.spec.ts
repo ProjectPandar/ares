@@ -71,7 +71,8 @@ test("Compare Transfer Strength -> Standard matches the 2.5.5 saved project and 
   const reference = unzipSync(readFileSync(REFERENCE));
   const config = JSON.parse(strFromU8(entries[CONFIG]!)) as Record<string, unknown>;
   const expected = JSON.parse(strFromU8(reference[CONFIG]!)) as Record<string, unknown>;
-  // The fresh STL import auto-places the native wipe tower; compare every other project key.
+  // The fresh STL import auto-places the native wipe tower (-41.085 vs 15/220 in the browser);
+  // open: TODO 766 S1c, W38. Compare every other project key.
   for (const key of ["wipe_tower_x", "wipe_tower_y"]) {
     delete config[key];
     delete expected[key];
