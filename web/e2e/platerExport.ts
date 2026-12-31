@@ -2,14 +2,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { type NativeSelection, PROJECT_CONFIG } from "./presetSelectOracle";
-import { setConfigLine } from "./selectedPresetLines";
+import { cstyle, setConfigLine } from "./selectedPresetLines";
 
-/** The groups full_fff_config stores only when some entry is non-empty (PresetBundle.cpp:5826-5838). */
+/** The lists full_fff_config stores only when some entry is non-empty (PresetBundle.cpp:6126-6144). */
 const GROUPS = [
   "compatible_machine_expression_group",
   "compatible_process_expression_group",
   "inherits_group",
   "different_settings_to_system",
+  "print_compatible_printers",
 ];
 
 const MODEL_SETTINGS = "Metadata/model_settings.config";
@@ -119,31 +120,34 @@ export function withPlaterProjectOptions(selection: NativeSelection, opened: str
 }
 
 /**
- * `gcode`, the Native CLI slice of the plater export after `selection`, without the group lines the plater's
- * config lacks: the plater composes each group from its presets and stores it only when some entry is non-empty
- * (PresetBundle.cpp:5776-5838), while the Native CLI prints it for a config without it (OrcaSlicer.cpp:3202-3205
- * creates inherits_group and different_settings_to_system). Every entry of a removed line must be empty.
+ * `gcode`, the Native CLI slice of the plater export after `selection`, as the plater prints its own config:
+ * - without the GROUPS lines that config lacks: the plater composes each list from its presets and stores it only when
+ *   some entry is non-empty, while the Native CLI creates inherits_group, different_settings_to_system and
+ *   print_compatible_printers (OrcaSlicer.cpp:3240-3241, 3405). Every entry of a removed line must be empty;
+ * - with the AMS counts that config holds, which the CLI replaces for the automatic maps of several nozzles
+ *   (OrcaSlicer.cpp:7001-7026).
  */
 export function withoutCliGroups(gcode: string, selection: Pick<NativeSelection, "full_fff_config">) {
   const plater = JSON.parse(selection.full_fff_config) as Record<string, unknown>;
-  return gcode
-    .split("\n")
-    .filter((line) => {
-      const key = GROUPS.find((group) => line.startsWith(`; ${group} = `));
-      if (key === undefined || key in plater) return true;
-      const entries = line.slice(`; ${key} = `.length).split(";");
-      expect(
-        entries.every((entry) => entry === "" || entry === '""'),
-        `every Native ${key} entry is empty`,
-      ).toBe(true);
-      return false;
-    })
-    .join("\n");
+  const lines = gcode.split("\n").filter((line) => {
+    const key = GROUPS.find((group) => line.startsWith(`; ${group} = `));
+    if (key === undefined || key in plater) return true;
+    const entries = line.slice(`; ${key} = `.length).split(";");
+    expect(
+      entries.every((entry) => entry === "" || entry === '""'),
+      `every Native ${key} entry is empty`,
+    ).toBe(true);
+    return false;
+  });
+  if (plater.extruder_ams_count)
+    setConfigLine(lines, "extruder_ams_count", cstyle(plater.extruder_ams_count as string[]));
+  return lines.join("\n");
 }
 
 /**
  * `gcode`, a Native --load-settings slice, with the config lines full_fff_config decides for the plater session
- * `session`: the scalar `filament_plugin_config_overrides` from the first filament (PresetBundle.cpp:5726-5735), no
+ * `session`: the scalar `filament_plugin_config_overrides` from the first filament (PresetBundle.cpp:5726-5735), the
+ * two empty AMS tables the sidebar writes (Plater.cpp:1526-1535, PresetBundle.cpp:6145), no
  * `compatible_printers_condition` (PresetBundle.cpp:5790-5794), and only the groups `session` stores.
  */
 export function withPlaterConfigLines(gcode: string, session: NativeSelection) {

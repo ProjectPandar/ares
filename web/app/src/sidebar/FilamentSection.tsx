@@ -1,10 +1,10 @@
 import type { FilamentSlotEdit, ProjectSettings } from "@ares-slicer/wasm";
 import { lazy, Suspense, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
-import { activeFilamentNames, editFilamentSlots, filamentPalette } from "../state/filamentAssignment";
+import { activeFilamentNames, filamentPalette } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { importedNames, selectFilament } from "../state/presets";
-import { rememberSlotEdit } from "../state/flushingVolumes";
+import { commitSlotEdit } from "../state/flushingVolumes";
 import { useApp } from "../state/store";
 import { filamentGroups } from "./filamentGroups";
 import { FilamentMapPanel } from "./FilamentMapPanel";
@@ -73,8 +73,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const run = (edit: FilamentSlotEdit) => {
     setError(undefined);
     setWorking(true);
-    void editFilamentSlots(edit)
-      .then(() => rememberSlotEdit())
+    void commitSlotEdit(edit)
       .catch((cause: unknown) => setError(String(cause)))
       .finally(() => setWorking(false));
   };
@@ -94,7 +93,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
         <>
           <PurgeModeButton disabled={unavailable} />
           {/* show_SEMM_buttons: with the Delete button (Plater.cpp:6583-6597). */}
-          {view?.canRemove && <FlushingVolumesButton disabled={unavailable} />}
+          {view?.canRemove && <FlushingVolumesButton disabled={picks > 0 || slicing} editing={working} />}
           {view?.canRemove && (
             <button
               type="button"

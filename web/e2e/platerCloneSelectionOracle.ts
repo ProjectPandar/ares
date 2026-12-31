@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type TestInfo } from "@playwright/test";
 import { columnMajor, meshSha1, type PublicScene } from "./planarCutOracle";
 import { oraclePath } from "./oracleEnv";
+import { probeGcode } from "./orcaGcode";
 
 export type CloneMode =
   "control" | "clone1" | "clone2" | "group1" | "group2" | "paste_after_delete" | "paste_after_cut";
@@ -105,7 +106,7 @@ export function nativeArrangedGcode(stored: string, lane: "official" | "seeded",
       env: { ...process.env, ORCA_REPLAY_SEED: "0", ORCA_REPLAY_CPU: cpu },
     },
   );
-  return readFileSync(`${work}/plate_1.gcode`, "utf8");
+  return probeGcode(`${work}/plate_1.gcode`);
 }
 
 /** `ModelVolumeType` (Model.hpp:355-370) as the scene names it (precise-seam subtypes read as modifiers). */

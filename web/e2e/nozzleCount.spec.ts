@@ -9,6 +9,7 @@ import { chooseProjectDrop } from "./projectDrop";
 import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { normalize } from "./orcaGcode";
 import { orcaPlate, withGuiConfig } from "./platerOracle";
 import { platerExport, withoutCliGroups } from "./platerExport";
@@ -126,6 +127,32 @@ test("an opened H2C project seeds each card with its maximum nozzle count", asyn
   await expect(count(page, "Standard")).toHaveValue("6");
   await expect(countDialog(page).getByRole("alert")).toHaveCount(0);
   await expect(confirm(page)).toBeEnabled();
+});
+
+// A model load keeps the stats the selected printer's load seeded (Plater.cpp:9835 loads no printer).
+test("an STL imported with the H2C selected has the printer's nozzle counts", async ({ page }, info) => {
+  await start(page, h2cPreset, cube);
+  await setCounts(page, "Right Nozzle", { Standard: "3" });
+  await expect(legend(page, "Right Nozzle")).toHaveText("Right Nozzle (3)");
+  await flow(page, "Right Nozzle").selectOption("Hybrid");
+  await expect(legend(page, "Right Nozzle")).toHaveText("Right Nozzle (3)");
+  await expect(flow(page, "Right Nozzle")).toHaveValue("Hybrid");
+  await flow(page, "Right Nozzle").selectOption("Standard");
+  expect(await savedStats(page, info.outputPath("stl.3mf"))).toEqual(["Standard#1", "Standard#3"]);
+});
+
+// The choice's event ends before Confirm's (MultiNozzleSync.cpp:150-188), however long the engine takes to count.
+test("Confirm commits the count chosen just before it", async ({ page }) => {
+  await page.addInitScript(installReplyHold, "chooseNozzleCount");
+  await start(page, h2cPreset, h2cProject);
+  await openCount(page, "Right Nozzle");
+  await holdReplies(page);
+  await count(page, "Standard").selectOption("3");
+  await expect.poll(() => heldReplies(page)).toBe(1);
+  await confirm(page).click();
+  await releaseReplies(page);
+  await expect(countDialog(page)).toHaveCount(0);
+  await expect(legend(page, "Right Nozzle")).toHaveText("Right Nozzle (3)");
 });
 
 test("a single-nozzle P1S shows no nozzle count", async ({ page }) => {

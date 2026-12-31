@@ -315,9 +315,19 @@ pub(super) fn compare(
         }
     }
     if !differing.is_empty() {
-        let shown: Vec<_> = differing.iter().take(8).cloned().collect();
+        let shown: Vec<_> = differing
+            .iter()
+            .take(8)
+            .map(|key| {
+                (
+                    key,
+                    native.output.lines.get(key),
+                    ares.output.lines.get(key),
+                )
+            })
+            .collect();
         failures.push(format!(
-            "{route} {label}: settings differ keys={shown:?} ({} total)",
+            "{route} {label}: settings differ (key, native, ares)={shown:?} ({} total)",
             differing.len()
         ));
     }

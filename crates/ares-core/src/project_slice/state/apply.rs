@@ -67,6 +67,8 @@ pub(in crate::project_slice) fn apply_plate(
     }
     if validation.cli {
         project.prepare_cli_extruder_ams_counts(new_extruder_count);
+    } else {
+        project.prepare_window_ams_counts();
     }
     if validation.cli_manual_filament_check {
         super::manual_filament::check(&project, new_extruder_count)?;

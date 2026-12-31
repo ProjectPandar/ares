@@ -37,7 +37,7 @@ export function SavePresetFields({
     <>
       <label className="field">
         <span>{nameLabel}</span>
-        <input value={name} disabled={nameDisabled} onChange={(event) => onName(event.target.value)} />
+        <input value={name} disabled={nameDisabled} readOnly={!info} onChange={(event) => onName(event.target.value)} />
       </label>
       {message && <p role="alert">{message}</p>}
       <fieldset className="option-radio-group">
@@ -46,7 +46,7 @@ export function SavePresetFields({
             type="radio"
             name={radioName}
             checked={!destination}
-            disabled={busy || existing}
+            disabled={!info || busy || existing}
             onChange={() => setProject(false)}
           />
           <span>User Preset</span>
@@ -56,7 +56,7 @@ export function SavePresetFields({
             type="radio"
             name={radioName}
             checked={destination}
-            disabled={busy || existing}
+            disabled={!info || busy || existing}
             onChange={() => setProject(true)}
           />
           <span>Preset Inside Project</span>

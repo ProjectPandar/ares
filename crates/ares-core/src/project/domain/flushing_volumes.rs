@@ -2,7 +2,7 @@ use super::Project;
 use super::slot_options::{set_values, text};
 use crate::SliceError;
 use crate::options::flush_matrix::{MAX_FLUSH_VOLUME, default_matrix, min_flush_volume};
-use crate::plater::{FlushData, FlushEdit, FlushNozzle, FlushingVolumes};
+use crate::plater::{FlushEdit, FlushNozzle, FlushingVolumes};
 
 /// One nozzle's `n x n` segment of a flush matrix over all `n` slots (`get_flush_volumes_matrix`,
 /// `libslic3r/PrintConfig.hpp:2690-2699`), or none past the stored nozzles.
@@ -114,16 +114,7 @@ impl Project {
             colours: physical.iter().map(|&slot| colours[slot].clone()).collect(),
             nozzles,
             modified,
-            stored: FlushData {
-                flush_volumes_matrix: matrix.clone(),
-                flush_volumes_vector: print
-                    .flush_volumes_vector
-                    .0
-                    .iter()
-                    .map(|value| value.0)
-                    .collect(),
-                flush_multiplier: stored,
-            },
+            stored: self.stored_slots(),
         }
     }
 
