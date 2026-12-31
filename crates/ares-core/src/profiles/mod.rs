@@ -24,8 +24,11 @@ pub(crate) use import::project_profile_bundle;
 mod load_settings;
 mod preset_merge;
 mod preset_normalization;
+mod project_preset_warning;
 mod project_refresh;
 mod project_selection;
+pub(crate) use project_preset_warning::validate_project_presets;
+pub use project_preset_warning::{ProjectPresetWarning, ProjectPresetWarningKind};
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
     SystemNames, apply_retained_preset_defaults, filament_definition_default_value,
@@ -56,7 +59,7 @@ pub use project_selection::{
     remembered_preset_action, remove_special_key, save_needs_name_dialog, unsaved_header,
     update_custom_filaments,
 };
-pub(crate) use project_selection::{FullFffGroups, project_embedded_presets};
+pub(crate) use project_selection::{FullFffGroups, loaded_catalog, project_embedded_presets};
 
 mod filament_slots;
 pub use filament_slots::{FilamentSlotState, MixedSlots};

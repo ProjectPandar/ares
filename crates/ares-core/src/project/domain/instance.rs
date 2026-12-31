@@ -166,6 +166,11 @@ impl ProjectInstance {
     pub(crate) fn set_loaded_label(&mut self, id: u32) {
         self.label = InstanceLabel::Loaded(id);
     }
+    /// A repeated saved label in the window session takes a fresh number for
+    /// both its label and its saved id (`Model.hpp:1438-1448`).
+    pub(crate) fn set_unique_label(&mut self, id: u32) {
+        self.label = InstanceLabel::Allocated(id, Some(id));
+    }
 
     pub fn printable(&self) -> bool {
         self.printable

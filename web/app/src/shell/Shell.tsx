@@ -26,6 +26,7 @@ import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
 import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
 import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
+import { ProjectPresetWarningDialog } from "./ProjectPresetWarningDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { NotificationHost } from "./NotificationHost";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
@@ -230,6 +231,7 @@ export function Shell() {
       {calibrationDialog === "temperature" && <TemperatureCalibrationDialog />}
       {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}
       <MixedSublayerDialog />
+      <ProjectPresetWarningDialog />
       <ObjectTableDialog />
       {plateGroupingDialog && (
         <PlateGroupingDialog

@@ -135,7 +135,7 @@ fn read_archive(
         .into_iter()
         .flatten()
         .collect::<BTreeMap<_, _>>();
-    let info = identity.info(strategy, config_loaded);
+    let mut info = identity.info(strategy, config_loaded);
     let root_is_bbl_family = is_bbl_family_metadata(&graph.root().document.metadata);
     let mut model_settings = if identity.origin != ThreeMfOrigin::Prusa {
         match super::model_settings::load(&mut archive) {
@@ -229,6 +229,15 @@ fn read_archive(
             raw
         }
         ThreeMfImportDecision::Geometry => current_config(input, request)?,
+    };
+    info.preset_warning = if info.effective_strategy == ThreeMfImportDecision::Project
+        && !is_published_3mf_metadata(&graph.root().document.metadata)
+        && !raw.is_empty()
+    {
+        let loaded = crate::profiles::loaded_catalog(request.catalog_json)?;
+        crate::profiles::validate_project_presets(&raw, &loaded.catalog)?
+    } else {
+        None
     };
     // Capture the embedded gate verdict before overrides merge into the
     // raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).

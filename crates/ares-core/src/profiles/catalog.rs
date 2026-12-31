@@ -75,7 +75,7 @@ pub(super) enum Scope {
 }
 
 #[derive(Clone)]
-pub(super) struct Catalog {
+pub(crate) struct Catalog {
     records: Vec<Record>,
     source_records: Vec<source_records::SourceRecord>,
     index: BTreeMap<(Scope, ProfileKind, String), usize>,
