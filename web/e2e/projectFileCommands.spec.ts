@@ -1,6 +1,8 @@
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
+import { expectNoNewWorkerRequest, installWorkerTraffic } from "./frame";
+import { shownTab } from "./shownTab";
 import { config, ready, seed } from "./dialog-design/app";
 import { test } from "./failureDiagnostics";
 
@@ -22,8 +24,10 @@ const editObject = async (page: Page, value = 130) => {
   await expect(position).toHaveValue(`${value}.00`);
 };
 const undo = async (page: Page) => {
+  const before = await shownTab(page).locator(".viewport").getAttribute("data-instances");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
+  await expect.poll(() => shownTab(page).locator(".viewport").getAttribute("data-instances")).not.toBe(before);
 };
 const waitReload = async (page: Page) => {
   await expect(page.getByTestId("status")).toHaveText("Loading model…", { timeout: 30_000 });
@@ -214,13 +218,17 @@ test("an imported STL is changed, Save asks for the name and New Project asks", 
 });
 
 test("Ctrl+S saves only a changed project and Ctrl+Shift+S asks for the name on a clean project", async ({ page }) => {
+  await installWorkerTraffic(page);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await openProject(page);
   const downloads: string[] = [];
   page.on("download", (download) => downloads.push(download.suggestedFilename()));
-  await page.keyboard.press("Control+s");
-  await page.waitForTimeout(500);
+  await expectNoNewWorkerRequest(
+    page,
+    () => page.keyboard.press("Control+s"),
+    "Ctrl+S on a clean project posts no worker request",
+  );
   expect(downloads).toEqual([]);
   await expect(page.locator(".titlebar-title")).toHaveText(`${projectName} - Ares`);
 

@@ -69,6 +69,8 @@ export function AssemblyTool({
     setState,
     setError,
     setHover,
+    hover,
+    hoverPoint,
     pending,
     error,
     flip,
@@ -86,7 +88,12 @@ export function AssemblyTool({
     xyz,
   } = useAssemblyTool(viewport, onClose);
   return (
-    <section className="popup measure-panel" aria-label="Assemble">
+    <section
+      className="popup measure-panel"
+      aria-label="Assemble"
+      data-measure-hover={hover?.label ?? ""}
+      data-measure-point={hoverPoint ? hoverPoint.join(",") : ""}
+    >
       <header className="dialog-header">
         <div className="dialog-heading">
           <h1>Assemble</h1>
