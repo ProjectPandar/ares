@@ -56,23 +56,22 @@ export async function exportStl(
   multiStls = false,
   selection: readonly WindowStlTarget[] | null = targets,
 ) {
-  const selectedFile = useApp.getState().file;
   const state = useApp.getState();
-  if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
-  const plater = state.plater;
+  if (!state.file || !state.plater || !state.scene?.objects.length) return;
+  const { file, plater } = state;
   useApp.setState({ exportNotices: [] });
   try {
     const result = await plater.exportStl(targets, multiStls, selection);
-    if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
+    if (useApp.getState().file !== file || useApp.getState().plater !== plater) return;
     if (result.names.length === 0 || result.bytes.length === 0) return;
     download(
       result.bytes,
-      multiStls ? `${stem(selectedFile.name)}_STLs.zip` : result.names[0]!,
+      multiStls ? `${stem(file.name)}_STLs.zip` : result.names[0]!,
       multiStls ? "application/zip" : "model/stl",
     );
     if (result.notices.length > 0) useApp.setState({ exportNotices: result.notices });
   } catch (error) {
-    if (useApp.getState().file === selectedFile) {
+    if (useApp.getState().file === file) {
       useApp.setState({ exportNotices: [(error as Error).message] });
     }
   }
@@ -80,9 +79,8 @@ export async function exportStl(
 
 /** File > Export Generic 3MF (`Plater::export_core_3mf`): one unsplit root model. */
 export async function exportGeneric3mf() {
-  const selectedFile = useApp.getState().file;
   const state = useApp.getState();
-  if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
+  if (!state.file || !state.plater || !state.scene?.objects.length) return;
   const { file, plater } = state;
   useApp.setState({ exportNotices: [] });
   try {
@@ -111,10 +109,10 @@ export async function exportGeneric3mf() {
               pictures,
             );
     }
-    if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
-    download(bytes, `${stem(selectedFile.name)}.3mf`, "model/3mf");
+    if (useApp.getState().file !== file || useApp.getState().plater !== plater) return;
+    download(bytes, `${stem(file.name)}.3mf`, "model/3mf");
   } catch (error) {
-    if (useApp.getState().file === selectedFile) {
+    if (useApp.getState().file === file) {
       useApp.setState({ exportNotices: [(error as Error).message] });
     }
   }
@@ -156,12 +154,10 @@ export function canExportSlicedFile(state: WindowExportState, all: boolean): boo
 
 /** File > Export plate sliced file... / Export all plate sliced file... (`Plater::export_gcode_3mf`). */
 export async function exportSlicedFile(all: boolean) {
-  const selectedFile = useApp.getState().file;
   const state = useApp.getState();
-  if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
+  if (!state.file || !state.plater || !state.scene?.objects.length) return;
   if (!canExportSlicedFile(state, all)) return;
-  const plater = state.plater;
-  const scene = state.scene;
+  const { file, plater, scene } = state;
   const indexes = all
     ? Object.keys(state.plateSlices)
         .map(Number)
@@ -180,13 +176,13 @@ export async function exportSlicedFile(all: boolean) {
     } else {
       bytes = await plater.exportSlicedFile(plateIds, gcodes, await overrideTokens(state.overrides), pictures);
     }
-    if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
+    if (useApp.getState().file !== file || useApp.getState().plater !== plater) return;
     const name = all
-      ? `${stem(selectedFile.name)}.gcode.3mf`
+      ? `${stem(file.name)}.gcode.3mf`
       : gcodeFileName(state.currentPlate).replace(/\.gcode$/, ".gcode.3mf");
     download(bytes, name, "model/3mf");
   } catch (error) {
-    if (useApp.getState().file === selectedFile) {
+    if (useApp.getState().file === file) {
       useApp.setState({ exportNotices: [(error as Error).message] });
     }
   }

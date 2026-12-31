@@ -39,10 +39,9 @@ export function saveProjectBlocker({
  * undefined when the project changed meanwhile.
  */
 export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; stem: string } | undefined> {
-  const selectedFile = useApp.getState().file;
   const state = useApp.getState();
   const { file, scene, plater } = state;
-  if (file !== selectedFile || saveProjectBlocker(state)) return;
+  if (saveProjectBlocker(state)) return;
   const stillOpen = () => useApp.getState().file === file && useApp.getState().plater === plater;
   const pictures = await captureExportPlatePictures("project");
   // Upstream's filament events have ended before Save runs.
