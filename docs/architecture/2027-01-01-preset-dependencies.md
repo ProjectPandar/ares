@@ -80,14 +80,18 @@ and its dialog are built.
   replacement when `update_compatible_internal` returned `-1` (`libslic3r/Preset.hpp:881-891`).
   The edited preset therefore stays selected even when it no longer fits the active
   printer or process; its `is_compatible` flag becomes false.
-- An incompatible selected preset stays visible and is drawn with the incompatible red
-  flag / wide icon: `PresetComboBoxes.cpp:892` and `:1211` set `wide_icons` from
-  `!is_compatible`; the dropdown keeps the selected index even when incompatible
-  (`:1763`), while other incompatible entries are hidden unless the show-incompatible
-  toggle is on; `uncompatible_presets` collects the red-flag entries (`:1301`).
+- The sidebar's filament box does not show an incompatible selected preset with a red
+  flag: an incompatible preset goes into `uncompatible_presets` and is omitted from the
+  list (`PresetComboBoxes.cpp:1290-1294`, `:1505-1507`); when nothing in the list is
+  selected, `update_selection()` falls back to entry 1 (`:237-240`). In the original
+  window this is a display defect: `original-set.png` reads "PLA Matte" while the slot
+  still holds "Bambu PLA Basic @BBL X1C". Ares deliberately differs: the box of such a
+  slot has no text (the opened-project rule, TODO 754 case f); the slot keeps its filament
+  and saving writes the unchanged `filament_settings_id` and the chosen
+  `compatible_printers`.
 - Saving (`Tab::save_preset`, `Tab.cpp:8267-8360`) calls
-  `PresetCollection::save_current_preset` and then `update_compatible(Never)` with the same
-  "keep selected, show red flag" rule (`:8345-8350`). For a new filament preset made from
+  `PresetCollection::save_current_preset` and then `update_compatible(Never)`, keeping
+  the slot's filament (`filament_presets` is not touched; `:8345-8350`). For a new filament preset made from
   a system preset (`made_afresh && edited_preset.is_system`) whose `compatible_printers`
   is empty, saving first inserts the current printer's base name (`:8320-8327`). Thus
   "All" on a new system-derived filament preset does not write an empty list; it writes
@@ -135,11 +139,10 @@ and its dialog are built.
      `printers()` is visibility-filtered and lacks technology; process/filament
      candidates have no public list method, and `selectable_positions` is private and
      includes defaults.
-  2. Core has compatibility predicates (`filter_compatible_presets` / `compatible_print`)
-     but no `update_compatible(Never)` state or per-preset `is_compatible` flag exposed
-     to the page. The page can keep the edited preset selected; whether it needs an
-     explicit incompatible marker should be settled with the core gap before the page
-     test, since the existing preset selector already keeps the selected name.
+  2. Core compatibility predicates exist (`filter_compatible_presets` /
+     `compatible_print`); Ares exposes `PresetCatalogHandle::preset_compatible` as one
+     boolean for the page's post-save fit check. The page keeps the edited preset
+     selected; the sidebar box has no text for it through the opened-project rule above.
 
 ## Verification to write
 
