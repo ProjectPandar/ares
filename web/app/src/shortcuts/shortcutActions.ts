@@ -19,6 +19,7 @@ import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
 import { cutAvailability } from "../state/cutOps";
+import { meshBooleanFullCopy } from "../viewport/meshBoolean/availability";
 import { instanceEdits } from "../sidebar/instanceEdits";
 import { useSupportBrush, type SupportTool } from "../state/supportPainting";
 import { useSeamBrush, type SeamTool } from "../state/seamPainting";
@@ -51,6 +52,7 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
   GizmoScale: "scale",
   GizmoFlatten: "flatten",
   GizmoCut: "cut",
+  GizmoMeshBoolean: "meshBoolean",
   GizmoFdmSupports: "supportPainting",
   GizmoSeam: "seamPainting",
   GizmoFuzzySkin: "fuzzyPainting",
@@ -66,6 +68,7 @@ function gizmoAvailable(mode: GizmoMode) {
   return (
     current.selectedObject !== null &&
     (mode !== "cut" || !!cutAvailability(current.scene, current.selectedObject, current.filamentSelection)) &&
+    (mode !== "meshBoolean" || meshBooleanFullCopy(current.scene, current.filamentSelection) !== null) &&
     (mode !== "brimEars" ||
       (object !== undefined &&
         (current.selectedInstance === null
@@ -353,6 +356,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   GizmoScale: gizmo("GizmoScale"),
   GizmoFlatten: gizmo("GizmoFlatten"),
   GizmoCut: gizmo("GizmoCut"),
+  GizmoMeshBoolean: gizmo("GizmoMeshBoolean"),
   GizmoFdmSupports: gizmo("GizmoFdmSupports"),
   GizmoSeam: gizmo("GizmoSeam"),
   GizmoFuzzySkin: gizmo("GizmoFuzzySkin"),

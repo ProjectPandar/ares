@@ -17,6 +17,8 @@ import { SeamPaintingPanel } from "./SeamPaintingPanel";
 import { FuzzySkinPaintingPanel } from "./FuzzySkinPaintingPanel";
 import { CutPanel } from "./CutPanel";
 import { BrimEarsPanel } from "./brimEars/BrimEarsPanel";
+import { MeshBooleanPanel } from "./MeshBooleanPanel";
+import { meshBooleanFullCopy } from "./meshBoolean/availability";
 import { MeasureTool } from "./measure/MeasureTool";
 import { AssemblyTool } from "./measure/AssemblyTool";
 import { measureTargets } from "./measure/selection";
@@ -51,6 +53,7 @@ const MODES: Record<string, GizmoMode> = {
   Scale: "scale",
   Cut: "cut",
   "Lay on Face": "flatten",
+  "Mesh Boolean": "meshBoolean",
   "Support Painting": "supportPainting",
   "Seam painting": "seamPainting",
   "Paint-on fuzzy skin": "fuzzyPainting",
@@ -159,6 +162,8 @@ export function PlaterToolbar({
   const canSplitParts = !!split?.toParts;
   const cut = splitReady ? cutAvailability(scene ?? null, selected, selection) : null;
   const canCut = cut !== null;
+  const canMeshBoolean =
+    index >= 0 && !slicing && !!selectedObject && meshBooleanFullCopy(scene ?? null, selection) !== null;
   const canBrimEars =
     index >= 0 &&
     !slicing &&
@@ -281,7 +286,14 @@ export function PlaterToolbar({
                 : assemble
                   ? scene !== null && measured.length >= 2
                   : index >= 0 &&
-                    (transform || (mode === "cut" ? canCut : mode === "brimEars" ? canBrimEars : canFlatten)));
+                    (transform ||
+                      (mode === "cut"
+                        ? canCut
+                        : mode === "meshBoolean"
+                          ? canMeshBoolean
+                          : mode === "brimEars"
+                            ? canBrimEars
+                            : canFlatten)));
             return (
               <Item
                 key={name}
@@ -307,6 +319,7 @@ export function PlaterToolbar({
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} onClose={closeGizmo} />
       )}
       {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={closeGizmo} />}
+      {gizmo === "meshBoolean" && selectedObject && <MeshBooleanPanel onClose={closeGizmo} />}
       {gizmo === "supportPainting" && index >= 0 && (
         <SupportPaintingPanel object={scene!.objects[index]} onClose={closeGizmo} />
       )}

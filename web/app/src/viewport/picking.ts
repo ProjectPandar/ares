@@ -45,6 +45,7 @@ export function attachPicking(
   plates: () => THREE.Object3D | null,
   handlers: {
     onPick: (objectId: number | null) => void;
+    onVolumePick?: (objectId: number, volume: number) => void;
     onPickPlate?: (plate: number) => void;
     onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
     layerEditing?: () => boolean;
@@ -71,7 +72,10 @@ export function attachPicking(
         if (editing) {
           if (target && "object" in target) handlers.onPick(target.object);
         } else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
-        else handlers.onPick(target?.object ?? null);
+        else if (target && "object" in target) {
+          handlers.onVolumePick?.(target.object, target.volume);
+          handlers.onPick(target.object);
+        } else handlers.onPick(null);
       } else if (event.button === 2 && !editing) {
         handlers.onContextPick(target && "object" in target ? target : null, [event.clientX, event.clientY]);
       }

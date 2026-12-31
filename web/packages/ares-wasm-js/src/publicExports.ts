@@ -60,6 +60,7 @@ export type {
   MeshBooleanOperation,
   MeshBooleanOutcome,
   MeshBooleanResult,
+  MeshBooleanToolDeletion,
   PlaterMeshBooleanEdit,
 } from "./meshBooleanProtocol.js";
 

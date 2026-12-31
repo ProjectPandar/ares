@@ -7,7 +7,7 @@ import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
-import { disposeGeometries } from "./dispose";
+import { disposeGeometries, disposeTree } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
@@ -51,6 +51,7 @@ export class Viewport {
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
+  readonly #meshBooleanFrames = new THREE.Group();
   #bed = new THREE.Group();
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -82,6 +83,7 @@ export class Viewport {
   readonly #flatten: FlattenPlanes;
   readonly #paintOverlay: PaintOverlay;
   onPick?: (objectId: number | null) => void;
+  onVolumePick?: (objectId: number, volume: number) => void;
   onPickPlate?: (plate: number) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
@@ -134,7 +136,7 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
+    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe, this.#meshBooleanFrames);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -288,6 +290,7 @@ export class Viewport {
       () => (this.onPickPlate ? this.#bed : null),
       {
         onPick: (objectId) => this.onPick?.(objectId),
+        onVolumePick: (object, volume) => this.onVolumePick?.(object, volume),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
         layerEditing: () => this.#layerEditing,
@@ -648,6 +651,52 @@ export class Viewport {
     this.render();
   }
 
+  /** The Mesh Boolean gizmo's part frames: white source and #009688 tool boxes. */
+  setMeshBooleanFrames(
+    frames: readonly { min: [number, number, number]; max: [number, number, number]; color: number }[] | null,
+  ) {
+    disposeTree(this.#meshBooleanFrames);
+    this.#meshBooleanFrames.clear();
+    for (const { min, max, color } of frames ?? []) {
+      const corners = [
+        [min[0], min[1], min[2]],
+        [max[0], min[1], min[2]],
+        [max[0], max[1], min[2]],
+        [min[0], max[1], min[2]],
+        [min[0], min[1], max[2]],
+        [max[0], min[1], max[2]],
+        [max[0], max[1], max[2]],
+        [min[0], max[1], max[2]],
+      ];
+      const edges = [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+        [4, 5],
+        [5, 6],
+        [6, 7],
+        [7, 4],
+        [0, 4],
+        [1, 5],
+        [2, 6],
+        [3, 7],
+      ];
+      const positions = new Float32Array(edges.length * 6);
+      edges.forEach(([a, b], index) => {
+        positions.set(corners[a]!, index * 6);
+        positions.set(corners[b]!, index * 6 + 3);
+      });
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      const material = new THREE.LineBasicMaterial({ color, depthTest: false });
+      const line = new THREE.LineSegments(geometry, material);
+      line.renderOrder = 10;
+      this.#meshBooleanFrames.add(line);
+    }
+    this.render();
+  }
+
   /** The Simplify tool's Show wireframe overlay in world coordinates. */
   setWireframe(positions: Float32Array | null) {
     disposeGeometries(this.#wireframe);
@@ -807,6 +856,7 @@ export class Viewport {
     this.#controls.dispose();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
+    disposeTree(this.#meshBooleanFrames);
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();
