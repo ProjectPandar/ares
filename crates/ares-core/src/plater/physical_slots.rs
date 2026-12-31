@@ -149,10 +149,10 @@ impl NewSlot {
     pub(crate) fn colour(self, slots: &[FilamentSlot]) -> String {
         match self {
             Self::Physical(colour) => colour.to_owned(),
-            Self::Mixed { components, ratios } => blend_color_multi(
-                components.map(|slot| slots[slot as usize - 1].colour.as_str()),
-                ratios,
-            ),
+            Self::Mixed { components, ratios } => {
+                let colours = components.map(|slot| slots[slot as usize - 1].colour.as_str());
+                blend_color_multi(&colours, &ratios)
+            }
         }
     }
 

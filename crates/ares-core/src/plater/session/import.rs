@@ -61,7 +61,9 @@ impl PlaterSession {
                 mixed_slot_relocations: output.mixed_slot_relocations,
             });
         }
-        let original = original.unwrap_or_else(|| Box::new(imported.model.copy_for_slice()));
+        let mut original = original.unwrap_or_else(|| Box::new(imported.model.copy_for_slice()));
+        opened.sync_mixed_filament_colours(&mut imported.model)?;
+        original.sync_mixed_filament_colours()?;
         let mut session = Self::hold_import(imported, SessionInput::Model(original));
         session.source_filename = filename.to_owned();
         session.opened_selection = Some(opened);

@@ -249,7 +249,6 @@ impl PlaterSession {
                 .map(super::nozzle_stats::NozzleStats::wire),
         );
         project.replay_slot_options(&self.slot_changes)?;
-        project.sync_mixed_filament_colours()?;
         work(&project)
     }
 
@@ -287,7 +286,6 @@ impl PlaterSession {
                         .map(super::nozzle_stats::NozzleStats::wire),
                 );
                 project.replay_slot_options(&self.slot_changes)?;
-                project.sync_mixed_filament_colours()?;
                 work(&project)
             },
         )

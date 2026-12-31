@@ -5,7 +5,7 @@ use crate::project::raw_settings::RawConfigValue;
 use crate::{SliceError, plater::MixedEdit};
 
 impl Project {
-    /// `Sidebar::update_mixed_filament_list` (`Plater.cpp:4470-4518`): a mixed slot's colour is
+    /// `Sidebar::update_mixed_filament_list` (`Plater.cpp:4346-4518`): a mixed slot's colour is
     /// the blend of its components' current colours, written back to `filament_colour` and, when
     /// present, `filament_multi_colour`.
     pub(crate) fn sync_mixed_filament_colours(&mut self) -> Result<(), SliceError> {
@@ -26,11 +26,46 @@ impl Project {
             .iter()
             .map(|flag| matches!(flag.token().as_deref(), Some("1" | "true")))
             .collect();
+        let physical_count = is_mixed.iter().filter(|&&mixed| !mixed).count();
         let physical: Vec<String> = colours
             .iter()
-            .take(is_mixed.iter().filter(|&&mixed| !mixed).count())
+            .take(physical_count)
             .filter_map(|value| value.token())
             .collect();
+        let component_texts: Vec<String> = components
+            .iter()
+            .map(|value| value.token().unwrap_or_default())
+            .collect();
+        let types = &self.settings.filament.gcode.filament_type.0;
+        let supports = &self.settings.filament.gcode.filament_is_support.0;
+        let physical_types: Vec<String> = (0..physical_count)
+            .map(|slot| {
+                let raw_type = types
+                    .get(slot)
+                    .or_else(|| types.first())
+                    .cloned()
+                    .unwrap_or_default();
+                let support = supports
+                    .get(slot)
+                    .or_else(|| supports.first())
+                    .is_some_and(|value| value.0);
+                let kind = match (support, raw_type.as_str()) {
+                    (true, "PLA") => "PLA-S".to_owned(),
+                    (true, "PA") => "PA-S".to_owned(),
+                    _ => raw_type,
+                };
+                if kind.is_empty() {
+                    "PLA".to_owned()
+                } else {
+                    kind
+                }
+            })
+            .collect();
+        let mismatched = crate::filament_mixer::check_mixed_filament_type_consistency(
+            &is_mixed,
+            &component_texts,
+            &physical_types,
+        );
         let mut updated = self.documents.project_settings_raw.clone();
         let mut changed = false;
         let mut next_colours = colours.clone();
@@ -42,38 +77,51 @@ impl Project {
             if !mixed {
                 continue;
             }
-            let parsed_components = components
+            let parsed_components: Vec<usize> = component_texts
                 .get(index)
-                .and_then(RawConfigValue::token)
                 .map(|text| {
                     text.split(',')
                         .filter_map(|item| item.trim().parse::<usize>().ok())
-                        .collect::<Vec<_>>()
+                        .collect()
                 })
                 .unwrap_or_default();
-            let parsed_ratios = ratios
+            if parsed_components.len() < 2
+                || parsed_components
+                    .iter()
+                    .any(|&component| component == 0 || component > physical_count)
+                || mismatched.contains(&index)
+            {
+                continue;
+            }
+            let parsed_ratios: Vec<i32> = ratios
                 .get(index)
                 .and_then(RawConfigValue::token)
                 .map(|text| {
                     text.split(',')
                         .filter_map(|item| item.trim().parse::<f32>().ok())
                         .map(|value| (value * 100.0 + 0.5) as i32)
-                        .collect::<Vec<_>>()
+                        .collect()
                 })
                 .unwrap_or_default();
-            if parsed_components.len() != 2
-                || parsed_ratios.len() != parsed_components.len()
-                || parsed_components
-                    .iter()
-                    .any(|&component| component == 0 || component > physical.len())
-            {
-                continue;
-            }
-            let colours = [
-                physical[parsed_components[0] - 1].as_str(),
-                physical[parsed_components[1] - 1].as_str(),
-            ];
-            let colour = blend_color_multi(colours, [parsed_ratios[0], parsed_ratios[1]]);
+            let weights = if parsed_ratios.len() == parsed_components.len() {
+                parsed_ratios
+            } else {
+                let count = parsed_components.len();
+                let base = 100 / count as i32;
+                let mut even = vec![base; count];
+                even[0] += 100 - base * count as i32;
+                even
+            };
+            let hex_colours: Vec<&str> = parsed_components
+                .iter()
+                .map(|&component| {
+                    physical
+                        .get(component - 1)
+                        .map(String::as_str)
+                        .unwrap_or("#808080")
+                })
+                .collect();
+            let colour = blend_color_multi(&hex_colours, &weights);
             let Some(slot) = next_colours.get_mut(index) else {
                 continue;
             };
@@ -105,11 +153,10 @@ impl Project {
     /// the slot, and `blend_mixed_color` of the current colours (`:4324-4333`) where the colour keys reach it.
     pub(crate) fn apply_mixed_edit(&mut self, edit: MixedEdit) -> Result<(), SliceError> {
         let slots = self.filament_slots();
-        let colour = blend_color_multi(
-            edit.components
-                .map(|slot| slots[slot as usize - 1].colour.as_str()),
-            edit.ratios,
-        );
+        let colours = edit
+            .components
+            .map(|slot| slots[slot as usize - 1].colour.as_str());
+        let colour = blend_color_multi(&colours, &edit.ratios);
         let mut raw = self.documents.project_settings_raw.clone();
         for (key, value, grown) in [
             (

@@ -149,6 +149,15 @@ pub(crate) fn select_imported_project_presets(
 }
 
 impl OpenedSelection {
+    pub(crate) fn sync_mixed_filament_colours(
+        &mut self,
+        project: &mut Project,
+    ) -> Result<(), SliceError> {
+        project.sync_mixed_filament_colours()?;
+        self.raw = project.documents().project_settings_raw.clone();
+        Ok(())
+    }
+
     pub(crate) fn apply(
         &self,
         project: &mut Project,
