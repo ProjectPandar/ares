@@ -98,3 +98,9 @@ pub(super) fn print_object_id_for_plates(
 pub(in crate::project::export) fn arranged_plate_object_offset(arranged: bool) -> u32 {
     if arranged { 2 } else { 0 }
 }
+
+/// `PartPlateList::load_from_3mf_structure` recreates every saved plate and its
+/// `Print` (`PartPlate.cpp:8537-8605,6577-6605`), allocating 1 + (1 + 2) IDs per plate.
+pub(in crate::project::export) fn reloaded_plate_object_offset(saved_plates: u32) -> u32 {
+    saved_plates * 4
+}

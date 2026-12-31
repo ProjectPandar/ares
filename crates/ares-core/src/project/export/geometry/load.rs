@@ -4,6 +4,7 @@ use super::*;
 
 mod build;
 mod cli_input;
+mod mesh;
 pub(super) use build::FinishPlainLoad;
 pub(super) use build::finish_plain_load;
 pub(crate) use build::plain_loaded_object;
@@ -291,6 +292,7 @@ fn obj(
         obj_offsets: true,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 
@@ -317,6 +319,7 @@ fn amf(
         obj_offsets: true,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 
@@ -342,6 +345,7 @@ fn drc(
         obj_offsets: true,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
 }
 
@@ -372,32 +376,6 @@ fn plain(
         obj_offsets: false,
         source_origins: None,
         saved_count: 0,
+        ground_from: 0,
     })
-}
-
-impl Mesh {
-    fn center(&mut self) -> Result<[f64; 3], SliceError> {
-        let Some(&first) = self.vertices.first() else {
-            return Err(invalid("empty mesh"));
-        };
-        if self.triangles.is_empty() {
-            return Err(invalid("empty mesh"));
-        }
-        let mut offset = [0.0; 3];
-        for (axis, offset) in offset.iter_mut().enumerate() {
-            let (min, max) = self
-                .vertices
-                .iter()
-                .fold((first[axis], first[axis]), |(min, max), p| {
-                    (min.min(p[axis]), max.max(p[axis]))
-                });
-            let center = (f64::from(min) + f64::from(max)) * 0.5;
-            let shift = center as f32;
-            for vertex in &mut self.vertices {
-                vertex[axis] -= shift;
-            }
-            *offset = center;
-        }
-        Ok(offset)
-    }
 }

@@ -93,6 +93,8 @@ pub(crate) fn build_plain_load(
         saved_count,
     } = inputs;
     let project_presets = project.documents().project_presets.clone();
+    let bbl_family = embedded.as_ref().is_some_and(|entry| entry.bbl_family)
+        || project.documents().bbl_family_3mf;
     let mut loaded: Vec<_> = project.objects().iter().collect();
     loaded.sort_by_key(|object| object.id());
     if loaded.is_empty() {
@@ -101,7 +103,10 @@ pub(crate) fn build_plain_load(
     let mut objects = Vec::with_capacity(loaded.len());
     for (position, loaded_object) in loaded.into_iter().enumerate() {
         let saved_object = position < saved_count;
-        let source = plain_loaded_object(loaded_object, ground && !published && !saved_object)?;
+        let source = plain_loaded_object(
+            loaded_object,
+            ground && !published && !saved_object && !bbl_family,
+        )?;
         let mut parts = Vec::with_capacity(source.volumes.len());
         for (index, volume) in source.volumes.iter().enumerate() {
             let mut part = model_part(volume);
@@ -262,6 +267,7 @@ pub(in crate::project::export) struct FinishPlainLoad<'a> {
     pub(in crate::project::export) obj_offsets: bool,
     pub(in crate::project::export) source_origins: Option<&'a [(String, i32)]>,
     pub(in crate::project::export) saved_count: usize,
+    pub(in crate::project::export) ground_from: usize,
 }
 
 pub(in crate::project::export) fn finish_plain_load(
@@ -280,6 +286,7 @@ pub(in crate::project::export) fn finish_plain_load(
         obj_offsets,
         source_origins,
         saved_count,
+        ground_from,
     } = inputs;
     project = compose_plain(project, filename, presets, overrides, options.uptodate)?;
     if presets.settings.is_empty()
@@ -290,7 +297,12 @@ pub(in crate::project::export) fn finish_plain_load(
     }
     // OrcaSlicer.cpp:1969-1978 grounds the objects at load, before the transforms.
     if ground {
-        project.ensure_import_objects_on_bed();
+        if ground_from == 0 {
+            project.ensure_import_objects_on_bed();
+        } else {
+            let indices: Vec<usize> = (ground_from..project.objects().len()).collect();
+            project.ensure_objects_on_bed(&indices);
+        }
     }
     if !options.transforms.is_empty() {
         project.apply_cli_saved_transforms(None, options.transforms)?;

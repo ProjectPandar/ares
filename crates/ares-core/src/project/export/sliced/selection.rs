@@ -15,6 +15,9 @@ use super::{
     placed::{PlacedPlates, place_model},
     sliced_member, write_package,
 };
+mod selected;
+use selected::organized_objects;
+
 use crate::{
     CliPlateFailure, CliUpwardMachine, LoadSettingsSliceRequest,
     options::flush_matrix,
@@ -101,7 +104,9 @@ impl CliSavedSlicedProject<'_> {
         let export_full = transformed.as_ref().unwrap_or(full);
         let mut scoped = export_full.copy_for_slice();
         scoped.prepare_import_scope(selected);
-        let repetitions = selected.and_then(|plate| Repetitions::new(&scoped, plate, &context));
+        let mut reloaded = scoped.copy_for_slice();
+        reloaded = crate::plater::reload_slice_plate_membership(reloaded);
+        let repetitions = selected.and_then(|plate| Repetitions::new(&reloaded, plate, &context));
         let plate_count = full.plates().len();
         let (volumes, _) = validate_saved_objects(&scoped, true).map_err(invalid)?;
         // The importer has allocated the objects and instances before it filters
@@ -149,6 +154,9 @@ impl CliSavedSlicedProject<'_> {
         if let Some(copies) = &repetitions {
             copies.append_to(&mut model);
         }
+        let source_objects = scoped.objects().to_vec();
+        let original_objects = std::mem::take(&mut model.objects);
+        let bbl_family = export_full.documents().bbl_family_3mf;
         let mut export_project = repetitions.map_or(scoped, |copies| copies.project);
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
         // cover relationships only fill absent items (already merged into
@@ -185,11 +193,22 @@ impl CliSavedSlicedProject<'_> {
         let mut stored_members = Vec::new();
         let mut mesh_resources = None;
         let placed = |project: &crate::Project| {
-            let order: Vec<u32> = project
+            let reset_restored = repetitions.is_some()
+                && project.cli_repetitions_arranged
+                && project.cli_sliced_count.is_none();
+            let (organized, keep) = organized_objects(
+                project,
+                &source_objects,
+                &original_objects,
+                (reset_restored, bbl_family),
+            );
+            model.objects = organized;
+            export_project = project.copy_for_slice();
+            export_project.retain_objects(&keep);
+            let order: Vec<u32> = export_project
                 .objects()
                 .iter()
                 .map(crate::ProjectObject::id)
-                .filter(|id| export_project.objects().iter().any(|o| o.id() == *id))
                 .collect();
             stored_members = sort_objects(&mut export_project, &mut model, &order)?;
             mesh_resources = MeshResources::for_selection(&export_project);
@@ -203,47 +222,52 @@ impl CliSavedSlicedProject<'_> {
             placed.arranged |= image_changes.arranged;
             Ok(placed)
         };
-        let complete =
-            |placed: &PlacedPlates, id: u32, mut processed: crate::ProcessedGCode, report| {
-                let mut archive = processed
-                    .archive
-                    .take()
-                    .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
-                project_presets = archive.project_presets.clone();
-                let count = archive.objects.len() as u32;
-                publish(id, &processed.gcode, archive.statistics.as_deref(), &report)?;
-                archive.plate_instances = if plate_count == 0 && !placed.arranged {
-                    // Only a restored plate, shrinking (OrcaSlicer.cpp:5617) or arranging
-                    // assigns the instances to a plate.
-                    Vec::new()
-                } else {
-                    placed.members(
-                        id,
-                        archive.gcode_object_names,
-                        &archive.model_order,
-                        &archive.plate_instances,
-                    )
-                };
-                let (config, member) = sliced_member(
-                    processed,
-                    archive,
-                    (id, first_id + arranged_plate_object_offset(placed.arranged)),
-                    (
-                        !min_save,
-                        !min_save
-                            && sliced_paths.iter().any(|path| {
-                                super::super::saved_assets::is_saved_sliced_member(path, id)
-                            }),
-                        catalog,
-                        EffectivePlate::find(&placed.settings, id),
-                    ),
-                );
-                first_id += count;
-                settings = config;
-                members.push(member);
-                completed.push((id, report));
-                Ok(())
+        let complete = |placed: &PlacedPlates,
+                        id: u32,
+                        mut processed: crate::ProcessedGCode,
+                        report| {
+            let mut archive = processed
+                .archive
+                .take()
+                .ok_or_else(|| invalid("sliced export requires captured plate data"))?;
+            project_presets = archive.project_presets.clone();
+            let count = archive.objects.len() as u32;
+            publish(id, &processed.gcode, archive.statistics.as_deref(), &report)?;
+            archive.plate_instances = if plate_count == 0 && !placed.arranged {
+                // Only a restored plate, shrinking (OrcaSlicer.cpp:5617) or arranging
+                // assigns the instances to a plate.
+                Vec::new()
+            } else {
+                placed.members(
+                    id,
+                    archive.gcode_object_names,
+                    &archive.model_order,
+                    &archive.plate_instances,
+                )
             };
+            let (config, member) = sliced_member(
+                processed,
+                archive,
+                (
+                    id,
+                    first_id + arranged_plate_object_offset(placed.arranged) + placed.reload_offset,
+                ),
+                (
+                    !min_save,
+                    !min_save
+                        && sliced_paths.iter().any(|path| {
+                            super::super::saved_assets::is_saved_sliced_member(path, id)
+                        }),
+                    catalog,
+                    EffectivePlate::find(&placed.settings, id),
+                ),
+            );
+            first_id += count;
+            settings = config;
+            members.push(member);
+            completed.push((id, report));
+            Ok(())
+        };
         let source = ProjectSource {
             filename: "",
             transforms: context.cli_saved_transforms().to_vec(),

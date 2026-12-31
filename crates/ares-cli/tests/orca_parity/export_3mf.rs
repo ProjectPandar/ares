@@ -299,7 +299,6 @@ fn export_matches_native(
         String::from_utf8_lossy(&native.stderr)
     );
     let expected = archive_members(&path);
-
     let mut first = None;
     for _ in 0..2 {
         fs::remove_file(&path).unwrap();
@@ -318,7 +317,6 @@ fn export_matches_native(
         first = Some(bytes);
     }
 }
-
 pub(super) fn compare_archive_members(
     expected: &[(String, Vec<u8>)],
     actual: &[(String, Vec<u8>)],
@@ -354,7 +352,6 @@ pub(super) fn compare_archive_members(
         );
     }
 }
-
 pub(super) fn archive_members(path: &Path) -> Vec<(String, Vec<u8>)> {
     let mut zip = ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
     (0..zip.len())
@@ -366,11 +363,9 @@ pub(super) fn archive_members(path: &Path) -> Vec<(String, Vec<u8>)> {
         })
         .collect()
 }
-
 pub(super) fn synthetic_3mf() -> Vec<u8> {
     tetrahedron_3mf(false)
 }
-
 fn tetrahedron_3mf(rotated: bool) -> Vec<u8> {
     let model = r#"<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" name="Tetrahedron" type="model"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/></vertices><triangles><triangle v1="0" v2="2" v3="1"/><triangle v1="0" v2="1" v3="3"/><triangle v1="1" v2="2" v3="3"/><triangle v1="2" v2="0" v3="3"/></triangles></mesh></object></resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 100 100 0"/></build></model>"#;
     if rotated {
@@ -384,7 +379,6 @@ fn tetrahedron_3mf(rotated: bool) -> Vec<u8> {
     }
     geometry_3mf(model)
 }
-
 fn geometry_3mf(model: &str) -> Vec<u8> {
     let members = [
         (
