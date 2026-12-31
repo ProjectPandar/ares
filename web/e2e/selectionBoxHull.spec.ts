@@ -8,6 +8,7 @@ import { project, setView } from "./groupTransformPointer";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const fixture = readFileSync(`${root}tests/parity/plater-shading/selection-cylinder.3mf`);
+const partsFixture = readFileSync(`${root}tests/parity/plater-shading/selection-parts.3mf`);
 const coords = (page: Page) => page.getByRole("combobox", { name: "Coordinate system" });
 const c = Math.SQRT1_2;
 const rotation = [
@@ -26,8 +27,8 @@ const worldPoints = cylinder.map((v) => {
   return r.map((value, axis) => value + translate[axis]);
 });
 
-function expectedCorners(axes: number[][]): number[] {
-  const projected = worldPoints.map((p) => axes.map((axis) => axis[0] * p[0] + axis[1] * p[1] + axis[2] * p[2]));
+function expectedCorners(axes: number[][], points = worldPoints): number[] {
+  const projected = points.map((p) => axes.map((axis) => axis[0] * p[0] + axis[1] * p[1] + axis[2] * p[2]));
   const min = [0, 1, 2].map((axis) => Math.min(...projected.map((p) => p[axis])));
   const max = [0, 1, 2].map((axis) => Math.max(...projected.map((p) => p[axis])));
   const centerLocal = [0, 1, 2].map((axis) => (min[axis] + max[axis]) / 2);
@@ -108,4 +109,38 @@ test("the selection box uses the transformed convex hull vertices and follows a 
   expect(preview, "drag preview matrix").not.toBeNull();
   expect(moved, "box during drag").not.toBeNull();
   expect(sortedTriples(moved!)[0][0]).toBeGreaterThan(sortedTriples(before!)[0][0] + 1);
+});
+
+test("Object coordinates use the instance axes and the hull centre for one selected part", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openApp(page);
+  await importAppFixture(page, "selection-parts.3mf", new Uint8Array(partsFixture));
+  await poll(async () => (await uiProbe(page)).objects.length).toBe(1);
+  const object = page.getByTestId("object-list").locator(".object-row:not(.plate-row)").first();
+  await object.getByRole("button", { name: "Toggle parts" }).click();
+  await page
+    .getByTestId("object-list")
+    .locator(".object-row.object-part")
+    .filter({ hasText: "turned-part" })
+    .first()
+    .click();
+  await coords(page).selectOption("object");
+  const a15 = (15 * Math.PI) / 180;
+  const a30 = (30 * Math.PI) / 180;
+  const [c15, s15, c30, s30] = [Math.cos(a15), Math.sin(a15), Math.cos(a30), Math.sin(a30)];
+  const points = cylinder.map((v) => {
+    const p = [c30 * v[0] - s30 * v[1] + 18, s30 * v[0] + c30 * v[1] + 6, v[2]];
+    return [c15 * p[0] - s15 * p[1] + 110, s15 * p[0] + c15 * p[1] + 110, p[2] + 5];
+  });
+  await expectBox(
+    page,
+    expectedCorners(
+      [
+        [c15, s15, 0],
+        [-s15, c15, 0],
+        [0, 0, 1],
+      ],
+      points,
+    ),
+  );
 });
