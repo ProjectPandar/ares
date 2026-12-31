@@ -8,6 +8,8 @@ fn catalog() -> String {
     json!({"vendors": [], "imports": [{"profiles": [
         {"type": "machine", "name": "Acme M 0.4 nozzle", "printer_settings_id": "Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme M", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "250x0", "250x250", "0x250"], "printable_height": "250", "bed_custom_model": "src/a.stl", "bed_custom_texture": "src/b.svg"},
         {"type": "machine", "name": "Acme M 0.6 nozzle", "printer_settings_id": "Acme M 0.6 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme M", "printer_variant": "0.6", "nozzle_diameter": ["0.6"], "printable_area": ["0x0", "250x0", "250x250", "0x250"], "printable_height": "250"},
+        {"type": "machine", "name": "Acme One 0.4 nozzle", "printer_settings_id": "Acme One 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Acme One", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "150x0", "150x150", "0x150"], "printable_height": "120", "bed_custom_model": "0011/one.stl", "bed_custom_texture": "0011/one.svg", "machine_start_gcode": "ONE"},
+        {"type": "machine", "name": "Creality Ender-3 0.4 nozzle", "printer_settings_id": "Creality Ender-3 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "printer_model": "Creality Ender-3", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "220x0", "220x220", "0x220"], "printable_height": "250", "bed_custom_model": "2222/ender.stl", "bed_custom_texture": "2222/ender.svg", "machine_start_gcode": "ENDER"},
         {"type": "filament", "name": "Acme PLA @Acme M 0.4 nozzle", "filament_settings_id": ["Acme PLA @Acme M 0.4 nozzle"], "version": "2.5.5.0", "from": "User", "inherits": "", "filament_id": "GFAC01", "filament_vendor": ["Acme"], "filament_type": ["PLA"], "compatible_printers": ["Acme M 0.4 nozzle"]},
         {"type": "process", "name": "0.20mm Standard @Acme M 0.4 nozzle", "print_settings_id": "0.20mm Standard @Acme M 0.4 nozzle", "version": "2.5.5.0", "from": "User", "inherits": "", "layer_height": "0.2", "initial_layer_print_height": "0.2", "line_width": "0.4", "initial_layer_line_width": "0.4", "outer_wall_line_width": "0.4", "inner_wall_line_width": "0.4", "top_surface_line_width": "0.4", "sparse_infill_line_width": "0.4", "internal_solid_infill_line_width": "0.4", "support_line_width": "0.4", "wall_loops": "2", "top_shell_layers": "5", "bottom_shell_layers": "3", "compatible_printers": ["Acme M 0.4 nozzle"]}
     ]}]})
@@ -121,6 +123,7 @@ fn printer_creation_clones_filament_process_and_printer_with_conflicts() {
     let input = nozzle_input();
     let request = CreatePrinterPresetsRequest {
         input: input.clone(),
+        base_printer: String::new(),
         filament_sources: vec!["Acme PLA @Acme M 0.4 nozzle".into()],
         process_sources: vec!["0.20mm Standard @Acme M 0.4 nozzle".into()],
         process_template: true,
@@ -477,6 +480,7 @@ fn create_machine(catalog: &str, input: PrinterCreateInput) -> serde_json::Value
         catalog,
         &CreatePrinterPresetsRequest {
             input,
+            base_printer: String::new(),
             filament_sources: vec!["Acme PLA @Acme M 0.4 nozzle".into()],
             process_sources: vec!["0.20mm Standard @Acme M 0.4 nozzle".into()],
             process_template: true,
@@ -515,4 +519,40 @@ fn printer_creation_writes_custom_bed_files_and_nozzle_copies_source() {
     let copied = create_machine(&catalog, nozzle);
     assert_eq!(copied["bed_custom_model"], "src/a.stl");
     assert_eq!(copied["bed_custom_texture"], "src/b.svg");
+}
+
+#[test]
+fn nozzle_creation_uses_page2_as_base_and_page1_for_model_and_bed() {
+    let catalog = catalog();
+    let mut input = nozzle_input();
+    input.create_nozzle = true;
+    input.source_printer = "Acme One 0.4 nozzle".into();
+    input.nozzle = "0.6".into();
+    let result = create_printer_presets(
+        &catalog,
+        &CreatePrinterPresetsRequest {
+            input,
+            base_printer: "Creality Ender-3 0.4 nozzle".into(),
+            filament_sources: vec![],
+            process_sources: vec![],
+            process_template: false,
+            force_rewritten: false,
+            force_filament: false,
+            force_process: false,
+            timestamp: "2026_12_30_05_00_00".into(),
+        },
+    )
+    .unwrap();
+    let document = result.presets[0].document.clone();
+    assert_eq!(result.presets[0].name, "Acme One 0.6 nozzle");
+    assert_eq!(document["printer_model"], "Acme One");
+    assert_eq!(
+        document["printable_area"],
+        json!(["0x0", "150x0", "150x150", "0x150"])
+    );
+    assert_eq!(document["printable_height"], "120");
+    assert_eq!(document["bed_custom_model"], "0011/one.stl");
+    assert_eq!(document["bed_custom_texture"], "0011/one.svg");
+    assert_eq!(document["nozzle_diameter"], json!(["0.6"]));
+    assert_eq!(document["machine_start_gcode"], "ENDER");
 }
