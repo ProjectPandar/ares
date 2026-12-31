@@ -178,9 +178,16 @@ for (const lane of lanes) {
         expect(same, `${path} ${name} bytes`).toBe(true);
       }
       const stored = unzipSync(readFileSync(fixture(path)))[MODEL_SETTINGS];
-      expect(identifyIds(stored), `${path} instance numbers`).toEqual(
-        expect.arrayContaining(identifyIds(unpacked[MODEL_SETTINGS])),
+      const storedIds = identifyIds(stored);
+      const exportedIds = identifyIds(unpacked[MODEL_SETTINGS]);
+      // The page keeps unique file numbers and gives repeated labels fresh ones (`PlaterSession`).
+      expect(new Set(exportedIds).size, `${path} instance numbers are distinct`).toBe(exportedIds.length);
+      expect(storedIds, `${path} instance numbers`).toEqual(
+        expect.arrayContaining(exportedIds.filter((id) => storedIds.includes(id))),
       );
+      if (new Set(storedIds).size === storedIds.length) {
+        expect(storedIds, `${path} unique instance numbers stay`).toEqual(expect.arrayContaining(exportedIds));
+      }
       results.push({ fixture: path, members: order, bytes: actual.length });
     }
     writeFileSync(`${artifacts}generic-${lane}.json`, `${JSON.stringify(results, null, 2)}\n`);
