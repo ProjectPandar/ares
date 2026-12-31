@@ -84,7 +84,7 @@ export class Viewport {
   onPick?: (objectId: number | null) => void;
   onPickPlate?: (plate: number) => void;
   /** A right click without a drag where instances can be edited. */
-  onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+  onContextPick?: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;

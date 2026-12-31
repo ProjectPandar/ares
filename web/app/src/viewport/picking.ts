@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-type PickTarget = { object: number; volume: number } | { plate: number } | null;
+type PickTarget = { object: number; volume: number; instance: number } | { plate: number } | null;
 
 /** The object/volume or plate surface under a pointer event on `canvas`, or `null`. */
 function pick(
@@ -28,7 +28,11 @@ function pick(
   if (plateHit && (!objectHit || plateHit.distance < objectHit.distance))
     return { plate: plateHit.object.userData.plateIndex as number };
   return objectHit
-    ? { object: objectHit.object.userData.objectId as number, volume: objectHit.object.userData.volumeId as number }
+    ? {
+        object: objectHit.object.userData.objectId as number,
+        volume: objectHit.object.userData.volumeId as number,
+        instance: (objectHit.object.parent?.userData.ref as { instance?: number } | undefined)?.instance ?? 0,
+      }
     : null;
 }
 
@@ -46,7 +50,7 @@ export function attachPicking(
   handlers: {
     onPick: (objectId: number | null) => void;
     onPickPlate?: (plate: number) => void;
-    onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+    onContextPick: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
     layerEditing?: () => boolean;
   },
   signal: AbortSignal,

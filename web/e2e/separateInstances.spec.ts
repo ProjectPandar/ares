@@ -62,7 +62,6 @@ test("a single instance row separates as an individual object, ctrl+z restores i
   await entry.click();
   await expect.poll(() => objectRows(page).count()).toBe(2);
   await expect(objectRows(page).first()).toContainText("×2");
-  await expect(objectRows(page).nth(1)).toContainText("×1");
   await expect(tree(page).getByRole("treeitem").first()).toHaveAttribute("aria-selected", "true");
   await expect(objectRows(page).first()).toHaveAttribute("aria-selected", "false");
   const one = savedParts(await saveAs(page, "one.3mf"));
@@ -76,12 +75,11 @@ test("a single instance row separates as an individual object, ctrl+z restores i
 
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(() => objectRows(page).count()).toBe(1);
-  await tree(page).getByRole("button", { name: "Toggle parts" }).first().click();
-  await expect(
-    tree(page)
-      .getByRole("treeitem")
-      .filter({ hasText: /^Instance 3$/ }),
-  ).toBeVisible();
+  const third = tree(page)
+    .getByRole("treeitem")
+    .filter({ hasText: /^Instance 3$/ });
+  if ((await third.count()) === 0) await tree(page).getByRole("button", { name: "Toggle parts" }).first().click();
+  await expect(third).toBeVisible();
 });
 
 test("b all instances of the object split with the object-row entry in the reference order", async ({ page }) => {

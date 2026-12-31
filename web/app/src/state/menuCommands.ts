@@ -124,3 +124,20 @@ export async function deleteAllConnectors(object: number) {
     throw error;
   }
 }
+
+/** `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`): one snapshot, selection clears. */
+export async function separateInstances(object: number, instances: readonly number[]) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater || instances.length === 0) return;
+  takeSnapshot("Instances to Separated Objects");
+  try {
+    const layout = await plater.splitInstances(object, instances);
+    const refreshed = await plater.scene();
+    if (useApp.getState().plater !== plater) return;
+    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
+    applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
