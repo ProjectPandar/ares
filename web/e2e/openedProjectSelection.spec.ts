@@ -1,0 +1,155 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, type Page } from "@playwright/test";
+import { strToU8, unzipSync, zipSync } from "fflate";
+import { test } from "./failureDiagnostics";
+import { openProject, saveProject, slicePlate, status } from "./mixedFilamentProject";
+import { expectNative } from "./presetDraftNative";
+import { choose } from "./presetSliceHelpers";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const artifacts = `${root}target/web-e2e/opened-project-selection/`;
+const fixture = (name: string) => `${root}tests/parity/opened-preset-selection/${name}`;
+const P1 = `${root}tests/parity/mixed-filament-runtime/physical-control.3mf`;
+const OWN = fixture("own-printer-my-x1c.3mf");
+const P2 = fixture("p2-no-list.3mf");
+const P2_LIST = fixture("p2-list.3mf");
+const P3 = fixture("p3-missing-printer.3mf");
+
+const combo = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+async function expectBoxes(page: Page, boxes: [string, string, string, ...string[]]) {
+  await expect(combo(page, "Printer preset")).toHaveText(boxes[0]);
+  await expect(combo(page, "Process preset")).toHaveText(boxes[1]);
+  for (const [index, name] of boxes.slice(2).entries()) {
+    await expect(combo(page, `Filament ${index + 1} preset`)).toHaveText(name);
+  }
+}
+
+async function groups(page: Page, name: string) {
+  await combo(page, name).click();
+  const list = page.getByRole("listbox", { name, exact: true });
+  const value = await list.evaluate((element) =>
+    [...element.querySelectorAll(":scope > [role=group]")].map((group) => ({
+      title: group.getAttribute("aria-label")!,
+      options: [...group.querySelectorAll(":scope > [role=option]")].map((option) => option.textContent!),
+      submenus: [...group.querySelectorAll(":scope > [role=group]")].map((submenu) => [
+        submenu.getAttribute("aria-label")!,
+        [...submenu.querySelectorAll("[role=option]")].map((option) => option.textContent!),
+      ]),
+    })),
+  );
+  await page.keyboard.press("Escape");
+  return value;
+}
+
+test("a) opened project boxes and stars follow the original window", async ({ page }) => {
+  await openProject(page, P1);
+  await expectBoxes(page, [
+    "Bambu Lab X1 Carbon 0.4 nozzle",
+    "0.20mm Standard @BBL X1C",
+    "Bambu PLA Basic @BBL X1C",
+    "Bambu PLA Basic @BBL X1C",
+    "Bambu PLA Basic @BBL X1C",
+  ]);
+  await openProject(page, P2);
+  await expectBoxes(page, [
+    "Bambu Lab X1 Carbon 0.4 nozzle",
+    "0.20mm Standard @BBL X1C",
+    "* P2 PLA",
+    "Bambu PLA Basic @BBL X1C",
+    "Bambu PLA Basic @BBL X1C",
+  ]);
+  await openProject(page, P2_LIST);
+  await expectBoxes(page, [
+    "Bambu Lab X1 Carbon 0.4 nozzle",
+    "* 0.20mm Standard @BBL X1C",
+    "* P2 PLA",
+    "Bambu PLA Basic @BBL X1C",
+    "Bambu PLA Basic @BBL X1C",
+  ]);
+  await openProject(page, OWN);
+  await expectBoxes(page, [
+    "My X1C",
+    "0.20mm Standard @BBL X1C",
+    "* P2 PLA",
+    "Bambu PLA Basic @BBL X1C",
+    "Bambu PLA Basic @BBL X1C",
+  ]);
+});
+
+test("b) opened project lists the project presets and the same system groups as a new project", async ({ page }) => {
+  await openProject(page, P2_LIST);
+  const process = await groups(page, "Process preset");
+  expect(process.map(({ title }) => title)).toEqual(expect.arrayContaining(["Project presets", "System presets"]));
+  expect(process.find(({ title }) => title === "Project presets")?.options).toContain("0.20mm Standard @BBL X1C");
+  expect(process.find(({ title }) => title === "System presets")?.submenus.length).toBeGreaterThan(0);
+  const filaments = await groups(page, "Filament 1 preset");
+  expect(filaments.map(({ title }) => title)).toEqual(expect.arrayContaining(["Project presets", "System presets"]));
+  expect(filaments.find(({ title }) => title === "Project presets")?.options).toContain("P2 PLA");
+  const system = filaments.find(({ title }) => title === "System presets")!;
+  expect(system.submenus.map(([vendor]) => vendor)).toEqual(expect.arrayContaining(["Bambu", "Generic"]));
+  expect(system.submenus.flatMap(([, names]) => names)).toContain("Bambu PLA Basic @BBL X1C");
+});
+
+test("c) choosing another filament for slot 2 keeps slot 1 and the process edits and matches Native", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  mkdirSync(artifacts, { recursive: true });
+  const work = `${artifacts}c/`;
+  mkdirSync(work, { recursive: true });
+  await openProject(page, P2_LIST);
+  await choose(page, "Filament 2 preset", "System presets", "Bambu PLA Matte @BBL X1C");
+  const capture = `${work}plate_1.gcode`;
+  const gcode = await slicePlate(page, capture);
+  expect(gcode).toMatch(/^; nozzle_temperature = 220,/m);
+  expect(gcode).toMatch(/^; layer_height = 0\.3$/m);
+  const saved = `${work}saved.3mf`;
+  await saveProject(page, saved);
+  await expectNative(capture, saved, work);
+});
+
+test("d) untouched P2 with the list slices like Native", async ({ page }) => {
+  test.setTimeout(600_000);
+  mkdirSync(artifacts, { recursive: true });
+  const work = `${artifacts}d/`;
+  mkdirSync(work, { recursive: true });
+  await openProject(page, P2_LIST);
+  const capture = `${work}plate_1.gcode`;
+  await slicePlate(page, capture);
+  await expectNative(capture, P2_LIST, work);
+});
+
+test("e) save after c matches the original save and reopening keeps the boxes", async ({ page }) => {
+  test.setTimeout(600_000);
+  mkdirSync(artifacts, { recursive: true });
+  const work = `${artifacts}e/`;
+  mkdirSync(work, { recursive: true });
+  await openProject(page, P2_LIST);
+  await choose(page, "Filament 2 preset", "System presets", "Bambu PLA Matte @BBL X1C");
+  const saved = `${work}saved.3mf`;
+  const config = await saveProject(page, saved);
+  const entries = unzipSync(readFileSync(saved));
+  const original = unzipSync(readFileSync(P2_LIST));
+  original["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
+  writeFileSync(`${work}reference.3mf`, zipSync(entries));
+  expect(config.filament_settings_id).toEqual(["P2 PLA", "Bambu PLA Matte @BBL X1C", "Bambu PLA Basic @BBL X1C"]);
+  expect(config.layer_height).toBe("0.3");
+  await openProject(page, saved);
+  await expectBoxes(page, [
+    "Bambu Lab X1 Carbon 0.4 nozzle",
+    "* 0.20mm Standard @BBL X1C",
+    "* P2 PLA",
+    "Bambu PLA Matte @BBL X1C",
+    "Bambu PLA Basic @BBL X1C",
+  ]);
+});
+
+test("f) P3 missing printer has empty filament boxes", async ({ page }) => {
+  await openProject(page, P3);
+  await expect(combo(page, "Printer preset")).toHaveText("Bambu Lab Not Installed 0.4 nozzle(p3.3mf)");
+  await expect(combo(page, "Process preset")).toHaveText("0.20mm Standard @BBL X1C");
+  for (let slot = 1; slot <= 3; slot++) await expect(combo(page, `Filament ${slot} preset`)).toHaveText("");
+  await expect(status(page)).toHaveText("Ready to slice");
+});
