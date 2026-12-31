@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { backupDb, FIXTURE, openBackedUp, repositoryRoot, stored, tick } from "./autoBackupPage";
+import { nextPage, backupDb, FIXTURE, openBackedUp, repositoryRoot, stored, tick } from "./autoBackupPage";
 import { discardProject } from "./projectDrop";
 
 test("(l) New Project with No removes the backup", async ({ page }) => {
@@ -50,13 +50,6 @@ test("(n) opening a damaged file keeps the old project and its backup", async ({
   await expect(page.getByTestId("object-list").getByRole("treeitem")).toHaveCount(4);
   expect(await stored(page)).toEqual([1, 2]);
 });
-
-async function nextPage(page: import("@playwright/test").Page) {
-  const next = await page.context().newPage();
-  await next.goto("/");
-  await next.locator(".engine-dot.ready").waitFor({ timeout: 60_000 });
-  return next;
-}
 
 test("(o) leaving after the browser's question deletes the backup at the next start", async ({ page }) => {
   test.setTimeout(120_000);

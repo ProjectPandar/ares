@@ -63,13 +63,13 @@ export async function seed(page: Page, failOpen = false) {
   );
 }
 
-export async function open(page: Page, failOpen = false) {
+export async function open(page: Page, failOpen = false, fixture = FIXTURE) {
   page.setDefaultTimeout(20_000);
   await seed(page, failOpen);
   await page.clock.install();
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${FIXTURE}`);
+  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${fixture}`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
 }
@@ -137,3 +137,10 @@ export const stored = async (page: Page) => {
   const { owners, members } = await backupDb(page);
   return [owners.length, members.length];
 };
+
+export async function nextPage(page: Page) {
+  const next = await page.context().newPage();
+  await next.goto("/");
+  await next.locator(".engine-dot.ready").waitFor({ timeout: 60_000 });
+  return next;
+}

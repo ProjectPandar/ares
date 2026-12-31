@@ -303,3 +303,13 @@ test("(k) the preference row switches the backup and moves the next one", async 
   await expect(dialog.getByRole("checkbox", { name: "Auto backup", exact: true })).toBeChecked();
   await expect(dialog.getByRole("textbox", { name: "Auto backup interval in seconds", exact: true })).toHaveValue("60");
 });
+
+test("(l) an imported model is backed up on its first tick", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, false, "tests/parity/cube10.stl");
+  await tick(page);
+  await expect
+    .poll(() => page.evaluate(async () => (await indexedDB.databases()).some((db) => db.name === "ares-backup")))
+    .toBe(true);
+  await expect.poll(async () => (await backupDb(page)).owners.length, { timeout: 30_000 }).toBe(1);
+});
