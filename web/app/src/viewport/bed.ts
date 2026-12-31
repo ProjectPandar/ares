@@ -19,7 +19,7 @@ export function buildPlates(
   const labelSize = 0.08 * Math.max(...xs) - 0.08 * Math.min(...xs);
   origins.forEach(([x, y], index) => {
     const outline = origins.length > 1 && index === current ? materials.current : materials.outline;
-    const plate = buildBed(shape, materials, outline);
+    const plate = buildBed(shape, materials, outline, index);
     if (origins.length > 1) {
       const label = buildLabel(String(index + 1), outline.color.getHex(), labelSize);
       label.position.set(Math.min(...xs) + labelSize / 2, Math.max(...ys) + labelSize * 0.7, 0);
@@ -112,11 +112,13 @@ function buildBed(
   { polygon }: BedShape,
   materials: PlateMaterials,
   outlineMaterial: THREE.LineBasicMaterial,
+  plateIndex: number,
 ): THREE.Group {
   const group = new THREE.Group();
   const shape = new THREE.Shape(polygon.map(([x, y]) => new THREE.Vector2(x, y)));
   const surface = new THREE.Mesh(new THREE.ShapeGeometry(shape), materials.bed);
   surface.position.z = -0.05;
+  surface.userData.plateIndex = plateIndex;
   group.add(surface);
 
   const xs = polygon.map(([x]) => x);

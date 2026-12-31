@@ -1,17 +1,16 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { importFile, importPathFiles, openThreeMf, slicePlate } from "../state/actions";
-import { exportSlicedFile } from "../state/exports";
+import { importFile, importPathFiles, openThreeMf } from "../state/actions";
+import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
+import { registerShortcutHost } from "../shortcuts/host";
 import { extractDroppedPathFiles } from "./dropEntries";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
 import { DevicesPage } from "../devices/DevicesPage";
-import { deselectAll } from "../state/selection";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
 import { AboutDialog } from "./AboutDialog";
-import { cmdDown, isShortcut, preferencesChord } from "./keys";
 import { LoadWarning } from "./LoadWarning";
 import { FixModelNotices } from "./FixModelNotices";
 import { ObjectInfoNotice } from "./ObjectInfoNotice";
@@ -60,8 +59,10 @@ export function Shell() {
   const renameMessage = useApp((state) => state.renameMessage);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [preferencesTab, setPreferencesTab] = useState<"general" | "control" | "graphics">("general");
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
@@ -86,54 +87,41 @@ export function Shell() {
     if (!signedIn && pathname === "/devices") void router.navigate({ to: "/prepare" });
   }, [signedIn, pathname, router]);
 
-  // MainFrame key handler (Ctrl+O/I/R/G) and plater keys: ? list, Esc deselect, Tab switches tabs.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (cmdDown(event) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        if (pathname !== "/preview" && pathname !== "/devices")
-          window.dispatchEvent(new Event("ares:open-settings-search"));
-        return;
-      }
-      if (!isShortcut(event) || event.altKey) return;
-      const { engine: status, loadingFile, scene, slice } = useApp.getState();
-      if (preferencesChord(event)) {
-        event.preventDefault();
-        setPreferencesOpen(true);
-        return;
-      }
-      if (cmdDown(event)) {
-        const key = event.key.toLowerCase();
-        if (event.shiftKey || !["o", "i", "r", "g"].includes(key)) return;
-        event.preventDefault();
-        if (key === "o" && status === "ready" && !loadingFile && slice.status !== "slicing")
-          projectInput.current!.click();
-        else if (key === "i" && status === "ready" && !loadingFile) importInput.current!.click();
-        else if (key === "r" && status === "ready" && scene) {
-          void slicePlate();
-          void router.navigate({ to: "/preview" });
-        } else if (key === "g") void exportSlicedFile(false);
-      } else if (event.key === "?") setShortcutsOpen(true);
-      else if (event.key === "Escape") deselectAll();
-      // GLCanvas3D::on_key: plain Tab on the canvas, i.e. while no control has focus.
-      else if (event.key === "Tab" && !event.shiftKey && event.target === document.body) {
-        event.preventDefault();
-        void router.navigate({ to: router.state.location.pathname === "/preview" ? "/prepare" : "/preview" });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [router, pathname]);
+  useEffect(
+    () =>
+      registerShortcutHost({
+        openPreferences: () => {
+          setPreferencesTab("general");
+          setPreferencesOpen(true);
+        },
+        openShortcuts: (page) => {
+          setShortcutsPage(page);
+          setShortcutsOpen(true);
+        },
+        openProjectDialog: () => projectInput.current?.click(),
+        openImportDialog: () => importInput.current?.click(),
+        sendToPrinter: () => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send"),
+        navigate: (target) => void router.navigate({ to: target }),
+      }),
+    [router],
+  );
+  useEffect(() => attachShortcutDispatcher(), []);
 
   return (
     <div className="shell">
       <TitleBar
         importInput={importInput}
         projectInput={projectInput}
-        onShortcuts={() => setShortcutsOpen(true)}
+        onShortcuts={() => {
+          setShortcutsPage(undefined);
+          setShortcutsOpen(true);
+        }}
         onAbout={() => setAboutOpen(true)}
         onSignIn={() => setCloudDialog("sign-in")}
-        onPreferences={() => setPreferencesOpen(true)}
+        onPreferences={() => {
+          setPreferencesTab("general");
+          setPreferencesOpen(true);
+        }}
       />
       <TabBar onPrint={() => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send")} />
       <main
@@ -211,8 +199,18 @@ export function Shell() {
           }
         />
       )}
-      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      {preferencesOpen && <PreferencesDialog onClose={() => setPreferencesOpen(false)} />}
+      {shortcutsOpen && (
+        <ShortcutsDialog
+          onClose={() => setShortcutsOpen(false)}
+          initialPage={shortcutsPage}
+          onPreferences={(tab) => {
+            setShortcutsOpen(false);
+            setPreferencesTab(tab);
+            setPreferencesOpen(true);
+          }}
+        />
+      )}
+      {preferencesOpen && <PreferencesDialog initialTab={preferencesTab} onClose={() => setPreferencesOpen(false)} />}
       <EngineCrashDialog />
       <DiscardProcessDialog />
       <SpiralVaseDialog />

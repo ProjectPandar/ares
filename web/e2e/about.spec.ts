@@ -15,7 +15,7 @@ const orca = /ORCA_SLICER_COMPATIBILITY_VERSION: &str = "([^"]+)"/.exec(
 async function openFromHelp(page: Page, item: string) {
   await page.getByRole("button", { name: "Help" }).click();
   const menu = page.getByRole("menu", { name: "Help" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Keyboard Shortcuts", "About Ares"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Keyboard Shortcuts?", "About Ares"]);
   await menu.getByRole("menuitem", { name: item }).click();
   await expect(menu).toHaveCount(0);
 }
@@ -32,7 +32,8 @@ test("Help opens the keyboard shortcuts and an About dialog with the release ver
 
   await openFromHelp(page, "Keyboard Shortcuts");
   const shortcuts = page.getByRole("dialog", { name: "Keyboard Shortcuts" });
-  await expect(shortcuts.getByRole("heading", { name: "Global shortcuts" })).toBeVisible();
+  await expect(shortcuts.getByRole("tab", { name: "Global", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(shortcuts.getByText("Preferences", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(shortcuts).toBeHidden();
 
