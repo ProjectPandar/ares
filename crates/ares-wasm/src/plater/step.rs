@@ -44,6 +44,7 @@ impl PlaterSession {
             session,
             filename,
             calibration_edits: None,
+            hand_over: Default::default(),
         })
     }
 
@@ -76,6 +77,7 @@ pub fn create_plater_session_from_step(
         session,
         filename,
         calibration_edits: None,
+        hand_over: Default::default(),
     })
 }
 
@@ -126,5 +128,6 @@ pub fn create_plater_session_from_step_with_profiles(
         session,
         filename,
         calibration_edits: None,
+        hand_over: Default::default(),
     })
 }

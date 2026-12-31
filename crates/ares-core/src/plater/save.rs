@@ -106,6 +106,11 @@ impl PlaterSession {
         self.window_slices.insert(plate, snapshot);
     }
 
+    /// Removes plate `plate`'s stored window slice for a hand-over to another session.
+    pub fn take_window_slice(&mut self, plate: u32) -> Option<crate::WindowSliceSnapshot> {
+        self.window_slices.remove(&plate)
+    }
+
     /// Window sliced-file export (`Plater::export_gcode_3mf`, `Plater.cpp:19666-19749`
     /// at v2.5.5): reuses the stored slice snapshots of `plates` (1-based ids)
     /// with the window `full_config_secure` settings, no re-slice.

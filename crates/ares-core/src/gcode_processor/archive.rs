@@ -1,5 +1,7 @@
 use crate::Transform3d;
 
+mod codec;
+
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SlicedArchiveObject {

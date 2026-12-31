@@ -21,6 +21,7 @@ mod emboss_text;
 mod filament;
 mod flushing_volumes;
 mod grouping;
+mod handover;
 mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
 mod export;
@@ -61,7 +62,6 @@ mod transform;
 mod volume_config;
 pub use calibration::create_temperature_calibration_session;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
-
 pub use model_files::{
     create_plater_session_from_model_file_with_profiles, create_plater_session_from_model_files,
     create_plater_session_from_model_files_with_profiles,
@@ -82,6 +82,7 @@ pub struct PlaterSession {
     /// The loaded file's name, for preset slicing (`ProfileSliceRequest::filename`).
     filename: String,
     calibration_edits: Option<ares_core::CalibrationPresetEdits>,
+    hand_over: handover::HandOverCapture,
 }
 
 /// Loads a model with selected presets into a plater session: an STL lands on the bed centre
@@ -111,6 +112,7 @@ pub fn create_plater_session_with_profiles(
         session,
         filename,
         calibration_edits: None,
+        hand_over: Default::default(),
     })
 }
 
@@ -313,6 +315,7 @@ impl PlaterSession {
             session,
             filename,
             calibration_edits: None,
+            hand_over: Default::default(),
         }
     }
 
@@ -334,6 +337,7 @@ impl PlaterSession {
             session,
             filename,
             calibration_edits: None,
+            hand_over: Default::default(),
         })
     }
 

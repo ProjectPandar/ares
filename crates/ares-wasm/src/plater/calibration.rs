@@ -61,6 +61,7 @@ pub fn create_temperature_calibration_session(
         session,
         filename,
         calibration_edits: Some(calibration_edits),
+        hand_over: Default::default(),
     })
 }
 
@@ -115,5 +116,6 @@ pub fn create_pressure_advance_calibration_session(
         session,
         filename,
         calibration_edits: Some(calibration_edits),
+        hand_over: Default::default(),
     })
 }

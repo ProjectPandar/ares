@@ -44,7 +44,11 @@ impl PlaterSession {
         if let Some(snapshot) = ares_core::WindowSliceSnapshot::take_from(&mut output) {
             self.session.store_window_slice(plate_id, snapshot);
         }
-        Ok(SliceOutput::from_processed(output).with_custom_gcodes(&self.custom_gcodes(plate)))
+        let (output, preview) = self.slice_output(output);
+        if let Some(preview) = preview {
+            self.hand_over.previews.insert(plate_id, preview);
+        }
+        Ok(output.with_custom_gcodes(&self.custom_gcodes(plate)))
     }
 
     /// Live validation for plate `plate` (1-based; first when omitted): same validation
@@ -139,8 +143,25 @@ impl PlaterSession {
         if let Some(snapshot) = ares_core::WindowSliceSnapshot::take_from(&mut output) {
             self.session.store_window_slice(plate_id, snapshot);
         }
-        Ok(SliceOutput::from_processed(output)
-            .with_custom_gcodes(&self.custom_gcodes(options.plate)))
+        let (output, preview) = self.slice_output(output);
+        if let Some(preview) = preview {
+            self.hand_over.previews.insert(plate_id, preview);
+        }
+        Ok(output.with_custom_gcodes(&self.custom_gcodes(options.plate)))
+    }
+}
+
+impl PlaterSession {
+    fn slice_output(
+        &self,
+        output: ares_core::ProcessedGCode,
+    ) -> (SliceOutput, Option<crate::PreviewHandOver>) {
+        if self.hand_over.enabled {
+            let (output, preview) = SliceOutput::from_processed_capture(output);
+            (output, Some(preview))
+        } else {
+            (SliceOutput::from_processed(output), None)
+        }
     }
 }
 

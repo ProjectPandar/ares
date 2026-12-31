@@ -43,6 +43,7 @@ async fn import_three_mf_inner(
         session,
         filename,
         calibration_edits: None,
+        hand_over: Default::default(),
     })
 }
 
