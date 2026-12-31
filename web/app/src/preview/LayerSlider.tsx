@@ -51,6 +51,8 @@ export function LayerSlider({
   const [dialog, setDialog] = useState<LayerTickDialog | null>(null);
   const [dialogLayer, setDialogLayer] = useState(0);
   const [hoverLayer, setHoverLayer] = useState<number | null>(null);
+  const [hoverTick, setHoverTick] = useState<number | null>(null);
+  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const plater = useApp((state) => state.plater);
   const scene = useApp((state) => state.scene);
   const currentPlate = useApp((state) => state.currentPlate);
@@ -76,6 +78,16 @@ export function LayerSlider({
   const toolChanges = markers.filter((marker) => marker.tick.type === "ToolChange");
   const markerAt = markers.find((marker) => marker.layer === value[selected]);
   const hover = hoverLayer !== null && hoverLayer <= last ? hoverLayer : null;
+  const hoverMarker = hoverTick === null ? null : (markers.find((marker) => marker.layer === hoverTick) ?? null);
+  const hoverTickTooltip = hoverMarker
+    ? tickTooltip(
+        hoverMarker,
+        pauseGcode,
+        templateGcode,
+        hoverMarker.layer > 0 ? layerTimeLabel(hoverMarker.layer - 1, times, zs) : "",
+      )
+    : "";
+  const hoverTooltip = hoverMarker ? hoverTickTooltip : hover !== null ? layerTimeLabel(hover, times, zs) : "";
 
   // The plate's ticks, read for the slider as `SetTicksValues` is given them; a
   // scene change can change the plate's filaments, and with them the mode.
@@ -133,6 +145,32 @@ export function LayerSlider({
     const ratio = Math.min(1, Math.max(0, (rect.bottom - clientY) / rect.height));
     return Math.trunc(Math.fround(Math.fround(last * ratio) + 0.5));
   };
+  // `draw_ticks`'s tick hover box (`IMSlider.cpp:759-775`) and `slider_hovered` excluding it
+  // (`:1047`): a pointer in the tick box shows the tick, not the grey mouse-position tick.
+  const tickAt = (clientX: number, clientY: number) => {
+    const rect = track.current!.getBoundingClientRect();
+    const center = rect.left + rect.width / 2;
+    let hit: (typeof markers)[number] | null = null;
+    for (const marker of markers) {
+      if (
+        Math.abs(clientX - center) <= 26 &&
+        Math.abs(clientY - (rect.bottom - fraction(marker.layer) * rect.height)) <= 8
+      )
+        hit = marker;
+    }
+    return hit;
+  };
+  const updateHover = (clientX: number, clientY: number) => {
+    const marker = tickAt(clientX, clientY);
+    if (marker) {
+      setHoverTick(marker.layer);
+      setHoverLayer(null);
+    } else {
+      setHoverTick(null);
+      setHoverLayer(hoverAt(clientY));
+    }
+    setPointer({ x: clientX, y: clientY });
+  };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     // Only the left button drags; the right one opens the menu of the selected thumb.
     if (event.button !== 0) return;
@@ -140,17 +178,19 @@ export function LayerSlider({
     const thumb: Thumb = oneLayer || Math.abs(layer - value[1]) <= Math.abs(layer - value[0]) ? 1 : 0;
     dragging.current = thumb;
     setHoverLayer(null);
+    setHoverTick(null);
+    setPointer(null);
     event.currentTarget.setPointerCapture(event.pointerId);
     moveLayerThumb(thumb, layer);
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (dragging.current !== null) moveLayerThumb(dragging.current, layerAt(event.clientY));
-    else setHoverLayer(hoverAt(event.clientY));
+    else updateHover(event.clientX, event.clientY);
   };
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     if (dragging.current === null) return;
     dragging.current = null;
-    setHoverLayer(hoverAt(event.clientY));
+    updateHover(event.clientX, event.clientY);
   };
   const onKeyDown = (thumb: Thumb) => (event: ReactKeyboardEvent) => {
     const step = STEP_KEYS[event.key];
@@ -183,7 +223,11 @@ export function LayerSlider({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerLeave={() => setHoverLayer(null)}
+        onPointerLeave={() => {
+          setHoverLayer(null);
+          setHoverTick(null);
+          setPointer(null);
+        }}
       >
         {toolChanges.length > 0 && (
           <div
@@ -266,6 +310,16 @@ export function LayerSlider({
             onContextMenu={onContextMenu(thumb)}
           />
         ))}
+        {hoverMarker && (
+          <div
+            className="layer-slider-tick-hover"
+            aria-hidden="true"
+            style={{ bottom: `${fraction(hoverMarker.layer) * 100}%` }}
+          >
+            <span className="left" />
+            <span className="right" />
+          </div>
+        )}
         {hover !== null && (
           <div
             className="layer-slider-hover-tick"
@@ -275,6 +329,11 @@ export function LayerSlider({
           >
             <span className="layer-slider-hover-line left" aria-hidden="true" />
             <span className="layer-slider-hover-line right" aria-hidden="true" />
+          </div>
+        )}
+        {hoverTooltip && pointer && (
+          <div className="layer-slider-tooltip" role="tooltip" style={{ left: pointer.x + 12, top: pointer.y + 16 }}>
+            {hoverTooltip}
           </div>
         )}
       </div>

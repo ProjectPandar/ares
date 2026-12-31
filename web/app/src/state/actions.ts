@@ -268,7 +268,9 @@ export async function slicePlate() {
  */
 export async function sliceAllPlates() {
   const { scene } = useApp.getState();
-  await slicePlates(scene?.plates.flatMap(({ instances }, index) => (instances.length ? [index] : [])) ?? []);
+  const nonempty = scene?.plates.flatMap(({ instances }, index) => (instances.length ? [index] : [])) ?? [];
+  if (nonempty.length > 1) useApp.setState({ allPlatesStats: true });
+  await slicePlates(nonempty);
 }
 
 /** The plate toolbar's all-plates statistics item: select it and run Slice All (`GLCanvas3D.cpp:10780-10790`). */

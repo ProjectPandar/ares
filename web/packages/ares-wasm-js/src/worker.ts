@@ -469,3 +469,5 @@ self.onmessage = ({ data: request }: MessageEvent<WorkerRequest>) => {
   // After a trap the earlier promise never settles; answer the new request directly.
   messageQueue = crash === undefined ? messageQueue.then(() => processMessage(request)) : processMessage(request);
 };
+
+export default self;

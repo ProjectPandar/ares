@@ -4,6 +4,7 @@ import { OrcaIcon } from "../shell/icons";
 import { activeFilamentNames, editFilamentSlots, filamentPalette } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { importedNames, selectFilament } from "../state/presets";
+import { rememberSlotEdit } from "../state/flushingVolumes";
 import { useApp } from "../state/store";
 import { filamentGroups } from "./filamentGroups";
 import { FilamentMapPanel } from "./FilamentMapPanel";
@@ -60,6 +61,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
     setError(undefined);
     setWorking(true);
     void editFilamentSlots(edit)
+      .then(() => rememberSlotEdit())
       .catch((cause: unknown) => setError(String(cause)))
       .finally(() => setWorking(false));
   };
