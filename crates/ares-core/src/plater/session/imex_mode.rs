@@ -263,15 +263,15 @@ impl PlaterSession {
                 min: [shape.0[0] + origin[0], shape.0[1] + origin[1]],
                 max: [shape.1[0] + origin[0], shape.1[1] + origin[1]],
             };
-            let ghosts = plate_ghosts(
+            let ghosts = plate_ghosts(PlateGhostInput {
                 printer,
                 firmware_managed,
-                &effective,
-                &head_filament_map,
-                &pem.0,
-                layouts.get(index),
-                extents,
-            );
+                active_mode: &effective,
+                plate_map: &head_filament_map,
+                pem: &pem.0,
+                layout: layouts.get(index),
+                bed_extents: extents,
+            });
             plates.push(PlateImexState {
                 stored,
                 effective,
@@ -355,16 +355,26 @@ fn head_filaments_for(project: &Project) -> BTreeMap<i32, Vec<i32>> {
     heads
 }
 
-#[allow(clippy::too_many_arguments)]
-fn plate_ghosts(
-    printer: &PrinterGCodeSourceOptions,
+struct PlateGhostInput<'a> {
+    printer: &'a PrinterGCodeSourceOptions,
     firmware_managed: bool,
-    active_mode: &str,
-    plate_map: &BTreeMap<i32, i32>,
-    pem: &[crate::OrcaInt],
-    layout: Option<&ImexZoneLayout>,
+    active_mode: &'a str,
+    plate_map: &'a BTreeMap<i32, i32>,
+    pem: &'a [crate::OrcaInt],
+    layout: Option<&'a ImexZoneLayout>,
     bed_extents: BoundingBoxf,
-) -> Vec<PlateImexGhost> {
+}
+
+fn plate_ghosts(input: PlateGhostInput<'_>) -> Vec<PlateImexGhost> {
+    let PlateGhostInput {
+        printer,
+        firmware_managed,
+        active_mode,
+        plate_map,
+        pem,
+        layout,
+        bed_extents,
+    } = input;
     if !printer.is_imex.0
         || active_mode.is_empty()
         || active_mode == IMEX_PRIMARY_MODE

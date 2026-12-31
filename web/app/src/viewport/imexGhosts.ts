@@ -92,6 +92,7 @@ export function rebuildGhosts(
           opacity: IMEX_GHOST_ALPHA,
           depthWrite: false,
           flatShading: true,
+          forceSinglePass: true,
           roughness: 0.75,
           metalness: 0.05,
           side: THREE.DoubleSide,
