@@ -149,11 +149,11 @@ pub(crate) fn prepare_plain(
 ) -> Result<PreparedPlain, SliceError> {
     let mut archive =
         ProjectArchive::open(input, ArchiveLimits::PROJECT).map_err(SliceError::model_read)?;
-    let has_model_settings = archive
-        .locate(&PackagePath::entry(b"Metadata/model_settings.config")?)
-        .is_some();
+    let has_model_settings = !archive
+        .matching_entries("Metadata/model_settings.config")
+        .is_empty();
     let relationships = archive
-        .read(&PackagePath::entry(b"_rels/.rels")?)
+        .read(&PackagePath::entry(b"_rels/.rels"))
         .map_err(SliceError::model_read)?;
     let relationships: super::super::super::relationships::Relationships =
         crate::project::xml::deserialize_xml(
@@ -183,14 +183,7 @@ pub(crate) fn prepare_plain(
     // `:4361-4392`); the loaded project supplies component expansion.
     let bbl_family = crate::project::load::is_bbl_family_metadata(&doc.metadata);
     let published = crate::project::load::is_published_3mf_metadata(&doc.metadata);
-    let root_model = PackagePath::entry(MODEL.as_bytes()).map_err(SliceError::model_read)?;
     for item in &doc.build.items {
-        if let Some(path) = item.path.as_deref() {
-            if root_model.resolve(path).map_err(SliceError::model_read)? == root_model {
-                return Err(SliceError::model_read(invalid("build item path")));
-            }
-            continue;
-        }
         if !doc
             .resources
             .objects
@@ -199,6 +192,9 @@ pub(crate) fn prepare_plain(
         {
             return Err(SliceError::model_read(invalid("expected one object")));
         }
+    }
+    if doc.build.items.iter().any(|item| item.path.is_some()) {
+        return Err(SliceError::model_read(invalid("build item path")));
     }
     let metadata: std::collections::BTreeMap<String, String> = doc
         .metadata

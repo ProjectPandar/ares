@@ -35,7 +35,7 @@ pub(in crate::project::export) fn drop_unreachable_splits(
         let name = path.as_str();
         let explained = name.starts_with("3D/Objects/")
             && name.ends_with(".model")
-            && has_no_mesh(&archive.read(&path)?)
+            && has_no_mesh(&archive.read_member(&path)?)
             && explains(project, name);
         let unreachable = name.ends_with(".model") && !reachable.contains(name);
         if !explained && !unreachable {
