@@ -1,6 +1,7 @@
 .compare-dialog {
   --width: 920px;
   overflow: visible;
+  height: min(720px, calc(100vh - 36px));
   max-height: calc(100vh - 36px);
   display: flex;
   flex-direction: column;
@@ -109,7 +110,8 @@
 .compare-group .compare-toggle {
   padding-left: 28px;
 }
-.compare-option td:first-child {
+.compare-option td:first-child,
+.compare-option .compare-label {
   padding-left: 62px;
 }
 .compare-option td:nth-child(2),
@@ -149,4 +151,80 @@
   border: 1px solid var(--border);
   border-radius: 2px;
   vertical-align: middle;
+}
+
+.compare-edit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.compare-transfer-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.compare-transfer-buttons {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.compare-tree .compare-check {
+  width: 26px;
+  padding-right: 0;
+}
+.compare-tree .compare-check input {
+  margin: 0;
+}
+.compare-tree .unticked .compare-toggle,
+.compare-tree .compare-option.unticked td {
+  color: #808080;
+}
+
+.compare-tree.compare-transfer th:nth-child(1),
+.compare-tree.compare-transfer td:nth-child(1) {
+  width: 26px;
+}
+.compare-tree.compare-transfer th:nth-child(2),
+.compare-tree.compare-transfer td:nth-child(2) {
+  width: 34%;
+}
+.compare-tree.compare-transfer th:nth-child(3),
+.compare-tree.compare-transfer td:nth-child(3) {
+  width: 33%;
+}
+.compare-tree.compare-transfer th:nth-child(4),
+.compare-tree.compare-transfer td:nth-child(4) {
+  width: 33%;
+}
+.compare-tree.compare-transfer .compare-option td:nth-child(2) {
+  padding-left: 62px;
+}
+.compare-tree.compare-transfer .compare-option td:nth-child(3),
+.compare-tree.compare-transfer .compare-option td:nth-child(4) {
+  padding-left: 8px;
+}
+
+.compare-dialog .compare-body {
+  flex: 1;
+  min-height: 0;
+}
+.compare-tree-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
+
+.compare-dialog .compare-body {
+  position: relative;
+  padding-bottom: 46px;
+}
+.compare-message {
+  position: absolute;
+  left: var(--dialog-padding);
+  right: var(--dialog-padding);
+  bottom: 12px;
+  margin: 0;
+  padding: 0;
 }

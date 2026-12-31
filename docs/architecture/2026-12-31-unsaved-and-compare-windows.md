@@ -281,6 +281,10 @@ exists in `web/app/src` or `crates/ares-core/src`.
 
 *Original 2.5.5 process comparison and the Ares read-only Compare presets window.*
 
+![Same two presets in 2.5.5 and Ares: 0.20mm Standard @BBL X1C vs 0.20mm Strength @BBL X1C](2026-12-31-compare-transfer-same-presets.png)
+
+*The same X1C process pair in the 2.5.5 window (left) and the Ares Compare presets window (right).*
+
 - First-window layout correction (A): the list is now a full-width fixed 50/25/25 % table
   with a grey heading row, left-aligned type/page/group/option indentation (8/22/36/50 px),
   a fixed 240 px scrolling list and a 22 x 22 non-shrinking wiki button; the 320 px viewport
@@ -293,7 +297,19 @@ exists in `web/app/src` or `crates/ares-core/src`.
   (`5e7c28ad3c`, `82b11afb49`). The outdated Stinger transfer test now switches to the
   incompatible Creality Ender-3 (`3e3a9bc856`).
 
-- Compare presets transfer (E3) and SyncExtruderParams (F) remain as proposed below.
+- E2b review repairs: printer boxes use `systemPrinters` + imported user printers; the filament
+  list with Show all off keeps visible installed/user presets; `preset_compare` applies the
+  selected preset's unsaved edits on either side and returns `different` from `dirty_options`
+  (childless `"A" vs "B"` root); compatibility updates replace dependents OnlyIfWasCompatible
+  after a choice or equal; group icons are `node_dot`, root icons `cog`/`spool`/`printer`,
+  General uses the Basic information icon; values follow `get_short_string`, colour bars,
+  Undefined colour sides and FullCompare on double click/context menu; bottom text clears on
+  an equal type (`fa1b8577b1`, `07c27b9b97`, `9436021ba8`).
+- E3 Transfer: the checkbox and tooltip, row checkboxes and grey unticked state, Transfer and
+  Cancel buttons, the dirty-active-preset enable rule and message, both hover texts, pure-key
+  whole-value writes with left unsaved edits, target selection, and printer extruder-count
+  resizing are implemented (`9bccdd6802`, `bb11229cfe` and the CSS follow-up).
+- SyncExtruderParams (F) remains as proposed below.
 
 ## 6. Proposal in slices (each with a red test first)
 

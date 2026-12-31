@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { OrcaIcon } from "../shell/icons";
 import { importedNames, presetCatalog } from "../state/presets";
+import { transferCompareValues } from "../state/compareTransfer";
 import { overrideTokens } from "../state/presetSlice";
 import { useApp } from "../state/store";
 import { comparePages } from "./compareLayout";
@@ -16,6 +17,11 @@ type Imports = ReturnType<typeof useApp.getState>["presetImports"];
 
 const KIND_NAME: Record<PresetKind, string> = { machine: "printer", filament: "filament", process: "process" };
 const STATUS_ICON: Record<Status, string> = { equal: "equal", not_equal: "not_equal", question: "question" };
+const TRANSFER_CHECK_TIP =
+  "If enabled, this dialog can be used for transfer selected values from left to right preset.";
+const TRANSFER_TIP =
+  "Transfer the selected options from left preset to the right.\nNote: New modified presets will be selected in settings tabs after close this dialog.";
+const DIRTY_TRANSFER_MESSAGE = "You can only transfer to current active profile because it has been modified.";
 
 const userFilaments = (imports: Imports) => {
   const names = importedNames(imports, "filament");
@@ -72,6 +78,9 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
   const systemPrinters = useApp((state) => state.systemPrinters);
   const installed = useApp((state) => state.installedFilaments);
   const defs = useApp((state) => state.configDefs);
+  const printerDraft = useApp((state) => state.printerDraft);
+  const processDraft = useApp((state) => state.processDraft);
+  const filamentDrafts = useApp((state) => state.filamentDrafts);
   const dialog = useRef<HTMLDialogElement>(null);
   const [allNames, setAllNames] = useState<Record<"filament" | "process", string[]> | null>(null);
   const [left, setLeft] = useState<Side>(() => ({
@@ -90,6 +99,13 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     right: null,
   });
   const [results, setResults] = useState<Record<PresetKind, PresetCompare> | null>(null);
+  const [useForTransfer, setUseForTransfer] = useState(false);
+  const [selectedOptions, setSelectedOptions] = useState<Record<PresetKind, string[]>>({
+    machine: [],
+    filament: [],
+    process: [],
+  });
+  const [hoverInfo, setHoverInfo] = useState<string | null>(null);
   const sideSeq = useRef({ left: 0, right: 0 });
   const machineNames = useMemo(() => {
     const names = [...systemPrinters.map(({ name }) => name), ...importedNames(imports, "machine")];
@@ -174,14 +190,18 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     const list = compatible?.filaments ?? allNames.filament;
     return list.filter((name) => name === selected || user.has(name) || installed.has(name));
   };
-  const tree: CompareTreeItem[] = results
-    ? PRESET_TYPE_ORDER.map((kind) => ({
-        kind,
-        left: left[kind],
-        right: right[kind],
-        pages: comparePages(kind, results[kind], defs),
-      })).filter((item) => results[item.kind].different)
-    : [];
+  const tree: CompareTreeItem[] = useMemo(
+    () =>
+      results
+        ? PRESET_TYPE_ORDER.map((kind) => ({
+            kind,
+            left: left[kind],
+            right: right[kind],
+            pages: comparePages(kind, results[kind], defs),
+          })).filter((item) => results[item.kind].different)
+        : [],
+    [results, left, right, defs],
+  );
   let bottom = "";
   for (const kind of PRESET_TYPE_ORDER) {
     const result = results?.[kind];
@@ -189,6 +209,31 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     if (result.message) bottom = result.message;
     else if (!result.different) bottom = "";
   }
+  const dirtyName = (kind: PresetKind): string | null => {
+    if (kind === "machine") return Object.keys(printerDraft).length > 0 ? (selection?.printer ?? null) : null;
+    if (kind === "process") return Object.keys(processDraft).length > 0 ? (selection?.process ?? null) : null;
+    const active = Object.entries(filamentDrafts).find(([, draft]) => Object.keys(draft).length > 0);
+    return active ? active[0] : null;
+  };
+  const canTransferKind = (kind: PresetKind) => {
+    const dirty = dirtyName(kind);
+    return dirty === null || right[kind] === dirty;
+  };
+  const hasSelection = PRESET_TYPE_ORDER.some((kind) => (selectedOptions[kind]?.length ?? 0) > 0);
+  const dirtyBlocks = hasSelection && PRESET_TYPE_ORDER.some((kind) => !canTransferKind(kind));
+  const transferEnabled = hasSelection && !dirtyBlocks;
+  const bottomText =
+    tree.length === 0 ? bottom : (hoverInfo ?? (useForTransfer && dirtyBlocks ? DIRTY_TRANSFER_MESSAGE : ""));
+  const transfer = () => {
+    const requests = PRESET_TYPE_ORDER.map((kind) => ({
+      kind,
+      left: left[kind],
+      right: right[kind],
+      options: selectedOptions[kind] ?? [],
+    })).filter((request) => request.options.length > 0);
+    onClose();
+    void transferCompareValues(requests);
+  };
 
   const choose = async (side: "left" | "right", kind: PresetKind, name: string) => {
     const sequence = ++sideSeq.current[side];
@@ -259,8 +304,46 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
           <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
           Show all presets (including incompatible)
         </label>
-        {tree.length > 0 && <CompareTree items={tree} />}
-        {tree.length === 0 && bottom && <div className="compare-message">{bottom}</div>}
+        {tree.length > 0 && (
+          <CompareTree
+            key={tree.map((item) => `${item.kind}:${item.left}:${item.right}`).join("|")}
+            items={tree}
+            transferMode={useForTransfer}
+            onSelectionChange={setSelectedOptions}
+          />
+        )}
+        {tree.length > 0 && (
+          <div className="compare-edit">
+            <label className="compare-transfer-check" title={TRANSFER_CHECK_TIP}>
+              <input
+                type="checkbox"
+                title={TRANSFER_CHECK_TIP}
+                checked={useForTransfer}
+                onChange={(event) => setUseForTransfer(event.target.checked)}
+              />
+              Transfer values from left to right
+            </label>
+            {useForTransfer && (
+              <div className="compare-transfer-buttons">
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={!transferEnabled}
+                  title={TRANSFER_TIP}
+                  onMouseEnter={() => setHoverInfo(TRANSFER_TIP)}
+                  onMouseLeave={() => setHoverInfo(null)}
+                  onClick={transfer}
+                >
+                  Transfer
+                </button>
+                <button type="button" className="button" onClick={onClose}>
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {bottomText && <div className="compare-message">{bottomText}</div>}
       </div>
     </dialog>
   );
