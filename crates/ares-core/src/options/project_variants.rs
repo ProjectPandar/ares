@@ -176,13 +176,17 @@ pub(crate) fn refresh_filament_variants(
 // the nozzle config index is the mapped physical extruder, not a variant search.
 // Layered/dynamic multi-nozzle grouping remains outside this rewrite slice.
 pub(crate) fn mapped_extruder_id(settings: &ProjectSettings, filament: usize) -> usize {
+    let heads = settings.project.print.nozzle_diameter.0.len();
     settings
         .project
         .gcode
         .filament_map
         .0
         .get(filament)
-        .map_or(0, |id| (id.0 - 1) as usize)
+        .and_then(|id| id.0.checked_sub(1))
+        .and_then(|slot| usize::try_from(slot).ok())
+        .filter(|&slot| slot < heads)
+        .unwrap_or(0)
 }
 
 // PrintObject.cpp:4363-4374; PrintConfig.cpp:11421-11429; Config.hpp:612-629.

@@ -150,8 +150,15 @@ impl ToolOrdering {
     ) -> usize {
         let views = &traversal.resolved.views.full;
         let map = &views.project.gcode.filament_map.0;
-        let extruder_of = |filament: usize| -> usize { (map[filament].0 - 1) as usize };
-        let mut counts = vec![0usize; views.project.print.nozzle_diameter.0.len()];
+        let heads = views.project.print.nozzle_diameter.0.len();
+        let extruder_of = |filament: usize| -> usize {
+            map.get(filament)
+                .and_then(|id| id.0.checked_sub(1))
+                .and_then(|slot| usize::try_from(slot).ok())
+                .filter(|&slot| slot < heads)
+                .unwrap_or(0)
+        };
+        let mut counts = vec![0usize; heads];
         let mut distinct = Vec::new();
         for layer in &self.layers {
             distinct.clear();

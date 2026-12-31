@@ -112,15 +112,12 @@ fn multiple_filament_variant_indices(
         .iter()
         .enumerate()
         .map(|(filament_index, filament_map)| {
+            // ConfigOptionVector::get_at falls back to the first entry when the map
+            // value does not select an existing physical extruder.
             let mapped_index = filament_map
                 .checked_sub(1)
-                .filter(|index| *index >= 0)
                 .and_then(|index| usize::try_from(index).ok())
-                .ok_or_else(|| {
-                    SliceError::InvalidInput(
-                        "filament_map must contain positive extruder ids".to_owned(),
-                    )
-                })?;
+                .unwrap_or(usize::MAX);
             let variant_index = resolve_variant_index(
                 options,
                 MultipleFilamentVariantLookup {

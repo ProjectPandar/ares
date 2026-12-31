@@ -25,12 +25,14 @@ pub(in crate::project_slice::gcode_emit::tool_ordering::recommend) fn update_dyn
     raw: &ProjectSettingsRaw,
     mut config: DynamicPrintConfig,
     used: &[usize],
+    used_mixed: &[usize],
 ) -> Result<(DynamicPrintConfig, bool), SliceError> {
     context::apply_raw_options(raw, &mut config)?;
     let mixed = config.option("filament_is_mixed");
     let enabled = config.option("enable_filament_dynamic_map").bool()
         && settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::AutoForFlush
         && settings.project.print.nozzle_diameter.0.len() > 1
+        && used_mixed.is_empty()
         && !used.iter().any(|&id| mixed.bools().get(id) == Some(&true));
     Ok((config, enabled))
 }
@@ -47,7 +49,7 @@ pub(in crate::project_slice::gcode_emit::tool_ordering::recommend) fn is_dynamic
         return Ok(false);
     }
     let (_, enabled) =
-        update_dynamic_options(settings, raw, DynamicPrintConfig::new(settings)?, used)?;
+        update_dynamic_options(settings, raw, DynamicPrintConfig::new(settings)?, used, &[])?;
     Ok(enabled)
 }
 
@@ -55,6 +57,42 @@ pub(in crate::project_slice::gcode_emit::tool_ordering::recommend) fn is_dynamic
 struct PlanRes {
     map: Vec<i32>,
     order: Vec<usize>,
+}
+
+fn single_head_range_map(input: &Input<'_>, context: &Context) -> Vec<i32> {
+    if let Some(tpu) = crate::options::filament_map_recommend::used_tpu_map(
+        input.settings,
+        &context.used,
+        input.is_bbl,
+    ) {
+        return tpu
+            .0
+            .iter()
+            .map(|id| {
+                context
+                    .nozzle_groups
+                    .iter()
+                    .position(|group| group.extruder as i32 == id.0 - 1)
+                    .unwrap_or(0) as i32
+            })
+            .collect();
+    }
+    let mut map = if context.physical_nozzle_groups {
+        enumeration::solve_multi_nozzle(context)
+    } else {
+        enumeration::solve(context)
+    };
+    if input.settings.project.gcode.filament_map_mode == ProjectFilamentMapMode::AutoForFlush {
+        apply_master_extruder_preference(context, &mut map);
+    }
+    map.iter()
+        .map(|&index| {
+            context
+                .nozzle_groups
+                .get(index)
+                .map_or(-1, |group| group.group_id as i32)
+        })
+        .collect()
 }
 
 pub(super) fn plan(
@@ -126,6 +164,8 @@ pub(super) fn plan(
                 *slot = id as i32;
             }
             map
+        } else if !range_context.manual_multi_nozzle && !range_context.auto_multi_nozzle {
+            single_head_range_map(input, &range_context)
         } else {
             let mut map = if range_context.manual_multi_nozzle {
                 enumeration::solve_manual(&range_context)?

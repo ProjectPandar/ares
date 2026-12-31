@@ -84,19 +84,18 @@ impl Context {
         let manual_multi_nozzle = multiple_nozzles && mode == ProjectFilamentMapMode::Manual;
         let auto_multi_nozzle = multiple_nozzles && !manual_multi_nozzle;
         let mixed = config.option("filament_is_mixed");
-        let has_filament_switcher = config.option("has_filament_switcher").bool();
         let mut used = layers
             .iter()
             .flat_map(|l| l.extruders.iter().copied())
             .collect::<Vec<_>>();
         used.sort_unstable();
         used.dedup();
-        if rejects_mixed_slots(settings, mixed.bools(), layers)
-            || (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
+        if (!multiple_nozzles && maxima.iter().any(|&count| count != 1))
             || !(heads == 2 || (heads == 1 && multiple_nozzles))
         {
             return Err(unsupported());
         }
+        let rejected_mixed_slots = rejects_mixed_slots(settings, mixed.bools(), layers);
         // Print.cpp:5057–5072: the selector is active only for Auto For Flush
         // on a multi-head machine without mixed slots.
         let dynamic = config.option("enable_filament_dynamic_map").bool()
@@ -117,6 +116,9 @@ impl Context {
                     super::super::super::export_started(settings),
                 ));
             }
+        }
+        if rejected_mixed_slots {
+            return Err(unsupported());
         }
         // ToolOrdering.cpp:1828–1841,1846–1855: a no-rack Match request
         // enters before the multi-nozzle empty-AMS branch and keeps the
@@ -241,12 +243,7 @@ impl Context {
         for value in &mut capacity {
             *value = (*value).max(1);
         }
-        if has_filament_switcher {
-            for value in &mut capacity {
-                *value = (*value).max(total);
-            }
-        }
-        let custom = custom_sequences(settings, layers)?;
+        let custom = custom_sequences(settings, layers, input.plate_index)?;
         let usage_types = (0..total)
             .map(|index| {
                 input

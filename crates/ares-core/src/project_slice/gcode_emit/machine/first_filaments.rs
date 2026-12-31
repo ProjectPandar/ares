@@ -161,7 +161,7 @@ pub(in crate::project_slice::gcode_emit) fn resolve(
         filament_map
             .0
             .get(filament)
-            .map_or(0, |id| i64::from(id.0 - 1))
+            .map_or(0, |id| i64::from(id.0.wrapping_sub(1)))
     };
     let nozzle = |filament: usize| {
         nozzle_map

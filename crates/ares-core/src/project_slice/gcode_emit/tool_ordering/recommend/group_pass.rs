@@ -24,6 +24,7 @@ pub(super) struct Context<'a> {
     pub(super) instances: &'a [Vec<Instance>],
     pub(super) is_bbl: bool,
     pub(super) multiple_nozzles: bool,
+    pub(super) used_mixed: &'a [usize],
 }
 
 pub(super) struct PassResult {
@@ -67,14 +68,33 @@ pub(super) fn run(
                 &used,
             )
         });
-    let automatic = manual_group.is_none()
-        && filament_group::check_scope(
+    if manual_group
+        .as_ref()
+        .is_some_and(|group| group.groups.is_empty())
+    {
+        filament_group::validate_auto_nozzle_inventory(
+            current,
+            &traversal.project.documents().project_settings_raw,
+            traversal.project.first_plate_id(),
+        )?;
+    }
+    let automatic = if manual_group.is_none() {
+        let scope = filament_group::check_scope(
             current,
             &traversal.project.documents().project_settings_raw,
             &used,
             traversal.objects.len(),
             (context.is_bbl, context.multiple_nozzles),
         )?;
+        let dynamic = filament_group::is_dynamic_requested(
+            current,
+            &traversal.project.documents().project_settings_raw,
+            &used,
+        )?;
+        scope || dynamic
+    } else {
+        false
+    };
     validate_master_head(
         traversal,
         &used,
@@ -264,6 +284,7 @@ fn publish_maps(
     };
     let traversal = &mut horizontal.predecessor;
     result.assignments_published = static_views.is_some() || result.published_maps.is_some();
+    let mut refresh_block = false;
     if static_views.is_some()
         || changed
         || (result.manual_group.is_none()
@@ -297,26 +318,15 @@ fn publish_maps(
         }
         views.given = given;
         traversal.resolved.views = views;
-        let mut block = Vec::new();
-        // The same `GCode.cpp:8342-8346` block, rendered again from the refreshed config:
-        // the sliced plate's tower entry.
-        write_config_block(
-            &traversal.resolved.views,
-            (
-                &traversal.project.documents().project_settings_raw,
-                traversal.project.documents().config_composer,
-            ),
-            traversal.project.current_plate_index(),
-            (None, traversal.resolved.is_bbl),
-            &mut block,
-        )?;
-        traversal.config_block = (!block.is_empty()).then_some(block);
+        refresh_block = true;
     }
     if let Some(maps) = result.published_maps.take() {
         traversal.resolved.published_maps = Some(maps);
     }
     let settings = &traversal.resolved.views.full;
     if write_back
+        && (!sequential || single_object)
+        && result.dynamic_order.is_none()
         && let Err((filament_id, filament_type, extruder)) =
             filament_map_recommend::check_filament_printable_after_group(
                 settings,
@@ -331,6 +341,22 @@ fn publish_maps(
             filament_type.to_owned(),
             extruder,
         ));
+    }
+    if refresh_block {
+        let mut block = Vec::new();
+        // The same `GCode.cpp:8342-8346` block, rendered again from the refreshed config:
+        // the sliced plate's tower entry.
+        write_config_block(
+            &traversal.resolved.views,
+            (
+                &traversal.project.documents().project_settings_raw,
+                traversal.project.documents().config_composer,
+            ),
+            traversal.project.current_plate_index(),
+            (None, traversal.resolved.is_bbl),
+            &mut block,
+        )?;
+        traversal.config_block = (!block.is_empty()).then_some(block);
     }
     Ok(())
 }

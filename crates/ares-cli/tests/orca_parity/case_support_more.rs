@@ -27,10 +27,19 @@ mod fan_mover_lead_time_endpoint;
 mod fan_mover_split_flush_remainder;
 #[path = "fast_purge_temperature.rs"]
 mod fast_purge_temperature;
+
 #[path = "filament_gap_fill_wall.rs"]
 mod filament_gap_fill_wall;
 #[path = "filament_group_support_bowden_count.rs"]
 mod filament_group_support_bowden_count;
+#[path = "filament_group_switcher_capacity.rs"]
+mod filament_group_switcher_capacity;
+#[path = "filament_map_signed_slots.rs"]
+mod filament_map_signed_slots;
+#[path = "filament_map_value_compat.rs"]
+mod filament_map_value_compat;
+#[path = "filament_variant_retraction.rs"]
+mod filament_variant_retraction;
 #[path = "fill_support_255.rs"]
 mod fill_support_255;
 #[path = "fix_model.rs"]

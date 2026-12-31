@@ -60,6 +60,7 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
         instances,
         is_bbl,
         multiple_nozzles,
+        used_mixed: &collected.used_mixed_filaments,
     };
     let mut layers = collected.layers;
     let mut pass = group_pass::run(horizontal, &layers, &context, false)?;
@@ -113,9 +114,11 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     );
     let mut nozzle_groups = pass.nozzle_groups;
     let mut assignments_published = pass.assignments_published;
+    let mut manual_empty = false;
     if let Some(group) = pass.manual_group {
         // Print.cpp:3705–3743 also publishes the print-wide result when
         // sequential manual printing skips write-back.
+        manual_empty = group.groups.is_empty();
         nozzle_groups = Some(group.groups);
         if traversal.resolved.published_maps.is_none() {
             traversal.resolved.published_maps = Some(group.maps);
@@ -125,7 +128,10 @@ pub(in crate::project_slice::gcode_emit) fn build_recommended(
     if let Some(groups) = nozzle_groups {
         ordering.nozzle_groups = groups;
     }
-    ordering.layered_group = pass.dynamic_order.map(|order| order.layered);
+    ordering.layered_group = pass
+        .dynamic_order
+        .map(|order| order.layered)
+        .or_else(|| manual_empty.then(Default::default));
     traversal.resolved.process_nozzle_assignments = assignments_published.then(|| {
         let nozzle_map = traversal.resolved.published_maps.as_ref().map_or(
             &traversal
@@ -243,6 +249,7 @@ fn apply_automatic(
         &traversal.project.documents().project_settings_raw,
         config,
         &result.used,
+        context.used_mixed,
     )?;
     let geometry =
         geometric_unprintables(&horizontal.objects, traversal, context.objects, &config)?;
