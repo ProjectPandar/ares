@@ -1,5 +1,6 @@
 import type { PlaterSession, ProjectSettings, Scene } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
+import { applyLayoutKeepingSlices } from "./plates";
 import { presetCatalog } from "./presetCatalog";
 import { profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
@@ -17,8 +18,8 @@ function printerOf(settings: ProjectSettings | null | undefined): string {
 
 /**
  * `Plater::on_config_change` for an open session: compose the selected presets and drafts once, or
- * without a selection the opened project's own, take over the settings, and refresh the scene only
- * when a bed key changed.
+ * without a selection the opened project's own, take over the settings, and refresh the whole scene
+ * only when a bed key changed.
  */
 export async function applySessionConfig(
   plater: PlaterSession,
@@ -37,7 +38,7 @@ export async function applySessionConfig(
   const before = useApp.getState();
   const previousPrinter = appliedPrinters.get(plater) ?? printerOf(before.sessionSettings ?? scene.settings);
   const previousKey = before.arrange?.model.key;
-  const bedChanged = await plater.applyConfigChange(catalog, profiles, request);
+  const { bedChanged, layout } = await plater.applyConfigChange(catalog, profiles, request);
   if (bedChanged) unshownBeds.add(plater);
   if (!isCurrent()) return;
   appliedPrinters.set(plater, printer);
@@ -51,7 +52,7 @@ export async function applySessionConfig(
       ...invalidatedSlices(slice),
     }));
     unshownBeds.delete(plater);
-  }
+  } else applyLayoutKeepingSlices(layout, useApp.getState().currentPlate);
   const model = await plater.arrangeSettings();
   if (!isCurrent()) return;
   const keyChanged = before.arrange === null || model.key !== previousKey;
