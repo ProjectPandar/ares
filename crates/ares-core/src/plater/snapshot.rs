@@ -20,6 +20,7 @@ pub struct PlaterSnapshot {
     arrange_orders: BTreeMap<(u32, u32), i32>,
     wipe_tower: Option<TowerPositions>,
     current_plate: usize,
+    brim_ears: Option<crate::brim_ears::BrimEarsEdit>,
 }
 
 impl PlaterSession {
@@ -33,6 +34,7 @@ impl PlaterSession {
             arrange_orders: self.arrange_orders.clone(),
             wipe_tower: self.wipe_tower.clone(),
             current_plate: self.current_plate,
+            brim_ears: self.brim_ears.clone(),
         }
     }
 
@@ -48,5 +50,6 @@ impl PlaterSession {
         self.current_plate = snapshot.current_plate;
         self.spiral_vase_notices.clear();
         self.tower_move_notices.clear();
+        self.brim_ears.clone_from(&snapshot.brim_ears);
     }
 }
