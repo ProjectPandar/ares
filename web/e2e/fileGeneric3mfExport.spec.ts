@@ -1,13 +1,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { unzipSync } from "fflate";
+import { strFromU8, unzipSync } from "fflate";
 import { expect, type Download, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { export3mfProbeForLane, type Generic3mfLane, runExport3mfProbe } from "./fileGeneric3mfOracle";
-import { PROJECT_CONFIG, withSidebarValues } from "./presetSelectOracle";
+import { PROJECT_CONFIG } from "./presetSelectOracle";
+import { openedSelection } from "./selectedPresetLines";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+const orca = process.env.ORCA_SLICER_DIR ?? `${repositoryRoot}OrcaSlicer/`;
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/file-generic-3mf-export/", import.meta.url));
 const fixture = (path: string) => `${repositoryRoot}${path}`;
 const fixtureStem = (path: string) => basename(path).replace(/\.3mf$/i, "");
@@ -68,14 +70,79 @@ function normalizeVersion(name: string, bytes: Uint8Array): Buffer {
   return Buffer.from(bytes);
 }
 
-/** The probe has no sidebar and exports the project config as it was read. */
-function withWindowConfig(name: string, bytes: Uint8Array): Uint8Array {
-  if (name !== PROJECT_CONFIG) return bytes;
-  const text = (config: object) => `${JSON.stringify(config, null, "\t")}\n`;
-  const config = JSON.parse(Buffer.from(bytes).toString("utf8"));
-  expect(text(config), "layout of the original's project config").toBe(Buffer.from(bytes).toString("utf8"));
-  return Buffer.from(text(withSidebarValues(config)));
+/** The quoted names of the C++ initializer `anchor` opens, without its comments. */
+function upstreamList(file: string, anchor: string) {
+  const source = readFileSync(`${orca}${file}`, "utf8");
+  const start = source.indexOf(anchor);
+  if (start < 0) throw new Error(`${file} has no ${anchor}`);
+  const rest = source.slice(start + anchor.length);
+  const body = rest
+    .slice(0, rest.indexOf("};"))
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/.*$/gm, "");
+  return new Set(Array.from(body.matchAll(/"([A-Za-z0-9_]+)"/g), (match) => match[1]));
 }
+
+const filamentOptions = upstreamList(
+  "src/libslic3r/Preset.cpp",
+  "static std::vector<std::string> s_Preset_filament_options {",
+);
+const variantOptions = upstreamList(
+  "src/libslic3r/PrintConfig.cpp",
+  "std::set<std::string> filament_options_with_variant = {",
+);
+const devOptions = upstreamList("src/libslic3r/PrintConfig.cpp", "std::set<std::string> filament_dev_options = {");
+const filamentPresetKeys = [...filamentOptions].filter((key) => !variantOptions.has(key) && !devOptions.has(key));
+
+/**
+ * The window's `Metadata/project_settings.config` for `path`, from the preset-selection program opening it with
+ * the first-run vendor bundles: `full_config_secure` (`PresetBundle.cpp:5769-5781`). `Preset::normalize`
+ * (`Preset.cpp:535-579`) sizes a multi-tool printer's non-variant filament options to its nozzle count per preset,
+ * and `full_fff_config` (`PresetBundle.cpp:6014-6038`) appends each preset, so the program's one-value-per-filament
+ * vector expands to `nozzle_count` copies per filament. The 3MF writer leaves the empty default `plugins` key out.
+ */
+function expectedConfig(path: string, info: { outputPath: (name: string) => string }) {
+  const raw = strFromU8(unzipSync(readFileSync(path))[PROJECT_CONFIG]!);
+  const cached = expectedConfigs.get(raw);
+  if (cached) {
+    const copy = JSON.parse(JSON.stringify(cached.config)) as Record<string, unknown>;
+    const from = `(${basename(cached.path)})`;
+    const to = `(${basename(path)})`;
+    for (const key of ["filament_settings_id", "print_settings_id", "printer_settings_id"]) {
+      const value = copy[key];
+      copy[key] = Array.isArray(value)
+        ? value.map((item) => String(item).replace(from, to))
+        : String(value).replace(from, to);
+    }
+    return copy;
+  }
+  const selection = openedSelection(path, `${info.outputPath(`preset-${expectedConfigs.size}`)}/`);
+  if (!selection) throw new Error("ARES_ORCA_PRESET_SELECT_BIN is required for the Generic 3MF config reference");
+  const config = JSON.parse(selection.full_fff_config) as Record<string, unknown>;
+  expect(config.plugins, "empty plugins key").toEqual([]);
+  delete config.plugins;
+  const project = JSON.parse(raw) as {
+    single_extruder_multi_material?: string;
+    nozzle_diameter?: string[];
+    filament_ids?: string[];
+  };
+  const projectIds = (project.filament_ids ?? []).map(String);
+  if (projectIds.some(Boolean)) {
+    const count = Array.isArray(config.filament_settings_id) ? config.filament_settings_id.length : projectIds.length;
+    config.filament_ids = Array.from({ length: count }, (_, index) => projectIds[index] ?? "");
+  }
+  const nozzles = project.nozzle_diameter?.length ?? 1;
+  if (project.single_extruder_multi_material === "0" && nozzles > 1) {
+    for (const key of filamentPresetKeys) {
+      const value = config[key];
+      if (Array.isArray(value)) config[key] = value.flatMap((item) => Array.from({ length: nozzles }, () => item));
+    }
+  }
+  expectedConfigs.set(raw, { path, config });
+  return config;
+}
+
+const expectedConfigs = new Map<string, { path: string; config: Record<string, unknown> }>();
 
 const MODEL_SETTINGS = "Metadata/model_settings.config";
 const PICTURE_MEMBER = /^Metadata\/(?:plate|plate_no_light|top|pick)_\d+(?:_small)?\.png$/;
@@ -156,6 +223,7 @@ for (const lane of lanes) {
     for (const path of cases) {
       await load(page, path);
       const expected = runExport3mfProbe(probe!, lane, fixture(path), info);
+      const expectedProject = expectedConfig(fixture(path), info);
       const download = await pickGeneric(page);
       expect(download.suggestedFilename()).toBe(`${fixtureStem(path)}.3mf`);
       const actual = readFileSync((await download.path())!);
@@ -168,7 +236,14 @@ for (const lane of lanes) {
       );
       for (const name of order) {
         const actualBytes = Buffer.from(unpacked[name]);
-        const expectedBytes = Buffer.from(withWindowConfig(name, expected.members.get(name)!));
+        if (name === PROJECT_CONFIG) {
+          const sorted = Object.fromEntries(
+            Object.entries(expectedProject).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+          );
+          expect(actualBytes.toString("utf8"), `${path} ${name}`).toBe(`${JSON.stringify(sorted, null, "\t")}\n`);
+          continue;
+        }
+        const expectedBytes = Buffer.from(expected.members.get(name)!);
         const same =
           name === MODEL_SETTINGS
             ? normalizeModelSettings(actualBytes).equals(normalizeModelSettings(expectedBytes))
