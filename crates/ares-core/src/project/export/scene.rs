@@ -38,7 +38,6 @@ pub(super) struct SceneLayout<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ProjectExportMode {
     Project,
-    Window,
     Generic,
 }
 
@@ -61,7 +60,6 @@ pub(crate) fn write(
     pictures: Option<&PlatePictures>,
 ) -> Result<Vec<u8>, SliceError> {
     let generic = mode == ProjectExportMode::Generic;
-    let runtime_identify = mode != ProjectExportMode::Project;
     let docs = &project.documents().model_settings;
     let objects = project
         .objects()
@@ -150,7 +148,7 @@ pub(crate) fn write(
             })
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
-    let scene = SceneLayout::new(project, plates, raw, runtime_identify);
+    let scene = SceneLayout::new(project, plates, raw);
     let settings = project_settings::write_secure(raw)?;
     let previews = pictures
         .map(|pictures| PlateImages::from_pictures(pictures, None))
@@ -223,23 +221,17 @@ impl<'a> SceneLayout<'a> {
         project: &'a Project,
         plater_plates: Option<&[crate::PlaterPlate]>,
         raw: &'a ProjectSettingsRaw,
-        runtime_identify: bool,
     ) -> Self {
         let docs = &project.documents().model_settings;
-        let runtime_ids = runtime_identify.then(|| project.runtime_identify_ids());
         let mut instances = BTreeMap::new();
         for (object, entry) in project.objects().iter().enumerate() {
             for (ordinal, instance) in entry.instances().iter().enumerate() {
-                let identify = match &runtime_ids {
-                    Some(ids) => ids[object][ordinal],
-                    None => instance.identify_id(),
-                };
                 instances.insert(
                     (entry.id(), instance.instance_id()),
                     SceneInstance {
                         object,
                         ordinal,
-                        identify,
+                        identify: instance.identify_id(),
                     },
                 );
             }
