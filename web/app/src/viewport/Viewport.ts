@@ -979,25 +979,22 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
-  /** GLCanvas3D.cpp:11268-11290: plate view direction, then bed or selected instance. */
+  /** GLCanvas3D.cpp:11268-11281: plate view, then the selection, all volumes (assemble view) or the bed. */
   zoomFit() {
     this.setView("plate");
-    const group = this.#selection.group();
-    if (group) {
-      const box = new THREE.Box3().setFromObject(group);
-      const center = zoomToBox(this.#camera, box, "objects");
-      if (center) {
-        this.#controls.target.copy(center);
-        this.#controls.update();
-      }
-      this.render();
+    const box = new THREE.Box3();
+    this.#models.updateMatrixWorld(true);
+    const keys =
+      this.#selectionTransform?.keys ?? selectionTransform(this.#loadedScene, this.#selectionTargets)?.keys ?? [];
+    for (const mesh of this.#selectionMeshes(keys)) box.expandByObject(mesh, true);
+    const center = box.isEmpty() ? null : zoomToBox(this.#camera, box, "objects");
+    if (!center) {
+      this.zoomTo(this.#assembleView ? "objects" : "bed");
       return;
     }
-    if (this.#assembleView) {
-      this.zoomTo("objects");
-      return;
-    }
-    this.zoomTo("bed");
+    this.#controls.target.copy(center);
+    this.#controls.update();
+    this.render();
   }
 
   #zoom(target: camera.ZoomTarget) {
