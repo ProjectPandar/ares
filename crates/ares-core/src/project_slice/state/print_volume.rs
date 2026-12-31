@@ -158,6 +158,7 @@ pub struct PrintVolumeShading {
     pub bed: PrintVolumeBed,
     pub max_z: f64,
     pub partly_inside: Vec<Vec<Vec<bool>>>,
+    pub extruder_printable_heights: Option<[f64; 2]>,
 }
 
 impl PrintVolume {
@@ -178,9 +179,22 @@ impl PrintVolume {
                 PrintVolumeBed::Other
             }
         };
+        let heights = &project
+            .settings()
+            .printer
+            .remaining
+            .extruder_printable_height
+            .0;
+        let extruder_printable_heights = (heights.len() > 1).then(|| {
+            [0, 1].map(|index| match heights.get(index) {
+                Some(crate::Nullable::Value(value)) => value.0,
+                _ => 0.0,
+            })
+        });
         PrintVolumeShading {
             bed,
             max_z: self.max_z,
+            extruder_printable_heights,
             partly_inside: project
                 .objects()
                 .iter()

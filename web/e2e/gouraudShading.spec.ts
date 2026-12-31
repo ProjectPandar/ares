@@ -241,3 +241,11 @@ test("gizmo grabbers use the 140 gouraud_light light", async ({ page }) => {
     await expect.poll(async () => countNear(page, handles[name], rgb), `${name} ${rgb}`).toBeGreaterThan(5);
   }
 });
+
+test("the taller extruder only band between the two printable heights is darkened", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "two-heights.3mf", fixture("two-heights.3mf"));
+  // The cube top sits at z 9.9, inside the 5..10 mm band; 199,96,64 darkened by 0.7 towards black.
+  await expectPixel(page, [110, 110, 9.9], [60, 29, 19], "top face in the taller-extruder height band");
+});

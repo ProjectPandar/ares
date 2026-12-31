@@ -203,7 +203,7 @@ impl PlaterSession {
                     } else {
                         continue;
                     };
-                    if !(min_z < threshold && max_z >= threshold) {
+                    if !(min_z < threshold && max_z >= 0.0) {
                         continue;
                     }
                     let vertices: Vec<[f32; 3]> = mesh

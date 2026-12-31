@@ -2,6 +2,7 @@ use ares_core::plater::CoordinateType;
 use ares_core::plater::{PlaterSession, SelectionKey, SelectionMode, SelectionOperation};
 
 const CUBE: &[u8] = include_bytes!("../../../tests/parity/orca_cli_ender3.3mf");
+const BELOW: &[u8] = include_bytes!("../../../tests/parity/sinking-contour/below-bed.3mf");
 
 #[test]
 fn sinking_contour_returns_the_eight_band_triangles_and_empty_on_the_bed() {
@@ -37,4 +38,10 @@ fn sinking_contour_returns_the_eight_band_triangles_and_empty_on_the_bed() {
             .iter()
             .all(|p| (p[2] - 0.015).abs() < 1e-5)
     );
+}
+
+#[test]
+fn sinking_contour_is_empty_when_the_part_is_completely_below_the_bed() {
+    let session = PlaterSession::load(BELOW.to_vec()).unwrap();
+    assert!(session.sinking_contours().unwrap().is_empty());
 }
