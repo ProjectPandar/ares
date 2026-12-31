@@ -191,6 +191,9 @@ env = {
     "ARES_ORCA_CUT_GROOVE_BIN": vpath("cut-groove", "bin/cut-groove"),
     "ARES_TRIANGLE_PAINT_BIN": vpath("triangle-paint", "bin/triangle-paint"),
 }
+if "measure-probe" not in v or f"{v['measure-probe']}/bin/measure-probe" not in checksums:
+    raise SystemExit("pinned oracle image is missing a verified measure-probe observer")
+env["ARES_ORCA_MEASURE_BIN"] = vpath("measure-probe", "bin/measure-probe")
 
 if "brim-ears" not in v or f"{v['brim-ears']}/bin/brim-ears-probe" not in checksums:
     raise SystemExit("pinned oracle image is missing a verified brim-ears observer")
