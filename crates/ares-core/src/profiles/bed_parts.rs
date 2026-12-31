@@ -107,11 +107,11 @@ fn rate(shape: &[[f64; 2]], double: bool) -> [f64; 2] {
     }
     let xs: Vec<f64> = shape.iter().map(|point| point[0]).collect();
     let ys: Vec<f64> = shape.iter().map(|point| point[1]).collect();
-    let width = xs.iter().copied().fold(f64::INFINITY, f64::min);
+    let min_x = xs.iter().copied().fold(f64::INFINITY, f64::min);
     let max_x = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let min_y = ys.iter().copied().fold(f64::INFINITY, f64::min);
     let max_y = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    [(max_x - width).abs() / 256.0, (max_y - min_y).abs() / 256.0]
+    [(max_x - min_x).abs() / 256.0, (max_y - min_y).abs() / 256.0]
 }
 
 fn bottom_file(kind: &str, suffix: &str) -> String {
