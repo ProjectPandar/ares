@@ -104,8 +104,12 @@ mod avoid_crossing_top_surface_union;
 #[path = "avoid_crossing_perimeter_spacing.rs"]
 mod avoid_crossing_perimeter_spacing;
 
+#[path = "cli_definition_ranges.rs"]
+mod cli_definition_ranges;
 #[path = "cli_loaded_filaments_extra.rs"]
 mod cli_loaded_filaments_extra;
+#[path = "cli_nozzle_manual_logs.rs"]
+mod cli_nozzle_manual_logs;
 #[path = "cli_open_causes.rs"]
 mod cli_open_causes;
 #[path = "cli_random_differences.rs"]
