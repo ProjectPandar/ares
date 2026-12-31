@@ -50,7 +50,7 @@ fn cube() -> IndexedTriangleSet {
 }
 
 fn icosahedron() -> IndexedTriangleSet {
-    let p = 1.618_034_f32;
+    let p = std::f32::consts::GOLDEN_RATIO;
     let s = 1.0 / (1.0 + p * p).sqrt();
     let vertices = vec![
         [0.0, s, p * s],
@@ -220,7 +220,7 @@ fn smooth_mesh_matches_original_probe() {
 }
 
 fn find_volume(session: &PlaterSession, object: u32, volume: u32) -> &ProjectVolume {
-    &session
+    session
         .project()
         .objects()
         .iter()

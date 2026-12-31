@@ -132,11 +132,10 @@ fn copy_paste_process_settings_type_gate_and_layer_range() {
     assert!(!session.can_paste_process_settings(&[volume_target]));
     assert!(!session.paste_process_settings(&[volume_target]).unwrap());
     assert!(
-        session
+        !session
             .project()
             .volume_options(index, volume)
-            .get("wall_loops")
-            .is_none()
+            .contains_key("wall_loops")
     );
 
     let mut session = PlaterSession::load(
