@@ -130,6 +130,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     // adds its model only (Model::read_from_file, Plater.cpp:9835), so the selection keeps its palette and flush data.
     useApp.setState({
       assembleView: false,
+      assembleExplosionRatio: 1,
       presetSelection: projectPresets
         ? null
         : selection && replacesProject && !geometry
@@ -232,6 +233,7 @@ export async function newProject() {
     allPlatesStats: false,
     typedSettings: null,
     assembleView: false,
+    assembleExplosionRatio: 1,
     selectedObject: null,
     selectedInstance: null,
     filamentSelection: [],

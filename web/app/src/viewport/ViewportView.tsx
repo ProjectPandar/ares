@@ -20,7 +20,10 @@ import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
+import { AssemblyControl } from "./AssemblyControl";
 import { ViewCube } from "./ViewCube";
+
+const clampRatio = (value: number) => Math.min(3, Math.max(1, value));
 import { CanvasToolbar } from "./CanvasToolbar";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
@@ -93,6 +96,7 @@ export function ViewportView({
   const selected = useApp((state) => state.selectedObject);
   const assembleView = useApp((state) => state.assembleView);
   const assembleSelectionMode = useApp((state) => state.assembleSelectionMode);
+  const assembleExplosionRatio = useApp((state) => state.assembleExplosionRatio);
   const selectedInstance = useApp((state) => state.selectedInstance);
   const selectedTargets = useApp((state) => state.filamentSelection);
   const assembleObject = scene?.objects.find(({ id }) => id === selected) ?? null;
@@ -224,9 +228,21 @@ export function ViewportView({
   useEffect(() => viewport?.setPreferences(preferences), [viewport, preferences]);
   useEffect(() => viewport?.setPreview(!editable), [viewport, editable]);
   useEffect(() => {
+    viewport?.setAssembleRatio(assembleExplosionRatio);
     viewport?.setAssemblyView(assembleView);
     if (assembleView) setSelectionMode(assembleSelectionMode === "part" ? "volume" : "instance");
-  }, [viewport, assembleView, assembleSelectionMode]);
+  }, [viewport, assembleView, assembleSelectionMode, assembleExplosionRatio]);
+  useEffect(() => {
+    if (!assembleView || !editable) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const step = event.deltaY < 0 ? 0.01 : -0.01;
+      useApp.setState((state) => ({ assembleExplosionRatio: clampRatio(state.assembleExplosionRatio + step) }));
+    };
+    window.addEventListener("wheel", onWheel, { passive: false, capture: true });
+    return () => window.removeEventListener("wheel", onWheel, { capture: true });
+  }, [assembleView, editable]);
   useEffect(() => {
     if (!viewport) return;
     viewport.setOnPickTarget(
@@ -260,7 +276,8 @@ export function ViewportView({
     };
   }, [viewport, editable, assembleView, assembleSelectionMode, scene]);
   useEffect(() => {
-    if (assembleView && (!scene || scene.objects.length === 0)) useApp.setState({ assembleView: false });
+    if (assembleView && (!scene || scene.objects.length === 0))
+      useApp.setState({ assembleView: false, assembleExplosionRatio: 1 });
   }, [assembleView, scene]);
   useEffect(() => {
     if (!shown) return;
@@ -561,26 +578,14 @@ export function ViewportView({
       {editable && assembleView && gizmo === "mmuSegmentation" && assembleObject && (
         <ColorPaintingPanel key={assembleObject.id} object={assembleObject} onClose={() => setGizmo(null)} />
       )}
-      {editable && assembleView && gizmo === null && (
-        <label className="assemble-mode">
-          <span>Selection Mode:</span>
-          <select
-            aria-label="Selection Mode"
-            value={assembleSelectionMode}
-            onChange={(event) => useApp.setState({ assembleSelectionMode: event.target.value as "object" | "part" })}
-          >
-            <option value="object">Object</option>
-            <option value="part">Part</option>
-          </select>
-        </label>
-      )}
+      {editable && assembleView && gizmo === null && <AssemblyControl />}
       {editable && assembleView && (
         <button
           type="button"
           className="button assemble-return"
           onClick={() => {
             setGizmo(null);
-            useApp.setState({ assembleView: false });
+            useApp.setState({ assembleView: false, assembleExplosionRatio: 1 });
           }}
         >
           Return

@@ -273,6 +273,7 @@ export interface AppState {
   /** `select_view_3D("Assemble")`: the Prepare page shows the Assemble panel. */
   assembleView: boolean;
   assembleSelectionMode: "object" | "part";
+  assembleExplosionRatio: number;
   selectedObject: number | null;
   /** World or Object field choice of the Object operations panel, shared with the viewport gizmos. */
   coordinates: CoordinateType;
@@ -417,6 +418,7 @@ export const useApp = create<AppState>(() => ({
   mixedSublayerWarning: false,
   assembleView: false,
   assembleSelectionMode: "object",
+  assembleExplosionRatio: 1,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],

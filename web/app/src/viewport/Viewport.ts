@@ -162,6 +162,7 @@ export class Viewport {
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
   #assembleView = false;
+  #assembleRatio = 1;
   #prepareView: CameraView | null = null;
   #assemblyView: CameraView | null = null;
   #layerEditing = false;
@@ -610,7 +611,7 @@ export class Viewport {
     this.#updateAssembly();
   }
   #updateAssembly() {
-    const parts = applyAssemble(this.#models, this.#loadedScene, this.#assembleView);
+    const parts = applyAssemble(this.#models, this.#loadedScene, this.#assembleView, this.#assembleRatio);
     if (viewerProbesEnabled()) this.container.dataset.assembly = this.#assembleView ? JSON.stringify(parts) : "";
     else delete this.container.dataset.assembly;
   }
@@ -662,6 +663,7 @@ export class Viewport {
         this.#prepareView = this.#captureView();
         this.#assembleView = true;
       } else {
+        this.#assembleRatio = 1;
         this.#assemblyView = this.#captureView();
         this.#assembleView = false;
       }
@@ -683,6 +685,14 @@ export class Viewport {
     this.render();
     this.#rebuildViewWireframe();
   }
+  setAssembleRatio(ratio: number) {
+    const next = Math.min(3, Math.max(1, ratio));
+    if (next === this.#assembleRatio) return;
+    this.#assembleRatio = next;
+    if (this.#assembleView) this.#updateAssembly();
+    this.render();
+  }
+
   setMeasureSelection(selected: number[] | null) {
     this.#measure.setSelection(selected);
   }

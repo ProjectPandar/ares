@@ -13,7 +13,7 @@ export interface AssemblyPart {
  * model meshes and materials are kept; every ModelPart takes
  * assembleTransform x volume matrix and other volume types are hidden.
  */
-export function applyAssemble(models: THREE.Group, scene: Scene | null, enabled: boolean): AssemblyPart[] {
+export function applyAssemble(models: THREE.Group, scene: Scene | null, enabled: boolean, ratio = 1): AssemblyPart[] {
   const parts: AssemblyPart[] = [];
   if (!scene || !enabled) return parts;
   let groupIndex = 0;
@@ -30,7 +30,17 @@ export function applyAssemble(models: THREE.Group, scene: Scene | null, enabled:
         if (volume.type === "ModelPart") {
           const instanceMatrix = new THREE.Matrix4().fromArray(assemble);
           const volumeMatrix = new THREE.Matrix4().fromArray(volume.matrix);
-          const matrix = instanceMatrix.multiply(volumeMatrix);
+          const offset = instance.assembleOffset ?? [0, 0, 0];
+          const vector = new THREE.Vector3(
+            (offset[0] + volume.matrix[12]!) * (ratio - 1),
+            (offset[1] + volume.matrix[13]!) * (ratio - 1),
+            (offset[2] + volume.matrix[14]!) * (ratio - 1),
+          );
+          const exploded = volumeMatrix
+            .clone()
+            .multiply(new THREE.Matrix4().makeTranslation(vector.x, vector.y, vector.z));
+          mesh.matrix.copy(exploded);
+          const matrix = instanceMatrix.clone().multiply(exploded);
           parts.push({
             object: objectIndex,
             instance: instanceIndex,
@@ -54,8 +64,12 @@ export function restoreAssemble(models: THREE.Group, scene: Scene | null): void 
       const group = models.children[groupIndex++];
       if (!(group instanceof THREE.Group)) continue;
       group.matrix.fromArray(instance.matrix);
-      for (const mesh of group.children) {
-        if (mesh instanceof THREE.Mesh) mesh.visible = true;
+      for (const [volumeIndex, volume] of object.volumes.entries()) {
+        const mesh = group.children[volumeIndex];
+        if (mesh instanceof THREE.Mesh) {
+          mesh.visible = true;
+          mesh.matrix.fromArray(volume.matrix);
+        }
       }
     }
   }
