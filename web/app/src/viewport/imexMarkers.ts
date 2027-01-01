@@ -176,18 +176,46 @@ export class PreviewMarkers {
     this.#translucent = translucent;
   }
 
-  setColours(colours: readonly string[]) {
+  setColours(colours: readonly string[]): boolean {
+    const changed =
+      colours.length !== this.#colours.length || colours.some((colour, index) => colour !== this.#colours[index]);
     this.#colours = colours;
+    return changed;
+  }
+
+  #syncBoxes(positions: readonly [number, number, number][]): BoxProbe[] {
+    const probes: BoxProbe[] = [];
+    for (const item of this.#boxMeshes) item.mesh.visible = false;
+    if (!this.#plan || !this.#showBoxes || this.#boxMeshes.length === 0 || positions.length === 0) return probes;
+    const [wx, wy, height] = this.#boxSize;
+    for (const item of this.#boxMeshes) {
+      const position = positions[item.slot];
+      if (!position) continue;
+      const colour = markerColour(item.slot, item.filament, this.#viewType, this.#colours);
+      item.material.color.set(colour);
+      item.material.opacity = IMEX_MARKER_ALPHA;
+      const min: [number, number, number] = [position[0] + item.offsetX, position[1] + item.offsetY, position[2]];
+      item.mesh.position.set(...min);
+      item.mesh.visible = true;
+      probes.push({
+        role: item.slot === 0 ? "primary" : "secondary",
+        head: item.head,
+        color: colour,
+        opacity: IMEX_MARKER_ALPHA,
+        min,
+        max: [min[0] + wx, min[1] + wy, min[2] + height],
+      });
+    }
+    return probes;
   }
 
   /** Updates marker/box visibility, colours, transforms and the E2E probes. */
   sync(container: HTMLElement) {
     const probes: MarkerProbe[] = [];
-    const boxProbes: BoxProbe[] = [];
+    const positions: [number, number, number][] = [];
     const visible = this.#toolpaths !== null && this.#vertex !== null && !this.#translucent;
     this.#primary.visible = visible;
     for (const item of this.#secondary) item.marker.visible = false;
-    for (const item of this.#boxMeshes) item.mesh.visible = false;
     const active = this.#plan !== null && this.#plan.carriages.length > 0;
     if (visible && this.#toolpaths && this.#vertex !== null) {
       const [lx, ly, z] = this.#toolpaths.values.subarray(this.#vertex * VERTEX_VALUES.length);
@@ -215,8 +243,8 @@ export class PreviewMarkers {
             }
           : {}),
       });
-      const positions: [number, number, number][] = [[x, y, z]];
       if (active) {
+        positions.push([x, y, z]);
         for (const [index, item] of this.#secondary.entries()) {
           const { carriage, marker } = item;
           const sx = carriage.mirrorX ? carriage.xTerm - x : x + carriage.xTerm;
@@ -241,29 +269,9 @@ export class PreviewMarkers {
             boxOffsetY: carriage.boxOffsetY,
           });
         }
-        if (this.#showBoxes && this.#boxMeshes.length > 0) {
-          const [wx, wy, height] = this.#boxSize;
-          for (const item of this.#boxMeshes) {
-            const position = positions[item.slot];
-            if (!position) continue;
-            const colour = markerColour(item.slot, item.filament, this.#viewType, this.#colours);
-            item.material.color.set(colour);
-            item.material.opacity = IMEX_MARKER_ALPHA;
-            const min: [number, number, number] = [position[0] + item.offsetX, position[1] + item.offsetY, position[2]];
-            item.mesh.position.set(...min);
-            item.mesh.visible = true;
-            boxProbes.push({
-              role: item.slot === 0 ? "primary" : "secondary",
-              head: item.head,
-              color: colour,
-              opacity: IMEX_MARKER_ALPHA,
-              min,
-              max: [min[0] + wx, min[1] + wy, min[2] + height],
-            });
-          }
-        }
       }
     }
+    const boxProbes = this.#syncBoxes(positions);
     container.dataset.imexMarkers = JSON.stringify(probes);
     container.dataset.imexBoxes = JSON.stringify(boxProbes);
   }

@@ -208,7 +208,7 @@ test("clearance boxes follow the plan and toggle from the View menu", async ({ p
   await expect.poll(async () => (await markers(page)).length, { timeout: 30_000 }).toBe(2);
   expect(
     await page.evaluate(
-      () => (JSON.parse(localStorage.getItem("ares.config")!) as Record<string, unknown>).show_imex_toolhead_boxes,
+      () => (JSON.parse(localStorage.getItem("ares.config")!) as Record<string, unknown>).showImexToolheadBoxes,
     ),
   ).toBe(false);
   row = await openViewMenu();

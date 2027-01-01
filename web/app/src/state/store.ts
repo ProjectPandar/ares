@@ -468,7 +468,7 @@ export const useApp = create<AppState>(() => ({
   preferences: { ...DEFAULT_PREFERENCES, ...storedConfig.preferences },
   useInches: storedConfig.useInches ?? false,
   showCenterOfMass: loadShowCenterOfMass(),
-  showImexToolheadBoxes: storedConfig.show_imex_toolhead_boxes ?? true,
+  showImexToolheadBoxes: storedConfig.showImexToolheadBoxes ?? true,
   cloud:
     storedCloud?.session && Date.parse(storedCloud.session.expiresAt) > Date.now()
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }

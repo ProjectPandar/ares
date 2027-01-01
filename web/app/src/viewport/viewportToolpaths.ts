@@ -121,22 +121,15 @@ export class ViewportToolpaths {
     this.#markers.setView(viewType, translucent);
     this.#markers.setShowBoxes(showBoxes);
     this.#markers.setColours(colours);
-    this.#markersColours = colours;
     this.#markers.sync(this.#container);
   }
 
   /** Live filament colours for the ColorPrint marker colours. */
   setMarkerColours(colours: readonly string[]): boolean {
-    const changed =
-      colours.length !== this.#markersColours.length ||
-      colours.some((colour, index) => colour !== this.#markersColours[index]);
-    this.#markers.setColours(colours);
-    this.#markersColours = colours;
+    const changed = this.#markers.setColours(colours);
     this.#markers.sync(this.#container);
     return changed;
   }
-
-  #markersColours: readonly string[] = [];
 
   setPreviewView(view: ToolpathFilter) {
     this.#previewView = view;
