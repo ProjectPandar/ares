@@ -21,7 +21,7 @@ mod gcode_options;
 #[rustfmt::skip]
 option_modules!(filament_count, filament_selectors, filament_type, infill);
 pub(crate) use filament_selectors::{
-    clamp_feature as clamp_feature_filament_selector,
+    FEATURE_KEYS, PHYSICAL_KEYS, clamp_feature as clamp_feature_filament_selector,
     clamp_physical as clamp_physical_filament_selector, clamp_raw_filament_selectors,
 };
 pub(crate) mod filament_map_recommend;

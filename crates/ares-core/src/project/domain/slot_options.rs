@@ -140,9 +140,9 @@ impl Project {
         crate::options::clamp_raw_filament_selectors(&mut raw, count);
         if let Some(selection) = self.documents.preset_selection.as_mut() {
             let selection = std::sync::Arc::make_mut(selection);
-            for key in crate::options::filament_selectors::PHYSICAL_KEYS
+            for key in crate::options::PHYSICAL_KEYS
                 .into_iter()
-                .chain(crate::options::filament_selectors::FEATURE_KEYS)
+                .chain(crate::options::FEATURE_KEYS)
             {
                 match raw.get(key) {
                     Some(value) => {
