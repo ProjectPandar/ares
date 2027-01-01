@@ -56,15 +56,8 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   // One undo inside the tool removes only the last stroke.
   await page.keyboard.press("Control+z");
   const two = `${work}two.3mf`;
-  await expect
-    .poll(
-      async () => {
-        await saveProject(page, two);
-        return savedTriangles(two);
-      },
-      { timeout: 60_000 },
-    )
-    .not.toEqual(savedTriangles(three));
+  await saveProject(page, two);
+  expect(savedTriangles(two)).not.toEqual(savedTriangles(three));
   expect(savedTriangles(two)).not.toEqual(original);
 
   // Leaving the tool keeps the first action snapshot of the row and drops the rest. The next undo
@@ -118,15 +111,8 @@ test("Undo past the opening closes the tool", async ({ page }) => {
   const original = savedTriangles(`${work}original.3mf`);
   await press(page, top[2]);
   await page.keyboard.press("Control+z");
-  await expect
-    .poll(
-      async () => {
-        await saveProject(page, `${work}undone.3mf`);
-        return savedTriangles(`${work}undone.3mf`);
-      },
-      { timeout: 60_000 },
-    )
-    .toEqual(original);
+  await saveProject(page, `${work}undone.3mf`);
+  expect(savedTriangles(`${work}undone.3mf`)).toEqual(original);
   await expect(panel(page)).toBeVisible();
   await page.keyboard.press("Control+z");
   await expect(panel(page)).toBeHidden();
@@ -136,6 +122,7 @@ test("Undo past the opening closes the tool", async ({ page }) => {
 
 test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
   test.setTimeout(600_000);
+  const work = fresh("undo-tool-rows", "redo");
   await openPainted(page);
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
   const rows = () => page.getByTestId("object-list").getByRole("treeitem").count();
@@ -151,8 +138,8 @@ test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
   await gizmoButton(page).click();
   await expect(panel(page)).toBeVisible();
   await page.keyboard.press("Control+y");
-  await gizmoButton(page).click();
-  await expect(panel(page)).toBeHidden();
+  // The save comes after the key in the engine's queue: a redo would show in it.
+  await saveProject(page, `${work}after.3mf`);
   expect(await rows()).toBe(before);
   await expect(panel(page)).toBeVisible();
 });
