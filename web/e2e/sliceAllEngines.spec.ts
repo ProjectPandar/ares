@@ -21,6 +21,7 @@ async function setCores(page: Page, cores: number) {
 }
 
 async function openProject(page: Page, path: string) {
+  if (page.url().startsWith("http")) await page.evaluate(() => localStorage.removeItem("ares.config"));
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await page.getByTestId("import-input").setInputFiles(path);
