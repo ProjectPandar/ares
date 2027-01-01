@@ -38,7 +38,7 @@ pub(super) fn run_side(
     for (name, bytes) in files {
         fs::write(cwd.join(name), bytes).unwrap();
     }
-    let appdir = base.join(format!("{side}-app"));
+    let appdir = crate::orca_job_appdir::job_appdir(base.join(format!("{side}-app")));
     let mut cmd = Command::new(bin);
     cmd.current_dir(&cwd)
         .env("TMPDIR", &tmp)
