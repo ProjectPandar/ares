@@ -96,8 +96,8 @@ test("Convert from Meters asks Object too large; No keeps 1000x and Yes fits the
     );
     await dialog.getByRole("button", { name: answer, exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    const scale = (await uiProbe(page)).objects[0]!.instances[0]!.matrix[0]!;
-    if (answer === "No") expect(scale).toBeCloseTo(1, 3);
-    else expect(scale).toBeLessThan(0.5);
+    await expect.poll(async () => (await uiProbe(page)).objects[0]?.volumes[0]?.sourceInMeters).toBe(true);
+    if (answer === "No") expect((await uiProbe(page)).objects[0]!.instances[0]!.matrix[0]!).toBeCloseTo(1, 3);
+    else await expect.poll(async () => (await uiProbe(page)).objects[0]!.instances[0]!.matrix[0]!).toBeLessThan(0.5);
   }
 });
