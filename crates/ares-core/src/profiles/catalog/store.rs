@@ -128,6 +128,7 @@ impl Catalog {
             source_records: Vec::new(),
             index: BTreeMap::new(),
             selectable: BTreeMap::new(),
+            selectable_order: std::sync::OnceLock::new(),
             system_overrides: BTreeMap::new(),
             vendor_names: Vec::new(),
             vendor_ids: Vec::new(),
@@ -178,6 +179,7 @@ impl Catalog {
         self.index.retain(|_, value| shift_index(value, position));
         self.selectable
             .retain(|_, value| shift_index(value, position));
+        self.catalog_changed();
         Ok(true)
     }
 
@@ -224,7 +226,9 @@ impl Catalog {
             (kind, document.name.clone()),
             document,
             source_identity.cloned(),
-        )
+        )?;
+        self.catalog_changed();
+        Ok(())
     }
 
     pub(in crate::profiles) fn push_filament_slot(
@@ -244,6 +248,7 @@ impl Catalog {
             document,
             (source_identity.cloned(), None),
         )?;
+        self.catalog_changed();
         Ok(key)
     }
 
@@ -259,7 +264,9 @@ impl Catalog {
             (kind, document.name.clone()),
             document,
             (source_identity, None),
-        )
+        )?;
+        self.catalog_changed();
+        Ok(())
     }
 
     pub(super) fn insert(

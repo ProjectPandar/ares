@@ -8,6 +8,8 @@
 mod bed_assets;
 #[path = "orca_parity/bed_shape.rs"]
 mod bed_shape;
+#[path = "orca_parity/catalog_default_selection.rs"]
+mod catalog_default_selection;
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
 #[path = "orca_parity/emboss_per_glyph.rs"]

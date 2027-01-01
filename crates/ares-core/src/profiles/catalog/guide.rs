@@ -77,7 +77,8 @@ impl PresetCatalogHandle {
         let keys = ["filament_vendor", "filament_type", "compatible_printers"];
         let mut filaments: Vec<GuideFilament> = catalog
             .selectable_positions(ProfileKind::Filament)
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|position| {
                 !catalog.is_user_scope(*position) && catalog.missing_parent(*position).is_none()
             })
