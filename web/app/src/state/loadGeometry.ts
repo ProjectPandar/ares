@@ -252,24 +252,7 @@ export async function addGeometryBatch(
       };
       useApp.setState({
         scene: { ...before.scene!, format: sceneFormat(inputs), settings: null },
-        sessionSettings: before.sessionSettings ?? before.scene?.settings ?? null,
-        currentPlate: 0,
-        arrange: null,
-        arrangeError: undefined,
-        plateTicksError: undefined,
-        plateSlices: {},
-        plateErrors: {},
-        allPlatesStats: false,
-        typedSettings: null,
-        selectedObject: null,
-        selectedInstance: null,
-        filamentSelection: [],
-        optionJump: null,
         overrides: {},
-        slice: { status: "idle" },
-        loadWarning: undefined,
-        wipeTowerNotices: [],
-        openingStlSession: false,
       });
       stateSet = true;
       await seedNozzleCount();

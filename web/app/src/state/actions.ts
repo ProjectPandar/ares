@@ -37,6 +37,7 @@ import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { ensureEmptyProject } from "./emptyProject";
 import { decodeSettings } from "./typedSettings";
+import { showToolError } from "./toolError";
 import { allPlatesState } from "./allPlatesState";
 import { flushEmbossText } from "./embossController";
 import { setSliceResult } from "./gcodeExport";
@@ -64,7 +65,8 @@ Promise.all([configDefs, optionScopes])
   .then(() => sessionRestored)
   .then(
     async () => {
-      await ensureEmptyProject().catch(() => undefined);
+      await ensureEmptyProject().catch(showToolError);
+      markProjectClean();
       useApp.setState({ engine: "ready" });
       void recoverSession();
     },

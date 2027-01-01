@@ -365,7 +365,6 @@ export interface AppState {
   useInches: boolean;
   /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default off. */
   showCenterOfMass: boolean;
-  showLabels: boolean;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
   cloud: CloudAccount | null;
 }
@@ -495,7 +494,6 @@ export const useApp = create<AppState>(() => ({
   preferences: { ...DEFAULT_PREFERENCES, ...storedConfig.preferences },
   useInches: storedConfig.useInches ?? false,
   showCenterOfMass: loadShowCenterOfMass(),
-  showLabels: false,
   cloud:
     storedCloud?.session && Date.parse(storedCloud.session.expiresAt) > Date.now()
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }
