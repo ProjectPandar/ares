@@ -1,6 +1,5 @@
 /** Object/part/plate rename, Order By and cut-info invalidation. */
-import type { PlaterSession } from "@ares-slicer/wasm";
-import type { PlaterLayout } from "@ares-slicer/wasm";
+import type { PlaterLayout, PlaterSession } from "@ares-slicer/wasm";
 import { slicePlate } from "./actions";
 import { applyLayout, applyLayoutKeepingSlices } from "./plates";
 import { applyRefreshed } from "./platerOps";

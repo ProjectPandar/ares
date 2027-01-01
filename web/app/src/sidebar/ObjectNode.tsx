@@ -44,13 +44,12 @@ export function ObjectNode({
     selection.some((item) => sameTarget(item, { object: object.id, ...target }));
   const objectSelected = selectedRow() || (selection.length === 0 && selected);
   const index = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === object.id) ?? -1);
-  const dragState = useRowDrag();
+  const over = useRowDrag((state) => state.over);
   const objectDrag = rowDragProps(
     rowKey({ kind: "object", object: object.id }),
     index,
     undefined,
-    dragState.drag,
-    dragState.over,
+    over,
     selection.length,
   );
   const parts = object.volumes.length > 1 ? object.volumes : [];
@@ -124,8 +123,7 @@ export function ObjectNode({
             rowKey({ kind: "part", object: object.id, volume: volume.id }),
             index,
             volumeIndex,
-            dragState.drag,
-            dragState.over,
+            over,
             selection.length,
           );
           return (
