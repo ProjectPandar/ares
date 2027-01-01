@@ -312,6 +312,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogAddVendor":
     case "catalogAddImport":
     case "catalogFilter":
+    case "catalogVfaAdjustment":
     case "catalogPrinters":
     case "catalogPrinterModels":
     case "catalogSimilarPrinter":
@@ -370,6 +371,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerCreateFlowRateCalibration":
     case "platerCreateRetractionCalibration":
     case "platerCreateMaxFlowCalibration":
+    case "platerCreateVfaCalibration":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
     case "platerCreateFromStep":

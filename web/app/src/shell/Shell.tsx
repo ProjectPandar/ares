@@ -49,6 +49,7 @@ import { MaxFlowCalibrationDialog } from "./MaxFlowCalibrationDialog";
 import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
 import { RetractionCalibrationDialog } from "./RetractionCalibrationDialog";
 import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
+import { VfaCalibrationDialog } from "./VfaCalibrationDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
 const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => ({ default: module.SetupWizard })));
@@ -243,6 +244,7 @@ export function Shell() {
       {calibrationDialog === "flowRate" && <FlowRateCalibrationDialog />}
       {calibrationDialog === "retraction" && <RetractionCalibrationDialog />}
       {calibrationDialog === "maxFlow" && <MaxFlowCalibrationDialog />}
+      {calibrationDialog === "vfa" && <VfaCalibrationDialog />}
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />

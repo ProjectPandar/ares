@@ -43,6 +43,7 @@ pub(super) fn append_layer(
             | CalibMode::TempTower
             | CalibMode::RetractionTower
             | CalibMode::VolSpeedTower
+            | CalibMode::VfaTower
     ) {
         return;
     }
@@ -74,9 +75,29 @@ pub(super) fn append_layer(
             }
         }
     }
-    if params.mode == CalibMode::VolSpeedTower {
-        let speed =
-            crate::calibration::max_flow::outer_wall_speed(params.start, params.step, belt_calib_z);
+    if matches!(params.mode, CalibMode::VolSpeedTower | CalibMode::VfaTower) {
+        let speed = if params.mode == CalibMode::VolSpeedTower {
+            crate::calibration::max_flow::outer_wall_speed(params.start, params.step, belt_calib_z)
+        } else {
+            let speed = if let Some(z_span) = object_z {
+                interpolate_in_object(
+                    params.start as f32,
+                    params.end as f32,
+                    params.step as f32,
+                    layer.z,
+                    z_span,
+                )
+            } else {
+                interpolate_value_across_layers(
+                    params.start as f32,
+                    params.end as f32,
+                    params.step as f32,
+                    layer.index,
+                    state.total_layer_count,
+                )
+            };
+            f64::from(speed).round()
+        };
         state.options.calibration_outer_wall_speed = Some(speed);
         state.options.outer_wall_speed = speed;
         return;

@@ -73,7 +73,11 @@ export function CalibrationMenu() {
         { label: "Input Shaping Damping/zeta factor", title: "Input Shaping Damping/zeta factor" },
       ],
     },
-    { label: "VFA", title: "VFA" },
+    {
+      label: "VFA",
+      title: "VFA",
+      run: usable ? () => useApp.setState({ calibrationDialog: "vfa" }) : undefined,
+    },
     { label: "Calibration Guide", title: "Calibration Guide", run: () => window.open(WIKI, "_blank", "noopener") },
   ];
   const pick = (row: Row) => () => {

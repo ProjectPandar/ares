@@ -1,4 +1,5 @@
 use super::*;
+use crate::{ConfigOverrides, PresetEdit, ProfileSelection, ProjectSettings};
 
 impl PresetCatalogHandle {
     /// Selectable printers in collection order (`Preset.cpp:3355`), grouped
@@ -49,6 +50,23 @@ impl PresetCatalogHandle {
 
     pub fn process_name_taken(&self, name: &str) -> bool {
         self.name_taken(ProfileKind::Process, name)
+    }
+
+    /// The selected profiles composed as typed settings, with each named
+    /// preset draft edit and the direct project overrides applied last.
+    pub fn composed_settings(
+        &self,
+        selection: &ProfileSelection,
+        edits: &[PresetEdit],
+        overrides: &ConfigOverrides,
+    ) -> Result<ProjectSettings, SliceError> {
+        let composed = self.catalog().compose_with_edits(selection, edits)?;
+        let builder = crate::options::json_deserialize::with_overrides::deserialize_config_values_ref_with_overrides(
+            composed.raw.as_map(),
+            overrides,
+        )
+        .map_err(SliceError::InvalidInput)?;
+        Ok(builder.resolve())
     }
 
     pub fn filter_compatible(

@@ -312,3 +312,113 @@ pub fn create_max_flow_calibration_session(
         calibration_edits: Some(calibration_edits),
     })
 }
+
+#[derive(serde::Deserialize)]
+struct VfaCalibrationRequest {
+    selection_json: String,
+    options_json: String,
+    start: f64,
+    end: f64,
+    step: f64,
+    #[serde(default)]
+    vfa_layer_height: f64,
+    #[serde(default = "default_vfa_resize")]
+    resize: bool,
+}
+
+fn default_vfa_resize() -> bool {
+    true
+}
+
+/// `Plater::calib_VFA` (`Plater.cpp:17886-17968`).
+#[wasm_bindgen(js_name = createVfaCalibrationSession)]
+pub fn create_vfa_calibration_session(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    request_json: String,
+) -> Result<PlaterSession, JsValue> {
+    let VfaCalibrationRequest {
+        selection_json,
+        options_json,
+        start,
+        end,
+        step,
+        vfa_layer_height,
+        resize,
+    } = serde_json::from_str(&request_json).map_err(js_error)?;
+    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+    let overrides = options.overrides();
+    let request = GuiProfileSliceRequest(ProfileSliceRequest {
+        filename: &filename,
+        catalog_json: catalog.catalog_json(),
+        selection_json: &selection_json,
+        plate: None,
+        overrides: &overrides,
+        placement: ares_core::Placement::None,
+    });
+    let params = CalibParams {
+        mode: CalibMode::VfaTower,
+        start,
+        end,
+        step,
+        vfa_layer_height,
+        nozzle_based_resize: resize,
+        ..CalibParams::default()
+    };
+    let (session, calibration_edits) = crate::poll_ready(ares_core::PlaterSession::calibrate_vfa(
+        input, request, params,
+    ))
+    .map_err(js_error)?
+    .map_err(js_error)?;
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: Some(calibration_edits),
+    })
+}
+
+#[derive(serde::Deserialize)]
+struct VfaAdjustmentRequest {
+    selection_json: String,
+    options_json: String,
+    start: f64,
+    end: f64,
+    step: f64,
+    resize: bool,
+    auto_adjust: bool,
+}
+
+/// `VFA_Test_Dlg::on_start` (`calib_dlg.cpp:893-1026`): the layer-height,
+/// end-speed or clamped-speed decision with its original message text.
+#[wasm_bindgen(js_name = vfaCalibrationAdjustment)]
+pub fn vfa_calibration_adjustment(
+    catalog: &PresetCatalog,
+    request_json: String,
+) -> Result<String, JsValue> {
+    let VfaAdjustmentRequest {
+        selection_json,
+        options_json,
+        start,
+        end,
+        step,
+        resize,
+        auto_adjust,
+    } = serde_json::from_str(&request_json).map_err(js_error)?;
+    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+    let overrides = options.overrides();
+    let adjustment = ares_core::vfa_adjustment(
+        &catalog.handle,
+        &selection_json,
+        &overrides,
+        ares_core::VfaDialogParams {
+            start,
+            end,
+            step,
+            resize,
+            auto_adjust,
+        },
+    )
+    .map_err(js_error)?;
+    serde_json::to_string(&adjustment).map_err(js_error)
+}

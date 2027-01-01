@@ -90,3 +90,33 @@ impl super::PresetCatalogHandle {
             .map(PresetValues)
     }
 }
+
+impl super::PresetCatalogHandle {
+    /// Resolved `layer_height` of every process compatible with `printer`,
+    /// including duplicates and presets outside machine limits (the VFA
+    /// dialog filters those itself, `calib_dlg.cpp:957-973`).
+    pub fn compatible_process_layer_heights(&self, printer: &str) -> Result<Vec<f64>, SliceError> {
+        let filtered = self.filter_compatible(printer, None)?;
+        let values = self.preset_values(
+            ProfileKind::Process,
+            filtered.process_names(),
+            &["layer_height"],
+        )?;
+        let mut heights = Vec::new();
+        for map in values.0 {
+            let Some(raw) = map.get("layer_height") else {
+                continue;
+            };
+            let token = raw
+                .token()
+                .ok_or_else(|| invalid("process layer_height has no value"))?;
+            let value: f64 = token
+                .parse()
+                .map_err(|_| invalid(format!("invalid process layer_height '{token}'")))?;
+            if value > 0.0 {
+                heights.push(value);
+            }
+        }
+        Ok(heights)
+    }
+}

@@ -18,6 +18,7 @@ import type {
 } from "./types.js";
 import { profilePayload } from "./workerClient.js";
 import type { PresetSaveOptions } from "./presetCatalogTypes.js";
+import type { VfaAdjustment } from "./calibrationProtocol.js";
 export type {
   PresetChangeRow,
   PresetInfo,
@@ -70,6 +71,29 @@ export class PresetCatalog extends PresetCatalogBase {
       printer,
       process,
     })) as CompatiblePresets;
+  }
+
+  /** `VFA_Test_Dlg::on_start`'s layer-height/end-speed decision for the selected presets. */
+  async vfaCalibrationAdjustment(
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    start: number,
+    end: number,
+    step: number,
+    resize: boolean,
+    autoAdjust: boolean,
+  ): Promise<VfaAdjustment> {
+    return (await this.call({
+      kind: "catalogVfaAdjustment",
+      catalogId: this.catalogId,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+      start,
+      end,
+      step,
+      resize,
+      autoAdjust,
+    })) as VfaAdjustment;
   }
 
   /**

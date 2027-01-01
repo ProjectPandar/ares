@@ -620,6 +620,31 @@ export class AresSlicer extends ConfigMethods {
     }));
   }
 
+  createVfaCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    start: number,
+    end: number,
+    step: number,
+    vfaLayerHeight: number,
+    resize: boolean,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateVfaCalibration",
+      sessionId,
+      ...profilePayload(input, filename, ref, selection, options),
+      start,
+      end,
+      step,
+      vfaLayerHeight,
+      resize,
+    }));
+  }
+
   /** Loads every named STL through the core's multipart load policy. */
   createPlaterSessionFromStlFiles(files: readonly StlFile[], choices: StlImportOptions): Promise<PlaterSession> {
     return this.#openSession((sessionId) => ({

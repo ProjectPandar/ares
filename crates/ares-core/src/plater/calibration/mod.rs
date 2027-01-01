@@ -6,6 +6,7 @@ mod pa;
 mod pa_pattern;
 mod retraction;
 mod temperature;
+mod vfa;
 
 use crate::{CutPlacement, CutPlacementChoice, PlaterSession, SliceError};
 

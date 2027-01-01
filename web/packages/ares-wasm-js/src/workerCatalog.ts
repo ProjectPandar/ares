@@ -1,4 +1,4 @@
-import { PresetCatalog } from "./wasm/ares_wasm.js";
+import { PresetCatalog, vfaCalibrationAdjustment } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
 
 /** Cached handle for the most recent raw `catalogJson` string caller (reused across repeated calls). */
@@ -29,6 +29,7 @@ export type CatalogRequest = Extract<
       | "catalogAddVendor"
       | "catalogAddImport"
       | "catalogFilter"
+      | "catalogVfaAdjustment"
       | "catalogPrinters"
       | "catalogPrinterModels"
       | "catalogSimilarPrinter"
@@ -96,6 +97,24 @@ export function handleCatalog(
     case "catalogAddImport":
       catalog.addImport(request.input, request.filename);
       return [undefined, []];
+    case "catalogVfaAdjustment":
+      return [
+        JSON.parse(
+          vfaCalibrationAdjustment(
+            catalog,
+            JSON.stringify({
+              selection_json: request.selection,
+              options_json: request.options,
+              start: request.start,
+              end: request.end,
+              step: request.step,
+              resize: request.resize,
+              auto_adjust: request.autoAdjust,
+            }),
+          ),
+        ),
+        [],
+      ];
     case "catalogFilter":
       return [JSON.parse(catalog.filterCompatible(request.printer, request.process)), []];
     case "catalogPrinters":

@@ -343,7 +343,7 @@ impl Default for PresetCatalogHandle {
     }
 }
 
-pub(super) fn selection(input: &str) -> Result<ProfileSelection, SliceError> {
+pub(crate) fn selection(input: &str) -> Result<ProfileSelection, SliceError> {
     let input: SelectionInput = serde_json::from_str(input).map_err(invalid_json)?;
     ProfileSelection::new(input.process, input.machine, input.filaments)
 }

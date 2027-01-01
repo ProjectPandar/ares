@@ -16,7 +16,9 @@ pub(crate) mod pa_pattern_config;
 pub(crate) mod pa_pattern_gcode;
 pub(crate) mod retraction;
 pub(crate) mod temperature;
+pub(crate) mod vfa;
 pub use edits::{CalibrationPresetEdit, CalibrationPresetEdits};
+pub use vfa::{VfaAdjustment, VfaClampQuestion, VfaDialogParams, vfa_adjustment};
 
 /// `Plater::calib_flowrate` arguments (`Plater.cpp:17394`): linear YOLO vs
 /// percent, pass 1/2 and the top-surface infill pattern from the dialog.
@@ -59,6 +61,7 @@ pub struct CalibParams {
     pub accelerations: Vec<f64>,
     pub speeds: Vec<f64>,
     pub test_model: i32,
+    pub vfa_layer_height: f64,
     pub nozzle_based_resize: bool,
 }
 
@@ -74,6 +77,7 @@ impl Default for CalibParams {
             accelerations: Vec::new(),
             speeds: Vec::new(),
             test_model: 0,
+            vfa_layer_height: 0.0,
             nozzle_based_resize: true,
         }
     }

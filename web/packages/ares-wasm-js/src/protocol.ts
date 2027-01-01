@@ -25,6 +25,7 @@ import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type {
   FlowRateCalibrationRequest,
   MaxFlowCalibrationRequest,
+  VfaCalibrationRequest,
   PressureAdvanceCalibrationRequest,
   RetractionCalibrationRequest,
   TemperatureCalibrationRequest,
@@ -207,6 +208,18 @@ export type WorkerRequest =
       catalogId: number;
       printer: string;
       process: string | undefined;
+    }
+  | {
+      id: number;
+      kind: "catalogVfaAdjustment";
+      catalogId: number;
+      selection: string;
+      options: string;
+      start: number;
+      end: number;
+      step: number;
+      resize: boolean;
+      autoAdjust: boolean;
     }
   | { id: number; kind: "catalogPrinters"; catalogId: number }
   | { id: number; kind: "catalogPrinterModels"; catalogId: number }
@@ -476,6 +489,7 @@ export type WorkerRequest =
   | FlowRateCalibrationRequest
   | RetractionCalibrationRequest
   | MaxFlowCalibrationRequest
+  | VfaCalibrationRequest
   | {
       id: number;
       kind: "platerCreateFromStlFiles";

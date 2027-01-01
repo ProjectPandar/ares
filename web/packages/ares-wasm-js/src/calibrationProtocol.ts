@@ -72,3 +72,27 @@ export interface MaxFlowCalibrationRequest {
   end: number;
   step: number;
 }
+
+export interface VfaCalibrationRequest {
+  id: number;
+  kind: "platerCreateVfaCalibration";
+  sessionId: number;
+  input: Uint8Array;
+  filename: string;
+  catalog: string | number;
+  selection: string;
+  options: string;
+  start: number;
+  end: number;
+  step: number;
+  vfaLayerHeight: number;
+  resize: boolean;
+}
+
+export type VfaClampQuestion = "continueAnyway" | "enableAutoAdjust" | "enableAutoScaleAndAutoAdjust";
+
+export type VfaAdjustment =
+  | { action: "nothing" }
+  | { action: "layerHeightReduced"; layerHeight: number; text: string }
+  | { action: "layerHeightAndEndLowered"; layerHeight: number; end: number; text: string }
+  | { action: "speedClamped"; question: VfaClampQuestion; text: string };

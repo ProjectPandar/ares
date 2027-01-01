@@ -13,6 +13,7 @@ mod import_slice;
 mod pressure_advance_calibration;
 mod pressure_advance_pattern;
 mod retraction_calibration;
+mod vfa_calibration;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;
 mod facet_paint;

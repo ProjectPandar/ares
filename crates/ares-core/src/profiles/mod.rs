@@ -62,7 +62,7 @@ pub use catalog::{
     UserPresetForPrinter, VendorManifest, guide_models, preset_inheritance_source,
     printer_preset_variant_value,
 };
-pub(crate) use catalog::{VendorType, is_print_option};
+pub(crate) use catalog::{VendorType, is_print_option, selection as parse_selection};
 pub use compatible::{FilteredPresets, MissingParent, filter_compatible_presets};
 pub use composition::{
     ComposedProfile, ProfileGroupMetadata, ProfileSelection, compose_profile_fragments,

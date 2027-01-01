@@ -12,6 +12,7 @@ import {
   createPlaterSessionFromModelFilesWithProfiles,
   createFlowRateCalibrationSession,
   createMaxFlowCalibrationSession,
+  createVfaCalibrationSession,
   createPressureAdvanceCalibrationSession,
   createRetractionCalibrationSession,
   createTemperatureCalibrationSession,
@@ -45,6 +46,7 @@ type Request = Extract<
       | "platerCreateFlowRateCalibration"
       | "platerCreateRetractionCalibration"
       | "platerCreateMaxFlowCalibration"
+      | "platerCreateVfaCalibration"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
       | "platerCreateFromStep"
@@ -226,6 +228,29 @@ export function handlePlaterSource(
             start,
             end,
             step,
+          }),
+        ),
+      );
+      return;
+    }
+    case "platerCreateVfaCalibration": {
+      const { sessionId, input, filename, catalog, selection, options, start, end, step, vfaLayerHeight, resize } =
+        request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createVfaCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            start,
+            end,
+            step,
+            vfa_layer_height: vfaLayerHeight,
+            resize,
           }),
         ),
       );

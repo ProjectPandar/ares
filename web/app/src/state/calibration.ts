@@ -31,6 +31,14 @@ export interface MaxFlowCalibrationParams {
   step: number;
 }
 
+export interface VfaCalibrationParams {
+  start: number;
+  end: number;
+  step: number;
+  vfaLayerHeight: number;
+  resize: boolean;
+}
+
 export interface RetractionCalibrationParams {
   start: number;
   end: number;
@@ -309,6 +317,29 @@ export function startMaxFlowCalibration(params: MaxFlowCalibrationParams) {
         modeParams.start,
         modeParams.end,
         modeParams.step,
+      ),
+  });
+}
+
+/** `VFA_Test_Dlg::on_start` → `Plater::calib_VFA`; the model is fetched only when accepted. */
+export function startVfaCalibration(params: VfaCalibrationParams) {
+  return startCalibration(params, {
+    title: () => "VFA test",
+    filename: () => "vfa.drc",
+    directory: "vfa",
+    missing: (_params, filename) => `Could not load calibration model ${filename}`,
+    create: (model, filename, catalog, profiles, options, modeParams) =>
+      slicer.createVfaCalibrationSession(
+        model,
+        filename,
+        catalog,
+        profiles,
+        options,
+        modeParams.start,
+        modeParams.end,
+        modeParams.step,
+        modeParams.vfaLayerHeight,
+        modeParams.resize,
       ),
   });
 }
