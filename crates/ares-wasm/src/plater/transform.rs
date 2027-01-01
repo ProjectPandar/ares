@@ -13,6 +13,7 @@ mod coordinates;
 mod cut;
 mod handles;
 mod parts;
+mod selection;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
