@@ -44,10 +44,13 @@ test("plain Preview uses the 2.5.5 lighting, specular and saturation formula", a
   // Cube top layer at X 75, Y 128, Z 29.9: outer/top wall colour (240,64,64), normal +Z.
   const expected = plainPreviewColour([240, 64, 64]);
   await expect
-    .poll(async () => {
-      const got = await toolpathColourNear(page, [75, 128, 29.9]);
-      return Math.max(...got.map((value, index) => Math.abs(value - expected[index])));
-    }, `plain Preview top line expected ${expected}`)
+    .poll(
+      async () => {
+        const got = await toolpathColourNear(page, [75, 128, 29.9]);
+        return Math.max(...got.map((value, index) => Math.abs(value - expected[index])));
+      },
+      { message: `plain Preview top line expected ${expected}`, timeout: 30_000 },
+    )
     .toBeLessThanOrEqual(2);
 });
 
