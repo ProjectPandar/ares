@@ -1,5 +1,5 @@
 /** Object/part/plate rename, Order By and cut-info invalidation. */
-import type { PlaterLayout, PlaterSession } from "@ares-slicer/wasm";
+import type { PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
 import { slicePlate } from "./actions";
 import { applyLayout, applyLayoutKeepingSlices } from "./plates";
 import { applyRefreshed } from "./platerOps";
@@ -75,21 +75,20 @@ export async function renamePlate(plate: number, name: string) {
   }
 }
 
+/** The list order: every object with its parts. */
+const listOrder = ({ objects }: Scene) =>
+  objects.map(({ id, volumes }) => [id, ...volumes.map((volume) => volume.id)].join()).join(";");
+
 export async function reorder(move: (plater: PlaterSession) => Promise<PlaterLayout>) {
   const { plater, scene, currentPlate } = useApp.getState();
   if (!plater || !scene) return;
-  const before = scene.objects.map(({ id }) => id);
-  const beforeVolumes = scene.objects.map(({ volumes }) => volumes.map(({ id }) => id));
+  const before = listOrder(scene);
   takeSnapshot("Object order changed");
   try {
     const layout = await move(plater);
     const refreshed = await plater.scene();
     if (useApp.getState().plater !== plater) return;
-    const changed =
-      refreshed.objects.length !== before.length ||
-      refreshed.objects.some(({ id }, index) => id !== before[index]) ||
-      refreshed.objects.some(({ volumes }, index) => volumes.some(({ id }, i) => id !== beforeVolumes[index]?.[i]));
-    if (!changed) {
+    if (listOrder(refreshed) === before) {
       await discardSnapshot();
       return;
     }
