@@ -136,6 +136,23 @@ The dialog has three constructors (`UnsavedChangesDialog.cpp:869,884,898`):
   all go through `requestPrinterSelection` -> `confirmPrinterLeave` (`presets.ts:214-245,355-384`;
   `presetSwitch.ts:222-285`), which currently has the missing dirty-printer branch above.
 
+### 1.4 SyncExtruderParams (H2D originals)
+
+Trigger: only the user's click on the extruder-sync button (`m_extruder_sync` `EVT_BUTTON` -> `sync_excluder()`, `Tab.cpp:568-573`); programmatic printer/project switches do not call it. Window-relative button coordinate in the 1360x900 root with the window at (80,50): (410,546); dialog Yes (610,633), No (730,633).
+
+H2D `0.20mm Standard @BBL H2D`, Advanced settings, Speed page, Left SF Outer wall 200 -> 150:
+![Original SyncExtruderParams dialog](2026-12-31-sync-extruder-dialog.png)
+Settings | Left SF (source, red) | Right SF checkbox value; header "Do you want to modify the following parameters of the right nozzle to that of the left nozzle?"; Yes/No.
+
+![Original no modifications message](2026-12-31-sync-extruder-no-modifications.png)
+After Yes, clicking sync on Right SF with equal values shows "No modifications need to be copied.".
+
+![Original after Yes](2026-12-31-sync-extruder-after-yes.png)
+Right SF Outer wall 150 after Yes.
+
+![Original after No](2026-12-31-sync-extruder-after-no.png)
+After editing Left SF to 160 and clicking No, Right SF stays 150.
+
 ---
 
 ## 2. The list inside the first window
