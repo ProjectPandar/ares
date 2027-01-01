@@ -90,7 +90,9 @@ mod placement;
 mod plate_grouping;
 mod plate_list;
 mod plate_lock;
-pub use extruder_switch::{ExtruderSwitchTag, ProcessExtruderSwitch};
+pub use extruder_switch::{
+    ExtruderSwitchTag, ProcessExtruderSwitch, process_extruder_sync_columns,
+};
 pub(crate) use placement::validate_placement;
 pub use placement::{PlacementNotices, PlateValidationOutcome};
 mod nozzle_stats;

@@ -226,9 +226,8 @@ pub use profiles::{
     preset_name_taken, preset_names, preset_save_as, preset_save_as_with_options,
     preset_saved_config, preset_sync_variant_apply, preset_sync_variant_rows,
     preset_temperature_warning, preset_transfer, preset_transfer_options, process_config,
-    process_dirty_options, process_extruder_sync_columns, process_save_as,
-    process_save_as_with_options, project_preset_prompt, remembered_preset_action,
-    save_needs_name_dialog, unsaved_header,
+    process_dirty_options, process_save_as, process_save_as_with_options, project_preset_prompt,
+    remembered_preset_action, save_needs_name_dialog, unsaved_header,
 };
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};

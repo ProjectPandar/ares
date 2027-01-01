@@ -26,6 +26,8 @@ pub struct ExtruderSwitchTag {
     pub label: String,
     /// The vector slot the tag binds, or none to keep the current one (`switch_excluder` returns on -1).
     pub slot: Option<usize>,
+    pub extruder: usize,
+    pub volume: NozzleVolumeType,
 }
 
 /// The print tab's extruder switch: its tags, the first selected, or none when it is inactive.
@@ -79,6 +81,8 @@ impl ProcessExtruderSwitchInput {
                     .map(|volume| ExtruderSwitchTag {
                         label: format!("{name} {}", short_volume_name(volume)),
                         slot: self.slot(extruder, volume),
+                        extruder,
+                        volume,
                     })
                     .collect::<Vec<_>>()
             })
@@ -143,41 +147,44 @@ fn short_volume_name(volume: NozzleVolumeType) -> &'static str {
     }
 }
 
-/// `get_extruder_sync_targets` and `position` (`Tab.cpp:9259-9276, 9432-9447`) for the active
-/// process variant slot; columns without a position are dropped.
+/// `get_extruder_sync_targets` and `position` (`Tab.cpp:9259-9276, 9432-9447`) for the chosen
+/// tag; columns without a position are dropped.
 pub fn process_extruder_sync_columns(
     input: &str,
-    source_slot: usize,
+    tag_index: usize,
 ) -> Result<SyncColumns, SliceError> {
     let input: ProcessExtruderSwitchInput =
         serde_json::from_str(input).map_err(|error| SliceError::InvalidInput(error.to_string()))?;
     let tags = input.clone().resolve().tags;
+    let source_tag = tags
+        .get(tag_index)
+        .ok_or_else(|| SliceError::InvalidInput("missing sync tag".to_owned()))?;
+    let source = source_tag.extruder;
+    let active = source_tag.volume;
     let count = input.extruder_count.max(1);
     let mut volumes = input.nozzle_volume_type.clone();
     volumes.resize(count, NozzleVolumeType::Standard);
-    let source = (0..count)
-        .find(|&extruder| input.slot(extruder, volumes[extruder]) == Some(source_slot))
-        .unwrap_or(0);
-    let active = volumes[source];
     let targets = (0..count).filter(|&extruder| {
         extruder != source
             && input.extruder_type.get(extruder) == input.extruder_type.get(source)
             && (volumes[extruder] == active || volumes[extruder] == NozzleVolumeType::Hybrid)
     });
-    let mut columns = Vec::new();
-    let mut source_index = 0;
     let mut extruders = vec![source];
     extruders.extend(targets);
     extruders.sort_unstable();
+    let mut columns = Vec::new();
+    let mut source_index = 0;
     for extruder in extruders {
-        let Some(slot) = input.slot(extruder, active) else {
+        let Some(tag) = tags
+            .iter()
+            .find(|tag| tag.extruder == extruder && tag.volume == active)
+        else {
             continue;
         };
-        let title = tags
-            .iter()
-            .find(|tag| tag.slot == Some(slot))
-            .map(|tag| tag.label.clone())
-            .unwrap_or_else(|| format!("T{} SF", extruder + 1));
+        let Some(slot) = tag.slot else {
+            continue;
+        };
+        let title = tag.label.clone();
         let name = if count == 2 && input.bbl {
             format!(
                 "{} nozzle",

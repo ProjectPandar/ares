@@ -122,3 +122,26 @@ fn three_columns_apply_leaves_the_third_alone() {
         serde_json::json!(["150", "150", "250"])
     );
 }
+
+#[test]
+fn hybrid_tag_chooses_the_right_extruder_and_high_flow_targets() {
+    let input = r#"{"modelId":"","bbl":true,"extruderCount":2,"extruderType":["DirectDrive","DirectDrive"],"extruderVariantList":["Direct Drive Standard,Direct Drive High Flow","Direct Drive Standard,Direct Drive High Flow"],"nozzleVolumeType":["HighFlow","Hybrid"],"printExtruderId":[1,1,2,2],"printExtruderVariant":["Direct Drive Standard","Direct Drive High Flow","Direct Drive Standard","Direct Drive High Flow"]}"#;
+    let columns = ares_core::process_extruder_sync_columns(input, 2).unwrap();
+    assert_eq!(
+        columns
+            .columns
+            .iter()
+            .map(|column| column.title.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Left HF", "Right HF"]
+    );
+    assert_eq!(
+        columns
+            .columns
+            .iter()
+            .map(|column| column.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["left nozzle", "right nozzle"]
+    );
+    assert_eq!(columns.source, 1);
+}
