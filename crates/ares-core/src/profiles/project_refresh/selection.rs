@@ -67,7 +67,7 @@ pub(crate) fn select_imported_project_presets(
         &catalog,
         project,
         &project.documents().project_settings_raw,
-        filename,
+        Some(filename),
         Some(file_version),
     )?;
     let mut opened = OpenedSelection {

@@ -16,7 +16,7 @@ pub(super) struct ExternalFilamentArgs<'a> {
     pub(super) process_conditions: &'a [String],
     pub(super) differences: &'a [String],
     pub(super) filament_count: usize,
-    pub(super) filename: &'a str,
+    pub(super) filename: Option<&'a str>,
     pub(super) version: &'a str,
     pub(super) splitter: &'a crate::profiles::project_refresh::FilamentDevValueSplitter,
 }

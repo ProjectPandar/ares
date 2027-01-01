@@ -195,7 +195,6 @@ async function slicePlates(indices: number[]) {
     await sliceAll(plater, plateIds, {
       engines,
       request,
-      sourceFilename: file.name,
       signal: controller.signal,
       onStatus,
       onPlate,
