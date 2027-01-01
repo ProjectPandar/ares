@@ -192,15 +192,6 @@ export async function leaveGizmo() {
   if (dropped.length && plater) await plater.dropSnapshots(dropped.map(({ id }) => id));
 }
 
-/** The running painting stroke, recorded after its last engine reply; one synchronous step in the original. */
-let stroke: Promise<void> | null = null;
-export function trackStroke(done: Promise<void>) {
-  stroke = done;
-  void done.then(() => {
-    if (stroke === done) stroke = null;
-  });
-}
-
 /** Undo and redo wait for a running arrange (`undo_redo_blocked_by_job`), restore, and slice. */
 function blocked() {
   const { plater, arranging, slice } = useApp.getState();
@@ -223,7 +214,6 @@ export const canUndo = () => !blocked() && before(active) >= 0;
 export const canRedo = () => !blocked() && after(active) >= 0;
 
 export async function undo() {
-  if (stroke) await stroke;
   const { plater } = useApp.getState();
   if (!plater || blocked()) return;
   // Inside a gizmo the stack starts with its non-modifying EnteringGizmo snapshot.
@@ -245,7 +235,6 @@ export async function undo() {
 }
 
 export async function redo() {
-  if (stroke) await stroke;
   const { plater } = useApp.getState();
   if (!plater || blocked()) return;
   const target = after(active);
