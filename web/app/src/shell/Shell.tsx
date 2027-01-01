@@ -67,14 +67,8 @@ export function Shell() {
   const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [tipsOpen, setTipsOpen] = useState(false);
-  const jobSlicing = useApp((state) => state.slice.status === "slicing");
-  const closeTips = useCallback(() => setTipsOpen(false), []);
-  useEffect(() => {
-    if (!jobSlicing) return;
-    const timer = setTimeout(() => setTipsOpen(false), 0);
-    return () => clearTimeout(timer);
-  }, [jobSlicing]);
+  const tipsOpen = useApp((state) => state.dailyTipsOpen);
+  const closeTips = useCallback(() => useApp.setState({ dailyTipsOpen: false }), []);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
@@ -150,7 +144,7 @@ export function Shell() {
           setShortcutsOpen(true);
         }}
         onAbout={() => setAboutOpen(true)}
-        onTip={() => setTipsOpen(true)}
+        onTip={() => useApp.setState({ dailyTipsOpen: true })}
         onSignIn={() => setCloudDialog("sign-in")}
         onPreferences={() => {
           setPreferencesTab("general");

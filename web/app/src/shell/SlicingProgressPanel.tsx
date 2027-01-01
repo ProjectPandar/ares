@@ -10,17 +10,19 @@ const COMPLETE_MS = 3_000;
 export function SlicingProgressPanel() {
   const status = useApp((state) => state.slice.status);
   const progress = useApp((state) => (state.slice.status === "slicing" ? state.slice.progress : undefined));
-  const doneSlice = useApp((state) => (state.slice.status === "done" ? state.slice : null));
   const plate = useApp((state) => state.currentPlate);
   const showHints = useApp((state) => state.preferences.showHints);
-  const [expired, setExpired] = useState<typeof doneSlice>(null);
+  const [followed, setFollowed] = useState(false);
   const slicing = status === "slicing";
-  const complete = doneSlice !== null && expired !== doneSlice;
+  // Adjusted while rendering: the panel follows a slice from its start to three seconds after its end.
+  if (slicing && !followed) setFollowed(true);
+  if (followed && !slicing && status !== "done") setFollowed(false);
+  const complete = followed && status === "done";
   useEffect(() => {
-    if (doneSlice === null) return;
-    const timer = setTimeout(() => setExpired(doneSlice), COMPLETE_MS);
+    if (!complete) return;
+    const timer = setTimeout(() => setFollowed(false), COMPLETE_MS);
     return () => clearTimeout(timer);
-  }, [doneSlice]);
+  }, [complete]);
   if (!slicing && !complete) return null;
   const percent = Math.round(progress?.percent ?? 0);
   return (

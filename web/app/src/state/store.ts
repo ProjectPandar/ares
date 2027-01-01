@@ -258,6 +258,8 @@ export interface AppState {
   /** The two sidebar layer hint planes (`Selection::render_sidebar_layers_hints`). */
   /** HintDatabase::m_hint_id: the current daily tip, null before the first use. */
   dailyTip: number | null;
+  /** The "Daily Tips" window is open. */
+  dailyTipsOpen: boolean;
   layerRangeHint: LayerRangeHint | null;
   /** What was copied last; Paste and its enabled state follow it, not the current selection. */
   clipboardKind: ClipboardKind;
@@ -419,6 +421,7 @@ export const useApp = create<AppState>(() => ({
   filamentSelection: [],
   layerRangeSelection: null,
   dailyTip: null,
+  dailyTipsOpen: false,
   layerRangeHint: null,
   coordinates: "world",
   clipboardKind: "none",

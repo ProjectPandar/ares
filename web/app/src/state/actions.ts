@@ -296,8 +296,10 @@ async function slicePlates(indices: number[]) {
     return;
   if (initial.presetSelection && presetSliceBlocker(initial.presetSelection, initial.scene)) return;
   const firstStartedAt = performance.now();
+  // on_slicing_began (Plater.cpp:13320) draws a tip and closes its window.
   drawTip();
   useApp.setState({
+    dailyTipsOpen: false,
     currentPlate: indices[0],
     slice: { status: "slicing", startedAt: firstStartedAt },
     arrangeError: undefined,
