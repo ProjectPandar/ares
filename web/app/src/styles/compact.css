@@ -358,11 +358,11 @@
 }
 
 @media (max-width: 640px) {
-  .assembly-filaments {
+  .viewport .assembly-filaments {
     top: 56px;
     max-width: calc(100% - 16px);
   }
-  .assembly-tools {
+  .viewport .assembly-tools {
     top: 100%;
     left: 50%;
     transform: translateX(-50%);
