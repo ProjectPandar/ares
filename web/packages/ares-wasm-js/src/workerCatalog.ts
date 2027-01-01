@@ -30,6 +30,7 @@ export type CatalogRequest = Extract<
       | "catalogAddImport"
       | "catalogFilter"
       | "catalogDependencyChoices"
+      | "catalogPresetCompatible"
       | "catalogPrinters"
       | "catalogPrinterModels"
       | "catalogSimilarPrinter"
@@ -101,6 +102,8 @@ export function handleCatalog(
       return [JSON.parse(catalog.filterCompatible(request.printer, request.process)), []];
     case "catalogDependencyChoices":
       return [JSON.parse(catalog.dependencyChoices(request.presetKind, request.activePrinter)), []];
+    case "catalogPresetCompatible":
+      return [catalog.presetCompatible(request.presetKind, request.name, request.printer, request.process), []];
     case "catalogPrinters":
       return [JSON.parse(catalog.printers()), []];
     case "catalogPrinterModels":

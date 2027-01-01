@@ -313,6 +313,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogAddImport":
     case "catalogFilter":
     case "catalogDependencyChoices":
+    case "catalogPresetCompatible":
     case "catalogPrinters":
     case "catalogPrinterModels":
     case "catalogSimilarPrinter":

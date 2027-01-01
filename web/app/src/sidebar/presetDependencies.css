@@ -1,3 +1,7 @@
+.dependency-dialog {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+}
 .dependency-widget {
   display: inline-flex;
   align-items: center;
@@ -36,7 +40,7 @@
 .dependency-option {
   min-height: 28px;
 }
-@media (max-width: 600px) {
+@media (max-width: 1024px) {
   .dependency-dialog .dependency-option,
   .dependency-dialog .dependency-link,
   .dependency-dialog .dialog-footer .button {

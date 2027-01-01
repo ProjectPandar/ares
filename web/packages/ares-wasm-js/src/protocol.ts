@@ -203,6 +203,15 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "catalogPresetCompatible";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      printer: string | undefined;
+      process: string | undefined;
+    }
+  | {
+      id: number;
       kind: "catalogDependencyChoices";
       catalogId: number;
       presetKind: PresetKind;

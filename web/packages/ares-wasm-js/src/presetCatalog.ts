@@ -85,6 +85,18 @@ export class PresetCatalog extends PresetCatalogBase {
     })) as string[];
   }
 
+  /** Whether a named preset fits the active printer and process (`Preset.cpp:771-851`). */
+  async presetCompatible(kind: PresetKind, name: string, printer?: string, process?: string): Promise<boolean> {
+    return (await this.call({
+      kind: "catalogPresetCompatible",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      printer,
+      process,
+    })) as boolean;
+  }
+
   /**
    * Printers a printer combo lists, in collection order with the vendors'
    * printers first and imported ones (`vendor` "user") last. Printers with
