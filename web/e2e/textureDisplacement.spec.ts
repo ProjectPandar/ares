@@ -377,7 +377,7 @@ test("Colors is disabled for a grey picture and drives Mix filaments, Mixed colo
   await panel.getByRole("button", { name: "More settings", exact: true }).click();
   const greyColors = panel.getByRole("checkbox", { name: "Colors", exact: true });
   await expect(greyColors).toBeDisabled();
-  await expect(greyColors).toHaveAttribute(
+  await expect(panel.getByText("Colors", { exact: true })).toHaveAttribute(
     "title",
     "This texture is a grayscale height map, so it has no colors to apply. Import a color image to use this.",
   );
@@ -393,7 +393,7 @@ test("Colors is disabled for a grey picture and drives Mix filaments, Mixed colo
   const denoise = panel.getByRole("textbox", { name: "Denoise", exact: true });
   await expect(colors).toBeEnabled();
   await expect(colors).toBeChecked();
-  await expect(colors).toHaveAttribute(
+  await expect(panel.getByText("Colors", { exact: true })).toHaveAttribute(
     "title",
     "Prints the painted area in the texture's colors as well as its relief. Each color is matched to the nearest of your loaded filaments; anything you did not paint keeps the object's own.",
   );
@@ -693,6 +693,7 @@ test("Auto off holds the preview during a Depth drag and rebuilds once on releas
 
 test("two user pictures with the same file name refresh the thumbnail and the Fast height map", async ({ page }) => {
   test.setTimeout(240_000);
+  const work = fresh("texture-displacement", "samephoto");
   await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
   await openTextureTool(page, /tetra/i);
   const panel = texturePanel(page);
@@ -703,11 +704,12 @@ test("two user pictures with the same file name refresh the thumbnail and the Fa
     const state = { images: 0 };
     (window as unknown as { textureImageProbe: typeof state }).textureImageProbe = state;
     const post = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function (message: unknown, ...rest: unknown[]) {
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      const message = args[0];
       if (message && typeof message === "object" && (message as { kind?: string }).kind === "platerTextureLayerImage")
         state.images += 1;
-      return post.call(this, message, ...(rest as [Transferable[]]));
-    };
+      return Reflect.apply(post, this, args);
+    } as typeof Worker.prototype.postMessage;
   });
   const images = () =>
     page.evaluate(() => (window as unknown as { textureImageProbe: { images: number } }).textureImageProbe.images);
@@ -730,15 +732,30 @@ test("two user pictures with the same file name refresh the thumbnail and the Fa
   await expect.poll(() => thumb.getAttribute("src"), { timeout: 30_000 }).not.toBe(firstSrc);
   const firstPhoto = (await thumb.getAttribute("src"))!;
   await expect.poll(images, { timeout: 30_000 }).toBeGreaterThan(before);
+  const firstSaved = `${work}first.3mf`;
+  await saveProjectAs(page, firstSaved);
   const afterFirst = await images();
   await pick(bark);
   await expect.poll(() => thumb.getAttribute("src"), { timeout: 30_000 }).not.toBe(firstPhoto);
   await expect.poll(images, { timeout: 30_000 }).toBeGreaterThan(afterFirst);
   const secondPhoto = (await thumb.getAttribute("src"))!;
+  const secondSaved = `${work}second.3mf`;
+  await saveProjectAs(page, secondSaved);
+  const crc = (path: string) => (textureState(path).layers[0]! as unknown as { image_crc32: number }).image_crc32;
+  expect(crc(secondSaved)).not.toBe(crc(firstSaved));
   await panel.getByRole("heading", { name: "Texture displacement", exact: true }).click();
   await page.keyboard.press("Control+z");
-  await expect.poll(() => thumb.getAttribute("src"), { timeout: 30_000 }).toBe(firstPhoto);
-  expect(secondPhoto).not.toBe(firstPhoto);
+  await expect.poll(() => thumb.getAttribute("src"), { timeout: 30_000 }).not.toBe(secondPhoto);
+  const undoneSaved = `${work}undone.3mf`;
+  await expect
+    .poll(
+      async () => {
+        await saveProjectAs(page, undoneSaved);
+        return crc(undoneSaved);
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(crc(firstSaved));
 });
 
 test("the footer stays visible and uncovered with More settings open at desktop and phone sizes", async ({ page }) => {

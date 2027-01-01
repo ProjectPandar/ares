@@ -17,6 +17,11 @@ export interface LayerColorProps {
   onOptionsChange: (change: Partial<TextureOptionsJson>) => void;
 }
 
+const MIDLEVEL_TITLE = [
+  "Which gray stays where the surface already is. At 0 the texture only pushes outwards; at 0.5 mid-gray stays put, so darker grays cut in and lighter ones still push out - one image both embosses and engraves.",
+  "What cuts in has to fit: inside a sharp corner or through a thin wall, a deep cut can pass through the other side.",
+].join("\n\n");
+
 export function LayerAdvanced({
   layer,
   layerIndex,
@@ -38,45 +43,8 @@ export function LayerAdvanced({
   }) {
   return (
     <>
-      <button
-        type="button"
-        className="texture-more"
-        aria-label={expanded ? "Fewer settings" : "More settings"}
-        aria-expanded={expanded}
-        onClick={onToggle}
-      >
-        <span aria-hidden="true">{expanded ? "▾" : "▸"}</span> {expanded ? "Fewer settings" : "More settings"}
-      </button>
       {expanded && (
         <div className="texture-more-settings">
-          <DragNumberField
-            label="Offset U"
-            value={layer.offset[0]}
-            min={-200}
-            max={200}
-            step={0.01}
-            digits={2}
-            unit="mm"
-            title="Slides the texture along the model."
-            disabled={baking}
-            onChange={(offset_u) => onChange({ offset: [offset_u, layer.offset[1]] })}
-            onBegin={onBegin}
-            onRelease={onRelease}
-          />
-          <DragNumberField
-            label="Offset V"
-            value={layer.offset[1]}
-            min={-200}
-            max={200}
-            step={0.01}
-            digits={2}
-            unit="mm"
-            title="Slides the texture along the model."
-            disabled={baking}
-            onChange={(offset_v) => onChange({ offset: [layer.offset[0], offset_v] })}
-            onBegin={onBegin}
-            onRelease={onRelease}
-          />
           <DragNumberField
             label="Midlevel"
             value={layer.midlevel}
@@ -85,7 +53,7 @@ export function LayerAdvanced({
             step={0.01}
             digits={2}
             unit=""
-            title="Which gray stays where the surface already is. At 0 the texture only pushes outwards; at 0.5 mid-gray stays put, so darker grays cut in and lighter ones still push out - one image both embosses and engraves.\n\nWhat cuts in has to fit: inside a sharp corner or through a thin wall, a deep cut can pass through the other side."
+            title={MIDLEVEL_TITLE}
             disabled={baking}
             onChange={(midlevel) => onChange({ midlevel })}
             onBegin={onBegin}
@@ -137,7 +105,7 @@ export function LayerAdvanced({
               onRelease={onRelease}
             />
           </div>
-          <div className="texture-check-row">
+          <div className="texture-check-row texture-check-pair">
             <label title="Turns the relief inside out: what stood out is cut in, and the other way round. The same as using a negative of the image.">
               <input
                 type="checkbox"
@@ -148,8 +116,6 @@ export function LayerAdvanced({
               />
               Invert
             </label>
-          </div>
-          <div className="texture-check-row">
             <label
               title={
                 hasColor
@@ -160,11 +126,6 @@ export function LayerAdvanced({
               <input
                 type="checkbox"
                 aria-label="Colors"
-                title={
-                  hasColor
-                    ? "Prints the painted area in the texture's colors as well as its relief. Each color is matched to the nearest of your loaded filaments; anything you did not paint keeps the object's own."
-                    : "This texture is a grayscale height map, so it has no colors to apply. Import a color image to use this."
-                }
                 checked={layer.color_enabled && hasColor}
                 disabled={baking || !hasColor}
                 onChange={(event) => onChange({ color_enabled: event.target.checked })}
@@ -179,7 +140,6 @@ export function LayerAdvanced({
                   <input
                     type="checkbox"
                     aria-label="Mix filaments"
-                    title="Interleaves two filaments to fake the colors in between, so a handful of filaments can cover a photo or a gradient. An image of flat colors prints the same either way. Off uses one filament per area."
                     checked={options.color_mix_enabled}
                     disabled={baking}
                     onChange={(event) => onOptionsChange({ color_mix_enabled: event.target.checked })}
@@ -282,6 +242,15 @@ export function LayerAdvanced({
           </div>
         </div>
       )}
+      <button
+        type="button"
+        className="texture-more"
+        aria-label={expanded ? "Fewer settings" : "More settings"}
+        aria-expanded={expanded}
+        onClick={onToggle}
+      >
+        <span aria-hidden="true">{expanded ? "▴" : "▾"}</span> {expanded ? "Fewer settings" : "More settings"}
+      </button>
     </>
   );
 }

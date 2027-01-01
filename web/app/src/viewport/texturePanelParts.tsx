@@ -69,7 +69,6 @@ export function DragNumberField({
         type="text"
         inputMode="decimal"
         aria-label={label}
-        title={title}
         value={editing ? draft : display}
         readOnly={!editing}
         disabled={disabled}
@@ -179,7 +178,7 @@ export function LayerPicker({
             type="button"
             className="texture-picker-tile texture-picker-add"
             aria-label="Import custom texture"
-            title="Import your own image as a height map"
+            title="Import your own image as a height map. It is converted to the format the slicer bakes from and saved to your personal texture folder, kept separate from the textures shipped with OrcaSlicer."
             disabled={busy}
             onClick={() => input.current?.click()}
           >
@@ -199,7 +198,7 @@ export function LayerPicker({
           />
         </div>
         <p className="texture-picker-hint">
-          PNG, JPG or BMP - converted to a height map on import. Your own file stays in the project.
+          PNG, JPG or BMP - converted to a height map on import. Hover one of yours to remove it.
         </p>
       </div>
     </div>

@@ -1,12 +1,7 @@
 import type { Scene } from "@ares-slicer/wasm";
 import { useEffect, useRef } from "react";
-import {
-  paintTexturePress,
-  releaseTexturePaint,
-  textureErasing,
-  useTextureBrush,
-  useTexturePanel,
-} from "../state/textureDisplacement";
+import { paintTexturePress, releaseTexturePaint, textureErasing } from "../state/textureDisplacement";
+import { useTextureBrush, useTexturePanel } from "../state/texturePanelState";
 import { showToolError } from "../state/toolError";
 import { useApp } from "../state/store";
 import type { PaintPressTarget } from "./paintedVolumes";

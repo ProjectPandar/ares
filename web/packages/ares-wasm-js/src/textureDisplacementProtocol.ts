@@ -4,6 +4,7 @@ export interface TextureLayerJson {
   name: string;
   path: string;
   path_in_3mf: string;
+  image_crc32: number;
   depth_mm: number;
   tiling_scale: number;
   rotation_deg: number;
@@ -58,7 +59,7 @@ export interface TextureDisplacementState {
 }
 
 export interface TextureFastPalette {
-  entries: { rgb: [number, number, number]; a: number; b: number }[];
+  entries: { rgb: [number, number, number]; lab: [number, number, number]; a: number; b: number }[];
   pureOnly: boolean;
 }
 

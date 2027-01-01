@@ -1,79 +1,19 @@
-import type { TextureLayerJson, TextureLibraryAsset, TextureOptionsJson, TexturePreview } from "@ares-slicer/wasm";
-import { create } from "zustand";
+import type { TextureLayerJson, TextureLibraryAsset, TextureOptionsJson } from "@ares-slicer/wasm";
 import type { PaintPressTarget } from "../viewport/paintedVolumes";
 import { DEFAULT_TEXTURE_PICTURE, texturePicturePath, texturePictureUrl } from "../viewport/texturePictures";
 import { applyLayout } from "./plates";
+import { refreshPictures, revokePictures, useTextureBrush, useTexturePanel } from "./texturePanelState";
 import { useApp } from "./store";
 import { showToolError } from "./toolError";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
-export type TextureBrushTool = "circle" | "sphere";
-
-/** The texture-displacement brush: Paint/Erase, Brush with Circle or Sphere, and its radius in mm. */
-export const useTextureBrush = create<{
-  eraseMode: boolean;
-  tool: TextureBrushTool;
-  radius: number;
-}>(() => ({ eraseMode: false, tool: "circle", radius: 1 }));
-
-export type TextureView = "normal" | "fast";
-
-export interface TextureFastHeight {
-  width: number;
-  height: number;
-  data: Uint8Array;
-  center?: [number, number, number];
-  axis?: [number, number, number];
-  color?: { width: number; height: number; data: Uint8Array } | null;
-  palette?: { rgb: [number, number, number]; a: number; b: number }[];
-  pureOnly?: boolean;
-}
-
-interface TexturePanelState {
-  object: number | null;
-  options: TextureOptionsJson | null;
-  layers: TextureLayerJson[];
-  activeSlot: number;
-  pictureUrl: string | null;
-  pictures: Record<number, string>;
-  layerHasColor: Record<number, boolean>;
-  loading: boolean;
-  baking: boolean;
-  progress: number | null;
-  view: TextureView;
-  auto: boolean;
-  preview: TexturePreview | null;
-  previewing: boolean;
-  height: TextureFastHeight | null;
-  holdPreview: boolean;
-  previewKick: number;
-}
-
-export const useTexturePanel = create<TexturePanelState>(() => ({
-  object: null,
-  options: null,
-  layers: [],
-  activeSlot: 0,
-  pictureUrl: null,
-  pictures: {},
-  layerHasColor: {},
-  loading: false,
-  baking: false,
-  progress: null,
-  view: "normal",
-  auto: true,
-  preview: null,
-  previewing: false,
-  height: null,
-  holdPreview: false,
-  previewKick: 0,
-}));
+export type { TextureFastHeight, TextureView } from "./texturePanelState";
 
 let activeCancel: Int32Array | null = null;
 let previewCancel: Int32Array | null = null;
 let previewGeneration = 0;
 let heightRequest = 0;
-import { refreshPictures, revokePictures } from "./textureLayers";
+let heightKey = "";
 
 export function cancelTexturePreview() {
   if (previewCancel) {
@@ -114,8 +54,16 @@ function parseTextureImage(bytes: Uint8Array) {
   return { width: view.getUint32(0, true), height: view.getUint32(4, true), data: bytes.slice(8) };
 }
 
-export async function refreshTextureHeight(object: number, slot: number, colorEnabled = false) {
+export async function refreshTextureHeight(
+  object: number,
+  slot: number,
+  colorEnabled = false,
+  mixEnabled = true,
+  mixCount = 0,
+) {
   const { plater } = useApp.getState();
+  const key = `${colorEnabled}:${mixEnabled}:${mixCount}`;
+  heightKey = key;
   const request = ++heightRequest;
   if (!plater) {
     useTexturePanel.setState({ height: null });
@@ -129,6 +77,7 @@ export async function refreshTextureHeight(object: number, slot: number, colorEn
   const fastPalette = colorEnabled ? await plater.textureFastPalette(object) : null;
   if (
     request !== heightRequest ||
+    heightKey !== key ||
     useTexturePanel.getState().object !== object ||
     useTexturePanel.getState().activeSlot !== slot
   )

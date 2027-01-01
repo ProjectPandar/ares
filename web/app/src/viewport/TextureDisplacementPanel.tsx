@@ -1,6 +1,7 @@
 import type { SceneObject, TextureLayerJson, TextureOptionsJson } from "@ares-slicer/wasm";
 import { DragNumberField, LayerPicker } from "./texturePanelParts";
 import { LayerCard } from "./texture/LayerCard";
+import { TextureFooter } from "./texture/TextureFooter";
 import { LayerRow } from "./texture/LayerRow";
 import { type DragEvent, useEffect, useId, useRef, useState } from "react";
 import {
@@ -17,9 +18,8 @@ import {
   stopTextureBake,
   updateTextureLayer,
   updateTextureOptions,
-  useTextureBrush,
-  useTexturePanel,
 } from "../state/textureDisplacement";
+import { useTextureBrush, useTexturePanel } from "../state/texturePanelState";
 import {
   addTextureLayerAction,
   moveTextureLayerAction,
@@ -78,15 +78,18 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
     };
   }, [scene, object.id, activeSlot, loading, previewKick]);
   const activeLayer = layers.find((candidate) => candidate.slot === activeSlot) ?? layers[0];
-  const colorKey = `${activeLayer?.color_enabled ?? false}:${options?.color_mix_enabled ?? false}:${options?.color_mix_count ?? 0}`;
+  const mixEnabled = options?.color_mix_enabled ?? false;
+  const mixCount = options?.color_mix_count ?? 0;
   useEffect(() => {
     if (view !== "fast") return;
-    if (!pictureUrl || !colorKey) {
+    if (!pictureUrl) {
       useTexturePanel.setState({ height: null });
       return;
     }
-    void refreshTextureHeight(object.id, activeSlot, activeLayer?.color_enabled === true).catch(showToolError);
-  }, [view, object.id, activeSlot, pictureUrl, colorKey, activeLayer?.color_enabled]);
+    void refreshTextureHeight(object.id, activeSlot, activeLayer?.color_enabled === true, mixEnabled, mixCount).catch(
+      showToolError,
+    );
+  }, [view, object.id, activeSlot, pictureUrl, activeLayer?.color_enabled, mixEnabled, mixCount]);
   const layer = activeLayer;
   const orderedLayers = [...layers].sort((a, b) => a.slot - b.slot);
   const layerIndex = layer ? orderedLayers.findIndex((candidate) => candidate.slot === layer.slot) : -1;
@@ -164,245 +167,216 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
         </div>
       </header>
       <div className="dialog-body">
-        <div className="texture-row texture-row-paint">
-          <span className="paint-label">Paint</span>
-          {layer && <span className="texture-into">into {layer.name || "this layer"}</span>}
-          <div className="paint-tools" role="group" aria-label="Paint mode">
-            <button
-              type="button"
-              className="paint-tool"
-              aria-label="Paint"
-              aria-pressed={!brush.eraseMode}
-              title="Paint - add the active layer where you click or drag. The right button erases, and so does Shift."
-              onClick={() => useTextureBrush.setState({ eraseMode: false })}
-            >
-              <OrcaIcon name="texture_displacement_add" size={16} />
-            </button>
-            <button
-              type="button"
-              className="paint-tool"
-              aria-label="Erase"
-              aria-pressed={brush.eraseMode}
-              title="Erase - remove the active layer where you click or drag. The right button paints."
-              onClick={() => useTextureBrush.setState({ eraseMode: true })}
-            >
-              <OrcaIcon name="texture_displacement_add_negative" size={16} />
-            </button>
+        <div className="texture-scroll">
+          <div className="texture-row texture-row-paint">
+            <span className="paint-label">Paint</span>
+            {layer && <span className="texture-into">into {layer.name || "this layer"}</span>}
+            <div className="paint-tools" role="group" aria-label="Paint mode">
+              <button
+                type="button"
+                className="paint-tool"
+                aria-label="Paint"
+                aria-pressed={!brush.eraseMode}
+                title="Paint - add the active layer where you click or drag. The right button erases, and so does holding Shift."
+                onClick={() => useTextureBrush.setState({ eraseMode: false })}
+              >
+                <OrcaIcon name="texture_displacement_add" size={16} />
+              </button>
+              <button
+                type="button"
+                className="paint-tool"
+                aria-label="Erase"
+                aria-pressed={brush.eraseMode}
+                title="Erase - remove the active layer where you click or drag. The right button paints."
+                onClick={() => useTextureBrush.setState({ eraseMode: true })}
+              >
+                <OrcaIcon name="texture_displacement_add_negative" size={16} />
+              </button>
+            </div>
           </div>
-        </div>
-        <div className="texture-row texture-row-tools">
-          <button
-            type="button"
-            className="paint-tool"
-            aria-label="Brush"
-            aria-pressed="true"
-            title="Brush - paint over the surface by dragging"
-            onClick={() => undefined}
-          >
-            <OrcaIcon name="texture_displacement_brush" size={16} />
-          </button>
-          <button
-            type="button"
-            className="paint-tool"
-            aria-label="Select whole model"
-            title="Select whole model - paint every face of the model with the active layer"
-            disabled={!layer || baking}
-            onClick={() => layer && run(selectWholeTexture(object.id, layer.slot))}
-          >
-            <OrcaIcon name="texture_displacement_select_all" size={16} />
-          </button>
-          <button
-            type="button"
-            className="paint-tool"
-            aria-label="Erase whole model"
-            title="Erase whole model - clear the active layer's paint from every face"
-            disabled={!painted || baking}
-            onClick={() => layer && run(eraseWholeTexture(object.id, layer.slot))}
-          >
-            <OrcaIcon name="texture_displacement_erase_all" size={16} />
-          </button>
-          <DragNumberField
-            label="Brush size"
-            hideLabel
-            value={brush.radius}
-            min={0.1}
-            max={8}
-            step={0.1}
-            digits={2}
-            unit="mm"
-            title="Brush size"
-            onChange={(radius) => useTextureBrush.setState({ radius })}
-          />
-          <div className="paint-tools" role="group" aria-label="Brush type">
+          <div className="texture-row texture-row-tools">
             <button
               type="button"
               className="paint-tool"
-              aria-label="Circle"
-              aria-pressed={brush.tool === "circle"}
-              title="Circle - paints everything under the brush as seen from the camera"
-              onClick={() => useTextureBrush.setState({ tool: "circle" })}
+              aria-label="Brush"
+              aria-pressed="true"
+              title="Brush - paint over the surface by dragging"
+              onClick={() => undefined}
             >
-              <OrcaIcon name="circle_paint" size={16} themePair />
+              <OrcaIcon name="texture_displacement_brush" size={16} />
             </button>
             <button
               type="button"
               className="paint-tool"
-              aria-label="Sphere"
-              aria-pressed={brush.tool === "sphere"}
-              title="Sphere - paints only within a ball around the point under the cursor"
-              onClick={() => useTextureBrush.setState({ tool: "sphere" })}
+              aria-label="Select whole model"
+              title="Select whole model - paint every face of the model with the active layer"
+              disabled={!layer || baking}
+              onClick={() => layer && run(selectWholeTexture(object.id, layer.slot))}
             >
-              <OrcaIcon name="menu_obj_sphere" size={16} />
-            </button>
-          </div>
-        </div>
-        <div className="texture-row texture-row-view">
-          <span className="paint-label">View</span>
-          <div className="paint-tools" role="group" aria-label="Preview view">
-            <button
-              type="button"
-              className="paint-tool"
-              aria-label="Normal"
-              aria-pressed={view === "normal"}
-              title="Normal - the real geometry, exactly what Bake will produce. Slower to update"
-              onClick={() => useTexturePanel.setState({ view: "normal" })}
-            >
-              <OrcaIcon name="texture_displacement_real_preview" size={16} />
+              <OrcaIcon name="texture_displacement_select_all" size={16} />
             </button>
             <button
               type="button"
               className="paint-tool"
-              aria-label="Fast"
-              aria-pressed={view === "fast"}
-              title="Fast - the relief is only shaded on, not built, and only for the layer you are editing. Updates instantly while you paint"
-              onClick={() => useTexturePanel.setState({ view: "fast" })}
+              aria-label="Erase whole model"
+              title="Erase whole model - clear the active layer's paint from every face"
+              disabled={!painted || baking}
+              onClick={() => layer && run(eraseWholeTexture(object.id, layer.slot))}
             >
-              <OrcaIcon name="texture_displacement_fast_preview" size={16} />
+              <OrcaIcon name="texture_displacement_erase_all" size={16} />
             </button>
-          </div>
-          <label
-            className="texture-auto"
-            title="Rebuilds the preview as soon as anything changes. Turn it off on a heavy model if painting or dragging a slider starts to stutter - the preview then waits until you let go."
-          >
-            <input
-              type="checkbox"
-              aria-label="Auto"
-              checked={auto}
-              onChange={(event) => {
-                const next = event.target.checked;
-                useTexturePanel.setState({ auto: next });
-                if (next) kickTexturePreview();
-              }}
+            <DragNumberField
+              label="Brush size"
+              hideLabel
+              value={brush.radius}
+              min={0.1}
+              max={8}
+              step={0.1}
+              digits={2}
+              unit="mm"
+              title="Brush size"
+              onChange={(radius) => useTextureBrush.setState({ radius })}
             />
-            Auto
-          </label>
-        </div>
-        <div className="texture-layers-head">
-          <span className="paint-label">Texture layers</span>
-          <span className="texture-layer-count">{layers.length} / 8</span>
-          <button
-            type="button"
-            className="button texture-add-layer"
-            aria-label="Add layer"
-            title={
-              layers.length >= 8
-                ? "Maximum number of texture displacement layers reached."
-                : "Add another texture layer"
+            <div className="paint-tools" role="group" aria-label="Brush type">
+              <button
+                type="button"
+                className="paint-tool"
+                aria-label="Circle"
+                aria-pressed={brush.tool === "circle"}
+                title="Circle - paints everything under the brush as seen from the camera"
+                onClick={() => useTextureBrush.setState({ tool: "circle" })}
+              >
+                <OrcaIcon name="circle_paint" size={16} themePair />
+              </button>
+              <button
+                type="button"
+                className="paint-tool"
+                aria-label="Sphere"
+                aria-pressed={brush.tool === "sphere"}
+                title="Sphere - paints only within a ball around the point under the cursor"
+                onClick={() => useTextureBrush.setState({ tool: "sphere" })}
+              >
+                <OrcaIcon name="menu_obj_sphere" size={16} />
+              </button>
+            </div>
+          </div>
+          <div className="texture-row texture-row-view">
+            <span className="paint-label">View</span>
+            <div className="paint-tools" role="group" aria-label="Preview view">
+              <button
+                type="button"
+                className="paint-tool"
+                aria-label="Normal"
+                aria-pressed={view === "normal"}
+                title="Normal - the real geometry, exactly what Bake will produce. Slower to update"
+                onClick={() => useTexturePanel.setState({ view: "normal" })}
+              >
+                <OrcaIcon name="texture_displacement_real_preview" size={16} />
+              </button>
+              <button
+                type="button"
+                className="paint-tool"
+                aria-label="Fast"
+                aria-pressed={view === "fast"}
+                title="Fast - the relief is only shaded on, not built, and only for the layer you are editing. Updates instantly while you paint"
+                onClick={() => useTexturePanel.setState({ view: "fast" })}
+              >
+                <OrcaIcon name="texture_displacement_fast_preview" size={16} />
+              </button>
+            </div>
+            <label
+              className="texture-auto"
+              title="Rebuilds the preview as soon as anything changes. Turn it off on a heavy model if painting or dragging a slider starts to stutter - the preview then waits until you let go."
+            >
+              <input
+                type="checkbox"
+                aria-label="Auto"
+                checked={auto}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  useTexturePanel.setState({ auto: next });
+                  if (next) kickTexturePreview();
+                }}
+              />
+              Auto
+            </label>
+          </div>
+          <div className="texture-layers-head">
+            <span className="paint-label">Texture layers</span>
+            <span className="texture-layer-count">{layers.length} / 8</span>
+            <button
+              type="button"
+              className="button texture-add-layer"
+              aria-label="Add layer"
+              title={layers.length >= 8 ? "Maximum number of texture displacement layers reached." : undefined}
+              disabled={layers.length >= 8 || baking || loading}
+              onClick={() => run(addTextureLayerAction(object.id))}
+            >
+              + Add layer
+            </button>
+          </div>
+          {loading && !layer && <p className="texture-loading">Loading…</p>}
+          {orderedLayers.map((candidate) => {
+            const candidatePainted = object.texturePainted?.[candidate.slot] ?? false;
+            if (layer !== undefined && candidate.slot === layer.slot) {
+              return (
+                <LayerCard
+                  key={candidate.slot}
+                  layer={candidate}
+                  layerIndex={layerIndex}
+                  layerCount={orderedLayers.length}
+                  painted={candidatePainted}
+                  pictureUrl={pictureUrl}
+                  baking={baking}
+                  expanded={expanded[candidate.slot] ?? false}
+                  onToggle={() =>
+                    setExpanded((current) => ({ ...current, [candidate.slot]: !current[candidate.slot] }))
+                  }
+                  onPick={() => pick(candidate.slot)}
+                  onRemove={() => run(removeTextureLayerAction(object.id, candidate.slot))}
+                  onMoveUp={() => run(moveTextureLayerAction(object.id, candidate.slot, layerIndex - 1))}
+                  onMoveDown={() => run(moveTextureLayerAction(object.id, candidate.slot, layerIndex + 2))}
+                  onDragStart={startDrag}
+                  onDrop={dropOn}
+                  onChange={patch}
+                  onBegin={beginTextureFieldEdit}
+                  onRelease={releaseField}
+                  hasColor={layerHasColor[candidate.slot] ?? false}
+                  options={options}
+                  physicalFilaments={physicalFilaments}
+                  onOptionsChange={patchOptions}
+                />
+              );
             }
-            disabled={layers.length >= 8 || baking || loading}
-            onClick={() => run(addTextureLayerAction(object.id))}
-          >
-            + Add layer
-          </button>
-        </div>
-        {loading && !layer && <p className="texture-loading">Loading…</p>}
-        {orderedLayers.map((candidate) => {
-          const candidatePainted = object.texturePainted?.[candidate.slot] ?? false;
-          if (layer !== undefined && candidate.slot === layer.slot) {
             return (
-              <LayerCard
+              <LayerRow
                 key={candidate.slot}
                 layer={candidate}
-                layerIndex={layerIndex}
-                layerCount={orderedLayers.length}
                 painted={candidatePainted}
-                pictureUrl={pictureUrl}
+                pictureUrl={pictures[candidate.slot]}
                 baking={baking}
-                expanded={expanded[candidate.slot] ?? false}
-                onToggle={() => setExpanded((current) => ({ ...current, [candidate.slot]: !current[candidate.slot] }))}
+                onSelect={() => run(selectTextureLayer(object.id, candidate.slot))}
                 onPick={() => pick(candidate.slot)}
                 onRemove={() => run(removeTextureLayerAction(object.id, candidate.slot))}
-                onMoveUp={() => run(moveTextureLayerAction(object.id, candidate.slot, layerIndex - 1))}
-                onMoveDown={() => run(moveTextureLayerAction(object.id, candidate.slot, layerIndex + 2))}
                 onDragStart={startDrag}
                 onDrop={dropOn}
-                onChange={patch}
-                onBegin={beginTextureFieldEdit}
-                onRelease={releaseField}
-                hasColor={layerHasColor[candidate.slot] ?? false}
-                options={options}
-                physicalFilaments={physicalFilaments}
-                onOptionsChange={patchOptions}
               />
             );
-          }
-          return (
-            <LayerRow
-              key={candidate.slot}
-              layer={candidate}
-              painted={candidatePainted}
-              pictureUrl={pictures[candidate.slot]}
-              baking={baking}
-              onSelect={() => run(selectTextureLayer(object.id, candidate.slot))}
-              onPick={() => pick(candidate.slot)}
-              onRemove={() => run(removeTextureLayerAction(object.id, candidate.slot))}
-              onDragStart={startDrag}
-              onDrop={dropOn}
-            />
-          );
-        })}
-        <div className="texture-footer">
-          <div className="texture-actions">
-            <button
-              type="button"
-              className="button texture-bake"
-              disabled={!painted || baking || loading || slicing || !layer}
-              title={
-                painted
-                  ? "Turn the painted height maps into real geometry. The mesh is remeshed to an even density and refined where the texture bends first, so the detail has vertices to land on - all in one step."
-                  : "Nothing is painted yet."
-              }
-              onClick={() => run(bakeTextureDisplacement(object.id))}
-            >
-              {baking ? "Baking..." : "Bake"}
-            </button>
-            {baking ? (
-              <button
-                type="button"
-                className="button texture-stop"
-                title="Stops the bake. Whatever it had already finished stays on the model, and can be undone."
-                onClick={stopTextureBake}
-              >
-                Stop
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="button texture-close"
-                title="Closes the tool without baking. Your paint, layers and settings stay with the model."
-                onClick={onClose}
-              >
-                Close
-              </button>
-            )}
-          </div>
-          {baking && progress !== null && (
-            <div className="texture-progress" role="status">
-              Baking texture displacement… {Math.max(0, Math.min(99, progress))}%
-            </div>
-          )}
-          {object && <p className="texture-note">{note}</p>}
+          })}
         </div>
+        <TextureFooter
+          object={Boolean(object)}
+          painted={painted}
+          baking={baking}
+          loading={loading}
+          slicing={slicing}
+          hasLayer={Boolean(layer)}
+          progress={progress}
+          note={note}
+          onBake={() => run(bakeTextureDisplacement(object.id))}
+          onStop={stopTextureBake}
+          onClose={onClose}
+        />
       </div>
       {pickerSlot !== null && layer && (
         <LayerPicker

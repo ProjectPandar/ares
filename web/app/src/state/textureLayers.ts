@@ -1,56 +1,10 @@
-import type { TextureLayerJson } from "@ares-slicer/wasm";
 import { DEFAULT_TEXTURE_PICTURE } from "../viewport/texturePictures";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
-import { cancelTexturePreview, fetchLibraryTexture, refreshTextureState, useTexturePanel } from "./textureDisplacement";
+import { cancelTexturePreview, fetchLibraryTexture, refreshTextureState } from "./textureDisplacement";
+import { useTexturePanel } from "./texturePanelState";
 import { showToolError } from "./toolError";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
-
-let pictureObjectUrls: Record<number, string> = {};
-let picturePaths: Record<number, string> = {};
-
-export function revokePictures() {
-  for (const url of Object.values(pictureObjectUrls)) URL.revokeObjectURL(url);
-  pictureObjectUrls = {};
-  picturePaths = {};
-}
-
-/** Loads only the slots whose picture path changed; unchanged slots keep their object URL. */
-export async function refreshPictures(object: number, layers: TextureLayerJson[]) {
-  const { plater } = useApp.getState();
-  if (!plater) {
-    revokePictures();
-    useTexturePanel.setState({ pictures: {}, pictureUrl: null });
-    return;
-  }
-  const urls: Record<number, string> = {};
-  const paths: Record<number, string> = {};
-  for (const layer of layers) {
-    const kept = picturePaths[layer.slot] === layer.path;
-    if (kept) {
-      paths[layer.slot] = layer.path;
-      if (pictureObjectUrls[layer.slot]) urls[layer.slot] = pictureObjectUrls[layer.slot]!;
-      continue;
-    }
-    const bytes = await plater.texturePicture(object, layer.slot);
-    if (useTexturePanel.getState().object !== object) {
-      for (const [slot, url] of Object.entries(urls)) {
-        if (pictureObjectUrls[Number(slot)] !== url) URL.revokeObjectURL(url);
-      }
-      return;
-    }
-    paths[layer.slot] = layer.path;
-    if (bytes && bytes.length > 0)
-      urls[layer.slot] = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/png" }));
-  }
-  for (const [slot, url] of Object.entries(pictureObjectUrls)) {
-    if (urls[Number(slot)] !== url) URL.revokeObjectURL(url);
-  }
-  pictureObjectUrls = urls;
-  picturePaths = paths;
-  const active = useTexturePanel.getState().activeSlot;
-  useTexturePanel.setState({ pictures: urls, pictureUrl: urls[active] ?? null });
-}
 
 export async function selectTextureLayer(object: number, slot: number) {
   const state = useTexturePanel.getState();

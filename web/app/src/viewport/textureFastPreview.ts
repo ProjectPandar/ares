@@ -8,7 +8,7 @@ export interface TextureFastHeight {
   center?: [number, number, number];
   axis?: [number, number, number];
   color?: { width: number; height: number; data: Uint8Array } | null;
-  palette?: { rgb: [number, number, number]; a: number; b: number }[];
+  palette?: { rgb: [number, number, number]; lab: [number, number, number]; a: number; b: number }[];
   pureOnly?: boolean;
 }
 
@@ -27,21 +27,6 @@ export interface TextureFastMaterial {
 
 const PARALLAX_STEPS = 24;
 const PALETTE_MAX = 64;
-
-function srgbToLab([r, g, b]: [number, number, number]): [number, number, number] {
-  const lin = (c: number) => (c > 0.04045 ? Math.pow((c + 0.055) / 1.055, 2.4) : c / 12.92);
-  const lr = lin(r);
-  const lg = lin(g);
-  const lb = lin(b);
-  const x = (0.4124 * lr + 0.3576 * lg + 0.1805 * lb) / 0.95047;
-  const y = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-  const z = (0.0193 * lr + 0.1192 * lg + 0.9505 * lb) / 1.08883;
-  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
-  const fx = f(x);
-  const fy = f(y);
-  const fz = f(z);
-  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
-}
 
 const COMMON = /* glsl */ `
 uniform sampler2D uHeightMap;
@@ -284,7 +269,7 @@ export function createTextureFastMaterial(fast: TextureFastLayer): TextureFastMa
   const paletteCount = colorTexture ? Math.min(height.palette!.length, PALETTE_MAX) : 0;
   for (let i = 0; i < paletteCount; i += 1) {
     const entry = height.palette![i]!;
-    paletteLab[i]!.set(...srgbToLab(entry.rgb));
+    paletteLab[i]!.set(...entry.lab);
     const linear = new THREE.Color().setRGB(entry.rgb[0], entry.rgb[1], entry.rgb[2], THREE.SRGBColorSpace);
     paletteAlbedo[i]!.set(linear.r, linear.g, linear.b);
     paletteA[i] = entry.a;

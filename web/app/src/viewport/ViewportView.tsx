@@ -23,7 +23,7 @@ import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
 import { useTexturePainting } from "./useTexturePainting";
-import { useTexturePanel } from "../state/textureDisplacement";
+import { useTexturePanel } from "../state/texturePanelState";
 import { useSupportPainting } from "./useSupportPainting";
 import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";

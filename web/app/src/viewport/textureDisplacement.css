@@ -4,16 +4,27 @@
   left: auto;
   right: 18px;
   transform: none;
-  max-height: none;
+  max-height: calc(100vh - 130px);
   overflow: visible;
+  z-index: 20;
 }
 
 .popup.texture-displacement .dialog-body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: calc(100vh - 190px);
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+}
+
+.popup.texture-displacement .texture-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
   overflow-y: auto;
+  padding-right: 2px;
 }
 
 .popup.texture-displacement .texture-row {
@@ -194,6 +205,18 @@
   cursor: pointer;
 }
 
+.popup.texture-displacement .texture-more:hover {
+  text-decoration: underline;
+}
+
+.popup.texture-displacement .texture-check-row:has(> label + label) {
+  justify-content: flex-start;
+}
+
+.popup.texture-displacement .texture-check-row:has(> label + label) > label + label {
+  margin-left: 28%;
+}
+
 .popup.texture-displacement .texture-more-settings {
   display: flex;
   flex-direction: column;
@@ -365,7 +388,8 @@
 }
 
 .popup.texture-displacement .texture-footer {
-  margin-top: 8px;
+  flex: 0 0 auto;
+  margin-top: 2px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
 }
