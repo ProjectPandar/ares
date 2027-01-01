@@ -221,14 +221,7 @@ impl DiagnosticLog {
             input.loaded_sources,
             overrides,
         )
-        .map_err(|error| {
-            crate::failure::slice_error_to_failure(
-                error,
-                input.report,
-                #[cfg(target_os = "linux")]
-                0,
-            )
-        })?;
+        .map_err(|error| crate::failure::preset_stage_failure(error, self, input.report))?;
         self.saved_project_diagnostics(palette);
         Ok(())
     }
