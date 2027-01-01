@@ -264,3 +264,19 @@ test("several parts put Auto Drop after Change Type and keep Split and Fix Model
   await expect(modify.getByRole("menuitem", { name: "To Objects", exact: true })).toBeDisabled();
   await expect(modify.getByRole("menuitem", { name: "To Parts", exact: true })).toBeDisabled();
 });
+
+test("More counts the parts of every selected copy for Replace 3D file and Replace all", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(
+    page,
+    "one-part-two-copies.3mf",
+    new Uint8Array(readFileSync(`${root}tests/parity/object-menu-commands/one-part-two-copies.3mf`)),
+  );
+  await list(page).locator(".object-row[data-object-id]").first().click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu", exact: true });
+  await menu.getByRole("menuitem", { name: "More", exact: true }).click();
+  const more = page.getByRole("menu", { name: "More", exact: true });
+  await expect(more.getByRole("menuitem", { name: "Replace 3D file...", exact: true })).toBeDisabled();
+  await expect(more.getByRole("menuitem", { name: "Replace all with 3D files...", exact: true })).toBeEnabled();
+});

@@ -48,7 +48,7 @@ fn convert_from_inches_scales_the_volume_and_grounds_it_like_the_window() {
     let mut session = load();
     assert!(
         session
-            .convert_units(&[0], &[], ConversionType::FromInches)
+            .convert_units(&[0], &[], ConversionType::FromInches, &[])
             .unwrap()
     );
     let (min, max) = volume_bounds(&session);
@@ -65,11 +65,11 @@ fn convert_from_inches_scales_the_volume_and_grounds_it_like_the_window() {
 fn restore_from_inches_returns_the_mesh_and_source_flag() {
     let mut session = load();
     session
-        .convert_units(&[0], &[], ConversionType::FromInches)
+        .convert_units(&[0], &[], ConversionType::FromInches, &[])
         .unwrap();
     assert!(
         session
-            .convert_units(&[0], &[], ConversionType::ToInches)
+            .convert_units(&[0], &[], ConversionType::ToInches, &[])
             .unwrap()
     );
     let (min, max) = volume_bounds(&session);
@@ -89,7 +89,7 @@ fn convert_from_meters_and_restore_match_the_window_numbers() {
     let mut session = load();
     assert!(
         session
-            .convert_units(&[0], &[], ConversionType::FromMeters)
+            .convert_units(&[0], &[], ConversionType::FromMeters, &[])
             .unwrap()
     );
     let (min, max) = volume_bounds(&session);
@@ -102,7 +102,7 @@ fn convert_from_meters_and_restore_match_the_window_numbers() {
     );
     assert!(
         session
-            .convert_units(&[0], &[], ConversionType::ToMeters)
+            .convert_units(&[0], &[], ConversionType::ToMeters, &[])
             .unwrap()
     );
     let (min, max) = volume_bounds(&session);
@@ -144,7 +144,7 @@ fn converting_one_part_leaves_the_other_part_unchanged() {
         })
         .collect();
     session
-        .convert_units(&[0], &[0], ConversionType::FromInches)
+        .convert_units(&[0], &[0], ConversionType::FromInches, &[])
         .unwrap();
     let volumes = session.project().objects()[0].volumes();
     let (min, max) = {
@@ -175,4 +175,111 @@ fn converting_one_part_leaves_the_other_part_unchanged() {
     assert_close(sibling_max, before[1].1);
     assert_eq!(volumes[0].converted_from(), Some(StlUnit::Inches));
     assert_eq!(volumes[1].converted_from(), None);
+}
+
+const THREE_OBJECTS: &[u8] =
+    include_bytes!("../../../tests/parity/object-menu-commands/three-objects.3mf");
+const CONVERT_BRIM_PARTS: &[u8] =
+    include_bytes!("../../../tests/parity/object-menu-commands/convert-brim-parts.3mf");
+
+fn object_names(session: &PlaterSession) -> Vec<String> {
+    session
+        .project()
+        .objects()
+        .iter()
+        .map(|object| object.name().to_owned())
+        .collect()
+}
+
+/// Native window 2.5.5: `Plater::convert_unit` (`Plater.cpp:19499-19529`) removes the converted
+/// objects and `load_model_objects` appends them at the end; one selected object A moves behind
+/// B and C, selected A and B move behind C in their original order.
+#[test]
+fn convert_units_moves_converted_objects_to_the_end_of_the_list() {
+    let mut session = PlaterSession::load(THREE_OBJECTS.to_vec()).unwrap();
+    assert_eq!(object_names(&session), ["A", "B", "C"]);
+    assert!(
+        session
+            .convert_units(&[0], &[], ConversionType::FromInches, &[])
+            .unwrap()
+    );
+    assert_eq!(object_names(&session), ["B", "C", "A"]);
+
+    let mut session = PlaterSession::load(THREE_OBJECTS.to_vec()).unwrap();
+    assert!(
+        session
+            .convert_units(&[0, 1], &[], ConversionType::FromInches, &[])
+            .unwrap()
+    );
+    assert_eq!(object_names(&session), ["C", "A", "B"]);
+}
+
+/// `ModelObject::convert_units` (`Model.cpp:2013-2077`): every non-empty volume of the new object
+/// gets the source indices, also the sibling part that was not converted; the brim ears are cleared.
+#[test]
+fn converting_one_part_writes_both_source_indices_and_clears_the_brim_ears() {
+    let mut session = PlaterSession::load(CONVERT_BRIM_PARTS.to_vec()).unwrap();
+    assert_eq!(session.project().objects()[0].brim_points().len(), 1);
+    assert!(
+        session
+            .convert_units(&[0], &[1], ConversionType::FromInches, &[])
+            .unwrap()
+    );
+    let object = &session.project().objects()[0];
+    assert!(object.brim_points().is_empty());
+    let saved = session.save_project(&Default::default()).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(saved)).unwrap();
+    let mut xml = String::new();
+    use std::io::Read;
+    archive
+        .by_name("Metadata/model_settings.config")
+        .unwrap()
+        .read_to_string(&mut xml)
+        .unwrap();
+    assert_eq!(
+        xml.matches("key=\"source_object_id\" value=\"0\"").count(),
+        2,
+        "{xml}"
+    );
+    assert!(xml.contains("key=\"source_volume_id\" value=\"0\""));
+    assert!(xml.contains("key=\"source_volume_id\" value=\"1\""));
+}
+
+const PRISM: &[u8] = include_bytes!("../../../tests/parity/planar-cut/cut-prism.3mf");
+
+/// `Plater::load_model_objects` (`Plater.cpp:10380-10413`): a 10 mm part converted from meters
+/// is 10 m; the question appears, No keeps it 1000x, Yes scales the instance to the bed.
+#[test]
+fn convert_from_meters_asks_object_too_large_and_yes_fits_the_bed() {
+    let session = PlaterSession::load(PRISM.to_vec()).unwrap();
+    let questions = session
+        .convert_unit_questions(&[0], &[], ConversionType::FromMeters)
+        .unwrap();
+    assert_eq!(questions.len(), 1);
+    assert!(!questions[0].scale_mesh);
+    let ratio = questions[0].ratio;
+    assert!(ratio > 10.0 && ratio < 10000.0, "{ratio}");
+
+    let mut session = PlaterSession::load(PRISM.to_vec()).unwrap();
+    assert!(
+        session
+            .convert_units(&[0], &[], ConversionType::FromMeters, &[false])
+            .unwrap()
+    );
+    let transform = session.instance_transform(0, 0).unwrap().to_column_major();
+    assert!((transform[0] - 1.0).abs() < 1e-9, "{}", transform[0]);
+
+    let mut session = PlaterSession::load(PRISM.to_vec()).unwrap();
+    assert!(
+        session
+            .convert_units(&[0], &[], ConversionType::FromMeters, &[true])
+            .unwrap()
+    );
+    let transform = session.instance_transform(0, 0).unwrap().to_column_major();
+    assert!(
+        (transform[0] - 1.0 / ratio).abs() < 1e-5,
+        "{} vs {}",
+        transform[0],
+        1.0 / ratio
+    );
 }

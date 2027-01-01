@@ -6,6 +6,8 @@ import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const SMALL = "tests/parity/arachne-fuzzy-f1/small-padding.3mf";
+const THREE = "tests/parity/object-menu-commands/three-objects.3mf";
+const PRISM = "tests/parity/planar-cut/cut-prism.3mf";
 const list = (page: Page) => page.getByTestId("object-list");
 const objectMenu = (page: Page) => page.getByRole("menu", { name: "Object menu", exact: true });
 const transform = (page: Page) => page.getByRole("menu", { name: "Transform", exact: true });
@@ -59,4 +61,43 @@ test("part and several-part Transform submenus offer Convert units", async ({ pa
   await parts.nth(1).click({ button: "right" });
   await objectMenu(page).getByRole("menuitem", { name: "Transform", exact: true }).click();
   await expect(transform(page).getByRole("menuitem")).toHaveText(["Convert from Inches", "Convert from Meters"]);
+});
+
+test("Convert units moves the converted object to the end, selects it and undoes in one step", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(page, "three-objects.3mf", new Uint8Array(readFileSync(`${root}${THREE}`)));
+  const names = async () => (await uiProbe(page)).objects.map(({ name }) => name);
+  expect(await names()).toEqual(["A", "B", "C"]);
+  const rows = list(page).locator(".object-row[data-object-id]");
+  await rows.nth(0).click({ button: "right" });
+  await objectMenu(page).getByRole("menuitem", { name: "Transform", exact: true }).click();
+  await transform(page).getByRole("menuitem", { name: "Convert from Inches", exact: true }).click();
+  await expect.poll(names).toEqual(["B", "C", "A"]);
+  const selected = await rows.evaluateAll((items) =>
+    items.map((item) => `${item.getAttribute("aria-selected")}:${item.textContent}`),
+  );
+  expect(selected[2]!.startsWith("true:")).toBe(true);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(names).toEqual(["A", "B", "C"]);
+});
+
+test("Convert from Meters asks Object too large; No keeps 1000x and Yes fits the bed", async ({ page }) => {
+  test.setTimeout(300_000);
+  for (const answer of ["No", "Yes"] as const) {
+    await openApp(page);
+    await importAppFixture(page, "cut-prism.3mf", new Uint8Array(readFileSync(`${root}${PRISM}`)));
+    const menu = await openObjectTransform(page);
+    await menu.getByRole("menuitem", { name: "Convert from Meters", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Object too large" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(
+      "Your object appears to be too large, do you want to scale it down to fit the print bed automatically?",
+    );
+    await dialog.getByRole("button", { name: answer, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    const scale = (await uiProbe(page)).objects[0]!.instances[0]!.matrix[0]!;
+    if (answer === "No") expect(scale).toBeCloseTo(1, 3);
+    else expect(scale).toBeLessThan(0.5);
+  }
 });

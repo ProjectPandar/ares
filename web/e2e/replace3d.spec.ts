@@ -35,7 +35,7 @@ test("Replace 3D file replaces one part, keeps the other parts and undoes once",
   const objectMenu = page.getByRole("menu", { name: "Object menu" });
   await objectMenu.getByRole("menuitem", { name: "More", exact: true }).click();
   const more = page.getByRole("menu", { name: "More" });
-  await expect(more.getByRole("menuitem", { name: "Replace 3D file...", exact: true })).toHaveCount(0);
+  await expect(more.getByRole("menuitem", { name: "Replace 3D file...", exact: true })).toBeDisabled();
   await expect(more.getByRole("menuitem", { name: "Export as one STL...", exact: true })).toBeEnabled();
   await page.keyboard.press("Escape");
   const toggle = list(page).getByRole("button", { name: "Toggle parts" }).first();
