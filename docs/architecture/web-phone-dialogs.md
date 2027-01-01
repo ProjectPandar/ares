@@ -48,7 +48,7 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Cut | object toolbar Cut | viewport/CutPanel.tsx | yes |
 | Simplify | object toolbar Simplify | viewport/SimplifyPanel.tsx | no |
 | Brim ears | object toolbar Brim ears | viewport/brimEars/BrimEarsPanel.tsx | no |
-| Measure | object toolbar Measure | viewport/measure/MeasurePanel.tsx | no |
+| Measure | toolbar Measure (object selected) | viewport/measure/MeasurePanel.tsx | yes |
 | Assembly | object toolbar Assembly | viewport/measure/AssemblyTool.tsx | no |
 | Color painting | object toolbar Color painting | viewport/ColorPaintingPanel.tsx | no |
 | Seam painting | object toolbar Seam painting | viewport/SeamPaintingPanel.tsx | no |

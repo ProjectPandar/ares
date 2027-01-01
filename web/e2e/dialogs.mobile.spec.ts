@@ -175,6 +175,12 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     await page.getByTestId("filament-swatch-1").click();
     return dialog(page, "Color Picker");
   },
+  measure: async (page) => {
+    await selectObject(page);
+    await button(page, "Settings panel");
+    await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Measure", exact: true }).click();
+    return page.locator(".measure-panel");
+  },
   "mixed-filament": async (page) => {
     await button(page, "Add Mixed Filament");
     return dialog(page, "Add Mixed Filament");
