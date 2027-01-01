@@ -71,7 +71,7 @@ vec4 translucentFilamentColor(vec3 diffuse, float alpha, vec3 highlight, float c
 }
 `;
 
-export function objectUniforms(color: Rgba, translucent: boolean, gloss: boolean) {
+export function objectUniforms(color: Rgba, translucent: boolean, gloss: boolean, opaque: boolean) {
   return {
     uniformColor: { value: new THREE.Vector4(...color) },
     worldNormalMatrix: { value: new THREE.Matrix3() },
@@ -84,6 +84,7 @@ export function objectUniforms(color: Rgba, translucent: boolean, gloss: boolean
     extruderPrintableHeights: { value: new THREE.Vector3(0, 0, 0) },
     translucentFilament: { value: translucent },
     translucentGloss: { value: gloss },
+    opaqueSurface: { value: opaque },
   };
 }
 

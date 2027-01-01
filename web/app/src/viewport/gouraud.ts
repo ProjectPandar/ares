@@ -54,6 +54,7 @@ ${OBJECT_CLIPPING_FRAGMENT_PARS}
 ${OBJECT_SURFACE_UNIFORMS}
 ${TRANSLUCENT_UNIFORMS}
 uniform vec3 extruderPrintableHeights;
+uniform bool opaqueSurface;
 varying vec2 vIntensity;
 varying vec3 vWorldPos;
 varying float vWorldNormalZ;
@@ -76,7 +77,7 @@ void main() {
       abs(normalize(vEyeNormal).z)
     );
   else
-    gl_FragColor = vec4(vec3(vIntensity.y) + color.rgb * vIntensity.x, color.a);
+    gl_FragColor = vec4(vec3(vIntensity.y) + color.rgb * vIntensity.x, opaqueSurface ? 1.0 : color.a);
 }
 `;
 /** `gouraud_light.vs/.fs` (resources/shaders/140/gouraud_light.*): the gizmo grabbers' light with emission. */
@@ -136,7 +137,7 @@ export function gouraudMaterial(color: Rgba, transparent: boolean, translucent: 
   return new THREE.ShaderMaterial({
     vertexShader: GOURAUD_VERTEX,
     fragmentShader: GOURAUD_FRAGMENT,
-    uniforms: objectUniforms(color, translucent, gloss),
+    uniforms: objectUniforms(color, translucent, gloss, !transparent),
     clipping: true,
     ...objectBlending(transparent, translucent),
     depthWrite: true,
