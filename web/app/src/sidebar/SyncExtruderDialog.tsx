@@ -148,7 +148,7 @@ function SyncWindow({
     return { checked: ticked === keys.length, indeterminate: ticked > 0 && ticked < keys.length };
   };
   const pages = [...new Set(rows.map((row) => row.page))];
-  const targetCount = 2 + columns.columns.length;
+  const targetCount = 1 + columns.columns.length;
   return (
     <dialog
       ref={dialog}

@@ -552,7 +552,7 @@ export class PresetCatalog extends PresetCatalogBase {
       edits: JSON.stringify(edits),
       pageOptions: JSON.stringify(pageOptions),
       columns: JSON.stringify(columns),
-    } as never)) as never;
+    })) as SyncVariantRow[];
   }
   async presetSyncVariantApply(
     kind: PresetKind,
@@ -569,7 +569,7 @@ export class PresetCatalog extends PresetCatalogBase {
       edits: JSON.stringify(edits),
       columns: JSON.stringify(columns),
       ticked: JSON.stringify(ticked),
-    } as never)) as OptionMap;
+    })) as OptionMap;
   }
 
   /** Releases the worker's catalog. */

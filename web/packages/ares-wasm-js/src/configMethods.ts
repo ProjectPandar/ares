@@ -71,7 +71,7 @@ export class ConfigMethods extends ViewerMethods {
   }
 
   processExtruderSyncColumns(input: ProcessExtruderSwitchInput, tagIndex: number): Promise<SyncColumns> {
-    return this.#client.call({ kind: "processExtruderSyncColumns", config: JSON.stringify(input), tagIndex } as never);
+    return this.#client.call({ kind: "processExtruderSyncColumns", config: JSON.stringify(input), tagIndex });
   }
 
   /** Field states and change outcome of the OrcaSlicer 2.5.5 `ConfigManipulation` rules. */
