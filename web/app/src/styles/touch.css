@@ -20,6 +20,16 @@
   .combo-option {
     min-height: 44px;
   }
+  .context-menu button {
+    min-height: 44px;
+  }
+  .object-row,
+  .plate-row,
+  .layer-slider {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
   .printer-menu-item {
     min-height: 44px;
   }

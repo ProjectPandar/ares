@@ -97,5 +97,17 @@ export function attachPicking(
     },
     { signal },
   );
-  canvas.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
+  canvas.addEventListener(
+    "contextmenu",
+    (event) => {
+      event.preventDefault();
+      // A long press opens the right button's menu; the release that follows is no click. A tool that took the press
+      // itself (painting) leaves `down` empty.
+      if (event.pointerType !== "touch" || !down || handlers.layerEditing?.()) return;
+      down = null;
+      const target = pick(canvas, camera, models, plates, event);
+      handlers.onContextPick(target && "object" in target ? target : null, [event.clientX, event.clientY]);
+    },
+    { signal },
+  );
 }

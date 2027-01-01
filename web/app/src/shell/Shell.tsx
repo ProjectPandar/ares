@@ -51,6 +51,7 @@ const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => 
 
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
 
+import { attachLongPress } from "./longPress";
 export function Shell() {
   const theme = useApp((state) => state.theme);
   const engine = useApp((state) => state.engine);
@@ -87,6 +88,11 @@ export function Shell() {
   }, [theme]);
 
   // Plater::select_view_3D("3D") resets the plate toolbar selection (`Plater.cpp:12729`).
+  useEffect(() => {
+    const end = new AbortController();
+    attachLongPress(end.signal);
+    return () => end.abort();
+  }, []);
   useEffect(() => {
     if (!preview && useApp.getState().allPlatesStats) useApp.setState({ allPlatesStats: false });
   }, [preview]);

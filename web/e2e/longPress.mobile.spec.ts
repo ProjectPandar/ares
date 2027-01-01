@@ -48,7 +48,7 @@ test("long press on the cube and on the bed opens their menus", async ({ page })
   await page.screenshot({ path: "target/web-e2e/long-press/cube.png" });
   await page.keyboard.press("Escape");
   await expect(objectMenu).toHaveCount(0);
-  await hold(page, { x: box.x + box.width * 0.15, y: box.y + box.height * 0.8 }, 900);
+  await hold(page, { x: box.x + box.width * 0.8, y: box.y + box.height * 0.3 }, 900);
   await expect(page.getByRole("menu").first()).toBeVisible();
   await page.screenshot({ path: "target/web-e2e/long-press/bed.png" });
 });
