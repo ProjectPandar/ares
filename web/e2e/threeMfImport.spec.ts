@@ -251,7 +251,7 @@ test("File Import offers project and geometry on an occupied plate and Cancel pr
   await page.getByTestId("import-input").setInputFiles(`${root}tests/parity/cube10.stl`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   const object = page.getByRole("treeitem").filter({ hasText: "cube10" });
-  await object.click();
+  // The imported STL is selected on load (Plater.cpp:10272-10290).
   await expect(object).toHaveAttribute("aria-selected", "true");
 
   await chooseImportFile(page, "tests/parity/arachne/default-prisms.3mf");
