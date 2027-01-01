@@ -478,3 +478,14 @@ change and green after; no slice mixes a test and its fix in one commit.
     first window and Compare presets with the native labels/buttons; fail until the preset
     kind support exists (coordinate with whoever adds SLA presets if that is a separate
     milestone).
+
+### 1.5 SyncExtruderParams in Filament and Printer settings
+
+`Tab::sync_excluder` (`Tab.cpp:9410-9564`) chooses columns by the active tab (`Tab.cpp:9430-9475`):
+
+- Filament settings (`m_variant_combo` set): columns are every entry of `filament_extruder_variant` in order (`:9450-9453`); `position` gives a column only for `filament_options_with_variant` keys (`:9436-9438`), so common filament options are never offered. Titles are the variant tags; the header uses the copy sentence with variant names. A ticked cell copies that variant slice; `Yes` writes each selected `(option,index)` slice (`Tab.cpp:9552-9560`).
+- Printer settings, page "Extruder" (`is_printer_extruder_page`): columns are all extruders (`:9454-9457`); options outside `printer_options_with_variant_1` use the extruder column itself (`:9438-9439`); per-variant options use `get_index_for_extruder` (`:9441-9446`).
+- Printer settings, page "Motion ability": `stride = 2` (`:9418-9421`), columns are the source and `get_extruder_sync_targets` targets (`Tab.cpp:9259-9276`: same extruder type, same nozzle volume or Hybrid), each column position is `get_index_for_extruder(..., stride 2)` (`:9441-9446`); one row is an option with both Normal/Silent values, a ticked cell copies the pair together (`Tab.cpp:9552-9560`). Columns without a position are dropped; fewer than two columns means no window (`:9458-9475`).
+- Checkboxes (`UnsavedChangesDialog.cpp:884-1260,1477-1720`): one box per differing target cell, `Select all` boxes on the corner, page, group and row only when covering more than one copy, column box only with more than two columns; source column is the modified colour. Yes copies the ticked target slices, No/Escape changes nothing.
+
+Ares today: the process settings have the sync button/window (`SyncExtruder`); Filament settings (`SettingsDialog` filament tab, `filamentDrafts`) and Printer settings (`SettingsDialog` printer tab, `printerDraft`) show the changed values on their fields/pages but have no sync button or multi-column window yet. On an H2D project with two changed filament variants (e.g. `filament_flow_ratio` on Standard and High Flow) or two changed printer extruders (e.g. Extruder 1 and Extruder 2 nozzle temperature), Ares shows both values in the fields but offers no copy dialog.
