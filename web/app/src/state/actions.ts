@@ -109,7 +109,9 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       pending = null;
       return;
     }
-    const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);
+    const scene = plater
+      ? { ...(await plater.scene()), wipeTower: selected!.wipeTower }
+      : await slicer.loadScene(bytes, file.name);
     const loadWarning =
       [substitutionsWarning(scene.substitutedSettings), plater && invalidValuesWarning(await plater.invalidValues())]
         .filter(Boolean)
