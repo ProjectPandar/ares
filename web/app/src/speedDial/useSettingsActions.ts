@@ -17,14 +17,9 @@ export function useSettingsActions(): { actions: SpeedDialAction[]; ready: boole
     if (!defs.size) return;
     let stale = false;
     const catalog = settingsSearchCatalogJson(defs, extruderCount);
-    void slicer.searchSettings(catalog, "", "develop", "all").then(
-      (matches) => {
-        if (!stale) setState({ actions: settingsActionsFromCatalog(catalog, matches), ready: true });
-      },
-      () => {
-        if (!stale) setState({ actions: [], ready: true });
-      },
-    );
+    void slicer.searchSettings(catalog, "", "develop", "all").then((matches) => {
+      if (!stale) setState({ actions: settingsActionsFromCatalog(catalog, matches), ready: true });
+    });
     return () => {
       stale = true;
     };

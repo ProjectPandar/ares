@@ -279,3 +279,8 @@
     min-height: 44px;
   }
 }
+
+/* The box draws the focus border; the input inside it must not add a second ring. */
+.shell .speed-dial .sd-input:focus-visible {
+  outline: none;
+}
