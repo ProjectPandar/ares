@@ -1,10 +1,55 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
+import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { seedFirstRun, test } from "./failureDiagnostics";
 
 const dome = fileURLToPath(new URL("../../tests/parity/object-layer-profiles/dome.3mf", import.meta.url));
+const profileMember = "Metadata/layer_heights_profile.txt";
+
+function profile(path: string) {
+  const member = unzipSync(readFileSync(path))[profileMember];
+  return member && strFromU8(member);
+}
+
+async function save(page: Page, info: TestInfo, name: string) {
+  const path = info.outputPath(`${name}.3mf`);
+  await downloadProjectFile(page, path);
+  return { path, profile: profile(path) };
+}
+
+function layerSchedule(path: string) {
+  return readFileSync(path, "utf8").match(/^;(?:Z|HEIGHT):[^\r\n]+/gm);
+}
+
+async function slice(page: Page, info: TestInfo, name: string) {
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  const pending = page.waitForEvent("download");
+  await nav.getByRole("button", { name: "Export G-code file", exact: true }).click();
+  const path = info.outputPath(`${name}.gcode`);
+  await (await pending).saveAs(path);
+  await page.getByRole("link", { name: "Prepare" }).click();
+  return layerSchedule(path);
+}
+
+async function adaptiveDome(page: Page) {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(dome);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("object-list").getByText("fixed.stl", { exact: true }).click();
+  await page.getByRole("button", { name: "Variable layer height", exact: true }).click();
+  await page.getByRole("button", { name: "Adaptive", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+  const done = page
+    .getByRole("dialog", { name: "Variable layer height", exact: true })
+    .getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) await done.click();
+}
 
 test("the object list shows the variable layer height icon, opens the tool and fits the phone width", async ({
   page,
@@ -171,4 +216,72 @@ test("opening the tool with mixed color sublayer warns and selection loss closes
   await toggle.click();
   await expect(panel).toBeVisible();
   await expect(move).toHaveAttribute("aria-pressed", "false");
+});
+
+test("the layer height profile after cut, rotate and scale follows the window", async ({ page }, info) => {
+  test.setTimeout(420_000);
+  const window = process.env.ARES_E2E_LAYER_HEIGHT_S5;
+  const cases = [
+    {
+      name: "cut",
+      apply: async () => {
+        await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
+        const panel = page.locator(".cut-panel");
+        await panel.getByLabel("Cut position", { exact: true }).fill("3");
+        await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
+        await expect(panel).toHaveCount(0);
+      },
+    },
+    {
+      name: "rotate-x",
+      apply: async () => {
+        const field = page.getByRole("textbox", { name: "Rotate (relative) X", exact: true });
+        await field.fill("90");
+        await field.press("Enter");
+        await expect(page.getByRole("textbox", { name: "Rotate (absolute) X", exact: true })).toHaveValue("90.00");
+      },
+    },
+    {
+      name: "scale-x",
+      apply: async () => {
+        await page.getByRole("checkbox", { name: "Uniform scale" }).uncheck();
+        const field = page.getByRole("textbox", { name: "Scale X", exact: true });
+        await field.fill("150");
+        await field.press("Enter");
+        await expect(field).toHaveValue("150.00");
+      },
+    },
+    {
+      name: "scale-z",
+      apply: async () => {
+        await page.getByRole("checkbox", { name: "Uniform scale" }).uncheck();
+        const field = page.getByRole("textbox", { name: "Scale Z", exact: true });
+        await field.fill("200");
+        await field.press("Enter");
+        await expect(field).toHaveValue("200.00");
+      },
+    },
+  ];
+  for (const item of cases) {
+    await test.step(item.name, async () => {
+      await adaptiveDome(page);
+      await item.apply();
+      await expect(page.getByTestId("status")).toHaveText("Ready to slice");
+      const saved = await save(page, info, `s5-${item.name}`);
+      if (window)
+        expect(saved.profile, `${item.name} profile member`).toBe(profile(join(window, `norm-${item.name}.3mf`)));
+      // Compare the slice of the saved project: the archive stores the profile at six decimals,
+      // while the live session keeps the generated f64 values.
+      await page.goto("/");
+      await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+      await page.getByTestId("import-input").setInputFiles(saved.path);
+      await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+      const schedule = await slice(page, info, `s5-${item.name}`);
+      if (window) {
+        expect(schedule, `${item.name} sliced layer heights`).toEqual(
+          layerSchedule(join(window, `native-${item.name}`, "plate_1.gcode")),
+        );
+      }
+    });
+  }
 });
