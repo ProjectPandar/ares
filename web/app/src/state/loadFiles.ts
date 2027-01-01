@@ -8,6 +8,7 @@ import { importFile } from "./actions";
 import { addRecentModelFiles, recentError } from "./recentFiles";
 import { isStepFile, isThreeMfFile, unnamedProject } from "./modelFiles";
 import { addGeometryBatch, errorText, loadJobs, type GeometryInput, type LoadOptions } from "./loadGeometry";
+import type { TextureImportResource } from "@ares-slicer/wasm";
 import { savedStepImportOptions } from "./stepImport";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
 import { withUnsavedProjectConfirm } from "./projectClose";
@@ -27,7 +28,7 @@ interface UndoStep {
 
 const LOAD_GEOMETRY_ONLY = 4;
 const OPEN_AS_PROJECT = 30;
-const SUPPORTED = /\.(3mf|stl|oltp|obj|amf|drc|step|stp|scad|zip)$/i;
+const SUPPORTED = /\.(3mf|stl|oltp|obj|glb|amf|drc|step|stp|scad|zip)$/i;
 const encoder = new TextEncoder();
 const isZip = (path: string) => /\.zip$/i.test(path);
 
@@ -160,10 +161,16 @@ export async function importZipFiles(chosen: readonly File[], origin: "import" |
   for (const file of files) if (isZip(file.name)) await importZipFile(file, origin, step);
   const models = files.filter(({ name }) => !isThreeMfFile(name) && !isZip(name));
   if (models.length)
-    await addOtherFiles(models, step, !project, {
-      nameProject: !project && origin === "import",
-      nameFrom: models[0].name,
-    });
+    await addOtherFiles(
+      models,
+      step,
+      !project,
+      {
+        nameProject: !project && origin === "import",
+        nameFrom: models[0].name,
+      },
+      files,
+    );
 }
 
 async function resolveScadAndDispatch(items: readonly PathFile[], origin: "import" | "drop") {
@@ -254,13 +261,19 @@ async function dispatchFiles(files: File[], origin: LoadOrigin) {
     const other = rest.filter((file) => !isThreeMfFile(file.name));
     await openThreeMf(first, true);
     for (const file of three) await addThreeMfGeometryFile(file, { label: null });
-    await addOtherFiles(other, { label: null }, false, { nameProject: false });
+    await addOtherFiles(other, { label: null }, false, { nameProject: false }, files);
     return;
   }
-  await addOtherFiles(candidates, { label: snapshot }, kind === "MultipleOther", {
-    ...options,
-    nameFrom: candidates[0].name,
-  });
+  await addOtherFiles(
+    candidates,
+    { label: snapshot },
+    kind === "MultipleOther",
+    {
+      ...options,
+      nameFrom: candidates[0].name,
+    },
+    files,
+  );
 }
 
 /** The chosen entries of an archive (`Plater.cpp:18595-18625`): one 3MF as if dropped, several as geometry. */
@@ -276,21 +289,37 @@ async function loadArchiveFiles(files: readonly File[], step: UndoStep) {
   );
 }
 
-function otherInputs(files: readonly File[]): GeometryInput[] {
+async function otherInputs(files: readonly File[], allFiles: readonly File[]): Promise<GeometryInput[]> {
   const askStep = currentPreferences().enableStepMeshSetting;
-  return files.map((file) =>
-    isStepFile(file.name)
-      ? { file, kind: "step" as const, options: askStep ? undefined : savedStepImportOptions() }
-      : { file, kind: "model" as const },
+  return Promise.all(
+    files.map(async (file) => {
+      if (isStepFile(file.name)) {
+        return { file, kind: "step" as const, options: askStep ? undefined : savedStepImportOptions() };
+      }
+      if (!/\.(obj|glb)$/i.test(file.name)) return { file, kind: "model" as const };
+      const companions = allFiles.filter((other) => other !== file);
+      const resources: TextureImportResource[] = await Promise.all(
+        companions.map(
+          async (other) => [other.webkitRelativePath || other.name, new Uint8Array(await other.arrayBuffer())] as const,
+        ),
+      );
+      return { file, kind: "model" as const, resources };
+    }),
   );
 }
 
-async function addOtherFiles(files: readonly File[], step: UndoStep, askMulti: boolean, options: LoadOptions) {
+async function addOtherFiles(
+  files: readonly File[],
+  step: UndoStep,
+  askMulti: boolean,
+  options: LoadOptions,
+  allFiles: readonly File[] = files,
+) {
   if (!files.length) return;
   const state = useApp.getState();
   const previous = state.scene ? new Set(state.scene.objects.map(({ id }) => id)) : null;
   const added = await addGeometryBatch(
-    otherInputs(files),
+    await otherInputs(files, allFiles),
     false,
     true,
     step.label,

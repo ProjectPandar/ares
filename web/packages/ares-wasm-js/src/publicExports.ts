@@ -170,3 +170,5 @@ export type CutOrientedEntry =
 type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" }>;
 export type CutOrientedConnectorList =
   readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]] | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];
+
+export type * from "./textureImportProtocol.js";

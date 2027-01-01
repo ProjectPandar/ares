@@ -74,6 +74,10 @@ name = "fix_model"
 path = "tests/fix_model.rs"
 
 [[test]]
+name = "texture_import"
+path = "tests/texture_import.rs"
+
+[[test]]
 name = "split_painting"
 path = "tests/split_painting.rs"
 

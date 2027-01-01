@@ -45,6 +45,7 @@ import { StepMeshDialog } from "./StepMeshDialog";
 import { MessageDialog } from "./PartMessageDialog";
 import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
+import { TextureImportDialog } from "./TextureImportDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
@@ -286,6 +287,7 @@ export function Shell() {
       <ExportPresetBundleDialog />
       <FileArchiveDialog />
       <ModelFileQuestionDialog />
+      <TextureImportDialog />
       <RenameDialog />
       <PlateNameDialog />
       <MessageDialog label="Error" message={renameMessage} onClose={() => useApp.setState({ renameMessage: null })} />

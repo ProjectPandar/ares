@@ -267,6 +267,23 @@ impl FacetsAnnotation {
         annotation
     }
 
+    /// A selector whose original triangles are unsplit leaves, in the
+    /// `TriangleSelector::serialize` encoding.
+    pub(crate) fn from_leaf_states(states: impl IntoIterator<Item = (usize, u8)>) -> Self {
+        let mut annotation = Self::default();
+        for (triangle, state) in states {
+            if state == 0 {
+                continue;
+            }
+            annotation.mapping.push((triangle, annotation.codes.len()));
+            push_state(&mut annotation.codes, state);
+        }
+        if !annotation.mapping.is_empty() {
+            annotation.touch();
+        }
+        annotation
+    }
+
     /// `Model::set_triangle_from_string` (Model.cpp:4138-4154): hex string
     /// characters are stored in reverse nibble order.
     pub(crate) fn from_triangle_strings(

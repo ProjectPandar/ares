@@ -187,6 +187,7 @@ pub use profiles::entry::load_settings::{
 pub use profiles::entry::{export_assembly_3mf, export_assembly_stls, slice_assembly};
 pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList};
 pub use project::obj::MtlLookup;
+pub use project::texture_import;
 pub use project::{PlatePictureSet, PlatePictures};
 pub use project_slice::center_of_mass;
 pub use project_slice::gcode_emit::sliced_export_filename;

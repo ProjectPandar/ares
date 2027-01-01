@@ -51,6 +51,8 @@ import { handlePlaterFixModel } from "./platerFixModel.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleCenterOfMass } from "./workerCenterOfMass.js";
 import { handleModelFile, handleNamedModelFile } from "./modelFileWorker.js";
+import { handleTextureImport } from "./textureImportWorker.js";
+import type { TextureImportHandle } from "./wasm/ares_wasm.js";
 import { handleLayerRangePlan } from "./layerRangesWorker.js";
 import { handleObjectTable } from "./objectTableWorker.js";
 import { handleConfigValues } from "./workerConfigValues.js";
@@ -90,6 +92,7 @@ const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
 const sectionTokens = new Map<number, number>();
 const preparedGeometry = new Map<string, PreparedGeometry>();
+const textureImports = new Map<number, TextureImportHandle>();
 const zipArchives = new Map<number, ZipArchiveHandle>();
 const session = (id: number) => sessionFor(id, sessions);
 
@@ -205,6 +208,18 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         modelHandle.free();
         throw error;
       }
+    }
+    case "textureImportLoad":
+    case "textureImportCompute":
+    case "textureImportMatch":
+    case "textureImportClose":
+      return handleTextureImport(request, textureImports);
+    case "platerApplyTexturedImport": {
+      const result = JSON.parse(
+        session(request.sessionId).applyTexturedMeshImport(request.object, request.painted, request.state),
+      );
+      dropPlateViewers(request.sessionId);
+      return [result, []];
     }
     case "zipArchiveOpen": {
       const archiveHandle = openZipArchive(request.input);
