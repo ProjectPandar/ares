@@ -46,7 +46,8 @@ export async function extractDroppedPathFiles(dataTransfer: DataTransfer): Promi
   if (entries.length === 0 || !entries.some((entry) => entry.isDirectory)) {
     const droppedHandles = await Promise.all(pendingHandles);
     droppedHandles.forEach((handle, index) => {
-      if (handle?.kind === "file" && fallbackFiles[index]) rememberHandle(fallbackFiles[index].file, handle);
+      if (handle?.kind === "file" && fallbackFiles[index])
+        rememberHandle(fallbackFiles[index].file, handle as FileSystemFileHandle);
     });
     return fallbackFiles;
   }
