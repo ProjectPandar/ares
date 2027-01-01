@@ -212,18 +212,23 @@ test("adjust and retain brush width without editing the layer profile", async ({
   await object.getByText("fixed.stl", { exact: true }).click();
   const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
   const brush = page.getByRole("group", { name: "Layer height brush" });
-  const width = page.getByRole("status", { name: "Brush width" });
+  const bandWidth = async () => {
+    const box = (await brush.boundingBox())!;
+    const band = (await brush.locator(".brush-band").boundingBox())!;
+    return (band.height / box.height) * 6;
+  };
   await toggle.click();
   await expect(brush).toHaveAttribute("aria-busy", "false");
-  await expect(width).toHaveText("2.0 mm");
   await brush.hover();
+  expect(await bandWidth()).toBeCloseTo(2.0, 1);
   await page.mouse.wheel(0, -50);
-  await expect(width).toHaveText("2.1 mm");
+  expect(await bandWidth()).toBeCloseTo(2.1, 1);
   await toggle.click();
   await expect(brush).toHaveCount(0);
   await toggle.click();
   await expect(brush).toHaveAttribute("aria-busy", "false");
-  await expect(width).toHaveText("2.1 mm");
+  await brush.hover();
+  expect(await bandWidth()).toBeCloseTo(2.1, 1);
 
   const wheel = (input: Pick<WheelEventInit, "deltaMode" | "deltaX" | "deltaY" | "ctrlKey">) =>
     brush.evaluate(
@@ -231,16 +236,16 @@ test("adjust and retain brush width without editing the layer profile", async ({
       input,
     );
   expect(await wheel({ deltaMode: 1, deltaY: -3 })).toBe(true);
-  await expect(width).toHaveText("2.3 mm");
+  expect(await bandWidth()).toBeCloseTo(2.3, 1);
   expect(await wheel({ deltaMode: 2, deltaY: 1 })).toBe(true);
-  await expect(width).toHaveText("2.1 mm");
+  expect(await bandWidth()).toBeCloseTo(2.1, 1);
   expect(await wheel({ deltaX: 100 })).toBe(false);
   expect(await wheel({ deltaY: -100, ctrlKey: true })).toBe(false);
-  await expect(width).toHaveText("2.1 mm");
+  expect(await bandWidth()).toBeCloseTo(2.1, 1);
   expect(await wheel({ deltaMode: 2, deltaY: -1000 })).toBe(true);
-  await expect(width).toHaveText("10.0 mm");
+  expect(await bandWidth()).toBeCloseTo(6.0, 1);
   expect(await wheel({ deltaMode: 2, deltaY: 1000 })).toBe(true);
-  await expect(width).toHaveText("1.5 mm");
+  expect(await bandWidth()).toBeCloseTo(1.5, 1);
   expect(await save(page, info, "wheel-only")).toBeUndefined();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(status).toContainText("Slice complete");
@@ -262,29 +267,29 @@ test("read the layer thickness under the brush before and during a draft", async
   await page.getByTestId("object-list").getByText("fixed.stl", { exact: true }).click();
   await page.getByRole("button", { name: "Variable layer height", exact: true }).click();
   const brush = page.getByRole("group", { name: "Layer height brush" });
-  const thickness = page.getByRole("status", { name: "Layer thickness at cursor" });
+  const thickness = page.getByRole("tooltip");
   await expect(brush).toHaveAttribute("aria-busy", "false");
   const rect = (await brush.boundingBox())!;
   const x = rect.x + 10;
   const yAt = (z: number) => rect.y + rect.height - 1 - (rect.height * z) / 6;
   await page.mouse.move(x, yAt(0.15));
-  await expect(thickness).toHaveText("0.300 mm");
+  await expect(thickness).toHaveText("0.300");
   await brush.dispatchEvent("pointermove", { clientX: x, clientY: yAt(0.3) });
-  await expect(thickness).toHaveText("0.200 mm");
+  await expect(thickness).toHaveText("0.200");
 
   const now = new Date();
   await page.clock.install({ time: now });
   await page.clock.pauseAt(new Date(now.getTime() + 1000));
   await page.mouse.move(x, yAt(3));
-  await expect(thickness).toHaveText("0.260 mm");
+  await expect(thickness).toHaveText("0.260");
   await page.mouse.down();
-  await expect(thickness).toHaveText("0.255 mm");
+  await expect(thickness).toHaveText("0.255");
   await brush.dispatchEvent("pointercancel", { pointerId: 1, pointerType: "mouse" });
   await page.mouse.up();
   await page.clock.resume();
-  await expect(thickness).toHaveText("0.260 mm");
+  await expect(thickness).toHaveText("0.260");
   await page.mouse.move(1, 1);
-  await expect(thickness).toBeHidden();
+  await expect(thickness).toHaveCount(0);
   expect((await save(page, info, "hover-draft-cancelled"))?.trimEnd()).toBe(original);
 });
 
