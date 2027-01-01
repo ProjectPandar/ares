@@ -295,7 +295,13 @@ pub(super) async fn run(
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);
     *admission = crate::first_3mf::admit_direct(&mut direct, warnings)?;
     admission.record_warnings(&report, warnings);
+    let cad_input = direct.inputs.iter().any(|input| {
+        crate::input_extension(input)
+            .as_deref()
+            .is_some_and(crate::is_cad_extension)
+    });
     if admission.project().is_none()
+        && !cad_input
         && (direct.saved_transform.invalid_scale_ratio().is_some()
             || direct.selection.is_some_and(|selection| selection < 0))
     {
