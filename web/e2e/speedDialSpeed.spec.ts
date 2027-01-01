@@ -3,6 +3,8 @@ import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { artifacts, dialog, input, openSpace, ready } from "./speedDialSupport";
 
+test.use({ trace: "off" });
+
 test("measures search key-to-paint time at CPU throttling rate 4", async ({ page, context }) => {
   test.setTimeout(120_000);
   await ready(page);

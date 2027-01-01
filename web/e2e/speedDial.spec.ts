@@ -115,7 +115,8 @@ test("reference page and Ares page show the same rows, order, texts and heights"
   mkdirSync(artifacts, { recursive: true });
   const app = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   await seedFirstRun(app);
-  await ready(app);
+  await app.goto("/?probes=1");
+  await expect(app.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   if ((await app.locator("html").getAttribute("data-theme")) === "dark") {
     await app.getByRole("button", { name: "Light theme", exact: true }).click();
   }

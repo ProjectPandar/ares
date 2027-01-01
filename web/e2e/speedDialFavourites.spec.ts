@@ -53,7 +53,7 @@ test("favourites pin, unpin, reorder, full flash, Alt+digit and ares.config pers
   // The row pin button pins; the tile context menu reorders and unpins.
   await openSpace(page);
   await input(page).fill("Mode: Advanced");
-  await page.getByTestId("speed-dial-pin").click();
+  await page.locator('[data-testid="speed-dial-row"][data-id="mode_advanced"] [data-testid="speed-dial-pin"]').click();
   await expect(page.getByTestId("speed-dial-favourite")).toHaveCount(2);
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
@@ -82,7 +82,7 @@ test("favourites pin, unpin, reorder, full flash, Alt+digit and ares.config pers
   await ready(page);
   await openSpace(page);
   await input(page).fill("About OrcaSlicer");
-  await page.getByTestId("speed-dial-pin").click();
+  await page.locator('[data-testid="speed-dial-row"][data-id="help_about"] [data-testid="speed-dial-pin"]').click();
   await expect(page.getByTestId("speed-dial-flash")).toHaveText("Favorites are full (10 max)");
   const stored = await storedSpeedDial(page);
   expect(Array.isArray(stored?.favourites)).toBe(true);
@@ -188,7 +188,8 @@ test("reference page and Ares show the same favourites and recent state", async 
       tooltipExpanded: false,
     },
   );
-  await ready(app);
+  await app.goto("/?probes=1");
+  await expect(app.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   if ((await app.locator("html").getAttribute("data-theme")) === "dark") {
     await app.getByRole("button", { name: "Light theme", exact: true }).click();
   }
