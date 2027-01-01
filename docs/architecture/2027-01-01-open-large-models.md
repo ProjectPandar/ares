@@ -213,3 +213,92 @@ mesh/session 2.2 %, other 8.3 %. `sphere-1m.stl` self-time is `connectivity::exa
   1.5 M positions + 3 M indices, metadata JSON parse <1 ms, and the buffers are transferred
   zero-copy. Three.js geometry setup is 0.1–0.2 ms; first draw is 1–12 ms. The cost is in the
   worker's core parse/build and scene packing, not in the transfer or Three.js.
+
+## Repairs 1 and 2 measured
+
+Branch `w25/todo806-neighbours-0101` from `177ef17c45`:
+`5493f0b644`/`5107aa71fc` (opposite-face neighbours in one pass and one cached
+topology per mesh), `f3b3722d8f`/`355ba3c6ff` (object-info bounds and rotated
+instance boxes from vertices). Tests: the old scan is the reference on 200
+random non-manifold/duplicate/reversed meshes; the 250k-valence cylinder runs
+in 0.29 s (57.3 s before); object-info texts match the hull reference for 50
+random rotations on three fixtures; existing fix-model/instance-bounds tests
+pass. Results are bit-identical; only timing changed.
+
+Browser release, ms median, same method (`?probes=0`, CPUs 32-35):
+
+| file | read | core parse/import | scene JSON+buffers | page commit+draw | box/hull | Ready | first picture | total | pages |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `sphere-100k.stl` | 35 | 158 | 47 | 261 | 0 | 982 | 970 | 982 | 1089 |
+| `sphere-300k.stl` | 63 | 451 | 111 | 190 | 0 | 1218 | 1207 | 1218 | 1576 |
+| `sphere-1m.stl` | 173 | 1672 | 409 | 278 | 0 | 3007 | 2996 | 3007 | 3576 |
+| `sphere-100k.3mf` | 11 | 1265 | 51 | 375 | 5 | 1832 | 1594 | 1832 | 1421 |
+| `sphere-300k.3mf` | 21 | 3422 | 123 | 406 | 10 | 4170 | 4000 | 4170 | 2919 |
+| `sphere-1m.3mf` | 52 | 10738 | 417 | 433 | 29 | 11844 | 11595 | 11844 | 6190 |
+| `w25-1m.3mf` | 52 | 9231 | 349 | 299 | 25 | 10328 | 9978 | 10328 | 5841 |
+
+Native core, ms median (CPUs 32-35; load/read | finish | scene):
+100k STL 87/2/120; 300k STL 241/6/450; 1M STL 1092/45/1837;
+100k 3MF 809/—/792; 300k 3MF 2263/—/2294; 1M 3MF 7951/—/8215;
+`w25-1m.3mf` 6123/—/6429 (from 4470/—/48110 before the fixes; native load
+numbers are noisy under shared CPU).
+
+`w25-1m.3mf` `platerScene` falls from 227,744 ms to 349 ms (native 48,110 →
+~5–6.4 s), its object-info hull from 45,867 ms to 25 ms, and total open from
+282,848 ms to 10,328 ms; `sphere-1m.3mf` object-info hull falls from 1,442 ms
+to 29 ms.
+
+### `convex_hull_3d` sites that use only a box or extent
+
+- Repaired: `plater/session/object_info.rs::merge_bounds` (open→Ready) and
+  `project/domain/placement/instance_box.rs::merge_instance_volume_bounds`
+  (rotated selection box on move/rotate; axis-aligned `local_bounds` path
+  unchanged).
+- Still using a hull for bounds only, outside those two paths:
+  `project/domain/placement.rs::instance_convex_hull_bbox` (saved-plate
+  placement/assembly), `project_slice/state/print_volume/bounds.rs::
+  hull_or_vertices_bounds` and `state.rs::{calc_print_volume_state,
+  has_local_extent}` (print-volume gate/validation),
+  `print/validate/estimated_tower/geometry.rs` (estimated-tower z extent), and
+  `project_slice/center_of_mass/markers.rs::hull_bounds` (center-of-mass
+  overlay box).
+- Hull vertices are genuinely needed (faces/2D hull/edge existence) in
+  `plater/arrange_job/polygon.rs`, `plater/auto_orient/mesh.rs`,
+  `plater/lay_on_face.rs`, `project/domain/shared_mesh.rs`,
+  `project/domain/split.rs`, and `project_slice/gcode_emit/footprint.rs`.
+
+## Plan: streaming 3MF `<vertices>` and `<triangles>` (repair 3)
+
+The present reader stays for the document skeleton: relationships, metadata,
+`<resources>` objects/components/colour groups, `<build>` transforms and all
+non-mesh fields still go through `expat::normalize` and the existing serde
+`ModelDocument` reader (`project/load/graph.rs:load`). Only the mesh payload
+changes. For each model entry (root and external `3D/Objects/*.model`) a
+`quick_xml::Reader` stream runs over the same expat-normalized bytes: it enters
+at the `<mesh>` child of a resource `<object>` and leaves at `</mesh>`, and
+inside that range consumes only `<vertices>/<vertex x= y= z=>` and
+`<triangles>/<triangle v1= v2= v3= paint_supports= paint_color=
+paint_fuzzy_skin= paint_seam= face_property=>`, writing flat `Vec<[f32;3]>`
+and `Vec<[u32;3]>` plus flat paint-code and `face_property` side buffers in
+document order. Everything outside `<mesh>` is skipped by the stream and parsed
+by the existing reader; the reader's `Mesh` fields are a custom deserialize
+that skips those two payload containers and attaches the flat mesh for the
+same object id/order.
+
+Attributes and defaults use the existing rules: missing `x/y/z` and
+`v1/v2/v3` are 0, absent paint codes and `face_property` are empty,
+`pid/p1/p2/p3` remain accepted and ignored, `TriangleCodes` validates the same
+hex tree and errors, and `official_attributes` duplicate/unknown handling is
+preserved. Element order/count rules stay as in
+`3mf-import-attribute-defaults-and-colour-groups.md`; `validate_vertices`,
+`validate_indices`, `inherit_metadata_names` and colour-group resolution run
+at the same point and in the same order.
+
+On error, `expat::normalize` reports encoding/illegal-character/entity/tag
+errors first as today; a streaming parse error returns the same
+`invalid_xml(XmlRole::Model, reason)` / `SliceError::model_read` text and no
+partial project is published. A malformed vertex/triangle drops the streaming
+buffers with the failed document; validation errors (`project mesh vertices
+must be finite`, missing vertex, repeated identity) keep their present
+messages and order. Deferred: settings, relationships and model_settings keep
+the serde reader unchanged.
