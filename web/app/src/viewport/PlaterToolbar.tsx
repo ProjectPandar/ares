@@ -5,6 +5,8 @@ import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
 import { cutAvailability } from "../state/cutOps";
 import { activeFilamentNames } from "../state/filamentAssignment";
+import { gizmoActivable } from "../state/gizmoAvailability";
+import { useShallow } from "zustand/react/shallow";
 import { splitToObjects, splitToParts } from "../state/platerOps";
 import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
@@ -19,7 +21,6 @@ import { CutPanel } from "./CutPanel";
 import { BrimEarsPanel } from "./brimEars/BrimEarsPanel";
 import { MeasureTool } from "./measure/MeasureTool";
 import { AssemblyTool } from "./measure/AssemblyTool";
-import { measureTargets } from "./measure/selection";
 import { SimplifyPanel } from "./SimplifyPanel";
 import { EmbossPanel } from "./EmbossPanel";
 import { SvgPanel } from "./SvgPanel";
@@ -128,7 +129,6 @@ export function PlaterToolbar({
   const presets = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
   const selection = useApp((state) => state.filamentSelection);
-  const measured = measureTargets(scene, selection);
   const slicing = useApp((state) => state.slice.status === "slicing");
   const splitReady = useApp(
     ({ plater, loadingFile, arranging, orienting, slice }) =>
@@ -148,13 +148,12 @@ export function PlaterToolbar({
   );
   const [popup, setPopup] = useState<"arrange" | "layerHeight" | null>(null);
   const closeGizmo = useCallback(() => onGizmo(null), [onGizmo]);
-  const selectedInstance = useApp((state) => state.selectedInstance);
+  const activable = useApp(useShallow((state) => Object.values(MODES).filter((mode) => gizmoActivable(state, mode))));
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
   const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
   const layerHeightOpen = popup === "layerHeight" && canEditLayerHeight;
   useEffect(() => onLayerHeightOpenChange?.(layerHeightOpen), [layerHeightOpen, onLayerHeightOpenChange]);
-  const canFlatten = index >= 0 && scene!.objects[index].instances.length === 1;
   const selectedObject = index >= 0 ? scene!.objects[index] : undefined;
   const splitTargets =
     selection.length === 1 ? selection : selection.length === 0 && selected !== null ? [{ object: selected }] : [];
@@ -162,14 +161,6 @@ export function PlaterToolbar({
   const canSplitObjects = !!split?.toObjects;
   const canSplitParts = !!split?.toParts;
   const cut = splitReady ? cutAvailability(scene ?? null, selected, selection) : null;
-  const canCut = cut !== null;
-  const canBrimEars =
-    index >= 0 &&
-    !slicing &&
-    !!selectedObject &&
-    (selectedInstance === null
-      ? selectedObject.instances.length === 1
-      : selectedInstance >= 0 && selectedInstance < selectedObject.instances.length);
   const edits = instanceEdits(selectedObject);
   const embossKey = `${selected ?? "none"}:${selection.length === 1 ? (selection[0].volume ?? "object") : "multi"}`;
   const plates = scene?.plates.length ?? 0;
@@ -266,28 +257,21 @@ export function PlaterToolbar({
             const transform = mode === "move" || mode === "rotate" || mode === "scale";
             const measure = mode === "measure";
             const assemble = mode === "assemble";
+            const canOpen = !!mode && activable.includes(mode);
             // GLGizmoMove3D / Rotate3D / Scale3D / BrimEars / Assembly::on_get_name without a selection.
             const title =
-              transform && index < 0
+              transform && !canOpen
                 ? `${name}:\nPlease select at least one object. [${key}]`
-                : mode === "brimEars" && !canBrimEars
+                : mode === "brimEars" && !canOpen
                   ? `${name}:\nPlease select single object. [${key}]`
-                  : measure && measured.length === 0
+                  : measure && !canOpen
                     ? `${name}:\nPlease select at least one object. [${key}]`
-                    : assemble && measured.length < 2
+                    : assemble && !canOpen
                       ? `${name}:\nPlease select at least two volumes. [${key}]`
                       : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";
-            const enabled =
-              !!mode &&
-              (mode === "emboss" ||
-                (measure
-                  ? scene !== null && measured.length > 0
-                  : assemble
-                    ? scene !== null && measured.length >= 2
-                    : index >= 0 &&
-                      (transform || (mode === "cut" ? canCut : mode === "brimEars" ? canBrimEars : canFlatten))));
+            const enabled = canOpen && (mode !== "brimEars" || !slicing);
             return (
               <Item
                 key={name}
@@ -314,7 +298,7 @@ export function PlaterToolbar({
       )}
       {gizmo === "emboss" && <EmbossPanel key={embossKey} onClose={closeGizmo} />}
       {gizmo === "svg" && <SvgPanel key={embossKey} onClose={closeGizmo} />}
-      {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={closeGizmo} />}
+      {gizmo === "brimEars" && activable.includes("brimEars") && !slicing && <BrimEarsPanel onDone={closeGizmo} />}
       {gizmo === "supportPainting" && index >= 0 && (
         <SupportPaintingPanel object={scene!.objects[index]} onClose={closeGizmo} />
       )}
