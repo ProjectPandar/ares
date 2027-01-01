@@ -83,6 +83,8 @@ mod layer_height_reset;
 mod layer_height_texture;
 #[path = "legacy_export_guard.rs"]
 mod legacy_export_guard;
+#[path = "mesh_3mf_elements.rs"]
+mod mesh_3mf_elements;
 #[path = "multi_plate_instances_keep_global_coordinates.rs"]
 mod multi_plate_instances_keep_global_coordinates;
 #[path = "multipart_stl_import.rs"]
