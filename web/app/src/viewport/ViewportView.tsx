@@ -183,7 +183,7 @@ export function ViewportView({
     };
   }, [editable]);
 
-  const openGizmo = async (mode: GizmoMode | null) => {
+  const openGizmo = useCallback(async (mode: GizmoMode | null) => {
     const current = gizmoRef.current;
     if (mode === "emboss" && current !== "emboss") {
       const state = useApp.getState();
@@ -201,7 +201,8 @@ export function ViewportView({
     if (current === "emboss" && mode !== "emboss") await flushEmbossText();
     gizmoRef.current = mode;
     setGizmo(mode);
-  };
+  }, []);
+  const handleGizmo = useCallback((mode: GizmoMode | null) => void openGizmo(mode), [openGizmo]);
   useEffect(() => {
     openGizmoRef.current = openGizmo;
   });
@@ -467,7 +468,7 @@ export function ViewportView({
         <PlaterToolbar
           gizmo={gizmo}
           viewport={viewport}
-          onGizmo={(mode) => void openGizmo(mode)}
+          onGizmo={handleGizmo}
           brushWidth={brushWidth}
           layerHeightControls={layerHeightControls}
           onLayerHeightOpenChange={setLayerHeightOpen}

@@ -8,7 +8,6 @@ import init, {
   type PreparedGeometry,
   type ZipArchiveHandle,
   allPlatesStats,
-  BedShapeSession,
   exportPlateSlicedFile,
   filamentTypeDisplay,
   guideModels,
@@ -16,7 +15,6 @@ import init, {
   orcaSlicerVersion,
   parseLayerRangeBound,
   parsePresetBundle,
-  parsePresetImport,
   openZipArchive,
   placementScene,
   printConfigDef,
@@ -40,8 +38,6 @@ import type { PrintConfigDef } from "./configDef.js";
 import {
   handlePlaterEdit,
   handlePlaterMisc,
-  handleSvgVolumeFile,
-  handleSvgVolumeSettings,
   handleTextFontMetadata,
   handleTextMissingGlyphs,
   handleTextVolumeSettings,
@@ -88,13 +84,10 @@ import {
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
-const sectionTokens = new Map<number, number>();
 const preparedGeometry = new Map<string, PreparedGeometry>();
 const zipArchives = new Map<number, ZipArchiveHandle>();
 const session = (id: number) => sessionFor(id, sessions);
 
-const bedShapeSessions = new Map<number, BedShapeSession>();
-let nextBedShapeSession = 0;
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
@@ -130,47 +123,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [parseLayerRangeBound(request.text), []];
     case "platerLayerRangePlan":
       return [handleLayerRangePlan(request, sessions), []];
-    case "bedShapeCreate": {
-      const bedShape = new BedShapeSession(request.points, request.texture, request.model);
-      const sessionId = nextBedShapeSession++;
-      bedShapeSessions.set(sessionId, bedShape);
-      return [{ ...JSON.parse(bedShape.state()), sessionId }, []];
-    }
-    case "bedShapeRequest": {
-      const bedShape = bedShapeSessions.get(request.sessionId);
-      if (!bedShape) throw new Error("Bed Shape session is not open");
-      const response = JSON.parse(bedShape.request(request.op, request.a, request.b));
-      response.state.sessionId = request.sessionId;
-      return [response, []];
-    }
-    case "bedShapeLoadStl": {
-      const bedShape = bedShapeSessions.get(request.sessionId);
-      if (!bedShape) throw new Error("Bed Shape session is not open");
-      const response = JSON.parse(bedShape.load_stl(request.filename, request.input));
-      response.state.sessionId = request.sessionId;
-      return [response, []];
-    }
-    case "bedShapeClose": {
-      const bedShape = bedShapeSessions.get(request.sessionId);
-      if (bedShape) {
-        bedShapeSessions.delete(request.sessionId);
-        bedShape.free();
-      }
-      return [undefined, []];
-    }
-    case "platerSectionCaps": {
-      const latest = sectionTokens.get(request.sessionId) ?? 0;
-      if (request.token < latest) return [null, []];
-      sectionTokens.set(request.sessionId, request.token);
-      return [
-        session(request.sessionId).sectionCaps(
-          Float64Array.from(request.normal),
-          request.ratio,
-          request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
-        ),
-        [],
-      ];
-    }
     case "cadTriangleCount":
     case "loadScene":
     case "platerCreateFromStep":
@@ -297,8 +249,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "parsePresetBundle":
       return [JSON.parse(parsePresetBundle(request.input, request.filename)), []];
-    case "parsePresetImport":
-      return [JSON.parse(parsePresetImport(request.inputs, JSON.stringify(request.names))), []];
     case "filterCompatiblePresets":
       return [
         JSON.parse(catalogHandleFor(request.catalog, catalogs).filterCompatible(request.printer, request.process)),
@@ -348,9 +298,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPresetDeleteReplacement":
     case "catalogPresetUserPresetsForPrinter":
     case "catalogPresetTemperatureWarning":
-    case "catalogBedAssets":
-    case "catalogPresetExportChoices":
-    case "catalogExportPresetBundle":
     case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
     case "catalogInstalledFilaments":
@@ -417,19 +364,12 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handleTextFontMetadata(request, sessions);
     case "platerTextMissingGlyphs":
       return handleTextMissingGlyphs(request, sessions);
-    case "platerSvgVolumeSettings":
-      return handleSvgVolumeSettings(request, sessions);
-    case "platerSvgVolumeFile":
-      return handleSvgVolumeFile(request, sessions);
     case "platerApplySimplifiedMesh":
       return handlePlaterSimplify(request, session(request.sessionId));
     case "platerFixModel":
       return [handlePlaterFixModel(request, session(request.sessionId)), []];
     case "platerObjectInfo":
-      return [
-        JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection), request.useInches)),
-        [],
-      ];
+      return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
     case "platerAddModelFile":
     case "platerLoadPartFile":
     case "platerPrepareGeometryFiles":
