@@ -34,8 +34,7 @@ pub(super) fn project_domain(
     graph: &ModelGraph,
     metadata: &MetadataIndex,
     settings: &ModelSettings,
-    (filament_limit, filename): (i32, &str),
-    bbl_family: bool,
+    (filament_limit, filename, bbl_family): (i32, &str, bool),
     substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(Vec<ProjectModel>, Vec<ProjectObject>), SliceError> {
     let mut models: Vec<_> = graph
