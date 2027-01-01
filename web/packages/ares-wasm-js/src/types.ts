@@ -71,6 +71,13 @@ export interface CadImportOptions {
 }
 
 /** Ares scene data returned by `loadScene` (GLCanvas3D volumes, 3DBed plate source). */
+export type ReplaceAllStatus = {
+  object: number;
+  volume: number;
+  name: string;
+  outcome: "replaced" | "skippedMissing" | "skippedSameFile" | "skippedFailed";
+};
+
 export type ConversionType = "fromInches" | "toInches" | "fromMeters" | "toMeters";
 
 export type PrimitiveShape = "Cube" | "Cylinder" | "Sphere" | "Cone" | "Disc" | "Torus";
@@ -165,6 +172,8 @@ export interface SceneVolume {
   options?: Record<string, string>;
   /** `ModelVolume::is_precise_seam` subtype wire name. */
   preciseSeam?: string;
+  /** `ModelVolume::source.input_file` (`source_file` metadata). */
+  sourceFile?: string;
   /** `ModelVolume::source.is_converted_from_inches` / `is_converted_from_meters`. */
   sourceInInches?: boolean;
   sourceInMeters?: boolean;

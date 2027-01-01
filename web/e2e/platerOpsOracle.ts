@@ -23,6 +23,7 @@ export interface ProbeVolume {
   filament: number | null;
   effectiveFilament: number;
   preciseSeam: SceneVolume["preciseSeam"] | null;
+  sourceFile?: string;
   sourceInInches?: boolean;
   sourceInMeters?: boolean;
   isText: boolean;
