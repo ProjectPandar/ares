@@ -333,12 +333,22 @@ async function slicePlates(indices: number[]) {
       };
     });
     const plate = scene.plates[index]?.id;
-    const onStatus = (progress: SlicingStatus) =>
+    // The per-layer statuses arrive in bursts: each frame shows the latest, as the original stores the status and
+    // schedules a frame (`NotificationManager::set_slicing_progress_percentage`, `NotificationManager.cpp:2915-2925`).
+    let latest: SlicingStatus | undefined;
+    const showLatest = () => {
+      const progress = latest;
+      latest = undefined;
       useApp.setState(({ slice: running }) =>
         running.status === "slicing" && running.startedAt === startedAt && !superseded()
           ? { slice: { ...running, progress } }
           : {},
       );
+    };
+    const onStatus = (status: SlicingStatus) => {
+      if (!latest) requestAnimationFrame(showLatest);
+      latest = status;
+    };
     try {
       let result: SliceResult;
       const projectEdits = async () => {
