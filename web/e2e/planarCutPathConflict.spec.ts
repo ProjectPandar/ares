@@ -128,11 +128,14 @@ async function sliceAndDownload(page: Page, project: string, info: TestInfo) {
   });
   await expect(button).toBeEnabled();
   const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
-  expect(download.suggestedFilename()).toBe(
-    `${project
-      .split("/")
-      .at(-1)!
-      .replace(/\.3mf$/, "")}_plate_1.gcode`,
+  expect(download.suggestedFilename()).toMatch(
+    new RegExp(
+      `^${project
+        .split("/")
+        .at(-1)!
+        .replace(/\.3mf$/, "")
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_[A-Z]+_[\\d.]+g_\\d+m\\d+s\\.gcode$`,
+    ),
   );
   const saved = info.outputPath("download.gcode");
   await download.saveAs(saved);

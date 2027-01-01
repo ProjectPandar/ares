@@ -170,8 +170,8 @@ test("Custom grouping on one plate is that plate's, slices and saves like OrcaSl
     page.waitForEvent("download"),
     action(page, "Export G-code file").click(),
   ]);
-  expect(gcodeDownload.suggestedFilename()).toBe("grouping_plate_1.gcode");
-  const capture = `${work}grouping_plate_1.gcode`;
+  expect(gcodeDownload.suggestedFilename()).toMatch(/^grouping_[A-Z]+_.*\.gcode$/);
+  const capture = `${work}${gcodeDownload.suggestedFilename()}`;
   await gcodeDownload.saveAs(capture);
   const gcode = readFileSync(capture, "utf8").split("\n");
   // Both filaments on the left nozzle: no nozzle change (the Native witness of this project).

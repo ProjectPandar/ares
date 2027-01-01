@@ -159,7 +159,7 @@ test("deleting a filament takes it out of a plate's own order, which slices and 
     timeout: 300_000,
   });
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
-  const capture = `${work}orders_plate_1.gcode`;
+  const capture = `${work}${download.suggestedFilename()}`;
   await download.saveAs(capture);
   const lines = readFileSync(capture, "utf8").split("\n");
   expect(lines).toContain("; first_layer_print_sequence = 2,1");

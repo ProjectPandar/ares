@@ -60,6 +60,12 @@ mod tool_transition;
 
 mod orchestration;
 mod orchestration_finish;
+
+/// `Plater::export_gcode_3mf`'s filename (`Plater.cpp:19696`): the finished
+/// G-code name with `.gcode.3mf` replacing its extension.
+pub fn sliced_export_filename(gcode_filename: &str) -> String {
+    filename::sliced_name(gcode_filename)
+}
 pub(super) use orchestration_finish::{FinalAnalysis, final_gcode_replacement};
 
 pub(crate) mod value;

@@ -173,7 +173,13 @@ impl PlaterSession {
     ) -> Result<Vec<u8>, SliceError> {
         let raw = self.window_project_settings(project.documents().project_settings_raw.clone())?;
         let settings = crate::project::export::write_secure_project_settings(&raw)?;
-        crate::project::export::export_window_sliced_3mf(self.project(), settings, plates, pictures)
+        crate::project::export::export_window_sliced_3mf(
+            self.project(),
+            settings,
+            plates,
+            pictures,
+            self.auxiliary(),
+        )
     }
 
     fn window_project_settings(
