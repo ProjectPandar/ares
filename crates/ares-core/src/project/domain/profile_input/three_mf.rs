@@ -133,10 +133,10 @@ impl Project {
             embedded_count
         };
         // OrcaSlicer.cpp:3512-3561 builds old_start_indice from the embedded
-        // filament count; loading more files than that reads past it (ARD-0123).
-        // Refuse before the mixed-slot gate can report a different error for the
-        // same undefined input.
-        if selected > filament_count {
+        // filament count; one extra loaded file still writes its slot in
+        // Native (Config.hpp:451-459 resizes filament_settings_id/filament_ids);
+        // two or more extra reads run further past the table (ARD-0123).
+        if selected > filament_count.saturating_add(1) {
             return Err(SliceError::LoadedFilamentsExceedProject {
                 loaded: selected,
                 embedded: filament_count,

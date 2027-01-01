@@ -3,11 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use ares_core::{
-    Model, ModelFileInfo, Project, ProjectObject, ProjectVolumeType, SliceError, StlUnit,
-    Transform3d,
-};
+use ares_core::{ModelFileInfo, Project, ProjectObject, SliceError};
+mod model;
 mod model_file;
+use model::model_scene;
+pub(super) use model::model_scene_with_name;
 pub use model_file::scene_from_bytes_named;
 use wasm_bindgen::prelude::*;
 
@@ -80,10 +80,11 @@ pub(crate) fn project_scene_data(project: &Project) -> Result<SceneData, SliceEr
     project_scene(project)
 }
 
-pub(super) struct SceneExtras {
+pub(super) struct SceneExtras<'a> {
     pub(super) filament_slots: Option<ares_core::FilamentSlots>,
     pub(super) model_file: Option<ModelFileInfo>,
     pub(super) plate_rule_values: BTreeMap<String, String>,
+    pub(super) calibration_edits: Option<&'a ares_core::CalibrationPresetEdits>,
 }
 
 pub(super) fn cad_scene(project: &Project, format: &'static str) -> Result<SceneData, SliceError> {
@@ -95,6 +96,7 @@ pub(super) fn cad_scene(project: &Project, format: &'static str) -> Result<Scene
             filament_slots: None,
             model_file: None,
             plate_rule_values: BTreeMap::new(),
+            calibration_edits: None,
         },
     )
 }
@@ -107,10 +109,12 @@ pub(super) fn project_scene(project: &Project) -> Result<SceneData, SliceError> 
         .map(|(index, plate)| ScenePlate {
             id: plate.id(),
             name: project.plate_name(index).to_owned(),
+            bed_type: project.plate_bed_type(index).map(str::to_owned),
             origin: None,
             locked: None,
             instances: plate.instances().to_vec(),
             outside: Vec::new(),
+            has_plate_settings: project.plate_has_settings(index),
         })
         .collect();
     project_scene_with_plates(project, plates, None, "3mf", BTreeMap::new())
@@ -132,6 +136,7 @@ pub(crate) fn project_scene_with_plates(
             filament_slots,
             model_file: None,
             plate_rule_values,
+            calibration_edits: None,
         },
     )
 }
@@ -146,6 +151,7 @@ pub(super) fn pack_project_scene(
         filament_slots,
         model_file,
         plate_rule_values,
+        calibration_edits,
     } = extras;
     let include_settings = format == "3mf" || filament_slots.is_some();
     let (total_vertices, total_triangles) = project
@@ -217,6 +223,8 @@ pub(super) fn pack_project_scene(
                 used_filaments: used_filaments(project, object),
                 painted: painted_channels(object),
                 is_cut: object.is_cut(),
+                has_cut_connectors: object.has_connectors(),
+                simplify_suggestion: object.simplify_suggestion(),
                 has_variable_layer: object.has_variable_layer_height(),
                 health: SceneHealth::of(object.mesh_health()),
             })
@@ -225,16 +233,13 @@ pub(super) fn pack_project_scene(
     let settings = project.settings();
     let metadata = SceneMetadata {
         format,
-        substituted_settings: project
-            .config_substitutions()
-            .iter()
-            .map(|substitution| substitution.key.as_str())
-            .collect(),
+        substituted_settings: project.config_substitutions().iter().collect(),
         filament_slots,
         objects,
         plates,
         model_file,
         plate_rule_values,
+        calibration_edits,
         settings: include_settings.then_some(SceneSettings {
             printer: &settings.printer,
             process: &settings.process,
@@ -262,78 +267,4 @@ pub(crate) fn scene_instances(object: &ProjectObject) -> Vec<SceneInstance> {
             matrix: column_major(instance.transform()),
         })
         .collect()
-}
-
-fn model_scene(model: &Model) -> SceneData {
-    model_scene_with_name(model, "model")
-}
-
-pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneData {
-    let positions = model
-        .triangles()
-        .iter()
-        .flat_map(|triangle| triangle.vertices().iter())
-        .flat_map(|vertex| [vertex.x, vertex.y, vertex.z])
-        .collect::<Vec<_>>();
-    let vertex_count = positions.len() / 3;
-    let identity = column_major(Transform3d::IDENTITY);
-    let metadata = SceneMetadata {
-        format: "stl",
-        substituted_settings: Vec::new(),
-        filament_slots: None,
-        plate_rule_values: BTreeMap::new(),
-        objects: vec![SceneObject {
-            id: 1,
-            name: object_name,
-            filament: None,
-            enable_support: None,
-            options: BTreeMap::new(),
-            layer_config_ranges: Vec::new(),
-            volumes: vec![SceneVolume {
-                id: 0,
-                name: "model",
-                volume_type: volume_type_name(ProjectVolumeType::ModelPart),
-                filaments: SceneVolumeFilaments {
-                    filament: None,
-                    effective_filament: 1,
-                    paint_timestamps: PaintTimestamps::default(),
-                },
-                matrix: identity,
-                vertex_offset: 0,
-                vertex_count,
-                index_offset: 0,
-                index_count: vertex_count,
-                splittable: model.is_splittable(),
-                options: BTreeMap::new(),
-                precise_seam: None,
-                source_file: "",
-                source_in_inches: false,
-                source_in_meters: false,
-                is_text: None,
-                is_svg: None,
-                health: SceneHealth::none(),
-            }],
-            instances: vec![SceneInstance {
-                id: [1, 0, 0],
-                identify_id: 0,
-                printable: true,
-                auto_drop: true,
-                matrix: identity,
-            }],
-            used_filaments: vec![1],
-            painted: PaintedChannels::default(),
-            is_cut: false,
-            has_variable_layer: false,
-            health: SceneHealth::none(),
-        }],
-        plates: Vec::new(),
-        model_file: None,
-        settings: None,
-    }
-    .to_json();
-    SceneData {
-        metadata,
-        positions,
-        indices: (0..vertex_count as u32).collect(),
-    }
 }

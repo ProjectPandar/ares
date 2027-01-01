@@ -22,6 +22,7 @@ type Layout = {
   objects: { instances: Instance[] }[];
   plates: { id: number; origin: [number, number]; instances: [number, number, number][] }[];
   wipeTower: [number[], number[]];
+  plateInfoNotices?: string[];
 };
 type Plater = Record<string, (...args: unknown[]) => Promise<unknown>>;
 
@@ -234,7 +235,8 @@ test("Auto Orient refuses a locked current plate", async ({ page }) => {
     writeFileSync(project, prismProject("1 0 0 0 0.8660254 -0.5 0 0.5 0.8660254 100 100 0"));
     await call<Layout>(page, "load", [...readFileSync(project)], "tilted-prism.3mf");
     await call(page, "lockPlate", 0, true);
-    await expect(call(page, "autoOrient", null, 0)).rejects.toThrow(/locked/i);
+    const locked = await call<Layout>(page, "autoOrient", null, 0);
+    expect(locked.plateInfoNotices).toEqual(["This plate is locked.\nCannot auto-orient on this plate."]);
   } finally {
     await server.close();
   }

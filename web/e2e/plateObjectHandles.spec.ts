@@ -327,7 +327,16 @@ async function expectHandlesStay(page: Page, name: string, rest: GizmoProbe, pre
     `${name}: x handle moves during drag`,
   ).toBeGreaterThan(2);
   await previewMatchesRelease(page, preview);
-  await page.waitForTimeout(200);
+  await expect
+    .poll(async () => {
+      const settled = (await shownGizmo(page))!;
+      return Math.max(
+        ...(["center", "x", "y", "z", "uniform"] as const).flatMap((key) =>
+          settled[key]!.map((value, index) => Math.abs(value - frame[key]![index])),
+        ),
+      );
+    })
+    .toBeLessThanOrEqual(1);
   const settled = (await shownGizmo(page))!;
   for (const key of ["center", "x", "y", "z", "uniform"] as const) {
     const a = settled[key]!;

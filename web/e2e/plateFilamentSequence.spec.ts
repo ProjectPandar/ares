@@ -129,8 +129,8 @@ async function slicePlate1(page: Page, work: string) {
   await action(page, "Slice plate").click();
   await expect(status(page)).toContainText("Slice complete", { timeout: 300_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
-  expect(download.suggestedFilename()).toBe("sequence_plate_1.gcode");
-  const capture = `${work}sequence_plate_1.gcode`;
+  expect(download.suggestedFilename()).toMatch(/^sequence_[A-Z]+_.*\.gcode$/);
+  const capture = `${work}${download.suggestedFilename()}`;
   await download.saveAs(capture);
   return { capture, lines: readFileSync(capture, "utf8").split("\n") };
 }

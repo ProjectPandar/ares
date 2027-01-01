@@ -1,10 +1,14 @@
 mod arachne;
 pub mod arrangement;
+mod base64;
+pub mod bed_shape;
 pub mod brim_ears;
 mod brims;
 mod cad;
+mod calibration;
 pub mod config_rules;
 mod downward;
+pub mod emboss;
 mod extrusion_entity;
 mod extrusions;
 mod filament_mixer;
@@ -42,18 +46,30 @@ mod step;
 mod stl;
 mod stod;
 
-pub use cad::CadImportOptions;
+pub use ares_cad::{CadImportOptions, NamedMesh};
+pub use calibration::{CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits};
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
     ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, RuleRun, ValueChangeState,
     change_print_fff_config, open_print_fff_config, print_fff_rules,
 };
-pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
+pub use geometry::section_cut::{
+    ClippingPlane, SectionCut, SectionCutOptions, SectionIsland, cut_mesh as cut_section_mesh,
+};
+pub use step::{
+    StepImportOptions, load_step_model, load_step_model_from_meshes, load_step_project,
+    load_step_project_from_meshes, step_meshes_from_parts, step_triangle_count,
+};
 
 pub use geometry::loop_subdivision::smooth_triangle_mesh;
 pub use geometry::quadric_edge_collapse::{IndexedTriangleSet, its_quadric_edge_collapse};
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
+pub use bed_shape::{
+    BED_FILE_MAX_BYTES, BED_FILE_MAX_SIZE_MB, BedShapeAccept, BedShapeDialog, BedShapeFieldError,
+    BedShapeFileError, BedShapePage, bed_file_size_message, bed_file_too_large,
+    bed_model_suffix_valid, bed_stl_contour, bed_texture_suffix_valid,
+};
 pub use downward::{
     DownwardMachine, DownwardMachineLoad, compatible_downward_machines, load_downward_machine,
 };
@@ -131,9 +147,10 @@ pub use options::{
 };
 pub use options::{layer_range_accepts, object_accepts, part_accepts};
 pub use plater::{
-    ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry, CutDowel,
-    CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector, CutOrientedConnector, CutPlacement,
-    CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle, CutSnap, DeleteVolumeOutcome,
+    ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry,
+    CutConnectorValidation, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector,
+    CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneCutLine, CutPlaneDragMove,
+    CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle, CutSeparate, CutSnap,
     ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget,
     FixModelFailure, FixModelReport, FlushData, FlushNozzle, FlushingVolumes, InstanceFrame,
     LayOnFacePlane, LayerHeightProfileEdit, LayerSequence, LayerSliderMode, NozzleCountDialog,
@@ -148,10 +165,10 @@ pub use plater::{
     PlateSpiralMode, PlateSpiralModeChoice, PlateValidationOutcome, PlaterEdits, PlaterPlate,
     PlaterSession, PlaterSlice, PlaterSnapshot, PlaterValidation, PositionEdit, PreparedGeometry,
     PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,
-    ScaleEdit, SceneRuleFacts, SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions,
-    closest_facet, create_primitive_mesh, lay_on_face_planes, lay_on_face_rotation,
-    recalculate_flushing_volumes, slice_plater_plate, slice_plater_with_profiles,
-    validate_plater_plate, validate_plater_with_profiles,
+    ScaleEdit, SceneRuleFacts, SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation,
+    SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, closest_facet, create_primitive_mesh,
+    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    slice_plater_with_profiles, validate_plater_plate, validate_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{
@@ -167,6 +184,7 @@ pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList}
 pub use project::obj::MtlLookup;
 pub use project::{PlatePictureSet, PlatePictures};
 pub use project_slice::center_of_mass;
+pub use project_slice::gcode_emit::sliced_export_filename;
 pub use project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 pub use project_slice::inspect_project::{
     CliInspectOptions, load_cli_inspect_project, load_cli_inspect_project_from_models,
@@ -196,38 +214,50 @@ pub use profiles::{
     AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
 };
 pub use profiles::{
-    BundleMetadata, CliPresetProject, CliProfileSliceRequest, ComposedProfile, Composition,
-    CurrentPrinter, FilamentSlotState, FilteredPresets, GuiModelFileRequest,
-    GuiProfileSliceRequest, GuideFilament, GuideModel, InstalledPrinters, LoadSettingsFile,
-    LoadSettingsRequest, LoadSettingsSliceRequest, MergedProfile, MergedProfileMetadata,
-    MissingParent, MixedSlots, ParsedPresetBundle, PresetCatalogHandle, PresetDocumentError,
-    PresetInheritanceSource, PresetValues, PrinterModelInfo, ProfileFragment, ProfileGroupMetadata,
-    ProfileKind, ProfileRequest, ProfileSelection, ProfileSettings, ProfileSliceRequest,
-    SanitizedPresetDocument, SelectablePrinter, SourceIdentity, VendorManifest,
-    cli_printer_technology, compose_profile_fragments, export_cli_stl_settings,
-    export_stl_settings, filter_compatible_presets, guide_models, merge_profile_fragments,
-    parse_bundle_metadata, parse_preset_bundle, parse_preset_json, preset_inheritance_source,
-    printer_preset_variant_value, printer_technology_byte, profile_placed_loaded_project,
-    profile_placed_project, profile_settings, sanitize_preset_document,
-    slice_imported_stl_with_load_settings_processed, slice_with_load_settings,
-    slice_with_load_settings_processed, slice_with_profiles, slice_with_profiles_processed,
-    validate_stl_export_presets, validate_with_profiles, validate_with_profiles_processed,
+    BedAssets, BedFile, BedPart, BundleMetadata, CliPresetProject, CliProfileSliceRequest,
+    ComposedProfile, Composition, CurrentPrinter, FilamentSlotState, FilteredPresets,
+    GuiModelFileRequest, GuiProfileSliceRequest, GuideFilament, GuideModel, InstalledPrinters,
+    LoadSettingsFile, LoadSettingsRequest, LoadSettingsSliceRequest, MergedProfile,
+    MergedProfileMetadata, MissingParent, MixedSlots, ParsedPresetBundle, PresetCatalogHandle,
+    PresetDocumentError, PresetExportArchive, PresetExportChoices, PresetExportKind,
+    PresetExportRequest, PresetImportResult, PresetInheritanceSource, PresetValues,
+    PrinterAssetFile, PrinterModelInfo, ProfileFragment, ProfileGroupMetadata, ProfileKind,
+    ProfileRequest, ProfileSelection, ProfileSettings, ProfileSliceRequest, ProjectPresetWarning,
+    ProjectPresetWarningKind, SanitizedPresetDocument, SelectablePrinter, SourceIdentity,
+    VendorManifest, bed_assets, cli_printer_technology, compose_profile_fragments,
+    export_cli_stl_settings, export_stl_settings, filter_compatible_presets, guide_models,
+    import_preset_files, merge_profile_fragments, parse_bundle_metadata, parse_preset_bundle,
+    parse_preset_json, preset_inheritance_source, printer_preset_variant_value,
+    printer_technology_byte, profile_placed_loaded_project, profile_placed_project,
+    profile_settings, sanitize_preset_document, slice_imported_stl_with_load_settings_processed,
+    slice_with_load_settings, slice_with_load_settings_processed, slice_with_profiles,
+    slice_with_profiles_processed, validate_stl_export_presets, validate_with_profiles,
+    validate_with_profiles_processed,
 };
-pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{
+    CloneFilamentPresetsRequest, CloneFilamentPresetsResult, ClonePresetsResult,
+    CreatePrinterPresetsRequest, CustomFilament, FilamentBaseChoice, FilamentCloneRow,
+    FilamentCloneRowResult, FilamentCreateChoices, FilamentCreateInput, FilamentCreatePlan,
+    FilamentEditGroup, FilamentEditInfo, FilamentIdEntry, GeneratedPreset,
     NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetCollectionState,
     PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext,
     PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection,
-    PresetTransfer, ProjectPresetPrompt, RowVariant, SAVE_PRESET_CHOICE_KEY,
-    SAVE_PROJECT_CHOICE_KEY, TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave,
-    UserPresetForPrinter, add_process_columns_for_new_tools, load_preset_bundle, preset_can_delete,
-    preset_change_rows, preset_check_name, preset_config, preset_delete_prompt,
-    preset_dirty_options, preset_dirty_options_deep, preset_dirty_options_with_count, preset_info,
-    preset_keep_config, preset_name_taken, preset_save_as, preset_save_as_with_options,
-    preset_saved_config, preset_temperature_warning, preset_transfer, process_config,
-    process_dirty_options, process_save_as, process_save_as_with_options, project_preset_prompt,
-    remembered_preset_action, save_needs_name_dialog, unsaved_header,
+    PresetTransfer, PrinterCreateInput, PrinterCreatePlan, PrinterFilamentChoice, PrinterPresetRow,
+    ProjectPresetPrompt, RowVariant, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
+    TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave, UserPresetForPrinter,
+    add_process_columns_for_new_tools, all_digits, clone_presets_for_filament,
+    create_printer_presets, filament_alias_exists, filament_blocked_keys, filament_create_choices,
+    filament_create_id, filament_create_id_step, filament_create_name, filament_create_plan,
+    filament_edit_groups, filament_vendors_sorted, generate_process_presets_data,
+    load_preset_bundle, preset_can_delete, preset_change_rows, preset_check_name, preset_config,
+    preset_delete_prompt, preset_dirty_options, preset_dirty_options_deep,
+    preset_dirty_options_with_count, preset_info, preset_keep_config, preset_name_taken,
+    preset_save_as, preset_save_as_with_options, preset_saved_config, preset_temperature_warning,
+    preset_transfer, printer_create_plan, process_config, process_dirty_options, process_save_as,
+    process_save_as_with_options, project_preset_prompt, remembered_preset_action,
+    remove_special_key, save_needs_name_dialog, unsaved_header, update_custom_filaments,
 };
+pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{
     slice_cli_with_profiles_validated, slice_with_profiles_processed_validated,
@@ -239,16 +269,17 @@ pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
     AmfLoadError, AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliModel,
     CliModelLoad, CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution,
-    CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange, LayerRangeBoundSide,
+    CustomGCodeInfo, CustomGCodeMode, CutConnector, CutConnectorAttributes, CutConnectorShape,
+    CutConnectorStyle, CutConnectorType, ImportedStl, LayerConfigRange, LayerRangeBoundSide,
     LoadStrategy, LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo,
-    ModelTooLarge, ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d,
-    PreciseSeamType, ProcessSettingsClipboard, Project, ProjectInstance, ProjectMesh, ProjectModel,
-    ProjectObject, ProjectVolume, ProjectVolumeType, SavedPrinterIdentity, SavedSlicedReplacement,
-    SavedStlExportOptions, SettingsArrange, StlArrangeOptions, StlExport, StlUnit, ThreeMfImport,
-    ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput,
-    UpwardMachineSource, WindowStlExport, WindowStlFile, WindowStlTarget, apply_cli_transforms,
-    edit_layer_range_bound, export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf,
-    export_cli_assemble_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
+    ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project,
+    ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
+    SavedExportOptions, SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions,
+    SettingsArrange, StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision,
+    ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource,
+    WindowStlExport, WindowStlFile, WindowStlTarget, apply_cli_transforms, edit_layer_range_bound,
+    export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
+    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
     export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
     export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
     export_imported_stl_models_3mf_with_arrange_options,
@@ -261,8 +292,9 @@ pub use project::{
     is_saved_project_input, leaf_name, load_project, pad_wipe_tower_positions, paint_summary,
     paint_summary_json, parse_layer_range_bound, print_object_id, print_object_id_for_project,
     project_config_substitutions, read_model_file, read_model_file_geometry, read_step_geometry,
-    read_three_mf_geometry, replace_invalid_utf8, saved_project_is_bbl_family,
-    saved_project_is_empty, uses_model_file, validate_project_version, validate_stl_preset_stages,
+    read_step_geometry_from_meshes, read_three_mf_geometry, replace_invalid_utf8,
+    saved_project_is_bbl_family, saved_project_is_empty, uses_model_file, validate_project_version,
+    validate_stl_preset_stages,
 };
 pub use project::{ArchiveBrowseEntry, ZipArchiveReader};
 pub use project::{ConversionType, ReplaceVolumeOutcome};

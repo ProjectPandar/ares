@@ -153,6 +153,7 @@ impl PlaterSession {
         &mut self,
         prepared: PreparedGeometry,
     ) -> Result<Vec<usize>, SliceError> {
+        self.clear_calibration();
         if !prepared.questions().is_empty() {
             return Err(SliceError::InvalidInput(
                 "Object too large questions require answers".to_owned(),

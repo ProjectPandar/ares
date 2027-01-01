@@ -82,9 +82,17 @@ test("window sliced-file export reuses the ready plate slice for current and all
     page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
   ]);
   const gcodeBytes = await downloadBytes(gcode);
+  const gcodeName = gcode.suggestedFilename();
+  expect(gcodeName).toMatch(/^one-part_[A-Z]+_[\d.]+g_\d+m\d+s\.gcode$/);
+  const slicedName = gcodeName.replace(/\.gcode$/, ".gcode.3mf");
+  const exportNotice = page.getByTestId("export-finished-notice");
+  await expect(exportNotice).toContainText(`Exported successfully\n${gcodeName}`);
+  await expect(exportNotice).toHaveAttribute("data-level", "regular");
+  await exportNotice.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(exportNotice).toHaveCount(0);
 
   const current = await pickExport(page, "Export plate sliced file...");
-  expect(current.suggestedFilename()).toBe("one-part_plate_1.gcode.3mf");
+  expect(current.suggestedFilename()).toBe(slicedName);
   const currentBytes = await downloadBytes(current);
   const members = unzipSync(currentBytes);
   const order = Object.keys(members);
@@ -117,7 +125,7 @@ test("window sliced-file export reuses the ready plate slice for current and all
   expect(modelSettings).not.toContain("<model_instance>");
 
   const all = await pickExport(page, "Export all plate sliced file...");
-  expect(all.suggestedFilename()).toBe("one-part.gcode.3mf");
+  expect(all.suggestedFilename()).toBe(slicedName);
   const allMembers = unzipSync(await downloadBytes(all));
   expect(Buffer.from(allMembers["Metadata/plate_1.gcode"]!).equals(gcodeBytes)).toBe(true);
   expect(
@@ -127,6 +135,33 @@ test("window sliced-file export reuses the ready plate slice for current and all
   ).toBe(true);
 
   writeFileSync(`${artifacts}members.json`, `${JSON.stringify({ order, bytes: currentBytes.length }, null, 2)}\n`);
+});
+
+// GCodeViewer.cpp:1704 tests each plate's paths against the bed of that plate.
+test("all plates of a project go into one sliced file", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openFile(page, `${repositoryRoot}tests/parity/custom-gcode-overview/two-plates.3mf`);
+  const plates = page.getByRole("navigation", { name: "Plates" });
+  const gcodes: Buffer[] = [];
+  let currentName = "";
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  for (const plate of [1, 2]) {
+    await plates.getByRole("button", { name: `Plate ${plate}`, exact: true }).click();
+    await slicePlate(page);
+    await expect(page.getByText("A G-code path goes beyond plate boundaries.")).toHaveCount(0);
+    const [gcode] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+    ]);
+    gcodes.push(await downloadBytes(gcode));
+    currentName = gcode.suggestedFilename();
+  }
+  const all = await pickExport(page, "Export all plate sliced file...");
+  // Plater::export_gcode_3mf names the file after the current plate (Plater.cpp:19684-19696).
+  expect(all.suggestedFilename()).toBe(currentName.replace(/\.gcode$/, ".gcode.3mf"));
+  const members = unzipSync(await downloadBytes(all));
+  for (const [index, gcode] of gcodes.entries())
+    expect(Buffer.from(members[`Metadata/plate_${index + 1}.gcode`]!).equals(gcode)).toBe(true);
 });
 
 // Plater::export_3mf writes the edited presets' full_config_secure into every archive (Plater.cpp:20547), so the

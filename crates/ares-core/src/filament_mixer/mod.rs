@@ -76,6 +76,35 @@ pub(crate) fn first_mixed_slot_without_own_filament(
         .find_map(|(slot, &mixed)| mixed.then_some(slot))
 }
 
+/// `FilamentMixer.cpp:493-518`: zero-based mixed slots with missing, too few,
+/// or out-of-range physical component references.
+pub(crate) fn check_mixed_filament_integrity(
+    is_mixed: &[bool],
+    components: &[String],
+    num_physical: usize,
+) -> Vec<usize> {
+    let mut broken = Vec::new();
+    for (slot, &mixed) in is_mixed.iter().enumerate() {
+        if !mixed {
+            continue;
+        }
+        let Some(text) = components.get(slot).filter(|text| !text.is_empty()) else {
+            broken.push(slot);
+            continue;
+        };
+        let parsed =
+            crate::project_slice::gcode_emit::wipe_tower::estimate::parse_mixed_components(text);
+        if parsed.len() < 2
+            || parsed
+                .iter()
+                .any(|&component| component < 1 || component as usize > num_physical)
+        {
+            broken.push(slot);
+        }
+    }
+    broken
+}
+
 /// `FilamentMixer.cpp:584-613`: zero-based mixed slots whose components mix types.
 pub(crate) fn check_mixed_filament_type_consistency(
     is_mixed: &[bool],

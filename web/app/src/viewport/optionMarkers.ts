@@ -1,14 +1,5 @@
-import { MOVE_TYPES, type Toolpaths, VERTEX_VALUES } from "@ares-slicer/wasm";
+import type { Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
-
-const TRAVEL = MOVE_TYPES.indexOf("Travel");
-const WIPE = MOVE_TYPES.indexOf("Wipe");
-const NO_OPTION = 255;
-const STRIDE = VERTEX_VALUES.length;
-const HEIGHT = VERTEX_VALUES.indexOf("height");
-const WIDTH = VERTEX_VALUES.indexOf("width");
-/** ORCA marker scale on Windows and Linux (libvgcode `Shaders.hpp:163-169`). */
-const SCALING = 1.5;
 
 // libvgcode `Options_Vertex_Shader` (`Shaders.hpp:199-205`): the diamond is
 // scaled by the vertex width across and its height up, centred half a height
@@ -62,49 +53,14 @@ export function optionMarkerMaterial() {
 /**
  * libvgcode option markers: one `OptionTemplate` diamond (16 sides, unit
  * height and width, `OptionTemplate.cpp:16-18`, `ViewerImpl.cpp:798`) per
- * option vertex (`PathVertex::is_option`, `PathVertex.cpp:26-41`: every option
- * but travels and wipes, which are segments). Returns the mesh and its marker
- * count by `EOptionType` name.
+ * marker of the toolpaths, whose attributes the slicer worker has packed
+ * (`ToolpathTextures.markers`). Returns the mesh and its marker count by
+ * `EOptionType` name.
  */
-export function buildOptionMarkers(
-  { values, ids, tags, options, optionTypes, colors, vertexCount }: Toolpaths,
-  material: THREE.ShaderMaterial,
-) {
-  let markerCount = 0;
-  for (let i = 0; i < vertexCount; i++) {
-    const type = tags[4 * i + 1];
-    if (options[i] === NO_OPTION || type === TRAVEL || type === WIPE) continue;
-    markerCount++;
-  }
-  const center = new Float32Array(markerCount * 3);
-  const size = new Float32Array(markerCount * 2);
-  const color = new Uint8Array(markerCount * 3);
-  const layer = new Float32Array(markerCount);
-  const option = new Uint8Array(markerCount);
-  const vertex = new Uint32Array(markerCount);
+export function buildOptionMarkers({ textures, optionTypes }: Toolpaths, material: THREE.ShaderMaterial) {
+  const { vertices, centers, sizes, colors, layers, options } = textures!.markers;
   const counts: Record<string, number> = {};
-  let count = 0;
-  for (let i = 0; i < vertexCount; i++) {
-    const type = tags[4 * i + 1];
-    if (options[i] === NO_OPTION || type === TRAVEL || type === WIPE) continue;
-    const name = optionTypes[options[i]];
-    const at = i * STRIDE;
-    const c3 = count * 3;
-    center[c3] = values[at];
-    center[c3 + 1] = values[at + 1];
-    center[c3 + 2] = values[at + 2] - 0.5 * values[at + HEIGHT];
-    size[count * 2] = SCALING * values[at + HEIGHT];
-    size[count * 2 + 1] = SCALING * values[at + WIDTH];
-    const col3 = 3 * i;
-    color[c3] = colors[col3];
-    color[c3 + 1] = colors[col3 + 1];
-    color[c3 + 2] = colors[col3 + 2];
-    vertex[count] = i;
-    layer[count] = ids[2 * i + 1];
-    option[count] = options[i];
-    counts[name] = (counts[name] ?? 0) + 1;
-    count++;
-  }
+  for (const option of options) counts[optionTypes[option]] = (counts[optionTypes[option]] ?? 0) + 1;
 
   const diamond = new THREE.LatheGeometry(
     [new THREE.Vector2(0, -0.5), new THREE.Vector2(0.5, 0), new THREE.Vector2(0, 0.5)],
@@ -115,18 +71,19 @@ export function buildOptionMarkers(
   geometry.index = diamond.index;
   geometry.setAttribute("position", diamond.getAttribute("position"));
   geometry.setAttribute("normal", diamond.getAttribute("normal"));
-  geometry.setAttribute("aCenter", new THREE.InstancedBufferAttribute(center, 3));
-  geometry.setAttribute("aSize", new THREE.InstancedBufferAttribute(size, 2));
-  geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(color, 3, true));
-  geometry.setAttribute("aLayer", new THREE.InstancedBufferAttribute(layer, 1));
-  geometry.setAttribute("aOption", new THREE.InstancedBufferAttribute(option, 1));
-  geometry.setAttribute("aEnabled", new THREE.InstancedBufferAttribute(new Uint8Array(count).fill(1), 1));
-  geometry.instanceCount = count;
+  geometry.setAttribute("aCenter", new THREE.InstancedBufferAttribute(centers, 3));
+  geometry.setAttribute("aSize", new THREE.InstancedBufferAttribute(sizes, 2));
+  // applyVertexColors writes into this attribute: a copy keeps the colors of the toolpaths for their next mesh.
+  geometry.setAttribute("aColor", new THREE.InstancedBufferAttribute(colors.slice(), 3, true));
+  geometry.setAttribute("aLayer", new THREE.InstancedBufferAttribute(layers, 1));
+  geometry.setAttribute("aOption", new THREE.InstancedBufferAttribute(options, 1));
+  geometry.setAttribute("aEnabled", new THREE.InstancedBufferAttribute(new Uint8Array(vertices.length).fill(1), 1));
+  geometry.instanceCount = vertices.length;
 
   (material.uniforms.uLayers.value as THREE.Vector2).set(0, 0);
   material.uniforms.uOptions.value = 0;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.frustumCulled = false;
-  mesh.userData.vertices = vertex;
+  mesh.userData.vertices = vertices;
   return { mesh, counts };
 }

@@ -7,7 +7,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { expectFamilyScene, familyArchive, lanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import { expectCutArchive, expectCutScene, exportedGeometry, nativeCut, type PublicScene } from "./planarCutOracle";
+import { expectCutArchive, expectCutScene, exportedGeometry, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
 const tilt = [0, 12, 0] as const;
@@ -59,32 +60,37 @@ async function saveUnchanged(page: Page, path: string, before: PublicScene) {
 
 function nativeProbe(info: TestInfo, { mode, order, rotationDegrees = tilt }: CutCase) {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_TILTED_DOWEL_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca tilted connector-list cut probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "The tilted connector-list probe is required");
   const input = info.outputPath(`${mode}.json`);
   mkdirSync(info.outputDir, { recursive: true });
-  writeFileSync(
-    input,
-    JSON.stringify({
-      name: mode,
-      bed_z: planeCenter[2],
-      rotation_degrees: rotationDegrees,
-      connectors: order.map(({ kind, value }) => ({
-        type: types[kind][0],
-        style: kind === "plug" && value.style === "frustum" ? "Frustum" : "Prism",
-        shape: kind === "plug" ? plugShapes[value.shape] : kind === "dowel" ? "Square" : "Circle",
-        center: value.center,
+  const planeSpec = cutPlane(planeCenter[2], [rotationDegrees[0], rotationDegrees[1], rotationDegrees[2]] as [
+    number,
+    number,
+    number,
+  ]);
+  const request: CutRequest = planeRequest({
+    plane: planeSpec,
+    connectors: order.map(({ kind, value }) =>
+      connectorAt(planeSpec, {
+        type: kind,
+        style: kind === "plug" && value.style === "frustum" ? "frustum" : "prism",
+        shape: (kind === "plug" ? plugShapes[value.shape] : kind === "dowel" ? "Square" : "Circle").toLowerCase() as
+          "circle" | "square" | "hexagon" | "triangle",
+        center: value.center as [number, number] | [number, number, number],
         radius: value.radius,
         height: kind === "dowel" ? value.depthPerSide : value.depth,
         radius_tolerance: value.radiusTolerance,
         height_tolerance: value.heightTolerance,
-      })),
-    }),
-  );
-  return nativeCut(probe!, fixture, mode, info, input);
+      }),
+    ),
+    slice: false,
+  });
+  void input;
+  return runCut(probe!, fixture, request, info);
 }
 
 async function expectArchive(page: Page, path: string, { order }: CutCase, retainedId?: string) {
@@ -138,7 +144,6 @@ async function nativeReference(page: Page, scenario: CutCase, info: TestInfo) {
   const { project, receipt } = nativeProbe(info, scenario);
   const roles = rolesFor(scenario.order);
   expect(receipt).toMatchObject({
-    schema: 10,
     bed_z: planeCenter[2],
     plane_center: planeCenter,
     rotation_degrees: scenario.rotationDegrees ?? tilt,

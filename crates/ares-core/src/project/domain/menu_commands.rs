@@ -32,6 +32,23 @@ impl Project {
             .map_or("", |item| item.value.as_str())
     }
 
+    /// The plate's own `bed_type` metadata (`PartPlate::get_bed_type`), else None.
+    pub fn plate_bed_type(&self, index: usize) -> Option<&'static str> {
+        let plate = self.plates.get(index)?;
+        let target_id = plate.id();
+        let records = &self.documents.model_settings.plates;
+        let record = records
+            .iter()
+            .find(|record| record_plate_id(record) == Some(target_id))
+            .or_else(|| records.get(index))?;
+        record
+            .metadata
+            .iter()
+            .rfind(|item| item.key == "bed_type")
+            .and_then(|item| crate::project::plate_config::parse_bed_type(&item.value))
+            .map(crate::ProjectBedType::as_str)
+    }
+
     /// `ModelObject::invalidate_cut` (`Model.cpp:2115-2120`) for every object
     /// sharing the selected object's cut identity (`CutObjectBase::is_equal`,
     /// `ObjectID.hpp:193`: id, check_sum and connectors_cnt;

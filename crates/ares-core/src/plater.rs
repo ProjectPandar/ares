@@ -19,6 +19,7 @@ mod arrange_job;
 mod arrange_settings;
 mod assemble;
 mod cad;
+mod calibration;
 mod center;
 mod clipboard;
 mod clipboard_grid;
@@ -34,18 +35,28 @@ mod fill_bed;
 pub use custom_gcodes::LayerSliderMode;
 mod cut;
 pub use cut::{
-    CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector,
-    CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlug, CutPlugShape, CutPlugStyle,
-    CutSnap,
+    CutConnectorEntry, CutConnectorValidation, CutDowel, CutDowelShape, CutFrame, CutGroove,
+    CutOneSidedConnector, CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneCutLine,
+    CutPlaneDragMove, CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle,
+    CutSeparate, CutSnap,
 };
-pub(crate) use cut::{CutConnectors, CutOutput, CutPlane};
+pub(crate) use cut::{CutConnectors, CutOutput, CutPlane, CutPlaneEdit};
 mod delete_object;
 pub use delete_object::DeleteVolumeOutcome;
 mod drop;
 mod edits;
+mod emboss_surface;
+mod emboss_svg;
+mod emboss_text;
 mod export;
 mod filament;
 mod flush_options;
+pub use crate::project::{
+    EmbossShape, EmbossStyle, EmbossStyleType, FontProp, HorizontalAlign, SvgFile,
+    TextConfiguration, VerticalAlign,
+};
+pub use emboss_svg::{SvgMirrorAxis, SvgSource, SvgVolumeSettings, SvgVolumeUpdate};
+pub use emboss_text::{TextFontMetadata, TextVolumeSettings, is_text_empty};
 pub use filament::FilamentTarget;
 pub(crate) use filament::{FilamentEdits, PaintEdits};
 mod layer_height;
@@ -80,7 +91,7 @@ pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes, recalculate_
 pub(crate) use mixed_slot::MixedEdit;
 pub use physical_slots::{FilamentSlot, FilamentSlotEdit, FilamentSlots, SlotPalette};
 pub(crate) use slot_colour::{SlotColour, SlotEdit};
-mod eigen;
+pub(crate) mod eigen;
 mod extruder_switch;
 mod initial_plate;
 mod instances;
@@ -92,9 +103,12 @@ mod placement;
 mod plate_grouping;
 mod plate_list;
 mod plate_lock;
+mod plate_notices;
 pub use extruder_switch::{ExtruderSwitchTag, ProcessExtruderSwitch};
 pub(crate) use placement::validate_placement;
 pub use placement::{PlacementNotices, PlateValidationOutcome};
+pub(crate) use plate_notices::MIXED_FILAMENT_BROKEN_TEXT;
+pub use plate_notices::{PlateNotices, incompatible_filaments_by_nozzle};
 mod nozzle_stats;
 pub use nozzle_stats::{NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState};
 mod purge_mode;
@@ -145,7 +159,7 @@ pub use plate_grouping::{PlateFilamentGrouping, PlateGrouping};
 pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
-pub use selection::SelectionScaleMode;
+pub use selection::{SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation};
 pub use session::measure::{AssemblyMode, MeasureMode};
 pub use session::menu_commands::ObjectOrder;
 pub use session::{

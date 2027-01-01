@@ -5,8 +5,11 @@ import { importFiles, importZipFiles, openProjectFile } from "../state/loadFiles
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { liveValidationHasError } from "../state/liveValidation";
 import { sliceReadyForPrint } from "../state/sliceCheck";
+import { flushEmbossText } from "../state/embossController";
+import { saveConfig, storedConfig } from "../state/persistence";
 import { useApp } from "../state/store";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
+import { CalibrationMenu } from "./CalibrationMenu";
 import { CloudMenu } from "./CloudMenu";
 import { EditMenu } from "./EditMenu";
 import { FileMenu } from "./FileMenu";
@@ -46,6 +49,7 @@ export function TitleBar({
         <EditMenu />
         <MainMenu onPreferences={onPreferences} />
         <CloudMenu onSignIn={onSignIn} />
+        <CalibrationMenu />
         <input
           ref={input}
           type="file"
@@ -172,6 +176,12 @@ function HelpMenu({
   );
 }
 
+const PRINT_ACTION_KEYS: Record<string, string> = {
+  "Export G-code file": "export_gcode",
+  "Print plate": "print_plate",
+  "Export all": "export_all_sliced_file",
+};
+
 /**
  * MainFrame notebook: Prepare/Preview tabs, slice and export SideButtons. A multi-plate project
  * also offers "Slice all" (`eSliceAll`, Plater::priv::on_action_slice_all) and exports every
@@ -188,6 +198,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
     printerSelectionPending,
     liveValidation,
     currentPlate,
+    preferences,
   } = useApp();
   const slicing = slice.status === "slicing";
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
@@ -195,8 +206,11 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
   const navigate = useNavigate();
   // MainFrame.cpp:2411-2415: the button posts the slice event, then selects Preview at once.
   const sliceAndPreview = (start: () => Promise<void>) => {
-    void start();
-    void navigate({ to: "/preview" });
+    void (async () => {
+      await flushEmbossText();
+      void start();
+      void navigate({ to: "/preview" });
+    })();
   };
   const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
   const slicePlateDisabled =
@@ -220,13 +234,25 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
       disabled: slicing || Object.keys(plateSlices).length === 0,
     });
   }
+  const rememberedOutput =
+    preferences.rememberPrintAction && storedConfig.lastPrintAction
+      ? outputActions.find((action) => PRINT_ACTION_KEYS[action.label] === storedConfig.lastPrintAction)?.label
+      : undefined;
   return (
     <nav className="tabbar">
       <div className="tabbar-tabs">
         <Link to="/prepare" className="tab" activeProps={{ className: "tab active" }}>
           <OrcaIcon name="tab_3d_active" size={20} /> Prepare
         </Link>
-        <Link to="/preview" className="tab" activeProps={{ className: "tab active" }}>
+        <Link
+          to="/preview"
+          className="tab"
+          activeProps={{ className: "tab active" }}
+          onClick={(event) => {
+            event.preventDefault();
+            void flushEmbossText().then(() => navigate({ to: "/preview" }));
+          }}
+        >
           <OrcaIcon name="tab_preview_active" size={20} /> Preview
         </Link>
         {/* MainFrame::show_device (MainFrame.cpp:1661-1745): the Device tab after Preview, while signed in. */}
@@ -267,7 +293,14 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
             {slicing ? "Slicing…" : "Slice plate"}
           </button>
         )}
-        <SplitAction label="Output" actions={outputActions} />
+        <SplitAction
+          label="Output"
+          actions={outputActions}
+          selectedLabel={rememberedOutput}
+          onSelect={(label) => {
+            if (preferences.rememberPrintAction) saveConfig({ lastPrintAction: PRINT_ACTION_KEYS[label] });
+          }}
+        />
       </div>
     </nav>
   );

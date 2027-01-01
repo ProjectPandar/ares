@@ -35,7 +35,7 @@ export class WorkerClient {
   #nextId = 0;
   #crash: string | undefined;
 
-  constructor({ worker, wasmUrl, jsRunnerUrl, onCrash }: AresSlicerOptions) {
+  constructor({ worker, wasmUrl, stepWasmUrl, jsRunnerUrl, onCrash }: AresSlicerOptions) {
     this.#worker = worker;
     this.#onCrash = onCrash;
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
@@ -67,6 +67,7 @@ export class WorkerClient {
     this.#ready = this.send({
       kind: "init",
       wasmUrl: String(wasmUrl),
+      stepWasmUrl: stepWasmUrl === undefined ? undefined : String(stepWasmUrl),
       jsRunnerUrl: jsRunnerUrl === undefined ? undefined : String(jsRunnerUrl),
     }).then(() => undefined);
   }
@@ -124,7 +125,9 @@ export class WorkerClient {
       "inputs" in request
         ? request.inputs.map((input) => input.buffer)
         : "input" in request
-          ? [request.input.buffer]
+          ? request.input instanceof Uint8Array
+            ? [request.input.buffer]
+            : []
           : [];
     if ((request.kind === "sliceProject" || request.kind === "projectSessionReplace") && request.plugin) {
       transfer.push(request.plugin.wasm.buffer);
@@ -134,6 +137,18 @@ export class WorkerClient {
     }
     if (request.kind === "platerApplySimplifiedMesh") {
       transfer.push(request.vertices.buffer, request.indices.buffer);
+    }
+    if (
+      request.kind === "platerEdit" &&
+      (request.edit.op === "registerTextFont" ||
+        request.edit.op === "addSvgObject" ||
+        request.edit.op === "addSvgVolume" ||
+        request.edit.op === "changeSvgFile")
+    ) {
+      transfer.push(request.edit.data.buffer);
+    }
+    if (request.kind === "catalogExportPresetBundle") {
+      transfer.push(...request.bedFiles.map((file) => file.bytes.buffer));
     }
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus, onChunk });

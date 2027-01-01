@@ -33,7 +33,7 @@ This slice ports the lock and lifts that refusal. It extends the A3 arrange deci
 - **`plater/arrange_job`:**
   - `prepare_all` locks plates whose print sequence differs and `finalize` unlocks them. This replaces `check_plate_sequences` and its refusal.
   - The tower beds and `prepare_imex_zones` take the unlocked plates.
-  - On a locked plate, the plate's own arrange returns `InvalidInput` with upstream's message and moves nothing. The web shows it the way it shows other arrange errors. Upstream shows the message as a warning notification; the session API has no notification channel, and nothing moves in either case.
+  - On a locked plate, the plate's own arrange pushes upstream's warning text into the session's `plateInfoNotices` channel and moves nothing. The layout carries the notice once; the web renders it as a warning notification and keeps unexpected arrange errors in the status bar.
 - **Public:**
   - `PlaterPlate::locked`;
   - `PlaterSession::lock_plate(plate, locked)`, which returns `InvalidInput` for a missing plate, as upstream returns -1;
@@ -50,7 +50,7 @@ This slice ports the lock and lifts that refusal. It extends the A3 arrange deci
   - saving the lock to the 3MF (`bbs_3mf.cpp:8445`), with the rest of project save;
   - the undo snapshot (`take_snapshot("lock partplate")`);
   - the CLI assemble path's locks (`OrcaSlicer.cpp:5391, 5562, 5614`), which are CLI-only;
-  - the "All the selected objects are on a locked plate" notification of "arrange all" (`ArrangeJob.cpp:394-403`). That arrange still succeeds, moving nothing, so there is no error to return.
+  - the "All the selected objects are on a locked plate" notification of "arrange all" (`ArrangeJob.cpp:394-403`), delivered through the same `plateInfoNotices` channel when nothing is arrangeable.
 
 ## Oracle and RED
 - **Native `--arrange`** where the CLI and the GUI agree: plates locked in the 3MF, with no tower.
@@ -59,7 +59,7 @@ This slice ports the lock and lifts that refusal. It extends the A3 arrange deci
 - **GUI-only parts: session cases** in `plater_arrange/plate_lock.rs`:
   2. **A plate with its own print sequence.** Plate 1 has `print_sequence` "by object" in its metadata; the global one is "by layer". "Arrange all" places the instances like Native does for case 1's input, where plate 1 is locked. Afterwards, plate 1 is unlocked.
   3. **The tower beds.** Two plates with two filaments: plate 1 locked, plate 2's tower stored in the middle of plate 2. Arranged next to plate 2's tower item, no arranged instance overlaps that tower's box. If the arrange used plate 1's tower on bed 0 instead, the pile would be centred over plate 2's tower.
-  4. **The plate's own arrange on a locked plate** returns upstream's message, and every instance keeps its transform.
+  4. **The plate's own arrange on a locked plate** returns success with upstream's message in `take_plate_info_notices()`, and every instance keeps its transform.
   5. **`lock_plate`** sets `PlaterPlate::locked`. A loaded `locked="true"` plate reports `locked`.
 - **Web E2E** `plateLock.spec.ts`: on case 1's input with plate 1 unlocked, click plate 1's lock, run "Arrange all", and compare with the runtime Native oracle for the locked input. Then plate 1's arrange icon shows the message.
 - **Expected before GREEN:**
@@ -70,7 +70,7 @@ This slice ports the lock and lifts that refusal. It extends the A3 arrange deci
 
 ## GREEN
 - **The lock is read by index.** `PlaterSession::is_plate_locked(plate)` mirrors `PartPlateList::is_locked(index)` (`PartPlate.hpp:1010`). It replaces the `PlaterPlate::locked` field the spec named, which could not be a `todo!()` skeleton without breaking every `plates()` caller. The wasm scene's plates carry `locked` from it.
-- **The warning notification becomes an error.** The plate's own arrange on a locked, non-empty plate returns `InvalidInput("This plate is locked.\nCannot auto-arrange on this plate.")`, upstream's exact text, and moves nothing. This maps upstream's warning notification (`ArrangeJob.cpp:548-552`) onto the session API, which has no notification channel; the web shows it as the arrange's error. An empty plate still arranges nothing, without an error, as `:540-546` returns first.
+- **The warning notification uses the layout channel.** The plate's own arrange on a locked, non-empty plate pushes `This plate is locked.\nCannot auto-arrange on this plate.` (`ArrangeJob.cpp:548-552`) into `plateInfoNotices` and moves nothing; the wasm layout takes the notice once. The CLI current-plate path keeps its error. An empty plate still arranges nothing, without a notice, as `:540-546` returns first.
 - **Temporary locks.**
   - `lock_uncompatible_plates` takes them right before `prepare_all`, and `finalize` releases them after the plates are rebuilt.
   - When no item could be placed, `finalize` returns before the unlock (`:834-842`), as upstream's does, so those plates stay locked.

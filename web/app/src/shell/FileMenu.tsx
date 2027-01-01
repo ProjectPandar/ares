@@ -3,7 +3,7 @@ import { type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { exportGcode } from "../state/actions";
 import { newProjectWithConfirm, openRecentProject } from "../state/projectClose";
-import { canExportSlicedFile, exportGeneric3mf, exportSlicedFile, exportStl } from "../state/exports";
+import { canExportSlicedFile, exportDrc, exportGeneric3mf, exportSlicedFile, exportStl } from "../state/exports";
 import { clearRecentProjects } from "../state/recentFiles";
 import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
 import { canExportToolpaths, exportToolpathsObj } from "../state/toolpathExport";
@@ -130,8 +130,14 @@ export function FileMenu({
           label: "Export all objects as STLs...",
           run: canExportModel ? () => void exportStl(null, true, state.filamentSelection) : undefined,
         },
-        { label: "Export all objects as one DRC…", reason: DRC },
-        { label: "Export all objects as DRCs…", reason: DRC },
+        {
+          label: "Export all objects as one DRC…",
+          run: canExportModel ? () => void exportDrc(null, false, state.filamentSelection) : undefined,
+        },
+        {
+          label: "Export all objects as DRCs…",
+          run: canExportModel ? () => void exportDrc(null, true, state.filamentSelection) : undefined,
+        },
         {
           label: "Export Generic 3MF...",
           run: canExportModel ? () => void exportGeneric3mf() : undefined,
@@ -155,7 +161,10 @@ export function FileMenu({
           reason:
             previewShown && slice.status === "done" && toolpathsExportable ? undefined : "No toolpaths in the preview.",
         },
-        { label: "Export Preset Bundle…", reason: "Preset bundle export is not available yet." },
+        {
+          label: "Export Preset Bundle…",
+          run: ready ? () => useApp.setState({ presetExportOpen: true }) : undefined,
+        },
       ],
     },
     "-",

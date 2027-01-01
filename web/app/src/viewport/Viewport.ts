@@ -1,18 +1,40 @@
-import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
+import type {
+  CoordinateType,
+  PlatePictures,
+  Scene,
+  SelectionGeometry,
+  SelectionTransformOperation,
+  Toolpaths,
+} from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
+import {
+  type BedBuildOptions,
+  buildPlates,
+  PlateTextCache,
+  type PlateMaterials,
+  recolorPlates,
+  setBedView,
+} from "./bed";
+import { BedScene } from "./bedScene";
+import type { BedModelAsset } from "./bedModel";
+import type { BedTextureAsset } from "./bedTexture";
+import { ViewportSection } from "./viewportSection";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
+import { zoomToBox } from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
+import { CutPlaneOverlay } from "./cutPlane";
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
 import { selectionTransform, type SelectionKey } from "../state/selectionTransform";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
+import type { SelectionDragData } from "./selectionDrag";
+import { flatSelectionKeys, type SelectionTransformState } from "../state/selectionTransform";
 import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
 import { selectByRectangle } from "../state/selectionRectangle";
 import { SelectionRectangleTool } from "./selectionRectangleTool";
@@ -31,6 +53,7 @@ import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
 import { PlatePickProbe } from "./platePick";
+import { type PlateIconAction, type PlateIconInput, PlateIcons } from "./plateIcons";
 import { plateThumbnails } from "./plateThumbnails";
 import { capturePlatePictures, type PlatePictureKind } from "./platePictures";
 import { type SharedGl, sharedGl } from "./sharedGl";
@@ -51,8 +74,16 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
-  readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
+  readonly section: ViewportSection;
+  readonly #wireframeMaterial = new THREE.LineBasicMaterial({
+    color: 0xffffff,
+  });
   #bed = new THREE.Group();
+  readonly #bedScene: BedScene;
+  readonly #plateTexts = new PlateTextCache();
+  readonly #plateIcons = new PlateIcons();
+  readonly #iconTooltip: HTMLDivElement;
+  #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
     polygon: [
@@ -78,14 +109,20 @@ export class Viewport {
   #size: [number, number] = [0, 0];
   readonly #selection = new SelectionState(this.#models);
   #selectionTargets: readonly FilamentSelection[] = [];
+  #selectionTransform: SelectionTransformState | null = null;
+  #selectionGeometry: SelectionGeometry | null = null;
+  #selectionGeometryRequest = 0;
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
   readonly #paintOverlay: PaintOverlay;
-  onPick?: (objectId: number | null) => void;
+  onPick?: (target: { object: number; volume: number } | null) => void;
   onPickPlate?: (plate: number) => void;
+  onPlateIcon?: (plate: number, action: PlateIconAction) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
+  /** A double click without a drag on an object volume (`GLCanvas3D.cpp:5622-5655`). */
+  onDoublePick?: (target: { object: number; volume: number } | null) => void;
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
@@ -95,6 +132,7 @@ export class Viewport {
   #centerOfMassEnabled = false;
   /** Called with a dragged instance's world delta (column-major 16 numbers), then with the drag's end. */
   onCenterOfMassDrag?: ((event: CenterOfMassDragEvent) => void) | undefined;
+  readonly cutPlane: CutPlaneOverlay;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
@@ -110,6 +148,8 @@ export class Viewport {
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
+  #overlays = { axes: true, grid: true };
+  #bedOptions: BedBuildOptions = {};
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -135,10 +175,28 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
-    this.#scene.add(hemisphere, key, fill, this.#models, this.#bed, this.#wireframe);
+    this.#bedScene = new BedScene(this.#plateMaterials, this.#bedShape);
+    this.#scene.add(
+      hemisphere,
+      key,
+      fill,
+      this.#models,
+      this.#bedScene.modelGroup,
+      this.#bed,
+      this.#bedScene.textureGroup,
+      this.#wireframe,
+      this.#plateIcons.group,
+    );
+    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
+    this.#iconTooltip = document.createElement("div");
+    this.#iconTooltip.className = "plate-icon-tooltip";
+    this.#iconTooltip.setAttribute("role", "tooltip");
+    container.appendChild(this.#iconTooltip);
+    this.#plateIcons.onChanged = () => this.render();
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
+    this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
     this.#layerRangeHints = new LayerRangeHints(this.#scene);
@@ -286,11 +344,22 @@ export class Viewport {
       canvas,
       this.#camera,
       this.#models,
-      () => (this.onPickPlate ? this.#bed : null),
+      () => (this.onPickPlate || this.onPlateIcon ? [this.#bed, this.#plateIcons.group] : []),
       {
-        onPick: (objectId) => this.onPick?.(objectId),
+        onPick: (target) => this.onPick?.(target),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
+        onPlateIcon: (plate, action) => {
+          if (this.#plateIcons.setHover(null)) this.render();
+          this.#showIconTooltip(null);
+          this.onPlateIcon?.(plate, action);
+        },
+        onPlateIconHover: (hover, at) => {
+          if (this.#plateIcons.setHover(hover)) this.render();
+          this.#showIconTooltip(hover && at ? { ...hover, at } : null);
+        },
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        visible: (point) => this.section.visible(point),
+        onDoublePick: (target) => this.#edit && this.onDoublePick?.(target),
         layerEditing: () => this.#layerEditing,
       },
       signal,
@@ -309,6 +378,7 @@ export class Viewport {
           this.onCenterOfMassDrag?.({ kind: "end", committed });
         },
         blocked: (event) => this.#centerOfMass.detailsContains(event.clientX, event.clientY),
+        selection: () => this.#selectionDragData(),
       },
       () => this.#edit,
       signal,
@@ -477,21 +547,86 @@ export class Viewport {
 
   setColors(colors: ViewportColors) {
     this.#scene.background = new THREE.Color(colors.background);
-    recolorPlates(this.#bed, this.#currentPlate, this.#plateMaterials, colors);
+    recolorPlates(this.#plateMaterials, colors);
     this.render();
   }
   /** The bed shape at every plate origin; toolpaths and plate zoom follow the current plate. */
-  setBed(shape: BedShape, origins: readonly (readonly [number, number])[] = [[0, 0]], current = 0) {
+  setBed(
+    shape: BedShape,
+    origins: readonly (readonly [number, number])[] = [[0, 0]],
+    current = 0,
+    options: BedBuildOptions = {},
+  ) {
     this.#bedShape = shape;
     this.#plateOrigins = origins;
     this.#currentPlate = current;
-    this.#scene.remove(this.#bed);
-    disposeGeometries(this.#bed);
-    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials);
-    this.#scene.add(this.#bed);
+    this.#bedOptions = options;
+    this.#bedScene.place(shape, origins, current);
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
     this.#toolpaths.place(this.#origin);
+    this.#buildBed();
+  }
+
+  /** The bed at every plate; the View menu's switches belong to every build. */
+  #buildBed() {
+    this.#scene.remove(this.#bed);
+    disposeGeometries(this.#bed);
+    this.#bed = buildPlates(this.#bedShape, this.#plateOrigins, this.#currentPlate, this.#plateMaterials, {
+      ...this.#bedOptions,
+      showAxes: this.#overlays.axes,
+      showGrid: this.#overlays.grid,
+      texts: this.#plateTexts,
+    });
+    this.#scene.add(this.#bed);
+    this.#bedView = undefined;
+    this.render();
+  }
+
+  /** The plate icon column and plate name edit icon (`PartPlate::render_icons`); null hides them (Preview). */
+  setPlateIcons(input: PlateIconInput | null) {
+    this.#plateIcons.set(input);
+    this.#showIconTooltip(null);
+    this.render();
+  }
+
+  #showIconTooltip(hover: { plate: number; action: PlateIconAction; at: [number, number] } | null) {
+    if (!hover) {
+      this.#iconTooltip.style.display = "none";
+      return;
+    }
+    const rect = this.container.getBoundingClientRect();
+    this.#iconTooltip.textContent = this.#plateIcons.tooltip(hover.plate, hover.action);
+    this.#iconTooltip.style.left = `${hover.at[0] - rect.left + 12}px`;
+    this.#iconTooltip.style.top = `${hover.at[1] - rect.top + 12}px`;
+    this.#iconTooltip.style.display = "block";
+  }
+
+  /** The selected printer's bed STL (`Bed3D::render_model`); null keeps the flat default bed. */
+  setBedModel(asset: BedModelAsset | null) {
+    this.#bedScene.setModel(asset);
+    this.#bedView = undefined;
+    this.render();
+  }
+
+  #syncBedView() {
+    const lookingDown = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion).z < 0;
+    const hasModel = this.#bedScene.hasModel;
+    if (
+      lookingDown === this.#bedView?.lookingDown &&
+      this.#plateMaterials.colors === this.#bedView?.colors &&
+      hasModel === this.#bedView?.hasModel
+    )
+      return;
+    setBedView(this.#bed, this.#plateMaterials, lookingDown, hasModel);
+    this.#bedScene.sync(lookingDown);
+    this.#bedView = { lookingDown, colors: this.#plateMaterials.colors, hasModel };
+  }
+
+  /** The selected plate logo or BBL bed-type/cali textures (`PartPlate::render_logo`). */
+  setBedTexture(asset: BedTextureAsset | null) {
+    this.#bedScene.setTexture(asset);
+    this.#bedView = undefined;
     this.render();
   }
 
@@ -538,6 +673,9 @@ export class Viewport {
     }
     disposeGeometries(this.#models);
     this.#models.clear();
+    if (scene && viewerProbesEnabled()) {
+      this.container.dataset.modelBuilds = String(Number(this.container.dataset.modelBuilds ?? "0") + 1);
+    }
     this.#positions = scene?.positions ?? null;
     if (scene) {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);
@@ -558,11 +696,95 @@ export class Viewport {
   setMeasureOverlay(root: THREE.Object3D | null) {
     this.#measure.setOverlay(root);
   }
-  /** The open gizmo on the selected object's first instance, while instances can be edited. */
+  /** The open gizmo on the selected object's first instance, or on a whole selection. */
   #placeGizmo() {
-    const group = this.#edit && this.#models.visible ? this.#selection.group() : undefined;
+    const visible = this.#edit && this.#models.visible;
+    if (this.#selectionTransform) {
+      const geometry = visible ? this.#selectionGizmoGeometry() : null;
+      if (geometry) this.#gizmos.placeSelection(geometry, this.#scaleAxisEnabled());
+      else this.#gizmos.place(null);
+      this.render();
+      return;
+    }
+    const group = visible ? this.#selection.group() : undefined;
     this.#gizmos.place(group ?? null);
     this.render();
+  }
+  #scaleAxisEnabled() {
+    return this.#selectionTransform?.mode === "volume" && this.#selectionTransform.keys.length === 1;
+  }
+  #selectionMeshes(selected: readonly SelectionKey[] = this.#selectionTransform?.keys ?? []) {
+    const keys = new Set(selected.map((key) => key.join(":")));
+    const meshes: THREE.Mesh[] = [];
+    for (const group of this.#models.children) {
+      const ref = group.userData.ref as { object?: number; instance?: number } | undefined;
+      if (ref?.object === undefined || ref.instance === undefined) continue;
+      for (const child of group.children) {
+        if (!(child instanceof THREE.Mesh)) continue;
+        const volume = child.userData.volumeIndex as number | undefined;
+        if (volume !== undefined && keys.has(`${ref.object}:${volume}:${ref.instance}`)) meshes.push(child);
+      }
+    }
+    return meshes;
+  }
+  #selectionGizmoGeometry(): SelectionGeometry | null {
+    const base = this.#selectionGeometry;
+    if (!base) return null;
+    if (this.#gizmos.mode === "rotate") return base;
+    const box = new THREE.Box3();
+    const meshes = this.#selectionMeshes();
+    if (meshes.length === 0) return base;
+    for (const mesh of meshes) {
+      mesh.updateWorldMatrix(true, false);
+      box.expandByObject(mesh, true);
+    }
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    return {
+      center: [center.x, center.y, center.z],
+      size: [size.x, size.y, size.z],
+      sphereCenter: base.sphereCenter,
+      sphereRadius: base.sphereRadius,
+    };
+  }
+  #refreshSelectionGizmo() {
+    const selection = this.#edit?.selection?.state() ?? null;
+    const request = ++this.#selectionGeometryRequest;
+    if (!selection) {
+      this.#selectionTransform = null;
+      this.#selectionGeometry = null;
+      this.#selection.refresh(this.#gizmos, this.#edit);
+      this.#placeGizmo();
+      return;
+    }
+    this.#selectionTransform = selection;
+    this.#selectionGeometry = null;
+    this.#gizmos.refresh(undefined, undefined, undefined, this.#selection.coordinates);
+    this.#placeGizmo();
+    void this.#edit!.selection!.geometry(flatSelectionKeys(selection.keys))
+      .then((geometry) => {
+        if (request !== this.#selectionGeometryRequest) return;
+        this.#selectionGeometry = geometry;
+        this.#placeGizmo();
+      })
+      .catch(() => undefined);
+  }
+  #selectionDragData(): SelectionDragData | null {
+    const selection = this.#edit?.selection;
+    const state = this.#selectionTransform;
+    const geometry = this.#selectionGeometry;
+    if (!selection || !state || !geometry) return null;
+    const { scene } = useApp.getState();
+    const keys: readonly SelectionKey[] = state.keys;
+    return {
+      mode: state.mode,
+      keys,
+      geometry,
+      allGroups: this.#models.children,
+      autoDrop: (object, instance) => scene?.objects[object]?.instances[instance]?.auto_drop ?? true,
+      transform: (operation: SelectionTransformOperation) =>
+        selection.transform(state.mode, flatSelectionKeys(keys), operation),
+    };
   }
   setFlattenPlanes(
     planes: readonly import("@ares-slicer/wasm").LayOnFacePlane[],
@@ -589,8 +811,7 @@ export class Viewport {
             ? "fuzzy"
             : "color",
     );
-    this.#selection.refresh(this.#gizmos, this.#edit);
-    this.#placeGizmo();
+    this.#refreshSelectionGizmo();
     this.#syncCenterOfMass();
   }
   setSelected(
@@ -612,8 +833,7 @@ export class Viewport {
       this.painted,
     );
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
-    this.#selection.refresh(this.#gizmos, this.#edit);
-    this.#placeGizmo();
+    this.#refreshSelectionGizmo();
   }
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {
@@ -709,19 +929,21 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
-  #selectionMeshes(keys: readonly SelectionKey[]) {
-    const chosen = new Set(keys.map((key) => key.join(":")));
-    const meshes: THREE.Mesh[] = [];
-    for (const group of this.#models.children) {
-      const ref = group.userData.ref as { object?: number; instance?: number } | undefined;
-      if (ref?.object === undefined || ref.instance === undefined) continue;
-      for (const child of group.children) {
-        if (!(child instanceof THREE.Mesh)) continue;
-        const volume = child.userData.volumeIndex as number | undefined;
-        if (volume !== undefined && chosen.has(`${ref.object}:${volume}:${ref.instance}`)) meshes.push(child);
+  /** GLCanvas3D.cpp:11268-11290: plate view direction, then bed or selected instance. */
+  zoomFit() {
+    this.setView("plate");
+    const group = this.#selection.group();
+    if (group) {
+      const box = new THREE.Box3().setFromObject(group);
+      const center = zoomToBox(this.#camera, box, "objects");
+      if (center) {
+        this.#controls.target.copy(center);
+        this.#controls.update();
       }
+      this.render();
+      return;
     }
-    return meshes;
+    this.zoomTo("bed");
   }
 
   /** `GLCanvas3D::zoom_to_selection` (`GLCanvas3D.cpp:2424`): frames the selection; false when nothing is selected. */
@@ -766,9 +988,24 @@ export class Viewport {
     });
   }
 
-  /** The plate toolbar thumbnails of every plate (`plateThumbnails`). */
+  /** The plate toolbar thumbnails of every plate (`plateThumbnails`), objects only (no bed). */
   plateThumbnails(size: number): string[] {
-    return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
+    const bed = this.#bed.visible;
+    const model = this.#bedScene.modelGroup.visible;
+    const texture = this.#bedScene.textureGroup.visible;
+    const icons = this.#plateIcons.group.visible;
+    this.#bed.visible = false;
+    this.#bedScene.modelGroup.visible = false;
+    this.#bedScene.textureGroup.visible = false;
+    this.#plateIcons.group.visible = false;
+    try {
+      return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
+    } finally {
+      this.#bed.visible = bed;
+      this.#bedScene.modelGroup.visible = model;
+      this.#bedScene.textureGroup.visible = texture;
+      this.#plateIcons.group.visible = icons;
+    }
   }
   /**
    * GLCanvas3D renders a changed canvas immediately, not on a display frame
@@ -787,16 +1024,28 @@ export class Viewport {
     this.#layerEditing = enabled;
   }
 
+  /** View-menu overlays are given to every bed build, so new plates and printers keep them. */
+  setViewEffects(state: { axes: boolean; gridlines: boolean }) {
+    if (state.axes === this.#overlays.axes && state.gridlines === this.#overlays.grid) return;
+    this.#overlays = { axes: state.axes, grid: state.gridlines };
+    this.#buildBed();
+  }
+
   #draw() {
     this.#dirty = false;
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
+    this.#syncBedView();
     this.#renderer.render(this.#scene, this.#camera);
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
-    if (viewerProbesEnabled())
+    if (viewerProbesEnabled()) {
+      const icons = this.#plateIcons.probe(this.#camera, this.container.clientWidth, this.container.clientHeight);
+      if (icons.length > 0) this.container.dataset.plateIcons = JSON.stringify(icons);
+      else delete this.container.dataset.plateIcons;
+      this.container.dataset.textures = String(this.#renderer.info.memory.textures);
       this.container.dataset.camera = JSON.stringify({
         position: this.#camera.position.toArray(),
         target: this.#controls.target.toArray(),
@@ -805,7 +1054,7 @@ export class Viewport {
         zoom: this.#camera.zoom,
         distance: this.#camera.position.distanceTo(this.#controls.target) / this.#camera.zoom,
       });
-    else delete this.container.dataset.camera;
+    } else delete this.container.dataset.camera;
     const turn = camera.cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;
@@ -838,11 +1087,16 @@ export class Viewport {
     this.#controls.dispose();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
+    this.#bedScene.dispose();
+    this.#plateTexts.dispose();
+    this.#plateIcons.dispose();
+    this.#iconTooltip.remove();
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();
     this.#gizmos.dispose();
     this.#paintOverlay.dispose();
+    this.cutPlane.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
     this.#centerOfMass.dispose();

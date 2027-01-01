@@ -3,13 +3,17 @@ mod assemble;
 pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
+mod calibration;
+pub(crate) mod calibration_marks;
 mod cli_transform;
 mod clipboard_object;
 mod clone_object;
 mod convert_units;
 pub use convert_units::ConversionType;
 mod cut;
+pub(crate) use cut::connector_unit_bounds;
 mod import_slice;
+mod pressure_advance_calibration;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;
 mod facet_paint;
@@ -47,10 +51,13 @@ mod slot_options;
 mod slot_references;
 mod slot_view;
 pub(crate) mod split;
+pub(crate) mod svg;
+pub(crate) mod text;
 pub use mesh::ProjectMesh;
-pub(crate) use shared_mesh::{center_vertices, materialize_meshes};
+pub(crate) use shared_mesh::{center_vertices, materialize_meshes, raw_stl_mesh_vertices};
 mod import_scope;
 mod instance;
+mod instance_labels;
 pub(crate) mod model_file;
 pub(crate) use instance::InstancePvs;
 pub use instance::ProjectInstance;
@@ -326,6 +333,8 @@ pub struct ProjectVolume {
     mesh_preparation: shared_mesh::MeshPreparation,
     /// Simplify replaced this volume's mesh; its 3MF `mesh_stat` follows the current mesh.
     mesh_stat_reset: bool,
+    /// Mesh centre used only to remap cut paintings onto the centred mesh.
+    pub(in crate::project) paint_origin: Option<Point3d>,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
     /// Known options that `region_overrides` has no field for, as loaded.
@@ -361,6 +370,7 @@ impl ProjectVolume {
             id,
             mesh_preparation: shared_mesh::MeshPreparation::new(&mesh, transform, id as i32),
             mesh_stat_reset: false,
+            paint_origin: None,
             stl_conversion: None,
             mesh,
             transform,
@@ -514,6 +524,8 @@ impl ProjectVolume {
     }
 
     pub(crate) fn reset_live_mesh_preparation(&mut self) {
+        self.mesh_preparation
+            .set_geometry(self.mesh.geometry.clone());
         self.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
         self.mesh_preparation.component = self.transform;
         self.mesh_preparation

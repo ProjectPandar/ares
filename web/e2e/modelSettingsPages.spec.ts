@@ -6,6 +6,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
+import { shownTab } from "./shownTab";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const overhangFixture = `${root}tests/parity/prepare-object-support/two-overhangs.3mf`;
@@ -312,4 +313,35 @@ test("X1C object and part vector slots keep the other nozzle variants nil", asyn
   await expect(partField).toHaveValue("180");
   const partXml = xmlOf(await saveProject(page, info, "x1c-part-vector-saved"), "Metadata/model_settings.config");
   expect(partMetadata(partXml, "epsilon-modifier")?.outer_wall_speed).toBe("180,nil");
+});
+
+test("settings pages are remembered per tab across selection clear and Global/Objects", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, overhangFixture);
+  await advancedMode(page);
+  const target = tree(page).getByRole("treeitem").filter({ hasText: "Support target" }).first();
+  await target.click();
+  const tabs = page.locator(".process-tabs");
+  await tabs.getByRole("tab", { name: "Speed", exact: true }).click();
+  await expect(tabs.getByRole("tab", { name: "Speed", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  await page.getByRole("button", { name: "Object process settings", exact: true }).click();
+  await expect(scope(page)).toBeVisible();
+  await tabs.getByRole("tab", { name: "Support", exact: true }).click();
+  await expect(tabs.getByRole("tab", { name: "Support", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  await page.getByRole("button", { name: "Object process settings", exact: true }).click();
+  await expect(scope(page)).toHaveCount(0);
+  await expect(tabs.getByRole("tab", { name: "Speed", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  await page.getByRole("button", { name: "Object process settings", exact: true }).click();
+  await expect(scope(page)).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: "Support", exact: true })).toHaveAttribute("aria-selected", "true");
+
+  const box = (await shownTab(page).getByTestId("viewport").locator("canvas").first().boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + 20, { button: "right" });
+  await expect(target).toHaveAttribute("aria-selected", "false");
+  await target.click();
+  await expect(scope(page)).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: "Support", exact: true })).toHaveAttribute("aria-selected", "true");
 });

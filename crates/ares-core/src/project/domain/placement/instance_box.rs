@@ -19,14 +19,6 @@ pub(super) fn merge_instance_volume_bounds(
             bbox.0[axis] = bbox.0[axis].min(min[axis]);
             bbox.1[axis] = bbox.1[axis].max(max[axis]);
         }
-    } else if let Some(hull) = volume.mesh().convex_hull_3d() {
-        for &[x, y, z] in &hull.vertices {
-            merge_bbox_point(
-                &mut bbox.0,
-                &mut bbox.1,
-                matrix.transform_point(Point3d::new(f64::from(x), f64::from(y), f64::from(z))),
-            );
-        }
     } else {
         for vertex in volume.mesh().vertices() {
             merge_bbox_point(&mut bbox.0, &mut bbox.1, matrix.transform_point(*vertex));

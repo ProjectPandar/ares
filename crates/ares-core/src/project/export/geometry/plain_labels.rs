@@ -7,6 +7,7 @@ pub(crate) struct PlainLoad {
     pub embedded: Option<PlainEmbedded>,
     /// Settings composed from preset files, for an input without its own.
     pub settings: Option<Vec<u8>>,
+    pub diagnostics: Vec<crate::SavedProjectDiagnostic>,
     pub(in crate::project::export) mesh_resources: Option<MeshResources>,
     pub(in crate::project::export) plates: Vec<SavedPlate>,
     pub(in crate::project::export) project_presets: Vec<crate::project::ProjectPreset>,

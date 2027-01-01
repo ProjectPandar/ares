@@ -1,0 +1,127 @@
+/* Bed Shape dialog (`BedShapeDialog.cpp`, `2DBed.cpp`): left panels and 2D preview. */
+.dialog.bed-shape-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.bed-shape-body {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.bed-shape-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bed-shape-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control, 7px);
+  background: var(--panel);
+}
+
+.bed-shape-box legend {
+  padding: 0 4px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bed-shape-box select {
+  width: 100%;
+}
+
+.bed-shape-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bed-shape-box .field {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.bed-pair {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bed-pair input {
+  width: 72px;
+  min-width: 0;
+}
+
+.bed-pair .unit {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.bed-load-stl,
+.bed-file-load {
+  width: 100%;
+  text-align: center;
+}
+
+.bed-file-load {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+}
+
+.bed-file-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.bed-file-name.missing {
+  color: #e14747;
+}
+
+.bed-hidden-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.bed-preview {
+  display: block;
+  width: 100%;
+  min-height: 340px;
+  height: 100%;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.bed-shape-message {
+  margin: 0;
+}
+
+.bed-shape-loading {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .bed-shape-body {
+    grid-template-columns: 1fr;
+  }
+  .bed-preview {
+    min-height: 260px;
+    height: 260px;
+  }
+}

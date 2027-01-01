@@ -16,7 +16,7 @@ impl ProjectObject {
             Transform3d,
             Transform3d,
         ),
-        (object_id, label): (u32, u32),
+        ((object_id, label), placement): ((u32, u32), crate::CutPlacement),
     ) -> Result<Vec<Self>, SliceError> {
         let solid_ids = halves.each_ref().map(|part| part.volume.id());
         let pin_start = solid_ids[1] + 1 + connectors.len() as u32;
@@ -24,13 +24,13 @@ impl ProjectObject {
             .into_iter()
             .enumerate()
             .map(|(side, part)| {
-                let placement = if side == 0 {
-                    crate::CutPlacementChoice::PlaceOnCut
+                let choice = if side == 0 {
+                    placement.upper
                 } else {
-                    crate::CutPlacementChoice::KeepOrientation
+                    placement.lower
                 };
                 (
-                    placed_min_z(&part.volume, plane.placement(side, placement)),
+                    placed_min_z(&part.volume, plane.placement(side, choice)),
                     vec![part.volume],
                 )
             })
@@ -80,7 +80,7 @@ impl ProjectObject {
                 }
             };
             for (side, ((min_z, volumes), tool)) in halves.iter_mut().zip(tools).enumerate() {
-                update_min_z(min_z, &tool, side, plane);
+                update_min_z(min_z, &tool, side, plane, placement);
                 volumes.push(tool);
             }
         }
@@ -97,9 +97,9 @@ impl ProjectObject {
                         plane.placement(
                             side as usize,
                             if side == 0 {
-                                crate::CutPlacementChoice::PlaceOnCut
+                                placement.upper
                             } else {
-                                crate::CutPlacementChoice::KeepOrientation
+                                placement.lower
                             },
                         ),
                         min_z,
@@ -110,14 +110,20 @@ impl ProjectObject {
     }
 }
 
-fn update_min_z(min_z: &mut f64, tool: &ProjectVolume, side: usize, plane: &CutPlane) {
+fn update_min_z(
+    min_z: &mut f64,
+    tool: &ProjectVolume,
+    side: usize,
+    plane: &CutPlane,
+    placement: crate::CutPlacement,
+) {
     if tool.volume_type != ProjectVolumeType::ModelPart {
         return;
     }
-    let placement = if side == 0 {
-        crate::CutPlacementChoice::PlaceOnCut
+    let choice = if side == 0 {
+        placement.upper
     } else {
-        crate::CutPlacementChoice::KeepOrientation
+        placement.lower
     };
-    *min_z = (*min_z).min(placed_min_z(tool, plane.placement(side, placement)));
+    *min_z = (*min_z).min(placed_min_z(tool, plane.placement(side, choice)));
 }

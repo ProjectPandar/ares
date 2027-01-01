@@ -276,6 +276,21 @@ impl Project {
             .collect();
     }
 
+    /// `PartPlateList::remap_custom_gcodes` after reordering plates (`PartPlate.cpp:7226-7253`):
+    /// entries keyed by a plate index follow their plate; entries outside the old list keep their index.
+    pub(crate) fn remap_plate_custom_gcodes(&mut self, old_to_new: &[usize]) {
+        self.plates_custom_gcodes = std::mem::take(&mut self.plates_custom_gcodes)
+            .into_iter()
+            .map(|(index, info)| {
+                let mapped = usize::try_from(index)
+                    .ok()
+                    .filter(|&index| index < old_to_new.len())
+                    .map_or(index, |index| old_to_new[index] as i32);
+                (mapped, info)
+            })
+            .collect();
+    }
+
     /// `CLI::run` (`OrcaSlicer.cpp:4117–4134`) removes only Custom items.
     pub(crate) fn remove_custom_plate_gcodes(&mut self) -> Vec<(i32, String)> {
         let mut removed = Vec::new();

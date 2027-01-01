@@ -193,6 +193,7 @@ pub(super) fn slice_load_settings_source(
         .as_deref()
         .and_then(crate::project::LoadedProfileProject::embedded_raw)
         .cloned();
+    let stop_after_validation = context.cli_stop_after_validation;
     with_load_settings_source(
         (
             if context.cli_load_placement
@@ -238,6 +239,8 @@ pub(super) fn slice_load_settings_source(
                 });
             }
             source.transforms = context.cli_saved_transforms().to_vec();
+            source.orientation_diagnostic = context.orientation_diagnostic;
+            source.stop_after_validation = stop_after_validation;
             slice_source(
                 ProjectSource { loaded, ..source },
                 metadata,
@@ -279,6 +282,7 @@ pub async fn slice_stl_with_load_settings_for_export(
         false,
         |mut source| {
             source.transforms = context.cli_saved_transforms().to_vec();
+            source.orientation_diagnostic = context.orientation_diagnostic;
             slice_source_with_archive(
                 source,
                 metadata,
@@ -313,6 +317,7 @@ pub async fn slice_imported_stl_with_load_settings_processed(
         true,
         |mut source| {
             source.transforms = context.cli_saved_transforms().to_vec();
+            source.orientation_diagnostic = context.orientation_diagnostic;
             slice_source(source, metadata, record_moves, context)
         },
     )
@@ -335,6 +340,7 @@ pub async fn slice_obj_with_load_settings_processed(
         false,
         |mut source| {
             source.transforms = context.cli_saved_transforms().to_vec();
+            source.orientation_diagnostic = context.orientation_diagnostic;
             slice_source(source, metadata, record_moves, context)
         },
     )

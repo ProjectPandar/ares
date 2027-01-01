@@ -26,7 +26,11 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
     let fi = heads.filament;
     let mut options = MotionOptions {
         high_precision_gcode: full.process.gcode.high_precision_gcode.0,
-        adaptive_pa: crate::project_slice::gcode_emit::adaptive_pa::Options::new(full, fi),
+        adaptive_pa: crate::project_slice::gcode_emit::adaptive_pa::Options::new(
+            full,
+            fi,
+            traversal.calibration,
+        ),
         nozzle_config_index: heads.process,
         filament_config_index: fi,
         extruder_config_index: heads.extruder,

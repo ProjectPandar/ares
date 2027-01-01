@@ -1,7 +1,16 @@
 import { PlaterGroupingMethods } from "./platerGrouping.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
-import type { CoordinateType, InstanceFrame, PlaterLayout, ScaleAndSize, ScaleEdit } from "./types.js";
+import type {
+  CoordinateType,
+  InstanceFrame,
+  PlaterLayout,
+  ScaleAndSize,
+  ScaleEdit,
+  SelectionGeometry,
+  SelectionMode,
+  SelectionTransformOperation,
+} from "./types.js";
 
 type Vec3 = [number, number, number];
 type Axis = 0 | 1 | 2;
@@ -22,7 +31,42 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     displacement: Vec3,
     coordinates: CoordinateType = "world",
   ): Promise<PlaterLayout> {
-    return this.edit({ op: "translate", object, instance, displacement, coordinates });
+    return this.edit({
+      op: "translate",
+      object,
+      instance,
+      displacement,
+      coordinates,
+    });
+  }
+
+  /**
+   * Moves, rotates or scales a whole selection through the one core entry
+   * (`Selection::translate` / `rotate` / `scale_and_translate`, then `GLCanvas3D::do_move` /
+   * `do_rotate` / `do_scale`). `keys` are flat `(object, part, instance)` triples and `mode` is
+   * the explicit `Selection::EMode`.
+   */
+  transformSelection(
+    mode: SelectionMode,
+    keys: readonly number[],
+    operation: SelectionTransformOperation,
+  ): Promise<PlaterLayout> {
+    return this.edit({
+      op: "transformSelection",
+      mode,
+      keys: [...keys],
+      operation,
+    });
+  }
+
+  /** The world-space selection box and bounding sphere of `keys` (`Selection::get_bounding_box` / `get_bounding_sphere`). */
+  async selectionGeometry(keys: readonly number[]): Promise<SelectionGeometry> {
+    const request = {
+      kind: "platerSelectionGeometry" as const,
+      sessionId: this.sessionId,
+      keys: [...keys],
+    };
+    return (await this.request(request)) as SelectionGeometry;
   }
 
   /** Sets one Position coordinate in `coordinates` (the Position fields, `change_position_value`). */

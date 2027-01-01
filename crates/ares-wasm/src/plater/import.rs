@@ -39,7 +39,11 @@ async fn import_three_mf_inner(
     let session =
         ares_core::PlaterSession::from_import_with_presets(imported, &filename, catalog_json)
             .map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: None,
+    })
 }
 
 #[wasm_bindgen(js_name = importThreeMf)]

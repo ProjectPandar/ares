@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { project, saveProject, slicePlate } from "./mixedFilamentProject";
+import { importPresets } from "./importPresets";
 
 test.use({ firstRunConfig: false });
 
@@ -246,10 +247,6 @@ const presetNames = async (page: Page, combo: string) => {
 function importedPreset(file: string, document: Record<string, unknown>) {
   writeFileSync(file, JSON.stringify(document));
   return file;
-}
-
-async function importPresets(page: Page, files: string[]) {
-  await page.getByTestId("preset-import-input").setInputFiles(files);
 }
 
 const processPreset = (name: string, compatible: string[], inherits: string) => ({

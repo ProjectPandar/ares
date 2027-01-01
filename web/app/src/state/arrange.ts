@@ -102,10 +102,13 @@ export async function arrange(plate?: number) {
   if (plate !== undefined) await selectPlate(plate);
   if (useApp.getState().plater !== plater) return;
   takeSnapshot();
-  useApp.setState({ arranging: true, arrangeError: undefined });
+  useApp.setState({ arranging: true, arrangeError: undefined, plateInfoNotice: undefined });
   try {
     const layout = await plater.arrange(current.settings, plate);
-    if (useApp.getState().plater === plater) applyLayout(layout, useApp.getState().currentPlate);
+    if (useApp.getState().plater === plater) {
+      applyLayout(layout, useApp.getState().currentPlate);
+      useApp.setState({ plateInfoNotice: layout.plateInfoNotices?.at(-1) });
+    }
   } catch (error) {
     if (useApp.getState().plater === plater) {
       await discardSnapshot();

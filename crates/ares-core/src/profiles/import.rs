@@ -5,7 +5,7 @@
 //! filesystem/UI behavior and stay unported; the returned envelope keeps each
 //! record's original option values and `inherits` without flattening.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read};
 
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,9 @@ use zip::ZipArchive;
 use crate::SliceError;
 use crate::project::raw_settings::RawConfigValue;
 
+mod assets;
 mod current;
+pub use assets::PrinterAssetFile;
 pub(crate) use current::project_profile_bundle;
 
 const BUNDLE_STRUCTURE_JSON: &str = "bundle_structure.json";
@@ -25,6 +27,23 @@ const BUNDLE_STRUCTURE_JSON: &str = "bundle_structure.json";
 pub struct ParsedPresetBundle {
     profiles: Vec<BTreeMap<String, RawConfigValue>>,
     bundle: Option<BundleMetadata>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    printer_assets: BTreeMap<String, Vec<PrinterAssetFile>>,
+    #[serde(skip)]
+    raw_profiles: Vec<RawProfile>,
+}
+
+#[derive(Debug)]
+struct RawProfile {
+    entry: Option<String>,
+    bytes: Vec<u8>,
+}
+
+impl ParsedPresetBundle {
+    /// Validated `printer_asset` files keyed by the matching printer preset name.
+    pub fn printer_assets(&self) -> &BTreeMap<String, Vec<PrinterAssetFile>> {
+        &self.printer_assets
+    }
 }
 
 /// `BundleMetadata::load_from_json` (`PresetBundle.cpp:5717-5750`): every
@@ -54,6 +73,40 @@ impl BundleMetadata {
     }
 }
 
+/// Result of importing a batch of config files (`PresetBundle::import_presets`).
+#[derive(Debug, Serialize)]
+pub struct PresetImportResult {
+    /// Number of imported config files/members (native `result.size()`).
+    pub imported: usize,
+    /// Successfully parsed bundles, aligned with `accepted`.
+    pub bundles: Vec<ParsedPresetBundle>,
+    /// Input indices of the accepted files.
+    pub accepted: Vec<usize>,
+}
+
+/// `PresetBundle::import_presets` (`PresetBundle.cpp:2588-2790`) batch
+/// admission: unreadable or invalid files are skipped, and only files that
+/// produce a preset count toward the result dialog.
+pub fn import_preset_files(files: &[(&str, &[u8])]) -> PresetImportResult {
+    let mut result = PresetImportResult {
+        imported: 0,
+        bundles: Vec::new(),
+        accepted: Vec::new(),
+    };
+    for (index, (filename, input)) in files.iter().enumerate() {
+        let Ok(bundle) = parse_preset_bundle(input, filename) else {
+            continue;
+        };
+        if bundle.profiles.is_empty() {
+            continue;
+        }
+        result.imported += bundle.profiles.len();
+        result.accepted.push(index);
+        result.bundles.push(bundle);
+    }
+    result
+}
+
 /// Parse a preset JSON file or an `.orca_printer` / `.orca_filament` /
 /// `.orca_bundle` / `.zip` archive into the typed import envelope.
 pub fn parse_preset_bundle(
@@ -67,11 +120,13 @@ pub fn parse_preset_bundle(
     let mut bundle = ParsedPresetBundle {
         profiles: Vec::new(),
         bundle: None,
+        printer_assets: BTreeMap::new(),
+        raw_profiles: Vec::new(),
     };
     if is_archive(input, filename) {
         import_archive(input, &mut bundle)?;
     } else {
-        import_json(input, &mut bundle.profiles)?;
+        import_json(input, None, &mut bundle.profiles, &mut bundle.raw_profiles)?;
     }
     Ok(bundle)
 }
@@ -79,21 +134,27 @@ pub fn parse_preset_bundle(
 /// Catalog-handle import path: the importer's normalized records converted
 /// to catalog documents (the one-shot transport feeds the same records from
 /// `ParsedPresetBundle`).
+pub(super) struct ImportedDocument {
+    pub(super) document: super::catalog::ProfileDocument,
+    pub(super) stored_document: Vec<u8>,
+}
+
 pub(super) fn parse_import_documents(
     input: &[u8],
     filename: &str,
-) -> Result<Vec<super::catalog::ProfileDocument>, SliceError> {
+) -> Result<Vec<ImportedDocument>, SliceError> {
     let bundle = parse_preset_bundle(input, filename)?;
     let from_bundle = bundle.bundle.is_some();
     Ok(bundle
         .profiles
         .into_iter()
-        .map(|mut fields| {
+        .zip(bundle.raw_profiles)
+        .map(|(mut fields, raw)| {
             let mut text = |key: &str| match fields.remove(key) {
                 Some(RawConfigValue::Text(value)) => Some(value),
                 _ => None,
             };
-            super::catalog::ProfileDocument {
+            let document = super::catalog::ProfileDocument {
                 kind: text("type").unwrap_or_default(),
                 name: text("name").unwrap_or_default(),
                 inherits: text("inherits"),
@@ -104,6 +165,10 @@ pub(super) fn parse_import_documents(
                 source_label: String::new(),
                 from_bundle,
                 fields,
+            };
+            ImportedDocument {
+                document,
+                stored_document: raw.bytes,
             }
         })
         .collect())
@@ -122,33 +187,96 @@ fn is_archive(input: &[u8], filename: &str) -> bool {
 fn import_archive(input: &[u8], bundle: &mut ParsedPresetBundle) -> Result<(), SliceError> {
     let mut archive = ZipArchive::new(Cursor::new(input))
         .map_err(|error| invalid(format!("preset archive is malformed: {error}")))?;
-    let names: Vec<String> = (0..archive.len())
+    let entries: Vec<(usize, String, String)> = (0..archive.len())
         .filter_map(|index| {
-            archive.by_index_raw(index).ok().and_then(|file| {
-                let name = file.name();
-                name.rsplit('/').next().map(str::to_owned)
+            archive.by_index_raw(index).ok().map(|file| {
+                let raw = file.name().to_owned();
+                let normalized = assets::zip_slashes(&raw);
+                (index, raw, normalized)
             })
         })
         .collect();
-    for (index, name) in names.iter().enumerate() {
-        if name == BUNDLE_STRUCTURE_JSON {
-            let bytes = read_member(&mut archive, index)?;
+    let zip_names: BTreeSet<String> = entries
+        .iter()
+        .map(|(_, _, normalized)| normalized.clone())
+        .collect();
+    let mut manifest = None;
+    for (index, raw, _) in &entries {
+        let basename = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
+        if basename == BUNDLE_STRUCTURE_JSON {
+            let bytes = read_member(&mut archive, *index)?;
             bundle.bundle = Some(parse_bundle_metadata(&bytes)?);
+            manifest = Some(bytes);
+            break;
+        }
+    }
+    let pending = manifest
+        .as_deref()
+        .map(|bytes| assets::pending_assets(bytes, &zip_names))
+        .unwrap_or_default();
+    let skip_names: BTreeSet<String> = pending.iter().map(|asset| asset.name.clone()).collect();
+    for (index, raw, normalized) in &entries {
+        if skip_names.contains(raw) || skip_names.contains(normalized) {
+            continue;
+        }
+        let basename = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
+        if basename == BUNDLE_STRUCTURE_JSON {
             continue;
         }
         // PresetBundle.cpp:1390-1406 feeds every non-structure member to the
         // JSON importer; only `.json` members carry preset records.
-        if !name.to_lowercase().ends_with(".json") {
+        if !basename.to_lowercase().ends_with(".json") {
             continue;
         }
-        let bytes = read_member(&mut archive, index)?;
-        import_json(&bytes, &mut bundle.profiles)?;
+        let bytes = read_member(&mut archive, *index)?;
+        import_json(
+            &bytes,
+            Some(normalized),
+            &mut bundle.profiles,
+            &mut bundle.raw_profiles,
+        )?;
     }
+    attach_assets(&mut archive, bundle, pending);
     Ok(())
 }
 
+fn attach_assets(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    bundle: &mut ParsedPresetBundle,
+    pending: Vec<assets::PendingAsset>,
+) {
+    for asset in pending {
+        let Some(position) = bundle
+            .raw_profiles
+            .iter()
+            .position(|raw| raw.entry.as_deref() == Some(asset.printer_key.as_str()))
+        else {
+            continue;
+        };
+        let profile = &bundle.profiles[position];
+        if !assets::is_machine_profile(profile) {
+            continue;
+        }
+        let Some(name) = assets::profile_name(profile) else {
+            continue;
+        };
+        let Some(bytes) = assets::asset_bytes(archive, &asset.name) else {
+            continue;
+        };
+        bundle
+            .printer_assets
+            .entry(name)
+            .or_default()
+            .push(PrinterAssetFile {
+                option: asset.option,
+                name: asset.name,
+                bytes,
+            });
+    }
+}
+
 /// Bounded member expansion (`mz_zip_reader_extract_to_mem`-equivalent).
-fn read_member(
+pub(super) fn read_member(
     archive: &mut ZipArchive<Cursor<&[u8]>>,
     index: usize,
 ) -> Result<Vec<u8>, SliceError> {
@@ -249,7 +377,9 @@ pub fn parse_bundle_metadata(input: &[u8]) -> Result<BundleMetadata, SliceError>
 /// records without a parseable `version` or any settings-ID (`:1466-1483`).
 fn import_json(
     input: &[u8],
+    entry: Option<&str>,
     profiles: &mut Vec<BTreeMap<String, RawConfigValue>>,
+    raw_profiles: &mut Vec<RawProfile>,
 ) -> Result<(), SliceError> {
     let mut object: BTreeMap<String, RawConfigValue> =
         serde_json::from_slice(super::without_utf8_bom(input))
@@ -279,6 +409,10 @@ fn import_json(
         object.insert("type".to_owned(), RawConfigValue::Text(kind.to_owned()));
     }
     profiles.push(object);
+    raw_profiles.push(RawProfile {
+        entry: entry.map(str::to_owned),
+        bytes: input.to_vec(),
+    });
     Ok(())
 }
 

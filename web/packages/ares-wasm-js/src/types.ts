@@ -216,6 +216,10 @@ export interface SceneObject {
   painted: PaintedChannels;
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
+  /** `ModelObject::has_connectors`: cut connector information is present. */
+  hasCutConnectors?: boolean;
+  /** Core says this loaded object has one volume with at least 1,000,000 triangles. */
+  simplifySuggestion?: boolean;
   /** `ModelObject::layer_height_profile` has more than four values. */
   hasVariableLayer?: boolean;
   /** Object-level `get_object_stl_stats` health (all volumes summed). */
@@ -230,10 +234,14 @@ export interface ScenePlate {
   id: number;
   /** `PartPlate::get_plate_name`; empty when unset. */
   name?: string;
+  /** The plate's own `bed_type` metadata, else undefined (project bed type). */
+  bedType?: string;
   /** The plate's origin in the plater scene (`PartPlateList` grid); plater session scenes only. */
   origin?: [number, number];
   /** Whether the plate is locked (`PartPlate::is_locked`); plater session scenes only. */
   locked?: boolean;
+  /** `PartPlate::has_plate_settings`: bed type, print sequence, filament sequences or spiral mode is set. */
+  hasPlateSettings?: boolean;
   instances: [number, number, number][];
   /** Instances on the plate that are outside it (`instance_outside_set`); plater session scenes only. */
   outside?: [number, number, number][];
@@ -251,6 +259,8 @@ export interface PlaterLayout {
   spiralVaseNotices?: SpiralVaseNotice[];
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`), taken once per move. */
   wipeTowerNotices?: WipeTowerNotice[];
+  /** Arrange/orient warnings (`BBLPlateInfo`), taken once per job. */
+  plateInfoNotices?: string[];
   filamentSettings?: OptionMap;
   /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
   plateRuleValues?: Record<string, string>;
@@ -262,7 +272,7 @@ export interface PlaterLayout {
     SceneObject,
     "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options" | "layerConfigRanges"
   > & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "options">[];
+    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "matrix" | "options">[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
@@ -320,6 +330,35 @@ export interface ScaleEdit {
   uniform: boolean;
 }
 
+/** `Selection::EMode`: how a selection transform interprets its volume keys. */
+export type SelectionMode = "instance" | "volume";
+
+/** A selected volume key `(object, part, instance)` in the original volume order. */
+export type SelectionVolumeKey = readonly [object: number, volume: number, instance: number];
+
+/** One `PlaterSession::transform_selection` operation (`Selection::translate` / `rotate` / `scale_and_translate`). */
+export type SelectionTransformOperation =
+  | {
+      kind: "translate";
+      displacement: [number, number, number];
+      coordinates?: CoordinateType;
+    }
+  | { kind: "rotate"; radians: [number, number, number] }
+  | {
+      kind: "scale";
+      factor: [number, number, number];
+      coordinates?: CoordinateType;
+      absolute?: boolean;
+    };
+
+/** The world-space selection box and bounding sphere (`Selection::get_bounding_box` / `get_bounding_sphere`). */
+export interface SelectionGeometry {
+  center: [number, number, number];
+  size: [number, number, number];
+  sphereCenter: [number, number, number];
+  sphereRadius: number;
+}
+
 /** `ECoordinatesType` (`GUI_Geometry.hpp:7`) choices the web sends for one whole copy. */
 export type CoordinateType = "world" | "object";
 
@@ -374,6 +413,13 @@ export interface ProjectSettings {
   project: OptionMap;
 }
 
+/** Preset edits returned once by calibration preparation for the browser drafts. */
+export interface CalibrationPresetEdits {
+  printer?: { name: string; values: OptionMap };
+  process?: { name: string; values: OptionMap };
+  filament?: { name: string; values: OptionMap };
+}
+
 export interface Scene {
   format: "3mf" | "stl" | "step" | "obj" | "amf" | "drc";
   objects: SceneObject[];
@@ -384,7 +430,7 @@ export interface Scene {
   plateRuleValues?: Record<string, string>;
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
-  substitutedSettings?: string[];
+  substitutedSettings?: { key: string; oldValue: string; newValue: string }[];
   filamentSlots?: FilamentSlots;
   filamentSettings?: OptionMap;
   /** xyz triples for every volume, addressed by `vertexOffset`. */
@@ -556,4 +602,17 @@ export interface PlatePictures {
   /** 1-based plate ids in the order their view sets appear in `pixels`. */
   plates: number[];
   pixels: Uint8Array<ArrayBuffer>;
+}
+
+/** One cut island of a volume by the section plane. */
+export interface SectionIsland {
+  outline: [number, number][];
+  holes: [number, number][][];
+  triangles: [[number, number, number], [number, number, number], [number, number, number]][];
+}
+
+/** Worker-side `MeshClipper::recalculate_triangles` result. */
+export interface SectionCut {
+  matrix: number[];
+  islands: SectionIsland[];
 }

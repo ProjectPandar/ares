@@ -87,6 +87,7 @@ pub fn create_plater_session_from_stl_files(
     Ok(PlaterSession {
         session,
         filename: import.names[0].clone(),
+        calibration_edits: None,
     })
 }
 
@@ -110,6 +111,7 @@ pub fn create_plater_session_empty_with_profiles(
     Ok(PlaterSession {
         session,
         filename: "combined".to_owned(),
+        calibration_edits: None,
     })
 }
 
@@ -142,5 +144,6 @@ pub fn create_plater_session_from_stl_files_with_profiles(
     Ok(PlaterSession {
         session,
         filename: import.names[0].clone(),
+        calibration_edits: None,
     })
 }

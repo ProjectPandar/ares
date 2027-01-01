@@ -10,6 +10,7 @@
 @import "./styles/layerTicks.css";
 @import "./styles/viewCube.css";
 @import "./styles/preview.css";
+@import "./styles/canvasToolbar.css";
 @import "./styles/mobile.css";
 @import "./styles/compact.css";
 @import "./styles/touch.css";
@@ -18,3 +19,5 @@
 @import "./styles/dialogs.css";
 @import "./styles/dialogPanels.css";
 @import "./styles/preferences.css";
+
+@import "./styles/calibration.css";

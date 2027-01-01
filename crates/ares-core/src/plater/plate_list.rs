@@ -356,6 +356,27 @@ impl PlateList {
         Self::set_origin(&mut self.unprintable, target, move_unprintable, model);
     }
 
+    /// `PartPlateList::move_plate_to_index` (`PartPlate.cpp:7153-7216`): the plate object keeps
+    /// its instances, name, lock and settings; origins of the plates between old and new are
+    /// recomputed and their instances move with their plate.
+    pub(super) fn move_plate(
+        &mut self,
+        old_index: usize,
+        new_index: usize,
+        model: &mut impl PlateModel,
+    ) -> bool {
+        if old_index == new_index
+            || old_index >= self.plates.len()
+            || new_index >= self.plates.len()
+        {
+            return false;
+        }
+        let plate = self.plates.remove(old_index);
+        self.plates.insert(new_index, plate);
+        self.update_all_plates_pos(true, false, model);
+        true
+    }
+
     /// `PartPlateList::create_plate(true)` (`PartPlate.cpp:4407-4480`) and
     /// `construct_objects_list_for_new_plate` (`:5310-5360`).
     pub(super) fn create_plate(&mut self, model: &mut impl PlateModel) {

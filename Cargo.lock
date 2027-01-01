@@ -104,8 +104,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
 
 [[package]]
+name = "ares-cad"
+version = "0.1.124"
+dependencies = [
+ "cadmpeg-codec-step",
+ "cadmpeg-core",
+ "cadmpeg-ir",
+ "cadmpeg-tessellate",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "ares-cli"
-version = "0.1.122"
+version = "0.1.124"
 dependencies = [
  "ares-core",
  "ares-plugin-host",
@@ -132,13 +144,10 @@ dependencies = [
 
 [[package]]
 name = "ares-core"
-version = "0.1.122"
+version = "0.1.124"
 dependencies = [
+ "ares-cad",
  "boostvoronoi",
- "cadmpeg-codec-step",
- "cadmpeg-core",
- "cadmpeg-ir",
- "cadmpeg-tessellate",
  "crc32fast",
  "draco-core",
  "getrandom 0.3.4",
@@ -154,13 +163,14 @@ dependencies = [
  "sha2 0.11.0",
  "tempfile",
  "tokio",
+ "ttf-parser",
  "web-time",
  "zip 8.6.0",
 ]
 
 [[package]]
 name = "ares-plugin-host"
-version = "0.1.122"
+version = "0.1.124"
 dependencies = [
  "ares-core",
  "js-sys",
@@ -179,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "ares-vgcode"
-version = "0.1.122"
+version = "0.1.124"
 dependencies = [
  "ares-core",
  "tempfile",
@@ -188,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "ares-wasm"
-version = "0.1.122"
+version = "0.1.124"
 dependencies = [
  "ares-core",
  "ares-plugin-host",
@@ -1942,6 +1952,12 @@ dependencies = [
  "quote",
  "syn 2.0.118",
 ]
+
+[[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "twox-hash"

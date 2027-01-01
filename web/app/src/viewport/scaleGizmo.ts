@@ -52,14 +52,17 @@ export function grabberAxes(grabber: number) {
  * 9-6 in the X colour), sized in `pixel`s at the box centre. Each cube and its invisible 44 px
  * sphere carry the grabber id in `userData.grabber`.
  */
-export function buildScaleGizmo(frame: GizmoFrame, pixel: number) {
+export function buildScaleGizmo(frame: GizmoFrame, pixel: number, axisEnabled = true) {
   const { center, half, axes } = frame;
   const gizmo = new THREE.Group();
   const [ax, ay, az] = axes;
   const toWorld = (local: THREE.Vector3) =>
     center.clone().addScaledVector(ax, local.x).addScaledVector(ay, local.y).addScaledVector(az, local.z);
   const offsets = new Map(
-    GRABBERS.map(([id, signs]) => [id, new THREE.Vector3(signs[0] * half.x, signs[1] * half.y, signs[2] * half.z)]),
+    GRABBERS.filter(([id]) => axisEnabled || id >= 6).map(([id, signs]) => [
+      id,
+      new THREE.Vector3(signs[0] * half.x, signs[1] * half.y, signs[2] * half.z),
+    ]),
   );
   const basis = new THREE.Matrix4().makeBasis(ax, ay, az);
   for (const [id, local] of offsets) {
@@ -104,7 +107,14 @@ export function buildScaleGizmo(frame: GizmoFrame, pixel: number) {
   }
   gizmo.position.copy(center);
   const at = (id: number) => toWorld(offsets.get(id)!);
-  return { gizmo, at, bottom: toWorld(new THREE.Vector3(0, 0, -half.z)), normal: az.clone().normalize() };
+  const has = (id: number) => offsets.has(id);
+  return {
+    gizmo,
+    at,
+    has,
+    bottom: toWorld(new THREE.Vector3(0, 0, -half.z)),
+    normal: az.clone().normalize(),
+  };
 }
 
 /**

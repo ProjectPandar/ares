@@ -169,6 +169,28 @@ impl Catalog {
         !root || !self.has_children(kind, name)
     }
 
+    /// `PresetCollection::validate_preset` trust test: a selectable preset whose
+    /// exact name matches and is system, default or from a bundle, or the
+    /// current name of a `renamed_from` old system name (`Preset.cpp:2999-3040`).
+    pub(in crate::profiles) fn trusted_preset(&self, kind: ProfileKind, name: &str) -> bool {
+        let trusted = |position: usize| {
+            self.missing_parent(position).is_none()
+                && (self.records[position].scope != Scope::User
+                    || self.records[position].document.from_bundle)
+        };
+        if let Some(position) = self.selectable_position(kind, name)
+            && self.records[position].document.name == name
+            && trusted(position)
+        {
+            return true;
+        }
+        self.system_preset_renames(kind).any(|entry| {
+            entry.is_ok_and(|(position, names)| {
+                names.iter().any(|old| old == name) && trusted(position)
+            })
+        })
+    }
+
     pub(in crate::profiles) fn selectable_position(
         &self,
         kind: ProfileKind,
@@ -224,6 +246,17 @@ impl Catalog {
         self.records[position].scope == Scope::User
     }
 
+    /// `Preset::is_user()` (`Preset.hpp:282-283`): user scope, not from an
+    /// imported bundle and not project embedded.
+    pub(in crate::profiles) fn is_user_preset(&self, position: usize) -> bool {
+        if !self.is_user_scope(position) {
+            return false;
+        }
+        let document = self.document(position);
+        !document.from_bundle
+            && !super::document_text(document, "from").eq_ignore_ascii_case("project")
+    }
+
     pub(in crate::profiles) fn is_default(&self, position: usize) -> bool {
         self.records[position].scope == Scope::Default
     }
@@ -262,6 +295,10 @@ impl Catalog {
 
     pub(in crate::profiles) fn document(&self, position: usize) -> &ProfileDocument {
         &self.records[position].document
+    }
+
+    pub(in crate::profiles) fn stored_document(&self, position: usize) -> Option<&[u8]> {
+        self.records[position].stored_document.as_deref()
     }
 
     /// The first unresolvable `inherits` link on the preset's chain, reported

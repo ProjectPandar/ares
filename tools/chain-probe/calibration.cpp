@@ -1,0 +1,685 @@
+#define NANOSVG_IMPLEMENTATION
+#include "nanosvg/nanosvg.h"
+#include "libslic3r/AppConfig.hpp"
+#include "libslic3r/CustomGCode.hpp"
+#include "libslic3r/Format/DRC.hpp"
+#include "libslic3r/Format/STL.hpp"
+#include "libslic3r/Format/bbs_3mf.hpp"
+#include "libslic3r/CutUtils.hpp"
+#include "libslic3r/Flow.hpp"
+#include "libslic3r/Geometry.hpp"
+#include "libslic3r/Model.hpp"
+#include "libslic3r/ParameterUtils.hpp"
+#include "libslic3r/Point.hpp"
+#include "libslic3r/Preset.hpp"
+#include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Print.hpp"
+#include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/Utils.hpp"
+#include "libslic3r/calib.hpp"
+#include "libslic3r/GCode/GCodeProcessor.hpp"
+#include <boost/filesystem.hpp>
+#include <boost/log/trivial.hpp>
+#include <nlohmann/json.hpp>
+#include <tbb/global_control.h>
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace Slic3r;
+using Json = nlohmann::json;
+
+struct wxWindow {};
+struct wxBusyCursor {};
+using wxString = std::string;
+#define _L(text) std::string(text)
+#ifndef wxCHECK_RET
+#define wxCHECK_RET(condition, message) do { if (!(condition)) return; } while (0)
+#endif
+
+namespace Slic3r { namespace GUI {
+
+inline constexpr int wxICON_ERROR = 0;
+inline constexpr int wxICON_WARNING = 1;
+inline constexpr int wxOK = 0;
+inline constexpr int TAB_ID_PREPARE = 0;
+inline constexpr const char *wxEmptyString = "";
+
+template <typename... Args>
+static std::string format_wxstr(const std::string &text, Args &&...) {
+    return text;
+}
+
+struct MessageDialog {
+    template <typename... Args>
+    explicit MessageDialog(Args &&...) {}
+    int ShowModal() { return 0; }
+};
+
+struct MainFrameStub : wxWindow {
+    void select_tab(int) {}
+    void update_title() {}
+};
+
+struct TabStub {
+    void update_dirty() {}
+    void update_ui_from_settings() {}
+    void reload_config() {}
+    void update() {}
+};
+
+struct ObjListStub {
+    void delete_object_from_list(size_t) {}
+    void update_info_items(size_t) {}
+    void update_selections() {}
+    void add_object_to_list(size_t) {}
+    void add_objects_to_list(const std::vector<size_t> &, bool = false) {}
+};
+
+struct SidebarStub {
+    ObjListStub *obj_list() { return &list; }
+    ObjListStub list;
+};
+
+struct Selection {
+    void clear() {}
+    void add_object(int, bool) {}
+    void notify_instance_update(int, int) {}
+};
+
+struct GizmosStub {
+    bool is_enabled() const { return false; }
+    void update_gizmos_on_off_state() {}
+};
+
+struct Canvas3DStub {
+    Selection selection;
+    GizmosStub gizmos;
+    void update_instance_printable_state_for_objects(const std::vector<size_t> &) {}
+    Selection &get_selection() { return selection; }
+    GizmosStub &get_gizmos_manager() { return gizmos; }
+    void update_gizmos_on_off_state() {}
+};
+
+struct View3DStub {
+    void reload_scene(bool) {}
+    Canvas3DStub *get_canvas3d() { return &canvas; }
+    Canvas3DStub canvas;
+};
+
+struct PlateStub {
+    Vec3d get_origin() { return Vec3d::Zero(); }
+};
+
+struct PartPlateListStub {
+    int get_curr_plate_index() const { return 0; }
+    void notify_instance_removed(size_t, int) {}
+    void invalidate_exclusion_volume_previews() {}
+    PlateStub *get_plate(int) { return &plate; }
+    PlateStub plate;
+};
+
+struct CalibrationSink {
+    Calib_Params params;
+    bool has_params = false;
+    void set_calib_params(const Calib_Params &params_) {
+        params = params_;
+        has_params = true;
+    }
+};
+
+struct BackgroundProcessStub {
+    CalibrationSink *fff_print() { return &sink; }
+    CalibrationSink sink;
+};
+
+struct LifecycleEventContext {
+    std::string name;
+    std::string id;
+    int index = 0;
+    const char *source = "";
+};
+
+enum class LifecycleEvent { ObjectChanged };
+
+class Plater;
+
+struct AppStub {
+    PresetBundle *preset_bundle = nullptr;
+    AppConfig *app_config = nullptr;
+    MainFrameStub *mainframe = nullptr;
+    Plater *plater_ptr = nullptr;
+    TabStub tab;
+    ObjListStub obj_list_stub;
+    TabStub *get_tab(Preset::Type) { return &tab; }
+    ObjListStub *obj_list() { return &obj_list_stub; }
+    Plater *plater() { return plater_ptr; }
+};
+
+static AppStub &wxGetApp() {
+    static AppStub app;
+    return app;
+}
+
+void update_speed_parameter(const std::string &key);
+
+static BoundingBoxf bed_extents(const DynamicPrintConfig &config) {
+    const auto *points = config.option<ConfigOptionPoints>("printable_area");
+    return points == nullptr ? BoundingBoxf(Vec2d(0.0, 0.0), Vec2d(200.0, 200.0))
+                             : get_extents(points->values);
+}
+
+class Plater {
+public:
+    struct priv {
+        Model model;
+        PartPlateListStub partplate_list;
+        BackgroundProcessStub background_process;
+        View3DStub *view3D = nullptr;
+        Selection selection;
+        SidebarStub *sidebar = nullptr;
+        PrinterTechnology printer_technology = ptFFF;
+
+        Selection &get_selection() { return selection; }
+        void schedule_background_process() {}
+        unsigned int update_restart_background_process(bool, bool) { return 0; }
+        void load_model_objects(const ModelObjectPtrs &objects, bool allow_negative_z = false,
+                                bool split_object = false, bool auto_drop = true);
+    };
+
+    Model &model() { return p->model; }
+    const Model &model() const { return p->model; }
+    PartPlateListStub &get_partplate_list() { return p->partplate_list; }
+    SidebarStub &sidebar() { return sidebar_stub; }
+    Canvas3DStub *canvas3D() { return &canvas_stub; }
+    void update() {}
+    bool is_loading_project() const { return false; }
+    void fire_lifecycle_event(LifecycleEvent, const LifecycleEventContext &) {}
+    std::string get_project_name() const { return project_name; }
+    void set_project_name(const std::string &name) { project_name = name; }
+
+    void new_project(bool skip_confirm, bool silent, const wxString &project_name,
+                     bool reload_presets = true);
+    bool add_model(bool imperial_units, std::string fname);
+    void calib_temp(const Calib_Params &params);
+    void _calib_temp_belt_sectioned(const Calib_Params &params, double belt_angle_rad);
+    void _calib_apply_belt_mode();
+    void calib_pa(const Calib_Params &params);
+    void _calib_pa_tower(const Calib_Params &params);
+    void _calib_pa_pattern(const Calib_Params &params);
+    void _calib_pa_select_added_objects();
+    void cut_horizontal(size_t obj_idx, size_t instance_idx, double z,
+                        ModelObjectCutAttributes attributes);
+    void apply_cut_object_to_model(size_t obj_idx, const ModelObjectPtrs &new_objects);
+    void changed_objects(const std::vector<size_t> &object_idxs);
+    void mark_plate_toolbar_image_dirty() {}
+
+    priv *p = nullptr;
+    std::string project_name = "Untitled";
+    SidebarStub sidebar_stub;
+    Canvas3DStub canvas_stub;
+};
+
+// Plater::priv::load_model_objects model-only stand-in: the GUI object-list,
+// dialogs and view updates are omitted; the model operations follow
+// Plater.cpp:10339-10426 (model.add_object/sort_volumes, default instance
+// placement at the bed centre, auto_drop/ensure_on_bed, assemble setup).
+void Plater::priv::load_model_objects(const ModelObjectPtrs &objects, bool allow_negative_z,
+                                      bool split_object, bool auto_drop) {
+    for (ModelObject *model_object : objects) {
+        ModelObject *object = model.add_object(*model_object);
+        object->sort_volumes(true);
+        if (object->instances.empty()) {
+            object->center_around_origin();
+            ModelInstance *instance = object->add_instance();
+            const BoundingBoxf bed = bed_extents(
+                wxGetApp().preset_bundle->printers.get_edited_preset().config);
+            instance->set_offset(
+                Vec3d(bed.center().x(), bed.center().y(), -object->origin_translation(2)));
+        }
+        if (!auto_drop) {
+            object->auto_drop = false;
+            const double dist_to_bed = std::min(object->min_z(), double(0));
+            object->translate_instances(Vec3d(0, 0, -dist_to_bed));
+        } else {
+            object->ensure_on_bed(allow_negative_z);
+        }
+        if (!split_object) {
+            for (ModelObject *item : model.objects)
+                for (ModelInstance *instance : item->instances)
+                    if (!instance->is_assemble_initialized())
+                        instance->set_assemble_transformation(instance->get_transformation());
+        }
+    }
+}
+
+// Plater::new_project stand-in: clears the current model, custom G-codes and
+// calibration object as Plater.cpp:16114-16118,16146-16161,16171-16175 do;
+// the selected presets stay untouched.
+void Plater::new_project(bool, bool, const wxString &name, bool) {
+    p->model = Model();
+    p->model.calib_pa_pattern.reset(nullptr);
+    p->model.plates_custom_gcodes.clear();
+    p->model.curr_plate_index = 0;
+    p->background_process.sink = CalibrationSink();
+    project_name = name;
+}
+
+// Plater::add_model model-only stand-in following Plater.cpp:9835-9855
+// (Model::read_from_file with LoadModel), :10045-10055 (load_model_objects)
+// and :16692-16701 (add_model result/title).
+bool Plater::add_model(bool imperial_units, std::string fname) {
+    LoadStrategy strategy = LoadStrategy::LoadModel;
+    if (imperial_units)
+        strategy = strategy | LoadStrategy::ImperialUnits;
+    Model loaded = Model::read_from_file(fname, nullptr, nullptr, strategy);
+    if (loaded.objects.empty())
+        return false;
+    p->load_model_objects(loaded.objects, false, false, true);
+    return true;
+}
+
+// Slice 3 replaces this branch with the extracted Plater::_calib_pa_pattern.
+void Plater::_calib_pa_pattern(const Calib_Params &) {
+    throw std::runtime_error("PA pattern preparation is not enabled yet");
+}
+
+#include "calibration-extracted.inc"
+
+}} // namespace Slic3r::GUI
+
+using namespace Slic3r;
+using namespace Slic3r::GUI;
+
+static std::string read_bytes(const char *path) {
+    std::ifstream input(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+}
+
+static Model load_model(const char *path, DynamicPrintConfig &config) {
+    ConfigSubstitutionContext substitutions{ForwardCompatibilitySubstitutionRule::Enable};
+    PlateDataPtrs plates;
+    std::vector<Preset *> presets;
+    En3mfType origin = En3mfType::From_Other;
+    Semver version;
+    Model model = Model::read_from_archive(
+        path, &config, &substitutions, origin,
+        LoadStrategy::LoadModel | LoadStrategy::LoadConfig | LoadStrategy::CheckVersion,
+        &plates, &presets, &version);
+    for (Preset *preset : presets)
+        delete preset;
+    for (PlateData *plate : plates)
+        delete plate;
+    return model;
+}
+
+// --- Prepared state dump ---------------------------------------------------
+
+static Json json_vec3(const Vec3d &v) {
+    return Json::array({v.x(), v.y(), v.z()});
+}
+
+static Json json_bbox(const double mn[3], const double mx[3]) {
+    return Json::array({mn[0], mn[1], mn[2], mx[0], mx[1], mx[2]});
+}
+
+static Json geometry_json(const Model &model) {
+    Json objects = Json::array();
+    for (const ModelObject *object : model.objects) {
+        Json entry = {{"name", object->name}, {"instances", object->instances.size()}};
+        if (!object->instances.empty()) {
+            const ModelInstance *instance = object->instances.front();
+            entry["offset"] = json_vec3(instance->get_offset());
+            entry["rotation"] = json_vec3(instance->get_rotation());
+            entry["scaling"] = json_vec3(instance->get_scaling_factor());
+            if (!object->volumes.empty()) {
+                entry["volume_offset"] = json_vec3(object->volumes.front()->get_offset());
+                entry["volume_scaling"] = json_vec3(object->volumes.front()->get_scaling_factor());
+            }
+        }
+        double mn[3] = {1e300, 1e300, 1e300};
+        double mx[3] = {-1e300, -1e300, -1e300};
+        double area = 0.0, volume = 0.0;
+        size_t triangles = 0, vertices = 0;
+        if (!object->instances.empty()) {
+            const Transform3d instance_matrix = object->instances.front()->get_matrix();
+            for (const ModelVolume *vol : object->volumes) {
+                if (!vol->is_model_part())
+                    continue;
+                const Transform3d matrix = instance_matrix * vol->get_matrix();
+                const indexed_triangle_set &its = vol->mesh().its;
+                std::vector<Vec3d> world;
+                world.reserve(its.vertices.size());
+                for (const Vec3f &v : its.vertices) {
+                    Vec3d p = matrix * Vec3d(v.x(), v.y(), v.z());
+                    world.emplace_back(p);
+                    for (int axis = 0; axis < 3; ++axis) {
+                        mn[axis] = std::min(mn[axis], p(axis));
+                        mx[axis] = std::max(mx[axis], p(axis));
+                    }
+                }
+                vertices += world.size();
+                for (const auto &tri : its.indices) {
+                    const Vec3d &a = world[tri(0)];
+                    const Vec3d &b = world[tri(1)];
+                    const Vec3d &c = world[tri(2)];
+                    area += 0.5 * (b - a).cross(c - a).norm();
+                    volume += a.dot(b.cross(c)) / 6.0;
+                    ++triangles;
+                }
+            }
+        }
+        entry["bbox"] = json_bbox(mn, mx);
+        entry["triangles"] = triangles;
+        entry["vertices"] = vertices;
+        entry["area"] = area;
+        entry["volume"] = std::abs(volume);
+        objects.push_back(std::move(entry));
+    }
+    return objects;
+}
+
+static Json prepared_config_settings(const DynamicPrintConfig &config) {
+    auto b = [&](const char *key) { return config.option<ConfigOptionBool>(key)->value; };
+    auto f = [&](const char *key) { return config.option<ConfigOptionFloat>(key)->value; };
+    auto ints = [&](const char *key) {
+        Json out = Json::array();
+        if (const auto *option = config.option<ConfigOptionInts>(key))
+            for (int value : option->values)
+                out.push_back(value);
+        return out;
+    };
+    return {
+        {"resonance_avoidance", b("resonance_avoidance")},
+        {"nozzle_temperature_initial_layer", ints("nozzle_temperature_initial_layer")},
+        {"nozzle_temperature", ints("nozzle_temperature")},
+        {"enable_wrapping_detection", b("enable_wrapping_detection")},
+        {"initial_layer_print_height", f("initial_layer_print_height")},
+    };
+}
+
+static Json config_tokens(const DynamicPrintConfig &config) {
+    Json out = Json::object();
+    for (const char *key : {"enable_wrapping_detection", "slow_down_layer_time",
+                            "max_volumetric_extrusion_rate_slope", "outer_wall_speed",
+                            "inner_wall_speed", "wipe_inward", "overhang_reverse",
+                            "precise_z_height", "resonance_avoidance"}) {
+        if (config.has(key))
+            out[key] = config.opt_serialize(key);
+    }
+    return out;
+}
+
+static Json object_config_json(const ModelObject &object) {
+    Json out = Json::object();
+    for (const char *key : {"layer_height", "brim_type", "brim_width", "brim_object_gap",
+                            "alternate_extra_wall", "seam_position", "wall_loops",
+                            "top_shell_layers", "bottom_shell_layers", "sparse_infill_density",
+                            "brim_ears_max_angle", "seam_slope_type", "overhang_reverse",
+                            "precise_z_height", "enable_support", "support_type",
+                            "support_style", "support_on_build_plate_only",
+                            "support_base_pattern"}) {
+        if (object.config.has(key))
+            out[key] = object.config.opt_serialize(key);
+    }
+    return out;
+}
+
+static Json custom_gcodes_json(const Model &model) {
+    Json out = Json::array();
+    const auto it = model.plates_custom_gcodes.find(model.curr_plate_index);
+    if (it == model.plates_custom_gcodes.end())
+        return out;
+    for (const CustomGCode::Item &item : it->second.gcodes) {
+        out.push_back({
+            {"print_z", item.print_z},
+            {"type", "Custom"},
+            {"extruder", item.extruder},
+            {"color", item.color},
+            {"extra", item.extra},
+        });
+    }
+    return out;
+}
+
+static Json prepare_result(const Model &model, const DynamicPrintConfig &config) {
+    Json objects_config = Json::array();
+    for (const ModelObject *object : model.objects)
+        objects_config.push_back(object_config_json(*object));
+    return {
+        {"settings", prepared_config_settings(config)},
+        {"config", config_tokens(config)},
+        {"object_config", model.objects.empty() ? Json::object() : objects_config.front()},
+        {"object_configs", objects_config},
+        {"geometry", geometry_json(model)},
+        {"custom_gcodes", custom_gcodes_json(model)},
+    };
+}
+
+static void select_presets(PresetBundle &bundle, const DynamicPrintConfig &saved) {
+    const std::string printer = saved.opt_string("printer_settings_id");
+    if (!printer.empty())
+        bundle.printers.select_preset_by_name(printer, true);
+    const std::string process = saved.opt_string("print_settings_id");
+    if (!process.empty())
+        bundle.prints.select_preset_by_name(process, true);
+    const auto *filaments = saved.option<ConfigOptionStrings>("filament_settings_id");
+    if (filaments != nullptr && !filaments->values.empty()) {
+        bundle.filament_presets.clear();
+        for (const std::string &name : filaments->values) {
+            bundle.filaments.select_preset_by_name(name, true);
+            bundle.filament_presets.push_back(name);
+        }
+        // PresetBundle selection keeps the first filament as the edited preset.
+        bundle.filaments.select_preset_by_name(bundle.filament_presets.front(), true);
+    }
+}
+
+// Headless Print::set_calib_params + Print::apply/validate/process/export_gcode.
+// The input is the same 3MF the CLIs load; the parameters enter only the live
+// Print, never the project settings.
+int main(int argc, char **argv) {
+    if (argc < 9 || argc > 10) {
+        std::cerr << "usage: calibration-probe none|temp_tower|temp_prepare|belt_standard|belt_overhang|pa_prepare|pa_tower start end input.3mf resources data-dir output.gcode result.json [resize|step]\n";
+        return 2;
+    }
+    const tbb::global_control lanes(tbb::global_control::max_allowed_parallelism, 4);
+    const std::string mode = argv[1];
+    const double start = std::stod(argv[2]);
+    const double end = std::stod(argv[3]);
+    Json result = {{"schema", 1}, {"source_pin", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a"},
+                   {"mode", mode}, {"start", start}, {"end", end}, {"ok", false}};
+    try {
+        if (mode != "none" && mode != "temp_tower" && mode != "temp_prepare" &&
+            mode != "belt_standard" && mode != "belt_overhang" && mode != "pa_prepare" &&
+            mode != "pa_tower")
+            throw std::runtime_error("unsupported calibration mode: " + mode);
+        set_resources_dir(argv[5]);
+        set_data_dir(argv[6]);
+        set_temporary_dir(argv[6]);
+
+        DynamicPrintConfig saved;
+        Model model = load_model(argv[4], saved);
+        if (mode == "temp_prepare" || mode == "belt_standard" || mode == "belt_overhang" ||
+            mode == "pa_prepare") {
+            const boost::filesystem::path profiles =
+                boost::filesystem::path(argv[5]) / "profiles";
+            const boost::filesystem::path data_dir(argv[6]);
+            boost::filesystem::create_directories(data_dir);
+            // PresetBundle reads installed vendors from data_dir/system; the test
+            // data directory is fresh, so expose the pinned profiles there.
+            boost::filesystem::path system_dir = data_dir / "system";
+            if (boost::filesystem::exists(system_dir) && boost::filesystem::is_empty(system_dir))
+                boost::filesystem::remove(system_dir);
+            if (!boost::filesystem::exists(system_dir))
+                boost::filesystem::create_directory_symlink(profiles, system_dir);
+            AppConfig app_config;
+            if (const auto *installed = saved.option<ConfigOptionStrings>("filament_settings_id"))
+                for (const std::string &name : installed->values)
+                    app_config.set(AppConfig::SECTION_FILAMENTS, name, "true");
+            if (const auto *printer_model = saved.option<ConfigOptionString>("printer_model");
+                printer_model != nullptr && !printer_model->value.empty())
+                for (boost::filesystem::directory_iterator it(profiles);
+                     it != boost::filesystem::directory_iterator(); ++it)
+                    if (boost::filesystem::is_directory(it->path()) &&
+                        boost::filesystem::exists(it->path() / "machine" /
+                                                  (saved.opt_string("printer_settings_id") + ".json"))) {
+                        app_config.set_variant(it->path().filename().string(), printer_model->value,
+                                               saved.opt_string("printer_variant"), true);
+                        break;
+                    }
+            PresetBundle bundle;
+            bundle.setup_directories();
+            std::string errors;
+            bundle.load_presets(app_config, ForwardCompatibilitySubstitutionRule::Enable,
+                                PresetBundle::PresetPreferences(), &errors, true);
+            if (!errors.empty())
+                throw std::runtime_error("preset load: " + errors);
+            // The GUI loads the project configuration (colors, bed type, purge
+            // volumes) before calibration replaces the model.
+            for (const char *key : {
+                     "flush_volumes_vector", "flush_volumes_matrix", "filament_colour",
+                     "filament_colour_type", "filament_multi_colour", "wipe_tower_x",
+                     "wipe_tower_y", "curr_bed_type", "flush_multiplier",
+                     "flush_multiplier_fast", "prime_volume_mode", "nozzle_volume_type",
+                     "filament_map_mode", "filament_map", "filament_volume_map",
+                     "filament_nozzle_map", "has_filament_switcher",
+                     "enable_filament_dynamic_map", "filament_is_mixed",
+                     "filament_mixed_components", "filament_mixed_sublayer_ratios",
+                     "filament_mixed_gradient", "filament_mixed_gradient_range",
+                     "filament_mixed_gradient_curve", "filament_mixed_gradient_per_part",
+                 })
+            {
+                if (const ConfigOption *option = saved.option(key))
+                    bundle.project_config.set_key_value(key, option->clone());
+            }
+            // PresetBundle.cpp:6590-6604: the window fills its AMS counts from the project on open.
+            bundle.extruder_ams_counts = get_extruder_ams_count(
+                saved.option<ConfigOptionStrings>("extruder_ams_count", true)->values);
+            if (!saved.has("filament_multi_colour")) {
+                auto *colours = bundle.project_config.option<ConfigOptionStrings>("filament_colour");
+                auto *multi = bundle.project_config.option<ConfigOptionStrings>("filament_multi_colour", true);
+                if (colours != nullptr && multi != nullptr)
+                    multi->values = colours->values;
+            }
+            select_presets(bundle, saved);
+            MainFrameStub mainframe;
+            View3DStub view3d;
+            Plater plater;
+            Plater::priv priv;
+            priv.view3D = &view3d;
+            plater.p = &priv;
+            wxGetApp().preset_bundle = &bundle;
+            wxGetApp().app_config = &app_config;
+            wxGetApp().mainframe = &mainframe;
+            wxGetApp().plater_ptr = &plater;
+
+            priv.sidebar = &plater.sidebar_stub;
+            Calib_Params params;
+            if (mode == "pa_prepare") {
+                params.mode = CalibMode::Calib_PA_Tower;
+                params.start = start;
+                params.end = end;
+                params.step = argc >= 10 ? std::stod(argv[9]) : 0.1;
+                plater.calib_pa(params);
+            } else {
+                const bool resize =
+                    mode != "temp_prepare" || argc < 10 || std::stoi(argv[9]) != 0;
+                params.mode = CalibMode::Calib_Temp_Tower;
+                params.start = start;
+                params.end = end;
+                params.nozzle_based_resize = resize;
+                params.test_model = mode == "belt_overhang" ? 1 : 0;
+                plater.calib_temp(params);
+            }
+
+            const DynamicPrintConfig full_config = bundle.full_config();
+            result["prepare"] = prepare_result(priv.model, full_config);
+
+            Print print;
+            for (ModelObject *object : priv.model.objects) {
+                print.auto_assign_extruders(object);
+                for (ModelInstance *instance : object->instances)
+                    instance->use_loaded_id_for_label = true;
+            }
+            print.apply(priv.model, full_config);
+            const std::string printer_model =
+                bundle.printers.get_edited_preset().config.opt_string("printer_model");
+            print.is_BBL_printer() = printer_model.compare(0, 9, "Bambu Lab") == 0;
+            if (priv.background_process.sink.has_params)
+                print.set_calib_params(priv.background_process.sink.params);
+            std::vector<StringObjectException> warnings;
+            const StringObjectException validation = print.validate(&warnings);
+            for (const auto &warning : warnings)
+                std::cerr << warning.string << '\n';
+            if (!validation.string.empty())
+                throw std::runtime_error(validation.string);
+            print.set_status_silent();
+            print.process();
+            GCodeProcessorResult processed;
+            const std::string gcode_path = print.export_gcode(argv[7], &processed, nullptr);
+            const std::string gcode = read_bytes(gcode_path.c_str());
+            if (gcode.empty())
+                throw std::runtime_error("Print::export_gcode produced an empty file");
+            result["gcode"] = gcode_path;
+            result["bytes"] = gcode.size();
+            result["ok"] = true;
+            std::ofstream(argv[8]) << result.dump(2) << '\n';
+            return 0;
+        }
+        DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+        config.apply(saved);
+        Print print;
+        for (ModelObject *object : model.objects) {
+            print.auto_assign_extruders(object);
+            for (ModelInstance *instance : object->instances)
+                instance->use_loaded_id_for_label = true;
+        }
+        print.apply(model, config);
+        const std::string printer_model = config.opt_string("printer_model");
+        print.is_BBL_printer() = printer_model.compare(0, 9, "Bambu Lab") == 0;
+        std::vector<StringObjectException> warnings;
+        const StringObjectException validation = print.validate(&warnings);
+        for (const auto &warning : warnings)
+            std::cerr << warning.string << '\n';
+        if (!validation.string.empty())
+            throw std::runtime_error(validation.string);
+        if (mode == "temp_tower") {
+            Calib_Params params;
+            params.mode = CalibMode::Calib_Temp_Tower;
+            params.start = start;
+            params.end = end;
+            print.set_calib_params(params);
+        } else if (mode == "pa_tower") {
+            Calib_Params params;
+            params.mode = CalibMode::Calib_PA_Tower;
+            params.start = start;
+            params.end = end;
+            params.step = argc >= 10 ? std::stod(argv[9]) : 0.1;
+            print.set_calib_params(params);
+        }
+        print.set_status_silent();
+        print.process();
+        GCodeProcessorResult processed;
+        const std::string gcode_path = print.export_gcode(argv[7], &processed, nullptr);
+        const std::string gcode = read_bytes(gcode_path.c_str());
+        if (gcode.empty())
+            throw std::runtime_error("Print::export_gcode produced an empty file");
+        result["gcode"] = gcode_path;
+        result["bytes"] = gcode.size();
+        result["ok"] = true;
+    } catch (const std::exception &error) {
+        result["exception"] = error.what();
+        std::cerr << error.what() << '\n';
+        std::ofstream(argv[8]) << result.dump(2) << '\n';
+        return 1;
+    }
+    std::ofstream(argv[8]) << result.dump(2) << '\n';
+    return 0;
+}

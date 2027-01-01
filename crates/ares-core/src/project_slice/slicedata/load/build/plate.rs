@@ -109,7 +109,7 @@ pub(in crate::project_slice) fn build(
     );
     let compensated = PreparedPostCompensation {
         project,
-        resolved,
+        resolved: Box::new(resolved),
         config_block,
         scale,
         objects: vec![compensated],
@@ -173,6 +173,7 @@ pub(in crate::project_slice) fn build(
         adaptive_octrees: crate::fill::adaptive::AdaptiveOctreeCache::new(),
         placeholder_cache:
             crate::project_slice::gcode_emit::placeholders::PlaceholderCache::default(),
+        calibration: context.calibration,
         objects: vec![PostClassicTraversalPrintObject {
             predecessor: hierarchy,
             records: traversal_records,

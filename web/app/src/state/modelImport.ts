@@ -1,7 +1,9 @@
 import type { ModelFileDecisions, PlaterSession, ProfileSliceOptions, Scene } from "@ares-slicer/wasm";
-import { loadArrangeSettings, readArrangeSettings } from "./arrange";
-import { beginSessionImport, handOffPreviousSession, invalidValuesWarning } from "./importSession";
+import { readArrangeSettings } from "./arrange";
+import { beginSessionImport, handOffPreviousSession } from "./importSession";
+import { invalidValuesWarning } from "./loadText";
 import { askFileDecisions } from "./modelFileQuestions";
+import { mergeWipeTowerNotices } from "./platesNotices";
 import { presetCatalog } from "./presetCatalog";
 import { withoutProject } from "./presetPersistence";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
@@ -9,6 +11,7 @@ import { overrideTokens } from "./presetSlice";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
+import { loadedObjectsSelection } from "./selection";
 import { rememberOpenedModelSession } from "./stlSession";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
 
@@ -28,7 +31,15 @@ async function modelProfileRequest(selection: PresetSelection) {
 /** `Plater::load_files` for a named model file (OBJ, AMF, DRC, OLTP or STL). */
 export async function importModelFile(file: File, savedDecisions?: ModelFileDecisions) {
   const isCurrent = beginSessionImport();
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  useApp.setState({
+    loadingFile: true,
+    loadError: undefined,
+    loadWarning: undefined,
+    invalidValues: undefined,
+    plateInfoNotice: undefined,
+    exportFinishedNotice: undefined,
+    saveError: undefined,
+  });
   let handleId: number | null = null;
   let candidate: PlaterSession | null = null;
   try {
@@ -80,14 +91,11 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       handleId = null;
     }
     if (!isCurrent()) return;
-    const scene: Scene = { ...finished, settings: null };
-    const loadWarning =
-      [
-        info.colorsDropped ? "The colours were left out of this model." : undefined,
-        plater && invalidValuesWarning(await plater.invalidValues()),
-      ]
-        .filter(Boolean)
-        .join("\n\n") || undefined;
+    const selected = plater ? await plater.selectPlate(0) : null;
+    if (!isCurrent()) return;
+    const scene: Scene = { ...finished, settings: null, wipeTower: selected?.wipeTower };
+    const loadWarning = info.colorsDropped ? "The colours were left out of this model." : undefined;
+    const invalidValues = plater ? invalidValuesWarning(await plater.invalidValues()) : undefined;
     const arrange = plater ? await readArrangeSettings(plater) : null;
     if (!isCurrent()) return;
     const previous = useApp.getState().plater;
@@ -107,27 +115,22 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       plateSlices: {},
       plateErrors: {},
       typedSettings: null,
-      selectedObject: null,
-      selectedInstance: null,
-      filamentSelection: [],
+      ...loadedObjectsSelection(finished.objects),
       optionJump: null,
       overrides: {},
       slice: { status: "idle" },
       loadWarning,
-      wipeTowerNotices: [],
+      invalidValues,
+      plateInfoNotice: undefined,
+      exportFinishedNotice: undefined,
+      wipeTowerNotices: mergeWipeTowerNotices([], selected?.wipeTowerNotices ?? []),
+      ...(selected?.spiralVaseNotices?.length ? { spiralVasePrompt: selected.spiralVaseNotices } : {}),
     });
     if (plater && nextSelection) {
       rememberOpenedModelSession();
     }
     candidate = null;
     await handOffPreviousSession(plater, previous, Boolean(nextSelection));
-    if (!isCurrent()) return;
-    if (plater) await loadArrangeSettings(plater);
-    if (!isCurrent()) return;
-    if (plater) {
-      const { selectPlate } = await import("./plates");
-      await selectPlate(0);
-    }
     if (!isCurrent()) return;
     if (nextSelection) await updateCompatible();
     else {

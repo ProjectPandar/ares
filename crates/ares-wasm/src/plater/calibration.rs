@@ -1,0 +1,119 @@
+//! Calibration preparation transport (`Plater::calib_temp`): the browser fetches
+//! the selected calibration model and passes its bytes; the core has no file I/O.
+
+use ares_core::{CalibMode, CalibParams, GuiProfileSliceRequest, ProfileSliceRequest};
+use wasm_bindgen::prelude::*;
+
+use super::{PlaterSession, PresetCatalog, ProfileSliceOptions, js_error};
+
+/// `Plater::calib_temp` (`Plater.cpp:17395-17730`): a fresh project from the selected
+/// presets with the temperature calibration model prepared and its active
+/// calibration parameters kept on the session for the following slices.
+#[derive(serde::Deserialize)]
+struct TemperatureCalibrationRequest {
+    selection_json: String,
+    options_json: String,
+    start: f64,
+    end: f64,
+    resize: bool,
+    test_model: i32,
+}
+
+#[wasm_bindgen(js_name = createTemperatureCalibrationSession)]
+pub fn create_temperature_calibration_session(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    request_json: String,
+) -> Result<PlaterSession, JsValue> {
+    let TemperatureCalibrationRequest {
+        selection_json,
+        options_json,
+        start,
+        end,
+        resize,
+        test_model,
+    } = serde_json::from_str(&request_json).map_err(js_error)?;
+    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+    let overrides = options.overrides();
+    let request = GuiProfileSliceRequest(ProfileSliceRequest {
+        filename: &filename,
+        catalog_json: catalog.catalog_json(),
+        selection_json: &selection_json,
+        plate: None,
+        overrides: &overrides,
+        placement: ares_core::Placement::None,
+    });
+    let params = CalibParams {
+        mode: CalibMode::TempTower,
+        start,
+        end,
+        nozzle_based_resize: resize,
+        test_model,
+        ..CalibParams::default()
+    };
+    let (session, calibration_edits) = crate::poll_ready(
+        ares_core::PlaterSession::calibrate_temperature(input, request, params),
+    )
+    .map_err(js_error)?
+    .map_err(js_error)?;
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: Some(calibration_edits),
+    })
+}
+
+#[derive(serde::Deserialize)]
+struct PressureAdvanceCalibrationRequest {
+    selection_json: String,
+    options_json: String,
+    start: f64,
+    end: f64,
+    step: f64,
+}
+
+/// `Plater::calib_pa` (`Plater.cpp:16902-17262`) PA Tower method: prepared
+/// pressure-advance tower bytes with active calibration parameters.
+#[wasm_bindgen(js_name = createPressureAdvanceCalibrationSession)]
+pub fn create_pressure_advance_calibration_session(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    request_json: String,
+) -> Result<PlaterSession, JsValue> {
+    let PressureAdvanceCalibrationRequest {
+        selection_json,
+        options_json,
+        start,
+        end,
+        step,
+    } = serde_json::from_str(&request_json).map_err(js_error)?;
+    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+    let overrides = options.overrides();
+    let request = GuiProfileSliceRequest(ProfileSliceRequest {
+        filename: &filename,
+        catalog_json: catalog.catalog_json(),
+        selection_json: &selection_json,
+        plate: None,
+        overrides: &overrides,
+        placement: ares_core::Placement::None,
+    });
+    let params = CalibParams {
+        mode: CalibMode::PaTower,
+        start,
+        end,
+        step,
+        ..CalibParams::default()
+    };
+    let (session, calibration_edits) = crate::poll_ready(
+        ares_core::PlaterSession::calibrate_pressure_advance(input, request, params),
+    )
+    .map_err(js_error)?
+    .map_err(js_error)?;
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: Some(calibration_edits),
+    })
+}

@@ -1,4 +1,5 @@
 use super::{Project, Transform3d};
+use crate::plater::transformation::{scaling_factor, with_scaling_factor};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum InstanceLabel {
@@ -165,6 +166,11 @@ impl ProjectInstance {
     pub(crate) fn set_loaded_label(&mut self, id: u32) {
         self.label = InstanceLabel::Loaded(id);
     }
+    /// A repeated saved label in the window session takes a fresh number for
+    /// both its label and its saved id (`Model.hpp:1438-1448`).
+    pub(crate) fn set_unique_label(&mut self, id: u32) {
+        self.label = InstanceLabel::Allocated(id, Some(id));
+    }
 
     pub fn printable(&self) -> bool {
         self.printable
@@ -207,5 +213,24 @@ impl ProjectInstance {
 
     pub fn assemble(&self) -> Option<(Transform3d, [f64; 3])> {
         self.assemble.as_deref().copied()
+    }
+}
+
+impl Project {
+    /// `Selection::scale_and_translate` (`Selection.cpp:1675-1679`): the scaled instance's
+    /// assemble transformation gets its new scaling factor, initialized to identity + factor
+    /// when the instance was not assemble-initialized yet.
+    pub(crate) fn update_instance_assemble_scaling(
+        &mut self,
+        object: usize,
+        instance: usize,
+        transform: Transform3d,
+    ) {
+        let scaling = scaling_factor(transform);
+        let placed = &mut self.objects[object].instances[instance];
+        let (assemble, offset) = placed
+            .assemble()
+            .unwrap_or((Transform3d::IDENTITY, [0.0; 3]));
+        placed.set_assemble((with_scaling_factor(assemble, scaling), offset));
     }
 }

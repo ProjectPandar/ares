@@ -101,10 +101,11 @@ impl PlaterSession {
         target: (usize, usize),
         frame: CutFrame,
         groove: CutGroove,
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
         groove.validate_count()?;
         groove.validate_angles()?;
         let plane = CutPlane::from_frame(frame)?;
-        self.cut_plane(target, &plane, CutOutput::Groove(groove))
+        self.cut_plane(target, &plane, CutOutput::Groove(groove), keep_paint)
     }
 }

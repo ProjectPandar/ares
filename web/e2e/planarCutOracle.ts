@@ -1,13 +1,11 @@
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Scene } from "@ares-slicer/wasm";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { runOrcaPlate } from "./platerOracle";
 
-const sourcePin = "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a";
 export const sha1 = (bytes: Uint8Array) => createHash("sha1").update(bytes).digest("hex");
 
 export type PublicScene = Omit<Scene, "positions" | "indices"> & { positions: number[]; indices: number[] };
@@ -28,24 +26,6 @@ type CutObjectReceipt = {
     bed_bounds: number[][];
   }[];
 };
-
-interface CutReceipt {
-  schema: number;
-  source_pin: string;
-  entry: string;
-  mode: string;
-  bed_z: number;
-  cut_frame?: number[][];
-  plane_center?: number[];
-  plane_normal?: number[];
-  rotation_degrees?: number[];
-  ok: boolean;
-  object_count: number;
-  volume_count: number;
-  project_sha1: string;
-  objects: CutObjectReceipt[];
-  reopened_objects?: CutObjectReceipt[];
-}
 
 export const columnMajor = (rows: number[][]) => rows.flatMap((_, column) => rows.map((row) => row[column] + 0));
 
@@ -151,68 +131,9 @@ export function expectSceneGeometry(scene: PublicScene, geometry: Awaited<Return
   }
 }
 
-export function nativeCut(
-  probe: string,
-  fixture: string,
-  mode: string,
-  info: TestInfo,
-  input = mode,
-  groove = false,
-  rejected = false,
-) {
-  const share = join(dirname(realpathSync(probe)), "..", "share", groove ? "cut-groove" : "cut-plane");
-  const resources = join(share, "resources");
-  expect(existsSync(resources), `Cut probe resources at ${resources}`).toBe(true);
-  expect(readFileSync(join(share, "source-pin"), "utf8").trim()).toBe(sourcePin);
-
-  const cwd = info.outputPath("native");
-  const [home, config, data, cache] = ["home", "config", "data", "cache"].map((part) => join(cwd, part));
-  for (const path of [home, config, data, cache]) mkdirSync(path, { recursive: true });
-  const project = join(cwd, "cut.3mf");
-  const manifest = join(cwd, "manifest.json");
-  const args = [input, fixture, resources, data, project, manifest];
-  const env = {
-    HOME: home,
-    XDG_CONFIG_HOME: config,
-    XDG_DATA_HOME: data,
-    XDG_CACHE_HOME: cache,
-    LC_ALL: "C",
-    TZ: "UTC",
-  };
-  const cpu = process.env.ORCA_REPLAY_CPU;
-  if (!cpu || !/^\d+$/.test(cpu))
-    throw new Error(`ORCA_REPLAY_CPU=${cpu ?? "(unset)"} must name the one CPU the Native probe runs on`);
-  const run = spawnSync("taskset", ["-c", cpu, probe, ...args], {
-    cwd,
-    env: { ...process.env, ...env },
-    encoding: "utf8",
-    timeout: 120_000,
-  });
-  writeFileSync(join(cwd, "argv.json"), JSON.stringify({ argv: [probe, ...args], env, status: run.status }));
-  writeFileSync(join(cwd, "stdout"), run.stdout ?? "");
-  writeFileSync(join(cwd, "stderr"), run.stderr ?? "");
-  expect(run.error).toBeUndefined();
-  expect(run.status, `Native ${mode} stderr: ${run.stderr}`).toBe(0);
-
-  const receipt: CutReceipt = JSON.parse(readFileSync(manifest, "utf8"));
-  expect(receipt).toMatchObject({
-    source_pin: sourcePin,
-    mode,
-    ok: true,
-  });
-  if (rejected) {
-    expect(receipt.entry).toBeUndefined();
-    expect(existsSync(project)).toBe(false);
-  } else {
-    expect(receipt.entry).toBe(groove ? "Cut::perform_with_groove" : "Cut::perform_with_plane");
-    expect(sha1(readFileSync(project))).toBe(receipt.project_sha1);
-  }
-  return { receipt, project };
-}
-
 export function nativeEmptyFirstLayer(project: string, lane: "official" | "seeded", info: TestInfo) {
   const work = info.outputPath("native", lane);
-  mkdirSync(work);
+  mkdirSync(work, { recursive: true });
   let status = 0;
   try {
     runOrcaPlate(project, 1, lane, work);

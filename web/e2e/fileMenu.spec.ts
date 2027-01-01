@@ -33,18 +33,17 @@ const IMPORT_ROWS: Row[] = [
   ["Import ZIP Archive…", "", ""],
   ["Import Configs…", "", ""],
 ];
-const DRC = "DRC export is not available yet.";
 const EXPORT_ROWS: Row[] = [
   ["Export all objects as one STL...", "", ""],
   ["Export all objects as STLs...", "", ""],
-  ["Export all objects as one DRC…", "", DRC],
-  ["Export all objects as DRCs…", "", DRC],
+  ["Export all objects as one DRC…", "", ""],
+  ["Export all objects as DRCs…", "", ""],
   ["Export Generic 3MF...", "", ""],
   ["Export plate sliced file...", "G", ""],
   ["Export all plate sliced file...", "", ""],
   ["Export G-code...", "", ""],
   ["Export toolpaths as OBJ…", "", "No toolpaths in the preview."],
-  ["Export Preset Bundle…", "", "Preset bundle export is not available yet."],
+  ["Export Preset Bundle…", "", ""],
 ];
 const SUBMENUS = ["Recent files", "Import", "Export"];
 /** Items enabled with the engine ready and nothing sliced. */
@@ -57,6 +56,7 @@ const ENABLED = [
   "Import 3MF/STL…",
   "Import ZIP Archive…",
   "Import Configs…",
+  "Export Preset Bundle…",
 ];
 
 /** The rows a menu should show, with the platform's Ctrl label and `aria-keyshortcuts` modifier. */
@@ -168,8 +168,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await expect(item("File", "Import")).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  // Nothing is sliced, so no Export item is enabled: the first one takes the focus.
-  await expect(item("Export", "Export all objects as one STL...")).toBeFocused();
+  // Nothing is sliced, so the Export Preset Bundle entry is the only enabled Export item.
+  await expect(item("Export", "Export Preset Bundle…")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu("Export")).toHaveCount(0);
   await expect(item("File", "Export")).toBeFocused();
@@ -225,6 +225,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
         "Save Project as…",
         "Export all objects as one STL...",
         "Export all objects as STLs...",
+        "Export all objects as one DRC…",
+        "Export all objects as DRCs…",
         "Export Generic 3MF...",
         "Export plate sliced file...",
         "Export all plate sliced file...",
@@ -240,6 +242,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
         ...ENABLED,
         "Export all objects as one STL...",
         "Export all objects as STLs...",
+        "Export all objects as one DRC…",
+        "Export all objects as DRCs…",
         "Export Generic 3MF...",
         "Export plate sliced file...",
         "Export all plate sliced file...",
@@ -260,7 +264,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   // treats it as not enabled.
   await fileButton.click();
   await item("File", "Export").hover();
-  await item("Export", "Export all objects as one DRC…").click({ force: true });
+  await item("Export", "Export Preset Bundle…").click({ force: true });
   await expect(menu("Export")).toBeVisible();
   await status.click();
   expect(downloads).toEqual([button.suggestedFilename(), fromMenu.suggestedFilename()]);

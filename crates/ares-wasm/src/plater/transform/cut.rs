@@ -1,6 +1,6 @@
 use ares_core::{
     CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOrientedConnector,
-    CutPlacement, CutPlug, CutSnap,
+    CutPlacement, CutPlug, CutSeparate, CutSnap,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -18,12 +18,14 @@ struct CutOptionsJson {
     keep_upper: Option<bool>,
     keep_lower: Option<bool>,
     keep_as_parts: Option<bool>,
+    keep_paint: Option<bool>,
     plane: Option<CutFrame>,
     placement: Option<CutPlacement>,
     plug: Option<CutPlug>,
     plugs: Option<Vec<CutPlug>>,
     snap: Option<CutSnap>,
     snaps: Option<Vec<CutSnap>>,
+    stored_connectors: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -141,8 +143,8 @@ impl PlaterSession {
         &mut self,
         target: (usize, usize),
         z: f64,
-        plane: Option<CutFrame>,
-        connectors: &RawValue,
+        (plane, connectors): (Option<CutFrame>, &RawValue),
+        keep_paint: bool,
     ) -> Result<(), JsValue> {
         if let Some(frame) = plane {
             let connectors = serde_json::from_str::<Vec<OrientedConnectorJson>>(connectors.get())
@@ -152,7 +154,7 @@ impl PlaterSession {
                 .collect::<Result<Vec<_>, JsValue>>()?;
             return self
                 .session
-                .cut_with_oriented_connectors(target, frame, &connectors)
+                .cut_with_oriented_connectors(target, frame, &connectors, keep_paint)
                 .map_err(js_error);
         }
         let entries = serde_json::from_str::<Vec<CutConnectorEntry<Vec<f64>>>>(connectors.get())
@@ -170,7 +172,7 @@ impl PlaterSession {
             })
             .collect::<Result<Vec<_>, JsValue>>()?;
         self.session
-            .cut_with_connectors(target, z, &entries)
+            .cut_with_connectors(target, z, &entries, keep_paint)
             .map_err(js_error)
     }
 }
@@ -186,6 +188,32 @@ impl PlaterSession {
     ) -> Result<(), JsValue> {
         let options: CutOptionsJson = serde_json::from_str(options).map_err(js_error)?;
         let target = (object, instance);
+        let keep_paint = options.keep_paint.unwrap_or(false);
+        if options.stored_connectors == Some(true) {
+            if options.groove.is_some()
+                || options.connectors.is_some()
+                || options.dowel.is_some()
+                || options.dowels.is_some()
+                || options.plug.is_some()
+                || options.plugs.is_some()
+                || options.snap.is_some()
+                || options.snaps.is_some()
+            {
+                return Err(js_error(CONNECTOR_OPTIONS_EXCLUSIVE));
+            }
+            let frame = options
+                .plane
+                .ok_or_else(|| js_error("a connector cut requires a frame"))?;
+            return self
+                .session
+                .cut_with_stored_connectors(
+                    target,
+                    frame,
+                    options.placement.unwrap_or_default(),
+                    keep_paint,
+                )
+                .map_err(js_error);
+        }
         if let Some(groove) = options.groove {
             if !(1..=100).contains(&groove.count) {
                 return Err(js_error("Dovetail Count must be in [1, 100]"));
@@ -211,7 +239,7 @@ impl PlaterSession {
                 .ok_or_else(|| js_error("a Dovetail cut requires a frame"))?;
             return self
                 .session
-                .cut_with_groove(target, frame, groove)
+                .cut_with_groove(target, frame, groove, keep_paint)
                 .map_err(js_error);
         }
         if let Some(connectors) = options.connectors {
@@ -228,7 +256,7 @@ impl PlaterSession {
             {
                 return Err(js_error(CONNECTOR_OPTIONS_EXCLUSIVE));
             }
-            return self.cut_connectors(target, z, options.plane, &connectors);
+            return self.cut_connectors(target, z, (options.plane, &connectors), keep_paint);
         }
         if options.snap.is_some() && options.snaps.is_some() {
             return Err(js_error("snap and snaps are mutually exclusive"));
@@ -247,47 +275,65 @@ impl PlaterSession {
             (Some(dowel), None, None, None, None, None, None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
-                self.session.cut_with_dowel(target, z, dowel)
+                self.session.cut_with_dowel(target, z, dowel, keep_paint)
             }
             (None, Some(dowels), None, None, None, None, None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
-                self.session.cut_with_dowels(target, z, &dowels)
+                self.session.cut_with_dowels(target, z, &dowels, keep_paint)
             }
             (None, None, Some(plug), None, None, None, None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
-                self.session.cut_with_plug(target, z, plug)
+                self.session.cut_with_plug(target, z, plug, keep_paint)
             }
             (None, None, None, Some(plugs), None, None, None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
-                self.session.cut_with_plugs(target, z, &plugs)
+                self.session.cut_with_plugs(target, z, &plugs, keep_paint)
             }
             (None, None, None, None, Some(snap), None, None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
-                self.session.cut_with_snap(target, z, snap)
+                self.session.cut_with_snap(target, z, snap, keep_paint)
             }
             (None, None, None, None, None, Some(snaps), None, None, None)
                 if options.placement.is_none() && options.plane.is_none() =>
             {
-                self.session.cut_with_snaps(target, z, &snaps)
+                self.session.cut_with_snaps(target, z, &snaps, keep_paint)
             }
             (None, None, None, None, None, None, Some(true), None, None)
                 if options.placement.is_none() =>
             {
                 match options.plane {
-                    Some(frame) => self.session.cut_to_parts_with_frame(target, frame),
-                    None => self.session.cut_to_parts(target, z),
+                    Some(frame) => {
+                        self.session.cut_to_parts_with_frame(target, frame, keep_paint)
+                    }
+                    None => self.session.cut_to_parts(target, z, keep_paint),
                 }
             }
             (None, None, None, None, None, None, None, Some(upper), Some(lower)) => {
                 let keep = [upper, lower];
                 let placement = options.placement.unwrap_or_default();
                 match options.plane {
-                    Some(frame) => self.session.cut_with_frame(target, frame, keep, placement),
-                    None => self.session.cut_with_placement(target, z, keep, placement),
+                    Some(frame) => self.session.cut_with_frame(
+                        target,
+                        frame,
+                        CutSeparate {
+                            keep,
+                            placement,
+                            keep_paint,
+                        },
+                    ),
+                    None => self.session.cut_with_placement(
+                        target,
+                        z,
+                        CutSeparate {
+                            keep,
+                            placement,
+                            keep_paint,
+                        },
+                    ),
                 }
             }
             _ => {

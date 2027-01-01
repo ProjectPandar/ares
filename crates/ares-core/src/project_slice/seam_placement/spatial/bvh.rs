@@ -24,6 +24,31 @@ impl Bounds {
             max: self.max.max(rhs.max),
         }
     }
+}
+
+/// Exact `f64` copy of a node or triangle box for ray queries.
+#[derive(Clone, Copy)]
+struct RayBounds {
+    min: [f64; 3],
+    max: [f64; 3],
+}
+
+impl RayBounds {
+    #[inline]
+    fn from_bounds(bounds: Bounds) -> Self {
+        Self {
+            min: [
+                f64::from(bounds.min.x),
+                f64::from(bounds.min.y),
+                f64::from(bounds.min.z),
+            ],
+            max: [
+                f64::from(bounds.max.x),
+                f64::from(bounds.max.y),
+                f64::from(bounds.max.z),
+            ],
+        }
+    }
 
     #[inline]
     fn exact_near(self, ray: &ray::Ray, limit: f64) -> Option<f64> {
@@ -39,6 +64,7 @@ impl Bounds {
 #[derive(Clone, Copy)]
 struct Node {
     bounds: Bounds,
+    ray_bounds: RayBounds,
     /// Branch (`count == 0`): first child index (children are the sibling
     /// pair `offset` and `offset + 1`). Leaf (`count > 0`): start offset into
     /// `triangles`.
@@ -50,6 +76,7 @@ struct Node {
 struct BvhTriangle {
     vertices: [Vec3; 3],
     bounds: Bounds,
+    ray_bounds: RayBounds,
     triangle: u32,
     rank: u32,
 }
@@ -90,7 +117,7 @@ impl TriangleBvh {
         }
         let ray = ray::Ray::new(origin, direction);
         self.nodes[0]
-            .bounds
+            .ray_bounds
             .conservative_near(&ray, f64::INFINITY)?;
         let mut state = FirstHitState::new(&mut scratch.stack);
         let mut current = 0_usize;
@@ -122,10 +149,10 @@ impl TriangleBvh {
         let left_index = node.offset as usize;
         let right_index = left_index + 1;
         let left_near = self.nodes[left_index]
-            .bounds
+            .ray_bounds
             .conservative_near(ray, state.prune_limit);
         let right_near = self.nodes[right_index]
-            .bounds
+            .ray_bounds
             .conservative_near(ray, state.prune_limit);
         match (left_near, right_near) {
             (Some(left), Some(right)) if left <= right => {
@@ -224,7 +251,11 @@ impl<'a> FirstHitState<'a> {
     #[inline]
     fn visit_leaf(&mut self, triangles: &[BvhTriangle], ray: &ray::Ray) {
         for triangle in triangles {
-            if triangle.bounds.exact_near(ray, self.prune_limit).is_none() {
+            if triangle
+                .ray_bounds
+                .exact_near(ray, self.prune_limit)
+                .is_none()
+            {
                 continue;
             }
             let Some(distance) = ray::triangle_hit_distance(triangle, ray) else {
@@ -251,13 +282,17 @@ fn all_hits_recursive(
     hits: &mut Vec<Hit>,
 ) {
     let node = &nodes[node_index];
-    if node.bounds.conservative_near(ray, f64::INFINITY).is_none() {
+    if node
+        .ray_bounds
+        .conservative_near(ray, f64::INFINITY)
+        .is_none()
+    {
         return;
     }
     if node.count > 0 {
         let start = node.offset as usize;
         for triangle in &triangles[start..start + node.count as usize] {
-            if triangle.bounds.exact_near(ray, f64::INFINITY).is_none() {
+            if triangle.ray_bounds.exact_near(ray, f64::INFINITY).is_none() {
                 continue;
             }
             if let Some(distance) = ray::triangle_hit_distance(triangle, ray) {

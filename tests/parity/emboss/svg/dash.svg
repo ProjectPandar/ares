@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm" viewBox="0 0 100 100">
+  <line x1="10" y1="20" x2="90" y2="20" stroke="#000" stroke-width="4" stroke-dasharray="8 4" stroke-dashoffset="3" stroke-linecap="butt"/>
+  <line x1="10" y1="50" x2="90" y2="50" stroke="#000" stroke-width="3" stroke-dasharray="5 3 2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="10" y="70" width="80" height="20" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="6,2" stroke-dashoffset="-4"/>
+</svg>

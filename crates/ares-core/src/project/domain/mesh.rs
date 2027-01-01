@@ -22,6 +22,10 @@ pub struct ProjectMesh {
 }
 
 impl ProjectVolume {
+    pub fn convex_hull_failed(&self) -> bool {
+        self.mesh.triangles().len() > 1 && self.mesh.convex_hull_3d().is_none()
+    }
+
     pub(crate) fn on_bed_transform(&self) -> Transform3d {
         let [a, b, c, shift] = self.transform.as_matrix()[2];
         let mut min_z = f64::MAX;

@@ -6,6 +6,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
+import { planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { normalize } from "./orcaGcode";
 import {
   columnMajor,
@@ -14,7 +15,6 @@ import {
   exportedGeometry,
   indexedMeshSha1,
   meshSha1,
-  nativeCut,
   nativeEmptyFirstLayer,
   type PublicScene,
 } from "./planarCutOracle";
@@ -34,6 +34,45 @@ const placementCases = [
   ["lower", "Flip", "lower-flip", { lower: "flip" }],
   ["both", "Upper Flip and Lower Keep orientation", "both-flip-upper", { upper: "flip", lower: "keepOrientation" }],
 ] as const;
+const centerAt = (zValue: number): [number, number, number] => [135.5, 136, zValue];
+const defaultSnap = { space: 0.3, bulge: 0.15 };
+function legacyPlaneRequest(half: string, mode: string, placement?: Record<string, string>): CutRequest {
+  const upper = { keep: half !== "lower", place_on_cut: false, flip: false };
+  const lower = { keep: half !== "upper", place_on_cut: false, flip: false };
+  if (mode === "upper" || mode === "both") upper.place_on_cut = true;
+  if (mode === "lower-place-on-cut") {
+    upper.keep = false;
+    lower.keep = true;
+    lower.place_on_cut = true;
+  }
+  if (mode === "lower-flip") {
+    upper.keep = false;
+    lower.keep = true;
+    lower.flip = true;
+  }
+  if (mode === "upper-flip" || mode === "both-flip-upper") upper.flip = true;
+  if (mode === "upper-keep-orientation" || mode === "upper-flip" || mode === "both-flip-upper")
+    lower.keep = mode === "both-flip-upper";
+  const placementUpper = placement?.upper;
+  const placementLower = placement?.lower;
+  if (placementUpper) {
+    upper.keep = true;
+    upper.place_on_cut = placementUpper === "placeOnCut";
+    upper.flip = placementUpper === "flip";
+  }
+  if (placementLower) {
+    lower.keep = true;
+    lower.place_on_cut = placementLower === "placeOnCut";
+    lower.flip = placementLower === "flip";
+  }
+  return planeRequest({
+    plane: { center: centerAt(z), rotation_degrees: [0, 0, 0] },
+    upper,
+    lower,
+    snap: defaultSnap,
+    slice: false,
+  });
+}
 const lanes = ["official", "seeded"] as const;
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
 
@@ -112,9 +151,8 @@ for (const { half, mode, fixture, placement, title } of cases) {
     const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Cut chain probe was not provisioned");
     const heights = half === "both" ? [7, 5] : [half === "upper" ? 7 : 5];
-    const { receipt, project } = nativeCut(probe!, fixture, mode, info);
-    if (fixture === frustum) expect(receipt.schema).toBe(4);
-    else expect([3, 4]).toContain(receipt.schema);
+    const request = legacyPlaneRequest(half, mode, placement);
+    const { receipt, project } = runCut(probe!, fixture, request, info);
     expect(receipt).toMatchObject({ bed_z: z, object_count: heights.length, volume_count: heights.length });
     expect(receipt.objects.map(({ bed_z_min, bed_z_max }) => [bed_z_min, bed_z_max])).toEqual(
       heights.map((height) => (fixture === frustum ? [expect.closeTo(0, 8), expect.closeTo(height, 8)] : [0, height])),
@@ -201,21 +239,23 @@ const tiltedCases = [
 
 for (const [half, choice, mode, placement] of tiltedCases) {
   test(`Tilted Cut ${half} ${choice}`, async ({ page }, info) => {
-    const probe = oraclePath(
-      "ARES_ORCA_TILTED_CUT_PLANE_BIN",
-      "Orca tilted Cut probe",
-      "tools/chain-probe/cut-plane.nix",
-    );
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca tilted Cut probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Tilted Cut probe was not provisioned");
     test.skip(
       lanes.some((lane) => orcaPlateReference(lane) === null),
       "Both OrcaSlicer references are required",
     );
-    const { receipt, project } = nativeCut(probe!, frustum, mode, info);
     const horizontal = mode === "horizontal-upper";
     const center = horizontal ? [135.5, 136, 5] : [136.25, 134.75, 5.5];
+    const request = planeRequest({
+      plane: { center: center as [number, number, number], rotation_degrees: horizontal ? [0, 0, 0] : [-18, 12, 0] },
+      upper: { keep: half === "upper", place_on_cut: choice === "Place on cut", flip: choice === "Flip" },
+      lower: { keep: half === "lower", place_on_cut: choice === "Place on cut", flip: choice === "Flip" },
+      snap: defaultSnap,
+      slice: false,
+    });
+    const { receipt, project } = runCut(probe!, frustum, request, info);
     expect(receipt).toMatchObject({
-      schema: 5,
       plane_center: center,
       bed_z: center[2],
       rotation_degrees: horizontal ? [0, 0, 0] : [-18, 12, 0],
@@ -292,15 +332,26 @@ for (const [half, choice, mode, placement] of tiltedCases) {
 
 for (const mode of ["horizontal-parts", "tilted-parts", "horizontal-separate-keep"] as const) {
   test(`Cut to parts ${mode}`, async ({ page }, info) => {
-    const probe = oraclePath("ARES_ORCA_CUT_PARTS_BIN", "Orca Cut to parts probe", "tools/chain-probe/cut-plane.nix");
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Cut to parts probe was not provisioned");
     const grouped = mode !== "horizontal-separate-keep";
     test.skip(
       grouped && lanes.some((lane) => orcaPlateReference(lane) === null),
       "Both OrcaSlicer references are required",
     );
-    const { receipt, project } = nativeCut(probe!, frustum, mode, info);
-    expect(receipt).toMatchObject({ schema: 6, object_count: grouped ? 1 : 2, volume_count: 2 });
+    const request = planeRequest({
+      plane: {
+        center: mode === "tilted-parts" ? [136.25, 134.75, 5.5] : [135.5, 136, 5],
+        rotation_degrees: mode === "tilted-parts" ? [-18, 12, 0] : [0, 0, 0],
+      },
+      upper: { keep: true, place_on_cut: false, flip: false },
+      lower: { keep: true, place_on_cut: false, flip: false },
+      to_parts: grouped,
+      snap: defaultSnap,
+      slice: false,
+    });
+    const { receipt, project } = runCut(probe!, frustum, request, info);
+    expect(receipt).toMatchObject({ object_count: grouped ? 1 : 2, volume_count: 2 });
     expect(receipt.objects.map(({ volumes }) => volumes.length)).toEqual(grouped ? [2] : [1, 1]);
     expectCutArchive(await exportedGeometry(page, project), receipt.objects);
 

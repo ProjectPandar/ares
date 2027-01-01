@@ -19,6 +19,8 @@ export interface PrinterPanel {
   info: PrinterModelInfo;
   /** `PresetBundle::is_bbl_vendor` (PresetBundle.hpp:260, PresetBundle.cpp:612-640). */
   bbl: boolean;
+  /** `belt_printer`: the Calibration menu shows the Test model picker only on belts. */
+  beltPrinter: boolean;
   /** The selected printer's rule/panel key values; undefined for the project's own printer. */
   options?: OptionMap;
 }
@@ -43,6 +45,7 @@ export function printerPanel(
     defaultNozzleVolumeTypes: stringList(values, "default_nozzle_volume_type"),
     info,
     bbl,
+    beltPrinter: ["1", "true"].includes(firstString(values, "belt_printer") ?? ""),
   };
 }
 

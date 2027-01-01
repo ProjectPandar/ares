@@ -132,3 +132,9 @@ export async function recalculatedProject(selection: PresetSelection, slot?: num
   );
   return { ...project, ...stored };
 }
+
+/** Opens the flushing volumes dialog from the zero-flush notice's link. */
+export async function openFlushingVolumesDialog(): Promise<void> {
+  const data = await loadFlushingVolumes();
+  if (data) useApp.setState({ flushingVolumesDialog: data });
+}

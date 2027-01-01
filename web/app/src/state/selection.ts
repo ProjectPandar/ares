@@ -93,6 +93,15 @@ export function selectTargets(targets: FilamentSelection[], active = targets.at(
   });
 }
 
+/** Plater.cpp:10272-10290: after a load that adds objects (not a project), every added object is selected with the first as the active one. */
+export function loadedObjectsSelection(objects: readonly { id: number }[]) {
+  return {
+    selectedObject: objects[0]?.id ?? null,
+    selectedInstance: null,
+    filamentSelection: objects.map(({ id }) => ({ object: id })),
+  };
+}
+
 export function canSelectAll(state: Pick<AppState, "plater" | "scene"> = useApp.getState()) {
   return state.plater !== null && (state.scene?.objects.length ?? 0) > 0;
 }

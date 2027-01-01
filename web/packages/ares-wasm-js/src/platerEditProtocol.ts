@@ -40,6 +40,7 @@ export type PlaterEdit =
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }
   | { op: "deletePlate"; index: number }
+  | { op: "movePlate"; index: number }
   | { op: "lockPlate"; index: number; locked: boolean }
   | { op: "setPlateTicks"; plate: number; ticks: PlateTicks }
   | { op: "selectPlate"; index: number }

@@ -54,18 +54,14 @@ pub(super) fn write_mesh_object(
     }
     out.push_str(" type=\"model\">\n   <mesh>\n    <vertices>\n");
     for [x, y, z] in &part.mesh.vertices {
-        if part.mesh.use_f32_vertices {
-            writeln!(
-                out,
-                "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
-                f32_number(*x),
-                f32_number(*y),
-                f32_number(*z)
-            )
-            .unwrap();
-        } else {
-            writeln!(out, "     <vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>").unwrap();
-        }
+        writeln!(
+            out,
+            "     <vertex x=\"{}\" y=\"{}\" z=\"{}\"/>",
+            f32_number(*x),
+            f32_number(*y),
+            f32_number(*z)
+        )
+        .unwrap();
     }
     out.push_str("    </vertices>\n    <triangles>\n");
     // bbs_3mf.cpp:7757-7806: each triangle carries its support, seam,

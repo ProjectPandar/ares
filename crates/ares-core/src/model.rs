@@ -1,5 +1,8 @@
 use crate::InputFormat;
 
+/// `GLGizmoSimplify.cpp:122` (`its.indices` has one entry per triangle, `admesh/stl.h:233`).
+pub(crate) const SIMPLIFY_SUGGESTION_TRIANGLES: usize = 1_000_000;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point3 {
     pub x: f32,
@@ -53,6 +56,11 @@ impl Model {
         &self.triangles
     }
 
+    /// `add_simplify_suggestion_notification`: one million triangles in the single volume.
+    pub fn simplify_suggestion(&self) -> bool {
+        self.triangles.len() >= SIMPLIFY_SUGGESTION_TRIANGLES
+    }
+
     /// `ModelVolume::is_splittable` (Model.cpp:2703-2710) on the mesh the
     /// soup welds into (`stl_generate_shared_vertices` encounter-order
     /// indexing, as upstream loads an STL into an indexed mesh).
@@ -65,8 +73,7 @@ impl Model {
                 *index.entry(welded_key(&p)).or_insert(next)
             }));
         }
-        let vertex_count = index.len();
-        crate::mesh_slicer::has_second_patch(&triangles, vertex_count)
+        crate::mesh_slicer::has_second_patch(&triangles)
     }
 
     pub fn z_bounds(&self) -> Option<ZBounds> {

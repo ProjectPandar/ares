@@ -11,7 +11,6 @@ import { setPreview, slicePlate, stepLayers, stepTopLayer } from "../state/actio
 import { allPlatesState } from "../state/allPlatesState";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
-import { usedOptions } from "../viewport/roles";
 import { ViewportView } from "../viewport/ViewportView";
 import { AllPlatesStats } from "./AllPlatesStats";
 import { LayerSlider } from "./LayerSlider";
@@ -26,6 +25,8 @@ const MovesSlider = lazy(() => import("./MovesSlider").then((module) => ({ defau
 const GCodeWindow = lazy(() => import("./MovesSlider").then((module) => ({ default: module.GCodeWindow })));
 
 const ALL_ROLES = (1 << EXTRUSION_ROLES.length) - 1;
+// The first formatter of a page takes about 10 ms, which must not fall into the task that shows a slice result.
+const BYTES = new Intl.NumberFormat();
 
 /**
  * Engine toolpath colors and color range of the legend's view type
@@ -98,7 +99,6 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
   useEffect(() => {
     if (slicing) void loadLegend().catch(() => undefined);
   }, [slicing]);
-  const options = useMemo(() => (toolpaths ? usedOptions(toolpaths) : []), [toolpaths]);
   const colors = useViewColors(toolpaths, view.viewType, view.hiddenRoles, view.visibleOptions, renderSettings);
   const [movesState, setMoves] = useState<MovesState | null>(null);
   const live = movesState?.toolpaths === toolpaths ? movesState : null;
@@ -112,7 +112,7 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
       <h3>G-code</h3>
       <dl className="summary">
         <dt>G-code size</dt>
-        <dd data-testid="gcode-bytes">{slice.gcode.length.toLocaleString()} bytes</dd>
+        <dd data-testid="gcode-bytes">{BYTES.format(slice.gcode.length)} bytes</dd>
         <dt>Slicing time</dt>
         <dd>{(slice.elapsedMs / 1000).toFixed(2)} s</dd>
         <dt>Plate</dt>
@@ -168,7 +168,7 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
             {toolpaths ? (
               <Suspense>
                 <Legend
-                  options={options}
+                  options={toolpaths.usedOptions}
                   toolpaths={toolpaths}
                   range={colors?.range ?? null}
                   view={view}

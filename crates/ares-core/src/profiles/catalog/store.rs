@@ -12,8 +12,9 @@ use crate::profiles::ProfileKind;
 use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::{
-    PresetAdmissionError, PresetAdmissionReason, SliceError, profiles::SourceIdentity,
-    project::raw_settings::ProjectSettingsRaw,
+    PresetAdmissionError, PresetAdmissionReason, SliceError,
+    profiles::SourceIdentity,
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
 pub(super) fn kind_name(kind: ProfileKind) -> &'static str {
@@ -183,6 +184,7 @@ impl Catalog {
     pub(in crate::profiles) fn replace_user_preset(
         &mut self,
         document: ProfileDocument,
+        stored_document: Option<Vec<u8>>,
     ) -> Result<(), SliceError> {
         let kind = ProfileKind::parse(&document.kind)?;
         let name = document.name.clone();
@@ -194,7 +196,7 @@ impl Catalog {
             )));
         }
         self.remove_user_preset(kind, &name)?;
-        self.push_import(document)
+        self.push_import(document, stored_document)
     }
 
     /// `PresetBundle::import_json_presets` holding semantics: imports join
@@ -202,8 +204,11 @@ impl Catalog {
     pub(in crate::profiles) fn push_import(
         &mut self,
         document: ProfileDocument,
+        stored_document: Option<Vec<u8>>,
     ) -> Result<(), SliceError> {
-        self.push_document(Scope::User, document, None)
+        let kind = ProfileKind::parse(&document.kind)?;
+        let key = (kind, document.name.clone());
+        self.insert_with_document(Scope::User, key, document, (None, stored_document))
     }
 
     pub(in crate::profiles) fn push_import_with_identity(
@@ -233,11 +238,11 @@ impl Catalog {
         normalize_loaded_filament_variants(&mut document.fields)?;
         // CLI file slots own configs independently; authored preset names stay metadata.
         let key = slot.to_string();
-        self.insert(
+        self.insert_with_document(
             Scope::User,
             (ProfileKind::Filament, key.clone()),
             document,
-            source_identity.cloned(),
+            (source_identity.cloned(), None),
         )?;
         Ok(key)
     }
@@ -249,11 +254,11 @@ impl Catalog {
         source_identity: Option<SourceIdentity>,
     ) -> Result<(), SliceError> {
         let kind = ProfileKind::parse(&document.kind)?;
-        self.insert(
+        self.insert_with_document(
             scope,
             (kind, document.name.clone()),
             document,
-            source_identity,
+            (source_identity, None),
         )
     }
 
@@ -261,8 +266,18 @@ impl Catalog {
         &mut self,
         scope: Scope,
         key: (ProfileKind, String),
-        mut document: ProfileDocument,
+        document: ProfileDocument,
         source_identity: Option<SourceIdentity>,
+    ) -> Result<(), SliceError> {
+        self.insert_with_document(scope, key, document, (source_identity, None))
+    }
+
+    fn insert_with_document(
+        &mut self,
+        scope: Scope,
+        key: (ProfileKind, String),
+        mut document: ProfileDocument,
+        (source_identity, stored_document): (Option<SourceIdentity>, Option<Vec<u8>>),
     ) -> Result<(), SliceError> {
         // Bare empty preset strings on vector-kind options are EMPTY
         // vectors upstream (`ConfigOptionStrings::deserialize`,
@@ -284,6 +299,20 @@ impl Catalog {
             !(crate::options::legacy::erases_percentage_for_absolute_keys(key)
                 && value.token().is_some_and(|token| token.contains('%')))
         });
+        if scope == Scope::User
+            && key.0 == ProfileKind::Filament
+            && document.inherits.as_deref().is_none_or(str::is_empty)
+            && document.fields.get("compatible_printers").is_none_or(
+                |value| matches!(value, RawConfigValue::List(values) if values.is_empty()),
+            )
+            && let Some((_, suffix)) = document.name.split_once('@')
+            && !suffix.is_empty()
+        {
+            document.fields.insert(
+                "compatible_printers".to_owned(),
+                RawConfigValue::List(vec![RawConfigValue::Text(suffix.to_owned())]),
+            );
+        }
         let position = self.records.len();
         let (kind, identity) = key;
         let Entry::Vacant(scoped) = self.index.entry((scope, kind, identity.clone())) else {
@@ -312,6 +341,7 @@ impl Catalog {
             source_identity,
             direct,
             vendor_parent: None,
+            stored_document,
         });
         Ok(())
     }

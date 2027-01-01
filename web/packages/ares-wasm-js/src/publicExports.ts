@@ -15,6 +15,17 @@ export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences 
 export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";
 export type {
+  CloneFilamentPresetsRequest,
+  ClonePresetsResult,
+  CustomFilament,
+  FilamentBaseChoice,
+  FilamentCloneRow,
+  FilamentCloneRowResult,
+  FilamentCreateChoices,
+  FilamentCreateInput,
+  FilamentCreatePlan,
+  PrinterFilamentChoice,
+  PrinterPresetRow,
   PresetChangeRow,
   PresetInfo,
   PresetNameCheck,
@@ -42,8 +53,10 @@ export { DEFAULT_RULE_STATE } from "./configRules.js";
 export type * from "./configRules.js";
 export type { NozzleCountDialog, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";
 export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
+export type * from "./bedShape.js";
 export type * from "./configDef.js";
 export type * from "./settingsSearch.js";
+export type * from "./bedAssets.js";
 export type * from "./filamentSlots.js";
 export type * from "./layerTicks.js";
 export type * from "./objectTable.js";
@@ -56,6 +69,19 @@ export type {
   ObjectInfoSelection,
   PlaterFixModelEdit,
 } from "./fixModelProtocol.js";
+export type {
+  CutConnector,
+  CutConnectorValidation,
+  CutConnectorShape,
+  CutConnectorStyle,
+  CutConnectorType,
+  CutFrame,
+  CutPlaneCutLine,
+  CutPlaneDragMove,
+  CutPlaneDragRotate,
+  CutPlaneResponse,
+  CutPlaneState,
+} from "./cutPlaneProtocol.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {

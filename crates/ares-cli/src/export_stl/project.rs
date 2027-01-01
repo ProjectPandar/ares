@@ -1,4 +1,4 @@
-use ares_core::{CliInspectOptions, SliceError, StlExport};
+use ares_core::{CliInspectOptions, SavedProjectDiagnostic, SliceError, StlExport};
 
 use crate::preset_sources::{ExportPresets, as_load_settings_files};
 
@@ -9,7 +9,7 @@ pub(super) fn export_transformed_inputs(
     input_path: &str,
     loaded: Option<&ExportPresets>,
     args: &ExportRequest<'_>,
-) -> Result<Vec<StlExport>, SliceError> {
+) -> Result<(Vec<StlExport>, Vec<SavedProjectDiagnostic>), SliceError> {
     let settings = loaded
         .map(|presets| as_load_settings_files(&presets.settings))
         .unwrap_or_default();
@@ -29,6 +29,11 @@ pub(super) fn export_transformed_inputs(
         preloaded: None,
         clone_objects: &args.clone_objects,
         load_filament_ids: &args.load_filament_ids,
+        repetitions: args.repetitions,
+        plate: args
+            .selection
+            .and_then(|selection| u32::try_from(selection).ok())
+            .filter(|&plate| plate > 0),
     };
     let project = ares_core::load_cli_inspect_project_with_options(
         inputs,
@@ -37,5 +42,7 @@ pub(super) fn export_transformed_inputs(
         &args.overrides,
         options,
     )?;
-    ares_core::export_project_stls(&project, input_path)
+    let artifacts = ares_core::export_project_stls(&project, input_path)?;
+    let palette = project.cli_palette_diagnostics(&args.overrides)?;
+    Ok((artifacts, palette))
 }

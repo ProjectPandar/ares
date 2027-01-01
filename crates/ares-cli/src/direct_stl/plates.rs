@@ -33,11 +33,17 @@ pub(super) fn slice_arranged(
         SlicerContext<'_>,
     ),
     time_limit: i32,
-    completed: &mut Vec<(u32, SlicedPlate)>,
+    (completed, saved_diagnostics): (
+        &mut Vec<(u32, SlicedPlate)>,
+        &std::cell::RefCell<Vec<ares_core::SavedProjectDiagnostic>>,
+    ),
 ) -> Result<(), CliFailure> {
     let failure = |failure: ares_core::StlPlateFailure,
                    diagnostics: &mut DiagnosticLog,
                    completed: &mut Vec<(u32, SlicedPlate)>| {
+        for event in saved_diagnostics.borrow_mut().drain(..) {
+            diagnostics.saved_project_diagnostic(event);
+        }
         slice_failure(
             (input, output),
             (diagnostics, no_check),
@@ -67,7 +73,7 @@ pub(super) fn slice_arranged(
             (diagnostics, no_check, strict),
             plate,
             (statistics, timer),
-            completed,
+            (completed, saved_diagnostics),
         )
         .map_err(|error| error.with_stl_reports((id, None), std::mem::take(completed)))?;
         timer = SliceTimer::start(time_limit);
@@ -151,7 +157,10 @@ pub(super) fn publish(
         report,
     }: SlicedStlPlate,
     (statistics, timer): (bool, Option<SliceTimer>),
-    completed: &mut Vec<(u32, SlicedPlate)>,
+    (completed, saved_diagnostics): (
+        &mut Vec<(u32, SlicedPlate)>,
+        &std::cell::RefCell<Vec<ares_core::SavedProjectDiagnostic>>,
+    ),
 ) -> Result<(), CliFailure> {
     slicing::check_direct(
         (diagnostics, no_check, strict),
@@ -161,6 +170,17 @@ pub(super) fn publish(
         &report.upward_machines,
     )?;
     let gcode = output.with_file_name(format!("plate_{id}.gcode"));
+    let mut deferred = Vec::new();
+    for event in saved_diagnostics.borrow_mut().drain(..) {
+        if matches!(
+            event,
+            ares_core::SavedProjectDiagnostic::MissingNozzleGroup { .. }
+        ) {
+            deferred.push(event);
+        } else {
+            diagnostics.saved_project_diagnostic(event);
+        }
+    }
     if gcode
         .parent()
         .is_some_and(|parent| !parent.as_os_str().is_empty())
@@ -181,6 +201,9 @@ pub(super) fn publish(
             crate::statistics::write_sidecar(&gcode, &processed.result, id, &report)?;
         }
     }
+    for event in deferred {
+        diagnostics.saved_project_diagnostic(event);
+    }
     completed.push((id, report));
     if let Some(timer) = timer {
         timer.check(output, diagnostics, completed)?;
@@ -189,14 +212,17 @@ pub(super) fn publish(
 }
 
 pub(super) fn export_slicedata(
-    args: &crate::args::DirectSliceArgs,
+    args: &mut crate::args::DirectSliceArgs,
     output: &Path,
     completed: &[(u32, SlicedPlate)],
 ) -> Result<(), CliFailure> {
-    let dir = args.slice_export_slicedata();
+    let dir = args.slice_export_slicedata().map(Path::to_path_buf);
     let verbose = args.diagnostics.debug_level() >= 4;
     for (plate, report) in completed {
-        crate::slice_cache::export(dir, *plate, output, report, verbose)?;
+        crate::slice_cache::export(
+            (dir.as_deref(), *plate, output, report, verbose),
+            &mut args.diagnostics,
+        )?;
     }
     Ok(())
 }

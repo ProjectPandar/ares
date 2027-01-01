@@ -13,7 +13,7 @@ pub(super) fn bbl_exclude_object_enabled(
     traversal: &PreparedPostClassicTraversal,
     is_bbl: bool,
 ) -> bool {
-    (is_bbl && super::header::enabled(traversal))
+    (is_bbl && super::header::enabled(traversal) && !super::calibration::is_active(traversal))
         || traversal.resolved.views.full.process.print.exclude_object.0
 }
 
@@ -160,21 +160,8 @@ impl ObjectLabels {
 }
 
 fn encode_base64(bytes: [u8; 8]) -> [u8; 12] {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut output = [b'='; 12];
-    for (chunk_index, chunk) in bytes.chunks(3).enumerate() {
-        let value = (u32::from(chunk[0]) << 16)
-            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
-            | u32::from(*chunk.get(2).unwrap_or(&0));
-        let output_index = chunk_index * 4;
-        output[output_index] = ALPHABET[((value >> 18) & 63) as usize];
-        output[output_index + 1] = ALPHABET[((value >> 12) & 63) as usize];
-        if chunk.len() > 1 {
-            output[output_index + 2] = ALPHABET[((value >> 6) & 63) as usize];
-        }
-        if chunk.len() > 2 {
-            output[output_index + 3] = ALPHABET[(value & 63) as usize];
-        }
-    }
+    let encoded = crate::base64::encode(&bytes);
+    let mut output = [0_u8; 12];
+    output.copy_from_slice(encoded.as_bytes());
     output
 }

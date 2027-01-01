@@ -1,0 +1,21 @@
+{
+  "type": "machine",
+  "from": "User",
+  "name": "My Printer",
+  "version": "2.5.0.0",
+  "instantiation": "true",
+  "inherits": "Bambu Lab X1 Carbon 0.4 nozzle",
+  "printer_settings_id": "My Printer",
+  "print_host": "http://printer.invalid",
+  "print_host_webui": "http://web.invalid",
+  "printhost_apikey": "secret-key",
+  "printhost_cafile": "/tmp/ca.pem",
+  "printhost_user": "bob",
+  "printhost_password": "pw",
+  "printhost_port": "8883",
+  "bed_custom_texture": "/home/indexyz/ares-evidence/w35/todo746/fixture/beds/texture.PNG",
+  "bed_custom_model": "/home/indexyz/ares-evidence/w35/todo746/fixture/beds/model.stl",
+  "hotend_cooling_rate": [
+    "3"
+  ]
+}

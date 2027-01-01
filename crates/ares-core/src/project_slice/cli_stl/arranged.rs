@@ -24,7 +24,13 @@ pub fn arranged_instance_placements(
     arrange_options: (bool, Option<bool>),
     orientation_diagnostic: Option<crate::OrientationDiagnostic<'_>>,
     transforms: &[crate::CliSavedProjectTransform],
-) -> Result<Vec<ArrangedInstancePlacement>, SliceError> {
+) -> Result<
+    (
+        Vec<ArrangedInstancePlacement>,
+        Vec<crate::SavedProjectDiagnostic>,
+    ),
+    SliceError,
+> {
     let saved_first = matches!(models.first(), Some(CliModel::Saved(_)));
     let mut model = Project::from_cli_models(models);
     crate::apply_cli_transforms(&mut model, transforms)?;
@@ -48,7 +54,7 @@ pub fn arranged_instance_placements(
             profile,
             None,
             (arrange_options.0, arrange_options.1, false),
-            (None, None),
+            (None, None, None),
         )?;
         if has_presets {
             crate::project_slice::run_preset_stages(
@@ -72,7 +78,8 @@ pub fn arranged_instance_placements(
                 faces,
             });
         }
-        Ok(placements)
+        let palette = loaded.project.cli_palette_diagnostics(source.overrides)?;
+        Ok((placements, palette))
     })
 }
 

@@ -10,6 +10,19 @@ impl PlaterSession {
                 transforms.push(((object.id(), instance.instance_id()), instance.transform()));
             }
         }
+        let labels = self
+            .project
+            .objects()
+            .iter()
+            .flat_map(|object| {
+                object.instances().iter().map(move |instance| {
+                    (
+                        (object.id(), instance.instance_id()),
+                        instance.identify_id(),
+                    )
+                })
+            })
+            .collect();
         let plates = self
             .plates
             .plates
@@ -38,6 +51,7 @@ impl PlaterSession {
             .collect();
         PlaterEdits {
             transforms,
+            labels,
             plates: Some(plates),
             object_order: Some(
                 self.project

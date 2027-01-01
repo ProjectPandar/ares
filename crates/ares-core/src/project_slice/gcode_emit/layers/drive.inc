@@ -182,13 +182,7 @@
         }
         // GCode.cpp:5139-5144 unions the actual filament instance lists.
         // Build membership before the existing tracked layer-start insertion.
-        if state.tags.is_bbl() {
-            state.layer_object_labels = label_inventory.layer(
-                by_tool
-                    .iter()
-                    .flat_map(|(_, tour)| tour.instances.iter().map(|entry| entry.instance.label_id)),
-            );
-        }
+        update_layer_object_labels(state, traversal, &label_inventory, &by_tool);
         let belt_past_first_layer = boundary::belt::prepare(traversal, &entries, support_layers, state);
         let boundary = boundary::append(
             output,
@@ -202,7 +196,7 @@
                 first_layer_bounds,
             },
             boundary::LayerBoundary {
-                layer_index: chunk_index,
+                layer_index: chunk_index, object_index: layer_object,
                 layer_z,
                 layer_height,
                 first_layer,

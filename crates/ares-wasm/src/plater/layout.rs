@@ -1,5 +1,6 @@
 use super::{PlaterSession, scene};
 use crate::scene::{SceneInstance, ScenePlate};
+use ares_core::Transform3d;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -21,6 +22,8 @@ struct Layout<'a> {
     spiral_vase_notices: Vec<NoticeJson>,
     #[serde(rename = "wipeTowerNotices", skip_serializing_if = "Vec::is_empty")]
     tower_notices: Vec<TowerNoticeJson>,
+    #[serde(rename = "plateInfoNotices", skip_serializing_if = "Vec::is_empty")]
+    plate_info_notices: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -63,11 +66,19 @@ struct LayoutObject {
     painted: scene::PaintedChannels,
 }
 
+/// Affine matrix in Three.js column-major order (`Geometry::Transformation::get_matrix`,
+/// `Geometry.hpp:477`).
+fn column_major(transform: Transform3d) -> [f64; 16] {
+    transform.to_column_major()
+}
+
 #[derive(Serialize)]
 struct LayoutVolume {
     id: u32,
     #[serde(flatten)]
     filaments: scene::SceneVolumeFilaments,
+    /// The part's transform (`SceneVolume.matrix`), so volume-mode transforms reach the viewport.
+    matrix: [f64; 16],
     options: std::collections::BTreeMap<String, String>,
 }
 
@@ -153,6 +164,7 @@ impl PlaterSession {
                 }
             })
             .collect();
+        let plate_info_notices = self.session.take_plate_info_notices();
         let plate_rule_values = self.session.plate_rule_values().map_err(super::js_error)?;
         let project = self.session.project();
         let layout = Layout {
@@ -181,6 +193,7 @@ impl PlaterSession {
                             .map(|(volume_index, volume)| LayoutVolume {
                                 id: volume.id(),
                                 filaments: scene::volume_filaments(object, volume),
+                                matrix: column_major(volume.transform()),
                                 options: project.volume_options(index, volume_index),
                             })
                             .collect(),
@@ -198,6 +211,7 @@ impl PlaterSession {
             plate_rule_values,
             spiral_vase_notices,
             tower_notices,
+            plate_info_notices,
         };
         Ok(serde_json::to_string(&layout).expect("plater layout serializes"))
     }

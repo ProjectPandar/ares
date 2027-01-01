@@ -48,6 +48,7 @@ test("damaged model warning, (Repair) notice, repair message and one undo row", 
   await repair.click();
   const notice = page.getByTestId("fix-model-notice");
   await expect(notice).toContainText("The following model object has been repaired:");
+  await expect(notice).toHaveAttribute("data-level", "print-info-short");
   await expect(warning).toHaveCount(0);
   await page.screenshot({ path: `${artifacts}repaired.png` });
 
@@ -127,9 +128,15 @@ test("keep_painting stored value controls whether Fix Model drops painting", asy
     await page.getByRole("menu", { name: "Modify" }).getByRole("menuitem", { name: "Fix Model", exact: true }).click();
   };
   await fix();
-  await expect(page.getByTestId("fix-model-notice").first()).toContainText(
-    "Custom supports and color painting were removed before repairing.",
-  );
+  const painting = page.getByTestId("painting-removed-notice");
+  await expect(painting).toContainText("Custom supports and color painting were removed before repairing.");
+  await expect(painting).toHaveAttribute("data-level", "print-info");
+  const result = page.getByTestId("fix-model-notice");
+  await expect(result).toContainText("The following model object has been repaired:");
+  await expect(result).toHaveAttribute("data-level", "print-info-short");
+  await painting.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(painting).toHaveCount(0);
+  await expect(result).toBeVisible();
   await page.evaluate(() => {
     const record = JSON.parse(localStorage.getItem("ares.config") ?? "null") ?? {
       version: 1,
@@ -151,12 +158,9 @@ test("keep_painting stored value controls whether Fix Model drops painting", asy
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${PAINTED}`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await fix();
-  await expect(page.getByTestId("fix-model-notice").first()).toContainText(
-    "The following model object has been repaired:",
-  );
-  await expect(page.getByTestId("fix-model-notice")).not.toContainText(
-    "Custom supports and color painting were removed before repairing.",
-  );
+  await expect(page.getByTestId("fix-model-notice")).toContainText("The following model object has been repaired:");
+  await expect(page.getByTestId("fix-model-notice")).toHaveAttribute("data-level", "print-info-short");
+  await expect(page.getByTestId("painting-removed-notice")).toHaveCount(0);
 });
 
 test("Escape clears the load info line; selecting shows it again", async ({ page }) => {
@@ -221,7 +225,7 @@ test("several selected instances of one object count objects not rows", async ({
   const info = page.getByTestId("object-info-notice");
   await expect(info).toContainText("Object name: cut-prism.stl");
   await instance(2).click({ modifiers: ["Control"] });
-  await expect(info).toHaveText("Number of currently selected objects: 1");
+  await expect(info.locator(".notification-body p")).toHaveText("Number of currently selected objects: 1");
   await instance(3).click({ modifiers: ["Control"] });
   await expect(info).toHaveCount(0);
   writeFileSync(

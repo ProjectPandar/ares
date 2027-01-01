@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CutDowel, CutPlug, CutSnap } from "@ares-slicer/wasm";
 import { expect, type Page, type TestInfo } from "@playwright/test";
@@ -8,13 +8,8 @@ import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { expectFamilyScene, familyArchive, lanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
-import {
-  expectCutArchive,
-  expectSceneGeometry,
-  exportedGeometry,
-  nativeCut,
-  type PublicScene,
-} from "./planarCutOracle";
+import { expectCutArchive, expectSceneGeometry, exportedGeometry, type PublicScene } from "./planarCutOracle";
+import { connectorAt, cutPlane, planeRequest, runCut, type CutRequest } from "./cutProbe";
 import { orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
@@ -82,25 +77,22 @@ async function saveUnchanged(page: Page, path: string, scene: PublicScene) {
   expect(await call<PublicScene>(page, "scene")).toEqual(scene);
 }
 
-function inputFor(info: TestInfo, { mode, order }: CutCase) {
-  const input = info.outputPath("connector-list.json");
-  mkdirSync(dirname(input), { recursive: true });
-  const types = { plug: "Plug", dowel: "Dowel", snap: "Snap" };
+function requestFor({ order }: CutCase): CutRequest {
+  const plane = cutPlane(bedZ);
   const connectors = order.map((kind) => {
     const value = values[kind];
-    return {
-      type: types[kind],
-      style: "Prism",
-      shape: kind === "dowel" ? "Square" : "Circle",
-      center: value.center,
+    return connectorAt(plane, {
+      type: kind,
+      style: "prism",
+      shape: kind === "dowel" ? "square" : "circle",
+      center: value.center as [number, number],
       radius: value.radius,
       height: "depthPerSide" in value ? value.depthPerSide : value.depth,
       radius_tolerance: value.radiusTolerance,
       height_tolerance: value.heightTolerance,
-    };
+    });
   });
-  writeFileSync(input, JSON.stringify({ name: mode, bed_z: bedZ, connectors }));
-  return input;
+  return planeRequest({ plane, connectors, slice: false });
 }
 
 async function expectArchive(page: Page, path: string, { order }: CutCase, retainedId?: string) {
@@ -144,14 +136,14 @@ const otherMembers = (ids: readonly string[], member: number) => ids.filter((_, 
 
 async function oracle(page: Page, scenario: CutCase, lane: Lane, info: TestInfo) {
   const probe = oraclePath(
-    "ARES_ORCA_CUT_CONNECTOR_LIST_BIN",
+    "ARES_ORCA_CUT_PLANE_BIN",
     "Orca ordered connector-list cut probe",
-    "pinned Cut::perform_with_plane",
+    "tools/chain-probe/cut-plane.nix",
   );
   test.skip(probe === null, "The ordered connector-list probe is required");
   test.skip(orcaPlateReference(lane) === null, `The ${lane} Orca reference is required`);
-  const { project, receipt } = nativeCut(probe!, fixture, scenario.mode, info, inputFor(info, scenario));
-  expect(receipt).toMatchObject({ schema: 10, bed_z: bedZ, object_count: 3, volume_count: 9 });
+  const { project, receipt } = runCut(probe!, fixture, requestFor(scenario), info);
+  expect(receipt).toMatchObject({ bed_z: bedZ, object_count: 3, volume_count: 9 });
   const reopened = receipt.reopened_objects!;
   expect(reopened).toHaveLength(3);
   const archive = await expectArchive(page, project, scenario);

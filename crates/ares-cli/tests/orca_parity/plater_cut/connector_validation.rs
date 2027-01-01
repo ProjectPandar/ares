@@ -1,0 +1,298 @@
+//! Connector checks (`GLGizmoCut.cpp:3240-3360`) and applying stored connectors
+//! (`GLGizmoCut.cpp:3505-3535`).
+
+use std::io::{Cursor, Read};
+
+use super::cut_support::plug_template;
+use crate::runner::repo_root;
+use ares_core::{
+    ConfigOverrides, CutConnectorShape as Shape, CutConnectorStyle as Style,
+    CutConnectorType as Kind, CutFrame, PlaterSession, ProjectVolumeType,
+};
+
+#[path = "connector_validation_extents.rs"]
+mod extents;
+use extents::{CheckCtx, check_direction, directions};
+
+const PRISM: &str = "tests/parity/planar-cut/cut-prism.3mf";
+
+fn prism() -> Vec<u8> {
+    std::fs::read(repo_root().join(PRISM)).unwrap()
+}
+
+fn open() -> (PlaterSession, ares_core::CutPlaneState) {
+    let mut session = PlaterSession::load(prism()).unwrap();
+    let state = session.cut_plane_open(0, 0).unwrap();
+    (session, state)
+}
+
+fn cut_entries(archive: &[u8]) -> Vec<(u64, u64, u64)> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(archive)).unwrap();
+    let Ok(mut file) = zip.by_name("Metadata/cut_information.xml") else {
+        return Vec::new();
+    };
+    let mut text = String::new();
+    file.read_to_string(&mut text).unwrap();
+    let mut entries = Vec::new();
+    for fragment in text.split("<cut_id ").skip(1) {
+        let parse = |key: &str| -> u64 {
+            let start = fragment.find(&format!("{key}=\"")).unwrap() + key.len() + 2;
+            fragment[start..start + fragment[start..].find('"').unwrap()]
+                .parse()
+                .unwrap()
+        };
+        entries.push((parse("id"), parse("check_sum"), parse("connectors_cnt")));
+    }
+    entries
+}
+
+#[test]
+fn connector_validation_reports_contour_object_and_overlap() {
+    let (mut session, state) = open();
+    let center = state.center;
+    let connector = session
+        .cut_connector_add_with(center, plug_template())
+        .unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert!(validation.valid_contour);
+    assert!(validation.invalid.is_empty(), "{validation:?}");
+    assert_eq!(
+        (
+            validation.outside_contour,
+            validation.outside_object,
+            validation.overlap
+        ),
+        (0, 0, false)
+    );
+
+    session
+        .cut_connector_add_with([center[0] + 2.0, center[1], center[2]], plug_template())
+        .unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert_eq!(validation.invalid, vec![0, 1]);
+    assert!(validation.overlap);
+    assert_eq!(validation.outside_contour, 0);
+    assert_eq!(validation.outside_object, 0);
+
+    let mut tall = connector.clone();
+    tall.position[0] = 3.5;
+    tall.height = 7.0;
+    session.cut_connectors_replace(vec![tall]).unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert_eq!(validation.invalid, vec![0]);
+    assert_eq!(validation.outside_object, 1);
+    assert_eq!(validation.outside_contour, 0);
+
+    let mut edge = connector.clone();
+    edge.position[0] = 4.5;
+    session.cut_connectors_replace(vec![edge]).unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert_eq!(validation.invalid, vec![0]);
+    assert_eq!(validation.outside_contour, 1);
+    assert_eq!(validation.outside_object, 0);
+
+    assert!(
+        session
+            .cut_connector_add_with([center[0] + 6.0, center[1], center[2]], plug_template())
+            .is_err()
+    );
+    assert_eq!(session.cut_plane_connectors().unwrap().len(), 1);
+    assert!(
+        session
+            .cut_connector_move(0, [center[0] + 6.0, center[1], center[2]])
+            .is_err()
+    );
+}
+
+#[test]
+fn stored_connectors_cut_builds_tools_and_cut_information() {
+    for keep_paint in [false, true] {
+        let (mut session, state) = open();
+        session
+            .cut_connector_add_with(state.center, plug_template())
+            .unwrap();
+        let frame = CutFrame {
+            center: state.center,
+            rotation: state.rotation,
+        };
+        session
+            .cut_with_stored_connectors((0, 0), frame, Default::default(), keep_paint)
+            .unwrap();
+        let objects = session.project().objects();
+        assert_eq!(objects.len(), 2);
+        for object in objects {
+            assert_eq!(object.instances().len(), 1);
+            assert_eq!(object.volumes().len(), 2);
+            assert_eq!(
+                object.volumes()[0].volume_type(),
+                ProjectVolumeType::ModelPart
+            );
+            assert_eq!(object.volumes()[1].name(), "Connector-1");
+        }
+        assert_eq!(
+            objects[0].volumes()[1].volume_type(),
+            ProjectVolumeType::NegativeVolume
+        );
+        assert_eq!(
+            objects[1].volumes()[1].volume_type(),
+            ProjectVolumeType::ModelPart
+        );
+        assert!(session.cut_plane_state().is_none());
+        let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+        let entries = cut_entries(&saved);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0], entries[1]);
+        assert_eq!(entries[0].2, 1);
+        assert_ne!(entries[0].0, 0);
+        assert_eq!(entries[0].1, 2);
+    }
+}
+
+#[test]
+fn stored_connectors_refuse_invalid_connectors() {
+    let (mut session, state) = open();
+    let connector = session
+        .cut_connector_add_with(state.center, plug_template())
+        .unwrap();
+    let mut edge = connector;
+    edge.position[0] = 4.5;
+    session.cut_connectors_replace(vec![edge]).unwrap();
+    let frame = CutFrame {
+        center: state.center,
+        rotation: state.rotation,
+    };
+    assert!(
+        session
+            .cut_with_stored_connectors((0, 0), frame, Default::default(), false)
+            .is_err()
+    );
+    assert_eq!(session.project().objects().len(), 1);
+    assert!(session.cut_plane_state().is_some());
+}
+
+#[test]
+fn connector_contour_checks_each_volume() {
+    let input =
+        std::fs::read(repo_root().join("tests/parity/planar-cut/clone-multivolume.3mf")).unwrap();
+    let model = super::rewrite_archive(&input, |name, text| {
+        (name == "3D/3dmodel.model").then(|| {
+            text.replacen(
+                "transform=\"1 0 0 0 1 0 0 0 1 10 0 0\"",
+                "transform=\"1 0 0 0 1 0 0 0 1 5 0 0\"",
+                1,
+            )
+        })
+    });
+    let mut session = PlaterSession::load(model).unwrap();
+    let state = session.cut_plane_open(0, 0).unwrap();
+    session
+        .cut_connector_add_with(state.center, plug_template())
+        .unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert_eq!(validation.outside_contour, 0, "{validation:?}");
+    assert_eq!(validation.outside_object, 0, "{validation:?}");
+}
+
+#[test]
+fn connector_mesh_box_uses_real_shape_and_style_extents() {
+    const COS1: f64 = 0.999_847_695_156_391_3;
+    const S3: f64 = 0.866_025_403_784_438_6;
+    const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
+    const H: f64 = 0.965_925_826_437_334_3;
+    let radial = |shape: Shape| match shape {
+        Shape::Circle => [-COS1, COS1, -1.0, 1.0],
+        Shape::Triangle => [-S3, S3, -0.5, 1.0],
+        Shape::Square => [-1.0, 1.0, -1.0, 1.0],
+        Shape::Hexagon => [-S3, S3, -1.0, 1.0],
+    };
+    let dowel_frustum = |shape: Shape| match shape {
+        Shape::Circle => [-1.0, 1.0, -1.0, 1.0],
+        Shape::Triangle => [-H, D, -H, D],
+        Shape::Square => [-D, D, -D, D],
+        Shape::Hexagon => [-H, H, -H, H],
+    };
+    // Unit-mesh extents from the original 2.5.5 meshes (its_make_cylinder,
+    // its_make_frustum, its_make_frustum_dowel, its_make_snap).
+    let extents = |kind: Kind, style: Style, shape: Shape| -> [f64; 6] {
+        let xy = match (kind, style) {
+            (Kind::Snap, _) => [
+                -1.130_434_782_608_695_6,
+                1.130_434_782_608_695_6,
+                -0.963_413_268_102_811_7,
+                0.963_413_268_102_811_7,
+            ],
+            (Kind::Dowel, Style::Frustum) => dowel_frustum(shape),
+            _ => radial(shape),
+        };
+        let z = if kind == Kind::Dowel && style == Style::Frustum {
+            (-1.0, 1.0)
+        } else {
+            (0.0, 1.0)
+        };
+        [xy[0], xy[1], xy[2], xy[3], z.0, z.1]
+    };
+    let (mut session, _state) = open();
+    let radius = 1.25;
+    let height = 3.0;
+    let mut checked = 0;
+    let shapes = [
+        Shape::Triangle,
+        Shape::Square,
+        Shape::Hexagon,
+        Shape::Circle,
+    ];
+    let mut combos = Vec::new();
+    for shape in shapes {
+        for kind in [Kind::Plug, Kind::Dowel, Kind::Snap] {
+            for style in [Style::Prism, Style::Frustum] {
+                combos.push((shape, kind, style));
+            }
+        }
+    }
+    for (shape, kind, style) in combos {
+        let ctx = CheckCtx {
+            kind,
+            style,
+            shape,
+            e: extents(kind, style, shape),
+            radius,
+            height,
+        };
+        for dir in directions() {
+            check_direction(&mut session, dir, &ctx, &mut checked);
+        }
+    }
+    // Original +45 Plug/Prism/Triangle +x case: the box support is smaller
+    // than the radius there, so the original contour check rejects it first.
+    let mut session = session;
+    let state = session.cut_plane_set_rotation([0.0, 0.0, 45.0]).unwrap();
+    let r = state.rotation;
+    let e = extents(Kind::Plug, Style::Prism, Shape::Triangle);
+    let mut x_max = f64::NEG_INFINITY;
+    for index in 0..8 {
+        let lx = if index & 1 == 0 { e[0] } else { e[1] } * radius;
+        let ly = if index & 2 == 0 { e[2] } else { e[3] } * radius;
+        let lz = if index & 4 == 0 { e[4] } else { e[5] } * height;
+        x_max = x_max.max(r[0] * lx + r[3] * ly + r[6] * lz);
+    }
+    let world = [
+        state.bounds_max[0] - x_max + 0.01,
+        state.center[1],
+        state.center[2],
+    ];
+    let mut connector = plug_template();
+    connector.attributes.shape = Shape::Triangle;
+    connector.radius = radius as f32;
+    connector.height = height as f32;
+    connector.rotation = r;
+    connector.position = [
+        world[0] - state.instance_offset[0],
+        world[1] - state.instance_offset[1],
+        world[2] - state.instance_offset[2],
+    ];
+    session.cut_connectors_replace(vec![connector]).unwrap();
+    let validation = session.cut_connector_validation().unwrap();
+    assert_eq!(validation.outside_contour, 1, "{validation:?}");
+    assert_eq!(validation.outside_object, 0, "{validation:?}");
+    assert_eq!(checked, 4 * 3 * 2 * 6 * 2);
+}

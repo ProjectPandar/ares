@@ -263,6 +263,7 @@ fn precheck(
         (
             context.cli_bed_reduction(),
             context.saved_project_diagnostic_callback(),
+            None,
         ),
     );
     if let Some(report) = source.sliced_plate.as_deref_mut() {
@@ -336,7 +337,10 @@ fn precheck(
                     skip_fresh_stl,
                     ..Default::default()
                 },
-                Some((&preparation, source.overrides)),
+                state::PlatePreparation {
+                    preparation: Some((&preparation, source.overrides)),
+                    saved_diagnostic: context.saved_project_diagnostic_callback(),
+                },
                 |project| {
                     // OrcaSlicer.cpp:6925–6932 updates shared result fields after the
                     // volume and triangle checks, before applying the per-plate config.
@@ -349,7 +353,7 @@ fn precheck(
                     ));
                 },
             )?;
-            Ok((id, state))
+            Ok::<_, SliceError>((id, state))
         })
         .collect::<Result<_, _>>()?;
     Ok((states, upward, arranged_layout))

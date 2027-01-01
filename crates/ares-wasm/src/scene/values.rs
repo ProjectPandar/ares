@@ -20,13 +20,15 @@ pub(super) struct SceneMetadata<'a> {
     pub(super) plates: Vec<ScenePlate>,
     pub(super) settings: Option<SceneSettings<'a>>,
     #[serde(rename = "substitutedSettings", skip_serializing_if = "Vec::is_empty")]
-    pub(super) substituted_settings: Vec<&'a str>,
+    pub(super) substituted_settings: Vec<&'a ares_core::ConfigSubstitution>,
     #[serde(rename = "filamentSlots", skip_serializing_if = "Option::is_none")]
     pub(super) filament_slots: Option<ares_core::FilamentSlots>,
     #[serde(rename = "modelFile", skip_serializing_if = "Option::is_none")]
     pub(super) model_file: Option<ModelFileInfo>,
     #[serde(rename = "plateRuleValues")]
     pub(super) plate_rule_values: BTreeMap<String, String>,
+    #[serde(rename = "calibrationEdits", skip_serializing_if = "Option::is_none")]
+    pub(super) calibration_edits: Option<&'a ares_core::CalibrationPresetEdits>,
 }
 
 #[derive(Serialize)]
@@ -49,6 +51,12 @@ pub(super) struct SceneObject<'a> {
     /// `ModelObject::is_cut`: valid cut information is attached.
     #[serde(rename = "isCut")]
     pub(super) is_cut: bool,
+    /// `ModelObject::has_connectors`: cut connector information is present.
+    #[serde(rename = "hasCutConnectors")]
+    pub(super) has_cut_connectors: bool,
+    /// `GLGizmoSimplify::add_simplify_suggestion_notification` (one volume, >= 1,000,000 triangles).
+    #[serde(rename = "simplifySuggestion")]
+    pub(super) simplify_suggestion: bool,
     /// `ModelObject::layer_height_profile` has more than four values.
     #[serde(rename = "hasVariableLayer")]
     pub(super) has_variable_layer: bool,
@@ -106,6 +114,9 @@ pub(crate) struct ScenePlate {
     pub(crate) id: u32,
     /// `PartPlate::get_plate_name`; empty when unset.
     pub(crate) name: String,
+    /// The plate's own `bed_type` metadata, else None (project bed type).
+    #[serde(rename = "bedType", skip_serializing_if = "Option::is_none")]
+    pub(crate) bed_type: Option<String>,
     /// The plate's origin in the plater scene; plater sessions only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<[f64; 2]>,
@@ -116,6 +127,10 @@ pub(crate) struct ScenePlate {
     /// Instances on the plate that are outside it (`instance_outside_set`); plater sessions only.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) outside: Vec<[u32; 3]>,
+    /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): the plate sets a bed type, print
+    /// sequence, first/other-layers sequences or spiral mode.
+    #[serde(rename = "hasPlateSettings")]
+    pub(crate) has_plate_settings: bool,
 }
 
 #[derive(Serialize)]

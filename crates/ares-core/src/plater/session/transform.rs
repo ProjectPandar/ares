@@ -5,10 +5,10 @@ use std::collections::BTreeSet;
 
 use super::{PlaterSession, keys};
 use crate::SliceError;
+use crate::plater::CoordinateType;
 use crate::plater::flatten_instance;
 use crate::plater::plate_list::InstanceKey;
-use crate::plater::selection::{self, SyncRotationType};
-use crate::plater::{CoordinateType, coordinates};
+use crate::plater::selection::{self, SelectionMode, SelectionOperation, SyncRotationType};
 
 impl PlaterSession {
     /// A move by `displacement` in world coordinates: `Selection::translate`
@@ -50,22 +50,19 @@ impl PlaterSession {
         displacement: [f64; 3],
         coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
-        if !displacement.iter().all(|value| value.is_finite()) {
-            return Err(SliceError::InvalidInput(
-                "translation displacement must be finite".into(),
-            ));
-        }
         let selected = self.selected(instances)?;
-        coordinates::translate_selection(&mut self.project, &selected, displacement, coordinates);
-        for key in selected {
-            self.notify(key);
-        }
-        for key in keys(&self.project) {
-            if selection::drop_after_move(&mut self.project, key) {
-                self.notify(key);
-            }
-        }
-        Ok(())
+        let keys = selection::selection_keys_of_instances(
+            &self.project,
+            &selected.iter().copied().collect::<Vec<_>>(),
+        );
+        self.transform_selection(
+            SelectionMode::Instance,
+            &keys,
+            SelectionOperation::Translate {
+                displacement,
+                coordinates,
+            },
+        )
     }
 
     /// A rotation by `rotation` (radians, `Geometry::rotation_transform` order)
@@ -94,11 +91,15 @@ impl PlaterSession {
             ));
         }
         let selected = self.selected(instances)?;
-        let min_zs = self.min_zs();
-        selection::rotate(&mut self.project, &selected, rotation);
-        let objects = selected.into_iter().map(|(object, _)| object).collect();
-        self.finish_transform(&objects, min_zs);
-        Ok(())
+        let keys = selection::selection_keys_of_instances(
+            &self.project,
+            &selected.iter().copied().collect::<Vec<_>>(),
+        );
+        self.transform_selection(
+            SelectionMode::Instance,
+            &keys,
+            SelectionOperation::Rotate { radians: rotation },
+        )
     }
 
     /// Lay on Face: `Selection::flattening_rotate` (`Selection.cpp:1445-1470`), then

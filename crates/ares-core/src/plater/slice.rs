@@ -24,6 +24,18 @@ pub struct PlaterSlice<'a> {
     pub validate_print: bool,
 }
 
+fn with_session_calibration<'a>(
+    session: &PlaterSession,
+    mut context: SlicerContext<'a>,
+) -> SlicerContext<'a> {
+    if context.calibration.is_none()
+        && let Some(params) = session.calibration
+    {
+        context = context.with_calibration_params(params);
+    }
+    context
+}
+
 /// Live validation input for a session plate.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaterValidation<'a> {
@@ -80,6 +92,7 @@ pub async fn validate_plater_plate(
             custom_gcodes: None,
             downward: None,
             hub_ams: None,
+            stop_after_validation: false,
             edits: &edits,
             orientation_diagnostic: None,
         },
@@ -148,6 +161,7 @@ pub async fn slice_plater_plate(
             cli_mixed_filament_checks: false,
             validate_config: false,
             validate_loaded_config: false,
+            stop_after_validation: false,
             skip_modified_gcodes: false,
             orient: false,
             transforms: Vec::new(),
@@ -162,7 +176,7 @@ pub async fn slice_plater_plate(
         },
         metadata,
         true,
-        context,
+        with_session_calibration(session, context),
         Some(ArchiveSource::saved(SavedArchiveConfig::Secure)),
     )
 }
@@ -177,11 +191,14 @@ pub async fn slice_plater_with_profiles<'a>(
     context: SlicerContext<'_>,
 ) -> Result<ProcessedGCode, SliceError> {
     let composition = request.composition();
+    let source_filename = request.request().filename.to_owned();
     let request = ProfileSliceRequest {
         placement: crate::Placement::None,
         ..request.request()
     };
-    let context = context.with_gui_toolpath_outside_ok(true);
+    let context = with_session_calibration(session, context)
+        .with_gui_toolpath_outside_ok(true)
+        .with_source_filename(source_filename);
     let edits = session.edits_with_reloaded_towers()?;
     let request = (request, composition);
     crate::profiles::with_edited_profile_source(session.source(), request, &edits, |mut source| {
