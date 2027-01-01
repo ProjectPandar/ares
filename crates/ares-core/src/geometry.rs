@@ -32,6 +32,7 @@ mod rotation_scaling;
 pub mod section_cut;
 pub(crate) mod simplification;
 pub mod sinking_contour;
+pub(crate) mod smooth_normals;
 pub(crate) mod support_grid;
 mod tessellation;
 pub(crate) mod triangle_mesh_primitives;
