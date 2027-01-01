@@ -16,10 +16,29 @@
   display: grid;
   grid-template-rows: 1fr auto;
   min-height: 0;
+  padding: 0 var(--dialog-padding) 12px;
 }
 .daily-tip-text {
   overflow: auto;
-  padding: 8px;
+}
+.daily-tip-text > :first-child {
+  margin-top: 0;
+}
+.daily-tip-pages {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.daily-tip-pages button {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
 .daily-tip-text strong,
 .daily-tip-text em {
