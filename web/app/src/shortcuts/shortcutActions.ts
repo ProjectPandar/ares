@@ -1,5 +1,5 @@
 import { arrange } from "../state/arrange";
-import { slicePlateWithWarnings } from "../state/actions";
+import { startSlice } from "../state/actions";
 import { canExportSlicedFile, exportSlicedFile } from "../state/exports";
 import {
   canCopySelection,
@@ -212,7 +212,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
       );
     },
     run: () => {
-      void slicePlateWithWarnings().then((proceed) => host().navigate!(proceed ? "/preview" : "/prepare"));
+      void startSlice("plate").then((started) => host().navigate!(started ? "/preview" : "/prepare"));
     },
   }),
   ExportSlicedFile: action({

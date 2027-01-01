@@ -7,7 +7,7 @@ import {
   type ViewerRenderSettings,
 } from "@ares-slicer/wasm";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { setPreview, slicePlateWithWarnings, stepLayers, stepTopLayer } from "../state/actions";
+import { setPreview, startSlice, stepLayers, stepTopLayer } from "../state/actions";
 import { allPlatesState } from "../state/allPlatesState";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
@@ -199,8 +199,8 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
                 <button
                   className="link-button"
                   onClick={() =>
-                    void slicePlateWithWarnings().then((proceed) => {
-                      if (!proceed) void navigate({ to: "/prepare" });
+                    void startSlice("plate").then((started) => {
+                      if (!started) void navigate({ to: "/prepare" });
                     })
                   }
                 >

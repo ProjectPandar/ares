@@ -26,6 +26,7 @@ function warningMessage(scope: "plate" | "all", warnings: string[][]): string | 
 /** `on_action_slice_plate` / `on_action_slice_all` warning gate (`Plater.cpp:13787-13880`). */
 export async function confirmImexWarnings(scope: "plate" | "all"): Promise<boolean> {
   if (!useApp.getState().imexPreSliceWarnings) return true;
+  if (useApp.getState().plateImex?.isImex === false) return true;
   const warnings = await imexWarningsForCurrentSettings();
   if (!useApp.getState().imexPreSliceWarnings) return true;
   const message = warningMessage(scope, warnings);

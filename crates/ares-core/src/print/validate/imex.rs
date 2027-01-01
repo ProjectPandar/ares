@@ -2,9 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::{
     ObjectRef, OrcaInt, WarningLink,
-    arrangement::imex_zones::{
-        IMEX_PRIMARY_MODE, ImexRole, imex_primary_tool_for_mode, parse_imex_active_tools,
-    },
+    arrangement::imex_zones::{IMEX_PRIMARY_MODE, ImexRole, ImexRouting, imex_resolve_routing},
     project::{
         Project, effective_config::types::BoundedResolvedProjectConfig,
         raw_settings::ProjectSettingsRaw,
@@ -36,22 +34,12 @@ pub(crate) fn has_imex_multimaterial_conflict(
     }) {
         return true;
     }
-    let roster = crate::arrangement::imex_zones::find_active_tools(
-        &printer.imex_mode_names.0,
-        &printer.imex_mode_active_tools.0,
-        mode,
-    );
-    let primary = imex_primary_tool_for_mode(&roster);
     let map = &printer.physical_extruder_map.0;
-    !multicolor_block_reason(
-        roster.as_str(),
-        primary,
-        printer.imex_tools_per_gantry.0,
-        used,
-        map,
-    )
-    .unwrap_or_default()
-    .is_empty()
+    let used_1b: Vec<i32> = used.iter().map(|&slot| slot as i32 + 1).collect();
+    let routing = imex_resolve_routing(printer, mode, &used_1b, map);
+    !multicolor_block_reason(&routing, printer.imex_tools_per_gantry.0, used, map)
+        .unwrap_or_default()
+        .is_empty()
 }
 
 // Print.cpp:2013–2137 uses the first print object's mode and Print::extruders(true).
@@ -93,22 +81,14 @@ pub(super) fn block_reason(
         });
     }
 
-    let roster = printer
-        .imex_mode_names
-        .0
-        .iter()
-        .position(|name| name == mode)
-        .and_then(|row| printer.imex_mode_active_tools.0.get(row))
-        .map_or("", String::as_str);
-    let primary = imex_primary_tool_for_mode(roster);
     let map = &printer.physical_extruder_map.0;
-    let routed: BTreeSet<_> = used
-        .iter()
-        .filter_map(|&slot| map.get(slot).map(|tool| tool.0))
-        .collect();
+    let used_1b: Vec<i32> = used.iter().map(|&slot| slot as i32 + 1).collect();
+    let routing = imex_resolve_routing(printer, mode, &used_1b, map);
+    let primary = routing.primary_phys;
+    let routed: BTreeSet<_> = routing.routed_heads.iter().copied().collect();
     if used.len() > 1
         && let Some(reason) =
-            multicolor_block_reason(roster, primary, printer.imex_tools_per_gantry.0, used, map)
+            multicolor_block_reason(&routing, printer.imex_tools_per_gantry.0, used, map)
     {
         return Some(BlockReason {
             message: reason,
@@ -138,8 +118,7 @@ pub(super) fn block_reason(
 
 // IMEXHelpers.cpp:131–213 checks gantry topology before routing each colour.
 fn multicolor_block_reason(
-    roster: &str,
-    primary: i32,
+    routing: &ImexRouting,
     tools_per_gantry: i32,
     used: &[usize],
     map: &[OrcaInt],
@@ -158,6 +137,7 @@ fn multicolor_block_reason(
             }
         }
     }
+    let primary = routing.primary_phys;
     if primary < 0 {
         return Some("The active IDEX/IQEX mode does not define a primary tool, so multi-color printing cannot be scheduled. Open the printer settings IDEX/IQEX Modes editor and assign a Primary role to one tool.".to_owned());
     }
@@ -165,7 +145,7 @@ fn multicolor_block_reason(
     let primary_gantry = primary / tools_per_gantry;
     let mut gantries = BTreeSet::new();
     let mut span = BTreeSet::new();
-    for (tool, role) in parse_imex_active_tools(roster) {
+    for &(tool, role) in &routing.tools {
         let gantry = tool / tools_per_gantry;
         gantries.insert(gantry);
         if gantry == primary_gantry && role == ImexRole::Span {

@@ -2,12 +2,15 @@
 
 use std::collections::BTreeMap;
 
+use crate::OrcaInt;
 use crate::arrangement::imex_zones::{
-    IMEX_PRIMARY_MODE, find_active_tools, first_filament_for_physical_head,
-    imex_primary_tool_for_mode, parse_imex_active_tools, resolve_filament_for_head,
+    IMEX_PRIMARY_MODE, first_filament_for_physical_head, imex_resolve_routing,
+    resolve_filament_for_head,
 };
-use crate::options::{ProjectBedType, ProjectSettings, effective_physical_extruder_map};
-use crate::{OrcaInt, OrcaStrings};
+use crate::options::{
+    ProjectBedType, ProjectSettings, effective_physical_extruder_map,
+    filament_type_display_for_settings,
+};
 
 /// `MAXIMUM_EXTRUDER_NUMBER` (`libslic3r.h:70`).
 const MAXIMUM_EXTRUDER_NUMBER: usize = 64;
@@ -25,11 +28,10 @@ fn bed_temps(settings: &ProjectSettings) -> Option<&[OrcaInt]> {
     }
 }
 
-fn filament_type(types: &OrcaStrings, logical: Option<usize>) -> String {
+fn filament_type(settings: &ProjectSettings, logical: Option<usize>) -> String {
     logical
-        .and_then(|index| types.0.get(index))
+        .map(|index| filament_type_display_for_settings(settings, index))
         .filter(|name| !name.is_empty())
-        .cloned()
         .unwrap_or_else(|| "unknown".to_owned())
 }
 
@@ -50,20 +52,21 @@ pub fn collect_imex_warnings(
         return warnings;
     }
     let printer = &settings.printer.gcode;
-    let active = find_active_tools(
-        &printer.imex_mode_names.0,
-        &printer.imex_mode_active_tools.0,
-        mode,
-    );
-    let tools = parse_imex_active_tools(&active);
-    let primary_tool = imex_primary_tool_for_mode(&active);
     let pem = effective_physical_extruder_map(
         Some(&printer.physical_extruder_map),
         settings.project.print.nozzle_diameter.0.len(),
     );
-    let types = &settings.filament.gcode.filament_type;
-    let max_tool = types.0.len().min(MAXIMUM_EXTRUDER_NUMBER);
-    let active_tools: Vec<i32> = tools
+    let routing = imex_resolve_routing(printer, mode, used_slots_1b, &pem.0);
+    let primary_tool = routing.primary_phys;
+    let max_tool = settings
+        .filament
+        .gcode
+        .filament_type
+        .0
+        .len()
+        .min(MAXIMUM_EXTRUDER_NUMBER);
+    let active_tools: Vec<i32> = routing
+        .tools
         .iter()
         .map(|&(phys, _)| phys)
         .filter(|&phys| max_tool == 0 || (phys as usize) < max_tool)
@@ -72,21 +75,14 @@ pub fn collect_imex_warnings(
         return warnings;
     }
 
-    let primary_logical = used_slots_1b
-        .iter()
-        .find_map(|&slot| {
-            let zero_based = slot - 1;
-            (zero_based >= 0
-                && (zero_based as usize) < pem.0.len()
-                && pem.0[zero_based as usize].0 == primary_tool)
-                .then_some(zero_based as usize)
-        })
+    let primary_logical = (routing.primary_logical >= 0)
+        .then_some(routing.primary_logical as usize)
         .or_else(|| first_filament_for_physical_head(&pem.0, primary_tool));
     let bed_temps = bed_temps(settings);
     let primary_bed_temp = bed_temps
         .and_then(|temps| primary_logical.and_then(|logical| temps.get(logical)))
         .map_or(0, |temp| temp.0);
-    let primary_type = filament_type(types, primary_logical);
+    let primary_type = filament_type(settings, primary_logical);
 
     for tool in active_tools {
         if tool == primary_tool {
@@ -94,7 +90,7 @@ pub fn collect_imex_warnings(
         }
         let secondary_logical = resolve_filament_for_head(plate_head_map, &pem.0, tool)
             .or_else(|| usize::try_from(tool).ok());
-        let secondary_type = filament_type(types, secondary_logical);
+        let secondary_type = filament_type(settings, secondary_logical);
         if let (Some(temps), true) = (bed_temps, primary_bed_temp > 0)
             && let Some(logical) = secondary_logical
             && logical < temps.len()

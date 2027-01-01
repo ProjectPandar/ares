@@ -114,5 +114,5 @@ export async function imexWarningsForCurrentSettings(): Promise<string[][]> {
   });
   if (useApp.getState().plater !== initial.plater) return [];
   const modes = await initial.plater.plateImexModes(settings);
-  return modes.plates.map((plate) => plate.warnings ?? []);
+  return modes.plates.map((plate) => plate.warnings);
 }

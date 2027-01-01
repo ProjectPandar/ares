@@ -254,17 +254,10 @@ export function selectObject(id: number | null) {
   setSelectionMode("instance");
   useApp.setState(selectObjectState(id));
 }
-/** Slices the current plate after the pre-slice IMEX warning (`on_action_slice_plate`). */
-export async function slicePlateWithWarnings(): Promise<boolean> {
-  if (!(await confirmImexWarnings("plate"))) return false;
-  await slicePlate();
-  return true;
-}
-
-/** Slices all plates after the pre-slice IMEX warning (`on_action_slice_all`). */
-export async function sliceAllPlatesWithWarnings(): Promise<boolean> {
-  if (!(await confirmImexWarnings("all"))) return false;
-  await sliceAllPlates();
+/** `on_action_slice_plate` / `on_action_slice_all`: asks the question, starts the slice and returns whether it was started. */
+export async function startSlice(scope: "plate" | "all"): Promise<boolean> {
+  if (!(await confirmImexWarnings(scope))) return false;
+  void (scope === "plate" ? slicePlate() : sliceAllPlates());
   return true;
 }
 

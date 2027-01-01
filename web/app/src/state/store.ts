@@ -295,7 +295,7 @@ export interface AppState {
   /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
   splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
   /** Pending IDEX/IQEX pre-slice warning question (`Plater.cpp:13787-13880`). */
-  imexWarningPrompt: { message: string; resolve: (answer: { proceed: boolean; suppress: boolean }) => void } | null;
+  imexWarningPrompt: { message: string; resolve: (answer: { proceed: boolean }) => void } | null;
   /** A split refusal message (`wxMessageBox` / `warning_catcher`). */
   splitMessage: string | null;
   /** The Add Primitive size dialog while open (`PrimitiveSizeDialog`). */

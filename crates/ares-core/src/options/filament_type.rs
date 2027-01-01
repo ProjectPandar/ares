@@ -32,26 +32,64 @@ impl SliceOptions {
         )?
         .unwrap_or(false);
 
-        if !is_support {
-            return Ok(display(&filament_type, &filament_type));
-        }
-
-        if let Some(filament_id) =
-            optional_string_get_at(self.values().get("filament_id"), "filament_id", id)?
-        {
-            match filament_id.as_str() {
-                "GFS00" => return Ok(display("PLA-S", "Sup.PLA")),
-                "GFS01" => return Ok(display("PA-S", "Sup.PA")),
-                _ => {}
-            }
-        }
-
-        Ok(match filament_type.as_str() {
-            "PLA" => display("PLA-S", "Sup.PLA"),
-            "PA" => display("PA-S", "Sup.PA"),
-            _ => display(&filament_type, &filament_type),
-        })
+        let filament_id =
+            optional_string_get_at(self.values().get("filament_id"), "filament_id", id)?;
+        Ok(resolve_display(
+            &filament_type,
+            is_support,
+            filament_id.as_deref(),
+        ))
     }
+}
+
+fn resolve_display(
+    filament_type: &str,
+    is_support: bool,
+    filament_id: Option<&str>,
+) -> FilamentTypeDisplay {
+    if !is_support {
+        return display(filament_type, filament_type);
+    }
+    if let Some(filament_id) = filament_id {
+        match filament_id {
+            "GFS00" => return display("PLA-S", "Sup.PLA"),
+            "GFS01" => return display("PA-S", "Sup.PA"),
+            _ => {}
+        }
+    }
+    match filament_type {
+        "PLA" => display("PLA-S", "Sup.PLA"),
+        "PA" => display("PA-S", "Sup.PA"),
+        _ => display(filament_type, filament_type),
+    }
+}
+
+/// `DynamicPrintConfig::get_filament_type` (`PrintConfig.cpp:10733-10800`) over composed
+/// project settings; empty when the filament type option is missing or empty.
+pub(crate) fn filament_type_display_for_settings(
+    settings: &crate::ProjectSettings,
+    id: usize,
+) -> String {
+    let types = &settings.filament.gcode.filament_type.0;
+    let Some(filament_type) = types
+        .get(id)
+        .or_else(|| types.first())
+        .filter(|t| !t.is_empty())
+    else {
+        return String::new();
+    };
+    let support = &settings.filament.gcode.filament_is_support.0;
+    let is_support = support
+        .get(id)
+        .or_else(|| support.first())
+        .is_some_and(|flag| flag.0);
+    let ids = &settings.project.gcode.filament_ids.0;
+    let filament_id = ids
+        .get(id)
+        .or_else(|| ids.first())
+        .filter(|id| !id.is_empty())
+        .map(String::as_str);
+    resolve_display(filament_type, is_support, filament_id).displayed
 }
 
 fn first_string_entry(value: Option<&Value>, key: &str) -> Result<String, SliceError> {

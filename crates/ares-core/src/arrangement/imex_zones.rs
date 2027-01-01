@@ -14,6 +14,7 @@ use helpers::find_imex_mode_active_tools;
 mod grid;
 mod helpers;
 mod marker_plan;
+mod routing;
 pub use helpers::ImexRole;
 pub(crate) use helpers::{
     IMEX_GHOST_MAX_HEADS, find_active_tools, first_filament_for_physical_head,
@@ -24,6 +25,7 @@ pub(crate) use helpers::{
 pub use marker_plan::{
     ImexMarkerCarriage, ImexMarkerInput, ImexMarkerPlan, resolve_imex_marker_plan,
 };
+pub(crate) use routing::{ImexRouting, imex_resolve_routing};
 
 /// `kImexPrimaryMode` (`IMEXHelpers.hpp:27`): the mode with no parallel tools.
 pub const IMEX_PRIMARY_MODE: &str = "primary";

@@ -233,6 +233,9 @@
     font-weight: 650;
   }
 
+  & .notice.imex-warning-message {
+    white-space: pre-wrap;
+  }
   & .notice {
     margin: 0;
     border: 1px solid var(--border);

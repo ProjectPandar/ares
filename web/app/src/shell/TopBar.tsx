@@ -1,12 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import {
-  exportAllGcode,
-  exportGcode,
-  setTheme,
-  sliceAllPlatesWithWarnings,
-  slicePlateWithWarnings,
-} from "../state/actions";
+import { exportAllGcode, exportGcode, setTheme, startSlice } from "../state/actions";
 import { importFiles, importZipFiles, openProjectFile } from "../state/loadFiles";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { liveValidationHasError } from "../state/liveValidation";
@@ -201,8 +195,8 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
   const navigate = useNavigate();
   // MainFrame.cpp:2411-2415: the button posts the slice event, then selects Preview at once;
   // declining the IDEX/IQEX warning selects Prepare (`Plater.cpp:13787-13880`).
-  const sliceAndPreview = (start: () => Promise<boolean>) => {
-    void start().then((proceed) => void navigate({ to: proceed ? "/preview" : "/prepare" }));
+  const sliceAndPreview = (scope: "plate" | "all") => {
+    void startSlice(scope).then((started) => void navigate({ to: started ? "/preview" : "/prepare" }));
   };
   const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
   const slicePlateDisabled =
@@ -252,12 +246,12 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
             actions={[
               {
                 label: "Slice plate",
-                run: () => sliceAndPreview(slicePlateWithWarnings),
+                run: () => sliceAndPreview("plate"),
                 disabled: slicePlateDisabled,
               },
               {
                 label: "Slice all",
-                run: () => sliceAndPreview(sliceAllPlatesWithWarnings),
+                run: () => sliceAndPreview("all"),
                 disabled: sliceDisabled,
               },
             ]}
@@ -266,7 +260,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
           <button
             type="button"
             className="side-button slice-action"
-            onClick={() => sliceAndPreview(slicePlateWithWarnings)}
+            onClick={() => sliceAndPreview("plate")}
             disabled={slicePlateDisabled}
             title={blocker ?? undefined}
           >
