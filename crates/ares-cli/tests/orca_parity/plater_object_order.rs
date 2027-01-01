@@ -304,7 +304,7 @@ fn new_objects_get_backup_numbers_before_a_move() {
         [
             "3D/Objects/Cube_3.model",
             "3D/Objects/first.stl_1.model",
-            "3D/Objects/second_2.model"
+            "3D/Objects/second.stl_2.model"
         ]
     );
 }
