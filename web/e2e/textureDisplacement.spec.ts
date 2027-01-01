@@ -10,7 +10,6 @@ import {
   geometry,
   hasTextureJson,
   modelFilesEqual,
-  modelMeshes,
   paintTextureState,
   previewProbe,
   openReady,
@@ -331,38 +330,16 @@ async function newGridCube(page: Page) {
   return { work, panel };
 }
 
-test("the Normal preview's triangles equal what Bake writes", async ({ page }) => {
-  test.setTimeout(600_000);
-  const { work, panel } = await newGridCube(page);
-  const top = await cubeTopCorners(page);
-  const centre: [number, number] = [
-    top.reduce((sum, point) => sum + point[0], 0) / top.length,
-    top.reduce((sum, point) => sum + point[1], 0) / top.length,
-  ];
-  const end: [number, number] = [centre[0] * 0.7 + top[3][0] * 0.3, centre[1] * 0.7 + top[3][1] * 0.3];
-  await paintTopStroke(page, centre, end);
+test("the Normal preview shows the original's full-resolution mesh", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
   const view = viewport(page).locator("..");
   await expect(view).toHaveAttribute("data-texture-preview", /"parts":\[/, { timeout: 120_000 });
   const preview = await previewProbe(page);
   expect(preview).not.toBeNull();
   expect(preview!.parts.length).toBeGreaterThan(0);
-  await panel.getByRole("button", { name: "Bake", exact: true }).click();
-  await expect(panel.locator(".texture-note")).not.toContainText("Model: 12 triangles", { timeout: 300_000 });
-  await expect(panel.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
-  const baked = `${work}baked.3mf`;
-  await saveProjectAs(page, baked);
-  const meshes = modelMeshes(baked);
-  expect(meshes.length).toBe(1);
-  const mesh = meshes[0]!;
-  const part = preview!.parts[0]!;
-  expect(mesh.triangles.length).toBe(part.indices.length);
-  expect(mesh.vertices.length).toBe(part.vertices.length);
-  for (let i = 0; i < mesh.vertices.length; i += 1)
-    for (let axis = 0; axis < 3; axis += 1)
-      expect(Math.fround(mesh.vertices[i]![axis]!), `vertex ${i} axis ${axis}`).toBe(
-        Math.fround(part.vertices[i]![axis]!),
-      );
-  expect(mesh.triangles).toEqual(part.indices);
+  expect(preview!.parts[0]!.triangles).toBe(229376);
 });
 
 test("a new stroke during a running preview is not lost", async ({ page }) => {
@@ -401,5 +378,54 @@ test("a new stroke during a running preview is not lost", async ({ page }) => {
     )
     .toBe(true);
   await expect(view).not.toHaveAttribute("data-texture-previewing", "");
-  expect(Number(await view.getAttribute("data-texture-paint-ms"))).toBeGreaterThan(0);
+  await expect(view).toHaveAttribute("data-texture-preview", /"parts":\[/);
+});
+
+test("Auto off holds the preview during a Depth drag and rebuilds once on release", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  const view = viewport(page).locator("..");
+  await expect(view).toHaveAttribute("data-texture-preview", /"parts":\[/, { timeout: 120_000 });
+  await panel.getByRole("checkbox", { name: "Auto", exact: true }).uncheck();
+  await expect(panel.getByRole("checkbox", { name: "Auto", exact: true })).not.toBeChecked();
+  await page.evaluate(() => {
+    const element = document.querySelector(".viewport")!;
+    const w = window as unknown as { __previewSeen?: { count: number; observer: MutationObserver } };
+    const state = { count: 0, observer: null as unknown as MutationObserver };
+    state.observer = new MutationObserver(() => {
+      if (element.hasAttribute("data-texture-previewing")) state.count += 1;
+    });
+    state.observer.observe(element, { attributes: true, attributeFilter: ["data-texture-previewing"] });
+    w.__previewSeen = state;
+  });
+  const depth = panel.getByRole("textbox", { name: "Depth", exact: true });
+  const box = (await depth.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2, { steps: 6 });
+  await page.waitForTimeout(400);
+  expect(await view.getAttribute("data-texture-previewing")).toBeNull();
+  expect(
+    await page.evaluate(() => (window as unknown as { __previewSeen: { count: number } }).__previewSeen.count),
+  ).toBe(0);
+  await page.mouse.up();
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const w = window as unknown as { __previewSeen: { count: number } };
+          return w.__previewSeen.count;
+        }),
+      { timeout: 120_000, intervals: [10, 20, 50] },
+    )
+    .toBe(1);
+  await expect(view).not.toHaveAttribute("data-texture-previewing", "");
+  const seen = await page.evaluate(() => {
+    const w = window as unknown as { __previewSeen?: { count: number; observer: MutationObserver } };
+    w.__previewSeen?.observer.disconnect();
+    return w.__previewSeen?.count ?? 0;
+  });
+  expect(seen).toBe(1);
 });

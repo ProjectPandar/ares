@@ -189,7 +189,7 @@ export function modelMeshes(path: string) {
 /** The Normal preview probe stored on the viewport element. */
 export async function previewProbe(page: Page): Promise<{
   palette: [number, number, number][];
-  parts: { volume: number; vertices: number[][]; indices: number[][]; colors: number[] }[];
+  parts: { volume: number; triangles: number }[];
 } | null> {
   const text = await page.locator(".viewport").first().getAttribute("data-texture-preview");
   return text ? (JSON.parse(text) as never) : null;
