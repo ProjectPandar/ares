@@ -145,15 +145,16 @@ function buildGeometry(preview: TextureImportPreview, state: TexturedMatchState 
       [1, b],
       [2, c],
     ] as const) {
-      const at = (group.offset + corner) * 3;
+      const vertexIndex = group.offset * 3 + corner;
+      const at = vertexIndex * 3;
       group.position.set([positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2]], at);
       group.normal.set([nx, ny, nz], at);
       if (textured) {
         group.color.set([1, 1, 1], at);
-        group.uv.set([uvData![face * 6 + corner * 2], uvData![face * 6 + corner * 2 + 1]], (group.offset + corner) * 2);
+        group.uv.set([uvData![face * 6 + corner * 2], uvData![face * 6 + corner * 2 + 1]], vertexIndex * 2);
       } else {
         group.color.set([color[0] / 255, color[1] / 255, color[2] / 255], at);
-        group.uv.set([0, 0], (group.offset + corner) * 2);
+        group.uv.set([0, 0], vertexIndex * 2);
       }
     }
     group.offset += 1;
@@ -264,8 +265,10 @@ export function TexturePreview({
       disposeMeshes(group.children as THREE.Mesh[]);
       group.clear();
       renderer.dispose();
-      renderer.forceContextLoss();
       rendererRef.current = null;
+      queueMicrotask(() => {
+        if (!canvas.isConnected) renderer.forceContextLoss();
+      });
     };
   }, []);
 
