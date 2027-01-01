@@ -324,3 +324,101 @@ frame, Tile and Repeat/Mirrored, Blend, Adjust placement); Pro preparation
 (Subdivide, Remesh, Result options, Budget/Resolution) and the live relief
 preview; the shortcut help button. Own textures are not listed back in the
 picker. Those are P2-P4.
+
+## (i) Web page P2: Normal/Fast preview, Auto, cancel and measurements
+
+Design answers (`GLGizmoTextureDisplacement.cpp:2422-2620`, `TextureDisplacementPreviewJob.cpp`):
+
+- Starts: `rebuild_preview()` after a paint flush, layer/option/texture change, open, undo reload or Auto re-enabled; `queue_preview_job()` runs only while the gizmo is On, the owner exists and a part is painted, keeping one job in flight and one pending rerun (`:2502-2518`, `:3953`, `:4025`, `:4051`, `:4376`, `:8688`).
+- Cancels: every `rebuild_preview()` and `on_shutdown()` increments the shared `m_preview_generation` (`:597`, `:2428`); the worker's `still_wanted` aborts at the next poll, stale completions are dropped and mark a rerun, and `cancel_all` delivers `finalize(canceled)` as an empty result (`TextureDisplacementPreviewJob.cpp:47-80`).
+- While running: the old preview stays (or the base model if none); no progress status is posted; an empty/cancelled result keeps the old preview and only a current non-empty result replaces it (`:2574-2612`).
+- Paint colours: `color_settings_for(*owner)` gives palette, pure palette and despeckle (`:5752-5761`); the job builds quantizers once and writes index+1 per triangle, and the handler groups runs with index 0 as neutral 0.8 grey and others as their palette RGB (`:2470-2498`); no mixed slots are created by a preview.
+- Resolution: the original preview runs Bake's `build_texture_displacement()` with `v2_max_triangles_k = 0` (`:2525-2527`), full resolution with no export budget/simplification/repair (measured: one-part-input preview 229,376 triangles against Bake's 5,000); constants: 8 layers, 64 palette entries, 2048 px height upload, 24 parallax steps, `PREFER_PURE_DE = 2.0`, refine auto `v2_refine_mm = 0`. Our shared core run uses Bake's options unchanged (auto budget `v2_max_triangles_k = -1` -> `recommend_v2_resolution`: 5 k budget for one-part; refine length `max(0.05, rec.edge_mm)`, repair included), so the Normal preview equals the Bake mesh as the P2 proof requires; this is the one deliberate deviation from `:2525-2527` (open question to Lead).
+- Undo/switch/close: undo reload calls `update_from_model_object(false)` and rebuilds; switching object reopens via `on_shutdown()` which bumps generation, clears preview models and pending work, and the completion handler refuses to queue when not On (`:581-600`, `:2502`).
+
+
+1. A preview job starts from `rebuild_preview()`: after a paint flush
+   (`update_model_object`, `:3953`), a layer switch (`:4051`), a texture or
+   layer-option change (`:4376`, `:4329`, `:8688`), opening the tool or an
+   undo/redo reload (`:4025`), and after the Auto checkbox is turned back on
+   (`:7622`). `queue_preview_job()` returns unless the gizmo is `On`, the
+   owner exists and at least one part is painted (`:2502-2511`); it keeps one
+   job in flight and collapses later requests into one pending rerun
+   (`:2514-2518`, `:2616-2619`).
+2. What cancels it: every `rebuild_preview()` first increments the shared
+   `m_preview_generation` counter (`:2428`); the worker polls that counter in
+   `still_wanted` (`TextureDisplacementPreviewJob.cpp:47-52`) and
+   `build_texture_displacement()` returns an empty mesh as soon as it no
+   longer matches. A completion whose generation is stale is discarded and
+   marks a pending rerun (`:2569-2573`). `on_shutdown()` also increments the
+   counter and clears the pending flag (`:597-598`); a worker `cancel_all()`
+   reaches `finalize(canceled)` and returns an empty result
+   (`TextureDisplacementPreviewJob.cpp:73-80`).
+3. What is shown while it runs: the previous preview stays on screen (or the
+   base model when there is none yet); an empty/cancelled result keeps the
+   old preview rather than blanking it (`:2574-2578`). A preview deliberately
+   reports no progress status (`TextureDisplacementPreviewJob.hpp:58-61`),
+   and only a current, non-empty result replaces the whole preview
+   (`:2579-2612`).
+4. Paint colours: `color_settings_for(*owner)` (`:5752-5761`) supplies the
+   palette, pure palette and despeckle passes; the preview job builds the
+   quantizers once (`TextureDisplacementPreviewJob.cpp:29-42`) and writes a
+   palette index + 1 per triangle (`:57-63`). The completion handler groups
+   triangles by entry (`group_preview_by_color`, `:2470-2498`): index 0 is
+   `GLVolume::NEUTRAL_COLOR` (0.8 grey), each other run uses its palette
+   entry's RGB. A preview never creates mixed filament slots; only Bake does.
+5. Full resolution or budget: the preview runs the same
+   `build_texture_displacement()` as Bake; for `pipeline_v2` it sets
+   `v2_max_triangles_k = 0` (`:2525-2527`), which makes `settings.max_triangles`
+   zero, selects `PipelineMode::Bake` and skips the export budget,
+   simplification and repair. The refinement length still uses the bake's
+   automatic recommendation (`v2_refine_mm = 0`). Constants: at most 8
+   layers (`TEXTURE_DISPLACEMENT_MAX_LAYERS`), `PALETTE_MAX_ENTRIES = 64`,
+   `HEIGHT_TEX_MAX_PX = 2048`, `PARALLAX_STEPS = 24`, `PREFER_PURE_DE = 2.0`.
+6. Undo, switching object and closing: undo/redo reloads the model and calls
+   `update_from_model_object(false)` -> `rebuild_preview()` (`:4025`); a
+   different object reopens the gizmo, so `on_shutdown()` bumps the
+   generation, clears `m_preview_glmodel`/`m_part_previews` and pending work
+   (`:581-600`); the completion handler checks `m_state == On` before
+   queueing a follow-up (`:2502`). On close the in-flight job aborts at its
+   next poll and its result is ignored.
+
+Core: `compute_texture_parts(object, progress)` in
+`crates/ares-core/src/plater/texture_displacement/compute.rs` is the one run
+shared by `bake_texture_displacement` and `preview_texture_displacement`
+(`preview.rs`, takes `&self`, returns the meshes and palette, never edits the
+project). Both call the same run with the same options;
+`build_texture_displacement` is the one pipeline in both paths.
+
+Page: the View row has Normal (default) and Fast plus the Auto checkbox
+(tooltips from `:7600-7626`). Normal preview runs in the plater worker
+(`previewTextureDisplacement(object, cancel)`), sharing the Bake cancel-flag
+protocol: every edit first stores 1 into the running preview's
+`SharedArrayBuffer` flag and bumps the generation, so the worker aborts the
+old run before it reads the edit request; painting never waits for a stale
+preview. Auto off skips rebuilds while a field is being dragged and rebuilds
+when the field or stroke is released; paint releases always rebuild, as
+`update_model_object` does. The Fast view uses the active layer's height
+upload (`textureLayerHeight`, box-filtered to 2048 px, plus
+`textureLayerFrame` for cylindrical/spherical centres) and patches the
+Prepare `MeshStandardMaterial` with the original
+`texture_displacement_shaded` triplanar/cylindrical/spherical bump,
+parallax (24 steps), rotation/tiling/aspect/offset/invert/midlevel and
+paint-weight rules; three.js standard lighting and flat shading are the
+Prepare view's own, so the shading matches the rest of the model. Checker,
+Distortion and Wireframe remain for P4; LSCM/Model UV/From view Fast paths
+stay on the triplanar shader until those mappings are wired.
+
+Measurements (headless Chromium 156, SwiftShader, CPUs 16-19, one worker):
+`requestTexturePreview` start to preview state for the 12-triangle cube
+476.5 ms; one-part (tetra) 4530.9 ms; two-parts 6516.8 ms; new-mixed-filaments
+5072.1 ms. Mouse-up to the preview attribute visible externally (including the
+release edit, layout, height refresh and the test's attribute polling) was
+6.0 s, 14.3 s, 17.7 s and 13.7 s for those four; the longest brush press
+wait was 15.1 ms. Evidence: `~/ares-evidence/w33/todo776/fix1/s5/p2-timings.json`.
+Open question to Lead: the original 2.5.5 preview sets `v2_max_triangles_k = 0`
+(`GLGizmoTextureDisplacement.cpp:2525-2527`), which measured 229,376 triangles
+for one-part-input against Bake's 5,000; to make the page's Normal preview
+equal the Bake mesh (as ordered) the shared core run uses Bake's options
+unchanged. Confirm whether to keep equality or follow `:2525-2527` full
+resolution.
