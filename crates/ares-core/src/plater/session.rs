@@ -30,6 +30,7 @@ pub(super) use input::SessionInput;
 pub(crate) use model::Model;
 
 mod section_cut;
+mod selection_catalog;
 
 pub struct PlaterSession {
     pub(super) input: SessionInput,

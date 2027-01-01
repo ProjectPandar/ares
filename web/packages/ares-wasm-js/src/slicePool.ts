@@ -127,7 +127,7 @@ export async function sliceAll(
 
   const getCatalog = () => {
     if (request.kind !== "profiles") return Promise.resolve(undefined);
-    return typeof request.catalog === "string" ? Promise.resolve(request.catalog) : request.catalog.catalogJson();
+    return session.selectionCatalogJson(request.catalog, request.selection);
   };
   const prepared = {
     project:

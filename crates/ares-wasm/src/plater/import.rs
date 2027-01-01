@@ -85,6 +85,22 @@ pub fn import_three_mf_with_catalog(
 
 #[wasm_bindgen]
 impl PlaterSession {
+    #[wasm_bindgen(js_name = selectedPresetNamesJson)]
+    pub fn selected_preset_names_json(&self) -> Result<String, JsValue> {
+        self.session.selected_preset_names_json().map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = selectionCatalogJson)]
+    pub fn selection_catalog_json(
+        &self,
+        catalog: &PresetCatalog,
+        selection_json: String,
+    ) -> Result<String, JsValue> {
+        self.session
+            .selection_catalog_json(&catalog.handle, &selection_json)
+            .map_err(js_error)
+    }
+
     #[wasm_bindgen(js_name = importInfoJson)]
     pub fn import_info_json(&self) -> String {
         serde_json::to_string(&self.session.import_info()).expect("import information serializes")

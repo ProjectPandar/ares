@@ -510,6 +510,11 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "platerSourceFilename":
       return [session(request.sessionId).sourceFilename(), []];
+    case "platerSelectionCatalogJson":
+      return [
+        session(request.sessionId).selectionCatalogJson(catalogHandleFor(request.catalog, catalogs), request.selection),
+        [],
+      ];
     case "platerEnableSliceHandOver":
       session(request.sessionId).enableSliceHandOver();
       return [undefined, []];

@@ -50,6 +50,19 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return (await this.request({ kind: "platerSourceFilename", sessionId: this.sessionId })) as string;
   }
 
+  /** @internal The reduced catalog JSON for a helper engine's selected presets. */
+  async selectionCatalogJson(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection | ProjectPresetSelection,
+  ): Promise<string> {
+    return (await this.request({
+      kind: "platerSelectionCatalogJson",
+      sessionId: this.sessionId,
+      catalog: worker.catalogRef(catalog),
+      selection: JSON.stringify(selection),
+    })) as string;
+  }
+
   /** @internal Accepts a helper hand-over into this main session and keeps its preview. */
   async acceptSliceHandOver(plate: number, handover: SliceHandOver): Promise<void> {
     await this.request({

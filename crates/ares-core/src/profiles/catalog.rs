@@ -22,6 +22,7 @@ mod printer_admission;
 mod printer_models;
 #[allow(unused_imports)]
 mod raw;
+mod selection_catalog;
 pub(super) use raw::applies as applies_loaded_option;
 mod source_records;
 mod store;
