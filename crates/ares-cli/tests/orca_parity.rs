@@ -9,6 +9,8 @@
 mod filament_start_pressure_advance;
 #[path = "orca_parity/gcode_regression_cases.rs"]
 mod gcode_regression_cases;
+#[path = "orca_parity/layer_time_comment_words.rs"]
+mod layer_time_comment_words;
 #[path = "../../../tests/support/native_environment.rs"]
 mod native_environment;
 #[path = "orca_parity/object_emission_cases.rs"]
