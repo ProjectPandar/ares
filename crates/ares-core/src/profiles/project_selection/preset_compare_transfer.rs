@@ -42,21 +42,20 @@ pub fn preset_transfer_options(
             to.0.insert(key.clone(), value.clone());
         }
     }
+    // `resize_printer_extruders` returns typed numbers; overrides carry these two as texts.
     for key in ["printer_extruder_id", "printer_extruder_variant"] {
-        if let Some(RawConfigValue::List(values)) = to.0.get(key).cloned() {
-            let texts = values
-                .into_iter()
-                .map(|value| {
-                    RawConfigValue::Text(match value {
-                        RawConfigValue::Text(text) => text,
-                        RawConfigValue::Number(number) => number.to_string(),
-                        RawConfigValue::Flag(flag) => u8::from(flag).to_string(),
-                        other => serde_json::to_string(&other).unwrap_or_default(),
-                    })
-                })
-                .collect();
-            to.0.insert(key.to_owned(), RawConfigValue::List(texts));
+        if let Some(RawConfigValue::List(values)) = to.0.get_mut(key) {
+            text_numbers(values);
         }
     }
     Ok(to)
+}
+
+fn text_numbers(values: &mut [RawConfigValue]) {
+    for value in values {
+        let RawConfigValue::Number(number) = value else {
+            continue;
+        };
+        *value = RawConfigValue::Text(number.to_string());
+    }
 }
