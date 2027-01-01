@@ -15,9 +15,9 @@
 
 | Place | Appears / disappears | Texts, buttons, size | Links |
 |---|---|---|---|
-| Help → Show Tip of the Day | Opens an in-canvas panel/window; closed by its close button or another view (`MainFrame.cpp:2947`; `GLCanvas3D.cpp:1823`; `DailyTips.cpp:574-651`) | Hint title/text, Previous, Next, Open Documentation, image in the horizontal/vertical layout; fixed panel size from the renderer (`DailyTips.cpp:104-138, 255-346`) | Text hyperlink runs `hypertext_link`/settings/preferences action (`HintNotification.cpp:455-475`); Open Documentation launches the browser with `documentation_link` (`DailyTips.cpp:96-102`) |
-| Panel below the progress bar while slicing | With the slicing progress notification (`SlicingProgressNotification.cpp:285-345, 400 ff.`); folded or expanded, `show_hints` remembers the fold | Title and tip text, previous/next arrows, expand/collapse; panel width follows the notification | Same hypertext action and Open Documentation link |
-| "Did you know" after start | Only when `show_hints == "true"` at startup (`GUI_App.cpp:1111-1114`; `NotificationManager.cpp:3058-3080`); default false (`AppConfig.cpp:388`) | Hint notification with text, Previous/Next and close | Same hypertext/documentation actions |
+| Help → Show Tip of the Day | Opens an in-canvas panel/window; closed by its close button or another view (`MainFrame.cpp:2947`; `GLCanvas3D.cpp:1823`; `DailyTips.cpp:574-651`) | Hint title/text, Previous, Next, “For more information, please check out our Wiki” link (5 tips), image in the horizontal/vertical layout; fixed panel size from the renderer (`DailyTips.cpp:104-138, 255-346`) | Text hyperlink runs `hypertext_link`/settings/preferences action (`HintNotification.cpp:455-475`); Wiki link launches the browser with `documentation_link` (`DailyTips.cpp:96-102`) |
+| Panel below the progress bar while slicing | With the slicing progress notification (`SlicingProgressNotification.cpp:285-345, 400 ff.`); folded or expanded, `show_hints` remembers the fold | Title and tip text, previous/next arrows, expand/collapse; panel width follows the notification | Same Wiki documentation link |
+| "Did you know" after start | Only when `show_hints == "true"` at startup (`GUI_App.cpp:1111-1114`; `NotificationManager.cpp:3058-3080`); default false (`AppConfig.cpp:388`) | Hint notification with text, Previous/Next and close | Same Wiki documentation link |
 
 ## c. The 37 tips
 
