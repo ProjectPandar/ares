@@ -13,6 +13,8 @@ use crate::runner::{OrcaRunner, repo_root};
 
 #[path = "custom_gcode_motion_state.rs"]
 mod custom_gcode_motion_state;
+#[path = "plater_session/prime_tower_start.rs"]
+mod prime_tower_start;
 #[path = "wipe_tower1_wall_filament.rs"]
 mod wipe_tower1_wall_filament;
 #[path = "wipe_tower2_final_purge.rs"]

@@ -290,10 +290,13 @@ fn selected_filaments_replace_every_filament_value_of_the_opened_project() {
         let selection = Selection::new(filaments, &json!({"filament_colour": colours}));
         let empty = selection.open();
         let selection = selection.taking_over(&empty);
-        assert_eq!(
-            selection.saved(&opened),
-            selection.saved(&empty),
-            "{filaments:?}"
-        );
+        // The places of the prime towers belong to the plates of each project.
+        let [opened, empty] = [&opened, &empty].map(|session| {
+            let mut saved = selection.saved(session);
+            let config = saved.as_object_mut().unwrap();
+            config.retain(|key, _| key != "wipe_tower_x" && key != "wipe_tower_y");
+            saved
+        });
+        assert_eq!(opened, empty, "{filaments:?}");
     }
 }
