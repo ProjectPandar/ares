@@ -182,6 +182,15 @@ test("opening the tool with mixed color sublayer warns and selection loss closes
   await warning.getByRole("checkbox", { name: "Don't show again", exact: true }).check();
   await warning.getByRole("button", { name: "OK", exact: true }).click();
   await expect(warning).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        key: localStorage.getItem("no_warn_mixed_sublayer_variable_layer"),
+        config: (JSON.parse(localStorage.getItem("ares.config")!) as { noWarnMixedSublayerVariableLayer?: boolean })
+          .noWarnMixedSublayerVariableLayer,
+      })),
+    )
+    .toEqual({ key: null, config: true });
   const panel = page.getByRole("dialog", { name: "Variable layer height", exact: true });
   await expect(panel).toBeVisible();
   await toggle.click();

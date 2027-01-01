@@ -73,6 +73,8 @@ mod instance_bounds_cache;
 mod k2_legacy_alias;
 #[path = "lay_on_face.rs"]
 mod lay_on_face;
+#[path = "layer_height_allowed.rs"]
+mod layer_height_allowed;
 #[path = "layer_height_brush.rs"]
 mod layer_height_brush;
 #[path = "layer_height_reset.rs"]

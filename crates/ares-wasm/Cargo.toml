@@ -66,3 +66,7 @@ path = "tests/settings_search.rs"
 [[test]]
 name = "center_of_mass_markers"
 path = "tests/center_of_mass_markers.rs"
+
+[[test]]
+name = "layer_height_flags"
+path = "tests/layer_height_flags.rs"

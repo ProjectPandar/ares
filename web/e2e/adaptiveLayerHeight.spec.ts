@@ -366,7 +366,9 @@ test("paint a layer height stroke, save and slice it, then undo it as one edit",
   const highlighted = await model();
   writeFileSync(info.outputPath("brush-model-highlight.png"), highlighted);
   await page.mouse.wheel(0, -100);
-  await expect(page.getByText("2.2 mm", { exact: true })).toBeVisible();
+  const wheelBox = (await brush.boundingBox())!;
+  const wheelBand = (await brush.locator(".brush-band").boundingBox())!;
+  expect((wheelBand.height / wheelBox.height) * 6).toBeCloseTo(2.2, 1);
   await page.keyboard.down("Shift");
   await page.mouse.down({ button: "right" });
   await expect(curve).not.toHaveAttribute("points", current);
