@@ -12,6 +12,7 @@ impl PlaterSession {
         selected_object: Option<usize>,
         current_plate: Option<usize>,
     ) -> Result<(), SliceError> {
+        self.plate_info_notices.clear();
         let keys = self.orientation_targets(selected_object, current_plate)?;
         for (object, instance) in keys {
             if self.project.objects()[object]
@@ -35,7 +36,7 @@ impl PlaterSession {
     }
 
     fn orientation_targets(
-        &self,
+        &mut self,
         selected_object: Option<usize>,
         current_plate: Option<usize>,
     ) -> Result<BTreeSet<(usize, usize)>, SliceError> {
@@ -47,9 +48,9 @@ impl PlaterSession {
                 )));
             };
             if !target.instances.is_empty() && target.locked {
-                return Err(SliceError::InvalidInput(
-                    "This plate is locked.\nCannot auto-orient on this plate.".to_owned(),
-                ));
+                self.plate_info_notices
+                    .push("This plate is locked.\nCannot auto-orient on this plate.".to_owned());
+                return Ok(keys);
             }
             keys.extend(target.instances.iter().copied());
             return Ok(keys);
@@ -81,10 +82,10 @@ impl PlaterSession {
             }
         }
         if selected_object.is_some() && keys.is_empty() && selected_is_locked {
-            return Err(SliceError::InvalidInput(
+            self.plate_info_notices.push(
                 "All the selected objects are on a locked plate.\nCannot auto-orient these objects."
                     .to_owned(),
-            ));
+            );
         }
         Ok(keys)
     }

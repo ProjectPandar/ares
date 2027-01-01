@@ -240,6 +240,8 @@ pub(super) fn pack_project_scene(
                 used_filaments: used_filaments(project, object),
                 painted: painted_channels(object),
                 is_cut: object.is_cut(),
+                has_cut_connectors: object.has_connectors(),
+                simplify_suggestion: object.simplify_suggestion(),
                 has_variable_layer: object.has_variable_layer_height(),
                 health: SceneHealth::of(object.mesh_health()),
             })
@@ -248,11 +250,7 @@ pub(super) fn pack_project_scene(
     let settings = project.settings();
     let metadata = SceneMetadata {
         format,
-        substituted_settings: project
-            .config_substitutions()
-            .iter()
-            .map(|substitution| substitution.key.as_str())
-            .collect(),
+        substituted_settings: project.config_substitutions().iter().collect(),
         filament_slots,
         objects,
         plates,

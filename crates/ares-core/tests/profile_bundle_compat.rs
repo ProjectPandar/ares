@@ -384,3 +384,19 @@ fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
     }
     cursor.into_inner()
 }
+
+#[test]
+fn import_preset_files_counts_only_readable_configs() {
+    let good = include_bytes!("../../../tests/presets/My Creality PLA.json");
+    let result = ares_core::import_preset_files(&[("broken.json", b"{"), ("good.json", good)]);
+    assert_eq!(result.imported, 1);
+    assert_eq!(result.accepted, vec![1]);
+    assert_eq!(result.bundles.len(), 1);
+    let result = ares_core::import_preset_files(&[("broken.json", b"{")]);
+    assert_eq!(result.imported, 0);
+    assert!(result.accepted.is_empty());
+    assert!(result.bundles.is_empty());
+    let unknown = br#"{"name":"Unknown","version":"1.9.0.0","unknown_settings_id":"x"}"#;
+    let result = ares_core::import_preset_files(&[("unknown.json", unknown)]);
+    assert_eq!(result.imported, 0);
+}

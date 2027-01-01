@@ -11,6 +11,7 @@ import type {
   GuideModel,
   OptionMap,
   ParsedPresetBundle,
+  PresetImportResult,
   ModelFileDecisions,
   ModelFileInfo,
   ZipArchiveEntry,
@@ -452,6 +453,19 @@ export class AresSlicer extends ConfigMethods {
    */
   parsePresetBundle(input: Uint8Array, filename: string): Promise<ParsedPresetBundle> {
     return this.#client.call({ kind: "parsePresetBundle", input: input.slice(), filename });
+  }
+
+  /**
+   * Imports a batch of config files (`PresetBundle::import_presets`): skips
+   * unreadable or invalid files and returns the imported count used by the
+   * `Import result` dialog.
+   */
+  parsePresetImport(inputs: Uint8Array[], names: string[]): Promise<PresetImportResult> {
+    return this.#client.call({
+      kind: "parsePresetImport",
+      inputs: inputs.map((input) => input.slice()),
+      names,
+    });
   }
 
   /**

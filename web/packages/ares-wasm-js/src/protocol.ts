@@ -52,6 +52,7 @@ export type WorkerRequest =
   | { id: number; kind: "bedShapeRequest"; sessionId: number; op: string; a: string; b: string }
   | { id: number; kind: "bedShapeLoadStl"; sessionId: number; filename: string; input: Uint8Array }
   | { id: number; kind: "bedShapeClose"; sessionId: number }
+  | { id: number; kind: "parsePresetImport"; inputs: Uint8Array[]; names: string[] }
   | {
       id: number;
       kind: "importThreeMf";

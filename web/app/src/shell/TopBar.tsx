@@ -6,6 +6,7 @@ import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { liveValidationHasError } from "../state/liveValidation";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { flushEmbossText } from "../state/embossController";
+import { saveConfig, storedConfig } from "../state/persistence";
 import { useApp } from "../state/store";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { CalibrationMenu } from "./CalibrationMenu";
@@ -175,6 +176,12 @@ function HelpMenu({
   );
 }
 
+const PRINT_ACTION_KEYS: Record<string, string> = {
+  "Export G-code file": "export_gcode",
+  "Print plate": "print_plate",
+  "Export all": "export_all_sliced_file",
+};
+
 /**
  * MainFrame notebook: Prepare/Preview tabs, slice and export SideButtons. A multi-plate project
  * also offers "Slice all" (`eSliceAll`, Plater::priv::on_action_slice_all) and exports every
@@ -191,6 +198,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
     printerSelectionPending,
     liveValidation,
     currentPlate,
+    preferences,
   } = useApp();
   const slicing = slice.status === "slicing";
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
@@ -226,6 +234,10 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
       disabled: slicing || Object.keys(plateSlices).length === 0,
     });
   }
+  const rememberedOutput =
+    preferences.rememberPrintAction && storedConfig.lastPrintAction
+      ? outputActions.find((action) => PRINT_ACTION_KEYS[action.label] === storedConfig.lastPrintAction)?.label
+      : undefined;
   return (
     <nav className="tabbar">
       <div className="tabbar-tabs">
@@ -281,7 +293,14 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
             {slicing ? "Slicing…" : "Slice plate"}
           </button>
         )}
-        <SplitAction label="Output" actions={outputActions} />
+        <SplitAction
+          label="Output"
+          actions={outputActions}
+          selectedLabel={rememberedOutput}
+          onSelect={(label) => {
+            if (preferences.rememberPrintAction) saveConfig({ lastPrintAction: PRINT_ACTION_KEYS[label] });
+          }}
+        />
       </div>
     </nav>
   );

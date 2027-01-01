@@ -368,6 +368,10 @@ export type ConfigOverrides = Record<string, OptionValue>;
 export interface PathConflict {
   objectNames: [string, string];
   bottomZMm: number;
+  /** Viewer layer index at bottom Z (`libvgcode Layers::get_layer_id_at`). */
+  layer: number;
+  objectIds: [number | null, number | null];
+  instanceIds: [number | null, number | null];
 }
 
 /** Native warning link target (`Jump to [objectName] (optionKey)`). */
@@ -394,12 +398,25 @@ export interface ValidationErrorInfo {
   validation?: boolean;
 }
 
+/** Window-only PartPlate pre-slice notices (`PartPlate.cpp:3702-3888`). */
+export interface PlateNotices {
+  filamentPrintable?: string;
+  plaPetgMixed?: string;
+  mixtureFilamentIncompatible?: string;
+  singleExtruderMixedFilament?: string;
+  flushingVolumeZero?: string;
+  nozzleFilamentIncompatible?: string;
+  mixedFilamentBroken?: string;
+  mixedFilamentBrokenUsed?: boolean;
+}
+
 /** Window-only placement notices (`GLCanvas3D.cpp:3780-3848`). */
 export interface PlacementNotices {
   objectClashed?: string;
   leftExtruder?: string;
   rightExtruder?: string;
   regroup?: boolean;
+  plate?: PlateNotices;
 }
 
 export interface ValidationOutcome {

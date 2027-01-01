@@ -100,11 +100,12 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.request({ kind: "platerFixModel", sessionId: this.sessionId, edit }) as Promise<FixModelResult>;
   }
   /** `Plater::show_object_info` for the selected object-list items. */
-  async objectInfo(selection: readonly ObjectInfoSelection[]): Promise<ObjectInfoResult> {
+  async objectInfo(selection: readonly ObjectInfoSelection[], useInches = false): Promise<ObjectInfoResult> {
     return (await this.request({
       kind: "platerObjectInfo",
       sessionId: this.sessionId,
       selection: [...selection],
+      useInches,
     })) as ObjectInfoResult;
   }
 

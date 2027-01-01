@@ -64,6 +64,8 @@ pub(crate) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             used_filaments: vec![1],
             painted: PaintedChannels::default(),
             is_cut: false,
+            has_cut_connectors: false,
+            simplify_suggestion: model.simplify_suggestion(),
             has_variable_layer: false,
             health: SceneHealth::none(),
         }],

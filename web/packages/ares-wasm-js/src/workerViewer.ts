@@ -128,9 +128,9 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       filename = output.filename;
       slicedFilename = output.slicedFilename;
       filenameError = output.filenameError;
+      conflictJson = output.pathConflict;
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
-      conflictJson = output.pathConflict;
       primeTowerOutside = output.primeTowerOutside;
       checkJson = output.gcodeCheckResult;
       warnings = JSON.parse(output.warnings) as SlicingWarning[];
