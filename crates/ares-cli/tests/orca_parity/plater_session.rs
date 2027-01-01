@@ -50,6 +50,8 @@ mod model_files;
 mod moves;
 #[path = "plater_number_of_instances.rs"]
 mod number_of_instances;
+#[path = "plater_object_order.rs"]
+mod object_order;
 #[path = "plater_paint_brush.rs"]
 mod paint_brush;
 #[path = "plater_paint_channels.rs"]
