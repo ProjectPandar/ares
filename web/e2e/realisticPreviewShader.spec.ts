@@ -10,16 +10,16 @@ import { fileURLToPath } from "node:url";
 const fixture = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../../tests/parity/plater-shading/${name}`, import.meta.url)));
 
-/** `ShadersES.hpp:20-22,77-79,221-223,431-433` and `GLCanvas3D.cpp:10093-10098`: plain Preview tone. */
+/** `Shaders.hpp:19-26,81-86,231-233,451-452` and `GLCanvas3D.cpp:10093-10098`: plain Preview tone. */
 function plainPreviewColour(base: Rgb): Rgb {
   const lightTop = [-0.4574957, 0.4574957, 0.7624929];
   const lightFront = [0.6985074, 0.1397015, 0.6985074];
   const normal = [0, 0, 1];
   const dot = (a: number[], b: number[]) => a.reduce((sum, value, index) => sum + value * b[index], 0);
-  const diffuse = 0.6 * 0.8 * Math.max(dot(normal, lightTop), 0) + 0.6 * 0.3 * Math.max(dot(normal, lightFront), 0);
+  const diffuse = 0.6 * 0.8 * Math.max(dot(normal, lightTop), 0) + 0.6 * 0.2 * Math.max(dot(normal, lightFront), 0);
   const reflected = [-lightTop[0], -lightTop[1], -lightTop[2]];
   const specular = 0.6 * 0.25 * Math.pow(Math.max(reflected[2], 0), 20);
-  const lit = 0.3 + 0.15 + diffuse + specular;
+  const lit = 0.2 + 0.15 + diffuse + specular;
   const linear = base.map((value) => (value / 255) * lit);
   const luma = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
   return linear.map((value) => Math.round(Math.max(0, Math.min(1, luma + (value - luma) * 1.15)) * 255)) as Rgb;
