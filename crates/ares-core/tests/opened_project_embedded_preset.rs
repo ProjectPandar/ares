@@ -121,3 +121,39 @@ async fn opened_project_saves_its_embedded_filament_as_a_difference() {
         member_json(WINDOW, "Metadata/filament_settings_1.config")
     );
 }
+
+#[tokio::test]
+async fn opening_a_project_replaces_the_former_projects_embedded_preset() {
+    let mut value: Value = serde_json::from_str(&catalog()).unwrap();
+    value["vendors"][0]["index"]["filament_list"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"sub_path": "p2.json"}));
+    value["vendors"][0]["files"]["p2.json"] = json!({
+        "type": "filament", "name": "P2 PLA", "from": "project",
+        "inherits": "Bambu PLA Basic @BBL X1C", "filament_settings_id": ["P2 PLA"],
+        "filament_type": ["PLA"], "nozzle_temperature": ["205"], "version": "2.5.5.0"
+    });
+    let catalog = value.to_string();
+    let overrides = ConfigOverrides::default();
+    let request = ProfileSliceRequest {
+        filename: "p2-list.3mf",
+        catalog_json: &catalog,
+        selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::None,
+    };
+    let session =
+        PlaterSession::load_with_profiles(PROJECT.to_vec(), GuiProfileSliceRequest(request))
+            .await
+            .unwrap();
+    let presets = session.opened_presets().unwrap();
+    let document = presets
+        .documents
+        .iter()
+        .find(|document| document.name == "P2 PLA")
+        .unwrap();
+    let saved: Value = serde_json::from_str(&document.document).unwrap();
+    assert_eq!(saved["nozzle_temperature"], json!(["210"]));
+}
