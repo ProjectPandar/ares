@@ -36,7 +36,7 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Delete preset confirmations | sidebar → Delete | sidebar/ProcessSettings.tsx, SettingsDialog.tsx | no |
 | Mixed sublayer / field rules | object menu → mixed sublayer / rule editor | shell/MixedSublayerDialog.tsx, sidebar/fieldRules.tsx | no |
 | File archive / project drop | File menu → open archive; drop project | shell/FileArchiveDialog.tsx, ProjectDropDialog.tsx | no |
-| Project / unsaved changes / compare | File menu → close/new; edit preset then switch | shell/ProjectDialogs.tsx, UnsavedChangesDialog.tsx | no |
+| Unsaved changes | edit layer_height then choose another process preset | shell/UnsavedChangesDialog.tsx | yes |
 | Preset save names | Save As with several presets | shell/PresetSaveNamesDialog.tsx | no |
 | Notice / engine crash / part message | app errors or unsupported parts | shell/NoticeDialog.tsx, EngineCrashDialog.tsx, PartMessageDialog.tsx | no |
 | Model file prompts | open model with missing parts/options | shell/ModelFilePromptDialog.tsx, ModelFileQuestionDialog.tsx | no |
@@ -54,6 +54,6 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Seam painting | object selector → toolbar Seam painting | viewport/SeamPaintingPanel.tsx | yes |
 | Support painting | object selector → toolbar Support Painting | viewport/SupportPaintingPanel.tsx | yes |
 | Fuzzy skin | object selector → toolbar Paint-on fuzzy skin | viewport/FuzzySkinPaintingPanel.tsx | yes |
-| Setup wizard | first run | wizard/SetupWizard.tsx, FilamentPage.tsx | no |
+| Setup wizard | sidebar → Printer preset → Select/Remove printers → Next → Finish | wizard/SetupWizard.tsx, FilamentPage.tsx | yes |
 | Layer tick dialogs | preview layer tick | preview/LayerTickDialogs.tsx | no |
 | All plates stats | preview stats | preview/AllPlatesStats.tsx | no |

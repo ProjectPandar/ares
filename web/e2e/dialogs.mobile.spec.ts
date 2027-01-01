@@ -204,6 +204,23 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
   "support-painting": (page) => openGizmo(page, "Support Painting", ".color-painting"),
   "seam-painting": (page) => openGizmo(page, "Seam painting", ".color-painting"),
   "fuzzy-skin-painting": (page) => openGizmo(page, "Paint-on fuzzy skin", ".color-painting"),
+  "setup-wizard": async (page) => {
+    await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+    await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
+    const wizard = page.getByRole("dialog");
+    await expect(wizard.getByText(/^Loading/)).toHaveCount(0);
+    return wizard;
+  },
+  "unsaved-changes": async (page) => {
+    const height = page.getByTestId("sidebar").getByRole("textbox", { name: "layer_height", exact: true });
+    await height.fill("0.24");
+    await height.press("Enter");
+    await expect(page.getByTestId("process-edited")).toContainText("1 modified option");
+    await button(page, "Process preset");
+    const list = page.getByRole("listbox", { name: "Process preset", exact: true });
+    await list.getByRole("option", { selected: false }).first().click();
+    return dialog(page, "Transfer or discard changes");
+  },
   "mixed-filament": async (page) => {
     await button(page, "Add Mixed Filament");
     return dialog(page, "Add Mixed Filament");
@@ -274,4 +291,12 @@ test("the unit stands beside the primitive's size", async ({ page }) => {
   const input = (await size.getByRole("textbox", { name: "X", exact: true }).boundingBox())!;
   const unit = (await size.getByText("mm", { exact: true }).first().boundingBox())!;
   expect(unit.x).toBeGreaterThanOrEqual(input.x + input.width);
+});
+
+test("the phone's vendor select brings a vendor's printers into view", async ({ page }) => {
+  await start(page);
+  await printerMenu(page, "Select/Remove printers (system presets)");
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await wizard.getByRole("combobox", { name: "Vendors", exact: true }).selectOption("Voron");
+  await expect(wizard.locator('[data-vendor="Voron"] h2')).toBeInViewport();
 });
