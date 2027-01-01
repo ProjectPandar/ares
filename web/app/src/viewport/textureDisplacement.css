@@ -4,7 +4,7 @@
   left: auto;
   right: 18px;
   transform: none;
-  max-height: calc(100vh - 130px);
+  max-height: calc(100vh - 190px);
   overflow: visible;
   z-index: 20;
 }
