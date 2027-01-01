@@ -101,6 +101,26 @@ test("A click elsewhere while a stroke is being applied adds no undo step", asyn
   expect(savedTriangles(`${work}undone.3mf`)).toEqual(savedTriangles(`${work}original.3mf`));
 });
 
+test("Undo right after a stroke undoes it although the stroke is still being applied", async ({ page }) => {
+  test.setTimeout(600_000);
+  const work = fresh("undo-tool-rows", "early-undo");
+  await page.addInitScript(installReplyHold, "platerPaintStep");
+  await openPainted(page);
+  await openRemap(page);
+  const top = await topTriangles(page);
+  await saveProject(page, `${work}original.3mf`);
+
+  await holdReplies(page);
+  await press(page, top[2]);
+  await expect.poll(() => heldReplies(page)).toBe(1);
+  await page.keyboard.press("Control+z");
+  await releaseReplies(page);
+
+  await saveProject(page, `${work}undone.3mf`);
+  expect(savedTriangles(`${work}undone.3mf`)).toEqual(savedTriangles(`${work}original.3mf`));
+  await expect(panel(page)).toBeVisible();
+});
+
 test("Undo past the opening closes the tool", async ({ page }) => {
   test.setTimeout(600_000);
   const work = fresh("undo-tool-rows", "past-opening");
