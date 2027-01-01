@@ -1,5 +1,4 @@
-import { sliceAll, SliceFailureError } from "@ares-slicer/wasm";
-import type { PlaterSession, SliceAllRequest, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
+import type { PlaterSession } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
@@ -8,25 +7,19 @@ import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { loadedObjectsSelection } from "./selection";
 import { setSelectionMode } from "./selectionMode";
-import { currentPreferences } from "./preferenceActions";
 import { storedConfig } from "./persistence";
 import { setOverride } from "./overrideEdits";
-import { presetCatalog } from "./presetCatalog";
 import { addRecentProject, recentError } from "./recentFiles";
 import { markProjectClean } from "./projectDirty";
 import {
   filamentPicksCommitted,
   installVendors,
-  presetSliceBlocker,
   printerBaseName,
   selectPrinter,
   sessionRestored,
   updateCompatible,
 } from "./presets";
 import { saveProjectSelection, withoutProject } from "./presetPersistence";
-import { overrideTokens, presetEdits, profileSliceRequest, sliceWithPresets } from "./presetSlice";
-import { FROM_PROJECT } from "./projectPresets";
-import { stlSessionOpened } from "./stlSession";
 import { beginSessionImport, cancelSessionImports, handOffPreviousSession } from "./importSession";
 import { invalidValuesWarning, substitutionDialog } from "./loadText";
 import { seedNozzleCount } from "./nozzleCount";
@@ -34,12 +27,7 @@ import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
-import { allPlatesState } from "./allPlatesState";
-import { flushEmbossText } from "./embossController";
 import { showNotice } from "./unsavedChanges";
-import { liveValidationHasError } from "./liveValidation";
-import { sliceEngines } from "./sliceEngines";
-import { applySliceOutcome } from "./sliceOutcome";
 import { useApp } from "./store";
 import { firstString, stringList } from "../sidebar/options";
 export { setMode, setTheme, showFieldError } from "./appearance";
@@ -261,290 +249,7 @@ export function selectObject(id: number | null) {
   setSelectionMode("instance");
   useApp.setState(selectObjectState(id));
 }
-/** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
-export async function slicePlate() {
-  const { currentPlate, liveValidation } = useApp.getState();
-  if (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result)) return;
-  await slicePlates([currentPlate]);
-}
-/**
- * "Slice all" (Plater::priv::on_action_slice_all, Plater.cpp:10176-10197): selects and slices
- * each plate in turn, ending on the last; plates without instances have nothing to slice.
- */
-export async function sliceAllPlates() {
-  const { scene } = useApp.getState();
-  const nonempty = scene?.plates.flatMap(({ instances }, index) => (instances.length ? [index] : [])) ?? [];
-  if (nonempty.length > 1) useApp.setState({ allPlatesStats: true });
-  await slicePlates(nonempty);
-}
-
-/** The plate toolbar's all-plates statistics item: select it and run Slice All (`GLCanvas3D.cpp:10780-10790`). */
-export async function openAllPlatesStats() {
-  const { scene, plateSlices, plateErrors, allPlatesStats, slice } = useApp.getState();
-  if (!scene || slice.status === "slicing") return;
-  const state = allPlatesState({
-    plates: scene.plates,
-    plateSlices,
-    plateErrors,
-    selected: allPlatesStats,
-    slicing: false,
-  });
-  if (state.state === "failed") return;
-  useApp.setState({ allPlatesStats: true });
-  await sliceAllPlates();
-}
-const isTouchDevice = () => navigator.maxTouchPoints > 0 || window.matchMedia("(pointer: coarse)").matches;
-const deviceMemoryGb = () => {
-  const value = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  return typeof value === "number" ? value : undefined;
-};
-
-async function slicePlates(indices: number[]) {
-  await flushEmbossText();
-  const initial = useApp.getState();
-  if (
-    !initial.file ||
-    !initial.scene ||
-    initial.printerSelectionPending ||
-    initial.slice.status === "slicing" ||
-    indices.length === 0
-  )
-    return;
-  if (initial.presetSelection && presetSliceBlocker(initial.presetSelection, initial.scene)) return;
-  const engines = sliceEngines(indices.length, {
-    cores: navigator.hardwareConcurrency,
-    memoryGb: deviceMemoryGb(),
-    touch: isTouchDevice(),
-  });
-  const firstStartedAt = performance.now();
-  useApp.setState({
-    currentPlate: indices[0],
-    slice: { status: "slicing", startedAt: firstStartedAt },
-    arrangeError: undefined,
-    plateTicksError: undefined,
-    exportError: undefined,
-    saveError: undefined,
-  });
-  const opened = stlSessionOpened();
-  await opened;
-  await filamentPicksCommitted();
-  const { file, scene, overrides, processDraft, presetSelection, plater } = useApp.getState();
-  if (!file || !scene || (presetSelection && presetSliceBlocker(presetSelection, scene))) {
-    useApp.setState({ slice: { status: "idle" } });
-    return;
-  }
-  const superseded = () => {
-    const current = useApp.getState();
-    return (
-      current.file !== file ||
-      current.scene !== scene ||
-      current.overrides !== overrides ||
-      current.engineCrash !== undefined ||
-      stlSessionOpened() !== opened ||
-      (presetSelection && (current.presetSelection !== presetSelection || current.processDraft !== processDraft))
-    );
-  };
-  if (indices.length > 1 && engines > 1 && plater) {
-    const sorted = [...indices].sort((left, right) => left - right);
-    const plateIds = sorted.map((index) => scene.plates[index]?.id ?? index + 1);
-    const indexByPlate = new Map(plateIds.map((plate, position) => [plate, sorted[position]!]));
-    const allowMixTemp = currentPreferences().enableHighLowTempMixedPrinting;
-    const projectEdits = async () => {
-      const edits = await presetEdits();
-      return {
-        overrides: await overrideTokens(overrides),
-        ...(edits.length ? { preset_edits: edits } : {}),
-      };
-    };
-    let request: SliceAllRequest;
-    if (presetSelection) {
-      const { profiles, request: options } = await profileSliceRequest(
-        scene,
-        presetSelection,
-        processDraft,
-        plateIds[0],
-      );
-      request = {
-        kind: "profiles",
-        catalog: await presetCatalog(),
-        selection: profiles,
-        options: { ...options, render_thumbnails: true },
-      };
-    } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
-      request = { kind: "project", overrides: await overrideTokens(overrides), allowMixTemp };
-    } else {
-      const scoped = await projectEdits();
-      request = {
-        kind: "profiles",
-        catalog: await presetCatalog(),
-        selection: FROM_PROJECT,
-        options: {
-          seed: 0,
-          placement: "none",
-          ...scoped,
-          render_thumbnails: true,
-          allow_mix_temp: allowMixTemp,
-        },
-      };
-    }
-    if (superseded()) {
-      useApp.setState({ slice: { status: "idle" } });
-      return;
-    }
-    const active = new Set(sorted);
-    let shown = sorted[0]!;
-    const plateStartedAt = new Map<number, number>();
-    const controller = new AbortController();
-    const unsubscribe = useApp.subscribe(() => {
-      if (superseded()) controller.abort();
-    });
-    const onStatus = (plate: number, progress: SlicingStatus) => {
-      const index = indexByPlate.get(plate);
-      if (index === undefined) return;
-      if (!plateStartedAt.has(index)) plateStartedAt.set(index, performance.now());
-      if (index !== shown) return;
-      useApp.setState(({ slice: running }) =>
-        running.status === "slicing" && running.startedAt === firstStartedAt && !superseded()
-          ? { slice: { ...running, progress } }
-          : {},
-      );
-    };
-    const onPlate = (plate: number, answer: SliceResult | Error) => {
-      const index = indexByPlate.get(plate);
-      if (index === undefined || controller.signal.aborted || superseded()) return;
-      const startedAt = plateStartedAt.get(index) ?? firstStartedAt;
-      applySliceOutcome(index, answer, performance.now() - startedAt, false);
-      active.delete(index);
-      if (active.size === 0) return;
-      const next = sorted.find((candidate) => active.has(candidate))!;
-      if (next !== shown) {
-        shown = next;
-        useApp.setState({ currentPlate: next, slice: { status: "slicing", startedAt: firstStartedAt } });
-      }
-    };
-    try {
-      await sliceAll(plater, plateIds, {
-        engines,
-        request,
-        signal: controller.signal,
-        onStatus,
-        onPlate,
-      });
-      if (superseded()) {
-        useApp.setState({ slice: { status: "idle" } });
-        return;
-      }
-      const last = sorted[sorted.length - 1]!;
-      useApp.setState({ currentPlate: last });
-      const state = useApp.getState();
-      const lastSlice = state.plateSlices[last];
-      const lastError = state.plateErrors[last];
-      if (lastError) {
-        useApp.setState({ slice: lastError });
-      } else if (lastSlice) {
-        if (lastSlice.toolpaths) await plater.preview(scene.plates[last]?.id ?? last + 1);
-        if (useApp.getState().file !== file) return;
-        if (superseded()) {
-          useApp.setState({ slice: { status: "idle" } });
-          return;
-        }
-        applySliceOutcome(last, lastSlice, lastSlice.elapsedMs, true);
-      }
-    } catch (error) {
-      if (controller.signal.aborted || superseded()) {
-        useApp.setState(({ slice: running }) =>
-          running.status === "slicing" && running.startedAt === firstStartedAt ? { slice: { status: "idle" } } : {},
-        );
-        return;
-      }
-      if (useApp.getState().file === file) {
-        useApp.setState({
-          slice: { status: "error", error: error instanceof Error ? error.message : String(error), warnings: [] },
-        });
-      }
-    } finally {
-      unsubscribe();
-    }
-    return;
-  }
-  for (const [pos, index] of indices.entries()) {
-    const startedAt = pos === 0 ? firstStartedAt : performance.now();
-    useApp.setState(({ plateErrors }) => {
-      const { [index]: _previous, ...rest } = plateErrors;
-      return {
-        ...(pos > 0 ? { currentPlate: index } : {}),
-        slice: { status: "slicing", startedAt },
-        arrangeError: undefined,
-        plateTicksError: undefined,
-        exportFinishedNotice: undefined,
-        plateErrors: rest,
-      };
-    });
-    const plate = scene.plates[index]?.id;
-    const onStatus = (progress: SlicingStatus) =>
-      useApp.setState(({ slice: running }) =>
-        running.status === "slicing" && running.startedAt === startedAt && !superseded()
-          ? { slice: { ...running, progress } }
-          : {},
-      );
-    try {
-      let result: SliceResult;
-      const projectEdits = async () => {
-        const edits = await presetEdits();
-        return {
-          overrides: await overrideTokens(overrides),
-          ...(edits.length ? { preset_edits: edits } : {}),
-        };
-      };
-      if (presetSelection) {
-        result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
-      } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
-        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus, {
-          allowMixTemp: currentPreferences().enableHighLowTempMixedPrinting,
-        });
-      } else if (plater) {
-        const scoped = await projectEdits();
-        result = await plater.sliceWithProfiles(
-          await presetCatalog(),
-          FROM_PROJECT,
-          {
-            plate,
-            seed: 0,
-            placement: "none",
-            ...scoped,
-            render_thumbnails: true,
-            allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
-          },
-          onStatus,
-        );
-      } else {
-        throw new Error("The project has no plater session.");
-      }
-      if (useApp.getState().file !== file) return;
-      // Plater.cpp:11402-11466: applying a new config invalidates a running slice.
-      if (superseded()) {
-        useApp.setState({ slice: { status: "idle" } });
-        return;
-      }
-      applySliceOutcome(index, result, performance.now() - startedAt, true);
-    } catch (error) {
-      if (useApp.getState().file === file) {
-        if (superseded()) {
-          useApp.setState({ slice: { status: "idle" } });
-          return;
-        }
-        applySliceOutcome(
-          index,
-          error instanceof Error ? error : new Error(String(error)),
-          performance.now() - startedAt,
-          true,
-        );
-        if (error instanceof SliceFailureError) continue;
-      }
-      return;
-    }
-  }
-}
+export { openAllPlatesStats, sliceAllPlates, slicePlate } from "./slicePlates";
 
 export { download, exportAllGcode, exportGcode, setSliceResult } from "./gcodeExport";
 
