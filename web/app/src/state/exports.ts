@@ -226,7 +226,8 @@ export async function exportSlicedFile(all: boolean) {
       bytes = await plater.exportSlicedFile(plateIds, gcodes, await overrideTokens(state.overrides), pictures);
     }
     if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
-    download(bytes, current.slicedFilename, "model/3mf");
+    const name = all ? `${stem(selectedFile.name)}.gcode.3mf` : current.slicedFilename;
+    download(bytes, name, "model/3mf");
   } catch (error) {
     if (useApp.getState().file === selectedFile) {
       useApp.setState({ exportNotices: [(error as Error).message] });
