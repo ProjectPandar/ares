@@ -10,10 +10,17 @@ export function usePaintTool(
   onClose: () => void,
   slot?: number,
 ) {
+  const gizmoKey = `${object}:${channel}`;
+  useEffect(() => {
+    if (!gizmoKey) return;
+    enterGizmo();
+    return () => {
+      void leaveGizmo();
+    };
+  }, [gizmoKey]);
   useEffect(() => {
     let cancelled = false;
     let failed = false;
-    enterGizmo();
     void useApp
       .getState()
       .plater?.beginPaintTool(object, channel, slot)
@@ -25,7 +32,6 @@ export function usePaintTool(
       });
     return () => {
       cancelled = true;
-      void leaveGizmo();
       void useApp
         .getState()
         .plater?.closePaintTool(object, channel, slot)

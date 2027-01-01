@@ -126,6 +126,63 @@
   white-space: nowrap;
 }
 
+.popup.texture-displacement .texture-add-layer {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.popup.texture-displacement .texture-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 24px;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  cursor: grab;
+}
+
+.popup.texture-displacement .texture-layer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.popup.texture-displacement .texture-layer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.popup.texture-displacement .texture-layer-row:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.popup.texture-displacement .texture-row-chevron {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.popup.texture-displacement .texture-layer-row-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup.texture-displacement .texture-layer-row .texture-thumb {
+  width: 24px;
+  height: 24px;
+}
+
 .popup.texture-displacement .texture-layer-card {
   display: flex;
   flex-direction: column;

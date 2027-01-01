@@ -32,6 +32,7 @@ interface TexturePanelState {
   layers: TextureLayerJson[];
   activeSlot: number;
   pictureUrl: string | null;
+  pictures: Record<number, string>;
   loading: boolean;
   baking: boolean;
   progress: number | null;
@@ -50,6 +51,7 @@ export const useTexturePanel = create<TexturePanelState>(() => ({
   layers: [],
   activeSlot: 0,
   pictureUrl: null,
+  pictures: {},
   loading: false,
   baking: false,
   progress: null,
@@ -66,29 +68,34 @@ let activeCancel: Int32Array | null = null;
 let previewCancel: Int32Array | null = null;
 let previewGeneration = 0;
 let heightRequest = 0;
-let pictureObjectUrl: string | null = null;
+let pictureObjectUrls: Record<number, string> = {};
 
-function setPictureUrl(url: string | null) {
-  if (pictureObjectUrl && pictureObjectUrl !== url) URL.revokeObjectURL(pictureObjectUrl);
-  pictureObjectUrl = url;
-  useTexturePanel.setState({ pictureUrl: url });
+function revokePictures() {
+  for (const url of Object.values(pictureObjectUrls)) URL.revokeObjectURL(url);
+  pictureObjectUrls = {};
 }
 
-async function refreshPicture(object: number, slot: number, layers: TextureLayerJson[]) {
-  const layer = layers.find((candidate) => candidate.slot === slot);
+async function refreshPictures(object: number, layers: TextureLayerJson[]) {
   const { plater } = useApp.getState();
-  if (!layer || !plater) {
-    setPictureUrl(null);
+  if (!plater) {
+    revokePictures();
+    useTexturePanel.setState({ pictures: {}, pictureUrl: null });
     return;
   }
-  const bytes = await plater.texturePicture(object, slot);
-  if (useTexturePanel.getState().object !== object || useTexturePanel.getState().activeSlot !== slot) return;
-  if (!bytes || bytes.length === 0) {
-    setPictureUrl(null);
-    return;
+  const urls: Record<number, string> = {};
+  for (const layer of layers) {
+    const bytes = await plater.texturePicture(object, layer.slot);
+    if (useTexturePanel.getState().object !== object) {
+      for (const url of Object.values(urls)) URL.revokeObjectURL(url);
+      return;
+    }
+    if (bytes && bytes.length > 0)
+      urls[layer.slot] = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/png" }));
   }
-  const blob = new Blob([bytes as BlobPart], { type: "image/png" });
-  setPictureUrl(URL.createObjectURL(blob));
+  revokePictures();
+  pictureObjectUrls = urls;
+  const active = useTexturePanel.getState().activeSlot;
+  useTexturePanel.setState({ pictures: urls, pictureUrl: urls[active] ?? null });
 }
 
 export function cancelTexturePreview() {
@@ -103,7 +110,7 @@ export function cancelTexturePreview() {
 export function releaseTexturePanel() {
   cancelTexturePreview();
   heightRequest += 1;
-  setPictureUrl(null);
+  revokePictures();
   useTexturePanel.setState({
     object: null,
     options: null,
@@ -195,7 +202,7 @@ export async function refreshTextureState(object: number) {
     activeSlot,
     loading: false,
   });
-  await refreshPicture(object, activeSlot, state.layers);
+  await refreshPictures(object, state.layers);
 }
 
 export async function fetchLibraryTexture(name: string): Promise<TextureLibraryAsset> {
@@ -224,7 +231,8 @@ export async function openTexturePanel(object: number) {
     holdPreview: false,
     previewKick: 0,
   });
-  setPictureUrl(null);
+  revokePictures();
+  useTexturePanel.setState({ pictures: {}, pictureUrl: null });
   await refreshTextureState(object);
   const { layers } = useTexturePanel.getState();
   if (layers.length > 0) return;
@@ -396,6 +404,70 @@ export async function releaseTexturePaint(object: number, erasing: boolean) {
   const layout = await plater.releasePaint(object, "texture", slot);
   if (useApp.getState().plater !== plater) return;
   applyLayout(layout, currentPlate);
+}
+
+export async function selectTextureLayer(object: number, slot: number) {
+  const state = useTexturePanel.getState();
+  if (state.activeSlot === slot) return;
+  const { plater } = useApp.getState();
+  if (!plater || !state.options) return;
+  cancelTexturePreview();
+  useTexturePanel.setState(({ pictures }) => ({ activeSlot: slot, pictureUrl: pictures[slot] ?? null }));
+  await plater.setTextureOptions(object, { ...state.options, active_slot: slot });
+}
+
+export async function addTextureLayerAction(object: number) {
+  const state = useTexturePanel.getState();
+  if (state.layers.length >= 8) {
+    showToolError("Maximum number of texture displacement layers reached.");
+    return;
+  }
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  cancelTexturePreview();
+  takeSnapshot("Add texture displacement layer", true);
+  try {
+    const texture = await fetchLibraryTexture(DEFAULT_TEXTURE_PICTURE);
+    const layout = await plater.addTextureLayer(object, texture);
+    if (useApp.getState().plater !== plater) return;
+    applyLayout(layout, currentPlate);
+    await refreshTextureState(object);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
+export async function moveTextureLayerAction(object: number, slot: number, toIndex: number) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  cancelTexturePreview();
+  takeSnapshot("Reorder texture displacement layers", true);
+  try {
+    const layout = await plater.moveTextureLayer(object, slot, toIndex);
+    if (useApp.getState().plater !== plater) return;
+    applyLayout(layout, currentPlate);
+    await refreshTextureState(object);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
+export async function removeTextureLayerAction(object: number, slot: number) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  cancelTexturePreview();
+  takeSnapshot("Remove texture displacement layer", true);
+  try {
+    const layout = await plater.removeTextureLayer(object, slot);
+    if (useApp.getState().plater !== plater) return;
+    applyLayout(layout, currentPlate);
+    await refreshTextureState(object);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
 }
 
 export async function bakeTextureDisplacement(object: number) {
