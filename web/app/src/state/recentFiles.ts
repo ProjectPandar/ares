@@ -4,6 +4,7 @@
  * goes when the store is full. Opening and clearing touch only the records involved.
  */
 import { currentPreferences } from "./preferenceActions";
+import { projectHandleOf } from "./projectHandle";
 import { useApp } from "./store";
 
 export interface RecentProject {
@@ -159,7 +160,7 @@ export async function addRecentProject(
 export async function addRecentModelFiles(files: readonly File[]) {
   for (const file of files) {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    await addRecentProject(file.name, bytes);
+    await addRecentProject(file.name, bytes, projectHandleOf(file));
   }
 }
 

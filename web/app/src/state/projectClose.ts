@@ -1,5 +1,6 @@
 /** `Plater::close_with_confirm` and `save_project_choise` (`Plater.cpp:19265-19305`). */
 import { importFile, newProject } from "./actions";
+import { isThreeMfFile } from "./modelFiles";
 import { dropBackup } from "./autoBackup";
 import { saveConfig, storedConfig } from "./persistence";
 import { isProjectUpToDate } from "./projectDirty";
@@ -92,6 +93,13 @@ export async function openRecentProject(entry: RecentProject) {
     if (!bytes) return forget(entry);
     file = new File([new Uint8Array(bytes)], entry.filename, { type: "model/3mf" });
   }
-  const project = file;
-  await withUnsavedProjectConfirm(() => importFile(project, 30));
+  const chosen = file;
+  await withUnsavedProjectConfirm(async () => {
+    if (isThreeMfFile(entry.filename)) {
+      await importFile(chosen, 30);
+      return;
+    }
+    await newProject();
+    await (await import("./loadFiles")).importFiles([chosen], "import");
+  });
 }
