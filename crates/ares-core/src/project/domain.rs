@@ -24,6 +24,7 @@ mod filament_remap;
 mod filament_selectors;
 mod flow_rate_calibration;
 mod flushing_volumes;
+mod input_shaping_calibration;
 mod layer_height_profile;
 mod menu_commands;
 pub(crate) use menu_commands::uses_plate_name;

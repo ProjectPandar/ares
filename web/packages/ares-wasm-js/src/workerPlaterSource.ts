@@ -12,6 +12,7 @@ import {
   createPlaterSessionFromModelFilesWithProfiles,
   createFlowRateCalibrationSession,
   createMaxFlowCalibrationSession,
+  createInputShapingCalibrationSession,
   createVfaCalibrationSession,
   createPressureAdvanceCalibrationSession,
   createRetractionCalibrationSession,
@@ -46,6 +47,7 @@ type Request = Extract<
       | "platerCreateFlowRateCalibration"
       | "platerCreateRetractionCalibration"
       | "platerCreateMaxFlowCalibration"
+      | "platerCreateInputShapingCalibration"
       | "platerCreateVfaCalibration"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
@@ -251,6 +253,50 @@ export function handlePlaterSource(
             step,
             vfa_layer_height: vfaLayerHeight,
             resize,
+          }),
+        ),
+      );
+      return;
+    }
+    case "platerCreateInputShapingCalibration": {
+      const {
+        sessionId,
+        input,
+        filename,
+        catalog,
+        selection,
+        options,
+        start,
+        end,
+        step,
+        freqStartX,
+        freqEndX,
+        freqStartY,
+        freqEndY,
+        shaperType,
+        testModel,
+        damping,
+      } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createInputShapingCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            start,
+            end,
+            step,
+            freq_start_x: freqStartX,
+            freq_end_x: freqEndX,
+            freq_start_y: freqStartY,
+            freq_end_y: freqEndY,
+            shaper_type: shaperType,
+            test_model: testModel,
+            damping,
           }),
         ),
       );

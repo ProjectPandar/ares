@@ -21,6 +21,8 @@ export interface PrinterPanel {
   bbl: boolean;
   /** `belt_printer`: the Calibration menu shows the Test model picker only on belts. */
   beltPrinter: boolean;
+  /** `gcode_flavor`: the Input shaping dialog labels and firmware note. */
+  gcodeFlavor: string;
   /** The selected printer's rule/panel key values; undefined for the project's own printer. */
   options?: OptionMap;
 }
@@ -35,6 +37,7 @@ export const PANEL_KEYS = [
   "extruder_max_nozzle_count",
   "default_bed_type",
   "belt_printer",
+  "gcode_flavor",
   "extruder_type",
   "extruder_variant_list",
   "default_nozzle_volume_type",
@@ -60,6 +63,7 @@ export function printerPanel(
     info,
     bbl,
     beltPrinter: ["1", "true"].includes(firstString(values, "belt_printer") ?? ""),
+    gcodeFlavor: firstString(values, "gcode_flavor") ?? "",
   };
 }
 

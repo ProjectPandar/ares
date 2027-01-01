@@ -3,6 +3,12 @@
 use super::{Point3d, Project, ProjectVolumeType};
 
 impl Project {
+    /// `ModelObject::rotate` without the automatic bed drop: rotates object
+    /// volumes and recenters them (`Model.cpp:1967-1974`).
+    pub(crate) fn rotate_calibration_object(&mut self, index: usize, delta: [f64; 3]) {
+        self.objects[index].rotate_volumes_and_recenter(delta);
+    }
+
     pub(crate) fn apply_object_orientation(&mut self, index: usize, delta: [f64; 3]) {
         let object = &mut self.objects[index];
         object.rotate_volumes_and_recenter(delta);

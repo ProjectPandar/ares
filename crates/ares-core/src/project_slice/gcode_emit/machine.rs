@@ -5,7 +5,7 @@ use crate::{
 
 use super::{close_fan::close_fan_layers, footprint, motion, template, tool_ordering::LayerTools};
 
-mod envelope;
+pub(super) mod envelope;
 mod exhaust_fan;
 pub(super) mod first_filaments;
 mod start_config;

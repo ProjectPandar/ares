@@ -69,8 +69,16 @@ export function CalibrationMenu() {
       label: "Input Shaping",
       title: "Input Shaping",
       submenu: [
-        { label: "Input Shaping Frequency", title: "Input Shaping Frequency" },
-        { label: "Input Shaping Damping/zeta factor", title: "Input Shaping Damping/zeta factor" },
+        {
+          label: "Input Shaping Frequency",
+          title: "Input Shaping Frequency",
+          run: usable ? () => useApp.setState({ calibrationDialog: "inputShapingFreq" }) : undefined,
+        },
+        {
+          label: "Input Shaping Damping/zeta factor",
+          title: "Input Shaping Damping/zeta factor",
+          run: usable ? () => useApp.setState({ calibrationDialog: "inputShapingDamp" }) : undefined,
+        },
       ],
     },
     {
@@ -112,9 +120,9 @@ export function CalibrationMenu() {
                   title={row.title}
                   aria-haspopup="menu"
                   aria-expanded={submenu}
-                  aria-disabled="true"
+                  aria-disabled={row.submenu.some((child) => child.run) ? undefined : true}
                   onPointerEnter={() => setSubmenu(true)}
-                  onClick={() => setSubmenu(!submenu)}
+                  onClick={() => setSubmenu(true)}
                 >
                   <span className="menu-label">{row.label}</span>
                   <span className="menu-arrow" aria-hidden>
@@ -130,8 +138,17 @@ export function CalibrationMenu() {
                         role="menuitem"
                         aria-label={child.label}
                         title={child.title}
-                        aria-disabled="true"
-                        disabled
+                        aria-disabled={child.run ? undefined : true}
+                        disabled={!child.run}
+                        onClick={
+                          child.run
+                            ? () => {
+                                setOpen(false);
+                                setSubmenu(false);
+                                child.run?.();
+                              }
+                            : undefined
+                        }
                       >
                         <span className="menu-label">{child.label}</span>
                       </button>

@@ -45,6 +45,7 @@ import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { FileArchiveDialog } from "./FileArchiveDialog";
 import { ProjectDropDialog } from "./ProjectDropDialog";
 import { FlowRateCalibrationDialog } from "./FlowRateCalibrationDialog";
+import { InputShapingCalibrationDialog } from "./InputShapingCalibrationDialog";
 import { MaxFlowCalibrationDialog } from "./MaxFlowCalibrationDialog";
 import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
 import { RetractionCalibrationDialog } from "./RetractionCalibrationDialog";
@@ -245,6 +246,8 @@ export function Shell() {
       {calibrationDialog === "retraction" && <RetractionCalibrationDialog />}
       {calibrationDialog === "maxFlow" && <MaxFlowCalibrationDialog />}
       {calibrationDialog === "vfa" && <VfaCalibrationDialog />}
+      {calibrationDialog === "inputShapingFreq" && <InputShapingCalibrationDialog damping={false} />}
+      {calibrationDialog === "inputShapingDamp" && <InputShapingCalibrationDialog damping />}
       <SplitAutoDropDialog />
       <SplitMessageDialog />
       <PrimitiveSizeDialog />

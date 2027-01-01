@@ -25,6 +25,7 @@ import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type {
   FlowRateCalibrationRequest,
   MaxFlowCalibrationRequest,
+  InputShapingCalibrationRequest,
   VfaCalibrationRequest,
   PressureAdvanceCalibrationRequest,
   RetractionCalibrationRequest,
@@ -489,6 +490,7 @@ export type WorkerRequest =
   | FlowRateCalibrationRequest
   | RetractionCalibrationRequest
   | MaxFlowCalibrationRequest
+  | InputShapingCalibrationRequest
   | VfaCalibrationRequest
   | {
       id: number;

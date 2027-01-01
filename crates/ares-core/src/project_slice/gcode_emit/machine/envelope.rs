@@ -299,3 +299,93 @@ fn set_input_shaping(
         _ => String::new(),
     }
 }
+
+/// `GCodeWriter::set_input_shaping` (`GCodeWriter.cpp:643-712`) for the
+/// calibration switch's string shaper type and its flavor errors.
+pub(in crate::project_slice::gcode_emit) fn set_input_shaping_text(
+    flavor: crate::GCodeFlavor,
+    axis: char,
+    damp: f32,
+    freq: f32,
+    shaper_type: &str,
+) -> Result<String, SliceError> {
+    let disable = shaper_type == "Disable";
+    let (axis, damp, freq, shaper_type) = if disable {
+        ('A', 0.0, 0.0, "Default")
+    } else {
+        if freq < 0.0 || damp < 0.0 || damp > 1.0 || !matches!(axis, 'X' | 'Y' | 'Z' | 'A') {
+            return Err(SliceError::InvalidInput(format!(
+                "Invalid input shaping parameters: axis={axis}, freq={freq}, damp={damp}"
+            )));
+        }
+        (axis, damp, freq, shaper_type)
+    };
+    let mut params = String::new();
+    match flavor {
+        crate::GCodeFlavor::Klipper => {
+            if !shaper_type.is_empty() && shaper_type != "Default" {
+                params.push_str(&format!(" SHAPER_TYPE={shaper_type}"));
+            }
+            if axis != 'A' {
+                if freq > 0.0 {
+                    params.push_str(&format!(" SHAPER_FREQ_{axis}={freq:.2}"));
+                }
+                if damp > 0.0 {
+                    params.push_str(&format!(" DAMPING_RATIO_{axis}={damp:.3}"));
+                }
+            } else {
+                if freq > 0.0 || disable {
+                    params.push_str(&format!(" SHAPER_FREQ_X={freq:.2} SHAPER_FREQ_Y={freq:.2}"));
+                }
+                if damp > 0.0 || disable {
+                    params.push_str(&format!(
+                        " DAMPING_RATIO_X={damp:.3} DAMPING_RATIO_Y={damp:.3}"
+                    ));
+                }
+            }
+            Ok(if params.is_empty() {
+                String::new()
+            } else {
+                format!("SET_INPUT_SHAPER{params}")
+            })
+        }
+        crate::GCodeFlavor::RepRapFirmware => {
+            if !shaper_type.is_empty() && shaper_type != "Default" && shaper_type != "DAA" {
+                params.push_str(&format!(" P\"{shaper_type}\""));
+            }
+            if freq > 0.0 || disable {
+                params.push_str(&format!(" F{freq:.2}"));
+            }
+            if damp > 0.0 || disable {
+                params.push_str(&format!(" S{damp:.3}"));
+            }
+            Ok(if params.is_empty() {
+                String::new()
+            } else {
+                format!("M593{params}")
+            })
+        }
+        crate::GCodeFlavor::MarlinFirmware => {
+            if axis != 'A' {
+                params.push_str(&format!(" {axis}"));
+            }
+            if freq > 0.0 || disable {
+                params.push_str(&format!(" F{freq:.2}"));
+            }
+            if damp > 0.0 || disable {
+                params.push_str(&format!(" D{damp:.3}"));
+            }
+            Ok(if params.is_empty() {
+                String::new()
+            } else {
+                format!("M593{params}")
+            })
+        }
+        crate::GCodeFlavor::MarlinLegacy => Err(SliceError::InvalidInput(
+            "Input shaping is not supported by Marlin < 2.1.2.\nCheck your firmware version and update your G-code flavor to ´Marlin 2´.".to_owned(),
+        )),
+        _ => Err(SliceError::InvalidInput(
+            "Input shaping is only supported by Klipper, RepRapFirmware and Marlin 2.".to_owned(),
+        )),
+    }
+}

@@ -277,7 +277,7 @@ pub(super) fn append<'a>(
             z: layer_z,
             object_index,
         },
-    );
+    )?;
 
     // The BBL first-layer-inspection scan (`GCode.cpp:4780-4790`) opens
     // between the layer-change gcode and the acceleration reset, so it

@@ -1,6 +1,7 @@
 //! Calibration preparation (`Plater::calib_*`).
 
 mod flow_rate;
+mod input_shaping;
 mod max_flow;
 mod pa;
 mod pa_pattern;

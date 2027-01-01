@@ -39,6 +39,19 @@ export interface VfaCalibrationParams {
   resize: boolean;
 }
 
+export interface InputShapingCalibrationParams {
+  damping: boolean;
+  start: number;
+  end: number;
+  step: number;
+  freqStartX: number;
+  freqEndX: number;
+  freqStartY: number;
+  freqEndY: number;
+  shaperType: string;
+  testModel: number;
+}
+
 export interface RetractionCalibrationParams {
   start: number;
   end: number;
@@ -340,6 +353,34 @@ export function startVfaCalibration(params: VfaCalibrationParams) {
         modeParams.step,
         modeParams.vfaLayerHeight,
         modeParams.resize,
+      ),
+  });
+}
+
+/** `Input_Shaping_Freq_Test_Dlg::on_start` / `Input_Shaping_Damp_Test_Dlg::on_start`. */
+export function startInputShapingCalibration(params: InputShapingCalibrationParams) {
+  return startCalibration(params, {
+    title: (modeParams) => (modeParams.damping ? "Input shaping Damping test" : "Input shaping Frequency test"),
+    filename: (modeParams) => (modeParams.testModel >= 1 ? "fast_tower_test.drc" : "ringing_tower.drc"),
+    directory: "input_shaping",
+    missing: (_params, filename) => `Could not load calibration model ${filename}`,
+    create: (model, filename, catalog, profiles, options, modeParams) =>
+      slicer.createInputShapingCalibrationSession(
+        model,
+        filename,
+        catalog,
+        profiles,
+        options,
+        modeParams.start,
+        modeParams.end,
+        modeParams.step,
+        modeParams.freqStartX,
+        modeParams.freqEndX,
+        modeParams.freqStartY,
+        modeParams.freqEndY,
+        modeParams.shaperType,
+        modeParams.testModel,
+        modeParams.damping,
       ),
   });
 }

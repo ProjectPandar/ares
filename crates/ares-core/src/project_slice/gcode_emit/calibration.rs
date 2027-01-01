@@ -33,9 +33,9 @@ pub(super) fn append_layer(
     state: &mut super::motion::EmitState,
     traversal: &PreparedPostClassicTraversal,
     layer: CalibrationLayer,
-) {
+) -> Result<(), crate::SliceError> {
     let Some(params) = traversal.calibration.as_ref() else {
-        return;
+        return Ok(());
     };
     if !matches!(
         params.mode,
@@ -44,8 +44,10 @@ pub(super) fn append_layer(
             | CalibMode::RetractionTower
             | CalibMode::VolSpeedTower
             | CalibMode::VfaTower
+            | CalibMode::InputShapingFreq
+            | CalibMode::InputShapingDamp
     ) {
-        return;
+        return Ok(());
     }
     let settings = &traversal.resolved.views;
     let belt = settings.full.printer.remaining.belt_printer.0;
@@ -100,7 +102,7 @@ pub(super) fn append_layer(
         };
         state.options.calibration_outer_wall_speed = Some(speed);
         state.options.outer_wall_speed = speed;
-        return;
+        return Ok(());
     }
     if params.mode == CalibMode::RetractionTower {
         let length = crate::calibration::retraction::retraction_length(
@@ -111,7 +113,93 @@ pub(super) fn append_layer(
         state.options.retraction_length = length;
         let comment = crate::calibration::retraction::comment(belt_calib_z, length);
         output.extend_from_slice(comment.as_bytes());
-        return;
+        return Ok(());
+    }
+    if matches!(
+        params.mode,
+        CalibMode::InputShapingFreq | CalibMode::InputShapingDamp
+    ) {
+        let flavor = settings.full.printer.gcode.gcode_flavor;
+        let comments = settings.full.process.print.gcode_comments.0;
+        let mut lines = Vec::new();
+        if layer.index == 1 {
+            if params.mode == CalibMode::InputShapingFreq {
+                lines.push(super::machine::envelope::set_input_shaping_text(
+                    flavor,
+                    'A',
+                    params.start as f32,
+                    0.0,
+                    &params.shaper_type,
+                )?);
+            } else {
+                lines.push(super::machine::envelope::set_input_shaping_text(
+                    flavor,
+                    'X',
+                    0.0,
+                    params.freq_start_x as f32,
+                    &params.shaper_type,
+                )?);
+                lines.push(super::machine::envelope::set_input_shaping_text(
+                    flavor,
+                    'Y',
+                    0.0,
+                    params.freq_start_y as f32,
+                    &params.shaper_type,
+                )?);
+            }
+        } else if params.mode == CalibMode::InputShapingFreq {
+            let same_range = params.freq_start_x == params.freq_start_y
+                && params.freq_end_x == params.freq_end_y;
+            let interpolate = |start: f64, end: f64| -> f32 {
+                interpolate_input_shaping(start, end, &layer, state.total_layer_count, object_z)
+            };
+            if same_range {
+                lines.push(super::machine::envelope::set_input_shaping_text(
+                    flavor,
+                    'A',
+                    0.0,
+                    interpolate(params.freq_start_x, params.freq_end_x),
+                    "",
+                )?);
+            } else {
+                lines.push(super::machine::envelope::set_input_shaping_text(
+                    flavor,
+                    'X',
+                    0.0,
+                    interpolate(params.freq_start_x, params.freq_end_x),
+                    "",
+                )?);
+                lines.push(super::machine::envelope::set_input_shaping_text(
+                    flavor,
+                    'Y',
+                    0.0,
+                    interpolate(params.freq_start_y, params.freq_end_y),
+                    "",
+                )?);
+            }
+        } else {
+            let damping = interpolate_input_shaping(
+                params.start,
+                params.end,
+                &layer,
+                state.total_layer_count,
+                object_z,
+            );
+            lines.push(super::machine::envelope::set_input_shaping_text(
+                flavor, 'A', damping, 0.0, "",
+            )?);
+        }
+        for line in lines {
+            if line.is_empty() {
+                continue;
+            }
+            output.extend_from_slice(line.as_bytes());
+            if comments {
+                output.extend_from_slice(b" ; Override input shaping");
+            }
+            output.push(b'\n');
+        }
+        return Ok(());
     }
     if params.mode == CalibMode::PaTower {
         // GCode.cpp:6819-6820: writer().set_pressure_advance(interpolate(...))
@@ -140,7 +228,7 @@ pub(super) fn append_layer(
             None,
         );
         output.extend_from_slice(command.as_bytes());
-        return;
+        return Ok(());
     }
     let sectioned = if belt {
         object_name
@@ -173,6 +261,7 @@ pub(super) fn append_layer(
         false,
         tool,
     );
+    Ok(())
 }
 
 /// `sscanf(name, "temp_%d", &temperature)`: leading digits are enough and the
@@ -193,6 +282,20 @@ fn sectioned_temperature(name: &str) -> Option<i32> {
         return None;
     }
     rest[..end].parse().ok()
+}
+
+fn interpolate_input_shaping(
+    start: f64,
+    end: f64,
+    layer: &CalibrationLayer,
+    layer_count: usize,
+    object_z: Option<(f64, f64)>,
+) -> f32 {
+    if let Some(z_span) = object_z {
+        interpolate_in_object(start as f32, end as f32, 0.0, layer.z, z_span)
+    } else {
+        interpolate_value_across_layers(start as f32, end as f32, 0.0, layer.index, layer_count)
+    }
 }
 
 fn band_value(start_value: f32, end_value: f32, step: f32, ratio: f32) -> f32 {

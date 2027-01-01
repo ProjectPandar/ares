@@ -645,6 +645,41 @@ export class AresSlicer extends ConfigMethods {
     }));
   }
 
+  createInputShapingCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    start: number,
+    end: number,
+    step: number,
+    freqStartX: number,
+    freqEndX: number,
+    freqStartY: number,
+    freqEndY: number,
+    shaperType: string,
+    testModel: number,
+    damping: boolean,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateInputShapingCalibration",
+      sessionId,
+      ...profilePayload(input, filename, ref, selection, options),
+      start,
+      end,
+      step,
+      freqStartX,
+      freqEndX,
+      freqStartY,
+      freqEndY,
+      shaperType,
+      testModel,
+      damping,
+    }));
+  }
+
   /** Loads every named STL through the core's multipart load policy. */
   createPlaterSessionFromStlFiles(files: readonly StlFile[], choices: StlImportOptions): Promise<PlaterSession> {
     return this.#openSession((sessionId) => ({

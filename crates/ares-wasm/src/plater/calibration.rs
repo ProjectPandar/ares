@@ -422,3 +422,92 @@ pub fn vfa_calibration_adjustment(
     .map_err(js_error)?;
     serde_json::to_string(&adjustment).map_err(js_error)
 }
+
+#[derive(serde::Deserialize)]
+struct InputShapingCalibrationRequest {
+    selection_json: String,
+    options_json: String,
+    start: f64,
+    end: f64,
+    step: f64,
+    freq_start_x: f64,
+    freq_end_x: f64,
+    freq_start_y: f64,
+    freq_end_y: f64,
+    shaper_type: String,
+    test_model: i32,
+    damping: bool,
+}
+
+/// `Plater::calib_input_shaping_freq` / `calib_input_shaping_damp`
+/// (`Plater.cpp:17970-18103`).
+#[wasm_bindgen(js_name = createInputShapingCalibrationSession)]
+pub fn create_input_shaping_calibration_session(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    request_json: String,
+) -> Result<PlaterSession, JsValue> {
+    let InputShapingCalibrationRequest {
+        selection_json,
+        options_json,
+        start,
+        end,
+        step,
+        freq_start_x,
+        freq_end_x,
+        freq_start_y,
+        freq_end_y,
+        shaper_type,
+        test_model,
+        damping,
+    } = serde_json::from_str(&request_json).map_err(js_error)?;
+    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+    let overrides = options.overrides();
+    let params = CalibParams {
+        mode: if damping {
+            CalibMode::InputShapingDamp
+        } else {
+            CalibMode::InputShapingFreq
+        },
+        start,
+        end,
+        step,
+        freq_start_x,
+        freq_end_x,
+        freq_start_y,
+        freq_end_y,
+        shaper_type,
+        test_model,
+        ..CalibParams::default()
+    };
+    let request = || {
+        GuiProfileSliceRequest(ProfileSliceRequest {
+            filename: &filename,
+            catalog_json: catalog.catalog_json(),
+            selection_json: &selection_json,
+            plate: None,
+            overrides: &overrides,
+            placement: ares_core::Placement::None,
+        })
+    };
+    let result = if damping {
+        crate::poll_ready(ares_core::PlaterSession::calibrate_input_shaping_damp(
+            input,
+            request(),
+            params,
+        ))
+    } else {
+        crate::poll_ready(ares_core::PlaterSession::calibrate_input_shaping_freq(
+            input,
+            request(),
+            params,
+        ))
+    };
+    let (session, calibration_edits) = result.map_err(js_error)?.map_err(js_error)?;
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: Some(calibration_edits),
+    })
+}

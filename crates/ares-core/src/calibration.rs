@@ -4,6 +4,7 @@
 
 pub(crate) mod edits;
 pub(crate) mod flow_rate;
+pub(crate) mod input_shaping;
 pub(crate) mod max_flow;
 pub(crate) mod pa_box;
 pub(crate) mod pa_digits;
@@ -18,7 +19,7 @@ pub(crate) mod retraction;
 pub(crate) mod temperature;
 pub(crate) mod vfa;
 pub use edits::{CalibrationPresetEdit, CalibrationPresetEdits};
-pub use vfa::{VfaAdjustment, VfaClampQuestion, VfaDialogParams, vfa_adjustment};
+pub use vfa::{VfaAdjustment, VfaDialogParams, vfa_adjustment};
 
 /// `Plater::calib_flowrate` arguments (`Plater.cpp:17394`): linear YOLO vs
 /// percent, pass 1/2 and the top-surface infill pattern from the dialog.
@@ -58,6 +59,11 @@ pub struct CalibParams {
     pub end: f64,
     pub step: f64,
     pub print_numbers: bool,
+    pub freq_start_x: f64,
+    pub freq_end_x: f64,
+    pub freq_start_y: f64,
+    pub freq_end_y: f64,
+    pub shaper_type: String,
     pub accelerations: Vec<f64>,
     pub speeds: Vec<f64>,
     pub test_model: i32,
@@ -74,6 +80,11 @@ impl Default for CalibParams {
             end: 1.0,
             step: 0.1,
             print_numbers: false,
+            freq_start_x: 0.0,
+            freq_end_x: 1.0,
+            freq_start_y: 0.0,
+            freq_end_y: 1.0,
+            shaper_type: String::new(),
             accelerations: Vec::new(),
             speeds: Vec::new(),
             test_model: 0,
