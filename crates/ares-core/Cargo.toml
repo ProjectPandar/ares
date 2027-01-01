@@ -72,6 +72,10 @@ name = "imex_markers"
 path = "tests/imex_markers.rs"
 
 [[test]]
+name = "imex_warnings"
+path = "tests/imex_warnings.rs"
+
+[[test]]
 name = "imex_mode_table"
 path = "tests/imex_mode_table.rs"
 
