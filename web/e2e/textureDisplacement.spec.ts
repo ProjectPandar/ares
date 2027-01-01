@@ -853,3 +853,20 @@ test("Face and Connected area switch the paint tool and show the angle threshold
   await expect(panel.getByRole("textbox", { name: "Brush size", exact: true })).toBeVisible();
   await expect(panel.getByRole("textbox", { name: "Angle threshold", exact: true })).toHaveCount(0);
 });
+
+test("Project only on visible paints the visible faces of the tetra", async ({ page }) => {
+  test.setTimeout(180_000);
+  const work = fresh("texture-displacement", "visible");
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  await panel.getByRole("button", { name: "More settings", exact: true }).click();
+  await panel.getByRole("button", { name: "From view", exact: true }).click();
+  const visible = panel.getByRole("checkbox", { name: "Project only on visible", exact: true });
+  await expect(visible).toBeVisible({ timeout: 60_000 });
+  await visible.check();
+  await expect(panel.getByRole("button", { name: "Erase whole model", exact: true })).toBeEnabled({ timeout: 60_000 });
+  const saved = `${work}visible.3mf`;
+  await saveProjectAs(page, saved);
+  expect(paintTextureState(saved).length).toBeGreaterThan(0);
+});
