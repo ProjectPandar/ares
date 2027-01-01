@@ -89,7 +89,8 @@ impl PlaterSession {
         object: u32,
         mut progress: Option<&mut dyn FnMut(i32) -> bool>,
     ) -> Result<TextureBakeOutcome, SliceError> {
-        let computed = self.compute_texture_parts(object, &mut progress)?;
+        let (layers, options) = self.project.texture_layers_and_options(object)?;
+        let computed = self.compute_texture_parts(object, &options, &mut progress)?;
         if computed.parts.is_empty() && !computed.canceled {
             return Err(SliceError::InvalidInput(
                 "Nothing is painted, there is nothing to bake.".into(),
@@ -98,7 +99,6 @@ impl PlaterSession {
         let canceled = computed.canceled;
         let results = computed.parts;
         let palette = computed.palette;
-        let (layers, options) = self.project.texture_layers_and_options(object)?;
         if canceled {
             return Ok(TextureBakeOutcome {
                 undo_name: "Bake texture displacement",

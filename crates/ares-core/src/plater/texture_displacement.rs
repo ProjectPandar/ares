@@ -8,7 +8,7 @@ mod bake;
 pub use bake::TextureBakeOutcome;
 mod compute;
 mod preview;
-pub use preview::{TexturePreviewOutcome, TexturePreviewPart};
+pub use preview::{TexturePreviewOutcome, TexturePreviewPart, TexturePreviewRun};
 mod paint;
 mod queries;
 pub use queries::TextureDisplacementBakeVolume;

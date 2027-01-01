@@ -30,7 +30,7 @@ pub use sampling::{
     sample_layer_color, sample_layer_height, triplanar_weights,
 };
 use serde::{Deserialize, Serialize};
-pub use shader_texture::{layer_color_texture_rgba, layer_height_texture_rgba};
+pub use shader_texture::layer_texture_rgba;
 pub use types::{
     BuildTextureDisplacementRequest, TextureBakeStats, TextureColorRequest,
     TextureDisplacementFacetsData, TextureDisplacementOptions,

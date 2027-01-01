@@ -87,6 +87,7 @@ impl PlaterSession {
     pub(super) fn compute_texture_parts(
         &self,
         object: u32,
+        options: &TextureDisplacementOptions,
         progress: &mut Option<&mut dyn FnMut(i32) -> bool>,
     ) -> Result<ComputedTexture, SliceError> {
         let painted = self.project.texture_painted_parts(object)?;
@@ -99,7 +100,7 @@ impl PlaterSession {
         }
         let all_parts = self.project.texture_object_parts(object)?;
         let owner = all_parts[0];
-        let (layers, options) = self.project.texture_layers_and_options(object)?;
+        let (layers, _) = self.project.texture_layers_and_options(object)?;
         let anchor = self.texture_volume_to_world(object, owner)?.translation();
         let mut bottoms = Vec::new();
         for &part in &all_parts {
@@ -116,12 +117,11 @@ impl PlaterSession {
             .iter()
             .map(|&(_, bottom)| bottom)
             .fold(f64::INFINITY, f64::min);
-        let (palette, palette_pure) = self.texture_palette(&layers, &options);
+        let (palette, palette_pure) = self.texture_palette(&layers, options);
         let quantizer = make_palette_quantizer(&palette);
         let pure_quantizer = make_palette_quantizer(&palette_pure);
         let quantize = |rgb: [f32; 3]| quantizer.as_ref().map_or(-1, |q| q.quantize(rgb));
         let quantize_pure = |rgb: [f32; 3]| pure_quantizer.as_ref().map_or(-1, |q| q.quantize(rgb));
-        let options = &options;
         let count = painted.len();
         let mut results = Vec::with_capacity(count);
         let mut canceled = false;

@@ -154,7 +154,7 @@ pub use snapshot::PlaterSnapshot;
 pub use spiral_vase::{PlateSpiralMode, PlateSpiralModeChoice, SpiralVaseNotice};
 pub use texture_displacement::{
     TextureBakeOutcome, TextureDisplacementBakeVolume, TextureLibraryEntry, TexturePreviewOutcome,
-    TexturePreviewPart,
+    TexturePreviewPart, TexturePreviewRun,
 };
 
 /// No edits: the loaded model as it is.

@@ -60,24 +60,15 @@ fn upload(
     Some((w, h, rgba))
 }
 
-/// The height upload `get_layer_height_texture` hands the Fast shader.
-pub fn layer_height_texture_rgba(
+/// The layer upload the Fast shader samples (`get_layer_height_texture` / `get_layer_color_texture`):
+/// height uses the decoded grey pixels (or RGB for a colour image); colour is null for a grey image.
+pub fn layer_texture_rgba(
     layer: &TextureDisplacementLayer,
     max_px: i32,
+    color: bool,
 ) -> Option<(i32, i32, Vec<u8>)> {
-    if layer.empty() {
+    if layer.empty() || (color && !layer.color_enabled) {
         return None;
     }
-    upload(&decode_height_texture(layer), max_px, false)
-}
-
-/// The colour upload `get_layer_color_texture` hands the Fast shader, null for a grey image.
-pub fn layer_color_texture_rgba(
-    layer: &TextureDisplacementLayer,
-    max_px: i32,
-) -> Option<(i32, i32, Vec<u8>)> {
-    if layer.empty() || !layer.color_enabled {
-        return None;
-    }
-    upload(&decode_height_texture(layer), max_px, true)
+    upload(&decode_height_texture(layer), max_px, color)
 }
