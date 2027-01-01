@@ -147,24 +147,16 @@ fn convert_volume_for_units(volume: &mut ProjectVolume, factor: f32, converted: 
     let matrix = volume.transform.to_column_major();
     let offset = [matrix[12], matrix[13], matrix[14]];
     let scale = if converted { f64::from(factor) } else { 1.0 };
-    let mut min = [f64::INFINITY; 3];
-    let mut max = [f64::NEG_INFINITY; 3];
-    for vertex in volume.mesh.vertices() {
-        let values = [vertex.x, vertex.y, vertex.z];
-        for axis in 0..3 {
-            min[axis] = min[axis].min(values[axis]);
-            max[axis] = max[axis].max(values[axis]);
-        }
-    }
+    let (min, max) = volume.mesh.local_bounds().unwrap_or(([0.0; 3], [0.0; 3]));
     let shift = [0, 1, 2].map(|axis| 0.5 * (min[axis] + max[axis]));
-    let centered = shift.iter().any(|value| value.abs() > 1e-6);
+    let centered = shift.iter().any(|&value| value != 0.0);
     volume.detach_mesh_geometry();
     volume.mesh.clear_pre_center_hull();
     if centered {
         for vertex in volume.mesh.geometry_vertices_mut() {
-            vertex.x -= shift[0];
-            vertex.y -= shift[1];
-            vertex.z -= shift[2];
+            vertex.x = f64::from(vertex.x as f32 - shift[0] as f32);
+            vertex.y = f64::from(vertex.y as f32 - shift[1] as f32);
+            vertex.z = f64::from(vertex.z as f32 - shift[2] as f32);
         }
     }
     if converted {

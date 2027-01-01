@@ -12,7 +12,6 @@ import { OrcaIcon } from "./icons";
 import { MenuRows, type MenuRow } from "./MenuRows";
 import { useMenuDismiss } from "./useMenuDismiss";
 
-const DRC = "DRC export is not available yet.";
 const focusFirst = (menu: HTMLElement) => {
   const all = [...menu.querySelectorAll<HTMLElement>(":scope > [role=menuitem], :scope > [role=menuitemcheckbox]")];
   (all.find((item) => item.getAttribute("aria-disabled") !== "true") ?? all[0])?.focus();
@@ -206,7 +205,16 @@ export function FileMenu({
       >
         <OrcaIcon name="topbar_file" /> <span>File</span>
       </button>
-      {open && <MenuRows rows={rows} label="File" onClose={close} />}
+      {open && (
+        <MenuRows
+          rows={rows}
+          label="File"
+          onClose={() => {
+            close();
+            button.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

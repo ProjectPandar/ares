@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { PlateIconAction } from "./plateIcons";
 
-type PickTarget = { object: number; volume: number; instance: number } | { plate: number } | null;
+type PickTarget =
+  { object: number; volume: number; instance: number } | { plate: number; icon?: PlateIconAction } | null;
 
 /** The object/volume, plate surface or plate icon under a pointer event on `canvas`, or `null`. */
 function pick(
@@ -56,7 +57,10 @@ export function attachPicking(
   handlers: {
     onPick: (target: { object: number; volume: number } | null) => void;
     onPickPlate?: (plate: number) => void;
+    onPlateIcon?: (plate: number, action: PlateIconAction) => void;
+    onPlateIconHover?: (hover: { plate: number; action: PlateIconAction } | null, at?: [number, number]) => void;
     onContextPick: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
+    onDoublePick?: (target: { object: number; volume: number } | null) => void;
     layerEditing?: () => boolean;
     visible?: (point: THREE.Vector3) => boolean;
   },
@@ -96,10 +100,12 @@ export function attachPicking(
         else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
         else handlers.onPick(target && "object" in target ? { object: target.object, volume: target.volume } : null);
       } else if (event.button === 2 && !editing) {
-        handlers.onContextPick(target && "object" in target ? { object: target.object, volume: target.volume } : null, [
-          event.clientX,
-          event.clientY,
-        ]);
+        handlers.onContextPick(
+          target && "object" in target
+            ? { object: target.object, volume: target.volume, instance: target.instance }
+            : null,
+          [event.clientX, event.clientY],
+        );
       }
     },
     { signal },

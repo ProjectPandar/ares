@@ -17,6 +17,8 @@ export type MenuContext = {
   openReplace?: (object: number, volume: number) => void;
   flush: FlushMenu | null;
   drop: DropMenu;
+  editText?: boolean;
+  editSvg?: boolean;
 };
 
 export const selectedObject = (scene: Scene, objectId: number) => scene.objects.find(({ id }) => id === objectId);

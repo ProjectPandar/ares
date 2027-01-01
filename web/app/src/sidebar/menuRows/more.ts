@@ -1,5 +1,5 @@
 import type { MenuRow } from "../../shell/MenuRows";
-import { exportStl, stlSelectionKind } from "../../state/exports";
+import { exportDrc, exportStl, stlSelectionKind } from "../../state/exports";
 import { replace3dFile, replaceAll3dFiles } from "../../state/replace3d";
 import { chooseFiles, MODEL_FILE_ACCEPT } from "../filePicker";
 import { selectedObject } from "./context";
@@ -57,6 +57,12 @@ export function moreRows(ctx: MenuContext): MenuRow[] {
         disabled: ctx.busy || kind !== "single",
         run: () => void exportStl(targets, false),
       });
+      rows.push({
+        label: "Export as one DRC...",
+        title: "Export as one DRC",
+        disabled: ctx.busy || kind !== "single",
+        run: () => void exportDrc(targets, false),
+      });
     } else if (targets.every((t) => t.volume === undefined)) {
       rows.push({
         label: "Export as one STL...",
@@ -69,6 +75,18 @@ export function moreRows(ctx: MenuContext): MenuRow[] {
         title: "Export as STLs",
         disabled: ctx.busy || kind !== "multiple",
         run: () => void exportStl(targets, true),
+      });
+      rows.push({
+        label: "Export as one DRC...",
+        title: "Export as one DRC",
+        disabled: ctx.busy || kind !== "multiple",
+        run: () => void exportDrc(targets, false),
+      });
+      rows.push({
+        label: "Export as DRCs...",
+        title: "Export as DRCs",
+        disabled: ctx.busy || kind !== "multiple",
+        run: () => void exportDrc(targets, true),
       });
     }
   }

@@ -1,9 +1,8 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { importAppFixture, openApp } from "./platerOpsOracle";
-import { readFileSync } from "node:fs";
 import { shownTab } from "./shownTab";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));

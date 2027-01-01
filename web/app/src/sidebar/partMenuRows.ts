@@ -19,6 +19,26 @@ export function partMenuRows(ctx: MenuContext): MenuRow[] {
   const transform = transformRows(ctx, false, false);
   const volumeIndex = item.volumes.findIndex(({ id }) => id === ctx.volume);
   const rows: MenuRow[] = [
+    ...(ctx.editText
+      ? [
+          {
+            label: "Edit text",
+            title: "Edit text",
+            disabled: ctx.busy,
+            run: () => void import("../state/embossController").then((m) => m.requestEmbossOpen()),
+          },
+        ]
+      : []),
+    ...(ctx.editSvg
+      ? [
+          {
+            label: "Edit SVG",
+            title: "Edit SVG",
+            disabled: ctx.busy,
+            run: () => void import("../state/svgController").then((m) => m.requestSvgOpen()),
+          },
+        ]
+      : []),
     {
       label: "Rename",
       title: "Rename the selected part",

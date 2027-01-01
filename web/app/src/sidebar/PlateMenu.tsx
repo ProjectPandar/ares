@@ -108,19 +108,10 @@ export function PlateMenu({
       title: "Replace all selected parts with 3D files from folder",
       disabled: !hasObjects,
       run: () => {
-        const scene = useApp.getState().scene;
-        if (!scene) return;
-        const plateEntry = scene.plates[plate];
-        if (!plateEntry) return;
-        const objectIndexes = [
-          ...new Set(
-            plateEntry.instances
-              .map(([objectId]) => scene.objects.findIndex(({ id }) => id === objectId))
-              .filter((index) => index >= 0),
-          ),
-        ];
-        const parts = objectIndexes.flatMap((object) =>
-          scene.objects[object]!.volumes.map((_, volume) => ({ object, volume })),
+        const { objects, plates } = useApp.getState().scene!;
+        const onPlate = new Set(plates[plate].instances.map(([id]) => id));
+        const parts = objects.flatMap(({ id, volumes }, object) =>
+          onPlate.has(id) ? volumes.map((_, volume) => ({ object, volume })) : [],
         );
         chooseFiles(MODEL_FILE_ACCEPT, true, (files) => void replaceAll3dFiles(parts, files));
       },

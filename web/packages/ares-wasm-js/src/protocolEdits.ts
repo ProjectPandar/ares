@@ -11,6 +11,8 @@ import type {
   InstanceKey,
   PaintChannel,
   ScaleEdit,
+  SelectionMode,
+  SelectionTransformOperation,
 } from "./types.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
 import type { MeasureEdit } from "./measureProtocol.js";

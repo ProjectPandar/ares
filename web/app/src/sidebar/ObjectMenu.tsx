@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import { useApp } from "../state/store";
 import { PopupMenu } from "../shell/PopupMenu";
@@ -37,6 +37,29 @@ export function ObjectMenu({
   // A native menu is built once when it opens; keep the busy state from that moment.
   const [busy] = useState(liveBusy);
   const data = useObjectMenuState(scene, selection, objectId, instance, volume);
+  const plater = useApp((state) => state.plater);
+  const editVolume =
+    volume ??
+    (data.objectIndex >= 0 && scene?.objects[data.objectIndex]?.volumes.length === 1
+      ? scene.objects[data.objectIndex]!.volumes[0]!.id
+      : undefined);
+  const [editKind, setEditKind] = useState<{ key: string; text: boolean; svg: boolean } | null>(null);
+  const editKey = `${data.objectIndex}:${editVolume}`;
+  useEffect(() => {
+    if (editVolume === undefined || data.objectIndex < 0 || !plater || !scene?.objects[data.objectIndex]) return;
+    const volumeIndex = scene.objects[data.objectIndex]!.volumes.findIndex(({ id }) => id === editVolume);
+    if (volumeIndex < 0) return;
+    let stale = false;
+    void Promise.all([
+      plater.textVolumeSettings(data.objectIndex, volumeIndex).then((value) => value !== null),
+      plater.svgVolumeSettings(data.objectIndex, volumeIndex).then((value) => value !== null),
+    ]).then(([text, svg]) => {
+      if (!stale) setEditKind({ key: editKey, text, svg });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [plater, scene, data.objectIndex, editVolume, editKey]);
   if (!scene) return null;
   const targets: FilamentSelection[] = data.targets;
   const ctx = {
@@ -54,6 +77,8 @@ export function ObjectMenu({
     openReplace: (object: number, target: number) => chooseReplacementFile(object, target, onClose),
     flush: data.flush,
     drop: data.drop,
+    editText: editKind?.key === editKey && editKind.text,
+    editSvg: editKind?.key === editKey && editKind.svg,
   };
   const multi = targets.length > 1;
   const rows: MenuRow[] = multi

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { clampMenuPosition } from "../shell/MenuRows";
 import { activeFilamentNames } from "../state/filamentAssignment";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { addCodeAsTick, deleteTick, switchFilamentChange } from "../state/layerTicks";
@@ -30,6 +31,13 @@ export function LayerTickMenu({
   onJump: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(position);
+  useLayoutEffect(() => {
+    const element = menu.current;
+    if (!element) return;
+    const { width, height } = element.getBoundingClientRect();
+    setAt(clampMenuPosition(position, width, height));
+  }, [position]);
   const [open, setOpen] = useState(false);
   const scene = useApp((state) => state.scene);
   const selection = useApp((state) => state.presetSelection);
@@ -126,7 +134,7 @@ export function LayerTickMenu({
       className="context-menu"
       role="menu"
       aria-label="Layer tick menu"
-      style={{ left: position[0], top: position[1] }}
+      style={{ left: at[0], top: at[1] }}
     >
       {marker ? (
         <>

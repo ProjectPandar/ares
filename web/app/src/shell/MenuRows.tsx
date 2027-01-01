@@ -26,6 +26,13 @@ export type MenuItem = {
 export type MenuHeading = { heading: string };
 export type MenuRow = MenuItem | MenuHeading | "-";
 
+export function clampMenuPosition(position: [number, number], width: number, height: number): [number, number] {
+  return [
+    Math.max(0, Math.min(position[0], innerWidth - width)),
+    Math.max(0, Math.min(position[1], innerHeight - height)),
+  ];
+}
+
 export function normalizeRows(rows: readonly MenuRow[]): MenuRow[] {
   const result: MenuRow[] = [];
   for (const row of rows) {
@@ -81,10 +88,7 @@ export function MenuRows({
     if (!element) return;
     const { width, height } = element.getBoundingClientRect();
     if (position) {
-      setAt([
-        Math.max(0, Math.min(position[0], innerWidth - width)),
-        Math.max(0, Math.min(position[1], innerHeight - height)),
-      ]);
+      setAt(clampMenuPosition(position, width, height));
       return;
     }
     if (!nested) return;

@@ -28,6 +28,25 @@ export function objectMenuRows(ctx: MenuContext): MenuRow[] {
       disabled: ctx.busy,
       run: () => void invalidateCut(index),
     });
+  if (ctx.editText)
+    rows.push({
+      label: "Edit text",
+      title: "Edit text",
+      disabled: ctx.busy,
+      run: () => {
+        useApp.getState();
+        void import("../state/embossController").then((m) => m.requestEmbossOpen());
+      },
+    });
+  if (ctx.editSvg)
+    rows.push({
+      label: "Edit SVG",
+      title: "Edit SVG",
+      disabled: ctx.busy,
+      run: () => {
+        void import("../state/svgController").then((m) => m.requestSvgOpen());
+      },
+    });
   rows.push({
     label: "Rename",
     title: "Rename the selected object",
