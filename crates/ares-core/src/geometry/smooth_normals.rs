@@ -43,6 +43,181 @@ struct Group {
     num_faces: usize,
 }
 
+struct VertexGroups {
+    faces: Vec<usize>,
+    unit_normals: Vec<Vec3>,
+    group_of_face: Vec<usize>,
+    groups: Vec<Group>,
+}
+
+fn joins(groups: &[Group], group: usize, unit: Vec3, cos_merge: f64) -> bool {
+    group < groups.len() && dot(groups[group].unit_normal, unit) > cos_merge
+}
+
+fn select_group(
+    groups: &mut Vec<Group>,
+    unit: Vec3,
+    area_normal: Vec3,
+    previous_group: &mut usize,
+    largest_group: &mut usize,
+    cos_merge: f64,
+) -> usize {
+    let mut group = if joins(groups, *previous_group, unit, cos_merge) {
+        *previous_group
+    } else {
+        *largest_group
+    };
+    if !joins(groups, group, unit, cos_merge) {
+        group = 0;
+        while group < groups.len() && !joins(groups, group, unit, cos_merge) {
+            group += 1;
+        }
+        if group == groups.len() {
+            groups.push(Group {
+                unit_normal: unit,
+                area_normal_sum: [0.0; 3],
+                num_faces: 0,
+            });
+        }
+    }
+    groups[group].area_normal_sum = add(groups[group].area_normal_sum, area_normal);
+    groups[group].num_faces += 1;
+    if groups[group].num_faces > groups[*largest_group].num_faces {
+        *largest_group = group;
+    }
+    *previous_group = group;
+    group
+}
+
+fn collect_groups(vertex_faces: &[u32], area_normals: &[Vec3], cos_merge: f64) -> VertexGroups {
+    let mut result = VertexGroups {
+        faces: Vec::new(),
+        unit_normals: Vec::new(),
+        group_of_face: Vec::new(),
+        groups: Vec::new(),
+    };
+    let mut previous_group = 0;
+    let mut largest_group = 0;
+    for &face in vertex_faces {
+        let face = face as usize;
+        let area_normal = area_normals[face];
+        let area_squared = dot(area_normal, area_normal);
+        if !(area_squared > 0.0 && area_squared.is_finite()) {
+            continue;
+        }
+        let unit = normalized(area_normal);
+        let group = select_group(
+            &mut result.groups,
+            unit,
+            area_normal,
+            &mut previous_group,
+            &mut largest_group,
+            cos_merge,
+        );
+        result.faces.push(face);
+        result.unit_normals.push(unit);
+        result.group_of_face.push(group);
+    }
+    result
+}
+
+fn group_members(groups: usize, group_of_face: &[usize]) -> (Vec<usize>, Vec<usize>) {
+    let mut starts = vec![0_usize; groups + 1];
+    for &group in group_of_face {
+        starts[group + 1] += 1;
+    }
+    for index in 1..starts.len() {
+        starts[index] += starts[index - 1];
+    }
+    let mut members = vec![0_usize; group_of_face.len()];
+    let mut next = starts[..groups].to_vec();
+    for (index, &group) in group_of_face.iter().enumerate() {
+        members[next[group]] = index;
+        next[group] += 1;
+    }
+    (starts, members)
+}
+
+fn near_groups_sum(
+    group: &Group,
+    groups: &[Group],
+    unit_normals: &[Vec3],
+    area_normals: &[Vec3],
+    faces: &[usize],
+    member: usize,
+    starts: &[usize],
+    members: &[usize],
+    near_groups: &[usize],
+    cos_threshold: f64,
+) -> Option<Vec3> {
+    if near_groups.is_empty() {
+        return None;
+    }
+    let mut sum = group.area_normal_sum;
+    for &near in near_groups {
+        for &other in &members[starts[near]..starts[near + 1]] {
+            if dot(unit_normals[member], unit_normals[other]) > cos_threshold {
+                sum = add(sum, area_normals[faces[other]]);
+            }
+        }
+    }
+    Some(normalized(sum))
+}
+
+fn assign_vertex_normals(
+    vertex: usize,
+    groups: &VertexGroups,
+    area_normals: &[Vec3],
+    triangles: &[[u32; 3]],
+    normals: &mut [[f32; 3]],
+    cos_threshold: f64,
+    cos_all_in: f64,
+    cos_all_out: f64,
+) {
+    let (starts, members) = group_members(groups.groups.len(), &groups.group_of_face);
+    for (group_index, group) in groups.groups.iter().enumerate() {
+        let mut whole_groups_sum = [0.0; 3];
+        let mut near_groups = Vec::new();
+        for (other_index, other) in groups.groups.iter().enumerate() {
+            let cos_between = dot(group.unit_normal, other.unit_normal);
+            if cos_between > cos_all_in {
+                whole_groups_sum = add(whole_groups_sum, other.area_normal_sum);
+            } else if cos_between >= cos_all_out {
+                near_groups.push(other_index);
+            }
+        }
+        let group_normal = normalized(whole_groups_sum);
+        for &member in &members[starts[group_index]..starts[group_index + 1]] {
+            let normal = near_groups_sum(
+                &Group {
+                    unit_normal: group.unit_normal,
+                    area_normal_sum: whole_groups_sum,
+                    num_faces: 0,
+                },
+                &groups.groups,
+                &groups.unit_normals,
+                area_normals,
+                &groups.faces,
+                member,
+                &starts,
+                &members,
+                &near_groups,
+                cos_threshold,
+            )
+            .unwrap_or(group_normal);
+            let face = triangles[groups.faces[member]];
+            let corner = if face[0] as usize == vertex {
+                0
+            } else if face[1] as usize == vertex {
+                1
+            } else {
+                2
+            };
+            normals[3 * groups.faces[member] + corner] = normal.map(|value| value as f32);
+        }
+    }
+}
+
 /// `its_smooth_corner_normals` (`TriangleMesh.cpp:1634-1760`): returns three
 /// corner normals per face, or all zeros when a face references a missing
 /// vertex. Degenerate and non-finite faces do not join any group.
@@ -101,102 +276,17 @@ pub fn its_smooth_corner_normals(
     for vertex in 0..num_vertices {
         let start = counts[vertex] as usize;
         let end = counts[vertex + 1] as usize;
-        let mut faces: Vec<usize> = Vec::new();
-        let mut unit_normals: Vec<Vec3> = Vec::new();
-        let mut group_of_face: Vec<usize> = Vec::new();
-        let mut groups: Vec<Group> = Vec::new();
-        let mut previous_group = 0_usize;
-        let mut largest_group = 0_usize;
-        for &face in &vertex_faces[start..end] {
-            let face = face as usize;
-            let area_normal = area_normals[face];
-            let area_squared = dot(area_normal, area_normal);
-            if !(area_squared > 0.0 && area_squared.is_finite()) {
-                continue;
-            }
-            let unit = normalized(area_normal);
-            let joins = |groups: &[Group], group: usize| {
-                group < groups.len() && dot(groups[group].unit_normal, unit) > cos_merge
-            };
-            let mut group = if joins(&groups, previous_group) {
-                previous_group
-            } else {
-                largest_group
-            };
-            if !joins(&groups, group) {
-                group = 0;
-                while group < groups.len() && !joins(&groups, group) {
-                    group += 1;
-                }
-                if group == groups.len() {
-                    groups.push(Group {
-                        unit_normal: unit,
-                        area_normal_sum: [0.0; 3],
-                        num_faces: 0,
-                    });
-                }
-            }
-            groups[group].area_normal_sum = add(groups[group].area_normal_sum, area_normal);
-            groups[group].num_faces += 1;
-            if groups[group].num_faces > groups[largest_group].num_faces {
-                largest_group = group;
-            }
-            previous_group = group;
-            faces.push(face);
-            unit_normals.push(unit);
-            group_of_face.push(group);
-        }
-
-        let mut group_start = vec![0_usize; groups.len() + 1];
-        for &group in &group_of_face {
-            group_start[group + 1] += 1;
-        }
-        for index in 1..group_start.len() {
-            group_start[index] += group_start[index - 1];
-        }
-        let mut group_members = vec![0_usize; faces.len()];
-        let mut group_next = group_start[..groups.len()].to_vec();
-        for (index, &group) in group_of_face.iter().enumerate() {
-            group_members[group_next[group]] = index;
-            group_next[group] += 1;
-        }
-
-        for group in 0..groups.len() {
-            let mut whole_groups_sum = [0.0; 3];
-            let mut near_groups: Vec<usize> = Vec::new();
-            for other in 0..groups.len() {
-                let cos_between = dot(groups[group].unit_normal, groups[other].unit_normal);
-                if cos_between > cos_all_in {
-                    whole_groups_sum = add(whole_groups_sum, groups[other].area_normal_sum);
-                } else if cos_between >= cos_all_out {
-                    near_groups.push(other);
-                }
-            }
-            let group_normal = normalized(whole_groups_sum);
-            for &member in &group_members[group_start[group]..group_start[group + 1]] {
-                let mut normal = group_normal;
-                if !near_groups.is_empty() {
-                    let mut sum = whole_groups_sum;
-                    for &near in &near_groups {
-                        for &other in &group_members[group_start[near]..group_start[near + 1]] {
-                            if dot(unit_normals[member], unit_normals[other]) > cos_threshold {
-                                sum = add(sum, area_normals[faces[other]]);
-                            }
-                        }
-                    }
-                    normal = normalized(sum);
-                }
-                let face = triangles[faces[member]];
-                let corner = if face[0] as usize == vertex {
-                    0
-                } else if face[1] as usize == vertex {
-                    1
-                } else {
-                    2
-                };
-                normals[3 * faces[member] + corner] = normal.map(|value| value as f32);
-            }
-        }
+        let groups = collect_groups(&vertex_faces[start..end], &area_normals, cos_merge);
+        assign_vertex_normals(
+            vertex,
+            &groups,
+            &area_normals,
+            triangles,
+            &mut normals,
+            cos_threshold,
+            cos_all_in,
+            cos_all_out,
+        );
     }
     normals
 }
