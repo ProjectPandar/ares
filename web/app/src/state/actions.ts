@@ -7,6 +7,7 @@ import { isThreeMfFile } from "./modelFiles";
 import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { setSelectionMode } from "./selectionMode";
+import { mergeWipeTowerNotices } from "./platesNotices";
 import { currentPreferences } from "./preferenceActions";
 import { storedConfig } from "./persistence";
 import { setOverride } from "./overrideEdits";
@@ -120,6 +121,12 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       pending = null;
       return;
     }
+    const selected = plater ? await plater.selectPlate(0) : null;
+    if (!isCurrent()) {
+      void plater?.free();
+      pending = null;
+      return;
+    }
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
     const geometry = imported?.info.effective_strategy === "geometry";
@@ -160,7 +167,8 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
       loadWarning,
-      wipeTowerNotices: [],
+      wipeTowerNotices: mergeWipeTowerNotices([], selected?.wipeTowerNotices ?? []),
+      ...(selected?.spiralVaseNotices?.length ? { spiralVasePrompt: selected.spiralVaseNotices } : {}),
       fixModelNotices: [],
       objectInfoLoad: scene?.objects[0]?.id ?? null,
     });
@@ -168,12 +176,6 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     if (strategy === 30) void addRecentProject(file.name, bytes).catch(recentError);
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
-    if (!isCurrent()) return;
-    if (!isCurrent()) return;
-    if (plater) {
-      const { selectPlate } = await import("./plates");
-      await selectPlate(0);
-    }
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) {
