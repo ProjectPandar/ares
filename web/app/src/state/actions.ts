@@ -70,6 +70,7 @@ Promise.all([configDefs, optionScopes])
 
 const OPEN_AS_PROJECT = 30;
 
+/** Loads a 3MF with the chosen strategy (project or geometry) without reading Load behavior again. */
 export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
   if (!isThreeMfFile(file.name)) {
     await importModelFile(file);
