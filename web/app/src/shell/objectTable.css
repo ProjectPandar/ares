@@ -1,4 +1,6 @@
 .object-table-dialog {
+  width: var(--table-width);
+  height: var(--table-height);
   max-width: 96vw;
   max-height: 92vh;
   resize: both;

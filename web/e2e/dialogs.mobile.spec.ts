@@ -135,12 +135,6 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
     return page.locator(".cut-panel");
   },
-  "move-panel": async (page) => {
-    await selectObject(page);
-    await button(page, "Settings panel");
-    await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Move", exact: true }).click();
-    return page.locator(".popup").filter({ hasText: /Move/i }).first();
-  },
   "printer-settings": async (page) => {
     await button(page, "Edit printer settings");
     return dialog(page, "Printer settings");

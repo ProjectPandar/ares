@@ -170,12 +170,17 @@
     & button {
       min-width: 44px;
     }
+    & a[href] {
+      display: inline-flex;
+      align-items: center;
+    }
     & input[type="range"] {
       min-height: 44px;
     }
     & label:has(> input:is([type="checkbox"], [type="radio"])) {
       display: flex;
       align-items: center;
+      min-width: 44px;
       min-height: 44px;
     }
   }
