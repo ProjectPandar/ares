@@ -10,8 +10,9 @@ type RecalculationHold = {
 
 /**
  * An init script that holds, at the browser's Worker seam, the replies to the `recalculateFlushingVolumes` requests
- * posted while `hold.on` is set, and delivers them in order once released. Other worker traffic is untouched. It
- * also counts the requests whose replies are neither delivered nor held; ids are per worker.
+ * and the colour slot edits (`platerEdit` / `editFilamentSlots`) posted while `hold.on` is set, and delivers them
+ * in order once released. Other worker traffic is untouched. It also counts the requests whose replies are neither
+ * delivered nor held; ids are per worker.
  */
 export function holdRecalculationReplies() {
   const traffic = new WeakMap<Worker, WorkerTraffic>();
@@ -33,11 +34,22 @@ export function holdRecalculationReplies() {
   Object.defineProperty(globalThis, "recalculationHold", { value: hold });
   const post = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: [never]) {
-    const request = message as { id?: number; kind?: string } | null;
+    const request = message as {
+      id?: number;
+      kind?: string;
+      edit?: { op?: string; edit?: { kind?: string } };
+    } | null;
     if (request?.id !== undefined) {
       const entry = of(this);
       entry.posted.add(request.id);
-      if (hold.on && request.kind === "recalculateFlushingVolumes") entry.held.add(request.id);
+      if (
+        hold.on &&
+        (request.kind === "recalculateFlushingVolumes" ||
+          (request.kind === "platerEdit" &&
+            request.edit?.op === "editFilamentSlots" &&
+            (request.edit?.edit?.kind === "colour" || request.edit?.edit?.kind === "colour_keep_flush")))
+      )
+        entry.held.add(request.id);
     }
     return post.call(this, message, ...rest);
   };
