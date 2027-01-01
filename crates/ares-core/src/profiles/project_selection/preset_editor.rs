@@ -19,7 +19,7 @@ pub struct PresetRef<'a> {
 pub(in crate::profiles) struct Spec {
     pub(super) kind: ProfileKind,
     pub(super) label: &'static str,
-    pub(super) id: &'static str,
+    pub(in crate::profiles) id: &'static str,
     pub(super) variant_keys: &'static [&'static str],
 }
 

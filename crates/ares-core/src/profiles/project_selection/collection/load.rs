@@ -35,6 +35,7 @@ pub(in crate::profiles) fn load_config(
             "inherits",
             catalog.leaf_inherits(position).unwrap_or_default(),
         );
+        super::super::super::preset_normalization::extend_default_config_length(&mut config.0)?;
         super::super::super::preset_normalization::normalize(&mut config.0, kind)?;
         return Ok((config, filament_id));
     }

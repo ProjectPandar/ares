@@ -61,7 +61,7 @@ test("a) opened project boxes and stars follow the original window", async ({ pa
     "Bambu PLA Basic @BBL X1C",
     "Bambu PLA Basic @BBL X1C",
   ]);
-  await openFile(page, P2_LIST);
+  await openFile(page, P2_LIST, { discard: true });
   await expectBoxes(page, [
     "Bambu Lab X1 Carbon",
     "* 0.20mm Standard @BBL X1C",
@@ -69,7 +69,7 @@ test("a) opened project boxes and stars follow the original window", async ({ pa
     "Bambu PLA Basic @BBL X1C",
     "Bambu PLA Basic @BBL X1C",
   ]);
-  await openFile(page, OWN);
+  await openFile(page, OWN, { discard: true });
   await expectBoxes(page, [
     "My X1C",
     "0.20mm Standard @BBL X1C",

@@ -54,9 +54,14 @@ export async function installBambu(page: Page) {
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
 }
 
-/** File → "Open Project…"; the title names the file once it is open. */
-export async function openFile(page: Page, path: string) {
+/** File → "Open Project…"; the title names the file once it is open. With modified presets the page asks first (`Plater.cpp:16213-16215`). */
+export async function openFile(page: Page, path: string, { discard = false } = {}) {
   await page.getByTestId("project-input").setInputFiles(path);
+  if (discard)
+    await page
+      .getByRole("dialog", { name: "Load project" })
+      .getByRole("button", { name: "Discard", exact: true })
+      .click();
   await expect(page.locator(".titlebar-title")).toContainText(basename(path, ".3mf"), { timeout: 60_000 });
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }

@@ -7,7 +7,7 @@ use super::{
     collection::load_config,
     config::{scalar, typed},
     loaded::loaded_catalog,
-    preset_editor::{PresetRef, Spec, draft, invalid, selected, spec},
+    preset_editor::{PresetRef, draft, invalid, selected, spec},
     preset_name::require_valid_name,
 };
 use crate::{ConfigOverrides, ProfileKind, SliceError, project::raw_settings::RawConfigValue};
@@ -238,15 +238,16 @@ pub fn preset_save_as_with_options(
         .filter(|version| !version.is_empty())
         .and_then(crate::project::preset_version::parse)
         .unwrap_or_else(|| selected.version.clone());
-    preset_document(
-        &spec,
-        &edited,
-        parent.as_ref(),
-        &selected.filament_id,
+    let from = if save_to_project { "project" } else { "User" };
+    saved_document_bytes(SavedDocument {
+        kind: spec.kind,
+        edited: &edited,
+        parent: parent.as_ref().map(|parent| (parent_name.as_str(), parent)),
         name,
-        if save_to_project { "project" } else { "User" },
-        &version,
-    )
+        from,
+        version: &version,
+        filament_id: &selected.filament_id,
+    })
 }
 
 pub fn preset_save_as(
@@ -293,19 +294,36 @@ pub fn process_save_as_with_options(
     )
 }
 
-/// Writes a preset document: differences against the parent, or the whole config when there is none.
-pub(in crate::profiles) fn preset_document(
-    spec: &Spec,
-    config: &PresetConfig,
-    parent: Option<&PresetConfig>,
-    filament_id: &str,
-    name: &str,
-    from: &str,
-    version: &str,
+pub(in crate::profiles) struct SavedDocument<'a> {
+    pub(in crate::profiles) kind: ProfileKind,
+    pub(in crate::profiles) edited: &'a PresetConfig,
+    pub(in crate::profiles) parent: Option<(&'a str, &'a PresetConfig)>,
+    pub(in crate::profiles) name: &'a str,
+    pub(in crate::profiles) from: &'a str,
+    pub(in crate::profiles) version: &'a str,
+    pub(in crate::profiles) filament_id: &'a str,
+}
+
+pub(in crate::profiles) fn saved_document_bytes(
+    request: SavedDocument<'_>,
 ) -> Result<Vec<u8>, SliceError> {
+    let SavedDocument {
+        kind,
+        edited,
+        parent,
+        name,
+        from,
+        version,
+        filament_id,
+    } = request;
+    let spec = spec(match kind {
+        ProfileKind::Process => "process",
+        ProfileKind::Filament => "filament",
+        ProfileKind::Machine => "machine",
+    })?;
     let mut document = BTreeMap::new();
-    if let Some(parent) = parent {
-        let mut keys = config.diff(parent)?;
+    if let Some((parent_name, parent)) = parent {
+        let mut keys = edited.diff(parent)?;
         for key in [spec.id, "inherits"]
             .into_iter()
             .chain(spec.variant_keys.iter().copied())
@@ -315,7 +333,11 @@ pub(in crate::profiles) fn preset_document(
             }
         }
         for key in keys {
-            let Some(value) = config.0.get(&key) else {
+            if key == "inherits" {
+                document.insert(key, RawConfigValue::Text(parent_name.to_owned()));
+                continue;
+            }
+            let Some(value) = edited.0.get(&key) else {
                 continue;
             };
             document.insert(
@@ -324,7 +346,7 @@ pub(in crate::profiles) fn preset_document(
             );
         }
     } else {
-        for (key, value) in config.0.entries() {
+        for (key, value) in edited.0.entries() {
             document.insert(key.clone(), document_value(key, value)?);
         }
         if spec.kind == ProfileKind::Filament && !filament_id.is_empty() {

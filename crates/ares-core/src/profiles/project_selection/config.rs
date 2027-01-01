@@ -44,7 +44,7 @@ impl PresetConfig {
         strings(&self.0, key).into_iter().next().unwrap_or_default()
     }
 
-    pub(super) fn set_string(&mut self, key: &str, value: String) {
+    pub(in crate::profiles) fn set_string(&mut self, key: &str, value: String) {
         let value = RawConfigValue::Text(value);
         let value = if crate::option_definition(key)
             .is_some_and(|definition| definition.kind == crate::OptionValueKind::Strings)

@@ -361,25 +361,38 @@ impl Catalog {
                 ProfileKind::Machine => "machine",
             };
             let preset_spec = crate::profiles::project_selection::spec(kind_name)?;
-            let (config, filament_id) =
+            let (mut config, filament_id) =
                 crate::profiles::project_selection::load_config(self, record.kind, position)?;
+            config.set_string(&preset_spec.id, record.document.name.clone());
+            let mut config_for_save = config;
             let parent = if record.document.inherits.is_some() {
                 let chain = self.chain_positions(position)?;
                 if chain.len() >= 2 {
-                    Some(
-                        crate::profiles::project_selection::load_config(
-                            self,
-                            record.kind,
-                            chain[chain.len() - 2],
-                        )?
-                        .0,
-                    )
+                    let parent = chain[chain.len() - 2];
+                    Some((
+                        self.document(parent).name.clone(),
+                        crate::profiles::project_selection::load_config(self, record.kind, parent)?
+                            .0,
+                    ))
                 } else {
                     None
                 }
             } else {
                 None
             };
+            if let Some((_, parent_config)) = parent.as_ref() {
+                let mut completed = parent_config.clone();
+                for (key, value) in record.document.fields.iter() {
+                    if completed.0.contains_key(key) {
+                        completed.0.insert(key.clone(), value.clone());
+                    }
+                }
+                completed.set_string(&preset_spec.id, record.document.name.clone());
+                crate::profiles::preset_normalization::extend_default_config_length(
+                    &mut completed.0,
+                )?;
+                config_for_save = completed;
+            }
             let version = record
                 .document
                 .fields
@@ -387,14 +400,18 @@ impl Catalog {
                 .and_then(|value| value.token())
                 .filter(|version| !version.is_empty())
                 .unwrap_or_else(|| crate::ORCA_SLICER_COMPATIBILITY_VERSION.to_owned());
-            let bytes = crate::profiles::project_selection::preset_document(
-                &preset_spec,
-                &config,
-                parent.as_ref(),
-                &filament_id,
-                &record.document.name,
-                &from,
-                &version,
+            let bytes = crate::profiles::project_selection::saved_document_bytes(
+                crate::profiles::project_selection::SavedDocument {
+                    kind: record.kind,
+                    edited: &config_for_save,
+                    parent: parent
+                        .as_ref()
+                        .map(|(parent_name, parent)| (parent_name.as_str(), parent)),
+                    name: &record.document.name,
+                    from: &from,
+                    version: &version,
+                    filament_id: &filament_id,
+                },
             )?;
             result.push(ProjectPreset {
                 kind,
