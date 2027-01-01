@@ -29,6 +29,7 @@ pub(super) struct ClassicValidationContext<'a> {
     pub(super) spiral_mode: bool,
     pub(super) nozzle_diameters: &'a crate::OrcaFloats,
     pub(super) scale: crate::geometry::CoordinateScale,
+    pub(super) cancel: &'a crate::CancelToken,
 }
 
 struct RecordValidationContext<'a> {
@@ -59,6 +60,7 @@ pub(super) fn validate_project(
     objects
         .iter()
         .map(|object| {
+            context.cancel.check()?;
             let (source_object_index, _) = object.identity();
             let resolved = context
                 .resolved_objects
@@ -71,6 +73,7 @@ pub(super) fn validate_project(
                     .1
                     .iter()
                     .map(|record| {
+                        context.cancel.check()?;
                         let Some(record) = record else {
                             return Ok(None);
                         };

@@ -20,6 +20,7 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
         crate::geometry::CoordinateScale,
         &[crate::OrcaInt],
     ),
+    cancel: &crate::CancelToken,
 ) -> Result<Vec<PostPerimeterInputPrintObject>, crate::SliceError> {
     let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects, reuse_shared);
     let contexts = resolved_objects
@@ -43,14 +44,22 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
         .zip(flows)
         .zip(contexts)
         .map(|((mut object, flows), (resolved, transform_index))| {
-            super::anchor_bridges::apply(&mut object, &flows, scale)?;
-            let records =
-                prepare_object_contexts(&object, &flows, resolved, transform_index, spiral_mode);
+            cancel.check()?;
+            super::anchor_bridges::apply(&mut object, &flows, scale, cancel)?;
+            let records = prepare_object_contexts(
+                &object,
+                &flows,
+                resolved,
+                transform_index,
+                spiral_mode,
+                cancel,
+            )?;
             let (post_regions, _) = object.as_parts();
             let (plan, _, regions) = post_regions.as_parts();
-            let mut groups = super::groups::prepare(regions, plan.layers.len(), filament_map)?;
-            super::groups::overhangs::apply(&object, &flows, scale, &mut groups)?;
-            super::groups::merge(regions, &mut groups)?;
+            let mut groups =
+                super::groups::prepare(regions, plan.layers.len(), filament_map, cancel)?;
+            super::groups::overhangs::apply(&object, &flows, scale, &mut groups, cancel)?;
+            super::groups::merge(regions, &mut groups, cancel)?;
             let mut record_groups = vec![None; records.len()];
             for (group_index, group) in groups.iter().enumerate() {
                 for member in &group.members {
@@ -74,7 +83,8 @@ fn prepare_object_contexts(
     resolved: &ResolvedProjectObject,
     transform_index: usize,
     global_spiral_mode: bool,
-) -> Vec<Option<PerimeterInputRecord>> {
+    cancel: &crate::CancelToken,
+) -> Result<Vec<Option<PerimeterInputRecord>>, crate::SliceError> {
     let (post_region, _) = object.as_parts();
     let (plan, _, regions) = post_region.as_parts();
     assert_eq!(plan.source_object_index, resolved.source_object_index);
@@ -102,6 +112,7 @@ fn prepare_object_contexts(
             .zip(flow_layers.by_ref())
             .enumerate()
         {
+            cancel.check()?;
             if region_layer.surfaces().is_empty() {
                 records.push(None);
                 continue;
@@ -155,5 +166,5 @@ fn prepare_object_contexts(
             }));
         }
     }
-    records
+    Ok(records)
 }
