@@ -70,3 +70,66 @@ export async function replace3dFile(object: number, volume: number, file: File) 
     return false;
   }
 }
+
+const REPLACE_ALL_STATUS_TEXT = {
+  replaced: (name: string) => `✔ Replaced ${name}.`,
+  skippedMissing: (name: string) => `✖ Skipped ${name}: file does not exist.`,
+  skippedSameFile: (name: string) => `✖ Skipped ${name}: same file.`,
+  skippedFailed: (name: string) => `✖ Skipped ${name}: failed to replace.`,
+} as const;
+
+/** Object menu More ▸ Replace all with 3D files (`Plater::priv::replace_all_with_stl`, `Plater.cpp:11988-12103`):
+ * the browser chooses several files and matches them by source file name. */
+export async function replaceAll3dFiles(
+  targets: readonly { object: number; volume?: number }[],
+  files: readonly File[],
+) {
+  const { plater, scene, currentPlate } = useApp.getState();
+  if (!plater || !scene) return;
+  const volumeMode = targets.length > 0 && targets.every((target) => target.volume !== undefined);
+  const selected: [number, number][] = [];
+  for (const target of targets) {
+    const object = scene.objects.findIndex(({ id }) => id === target.object);
+    if (object < 0) continue;
+    if (volumeMode) {
+      const volume = scene.objects[object].volumes.findIndex(({ id }) => id === target.volume);
+      if (volume >= 0) selected.push([object, volume]);
+    } else {
+      for (let volume = 0; volume < scene.objects[object].volumes.length; volume += 1) {
+        selected.push([object, volume]);
+      }
+    }
+  }
+  if (!selected.length || !files.length) return;
+  const handles: { handleId: number; filename: string }[] = [];
+  const failed: string[] = [];
+  for (const file of files) {
+    try {
+      const handle = await readReplacement(file);
+      if (handle) handles.push({ handleId: handle.handleId, filename: file.name });
+      else failed.push(file.name);
+    } catch (error) {
+      failed.push(file.name);
+      useApp.setState({ loadError: errorText(error) });
+    }
+  }
+  if (useApp.getState().plater !== plater) return;
+  takeSnapshot("Replace with 3D file");
+  try {
+    const result = await plater.replaceAllVolumesWithModelFiles(selected, handles, keepPaintingAfterMeshChange());
+    if (!(await applyRefreshed(plater, result.layout, currentPlate))) {
+      await discardSnapshot();
+      return;
+    }
+    const statuses = result.statuses.map((status) =>
+      status.outcome === "skippedMissing" && failed.includes(status.name)
+        ? { ...status, outcome: "skippedFailed" as const }
+        : status,
+    );
+    const lines = statuses.map((status) => REPLACE_ALL_STATUS_TEXT[status.outcome](status.name));
+    await showNotice("Replaced volumes", `Replaced with 3D files:\n\n${lines.join("\n")}`);
+  } catch (error) {
+    await discardSnapshot();
+    useApp.setState({ loadError: errorText(error) });
+  }
+}

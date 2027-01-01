@@ -190,6 +190,7 @@ pub use options::{LexicalError, cli_int_vector_element, nil_sentinel_serializati
 pub use plater::{
     GroundFace, GroundFaceOutcome, OrientationCost, OrientationDiagnostic, OrientationReport,
 };
+pub use plater::{ReplaceAllOutcome, ReplaceAllStatus};
 pub use profiles::Placement;
 pub use profiles::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,

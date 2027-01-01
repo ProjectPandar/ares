@@ -76,6 +76,8 @@ pub(super) struct SceneVolume<'a> {
     /// Precise Seam subtype wire name when `ModelVolume::is_precise_seam`.
     #[serde(rename = "preciseSeam", skip_serializing_if = "Option::is_none")]
     pub(super) precise_seam: Option<&'static str>,
+    #[serde(rename = "sourceFile", skip_serializing_if = "str::is_empty")]
+    pub(super) source_file: &'a str,
     #[serde(rename = "sourceInInches", skip_serializing_if = "is_false")]
     pub(super) source_in_inches: bool,
     #[serde(rename = "sourceInMeters", skip_serializing_if = "is_false")]

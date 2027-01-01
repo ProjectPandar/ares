@@ -126,4 +126,37 @@ impl PlaterSession {
             .map_err(super::js_error)?;
         self.layout()
     }
+    /// Object menu More ▸ Replace all with 3D files (`Plater::priv::replace_all_with_stl`):
+    /// request JSON `{targets:[[object,volume],...], filenames:[...], keepPainting}`.
+    #[wasm_bindgen(js_name = replaceAllVolumesWithModelFiles)]
+    pub fn replace_all_volumes_with_model_files(
+        &mut self,
+        request_json: &str,
+        batch: &mut ModelFileBatch,
+    ) -> Result<String, JsValue> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Request {
+            targets: Vec<(usize, usize)>,
+            filenames: Vec<String>,
+            keep_painting: bool,
+        }
+        let request: Request = serde_json::from_str(request_json).map_err(super::js_error)?;
+        let loaded: Vec<_> = batch
+            .take_files()
+            .into_iter()
+            .map(|(file, _)| file)
+            .collect();
+        if loaded.len() != request.filenames.len() {
+            return Err(super::js_error(
+                "replacement file count does not match".to_owned(),
+            ));
+        }
+        let files: Vec<_> = request.filenames.into_iter().zip(loaded).collect();
+        let statuses = self
+            .session
+            .replace_all_with_model_files(&request.targets, &files, request.keep_painting)
+            .map_err(super::js_error)?;
+        serde_json::to_string(&statuses).map_err(super::js_error)
+    }
 }

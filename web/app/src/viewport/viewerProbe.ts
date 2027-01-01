@@ -71,6 +71,7 @@ export function instancesProbe(scene: Scene | null) {
             filament: volume.filament ?? null,
             effectiveFilament: volume.effectiveFilament,
             preciseSeam: volume.preciseSeam ?? null,
+            sourceFile: volume.sourceFile ?? "",
             sourceInInches: volume.sourceInInches === true,
             sourceInMeters: volume.sourceInMeters === true,
             isText: volume.isText === true,

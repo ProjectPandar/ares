@@ -83,4 +83,13 @@ export type ModelFileRequest =
       handleId: number;
       filename: string;
       keepPainting: boolean;
+    }
+  | {
+      id: number;
+      kind: "platerReplaceAllVolumesWithModelFiles";
+      sessionId: number;
+      targets: readonly (readonly [number, number])[];
+      handles: { handleId: number; decisions: ModelFileDecisions }[];
+      filenames: string[];
+      keepPainting: boolean;
     };

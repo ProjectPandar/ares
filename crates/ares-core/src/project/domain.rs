@@ -384,6 +384,10 @@ impl ProjectVolume {
         &self.source_model_path
     }
 
+    pub fn source_file(&self) -> &str {
+        &self.source_provenance.input_file
+    }
+
     pub(in crate::project) fn detach_mesh_geometry(&mut self) {
         std::sync::Arc::make_mut(&mut self.mesh.geometry);
     }

@@ -425,6 +425,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerAddModelFile":
     case "platerLoadPartFile":
     case "platerReplaceVolumeWithModelFile":
+    case "platerReplaceAllVolumesWithModelFiles":
     case "platerPrepareGeometryFiles":
     case "platerAddGeometryFiles":
     case "platerDiscardGeometryFiles":
