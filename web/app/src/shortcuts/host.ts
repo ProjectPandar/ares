@@ -18,7 +18,13 @@ export interface ShortcutHost {
   currentGizmo: () => GizmoMode | null;
   viewPlate: () => void;
   sendToPrinter: () => void;
-  cameraAxes: () => { right: [number, number, number]; up: [number, number, number] };
+  cameraAxes: () => {
+    right: [number, number, number];
+    up: [number, number, number];
+    eye: [number, number, number];
+    forward: [number, number, number];
+    ortho: boolean;
+  };
   moveSlider: (key: SliderKey, increment: number) => void;
   openGoToLayer: () => void;
 }

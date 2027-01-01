@@ -114,6 +114,19 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.moveTextureLayer(edit.object, edit.slot, edit.toIndex);
     case "setTextureLayerSettings":
       return session.setTextureLayerSettings(edit.object, JSON.stringify(edit.layer));
+    case "captureTextureViewProjection":
+      return session.captureTextureViewProjection(
+        edit.object,
+        edit.slot,
+        JSON.stringify({ right: edit.right, up: edit.up }),
+        edit.setMethod,
+      );
+    case "selectTextureVisibleFaces":
+      return session.selectTextureVisibleFaces(
+        edit.object,
+        edit.slot,
+        JSON.stringify({ eye: edit.eye, forward: edit.forward, ortho: edit.ortho }),
+      );
     case "setTextureOptions":
       return session.setTextureOptions(edit.object, JSON.stringify(edit.options));
     case "selectWholeModelTexture":

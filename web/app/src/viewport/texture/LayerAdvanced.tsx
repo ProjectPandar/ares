@@ -1,5 +1,4 @@
 import type { TextureLayerJson, TextureOptionsJson } from "@ares-slicer/wasm";
-import { useState } from "react";
 import { OrcaIcon } from "../../shell/icons";
 import { DragNumberField } from "../texturePanelParts";
 
@@ -16,6 +15,9 @@ export interface LayerColorProps {
   options: TextureOptionsJson | null;
   physicalFilaments: number;
   onOptionsChange: (change: Partial<TextureOptionsJson>) => void;
+  onCaptureView: () => void;
+  projectOnlyVisible: boolean;
+  onProjectOnlyVisible: (value: boolean) => void;
 }
 
 const MIDLEVEL_TITLE = [
@@ -36,13 +38,15 @@ export function LayerAdvanced({
   options,
   physicalFilaments,
   onOptionsChange,
+  onCaptureView,
+  projectOnlyVisible,
+  onProjectOnlyVisible,
 }: LayerFieldProps &
   LayerColorProps & {
     layerIndex: number;
     expanded: boolean;
     onToggle: () => void;
   }) {
-  const [projectVisible, setProjectVisible] = useState(false);
   return (
     <>
       {expanded && (
@@ -242,7 +246,7 @@ export function LayerAdvanced({
                   className="button texture-capture-view"
                   title="Projects the texture onto the painted area from where you are looking now, like a slide projector. Faces turned away from you stretch, so line the view up with the surface you care about first."
                   disabled={baking}
-                  onClick={() => onChange({ projection_method: 4 })}
+                  onClick={onCaptureView}
                 >
                   Capture current view
                 </button>
@@ -252,17 +256,28 @@ export function LayerAdvanced({
                   <input
                     type="checkbox"
                     aria-label="Project only on visible"
-                    checked={projectVisible}
+                    checked={projectOnlyVisible}
                     disabled={baking}
-                    onChange={(event) => {
-                      setProjectVisible(event.target.checked);
-                      if (event.target.checked) onChange({ projection_method: 4 });
-                    }}
+                    onChange={(event) => onProjectOnlyVisible(event.target.checked)}
                   />
                   Project only on visible
                 </label>
               </div>
             </>
+          )}
+          {layer.projection_method === 4 && layer.view_project_projective && (
+            <div className="texture-check-row">
+              <span className="texture-map-name">Placed by projection frame.</span>
+              <button
+                type="button"
+                className="button texture-capture-view"
+                title="Back to the plain axis projection, where tiling, rotation and offset mean something again."
+                disabled={baking}
+                onClick={() => onChange({ view_project_projective: false, tile_enabled: true })}
+              >
+                Clear
+              </button>
+            </div>
           )}
           <div className="texture-check-row">
             <label title="Repeats the texture across the painted area. Off places one copy, like a decal, at the size set by Tile size.">

@@ -79,6 +79,10 @@ impl Transform3d {
             + rot[0][2] * (rot[1][0] * rot[2][1] - rot[1][1] * rot[2][0])
     }
 
+    pub(crate) fn transform_vector(self, v: [f64; 3]) -> [f64; 3] {
+        [0, 1, 2].map(|row| self.0[row][0] * v[0] + self.0[row][1] * v[1] + self.0[row][2] * v[2])
+    }
+
     pub(crate) fn try_inverse_affine(self) -> Option<Self> {
         let m = self.0;
         let cofactor = |i: usize, j: usize| {

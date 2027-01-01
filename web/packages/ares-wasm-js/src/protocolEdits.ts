@@ -56,7 +56,23 @@ export type PlaterEdit =
   | { op: "removeTextureLayer"; object: number; slot: number }
   | { op: "moveTextureLayer"; object: number; slot: number; toIndex: number }
   | { op: "setTextureLayerSettings"; object: number; layer: TextureLayerJson }
+  | {
+      op: "captureTextureViewProjection";
+      object: number;
+      slot: number;
+      right: [number, number, number];
+      up: [number, number, number];
+      setMethod: boolean;
+    }
   | { op: "setTextureOptions"; object: number; options: TextureOptionsJson }
+  | {
+      op: "selectTextureVisibleFaces";
+      object: number;
+      slot: number;
+      eye: [number, number, number];
+      forward: [number, number, number];
+      ortho: boolean;
+    }
   | { op: "selectWholeModelTexture" | "eraseWholeModelTexture"; object: number; slot: number }
   | { op: "editFilamentSlots"; edit: FilamentSlotEdit }
   | { op: "addPlate" }

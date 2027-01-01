@@ -11,7 +11,15 @@ export const useTextureBrush = create<{
   paintTool: "brush" | "face" | "area";
   angle: number;
   radius: number;
-}>(() => ({ eraseMode: false, tool: "circle", paintTool: "brush", angle: 30, radius: 1 }));
+  projectOnlyVisible: boolean;
+}>(() => ({
+  eraseMode: false,
+  tool: "circle",
+  paintTool: "brush",
+  angle: 30,
+  radius: 1,
+  projectOnlyVisible: false,
+}));
 
 export type TextureView = "normal" | "fast";
 

@@ -70,6 +70,7 @@ mod mesh_keys;
 mod precise_seam;
 mod texture_paint;
 mod texture_session;
+mod texture_visible;
 pub use precise_seam::PreciseSeamType;
 mod preset_refresh;
 mod primitive_object;

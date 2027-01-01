@@ -25,6 +25,9 @@ export function LayerCard({
   options,
   physicalFilaments,
   onOptionsChange,
+  onCaptureView,
+  projectOnlyVisible,
+  onProjectOnlyVisible,
 }: LayerFieldProps &
   LayerColorProps & {
     layerIndex: number;
@@ -167,6 +170,9 @@ export function LayerCard({
         options={options}
         physicalFilaments={physicalFilaments}
         onOptionsChange={onOptionsChange}
+        onCaptureView={onCaptureView}
+        projectOnlyVisible={projectOnlyVisible}
+        onProjectOnlyVisible={onProjectOnlyVisible}
       />
     </div>
   );

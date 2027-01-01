@@ -75,6 +75,26 @@ export class PlaterTextureDisplacementMethods extends PlaterPaintMethods {
     return this.edit({ op: "setTextureLayerSettings", object, layer });
   }
 
+  captureTextureViewProjection(
+    object: number,
+    slot: number,
+    right: [number, number, number],
+    up: [number, number, number],
+    setMethod: boolean,
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "captureTextureViewProjection", object, slot, right, up, setMethod });
+  }
+
+  selectTextureVisibleFaces(
+    object: number,
+    slot: number,
+    eye: [number, number, number],
+    forward: [number, number, number],
+    ortho: boolean,
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "selectTextureVisibleFaces", object, slot, eye, forward, ortho });
+  }
+
   setTextureOptions(object: number, options: TextureOptionsJson): Promise<PlaterLayout> {
     return this.edit({ op: "setTextureOptions", object, options });
   }

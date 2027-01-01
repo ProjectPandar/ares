@@ -8,6 +8,19 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 #[derive(Deserialize)]
+struct ViewPose {
+    eye: [f64; 3],
+    forward: [f64; 3],
+    ortho: bool,
+}
+
+#[derive(Deserialize)]
+struct ViewAxes {
+    right: [f32; 3],
+    up: [f32; 3],
+}
+
+#[derive(Deserialize)]
 struct TextureMeta {
     name: String,
     path: String,
@@ -268,6 +281,33 @@ impl PlaterSession {
         self.session
             .set_texture_layer_settings(object, layer)
             .map(|_| ())
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = captureTextureViewProjection)]
+    pub fn capture_texture_view_projection(
+        &mut self,
+        object: u32,
+        slot: i32,
+        axes_json: &str,
+        set_method: bool,
+    ) -> Result<(), JsValue> {
+        let axes: ViewAxes = serde_json::from_str(axes_json).map_err(js_error)?;
+        self.session
+            .capture_texture_view_projection(object, slot, axes.right, axes.up, set_method)
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = selectTextureVisibleFaces)]
+    pub fn select_texture_visible_faces(
+        &mut self,
+        object: u32,
+        slot: u8,
+        pose_json: &str,
+    ) -> Result<(), JsValue> {
+        let pose: ViewPose = serde_json::from_str(pose_json).map_err(js_error)?;
+        self.session
+            .select_texture_visible_faces(object, slot, pose.eye, pose.forward, pose.ortho)
             .map_err(js_error)
     }
 

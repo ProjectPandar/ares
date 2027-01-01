@@ -2,7 +2,6 @@ import type { SceneObject, TextureLayerJson, TextureOptionsJson } from "@ares-sl
 import { DragNumberField, LayerPicker } from "./texturePanelParts";
 import { LayerCard } from "./texture/LayerCard";
 import { TextureFooter } from "./texture/TextureFooter";
-import { activeViewportAxes } from "./viewportHandle";
 import { LayerRow } from "./texture/LayerRow";
 import { type DragEvent, useEffect, useId, useRef, useState } from "react";
 import {
@@ -19,7 +18,8 @@ import {
   stopTextureBake,
   updateTextureLayer,
   updateTextureOptions,
-  localViewProjection,
+  captureTextureView,
+  selectTextureVisibleFaces,
 } from "../state/textureDisplacement";
 import { useTextureBrush, useTexturePanel } from "../state/texturePanelState";
 import {
@@ -86,17 +86,8 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
       useTexturePanel.setState({ height: null });
       return;
     }
-    if (options?.color_mix_enabled && (options.color_mix_count ?? 0) <= 0) return;
     void refreshTextureHeight(object.id, activeSlot, activeLayer?.color_enabled === true).catch(showToolError);
-  }, [
-    view,
-    object.id,
-    activeSlot,
-    pictureUrl,
-    activeLayer?.color_enabled,
-    options?.color_mix_enabled,
-    options?.color_mix_count,
-  ]);
+  }, [view, object.id, activeSlot, pictureUrl, activeLayer?.color_enabled]);
   const layer = activeLayer;
   const orderedLayers = [...layers].sort((a, b) => a.slot - b.slot);
   const layerIndex = layer ? orderedLayers.findIndex((candidate) => candidate.slot === layer.slot) : -1;
@@ -104,15 +95,11 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
   const run = (work: Promise<unknown>) => void work.catch(showToolError);
   const patch = (change: Partial<TextureLayerJson>) => {
     if (!layer) return;
-    let next = { ...layer, ...change };
     if (change.projection_method === 4) {
-      const axes = activeViewportAxes();
-      const sceneObject = scene?.objects.find((candidate) => candidate.id === object.id);
-      if (axes && sceneObject) {
-        const local = localViewProjection(sceneObject, axes.right, axes.up);
-        next = { ...next, view_project_right: local.right, view_project_up: local.up, view_project_projective: false };
-      }
+      run(captureTextureView(object.id, layer.slot, true));
+      return;
     }
+    const next = { ...layer, ...change };
     if (useTexturePanel.getState().holdPreview) {
       useTexturePanel.setState(({ layers: currentLayers }) => ({
         layers: currentLayers.map((candidate) => (candidate.slot === next.slot ? next : candidate)),
@@ -398,6 +385,19 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
                   options={options}
                   physicalFilaments={physicalFilaments}
                   onOptionsChange={patchOptions}
+                  onCaptureView={() => {
+                    const work = (async () => {
+                      await captureTextureView(object.id, layer.slot, false);
+                      if (useTextureBrush.getState().projectOnlyVisible)
+                        await selectTextureVisibleFaces(object.id, layer.slot);
+                    })();
+                    run(work);
+                  }}
+                  projectOnlyVisible={brush.projectOnlyVisible}
+                  onProjectOnlyVisible={(value) => {
+                    useTextureBrush.setState({ projectOnlyVisible: value });
+                    if (value) run(selectTextureVisibleFaces(object.id, layer.slot));
+                  }}
                 />
               );
             }

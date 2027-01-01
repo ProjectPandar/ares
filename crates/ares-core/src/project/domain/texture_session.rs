@@ -350,3 +350,63 @@ fn clear_texture_slot(volumes: &mut [ProjectVolume], slot: usize) {
         volume.mesh_mut().texture_displacement_facets[slot] = FacetsAnnotation::default();
     }
 }
+
+impl crate::project::Project {
+    pub(crate) fn capture_texture_view_projection(
+        &mut self,
+        object_id: u32,
+        slot: i32,
+        world_right: [f32; 3],
+        world_up: [f32; 3],
+        set_method: bool,
+    ) -> Result<(), SliceError> {
+        let (mut layers, options) = self.texture_layers_and_options(object_id)?;
+        let layer = layers
+            .iter_mut()
+            .find(|layer| layer.slot == slot)
+            .ok_or_else(|| SliceError::InvalidInput("No such texture displacement layer".into()))?;
+        let owner = self.texture_object_parts(object_id)?[0];
+        let entry = self.texture_object(object_id)?;
+        let volume = entry
+            .volumes()
+            .iter()
+            .find(|volume| volume.id() == owner)
+            .ok_or_else(|| SliceError::InvalidInput("No such model part".into()))?;
+        let instance = entry
+            .instances()
+            .first()
+            .ok_or_else(|| SliceError::InvalidInput("No such instance".into()))?;
+        let transform = crate::texture_displacement::texture_displacement_volume_to_world(
+            &volume.transform(),
+            Some(&instance.transform()),
+        );
+        let inverse = transform.try_inverse_affine();
+        let local = |axis: [f32; 3], fallback: [f32; 3]| -> [f32; 3] {
+            let Some(inverse) = inverse else {
+                return fallback;
+            };
+            let v = inverse.transform_vector([
+                f64::from(axis[0]),
+                f64::from(axis[1]),
+                f64::from(axis[2]),
+            ]);
+            let norm = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            if norm > 1e-9 {
+                [
+                    (v[0] / norm) as f32,
+                    (v[1] / norm) as f32,
+                    (v[2] / norm) as f32,
+                ]
+            } else {
+                fallback
+            }
+        };
+        layer.view_project_right = local(world_right, [1.0, 0.0, 0.0]);
+        layer.view_project_up = local(world_up, [0.0, 1.0, 0.0]);
+        if set_method {
+            layer.projection_method =
+                crate::texture_displacement::TextureProjectionMethod::ViewProjected;
+        }
+        self.save_texture_layers(object_id, &options, &layers)
+    }
+}

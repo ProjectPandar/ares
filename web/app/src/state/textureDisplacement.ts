@@ -1,6 +1,7 @@
-import type { SceneObject, TextureLayerJson, TextureLibraryAsset, TextureOptionsJson } from "@ares-slicer/wasm";
+import type { TextureLayerJson, TextureLibraryAsset, TextureOptionsJson } from "@ares-slicer/wasm";
 import type { PaintPressTarget } from "../viewport/paintedVolumes";
 import { DEFAULT_TEXTURE_PICTURE, texturePicturePath, texturePictureUrl } from "../viewport/texturePictures";
+import { shortcutHost } from "../shortcuts/host";
 import { applyLayout } from "./plates";
 import { refreshPictures, revokePictures, useTextureBrush, useTexturePanel } from "./texturePanelState";
 import { useApp } from "./store";
@@ -182,51 +183,40 @@ export async function openTexturePanel(object: number) {
   }
 }
 
-/** Camera world axes brought into the volume's local frame (`capture_view_projection`, GLGizmoTextureDisplacement.cpp:3185-3207). */
-export function localViewProjection(
-  object: SceneObject,
-  right: [number, number, number],
-  up: [number, number, number],
-): { right: [number, number, number]; up: [number, number, number] } {
-  const volume = object.volumes.find((candidate) => candidate.type === "ModelPart");
-  const inverse = (m: readonly number[], v: [number, number, number]) => {
-    const a = m[0]!;
-    const b = m[4]!;
-    const c = m[8]!;
-    const d = m[1]!;
-    const e = m[5]!;
-    const f = m[9]!;
-    const g = m[2]!;
-    const h = m[6]!;
-    const i = m[10]!;
-    const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    if (Math.abs(det) < 1e-12) return v;
-    const inv = 1 / det;
-    const x = v[0]!;
-    const y = v[1]!;
-    const z = v[2]!;
-    return [
-      ((e * i - f * h) * x + (c * h - b * i) * y + (b * f - c * e) * z) * inv,
-      ((f * g - d * i) * x + (a * i - c * g) * y + (c * d - a * f) * z) * inv,
-      ((d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d) * z) * inv,
-    ] as [number, number, number];
-  };
-  const normalize = (v: [number, number, number]): [number, number, number] => {
-    const len = Math.hypot(v[0], v[1], v[2]);
-    return len > 1e-9 ? [v[0] / len, v[1] / len, v[2] / len] : [1, 0, 0];
-  };
-  const instance = object.instances[0]?.matrix;
-  let r = right;
-  let u = up;
-  if (instance) {
-    r = inverse(instance, r);
-    u = inverse(instance, u);
+export async function captureTextureView(object: number, slot: number, setMethod: boolean) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  const axes = shortcutHost().cameraAxes?.();
+  if (!axes) return;
+  cancelTexturePreview();
+  takeSnapshot("Capture current view for texture displacement", true);
+  try {
+    const layout = await plater.captureTextureViewProjection(object, slot, axes.right, axes.up, setMethod);
+    if (useApp.getState().plater !== plater) return;
+    applyLayout(layout, currentPlate);
+    await refreshTextureState(object);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
   }
-  if (volume) {
-    r = inverse(volume.matrix, r);
-    u = inverse(volume.matrix, u);
+}
+
+export async function selectTextureVisibleFaces(object: number, slot: number) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  const pose = shortcutHost().cameraAxes?.();
+  if (!pose) return;
+  cancelTexturePreview();
+  takeSnapshot("Select visible faces for texture displacement", true);
+  try {
+    const layout = await plater.selectTextureVisibleFaces(object, slot, pose.eye, pose.forward, pose.ortho);
+    if (useApp.getState().plater !== plater) return;
+    applyLayout(layout, currentPlate);
+    await refreshTextureState(object);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
   }
-  return { right: normalize(r), up: normalize(u) };
 }
 
 export async function setTexturePicture(object: number, slot: number, asset: TextureLibraryAsset, custom = false) {
@@ -274,7 +264,13 @@ export async function updateTextureOptions(object: number, options: TextureOptio
   cancelTexturePreview();
   useTexturePanel.setState({ options });
   const layout = await plater.setTextureOptions(object, options);
-  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  if (useApp.getState().plater !== plater) return;
+  applyLayout(layout, currentPlate);
+  const state = useTexturePanel.getState();
+  const active = state.layers.find((layer) => layer.slot === state.activeSlot);
+  if (state.view === "fast" && active?.color_enabled) {
+    await refreshTextureHeight(object, state.activeSlot, true);
+  }
 }
 
 export async function selectWholeTexture(object: number, slot: number) {

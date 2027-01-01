@@ -526,7 +526,9 @@ export class Viewport {
       number,
       number,
     ];
-    return { right, up };
+    const eye = this.#camera.position.toArray() as [number, number, number];
+    const forward = this.#camera.getWorldDirection(new THREE.Vector3()).toArray() as [number, number, number];
+    return { right, up, eye, forward, ortho: false };
   }
 
   get #origin(): readonly [number, number] {

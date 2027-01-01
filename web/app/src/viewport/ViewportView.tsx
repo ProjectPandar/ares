@@ -24,7 +24,6 @@ import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
 import { useTexturePainting } from "./useTexturePainting";
 import { useTexturePanel } from "../state/texturePanelState";
-import { setActiveViewport } from "./viewportHandle";
 import { useSupportPainting } from "./useSupportPainting";
 import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
@@ -155,7 +154,6 @@ export function ViewportView({
       instance.onOrbit = () => setActive(null);
       void slicer.prepareViewerTextures(instance.maxTextureSize, { probes: viewerProbesEnabled() });
       setViewport(instance);
-      setActiveViewport(instance);
     });
     return () => {
       disposed = true;
