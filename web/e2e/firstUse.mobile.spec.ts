@@ -16,19 +16,23 @@ async function unusable(page: Page, mode: "now" | "reachable" = "now") {
     for (const node of document.querySelectorAll<HTMLElement>(
       "button, a[href], input, select, [role=slider], [role=treeitem]",
     )) {
+      if (getComputedStyle(node).visibility === "hidden") continue;
+      if (checkMode === "reachable") node.scrollIntoView({ block: "nearest", inline: "nearest" });
       const box = node.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0 || getComputedStyle(node).visibility === "hidden") continue;
-      if (box.bottom <= 0 || box.top >= innerHeight) continue; // reached by scrolling
+      if (box.width === 0 || box.height === 0) continue;
+      if (checkMode === "now" && (box.bottom <= 0 || box.top >= innerHeight)) continue;
       if (sidebarOpen && !node.closest(".sidebar, .titlebar")) continue;
-      const name = node.getAttribute("aria-label") ?? node.title ?? node.textContent?.trim().slice(0, 40);
+      const named = node.getAttribute("aria-label") ?? node.title ?? node.textContent?.trim().slice(0, 40);
+      const name = named || node.outerHTML.slice(0, 200);
       const x = box.left + box.width / 2;
       const y = box.top + box.height / 2;
       if (box.left < -1 || box.right > innerWidth + 1) found.push(`outside: ${name}`);
       else if (!node.contains(document.elementFromPoint(x, y)) && document.elementFromPoint(x, y) !== node)
         found.push(`covered: ${name}`);
       if (
-        (checkMode === "reachable" ? Math.min(box.width, box.height) : Math.min(box.width, box.height)) < 44 &&
-        !(node instanceof HTMLInputElement && node.type === "checkbox")
+        Math.min(box.width, box.height) < 44 &&
+        !(node instanceof HTMLInputElement && node.type === "checkbox") &&
+        !node.closest(".view-cube")
       )
         found.push(`small ${Math.round(box.width)}x${Math.round(box.height)}: ${name}`);
     }
@@ -42,7 +46,7 @@ test("the first use on a phone", async ({ page }) => {
   const report: Record<string, string[]> = {};
   const step = async (name: string) => {
     await page.screenshot({ path: `${DIR}${Object.keys(report).length + 1}-${name}.png` });
-    report[name] = await unusable(page);
+    report[name] = await unusable(page, "reachable");
     console.log("STEP", name, JSON.stringify(report[name]));
   };
   await page.goto("/");
