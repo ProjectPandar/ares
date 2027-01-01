@@ -1,7 +1,8 @@
 import type { PlaterSession, PresetCatalog, ProfileSelection, ProfileSliceOptions } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
 import { extruderOverrides } from "./extruders";
-import { beginSessionImport, invalidValuesWarning } from "./importSession";
+import { beginSessionImport } from "./importSession";
+import { invalidValuesWarning } from "./loadText";
 import { overrideTokens } from "./presetSlice";
 import { installVendors, presetCatalog, sessionRestored, updateCompatible, filamentPicksCommitted } from "./presets";
 import { slicer } from "./slicer";
@@ -77,6 +78,7 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
     await installVendors(plater);
     const scene = await plater.scene();
     const invalid = await plater.invalidValues();
+    const invalidValues = invalidValuesWarning(invalid);
     const edits = await plater.takeCalibrationEdits();
     const defs = useApp.getState().configDefs;
     const typedSettings = scene.settings && defs ? await decodeSettings(defs, scene.settings) : null;
@@ -107,7 +109,8 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
           }
         : initial.filamentDrafts,
       typedSettings,
-      loadWarning: invalidValuesWarning(invalid),
+      loadWarning: undefined,
+      invalidValues,
       selectedObject: null,
       selectedInstance: null,
       filamentSelection: [],
