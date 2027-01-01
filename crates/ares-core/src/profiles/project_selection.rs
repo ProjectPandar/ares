@@ -72,6 +72,26 @@ pub struct PresetSelection {
 }
 
 impl PresetSelection {
+    pub(crate) fn sync_filament_selectors(&mut self, raw: &ProjectSettingsRaw) {
+        for key in crate::options::PHYSICAL_KEYS
+            .into_iter()
+            .chain(crate::options::FEATURE_KEYS)
+        {
+            match raw.get(key) {
+                Some(value) => {
+                    self.process
+                        .edited
+                        .config
+                        .0
+                        .insert(key.to_owned(), value.clone());
+                }
+                None => {
+                    self.process.edited.config.0.remove(key);
+                }
+            }
+        }
+    }
+
     pub(crate) fn compose_filament_device_options(
         &self,
         raw: &mut ProjectSettingsRaw,

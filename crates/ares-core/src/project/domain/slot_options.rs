@@ -139,25 +139,7 @@ impl Project {
         }
         crate::options::clamp_raw_filament_selectors(&mut raw, count);
         if let Some(selection) = self.documents.preset_selection.as_mut() {
-            let selection = std::sync::Arc::make_mut(selection);
-            for key in crate::options::PHYSICAL_KEYS
-                .into_iter()
-                .chain(crate::options::FEATURE_KEYS)
-            {
-                match raw.get(key) {
-                    Some(value) => {
-                        selection
-                            .process
-                            .edited
-                            .config
-                            .0
-                            .insert(key.to_owned(), value.clone());
-                    }
-                    None => {
-                        selection.process.edited.config.0.remove(key);
-                    }
-                }
-            }
+            std::sync::Arc::make_mut(selection).sync_filament_selectors(&raw);
         }
         self.refresh_slot_settings(&raw)?;
         // No auto_calc_flushing_volumes runs for a mixed slot (`Plater.cpp:5042-5139`).
