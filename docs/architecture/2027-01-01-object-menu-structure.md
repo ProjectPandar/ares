@@ -115,7 +115,7 @@ Mixed undefined rows show no menu.
 
 | Branch | Label | Tooltip | Show condition | Enable condition | Source line | Ares component today | Missing in core |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| plate rows | Replace all with 3D files… | Replace all selected parts with a new 3D file | all selected rows are plates | `can_replace_all_with_stl` | `:2226-2230` | missing (plate menu has subset) | needs core replace-all |
+| plate rows | Replace all with 3D files… | Replace all selected parts with a new 3D file | all selected rows are plates | `can_replace_all_with_stl` | `:2226-2230` | plate menu row calls `replaceAll3dFiles` on the plate's parts, disabled without objects (TODO 839) | exists (`replace3dFile` loop) |
 | objects | Assemble | Merge the selected objects into one object with multiple parts | `!multi_volume`, `can_merge_to_multipart_object` | same | `:2235-2238` | `ObjectMenu.tsx` Assemble | exists (`assembleSelection` / merge) |
 | objects | separator | | | | `:2237` | missing | |
 | objects | Center | — | View3D, not at centre | same | `:2240` | `ObjectMenu.tsx` Center | exists |
@@ -196,6 +196,14 @@ command:
   `Filament N: name` accessible label.
 - **Edit Process Settings** — toggles the same store state as the Process panel's Objects
   button; it no longer searches the document for the button.
+- **Context menu viewport and disabled rows (TODO 839)** — `PopupMenu`/`MenuRows` clamp the
+  root menu and every submenu to the window in a layout effect before paint (submenus open left
+  of the row and shift up when needed; menus taller than the window scroll with
+  `max-height: 100vh`). One `.context-menu button:disabled, .context-menu button[aria-disabled="true"]`
+  rule dims labels, arrows and swatches and removes hover, replacing the File menu special rule.
+  The plate menu adds `Reload All` (always grey, title `Reload all from disk`; browser difference)
+  after `Add Models` and `Replace all with 3D files...` after another separator, disabled without
+  objects and calling `replaceAll3dFiles` on the plate's parts.
 
 ## Slices
 
