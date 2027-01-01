@@ -46,6 +46,7 @@ pub(super) fn append_layer(
             | CalibMode::VfaTower
             | CalibMode::InputShapingFreq
             | CalibMode::InputShapingDamp
+            | CalibMode::Cornering
     ) {
         return Ok(());
     }
@@ -198,6 +199,34 @@ pub(super) fn append_layer(
                 output.extend_from_slice(b" ; Override input shaping");
             }
             output.push(b'\n');
+        }
+        return Ok(());
+    }
+    if params.mode == CalibMode::Cornering {
+        let flavor = settings.full.printer.gcode.gcode_flavor;
+        let value = interpolate_input_shaping(
+            params.start,
+            params.end,
+            &layer,
+            state.total_layer_count,
+            object_z,
+        );
+        let junction = &settings
+            .full
+            .printer
+            .machine
+            .machine_max_junction_deviation
+            .0;
+        if crate::calibration::input_shaping::has_junction_deviation(flavor, junction) {
+            let command = crate::gcode_junction_deviation::junction_deviation_command(
+                flavor,
+                f64::from(value),
+                state.options.max_junction_deviation,
+                state.options.gcode_comments,
+            );
+            output.extend_from_slice(command.as_bytes());
+        } else {
+            super::motion::jerk::set(output, state, f64::from(value));
         }
         return Ok(());
     }

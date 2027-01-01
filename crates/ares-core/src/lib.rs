@@ -45,8 +45,9 @@ mod stod;
 
 pub use cad::CadImportOptions;
 pub use calibration::{
-    CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits, FlowRateParams,
-    InputShapingDialogInfo, InputShapingValidation, VfaAdjustment, VfaDialogParams,
+    CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits, CorneringDialogInfo,
+    CorneringValidation, FlowRateParams, InputShapingDialogInfo, InputShapingValidation,
+    VfaAdjustment, VfaDialogParams, cornering_dialog_info, cornering_validation_message,
     input_shaper_type_names, input_shaper_types_for_flavor, input_shaping_dialog_info,
     input_shaping_validation_message, vfa_adjustment,
 };

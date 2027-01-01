@@ -38,7 +38,11 @@ pub(crate) fn command(
     command
 }
 
-pub(super) fn set(output: &mut Vec<u8>, state: &mut EmitState, jerk: f64) {
+pub(in crate::project_slice::gcode_emit) fn set(
+    output: &mut Vec<u8>,
+    state: &mut EmitState,
+    jerk: f64,
+) {
     if jerk < 0.01
         || state
             .last_jerk

@@ -551,3 +551,96 @@ pub fn input_shaping_type_values(flavor: String, include_disable: bool) -> Resul
     let values = ares_core::input_shaper_type_names(flavor, include_disable);
     serde_json::to_string(&values).map_err(js_error)
 }
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CorneringCalibrationRequest {
+    #[serde(rename = "selection_json")]
+    selection_json: String,
+    #[serde(rename = "options_json")]
+    options_json: String,
+    start: f64,
+    end: f64,
+    test_model: i32,
+}
+
+/// `Plater::Calib_Cornering` (`Plater.cpp:18105-18168`).
+#[wasm_bindgen(js_name = createCorneringCalibrationSession)]
+pub fn create_cornering_calibration_session(
+    input: Vec<u8>,
+    filename: String,
+    catalog: &PresetCatalog,
+    request_json: String,
+) -> Result<PlaterSession, JsValue> {
+    let CorneringCalibrationRequest {
+        selection_json,
+        options_json,
+        start,
+        end,
+        test_model,
+    } = serde_json::from_str(&request_json).map_err(js_error)?;
+    let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
+    let overrides = options.overrides();
+    let params = CalibParams {
+        mode: CalibMode::Cornering,
+        start,
+        end,
+        test_model,
+        ..CalibParams::default()
+    };
+    let request = GuiProfileSliceRequest(ProfileSliceRequest {
+        filename: &filename,
+        catalog_json: catalog.catalog_json(),
+        selection_json: &selection_json,
+        plate: None,
+        overrides: &overrides,
+        placement: ares_core::Placement::None,
+    });
+    let (session, calibration_edits) = crate::poll_ready(
+        ares_core::PlaterSession::calibrate_cornering(input, request, params),
+    )
+    .map_err(js_error)?
+    .map_err(js_error)?;
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: Some(calibration_edits),
+    })
+}
+
+/// `Cornering_Test_Dlg` (`calib_dlg.cpp:1584-1770`): defaults, notes and limits.
+#[wasm_bindgen(js_name = corneringDialogInfo)]
+pub fn cornering_dialog_info(
+    flavor: String,
+    max_junction_deviation: f64,
+) -> Result<String, JsValue> {
+    let flavor: ares_core::GCodeFlavor = serde_json::from_value(serde_json::Value::String(flavor))
+        .map_err(|error| js_error(format!("invalid gcode flavor: {error}")))?;
+    let info = ares_core::cornering_dialog_info(flavor, max_junction_deviation);
+    serde_json::to_string(&info).map_err(js_error)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CorneringValidationRequest {
+    flavor: String,
+    max_junction_deviation: f64,
+    start: Option<f64>,
+    end: Option<f64>,
+}
+
+#[wasm_bindgen(js_name = validateCornering)]
+pub fn validate_cornering(request_json: String) -> Result<String, JsValue> {
+    let request: CorneringValidationRequest =
+        serde_json::from_str(&request_json).map_err(js_error)?;
+    let flavor: ares_core::GCodeFlavor =
+        serde_json::from_value(serde_json::Value::String(request.flavor))
+            .map_err(|error| js_error(format!("invalid gcode flavor: {error}")))?;
+    let validation = ares_core::cornering_validation_message(
+        flavor,
+        request.max_junction_deviation,
+        request.start,
+        request.end,
+    );
+    serde_json::to_string(&validation).map_err(js_error)
+}

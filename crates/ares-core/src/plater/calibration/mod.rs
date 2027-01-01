@@ -1,5 +1,6 @@
 //! Calibration preparation (`Plater::calib_*`).
 
+mod cornering;
 mod flow_rate;
 mod input_shaping;
 mod max_flow;

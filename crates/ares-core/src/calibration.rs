@@ -4,6 +4,7 @@
 
 pub(crate) const EPSILON: f64 = 1e-4;
 
+pub(crate) mod cornering;
 pub(crate) mod edits;
 pub(crate) mod flow_rate;
 pub(crate) mod input_shaping;
@@ -20,6 +21,10 @@ pub(crate) mod pa_pattern_gcode;
 pub(crate) mod retraction;
 pub(crate) mod temperature;
 pub(crate) mod vfa;
+pub use cornering::{
+    CorneringDialogInfo, CorneringValidation, dialog_info as cornering_dialog_info,
+    validation_message as cornering_validation_message,
+};
 pub use edits::{CalibrationPresetEdit, CalibrationPresetEdits};
 pub use input_shaping::{
     InputShapingDialogInfo, InputShapingValidation, dialog_info as input_shaping_dialog_info,
