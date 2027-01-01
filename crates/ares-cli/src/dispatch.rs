@@ -330,18 +330,13 @@ pub(super) async fn run(
         }
         if let Some(selection) = direct.selection.filter(|&selection| selection < 0) {
             direct.diagnostics.invalid_plate_selection(selection, 1);
-            let mut failure = CliFailure::invalid_slice_selection(
+            let failure = CliFailure::invalid_slice_selection(
                 #[cfg(target_os = "linux")]
                 &report,
             );
-            if let Some(source) = admission
-                .project()
-                .and_then(|project| project.upward_source().ok().flatten())
-                && let Ok(upward) = source.select(ares_core::UpwardMachineInput::Embedded)
-            {
-                failure = failure.with_upward_report(upward);
-            }
-            return Err(failure);
+            return Err(
+                failure.with_upward_report(crate::compatible_machine::admitted_upward(admission)?)
+            );
         }
     }
     let overrides = if admission.project().is_some()
