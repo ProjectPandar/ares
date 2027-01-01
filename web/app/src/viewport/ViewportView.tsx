@@ -22,6 +22,7 @@ import { instanceEditHandlers } from "./objectEditHandlers";
 import { currentPlateScene } from "./plateScene";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
+import { CanvasToolbar } from "./CanvasToolbar";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
@@ -33,6 +34,9 @@ import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
 import { useCutPlaneOverlay } from "./useCutPlaneOverlay";
+import { showToolError } from "../state/toolError";
+import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
+import { useViewMenu } from "./viewMenuState";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { THUMBNAIL_SIZE } from "./viewportViewSupport";
@@ -458,27 +462,87 @@ export function ViewportView({
     return () => viewport.detach();
   }, [viewport, shown]);
 
+  const sectionRatio = useSectionView((state) => state.ratio);
+  const sectionNormal = useSectionView((state) => state.normal);
+  const sectionToken = useRef(0);
+  useEffect(() => {
+    if (!viewport) return;
+    viewport.section.setWheelHandler((delta) => setSectionRatio(useSectionView.getState().ratio + delta));
+    return () => {
+      viewport.section.setWheelHandler(undefined);
+    };
+  }, [viewport]);
+  useEffect(() => {
+    if (!viewport || !editable) return;
+    if (!scene) return;
+    if (sectionRatio === 0) {
+      viewport.section.setPlane(null);
+      viewport.section.setCaps(null);
+      viewport.render();
+      return;
+    }
+    let normal = sectionNormal;
+    if (!normal) {
+      const forward = viewport.section.cameraForward();
+      normal = [-forward[0], -forward[1], -forward[2]];
+      setSectionNormal(normal);
+      return;
+    }
+    const token = ++sectionToken.current;
+    let cancelled = false;
+    void (async () => {
+      if (!plater) return;
+      const output = await plater.sectionCaps(normal, sectionRatio, token);
+      if (cancelled || token !== sectionToken.current) return;
+      if (!output || output.length === 0) {
+        viewport.section.setPlane(null);
+        viewport.section.setCaps(null);
+        viewport.render();
+        return;
+      }
+      const offset = output[0];
+      viewport.section.setPlane({ normal, offset });
+      viewport.section.setCaps(output.length >= 10 ? output.subarray(1) : null);
+      viewport.render();
+    })().catch((reason: unknown) => {
+      if (!cancelled) showToolError(reason);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
+
+  const viewMenu = useViewMenu();
+  useEffect(() => {
+    viewport?.setViewEffects({
+      axes: viewMenu.axes,
+      gridlines: viewMenu.gridlines,
+    });
+  }, [viewport, viewMenu.axes, viewMenu.gridlines]);
   const instances = useMemo(() => instancesProbe(scene), [scene]);
 
   return (
     <div className="viewport" data-instances={instances}>
       <div className="viewport-canvas" ref={host} data-testid="viewport" />
-      <ViewCube
-        viewport={viewport}
-        active={active}
-        onView={(preset) => {
-          viewport?.setView(preset);
-          setActive(preset);
-        }}
-        onFit={(target) => {
-          if (target === "plate") {
-            viewport?.setView("plate");
-            setActive("plate");
-          }
-          viewport?.zoomTo(target);
-        }}
-        canFitObjects={scene !== null}
-      />
+      {viewMenu.navigator && (
+        <ViewCube
+          viewport={viewport}
+          active={active}
+          onView={(preset) => {
+            viewport?.setView(preset);
+            setActive(preset);
+          }}
+          onFit={(target) => {
+            if (target === "plate") {
+              viewport?.setView("plate");
+              setActive("plate");
+            }
+            viewport?.zoomTo(target);
+          }}
+          canFitObjects={scene !== null}
+        />
+      )}
+      {scene && <CanvasToolbar viewport={viewport} canvas={editable ? "prepare" : "preview"} />}
       {editable && plater && (
         <PlaterToolbar
           gizmo={gizmo}

@@ -29,6 +29,8 @@ mod model;
 pub(super) use input::SessionInput;
 pub(crate) use model::Model;
 
+mod section_cut;
+
 pub struct PlaterSession {
     pub(super) input: SessionInput,
     import_info: Option<crate::ThreeMfImportInfo>,
@@ -83,6 +85,8 @@ pub struct PlaterSession {
     pub(super) tower_move_notices: Vec<TowerMoveNotice>,
     /// Arrange/orient warnings waiting for the next layout snapshot (`BBLPlateInfo`).
     pub(super) plate_info_notices: Vec<String>,
+    section_cuts: BTreeMap<(usize, usize, usize), section_cut::SectionVolumeCache>,
+    section_boxes: BTreeMap<(usize, usize), section_cut::SectionLocalBox>,
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
@@ -270,6 +274,8 @@ impl PlaterSession {
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
             plate_info_notices: Vec::new(),
+            section_cuts: BTreeMap::new(),
+            section_boxes: BTreeMap::new(),
             split_preview: None,
             text_fonts: BTreeMap::new(),
             brim_ears: None,
