@@ -13,7 +13,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setPosition(
         edit.object,
         edit.instance,
-        JSON.stringify({ axis: edit.axis, value: edit.value }),
+        JSON.stringify({ axis: edit.axis, value: edit.value, frame: edit.frame }),
         edit.coordinates,
       );
     case "rotate":
@@ -27,7 +27,11 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.cut(object, instance, z, JSON.stringify({ ...result, plane: frame }));
     }
     case "setAbsoluteRotation":
-      return session.setAbsoluteRotation(edit.object, edit.instance, edit.axis, edit.degrees);
+      return session.setAbsoluteRotation(
+        edit.object,
+        edit.instance,
+        JSON.stringify({ axis: edit.axis, value: edit.degrees, frame: edit.frame }),
+      );
     case "setScale":
       return session.setScale(edit.object, edit.instance, JSON.stringify(edit.edit), edit.coordinates);
     case "setSize":

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::plate_list::{BoundingBox, InstanceKey, PlateList, PlateModel};
-use super::{CoordinateType, PositionEdit, coordinates, eigen, selection};
+use super::selection;
 use crate::project::SplitPreview;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
@@ -14,6 +14,8 @@ pub(super) use axis::check_axis;
 mod brim_ears;
 mod config_change;
 mod edit_state;
+mod fields;
+pub use fields::ViewedCopy;
 mod fix_model;
 mod object_info;
 pub use fix_model::{FixModelFailure, FixModelReport};
@@ -335,19 +337,6 @@ impl PlaterSession {
         self.plates.unprintable.instances.iter().copied().collect()
     }
 
-    /// The "Position" field (`GizmoObjectManipulation::change_position_value`,
-    /// `GizmoObjectManipulation.cpp:317-349`): a move by the difference to the
-    /// instance offset on `axis`, in `coordinates`.
-    pub fn set_instance_position(
-        &mut self,
-        object: usize,
-        instance: usize,
-        edit: PositionEdit,
-        coordinates: CoordinateType,
-    ) -> Result<(), SliceError> {
-        coordinates::set_position(self, (object, instance), edit, coordinates)
-    }
-
     pub fn lay_on_face_planes(
         &self,
         object: usize,
@@ -358,45 +347,6 @@ impl PlaterSession {
             &self.project.objects()[object],
             instance_matrix.without_translation(),
         ))
-    }
-
-    /// The absolute rotation fields' values in degrees
-    /// (`update_settings_value`, `GizmoObjectManipulation.cpp:120-122`).
-    pub fn absolute_rotation(
-        &self,
-        object: usize,
-        instance: usize,
-    ) -> Result<[f64; 3], SliceError> {
-        let transform = self.instance_transform(object, instance)?;
-        Ok(eigen::rotation_by_quaternion(transform).map(|radians| {
-            let degrees = radians * (180.0 / std::f64::consts::PI);
-            if degrees.abs() < 0.001 { 0.0 } else { degrees }
-        }))
-    }
-
-    /// An absolute rotation field edit (`change_absolute_rotation_value`,
-    /// `GizmoObjectManipulation.cpp:370-398`): a world rotation by the change.
-    pub fn set_absolute_rotation(
-        &mut self,
-        object: usize,
-        instance: usize,
-        axis: usize,
-        degrees: f64,
-    ) -> Result<(), SliceError> {
-        let axis = check_axis(axis)?;
-        if !degrees.is_finite() {
-            return Err(SliceError::InvalidInput(
-                "rotation angle must be finite".into(),
-            ));
-        }
-        let current = self.absolute_rotation(object, instance)?;
-        let mut change = [0.0; 3];
-        change[axis] = degrees - current[axis];
-        self.rotate_instance(
-            object,
-            instance,
-            change.map(|value| (std::f64::consts::PI / 180.0) * value),
-        )
     }
 
     /// The project config's `wipe_tower_x`/`wipe_tower_y`, one entry per plate as the GUI's

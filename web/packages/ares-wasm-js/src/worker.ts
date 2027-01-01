@@ -451,7 +451,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerBoundingSphere":
       return [[...session(request.sessionId).boundingSphere(request.object, request.instance)], []];
     case "platerAbsoluteRotation":
-      return [[...session(request.sessionId).absoluteRotation(request.object, request.instance)], []];
+      return [[...session(request.sessionId).absoluteRotation(request.object, request.instance, request.frame)], []];
     case "platerInstanceFrame":
       return [
         JSON.parse(session(request.sessionId).instanceFrame(request.object, request.instance, request.coordinates)),

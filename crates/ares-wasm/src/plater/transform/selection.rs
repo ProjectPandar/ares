@@ -3,11 +3,11 @@
 //! `do_rotate` / `do_scale`). `keys` are flat `(object, part, instance)` triples in the
 //! original volume order.
 
-use ares_core::plater::{SelectionFrame, SelectionKey, SelectionMode, SelectionOperation};
+use ares_core::plater::{SelectionKey, SelectionMode, SelectionOperation};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
-use super::coordinates::coordinate_type;
+use super::coordinates::{coordinate_type, selection_frame};
 use super::{PlaterSession, js_error};
 
 #[derive(Serialize)]
@@ -161,11 +161,7 @@ impl PlaterSession {
                 selection_mode(mode)?,
                 &selection_keys(&keys)?,
                 operation.into_operation()?,
-                match frame.as_deref() {
-                    None | Some("prepare") => SelectionFrame::Prepare,
-                    Some("assemble") => SelectionFrame::Assemble,
-                    Some(_) => return Err(js_error("unknown selection frame")),
-                },
+                selection_frame(frame.as_deref())?,
             )
             .map_err(js_error)
     }

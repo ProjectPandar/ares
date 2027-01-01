@@ -6,7 +6,7 @@ import type { PlaterLayout, SlicingStatus } from "./types.js";
 type PlaterSessionCall = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
 
 /** The plater instance query kinds the session handle can issue (`workerClient.ts` transport). */
-export type InstanceQuery = "platerLayOnFacePlanes" | "platerBoundingSphere" | "platerAbsoluteRotation";
+export type InstanceQuery = "platerLayOnFacePlanes" | "platerBoundingSphere";
 
 export class PlaterSessionHandle {
   /** Reads the sidebar's edited global process config at request time. */

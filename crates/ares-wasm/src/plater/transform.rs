@@ -118,29 +118,6 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// The absolute rotation fields in degrees (`GizmoObjectManipulation::update_settings_value`).
-    #[wasm_bindgen(js_name = absoluteRotation)]
-    pub fn absolute_rotation(&self, object: usize, instance: usize) -> Result<Vec<f64>, JsValue> {
-        self.session
-            .absolute_rotation(object, instance)
-            .map(Vec::from)
-            .map_err(js_error)
-    }
-
-    /// An absolute rotation field edit (`change_absolute_rotation_value`).
-    #[wasm_bindgen(js_name = setAbsoluteRotation)]
-    pub fn set_absolute_rotation(
-        &mut self,
-        object: usize,
-        instance: usize,
-        axis: usize,
-        degrees: f64,
-    ) -> Result<(), JsValue> {
-        self.session
-            .set_absolute_rotation(object, instance, axis, degrees)
-            .map_err(js_error)
-    }
-
     /// A scale gizmo drag step by relative factors `[x, y, z]` in `coordinate`
     /// (`GLGizmoScale3D`, `GLCanvas3D::do_scale`).
     pub fn scale(

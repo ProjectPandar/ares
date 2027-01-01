@@ -153,9 +153,10 @@ pub use plater::{
     PlaterValidation, PositionEdit, PreparedGeometry, PrimitiveShape, PrimitiveSizeField,
     ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit, SceneRuleFacts,
     SelectionFrame, SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation,
-    SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, closest_facet, create_primitive_mesh,
-    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
-    slice_plater_with_profiles, validate_plater_plate, validate_plater_with_profiles,
+    SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, ViewedCopy, closest_facet,
+    create_primitive_mesh, lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes,
+    slice_plater_plate, slice_plater_with_profiles, validate_plater_plate,
+    validate_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{

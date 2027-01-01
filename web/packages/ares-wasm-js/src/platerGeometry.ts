@@ -3,6 +3,7 @@ import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type {
   CoordinateType,
+  EditFrame,
   InstanceFrame,
   PlaterLayout,
   ScaleAndSize,
@@ -51,7 +52,7 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     mode: SelectionMode,
     keys: readonly number[],
     operation: SelectionTransformOperation,
-    frame: "prepare" | "assemble" = "prepare",
+    frame: EditFrame = "prepare",
   ): Promise<PlaterLayout> {
     return this.edit({
       op: "transformSelection",
@@ -79,15 +80,16 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     return (await this.request(request)) as SinkingContour[];
   }
 
-  /** Sets one Position coordinate in `coordinates` (the Position fields, `change_position_value`). */
+  /** Sets one Position coordinate in `coordinates` in the view `frame` (the Position fields, `change_position_value`). */
   setPosition(
     object: number,
     instance: number,
     axis: Axis,
     value: number,
     coordinates: CoordinateType = "world",
+    frame: EditFrame = "prepare",
   ): Promise<PlaterLayout> {
-    return this.edit({ op: "setPosition", object, instance, axis, value, coordinates });
+    return this.edit({ op: "setPosition", object, instance, axis, value, coordinates, frame });
   }
 
   /**
@@ -135,14 +137,21 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     return this.instanceQuery("platerBoundingSphere", object, instance);
   }
 
-  /** The instance's absolute rotation fields in degrees (`GizmoObjectManipulation`). */
-  async absoluteRotation(object: number, instance: number): Promise<Vec3> {
-    return this.instanceQuery("platerAbsoluteRotation", object, instance);
+  /** The instance's absolute rotation fields in degrees in the view `frame` (`GizmoObjectManipulation`). */
+  async absoluteRotation(object: number, instance: number, frame: EditFrame = "prepare"): Promise<Vec3> {
+    const request = { kind: "platerAbsoluteRotation", sessionId: this.sessionId, object, instance, frame } as const;
+    return (await this.request(request)) as Vec3;
   }
 
   /** Sets one absolute rotation field, rotating by the change (`change_absolute_rotation_value`). */
-  setAbsoluteRotation(object: number, instance: number, axis: Axis, degrees: number): Promise<PlaterLayout> {
-    return this.edit({ op: "setAbsoluteRotation", object, instance, axis, degrees });
+  setAbsoluteRotation(
+    object: number,
+    instance: number,
+    axis: Axis,
+    degrees: number,
+    frame: EditFrame = "prepare",
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "setAbsoluteRotation", object, instance, axis, degrees, frame });
   }
 
   /**

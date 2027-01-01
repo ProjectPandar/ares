@@ -6,9 +6,7 @@
 use std::collections::BTreeSet;
 
 use super::plate_list::InstanceKey;
-use super::scale::{EPSILON, rounded};
 use super::selection::{self, SyncRotationType};
-use super::session::check_axis;
 use super::transformation::linear;
 use super::{PlaterSession, transformation};
 use crate::geometry::Matrix3;
@@ -100,15 +98,6 @@ pub(super) fn local_box_size(project: &Project, key: InstanceKey) -> [f64; 3] {
     size(bbox)
 }
 
-fn position_fields(project: &Project, key: InstanceKey, coordinates: CoordinateType) -> [f64; 3] {
-    match coordinates {
-        CoordinateType::World => {
-            transformation::get_offset(selection::instance_transform(project, key))
-        }
-        CoordinateType::Object => [0.0; 3],
-    }
-}
-
 /// The Scale, Size and `m_unscale_size` field values (`update_settings_value`,
 /// `GizmoObjectManipulation.cpp:127-145`).
 pub(super) fn field_values(
@@ -172,29 +161,6 @@ pub(super) fn translate_selection(
         .collect();
     selection::synchronize_unselected_instances(project, &old, SyncRotationType::None);
     selection::ensure_not_below_bed(project);
-}
-
-/// `GizmoObjectManipulation::change_position_value` (`GizmoObjectManipulation.cpp:317-349`).
-pub(super) fn set_position(
-    session: &mut PlaterSession,
-    key: InstanceKey,
-    edit: PositionEdit,
-    coordinates: CoordinateType,
-) -> Result<(), SliceError> {
-    session.check(key.0, key.1)?;
-    let axis = check_axis(edit.axis)?;
-    if !edit.value.is_finite() {
-        return Err(SliceError::InvalidInput(
-            "position value must be finite".into(),
-        ));
-    }
-    let current = position_fields(&session.project, key, coordinates);
-    if (rounded(current[axis]) - edit.value).abs() < EPSILON {
-        return Ok(());
-    }
-    let mut displacement = [0.0; 3];
-    displacement[axis] = edit.value - current[axis];
-    session.translate_instances_in(&[key], displacement, coordinates)
 }
 
 /// The Object/World handle frame and Object move axes of one copy

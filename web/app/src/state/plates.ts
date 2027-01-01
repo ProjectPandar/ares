@@ -317,7 +317,9 @@ export async function setInstancePosition(
   value: number,
   coordinates: CoordinateType = "world",
 ) {
-  await runPlaterEdit((plater) => plater.setPosition(target.object, target.instance, axis, value, coordinates));
+  await runPlaterEdit((plater) =>
+    plater.setPosition(target.object, target.instance, axis, value, coordinates, editFrame()),
+  );
 }
 
 /** "Add instance" / "Remove instance" (Plater::increase_instances / decrease_instances, Plater.cpp:19289-19364). */
@@ -491,5 +493,7 @@ export async function resetInstanceScale(target: InstanceRef, uniform: boolean, 
 
 /** An absolute rotation field edit in degrees (GizmoObjectManipulation::change_absolute_rotation_value). */
 export async function setInstanceRotation(target: InstanceRef, axis: 0 | 1 | 2, degrees: number) {
-  await runPlaterEdit((plater) => plater.setAbsoluteRotation(target.object, target.instance, axis, degrees));
+  await runPlaterEdit((plater) =>
+    plater.setAbsoluteRotation(target.object, target.instance, axis, degrees, editFrame()),
+  );
 }

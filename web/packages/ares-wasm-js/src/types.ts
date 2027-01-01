@@ -367,6 +367,9 @@ export interface SelectionGeometry {
 /** `ECoordinatesType` (`GUI_Geometry.hpp:7`) choices the web sends for one whole copy. */
 export type CoordinateType = "world" | "object";
 
+/** The canvas whose volumes an edit changes: the 3D view or the assembly view. */
+export type EditFrame = "prepare" | "assemble";
+
 /** The Scale (percent) and Size (mm) fields of one instance in `world` or `object` coordinates. */
 export interface ScaleAndSize {
   scale: [number, number, number];

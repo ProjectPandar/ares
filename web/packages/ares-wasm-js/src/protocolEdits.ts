@@ -6,6 +6,7 @@ import type { PlateTicks, TickType } from "./layerTicks.js";
 import type {
   ArrangeSettings,
   CoordinateType,
+  EditFrame,
   FilamentTarget,
   InstanceKey,
   PaintChannel,
@@ -41,6 +42,7 @@ export type PlaterEdit =
       axis: 0 | 1 | 2;
       value: number;
       coordinates: CoordinateType;
+      frame: EditFrame;
     }
   | { op: "rotate"; object: number; instance: number; radians: Vec3 }
   | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
@@ -51,6 +53,7 @@ export type PlaterEdit =
       instance: number;
       axis: 0 | 1 | 2;
       degrees: number;
+      frame: EditFrame;
     }
   | {
       op: "setScale" | "setSize";
@@ -71,7 +74,7 @@ export type PlaterEdit =
       mode: SelectionMode;
       keys: readonly number[];
       operation: SelectionTransformOperation;
-      frame?: "prepare" | "assemble";
+      frame?: EditFrame;
     }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }

@@ -2,27 +2,40 @@
 //! 317-349, 408-498`; `Selection.cpp:1279-1341, 1627-1706`). `"world"` and `"object"` are the two
 //! choices one whole copy offers (`docs/architecture/2026-12-23-plater-object-coordinates.md`).
 
-use ares_core::{CoordinateType, PositionEdit, ScaleEdit};
+use ares_core::{CoordinateType, PositionEdit, ScaleEdit, SelectionFrame, ViewedCopy};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
 
-/// A Position field edit as the web passes it (`PositionEdit`).
+/// A Position or absolute rotation field edit as the web passes it; `frame` names the view
+/// (`selection_frame`).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PositionEditJson {
+struct FieldEditJson {
     axis: usize,
     value: f64,
+    frame: Option<String>,
 }
 
-impl PositionEditJson {
-    fn parse(json: &str) -> Result<PositionEdit, JsValue> {
+impl FieldEditJson {
+    fn parse(
+        json: &str,
+        (object, instance): (usize, usize),
+    ) -> Result<(ViewedCopy, PositionEdit), JsValue> {
         let edit: Self = serde_json::from_str(json).map_err(js_error)?;
-        Ok(PositionEdit {
-            axis: edit.axis,
-            value: edit.value,
-        })
+        let copy = ViewedCopy {
+            object,
+            instance,
+            frame: selection_frame(edit.frame.as_deref())?,
+        };
+        Ok((
+            copy,
+            PositionEdit {
+                axis: edit.axis,
+                value: edit.value,
+            },
+        ))
     }
 }
 
@@ -54,9 +67,18 @@ pub(super) fn coordinate_type(value: &str) -> Result<CoordinateType, JsValue> {
     }
 }
 
+/// The view an edit belongs to: `"prepare"` (also when absent) or `"assemble"`.
+pub(super) fn selection_frame(value: Option<&str>) -> Result<SelectionFrame, JsValue> {
+    match value {
+        None | Some("prepare") => Ok(SelectionFrame::Prepare),
+        Some("assemble") => Ok(SelectionFrame::Assemble),
+        Some(other) => Err(js_error(format!("unknown selection frame {other}"))),
+    }
+}
+
 #[wasm_bindgen]
 impl PlaterSession {
-    /// A Position field edit, `edit_json` `{axis, value}`, in `coordinate`
+    /// A Position field edit, `edit_json` `{axis, value, frame?}`, in `coordinate`
     /// (`change_position_value`).
     #[wasm_bindgen(js_name = setPosition)]
     pub fn set_position(
@@ -66,9 +88,43 @@ impl PlaterSession {
         edit_json: &str,
         coordinate: &str,
     ) -> Result<(), JsValue> {
-        let edit = PositionEditJson::parse(edit_json)?;
+        let (copy, edit) = FieldEditJson::parse(edit_json, (object, instance))?;
         self.session
-            .set_instance_position(object, instance, edit, coordinate_type(coordinate)?)
+            .set_viewed_position(copy, edit, coordinate_type(coordinate)?)
+            .map_err(js_error)
+    }
+
+    /// The absolute rotation fields in degrees (`GizmoObjectManipulation::update_settings_value`).
+    #[wasm_bindgen(js_name = absoluteRotation)]
+    pub fn absolute_rotation(
+        &self,
+        object: usize,
+        instance: usize,
+        frame: Option<String>,
+    ) -> Result<Vec<f64>, JsValue> {
+        let copy = ViewedCopy {
+            object,
+            instance,
+            frame: selection_frame(frame.as_deref())?,
+        };
+        self.session
+            .viewed_rotation(copy)
+            .map(Vec::from)
+            .map_err(js_error)
+    }
+
+    /// An absolute rotation field edit, `edit_json` `{axis, value, frame?}` with `value` in degrees
+    /// (`change_absolute_rotation_value`).
+    #[wasm_bindgen(js_name = setAbsoluteRotation)]
+    pub fn set_absolute_rotation(
+        &mut self,
+        object: usize,
+        instance: usize,
+        edit_json: &str,
+    ) -> Result<(), JsValue> {
+        let (copy, edit) = FieldEditJson::parse(edit_json, (object, instance))?;
+        self.session
+            .set_viewed_rotation(copy, edit.axis, edit.value)
             .map_err(js_error)
     }
 

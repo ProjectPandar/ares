@@ -9,6 +9,7 @@ import type {
   PresetKind,
   LayerHeightProfileEdit,
   CoordinateType,
+  EditFrame,
   InstanceKey,
   PrimitiveShape,
 } from "./types.js";
@@ -698,6 +699,7 @@ export type WorkerRequest =
       sessionId: number;
       object: number;
       instance: number;
+      frame: EditFrame;
     }
   | {
       id: number;
