@@ -30,9 +30,8 @@ pub(crate) fn with_cancel<'a>(
     context: SlicerContext<'a>,
     cancel: Option<js_sys::SharedArrayBuffer>,
 ) -> SlicerContext<'a> {
-    if cancel.is_some() {
-        context.with_cancel_token(crate::cancel::token(cancel))
-    } else {
-        context
+    match cancel {
+        Some(buffer) => context.with_cancel_token(crate::cancel::token(buffer)),
+        None => context,
     }
 }

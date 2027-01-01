@@ -12,19 +12,10 @@ use crate::SliceError;
 
 /// `PrintBase::canceled()` / `PrintTryCancel` (`PrintBase.hpp:367-377,508-514,550-555`):
 /// lightweight, thread-safe cooperative cancellation token.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct CancelToken {
     canceled: Arc<AtomicBool>,
     poll: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
-}
-
-impl Default for CancelToken {
-    fn default() -> Self {
-        Self {
-            canceled: Arc::new(AtomicBool::new(false)),
-            poll: None,
-        }
-    }
 }
 
 impl fmt::Debug for CancelToken {

@@ -19,11 +19,6 @@ import { SliceFailureError } from "./toolpaths.js";
 
 export type { InstanceQuery };
 
-function abortReason(signal: AbortSignal): Error {
-  if (signal.reason instanceof Error) return signal.reason;
-  return new DOMException("The slice was aborted", "AbortError");
-}
-
 type Pending = {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
@@ -128,7 +123,7 @@ export class WorkerClient {
   ): Promise<T> {
     if (this.#crash !== undefined) return Promise.reject(new Error(this.#crash));
     const signal = options?.signal;
-    if (signal?.aborted) return Promise.reject(abortReason(signal));
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const cancel = signal ? new SharedArrayBuffer(4) : undefined;
     const flag = cancel ? new Int32Array(cancel) : undefined;
     const id = this.#nextId++;
@@ -159,36 +154,14 @@ export class WorkerClient {
     if (request.kind === "catalogExportPresetBundle") {
       transfer.push(...request.bedFiles.map((file) => file.bytes.buffer));
     }
-    return new Promise<T>((resolve, reject) => {
-      let settled = false;
-      const onAbort = () => {
-        if (flag) Atomics.store(flag, 0, 1);
-      };
-      const cleanup = () => {
-        signal?.removeEventListener("abort", onAbort);
-      };
+    const answer = new Promise<T>((resolve, reject) => {
       const pending = {
-        resolve: (value: unknown) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          if (signal?.aborted) reject(abortReason(signal));
-          else resolve(value as T);
-        },
-        reject: (error: Error) => {
-          if (settled) return;
-          settled = true;
-          cleanup();
-          reject(signal?.aborted ? abortReason(signal) : error);
-        },
+        resolve: (value: unknown) => resolve(value as T),
+        reject,
         onStatus,
         onChunk,
       };
       this.#pending.set(id, pending);
-      if (signal) {
-        signal.addEventListener("abort", onAbort, { once: true });
-        if (signal.aborted) onAbort();
-      }
       try {
         this.#worker.postMessage(request, transfer);
       } catch (error) {
@@ -197,6 +170,20 @@ export class WorkerClient {
         this.#notifyIdle();
       }
     });
+    if (!signal) return answer;
+    const stop = () => {
+      if (flag) Atomics.store(flag, 0, 1);
+    };
+    signal.addEventListener("abort", stop, { once: true });
+    return answer
+      .finally(() => signal.removeEventListener("abort", stop))
+      .then(
+        (value) => (signal.throwIfAborted(), value),
+        (error) => {
+          signal.throwIfAborted();
+          throw error;
+        },
+      );
   }
 
   terminate(): void {

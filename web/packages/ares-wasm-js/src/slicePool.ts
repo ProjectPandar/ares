@@ -24,6 +24,7 @@ export interface SliceAllOptions {
   request: SliceAllRequest;
   /** Name the main engine used at import, for helpers opening the saved project. */
   sourceFilename?: string;
+  /** Aborts the run; requires a cross-origin isolated page (`SharedArrayBuffer`). */
   signal?: AbortSignal;
   /** Receives each status of the plate being sliced, from the main engine or a helper. */
   onStatus?: (plate: number, status: SlicingStatus) => void;
@@ -37,11 +38,6 @@ type HelperSlot = {
   client: WorkerClient;
   terminated: boolean;
 };
-
-function abortError(signal: AbortSignal): Error {
-  if (signal.reason instanceof Error) return signal.reason;
-  return new DOMException("The slice run was aborted", "AbortError");
-}
 
 async function sliceMain(
   session: PlaterSession,
@@ -62,22 +58,22 @@ export async function sliceAll(
   { engines, request, sourceFilename, signal, onStatus, onPlate }: SliceAllOptions,
 ): Promise<void> {
   if (!Number.isInteger(engines) || engines < 1) throw new RangeError("sliceAll engines must be a positive integer");
-  if (signal?.aborted) throw abortError(signal);
+  signal?.throwIfAborted();
   const ordered = [...plates];
   if (ordered.length === 0) return;
 
   if (engines === 1 || ordered.length === 1) {
     for (const plate of ordered) {
-      if (signal?.aborted) throw abortError(signal);
+      signal?.throwIfAborted();
       let answer: SliceAllAnswer;
       try {
         answer = await sliceMain(session, request, plate, (status) => onStatus?.(plate, status), signal);
       } catch (error) {
-        if (signal?.aborted) throw abortError(signal);
+        signal?.throwIfAborted();
         if (!(error instanceof SliceFailureError)) throw error;
         answer = error;
       }
-      if (signal?.aborted) throw abortError(signal);
+      signal?.throwIfAborted();
       await onPlate(plate, answer);
     }
     return;
@@ -303,7 +299,13 @@ export async function sliceAll(
   };
 
   if (signal) {
-    signalListener = () => setFailure(abortError(signal));
+    signalListener = () => {
+      try {
+        signal.throwIfAborted();
+      } catch (error) {
+        setFailure(error);
+      }
+    };
     signal.addEventListener("abort", signalListener, { once: true });
   }
   const mainTask = runMain().catch(setFailure);

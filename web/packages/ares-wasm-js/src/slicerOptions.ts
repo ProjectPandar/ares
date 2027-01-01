@@ -1,6 +1,6 @@
 /** Direct BBL/Orca projects require the installed system preset bundle. */
 export interface DirectProjectSliceOptions {
-  /** Aborts this slice; the call rejects with the signal's reason. */
+  /** Aborts this slice; the call rejects with the signal's reason. Requires a cross-origin isolated page (`SharedArrayBuffer`). */
   signal?: AbortSignal;
   /** Same `{vendors, imports}` JSON transport as `sliceWithProfiles`. */
   catalogJson?: string;

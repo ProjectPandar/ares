@@ -396,8 +396,7 @@ export class AresSlicer extends ConfigMethods {
       catalogJson: options?.catalogJson,
     });
     return new ProjectSliceSession(
-      <T>(body: RequestBody, _onStatus?: undefined, signal?: AbortSignal) =>
-        this.#client.call<T>(body, undefined, undefined, { signal }),
+      <T>(body: RequestBody, signal?: AbortSignal) => this.#client.call<T>(body, undefined, undefined, { signal }),
       sessionId,
     );
   }

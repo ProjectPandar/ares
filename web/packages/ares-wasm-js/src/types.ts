@@ -494,7 +494,7 @@ export interface ProfileSliceOptions {
   placement?: "none" | "center";
   /** `Print::set_check_multi_filaments_compatibility(!allow)` (`Print.hpp:1360`). */
   allow_mix_temp?: boolean;
-  /** Aborts this slice; the call rejects with the signal's reason. */
+  /** Aborts this slice; the call rejects with the signal's reason. Requires a cross-origin isolated page (`SharedArrayBuffer`). */
   signal?: AbortSignal;
 }
 

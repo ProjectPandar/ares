@@ -9,10 +9,7 @@ thread_local! {
     static FLAG: RefCell<Option<js_sys::Int32Array>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn token(cancel: Option<js_sys::SharedArrayBuffer>) -> CancelToken {
-    let Some(buffer) = cancel else {
-        return CancelToken::new();
-    };
+pub(crate) fn token(buffer: js_sys::SharedArrayBuffer) -> CancelToken {
     let value: JsValue = buffer.into();
     let flag = js_sys::Int32Array::new(&value);
     FLAG.with(|slot| *slot.borrow_mut() = Some(flag));
