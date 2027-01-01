@@ -22,6 +22,7 @@ export function TitleBar({
   projectInput,
   onShortcuts,
   onAbout,
+  onTip,
   onSignIn,
   onPreferences,
 }: {
@@ -30,6 +31,7 @@ export function TitleBar({
   projectInput: RefObject<HTMLInputElement | null>;
   onShortcuts: () => void;
   onAbout: () => void;
+  onTip: () => void;
   onSignIn: () => void;
   onPreferences: () => void;
 }) {
@@ -103,7 +105,7 @@ export function TitleBar({
         {(projectName ?? file?.name) ? `${projectDirty ? "*" : ""}${projectName ?? file!.name} - Ares` : "Ares"}
       </span>
       <div className="titlebar-right">
-        <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} onPreferences={onPreferences} />
+        <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} onTip={onTip} onPreferences={onPreferences} />
         <button
           className="bar-button"
           title={theme === "dark" ? "Light theme" : "Dark theme"}
@@ -124,10 +126,12 @@ export function TitleBar({
 function HelpMenu({
   onShortcuts,
   onAbout,
+  onTip,
   onPreferences,
 }: {
   onShortcuts: () => void;
   onAbout: () => void;
+  onTip: () => void;
   onPreferences: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -159,6 +163,9 @@ function HelpMenu({
           <button type="button" role="menuitem" onClick={pick(onShortcuts)}>
             <span className="menu-label">Keyboard Shortcuts</span>
             <span className="menu-shortcut">{shortcutDisplay("KeyboardShortcuts")}</span>
+          </button>
+          <button type="button" role="menuitem" onClick={pick(onTip)}>
+            Show Tip of the Day
           </button>
           <button type="button" role="menuitem" onClick={pick(onAbout)}>
             About Ares

@@ -1,4 +1,5 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
+import { useCallback } from "react";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
 import { cancelStepImport, resolveStepImport } from "../state/importSession";
@@ -28,6 +29,7 @@ import { PreferencesDialog } from "./PreferencesDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { ExportNotice } from "./ExportNotice";
 import { NotificationHost } from "./NotificationHost";
+import { DailyTipsWindow } from "./DailyTipsWindow";
 import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
@@ -64,6 +66,8 @@ export function Shell() {
   const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [tipsOpen, setTipsOpen] = useState(false);
+  const closeTips = useCallback(() => setTipsOpen(false), []);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
@@ -139,6 +143,7 @@ export function Shell() {
           setShortcutsOpen(true);
         }}
         onAbout={() => setAboutOpen(true)}
+        onTip={() => setTipsOpen(true)}
         onSignIn={() => setCloudDialog("sign-in")}
         onPreferences={() => {
           setPreferencesTab("general");
@@ -179,6 +184,7 @@ export function Shell() {
           <ExportNotice />
           <PresetLoadNotice />
         </NotificationHost>
+        {tipsOpen && <DailyTipsWindow onClose={closeTips} />}
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
             Drop a 3MF project or model file to import
