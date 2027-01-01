@@ -42,7 +42,8 @@ export function DragNumberField({
   useEffect(() => {
     if (editing) input.current?.select();
   }, [editing]);
-  const display = unit === "°" ? `${value.toFixed(digits)}°` : `${value.toFixed(digits)} ${unit}`;
+  const display =
+    unit === "°" ? `${value.toFixed(digits)}°` : unit ? `${value.toFixed(digits)} ${unit}` : value.toFixed(digits);
   const clamp = (next: number) => Math.min(max, Math.max(min, next));
   const rounded = (next: number) => Number((Math.round(next / step) * step).toFixed(digits));
   const startEdit = () => {
