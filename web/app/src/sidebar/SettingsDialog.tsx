@@ -34,6 +34,7 @@ function printerPages(values: OptionMap): LayoutPage[] {
   const nozzles = values.nozzle_diameter;
   const count = Array.isArray(nozzles) ? nozzles.length : 1;
   const extruders = Array.from({ length: count }, (_, index) => ({
+    ...extruder,
     title: count > 1 ? `Extruder ${index + 1}` : extruder.title,
     groups: atExtruder(extruder.groups, index),
   }));
@@ -278,7 +279,7 @@ export function SettingsDialog({
           <SettingsPages
             key={printer ? "printer" : "filament"}
             rememberAs={printer ? "printer" : "filament"}
-            pages={printer && values ? printerPages(values) : printer ? PRINTER_PAGES : FILAMENT_PAGES}
+            pages={printer && values ? printerPages({ ...values, ...draft }) : printer ? PRINTER_PAGES : FILAMENT_PAGES}
             context={
               values && {
                 values: printer ? values : { ...values, ...ruleEdits },
@@ -315,7 +316,7 @@ export function SettingsDialog({
                       }),
               }
             }
-            ruleKind={printer ? undefined : "filament"}
+            ruleKind={printer ? "printer" : "filament"}
             focusKey={focusKey}
             focusToken={focusToken}
             focusPage={focusPage}

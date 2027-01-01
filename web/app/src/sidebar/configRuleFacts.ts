@@ -12,6 +12,7 @@ import { saveConfig, storedConfig } from "../state/persistence";
 import { presetCatalog, presetCatalogRevision } from "../state/presetCatalog";
 import { slicer } from "../state/slicer";
 import { invalidatedSlices, useApp, type ViewMode } from "../state/store";
+import { setPrinterOverride } from "../state/printerDraft";
 import { decodeRuleValues } from "./configRulesWorkerClient";
 
 export type RuleKind = "process" | "object" | "part" | "heightRange" | "printer" | "filament";
@@ -33,6 +34,10 @@ const EMPTY_SCENE_FACTS: RuleSceneFacts = {
   filaments: [],
   mixedFilaments: [],
 };
+
+export function writePrinterChanges(edits: RuleEdit[]) {
+  for (const { key, value, original } of edits) setPrinterOverride(key, value, original);
+}
 
 export function writeProcessChanges(edits: RuleEdit[]) {
   const { presetSelection, overrides, processDraft, slice } = useApp.getState();

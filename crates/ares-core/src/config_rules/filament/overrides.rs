@@ -58,6 +58,7 @@ fn field_call(
             reason,
             label: "",
             checked: false,
+            page: "",
         },
     );
 }
@@ -79,6 +80,7 @@ fn line_call(
             reason,
             label: "",
             checked: false,
+            page: "",
         },
     );
 }
@@ -94,6 +96,7 @@ fn override_call(calls: &mut Vec<ConfigRuleCall>, key: &'static str, enabled: bo
             reason: "",
             label: "",
             checked,
+            page: "",
         },
     );
 }

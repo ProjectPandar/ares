@@ -4,9 +4,10 @@ use std::path::Path;
 use std::process::Command;
 
 use ares_core::config_rules::{
-    RuleRun, ValueChangeState, change_print_fff_config, check_layer_height, filament_change,
-    filament_toggle_options, filament_update, show_spiral_mode_settings_dialog, tab_value_change,
-    update_print_fff_config,
+    PrinterRuleInput, PrinterRulePage, RuleRun, ValueChangeState, change_print_fff_config,
+    check_layer_height, filament_change, filament_toggle_options, filament_update, printer_change,
+    printer_extruder_count, printer_toggle_options, printer_update,
+    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
 };
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
@@ -106,6 +107,99 @@ pub(super) fn step_outcome(
                 checkboxes,
             )))
         }
+        CaseCall::PrinterToggle {
+            page,
+            answers,
+            checkboxes,
+        } => {
+            let page = PrinterRulePage::parse(page)
+                .ok_or_else(|| format!("unknown printer page {page}"))?;
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Change(printer_toggle_options(
+                config,
+                &step.facts,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: false,
+                    active_extruder: 0,
+                },
+                &answers,
+                checkboxes,
+            )))
+        }
+        CaseCall::PrinterChange {
+            page,
+            opt_key,
+            auto_calculate_flush,
+            active_extruder,
+            answers,
+            checkboxes,
+            ..
+        } => {
+            let page = PrinterRulePage::parse(page)
+                .ok_or_else(|| format!("unknown printer page {page}"))?;
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::Change(printer_change(
+                config,
+                &step.facts,
+                state,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: *auto_calculate_flush,
+                    active_extruder: *active_extruder,
+                },
+                opt_key,
+                &answers,
+                checkboxes,
+            )))
+        }
+        CaseCall::PrinterExtruderCount(count) => {
+            let page = PrinterRulePage::parse(count.page)
+                .ok_or_else(|| format!("unknown printer page {}", count.page))?;
+            let answers = count
+                .answers
+                .iter()
+                .map(|a| dialog_answer(a))
+                .collect::<Vec<_>>();
+            Ok(Outcome::Change(printer_extruder_count(
+                config,
+                &step.facts,
+                state,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: count.auto_calculate_flush,
+                    active_extruder: count.active_extruder,
+                },
+                count.count,
+                &answers,
+                &count.checkboxes,
+            )))
+        }
+        CaseCall::PrinterUpdate(update) => {
+            let page = PrinterRulePage::parse(update.page)
+                .ok_or_else(|| format!("unknown printer page {}", update.page))?;
+            let answers = update
+                .answers
+                .iter()
+                .map(|a| dialog_answer(a))
+                .collect::<Vec<_>>();
+            state.was_belt_printer = update.was_belt_printer;
+            state.belt_synced_tilt_x = update.belt_synced_tilt_x;
+            state.belt_synced_tilt_y = update.belt_synced_tilt_y;
+            Ok(Outcome::Change(printer_update(
+                config,
+                &step.facts,
+                state,
+                PrinterRuleInput {
+                    page,
+                    auto_calculate_flush: update.auto_calculate_flush,
+                    active_extruder: update.active_extruder,
+                },
+                update.preset_loaded,
+                &answers,
+                &update.checkboxes,
+            )))
+        }
         CaseCall::Change {
             opt_key,
             answers,
@@ -180,8 +274,9 @@ pub(super) fn check_sequences(probe: &Path, sequences: &[Sequence]) -> Result<()
                     .set_deserialize_strict(key, value)
                     .map_err(|error| format!("Rust rejected {key}={value}: {error}"))?;
             }
-            if let CaseCall::Tab { opt_key, value, .. } | CaseCall::Change { opt_key, value, .. } =
-                &step.call
+            if let CaseCall::Tab { opt_key, value, .. }
+            | CaseCall::Change { opt_key, value, .. }
+            | CaseCall::PrinterChange { opt_key, value, .. } = &step.call
             {
                 config
                     .set_deserialize_strict(opt_key, value)
