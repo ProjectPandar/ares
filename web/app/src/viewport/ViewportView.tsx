@@ -18,6 +18,7 @@ import { bedFromSettings } from "./bedShape";
 import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
+import { currentPlateScene } from "./plateScene";
 import { PlaterToolbar } from "./PlaterToolbar";
 import { ViewCube } from "./ViewCube";
 import type { Viewport } from "./Viewport";
@@ -30,9 +31,10 @@ import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
 import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
+import { useCutPlaneOverlay } from "./useCutPlaneOverlay";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
-import { THUMBNAIL_SIZE, currentPlateScene } from "./viewportViewSupport";
+import { THUMBNAIL_SIZE } from "./viewportViewSupport";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
 const viewportModule = import("./Viewport");
@@ -68,6 +70,7 @@ export function ViewportView({
   const brushWidth = useRef(2);
   const layerHeightControls = useState({ quality: 0.5, radius: 5, keepMin: false });
   const [viewport, setViewport] = useState<Viewport | null>(null);
+  useCutPlaneOverlay(viewport);
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);

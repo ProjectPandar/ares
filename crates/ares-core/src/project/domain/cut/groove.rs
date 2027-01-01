@@ -139,6 +139,7 @@ impl ProjectObject {
                 let center = rotation.transform_point(center);
                 part.volume
                     .set_transform_and_preparation(Transform3d::IDENTITY);
+                part.volume.paint_origin = Some(center);
                 let min_z = placed_min_z(&part.volume, rotation);
                 let mut result = self.cut_object(
                     instance,
@@ -146,7 +147,6 @@ impl ProjectObject {
                     (object_id + side, label + side),
                     (rotation, min_z),
                 );
-                result.multi_groove = groove.count > 1;
                 let offset = Point3d::new(center.x, center.y, 0.0);
                 for instance in result
                     .instances

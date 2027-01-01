@@ -66,16 +66,17 @@ impl PlaterSession {
         target: (usize, usize),
         z: f64,
         connectors: &[CutConnectorEntry],
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
-        self.cut_connector_list(target, z, connectors, "connector")
+        self.cut_connector_list(target, z, (connectors, "connector"), keep_paint)
     }
 
     pub(super) fn cut_connector_list(
         &mut self,
         target: (usize, usize),
         z: f64,
-        connectors: &[CutConnectorEntry],
-        name: &'static str,
+        (connectors, name): (&[CutConnectorEntry], &'static str),
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
         if connectors.is_empty() {
             return Err(SliceError::InvalidInput(
@@ -93,6 +94,7 @@ impl PlaterSession {
             target,
             &CutPlane::horizontal(z),
             CutOutput::Connectors(CutConnectors::Horizontal(connectors, name)),
+            keep_paint,
         )
     }
 
@@ -102,6 +104,7 @@ impl PlaterSession {
         target: (usize, usize),
         frame: CutFrame,
         connectors: &[CutOrientedConnector],
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
         if connectors.is_empty() {
             return Err(SliceError::InvalidInput(
@@ -127,6 +130,7 @@ impl PlaterSession {
             target,
             &plane,
             CutOutput::Connectors(CutConnectors::Oriented(connectors)),
+            keep_paint,
         )
     }
 
@@ -136,8 +140,14 @@ impl PlaterSession {
         target: (usize, usize),
         z: f64,
         snap: CutSnap,
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
-        self.cut_connector_list(target, z, &[CutConnectorEntry::Snap(snap)], "snap")
+        self.cut_connector_list(
+            target,
+            z,
+            (&[CutConnectorEntry::Snap(snap)], "snap"),
+            keep_paint,
+        )
     }
 
     /// Keeps both halves with two round Snap holes and pegs in input order.
@@ -146,6 +156,7 @@ impl PlaterSession {
         target: (usize, usize),
         z: f64,
         snaps: &[CutSnap],
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
         let &[first, second] = snaps else {
             return Err(SliceError::InvalidInput(
@@ -156,7 +167,7 @@ impl PlaterSession {
             CutConnectorEntry::Snap(first),
             CutConnectorEntry::Snap(second),
         ];
-        self.cut_connector_list(target, z, &entries, "snap")
+        self.cut_connector_list(target, z, (&entries, "snap"), keep_paint)
     }
 }
 
@@ -201,7 +212,7 @@ impl<Center> CutPlug<Center> {
 }
 
 impl<const N: usize> CutSnap<[f64; N]> {
-    fn validate(self) -> Result<(), SliceError> {
+    pub(super) fn validate(self) -> Result<(), SliceError> {
         validate_one_sided("snap", self.dimensions())?;
         if !(0.10..=0.50).contains(&self.space_proportion) {
             return Err(SliceError::InvalidInput(

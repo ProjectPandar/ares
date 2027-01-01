@@ -1,53 +1,13 @@
-import type { CutPlacement } from "@ares-slicer/wasm";
-import { useId, useState } from "react";
-import { cutObject, cutObjectToParts } from "../state/cutOps";
+import type { CutGroove, CutPlacement } from "@ares-slicer/wasm";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { cutFrame, useCutPlane } from "../state/cutPlane";
+import { cutObject, cutObjectToParts, cutObjectWithConnectors, cutObjectWithGroove } from "../state/cutOps";
+import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import { useApp } from "../state/store";
-import { lengthFromDisplay, lengthToDisplay, lengthUnit } from "../state/units";
+import { ConnectorPanel } from "./ConnectorPanel";
+import { NumberField } from "./NumberField";
+import { CutWarnings } from "./CutWarnings";
 import "./cutPanel.css";
-
-function transform(matrix: readonly number[], point: readonly [number, number, number]) {
-  return [
-    matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12],
-    matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13],
-    matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14],
-  ] as const;
-}
-
-function instanceBounds(objectIndex: number, instanceIndex: number) {
-  const scene = useApp.getState().scene;
-  const object = scene?.objects[objectIndex];
-  const instance = object?.instances[instanceIndex];
-  const empty = {
-    center: [0, 0, 0] as [number, number, number],
-    centerZ: 0,
-    size: [0, 0, 0] as [number, number, number],
-  };
-  if (!scene || !object || !instance) return empty;
-  const minimum = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
-  const maximum = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
-  for (const volume of object.volumes) {
-    if (volume.type !== "ModelPart") continue;
-    for (let index = 0; index < volume.vertexCount; index += 1) {
-      const offset = (volume.vertexOffset + index) * 3;
-      const local = transform(volume.matrix, [
-        scene.positions[offset],
-        scene.positions[offset + 1],
-        scene.positions[offset + 2],
-      ]);
-      const world = transform(instance.matrix, local);
-      for (let axis = 0; axis < 3; axis += 1) {
-        minimum[axis] = Math.min(minimum[axis]!, world[axis]!);
-        maximum[axis] = Math.max(maximum[axis]!, world[axis]!);
-      }
-    }
-  }
-  if (!Number.isFinite(minimum[0]!)) return empty;
-  return {
-    center: [0, 1, 2].map((axis) => (minimum[axis]! + maximum[axis]!) / 2) as [number, number, number],
-    centerZ: (minimum[2]! + maximum[2]!) / 2,
-    size: [maximum[0]! - minimum[0]!, maximum[1]! - minimum[1]!, maximum[2]! - minimum[2]!] as [number, number, number],
-  };
-}
 
 function SideControls({
   side,
@@ -55,6 +15,7 @@ function SideControls({
   place,
   flip,
   disabled,
+  lockKeep,
   busy,
   onKeep,
   onPlace,
@@ -65,6 +26,7 @@ function SideControls({
   place: boolean;
   flip: boolean;
   disabled: boolean;
+  lockKeep?: boolean;
   busy: boolean;
   onKeep: (value: boolean) => void;
   onPlace: (value: boolean) => void;
@@ -72,6 +34,7 @@ function SideControls({
 }) {
   const label = side === "upper" ? "Upper part" : "Lower part";
   const controlsDisabled = busy || disabled;
+  const keepDisabled = controlsDisabled || lockKeep;
   return (
     <div className="cut-part-row">
       <span className="cut-part-label">{label}</span>
@@ -80,7 +43,7 @@ function SideControls({
           type="checkbox"
           aria-label={`Keep ${side} part`}
           checked={keep}
-          disabled={controlsDisabled}
+          disabled={keepDisabled}
           onChange={(event) => onKeep(event.target.checked)}
         />
         Keep
@@ -117,11 +80,17 @@ function SideControls({
  */
 export function CutPanel({ object, instance, onClose }: { object: number; instance: number; onClose: () => void }) {
   const titleId = useId();
-  const useInches = useApp((state) => state.useInches);
-  const [bounds] = useState(() => instanceBounds(object, instance));
-  const center = bounds.center;
-  const initialZ = bounds.centerZ;
-  const [z, setZ] = useState(initialZ);
+  const plane = useCutPlane(({ state }) => state);
+  const openPlane = useCutPlane(({ open }) => open);
+  const closePlane = useCutPlane(({ close }) => close);
+  const setPlaneCenter = useCutPlane(({ setCenter }) => setCenter);
+  const resetPlane = useCutPlane(({ reset }) => reset);
+  const cutConnectors = useCutPlane(({ connectors: list }) => list);
+  const cutValidation = useCutPlane(({ validation: state }) => state);
+  const editingConnectors = useCutPlane(({ editing }) => editing);
+  const setEditingConnectors = useCutPlane(({ setEditing }) => setEditing);
+  const planeError = useCutPlane(({ error }) => error);
+  const setPlaneError = useCutPlane(({ setError }) => setError);
   const [keepUpper, setKeepUpper] = useState(true);
   const [keepLower, setKeepLower] = useState(true);
   const [placeUpper, setPlaceUpper] = useState(true);
@@ -129,10 +98,83 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
   const [flipUpper, setFlipUpper] = useState(false);
   const [flipLower, setFlipLower] = useState(false);
   const [keepAsParts, setKeepAsParts] = useState(false);
+  const [grooveMode, setGrooveMode] = useState(false);
+  const [groove, setGroove] = useState<CutGroove>({
+    depth: 1,
+    width: 4,
+    flapAngleDegrees: 60,
+    grooveAngleDegrees: 0,
+    depthTolerance: 0.1,
+    widthTolerance: 0.1,
+    count: 1,
+    gap: 10,
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+  useLayoutEffect(() => {
+    enterGizmo();
+    openPlane(object, instance).catch((failure: Error) => {
+      setPlaneError(failure.message);
+      useApp.setState({ loadWarning: failure.message });
+      closeRef.current();
+    });
+    return () => {
+      void leaveGizmo();
+      void closePlane();
+    };
+  }, [object, instance, openPlane, closePlane, setPlaneError]);
+  const edit = (action: () => Promise<void>) => {
+    setError(null);
+    setPlaneError(null);
+    action().catch((failure: Error) => setError(failure.message));
+  };
+  const number = (label: string, value: number, apply: (next: number) => Promise<void>) => (
+    <NumberField
+      label={label}
+      value={value}
+      step={0.01}
+      disabled={busy || !plane}
+      unit={label.startsWith("Cut rotation") ? "°" : "mm"}
+      onChange={(next) => edit(() => apply(next))}
+    />
+  );
+  const atInitial =
+    !plane ||
+    (plane.center.every((value, axis) => value === plane.initialCenter[axis]) &&
+      plane.rotationDegrees.every((value) => value === 0));
+  const hasConnectors = cutConnectors.length > 0;
+  const effectiveKeepUpper = hasConnectors || keepUpper;
+  const effectiveKeepLower = hasConnectors || keepLower;
   const partsDisabled = busy || keepAsParts;
-  const canPerform = !busy && Number.isFinite(z) && (keepAsParts || keepUpper || keepLower);
+  const invalidConnectors = (cutValidation?.invalid.length ?? 0) > 0;
+  const meanSize = plane
+    ? [0, 1, 2].reduce((total, axis) => total + plane.boundsMax[axis] - plane.boundsMin[axis], 0) / 9
+    : 0;
+  const grooveCount = groove.count ?? 1;
+  const grooveGap = groove.gap ?? 10;
+  const grooveValid =
+    !grooveMode ||
+    (groove.depth >= 1 &&
+      groove.depth <= meanSize &&
+      groove.width >= 1 &&
+      groove.width <= meanSize &&
+      groove.flapAngleDegrees >= 30 &&
+      groove.flapAngleDegrees <= 120 &&
+      groove.grooveAngleDegrees >= 0 &&
+      groove.grooveAngleDegrees <= 15 &&
+      grooveCount >= 1 &&
+      grooveCount <= 100 &&
+      grooveGap >= 1);
+  const canPerform =
+    !busy &&
+    plane !== null &&
+    cutValidation !== null &&
+    grooveValid &&
+    (grooveMode || (!invalidConnectors && (keepAsParts || effectiveKeepUpper || effectiveKeepLower)));
   const toggleParts = (checked: boolean) => {
     setKeepAsParts(checked);
     if (checked) {
@@ -145,19 +187,19 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     }
   };
   const perform = async () => {
+    if (!plane) return;
     setBusy(true);
     setError(null);
     const placement: CutPlacement = {
       upper: placeUpper ? "placeOnCut" : flipUpper ? "flip" : "keepOrientation",
       lower: placeLower ? "placeOnCut" : flipLower ? "flip" : "keepOrientation",
     };
-    const plane = {
-      center: [center[0], center[1], z] as const,
-      rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1] as const,
-    };
     try {
-      if (keepAsParts) await cutObjectToParts(object, instance, plane);
-      else await cutObject(object, instance, plane, keepUpper, keepLower, placement);
+      const frame = cutFrame(plane);
+      if (grooveMode) await cutObjectWithGroove(object, instance, frame, groove);
+      else if (hasConnectors) await cutObjectWithConnectors(object, instance, frame, placement);
+      else if (keepAsParts) await cutObjectToParts(object, instance, frame);
+      else await cutObject(object, instance, frame, effectiveKeepUpper, effectiveKeepLower, placement);
       onClose();
     } catch (failure) {
       setError((failure as Error).message);
@@ -172,91 +214,182 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
         </div>
       </header>
       <div className="dialog-body">
-        <div className="cut-size">
-          Size: {bounds.size.map((value) => lengthToDisplay(value, useInches).toFixed(2)).join(" x ")}{" "}
-          {lengthUnit(useInches)}
-        </div>
-        <label className="cut-field">
-          <span>Cut position</span>
-          <input
-            type="number"
-            className="option-field"
-            aria-label="Cut position"
-            step="0.01"
-            value={Number.isFinite(z) ? (useInches ? lengthToDisplay(z, true).toFixed(2) : z) : ""}
-            disabled={busy}
-            onChange={(event) =>
-              setZ(event.target.value === "" ? Number.NaN : lengthFromDisplay(Number(event.target.value), useInches))
-            }
-          />
-          <span className="cut-unit">{lengthUnit(useInches)}</span>
-        </label>
-        <button
-          type="button"
-          className="button"
-          disabled={busy || Math.abs(z - initialZ) < 1e-9}
-          onClick={() => setZ(initialZ)}
-        >
-          Reset cutting plane
-        </button>
-        <div className="cut-section-title">After cut</div>
-        <SideControls
-          side="upper"
-          keep={keepUpper}
-          place={placeUpper}
-          flip={flipUpper}
-          disabled={partsDisabled}
-          busy={busy}
-          onKeep={setKeepUpper}
-          onPlace={(value) => {
-            setPlaceUpper(value);
-            if (value) setFlipUpper(false);
-          }}
-          onFlip={(value) => {
-            setFlipUpper(value);
-            if (value) setPlaceUpper(false);
-          }}
-        />
-        <SideControls
-          side="lower"
-          keep={keepLower}
-          place={placeLower}
-          flip={flipLower}
-          disabled={partsDisabled}
-          busy={busy}
-          onKeep={setKeepLower}
-          onPlace={(value) => {
-            setPlaceLower(value);
-            if (value) setFlipLower(false);
-          }}
-          onFlip={(value) => {
-            setFlipLower(value);
-            if (value) setPlaceLower(false);
-          }}
-        />
-        <label className="cut-parts-toggle">
-          <input
-            type="checkbox"
-            aria-label="Cut to parts"
-            checked={keepAsParts}
-            disabled={busy}
-            onChange={(event) => toggleParts(event.target.checked)}
-          />
-          Cut to parts
-        </label>
-        {error && (
+        {editingConnectors ? (
+          <ConnectorPanel />
+        ) : (
+          <>
+            <label className="cut-field">
+              <span>Mode</span>
+              <select
+                aria-label="Cut mode"
+                className="option-field"
+                value={grooveMode ? "groove" : "planar"}
+                disabled={busy || hasConnectors}
+                onChange={(event) => setGrooveMode(event.target.value === "groove")}
+              >
+                <option value="planar">Planar</option>
+                <option value="groove">Dovetail</option>
+              </select>
+            </label>
+            {grooveMode && (
+              <>
+                <div className="cut-reset-row">
+                  {number("Dovetail depth", groove.depth, async (value) => setGroove({ ...groove, depth: value }))}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail depth"
+                    onClick={() => setGroove({ ...groove, depth: 1 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+                {number("Dovetail depth tolerance", groove.depthTolerance, async (value) =>
+                  setGroove({ ...groove, depthTolerance: value }),
+                )}
+                <div className="cut-reset-row">
+                  {number("Dovetail width", groove.width, async (value) => setGroove({ ...groove, width: value }))}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail width"
+                    onClick={() => setGroove({ ...groove, width: 4 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+                {number("Dovetail width tolerance", groove.widthTolerance, async (value) =>
+                  setGroove({ ...groove, widthTolerance: value }),
+                )}
+                <div className="cut-reset-row">
+                  {number("Dovetail flap angle", groove.flapAngleDegrees, async (value) =>
+                    setGroove({ ...groove, flapAngleDegrees: value }),
+                  )}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail flap angle"
+                    onClick={() => setGroove({ ...groove, flapAngleDegrees: 60 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+                <div className="cut-reset-row">
+                  {number("Dovetail groove angle", groove.grooveAngleDegrees, async (value) =>
+                    setGroove({ ...groove, grooveAngleDegrees: value }),
+                  )}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail groove angle"
+                    onClick={() => setGroove({ ...groove, grooveAngleDegrees: 0 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+                <div className="cut-reset-row">
+                  {number("Dovetail count", grooveCount, async (value) =>
+                    setGroove({ ...groove, count: Math.round(value) }),
+                  )}
+                  <button
+                    type="button"
+                    className="button"
+                    aria-label="Reset Dovetail count"
+                    onClick={() => setGroove({ ...groove, count: 1 })}
+                  >
+                    Reset
+                  </button>
+                </div>
+                {number("Dovetail gap", grooveGap, async (value) => setGroove({ ...groove, gap: value }))}
+              </>
+            )}
+            {plane && !grooveMode && (
+              <>
+                <div className="cut-size">
+                  <span>Size</span>
+                  <span>
+                    {[0, 1, 2].map((axis) => (plane.boundsMax[axis] - plane.boundsMin[axis]).toFixed(2)).join(" x ")} mm
+                  </span>
+                </div>
+                {number("Cut position", plane.center[2], (value) =>
+                  setPlaneCenter([plane.center[0], plane.center[1], value]),
+                )}
+              </>
+            )}
+            <button type="button" className="button" disabled={busy || atInitial} onClick={() => edit(resetPlane)}>
+              Reset cutting plane
+            </button>
+            <div className="cut-section-title">After cut</div>
+            <button
+              type="button"
+              className="button"
+              disabled={busy || grooveMode || !keepUpper || !keepLower || keepAsParts}
+              onClick={() => void setEditingConnectors(true)}
+            >
+              {hasConnectors ? "Edit connectors" : "Add connectors"}
+            </button>
+            <SideControls
+              side="upper"
+              keep={effectiveKeepUpper}
+              place={placeUpper}
+              flip={flipUpper}
+              disabled={partsDisabled}
+              lockKeep={hasConnectors}
+              busy={busy}
+              onKeep={setKeepUpper}
+              onPlace={(value) => {
+                setPlaceUpper(value);
+                if (value) setFlipUpper(false);
+              }}
+              onFlip={(value) => {
+                setFlipUpper(value);
+                if (value) setPlaceUpper(false);
+              }}
+            />
+            <SideControls
+              side="lower"
+              keep={effectiveKeepLower}
+              place={placeLower}
+              flip={flipLower}
+              disabled={partsDisabled}
+              lockKeep={hasConnectors}
+              busy={busy}
+              onKeep={setKeepLower}
+              onPlace={(value) => {
+                setPlaceLower(value);
+                if (value) setFlipLower(false);
+              }}
+              onFlip={(value) => {
+                setFlipLower(value);
+                if (value) setPlaceLower(false);
+              }}
+            />
+            <label className="cut-parts-toggle">
+              <input
+                type="checkbox"
+                aria-label="Cut to parts"
+                checked={keepAsParts}
+                disabled={busy || hasConnectors}
+                onChange={(event) => toggleParts(event.target.checked)}
+              />
+              Cut to parts
+            </label>
+            <div className="cut-actions">
+              <button type="button" className="button" disabled={!canPerform} onClick={() => void perform()}>
+                Perform cut
+              </button>
+              <button type="button" className="button" disabled={busy} onClick={onClose}>
+                Cancel
+              </button>
+            </div>
+          </>
+        )}
+        <CutWarnings validation={cutValidation} keepAny={effectiveKeepUpper || effectiveKeepLower} />
+        {!editingConnectors && (error || planeError) && (
           <p className="cut-error" role="alert">
-            {error}
+            {error ?? planeError}
           </p>
         )}
-        <div className="cut-actions">
-          <button type="button" className="button" disabled={!canPerform} onClick={() => void perform()}>
-            Perform cut
-          </button>
-          <button type="button" className="button" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
-        </div>
       </div>
     </section>
   );

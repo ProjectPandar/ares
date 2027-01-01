@@ -1,5 +1,6 @@
-import type { CutPlacement, CutPlane, PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
+import type { CutFrame, CutGroove, CutPlacement, PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
+import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -64,15 +65,37 @@ async function performCut(cut: (plater: PlaterSession) => Promise<PlaterLayout>)
 export function cutObject(
   object: number,
   instance: number,
-  plane: CutPlane,
+  plane: CutFrame,
   keepUpper: boolean,
   keepLower: boolean,
   placement: CutPlacement,
 ) {
-  return performCut((plater) => plater.cut(object, instance, plane, keepUpper, keepLower, placement));
+  return performCut((plater) =>
+    plater.cut(object, instance, plane, keepUpper, keepLower, placement, keepPaintingAfterMeshChange()),
+  );
 }
 
 /** `GLGizmoCut3D::perform_cut` with "Cut to parts" (`GLGizmoCut.cpp:3020, 3581-3598`). */
-export function cutObjectToParts(object: number, instance: number, plane: CutPlane) {
-  return performCut((plater) => plater.cut(object, instance, plane, { keepAsParts: true }));
+export function cutObjectToParts(object: number, instance: number, plane: CutFrame) {
+  return performCut((plater) =>
+    plater.cut(object, instance, plane, { keepAsParts: true, keepPaint: keepPaintingAfterMeshChange() }),
+  );
+}
+
+/** `GLGizmoCut3D::perform_cut` in Dovetail mode (`Cut::perform_with_groove`). */
+export function cutObjectWithGroove(object: number, instance: number, plane: CutFrame, groove: CutGroove) {
+  return performCut((plater) =>
+    plater.cut(object, instance, plane, { groove, keepPaint: keepPaintingAfterMeshChange() }),
+  );
+}
+
+/** `GLGizmoCut3D::perform_cut` with the edited connectors (`apply_connectors_in_model`). */
+export function cutObjectWithConnectors(object: number, instance: number, plane: CutFrame, placement: CutPlacement) {
+  return performCut((plater) =>
+    plater.cut(object, instance, plane, {
+      storedConnectors: true,
+      placement,
+      keepPaint: keepPaintingAfterMeshChange(),
+    }),
+  );
 }

@@ -243,6 +243,7 @@ fn emboss_text_delete_volume_moves_remaining_settings_and_refuses_last_part_and_
             height_tolerance: 0.2,
             z_angle: 0.0,
         },
+        false,
     )
     .unwrap();
     assert!(cut.project().objects()[0].is_cut());

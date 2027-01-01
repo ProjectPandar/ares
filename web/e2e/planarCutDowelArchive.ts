@@ -6,12 +6,13 @@ import type { CutDowel } from "@ares-slicer/wasm";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { normalize, WINDOW_AMS_COUNTS } from "./orcaGcode";
-import { columnMajor, meshSha1, type nativeCut, type PublicScene } from "./planarCutOracle";
+import { columnMajor, meshSha1, type PublicScene } from "./planarCutOracle";
+import type { runCut } from "./cutProbe";
 import { setConfigLine } from "./selectedPresetLines";
 
 export const lanes = ["official", "seeded"] as const;
 type Lane = (typeof lanes)[number];
-type NativeObject = ReturnType<typeof nativeCut>["receipt"]["objects"][number];
+type NativeObject = ReturnType<typeof runCut>["receipt"]["objects"][number];
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const close = (values: number[]) => values.map((value) => expect.closeTo(value, 6));
 

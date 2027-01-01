@@ -14,6 +14,7 @@ import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
+import { CutPlaneOverlay } from "./cutPlane";
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
@@ -108,6 +109,7 @@ export class Viewport {
   #centerOfMassEnabled = false;
   /** Called with a dragged instance's world delta (column-major 16 numbers), then with the drag's end. */
   onCenterOfMassDrag?: ((event: CenterOfMassDragEvent) => void) | undefined;
+  readonly cutPlane: CutPlaneOverlay;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
@@ -156,6 +158,7 @@ export class Viewport {
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
+    this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
     this.#layerRangeHints = new LayerRangeHints(this.#scene);
@@ -924,6 +927,7 @@ export class Viewport {
     this.#layerRangeHints.dispose();
     this.#gizmos.dispose();
     this.#paintOverlay.dispose();
+    this.cutPlane.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
     this.#centerOfMass.dispose();

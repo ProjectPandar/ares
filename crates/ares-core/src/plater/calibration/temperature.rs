@@ -10,7 +10,7 @@ use crate::{
     ProcessSeamScarfType, ProfileSliceRequest, SliceError,
     gcode_processor::{CustomGCodeItem, CustomGCodeType},
 };
-use crate::{CutPlacement, CutPlacementChoice, PlaterSession};
+use crate::{CutPlacement, CutPlacementChoice, CutSeparate, PlaterSession};
 
 impl PlaterSession {
     /// `Plater::calib_temp` (`Plater.cpp:17448-17647`) with a fresh project
@@ -66,12 +66,28 @@ impl PlaterSession {
         if let Some(z) = upper
             && z < height(self)
         {
-            self.cut_with_placement((0, 0), z, [false, true], placement)?;
+            self.cut_with_placement(
+                (0, 0),
+                z,
+                CutSeparate {
+                    keep: [false, true],
+                    placement,
+                    keep_paint: false,
+                },
+            )?;
         }
         if let Some(z) = lower
             && z < height(self)
         {
-            self.cut_with_placement((0, 0), z, [true, false], placement)?;
+            self.cut_with_placement(
+                (0, 0),
+                z,
+                CutSeparate {
+                    keep: [true, false],
+                    placement,
+                    keep_paint: false,
+                },
+            )?;
         }
         if params.nozzle_based_resize && (scale - 1.0).abs() > temperature::EPSILON {
             self.project.scale_calibration_volume(0, [scale; 3]);
@@ -241,16 +257,22 @@ impl PlaterSession {
                 self.cut_with_placement(
                     (object, 0),
                     block_bottom + temperature::BASE_BLOCK_HEIGHT - temperature::EPSILON,
-                    [false, true],
-                    placement,
+                    CutSeparate {
+                        keep: [false, true],
+                        placement,
+                        keep_paint: false,
+                    },
                 )?;
             }
             if block_bottom > 0.0 {
                 self.cut_with_placement(
                     (object, 0),
                     block_bottom + temperature::EPSILON,
-                    [true, false],
-                    placement,
+                    CutSeparate {
+                        keep: [true, false],
+                        placement,
+                        keep_paint: false,
+                    },
                 )?;
             }
             if (scale - 1.0).abs() > temperature::EPSILON {
