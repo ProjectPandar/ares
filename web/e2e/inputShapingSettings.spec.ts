@@ -45,21 +45,24 @@ test("printer settings offer the flavor's shaper types and reset a disallowed ty
   await printer.getByRole("tab", { name: "Basic information", exact: true }).click();
   const flavor = printer.getByRole("combobox", { name: "gcode_flavor", exact: true });
   await expect(flavor).toBeVisible();
-  await flavor.selectOption("klipper");
+  await flavor.selectOption("reprapfirmware");
   await printer.getByRole("tab", { name: "Motion ability", exact: true }).click();
+  await printer.getByLabel("emit_machine_limits_to_gcode", { exact: true }).check();
+  await printer.getByLabel("input_shaping_emit", { exact: true }).check();
   const type = printer.getByRole("combobox", { name: "input_shaping_type", exact: true });
   await expect(type.locator("option")).toHaveText([
     "Default",
-    "ZV",
     "MZV",
     "ZVD",
-    "EI",
-    "2HUMP_EI",
-    "3HUMP_EI",
+    "ZVDD",
+    "ZVDDD",
+    "EI2",
+    "EI3",
+    "DAA",
     "Disable",
   ]);
-  await type.selectOption("EI");
-  await expect(type).toHaveValue("EI");
+  await type.selectOption("EI2");
+  await expect(type).toHaveValue("EI2");
 
   await printer.getByRole("tab", { name: "Basic information", exact: true }).click();
   await flavor.selectOption("marlin2");
