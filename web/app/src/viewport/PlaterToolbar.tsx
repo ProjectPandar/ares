@@ -357,6 +357,7 @@ export function PlaterToolbar({
           key={`${scene!.objects[cut.object].id}:${cut.instance}`}
           object={cut.object}
           instance={cut.instance}
+          viewport={viewport}
           onClose={closeGizmo}
         />
       )}

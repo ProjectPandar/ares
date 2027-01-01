@@ -41,6 +41,7 @@ export function intersectPlane(state: CutPlaneState, ray: Ray): Vec3 | null {
 /** `GLGizmoCut3D`: cut quad, grabbers, connectors, cut line and selection rectangle. */
 export class CutPlaneOverlay {
   #group: THREE.Group | null = null;
+  #hidden = false;
   #line: THREE.Line | null = null;
   #rectangle: HTMLDivElement;
   #connectors: ConnectorLayer;
@@ -79,6 +80,9 @@ export class CutPlaneOverlay {
     });
     container.addEventListener("contextmenu", (event) => this.#tool.contextMenu(event), {
       capture: true,
+      signal: this.#listeners.signal,
+    });
+    container.addEventListener("pointerleave", () => this.hoverConnector(null), {
       signal: this.#listeners.signal,
     });
     window.addEventListener("keydown", (event) => this.#tool.keyDown(event), {
@@ -149,6 +153,7 @@ export class CutPlaneOverlay {
       addHandle("y", 1, [-1.25 * half, 0, connection], "cone");
     }
     group.updateMatrixWorld(true);
+    group.visible = !this.#hidden;
     this.#group = group;
     this.scene.add(group);
     const screen = (local: Vec3) => {
@@ -163,6 +168,7 @@ export class CutPlaneOverlay {
       planeRadius: state.planeRadius,
       connectorCount: connectors.length,
       editing,
+      parts: state.parts ?? null,
     });
     this.container.dataset.cutGrabbers = JSON.stringify({
       center: screen([0, 0, 0]),
@@ -215,6 +221,16 @@ export class CutPlaneOverlay {
 
   connectorScreen(index: number): [number, number] | null {
     return this.#connectors.screen(index);
+  }
+
+  hoverConnector(index: number | null) {
+    this.#connectors.setHovered(index);
+  }
+
+  setHidden(hidden: boolean) {
+    this.#hidden = hidden;
+    if (this.#group) this.#group.visible = !hidden;
+    this.render();
   }
 
   showCutLine(begin: Vec3 | null, end: Vec3 | null) {

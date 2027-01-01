@@ -35,10 +35,11 @@ mod overhang;
 pub use custom_gcodes::LayerSliderMode;
 mod cut;
 pub use cut::{
-    CutConnectorEntry, CutConnectorValidation, CutDowel, CutDowelShape, CutFrame, CutGroove,
+    CutConnectorEntry, CutConnectorValidation, CutContourOptions, CutDowel, CutDowelShape,
+    CutFrame, CutGroove, CutGrooveCut, CutGrooveMetrics, CutGroovePreviewPart,
     CutOneSidedConnector, CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneCutLine,
     CutPlaneDragMove, CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle,
-    CutSeparate, CutSnap,
+    CutSection, CutSeparate, CutSnap,
 };
 pub(crate) use cut::{CutConnectors, CutOutput, CutPlane, CutPlaneEdit};
 mod delete_object;

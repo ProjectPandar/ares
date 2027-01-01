@@ -33,7 +33,7 @@ fn dowel_shape(shape: CutConnectorShape) -> CutDowelShape {
     }
 }
 
-fn oriented(connector: &CutConnector, offset: [f64; 3]) -> CutOrientedConnector {
+pub(super) fn oriented(connector: &CutConnector, offset: [f64; 3]) -> CutOrientedConnector {
     let center = [
         connector.position[0] + offset[0],
         connector.position[1] + offset[1],

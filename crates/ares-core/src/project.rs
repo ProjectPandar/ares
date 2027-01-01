@@ -99,6 +99,7 @@ pub(crate) use domain::{
     CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,
     uses_plate_name,
 };
+pub(crate) use domain::{ContourCut, PartSelection};
 pub(crate) use domain::{
     compute_colum_count, plate_dimensions, plate_origin_at, raw_stl_mesh_vertices,
 };

@@ -1,7 +1,8 @@
 //! Native `ModelObject::split` and `ModelVolume::split` model mutations.
 
 use super::{
-    Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume, ProjectVolumeType,
+    Point3d, Project, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
+    ProjectVolumeType,
     painting::{SavedPainting, restore_painting},
 };
 use crate::{SliceError, options::OrcaInt};
@@ -18,6 +19,15 @@ use helpers::{
 };
 use instances::shifted_instances;
 pub(crate) use preview::SplitPreview;
+
+/// Connected mesh islands with their local bounding-box centres (`TriangleMesh::split`).
+pub(crate) fn split_islands(mesh: &ProjectMesh) -> Result<Vec<(ProjectMesh, Point3d)>, SliceError> {
+    Ok(split_mesh(mesh)?
+        .into_iter()
+        .filter(|component| component.mesh.triangles().len() >= 3)
+        .map(|component| (component.mesh, component.center))
+        .collect())
+}
 
 impl Project {
     /// `Plater::priv::split_object` answer handling (`Plater.cpp:10382-10391`):

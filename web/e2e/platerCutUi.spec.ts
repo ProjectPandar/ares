@@ -3,6 +3,10 @@ import { fileURLToPath } from "node:url";
 import type { PreviewServer } from "vite";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { saveProject } from "./colourPaintingProject";
+import { connectorAt, cutPlane as probePlane, planeRequest, runCut } from "./cutProbe";
+import { oraclePath } from "./oracleEnv";
+import { expectCutArchive, exportedGeometry } from "./planarCutOracle";
 import {
   callOracle,
   importAppFixture,
@@ -277,7 +281,8 @@ test("Cut plane grabbers drag, flip, Shift cut line and leave collapses rows", a
 
   const flippedNormal = await (async () => {
     const before = (await plane())!.rotation;
-    await page.mouse.click(...at((await grabbers())!.plane));
+    const current = (await grabbers())!;
+    await page.mouse.click(...at([current.center[0] + 20, current.center[1] + 20] as [number, number]));
     await expect.poll(async () => (await plane())!.rotation[8]).toBeLessThan(0);
     const after = (await plane())!.rotation;
     expect(after[8]).toBeCloseTo(-before[8], 6);
@@ -373,4 +378,160 @@ test("Two quick Z drags make two undo rows", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await plane()).center[2]).toBeCloseTo(start, 5);
   expect(once).not.toBeCloseTo(start, 5);
+});
+
+test("Right click a cut part flips its side; Reset and a moved plane clear the selection", async ({ page }) => {
+  test.setTimeout(180_000);
+  const name = "split-disconnected.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await openCut(page);
+  const panel = cutPanel(page);
+  const plane = async () => {
+    const raw = await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane");
+    return raw ? JSON.parse(raw) : null;
+  };
+  const grabbers = async () => {
+    const raw = await page.locator("[data-cut-grabbers]").first().getAttribute("data-cut-grabbers");
+    return raw ? JSON.parse(raw) : null;
+  };
+  await expect.poll(async () => (await plane())?.parts).toBeNull();
+  const box = (await page.getByTestId("viewport").first().boundingBox())!;
+  const at = ([x, y]: [number, number]) => [box.x + x, box.y + y] as const;
+  const center = (await grabbers())!.center as [number, number];
+  await page.mouse.click(...at(center), { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).not.toBeNull();
+  const first = (await plane())!.parts as boolean[];
+  await page.mouse.click(...at(center), { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).not.toEqual(first);
+  await panel.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect.poll(async () => (await plane())?.parts).toBeNull();
+  await page.mouse.click(...at([box.width * 0.2, box.height * 0.8]), { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).toBeNull();
+  await page.mouse.click(...at(center), { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).not.toBeNull();
+  const initialZ = (await plane())!.center[2];
+  await panel.getByLabel("Cut position", { exact: true }).fill(String(initialZ + 1));
+  await expect.poll(async () => (await plane())?.center[2]).toBe(initialZ + 1);
+  await expect.poll(async () => (await plane())?.parts).toBeNull();
+});
+
+test("Perform cut uses the contour selection and matches the native probe", async ({ page }, testInfo) => {
+  test.setTimeout(180_000);
+  const name = "split-disconnected.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await openCut(page);
+  const box = (await page.getByTestId("viewport").first().boundingBox())!;
+  const at = ([x, y]: [number, number]) => [box.x + x, box.y + y] as const;
+  const grabbers = async () => {
+    const raw = await page.locator("[data-cut-grabbers]").first().getAttribute("data-cut-grabbers");
+    return raw ? JSON.parse(raw) : null;
+  };
+  const plane = async () => {
+    const raw = await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane");
+    return raw ? JSON.parse(raw) : null;
+  };
+  const center = (await grabbers())!.center as [number, number];
+  await page.mouse.click(...at(center), { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).not.toBeNull();
+  const selected = (await plane())!.parts as boolean[];
+  await cutPanel(page).getByRole("button", { name: "Perform cut", exact: true }).click();
+  await expect(cutPanel(page)).toHaveCount(0);
+  const saved = testInfo.outputPath("contour-cut.3mf");
+  await saveProject(page, saved);
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix")!;
+  const request = planeRequest({
+    plane: probePlane(6),
+    upper: { keep: true, place_on_cut: true, flip: false },
+    lower: { keep: true, place_on_cut: false, flip: false },
+    selected,
+  } as never);
+  (request as unknown as { operation: string; selected: boolean[] }).operation = "contour";
+  (request as unknown as { selected: boolean[] }).selected = selected;
+  const { receipt } = runCut(probe, `${PLANAR}${name}`, request, testInfo);
+  expectCutArchive(await exportedGeometry(page, saved), receipt.objects);
+});
+
+test("Perform cut by contour with a connector on the switched island matches the native probe", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const name = "split-disconnected.3mf";
+  const bytes = new Uint8Array(readFileSync(`${PLANAR}${name}`));
+  await openApp(page);
+  await importAppFixture(page, name, bytes);
+  const row = objectRow(page);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await openCut(page);
+  const box = (await page.getByTestId("viewport").first().boundingBox())!;
+  const at = ([x, y]: [number, number]) => [box.x + x, box.y + y] as const;
+  const grabbers = async () => {
+    const raw = await page.locator("[data-cut-grabbers]").first().getAttribute("data-cut-grabbers");
+    return raw ? JSON.parse(raw) : null;
+  };
+  const plane = async () => {
+    const raw = await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane");
+    return raw ? JSON.parse(raw) : null;
+  };
+  const center = (await grabbers())!.center as [number, number];
+  await page.mouse.click(...at(center), { button: "right" });
+  await expect.poll(async () => (await plane())?.parts).not.toBeNull();
+  const selected = (await plane())!.parts as boolean[];
+  const panel = cutPanel(page);
+  await panel.getByRole("button", { name: "Add connectors", exact: true }).click();
+  await page.mouse.click(...at(center));
+  await expect.poll(async () => (await plane())?.connectorCount).toBe(1);
+  const planeState = (await plane())!;
+  const worldConnector = (
+    JSON.parse((await page.locator("[data-cut-connectors]").first().getAttribute("data-cut-connectors"))!) as {
+      connectors: { position: [number, number, number] }[];
+    }
+  ).connectors[0].position;
+  const scene = await uiProbe(page);
+  const matrix = scene.objects[0].instances[0].matrix;
+  const offset: [number, number, number] = [matrix[12], matrix[13], matrix[14]];
+  const connectorPosition: [number, number, number] = [
+    worldConnector[0] - offset[0],
+    worldConnector[1] - offset[1],
+    worldConnector[2] - offset[2],
+  ];
+  await panel.getByRole("button", { name: "Confirm connectors", exact: true }).click();
+  await panel.getByRole("button", { name: "Perform cut", exact: true }).click();
+  await expect(cutPanel(page)).toHaveCount(0);
+  const saved = testInfo.outputPath("contour-connector-cut.3mf");
+  await saveProject(page, saved);
+  const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix")!;
+  const base = {
+    center: planeState.center as [number, number, number],
+    rotation_degrees: [0, 0, 0] as [number, number, number],
+  };
+  const connector = connectorAt(base, {
+    type: "plug",
+    center: [135.5, 136.0],
+    radius: 1.25,
+    height: 3.0,
+    radius_tolerance: 0,
+    height_tolerance: 0.1,
+  });
+  connector.position = connectorPosition;
+  const request = planeRequest({
+    plane: base,
+    upper: { keep: true, place_on_cut: true, flip: false },
+    lower: { keep: true, place_on_cut: false, flip: false },
+    connectors: [connector],
+  } as never);
+  (request as unknown as { operation: string; selected: boolean[] }).operation = "contour";
+  (request as unknown as { selected: boolean[] }).selected = selected;
+  const { receipt } = runCut(probe, `${PLANAR}${name}`, request, testInfo);
+  expectCutArchive(await exportedGeometry(page, saved), receipt.objects);
 });

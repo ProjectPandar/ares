@@ -5,14 +5,7 @@ use std::io::{Cursor, Read};
 
 use super::cut_support::plug_template;
 use crate::runner::repo_root;
-use ares_core::{
-    ConfigOverrides, CutConnectorShape as Shape, CutConnectorStyle as Style,
-    CutConnectorType as Kind, CutFrame, PlaterSession, ProjectVolumeType,
-};
-
-#[path = "connector_validation_extents.rs"]
-mod extents;
-use extents::{CheckCtx, check_direction, directions};
+use ares_core::{ConfigOverrides, CutFrame, PlaterSession, ProjectVolumeType};
 
 const PRISM: &str = "tests/parity/planar-cut/cut-prism.3mf";
 
@@ -193,8 +186,180 @@ fn connector_contour_checks_each_volume() {
     assert_eq!(validation.outside_object, 0, "{validation:?}");
 }
 
+fn connector_extents(e: [f64; 6], radius: f64, height: f64, r: &[f64; 9]) -> [f64; 6] {
+    let mut x_min = f64::INFINITY;
+    let mut x_max = f64::NEG_INFINITY;
+    let mut y_min = f64::INFINITY;
+    let mut y_max = f64::NEG_INFINITY;
+    let mut z_min = f64::INFINITY;
+    let mut z_max = f64::NEG_INFINITY;
+    for index in 0..8 {
+        let lx = if index & 1 == 0 { e[0] } else { e[1] } * radius;
+        let ly = if index & 2 == 0 { e[2] } else { e[3] } * radius;
+        let lz = if index & 4 == 0 { e[4] } else { e[5] } * height;
+        let x = r[0] * lx + r[3] * ly + r[6] * lz;
+        let y = r[1] * lx + r[4] * ly + r[7] * lz;
+        let z = r[2] * lx + r[5] * ly + r[8] * lz;
+        x_min = x_min.min(x);
+        x_max = x_max.max(x);
+        y_min = y_min.min(y);
+        y_max = y_max.max(y);
+        z_min = z_min.min(z);
+        z_max = z_max.max(z);
+    }
+    [x_min, x_max, y_min, y_max, z_min, z_max]
+}
+
+fn check_connector_direction(
+    session: &mut ares_core::PlaterSession,
+    (kind, style, shape): (
+        ares_core::CutConnectorType,
+        ares_core::CutConnectorStyle,
+        ares_core::CutConnectorShape,
+    ),
+    (e, radius, height): ([f64; 6], f64, f64),
+    (axis, positive, name): (usize, bool, &str),
+) -> u32 {
+    let mut chosen = session.cut_plane_set_rotation([0.0, 0.0, 0.0]).unwrap();
+    let mut chosen_offsets = connector_extents(e, radius, height, &chosen.rotation);
+    let mut chosen_deg = 0.0;
+    if axis < 2 {
+        let mut best = if positive {
+            chosen_offsets[axis * 2 + 1]
+        } else {
+            -chosen_offsets[axis * 2]
+        };
+        for deg in (5..360).step_by(5) {
+            let state = session
+                .cut_plane_set_rotation([0.0, 0.0, deg as f64])
+                .unwrap();
+            let offsets = connector_extents(e, radius, height, &state.rotation);
+            let extent = if positive {
+                offsets[axis * 2 + 1]
+            } else {
+                -offsets[axis * 2]
+            };
+            if extent > best {
+                best = extent;
+                chosen_deg = deg as f64;
+            }
+        }
+        chosen = session
+            .cut_plane_set_rotation([0.0, 0.0, chosen_deg])
+            .unwrap();
+        chosen_offsets = connector_extents(e, radius, height, &chosen.rotation);
+    }
+    let r = chosen.rotation;
+    let offset = chosen.instance_offset;
+    let bounds = [chosen.bounds_min, chosen.bounds_max];
+    let extent = chosen_offsets[axis * 2 + usize::from(positive)];
+    let base = match axis {
+        0 => [
+            if positive {
+                bounds[1][0] - extent
+            } else {
+                bounds[0][0] - extent
+            },
+            chosen.center[1],
+            chosen.center[2],
+        ],
+        1 => [
+            chosen.center[0],
+            if positive {
+                bounds[1][1] - extent
+            } else {
+                bounds[0][1] - extent
+            },
+            chosen.center[2],
+        ],
+        _ => [
+            chosen.center[0],
+            chosen.center[1],
+            if positive {
+                bounds[1][2] - extent
+            } else {
+                bounds[0][2] - extent
+            },
+        ],
+    };
+    let sign_cases = if positive {
+        [(-0.01, false), (0.01, true)]
+    } else {
+        [(0.01, false), (-0.01, true)]
+    };
+    let mut checked = 0;
+    for (sign, expected_outside) in sign_cases {
+        let mut world = base;
+        world[axis] += sign;
+        let mut connector = plug_template();
+        connector.attributes.kind = kind;
+        connector.attributes.style = style;
+        connector.attributes.shape = shape;
+        connector.radius = radius as f32;
+        connector.height = height as f32;
+        connector.rotation = r;
+        connector.position = [
+            world[0] - offset[0],
+            world[1] - offset[1],
+            world[2] - offset[2],
+        ];
+        session.cut_connectors_replace(vec![connector]).unwrap();
+        let validation = session.cut_connector_validation().unwrap();
+        assert_eq!(
+            validation.outside_contour, 0,
+            "{kind:?}/{style:?}/{shape:?} {name} {sign}: {validation:?}"
+        );
+        assert_eq!(
+            validation.outside_object,
+            u32::from(expected_outside),
+            "{kind:?}/{style:?}/{shape:?} {name} {sign}: {validation:?}"
+        );
+        checked += 1;
+    }
+    checked
+}
+
+fn check_connector_shape(
+    session: &mut ares_core::PlaterSession,
+    shape: ares_core::CutConnectorShape,
+    (radius, height): (f64, f64),
+    extents: impl Fn(
+        ares_core::CutConnectorType,
+        ares_core::CutConnectorStyle,
+        ares_core::CutConnectorShape,
+    ) -> [f64; 6],
+) -> u32 {
+    use ares_core::{CutConnectorStyle as Style, CutConnectorType as Kind};
+    let mut checked = 0;
+    for kind in [Kind::Plug, Kind::Dowel, Kind::Snap] {
+        for style in [Style::Prism, Style::Frustum] {
+            let e = extents(kind, style, shape);
+            let directions = [
+                (0usize, true, "+x"),
+                (0, false, "-x"),
+                (1, true, "+y"),
+                (1, false, "-y"),
+                (2, true, "bottom"),
+                (2, false, "top"),
+            ];
+            for (axis, positive, name) in directions {
+                checked += check_connector_direction(
+                    session,
+                    (kind, style, shape),
+                    (e, radius, height),
+                    (axis, positive, name),
+                );
+            }
+        }
+    }
+    checked
+}
+
 #[test]
 fn connector_mesh_box_uses_real_shape_and_style_extents() {
+    use ares_core::{
+        CutConnectorShape as Shape, CutConnectorStyle as Style, CutConnectorType as Kind,
+    };
     const COS1: f64 = 0.999_847_695_156_391_3;
     const S3: f64 = 0.866_025_403_784_438_6;
     const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -241,26 +406,8 @@ fn connector_mesh_box_uses_real_shape_and_style_extents() {
         Shape::Hexagon,
         Shape::Circle,
     ];
-    let mut combos = Vec::new();
     for shape in shapes {
-        for kind in [Kind::Plug, Kind::Dowel, Kind::Snap] {
-            for style in [Style::Prism, Style::Frustum] {
-                combos.push((shape, kind, style));
-            }
-        }
-    }
-    for (shape, kind, style) in combos {
-        let ctx = CheckCtx {
-            kind,
-            style,
-            shape,
-            e: extents(kind, style, shape),
-            radius,
-            height,
-        };
-        for dir in directions() {
-            check_direction(&mut session, dir, &ctx, &mut checked);
-        }
+        checked += check_connector_shape(&mut session, shape, (radius, height), extents);
     }
     // Original +45 Plug/Prism/Triangle +x case: the box support is smaller
     // than the radius there, so the original contour check rejects it first.

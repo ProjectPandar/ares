@@ -49,6 +49,9 @@ export function handleCutPlane(
     case "flip":
       active.cutPlaneFlip();
       return response(active);
+    case "togglePart":
+      active.cutPlaneTogglePart(JSON.stringify(operation.origin), JSON.stringify(operation.direction));
+      return response(active);
     case "shift":
       active.cutPlaneShift(operation.delta);
       return response(active);
@@ -78,5 +81,12 @@ export function handleCutPlane(
     case "connectorClear":
       active.cutConnectorClear();
       return response(active);
+    case "grooveMetrics": {
+      const [base, transfer] = response(active);
+      const groove = JSON.parse(
+        active.cutGrooveMetrics(JSON.stringify(operation.frame), JSON.stringify(operation.groove)),
+      );
+      return [{ ...base, groove }, transfer];
+    }
   }
 }

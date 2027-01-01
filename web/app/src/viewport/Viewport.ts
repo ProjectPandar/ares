@@ -61,6 +61,7 @@ import { useSupportBrush } from "../state/supportPainting";
 import { useSeamBrush } from "../state/seamPainting";
 import { useFuzzyBrush } from "../state/fuzzyPainting";
 import { useColorBrush } from "../state/colorPainting";
+import { wheelGapArea } from "../state/gapFill";
 import { PaintOverlay } from "./paintOverlay";
 import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
@@ -75,6 +76,7 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
 import { SinkingContours } from "./sinkingContours";
+import { CutSectionView } from "./cutSection";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -89,12 +91,12 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
-  readonly #viewWireframe = new THREE.Group();
   readonly section: ViewportSection;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({
     color: 0xffffff,
   });
   readonly #meshBooleanFrames = new THREE.Group();
+  readonly cutSection: CutSectionView;
   #bed = new THREE.Group();
   readonly #bedScene: BedScene;
   readonly #plateTexts = new PlateTextCache();
@@ -142,7 +144,6 @@ export class Viewport {
   #overhang = false;
   #overhangNormalZ = -Math.cos((31 * Math.PI) / 180);
   #paintSlopeAngle: number | null = null;
-  #wireframeEnabled = false;
   #xrayEnabled = false;
   #labelsEnabled = false;
   readonly #selection = new SelectionState(this.#models);
@@ -193,6 +194,12 @@ export class Viewport {
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
+  #showWireframe = false;
+  #cutClip: { normal: [number, number, number]; offset: number } | null = null;
+  #cutClipSide: boolean | null = null;
+  #cutViewNormal: [number, number, number] | null = null;
+  #cutFromBelow = false;
+  #cutSideListener?: (fromBelow: boolean) => void;
   #overlays = { axes: true, grid: true };
   #bedOptions: BedBuildOptions = {};
   constructor(
@@ -222,13 +229,13 @@ export class Viewport {
       this.#bed,
       this.#bedScene.textureGroup,
       this.#wireframe,
-      this.#viewWireframe,
       this.#plateIcons.group,
       this.#ghosts,
       this.#meshBooleanFrames,
       this.#sinkingContours,
     );
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
+    this.cutSection = new CutSectionView(this.#scene);
     this.#iconTooltip = document.createElement("div");
     this.#iconTooltip.className = "plate-icon-tooltip";
     this.#iconTooltip.setAttribute("role", "tooltip");
@@ -245,8 +252,8 @@ export class Viewport {
     this.#plateIcons.onChanged = () => this.render();
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
-    this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
+    this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
     this.#layerRangeHints = new LayerRangeHints(this.#scene);
@@ -343,6 +350,9 @@ export class Viewport {
             event.preventDefault();
             const height = Math.min(8, Math.max(0.1, brush.height + step * 0.2));
             useColorBrush.setState({ height: Math.round(height * 100) / 100 });
+          } else if (brush.tool === "gapFill") {
+            event.preventDefault();
+            wheelGapArea(step);
           }
         } else if (this.painted.active === "support") {
           const brush = useSupportBrush.getState();
@@ -353,6 +363,9 @@ export class Viewport {
           } else if (brush.tool === "fill") {
             event.preventDefault();
             useSupportBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          } else if (brush.tool === "gapFill") {
+            event.preventDefault();
+            wheelGapArea(step);
           }
         } else if (this.painted.active === "seam") {
           event.preventDefault();
@@ -886,9 +899,9 @@ export class Viewport {
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
       this.#syncGhosts();
-      this.#rebuildViewWireframe();
       return;
     }
+    this.#clearWireframes();
     disposeGeometries(this.#models);
     this.#models.clear();
     if (scene && viewerProbesEnabled()) {
@@ -902,7 +915,6 @@ export class Viewport {
     this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
     this.#rebuildGhosts();
-    this.#rebuildViewWireframe();
   }
   setSinkingContours(
     contours: readonly { object: number; volume: number; instance: number; vertices: Float32Array }[] | null,
@@ -1043,6 +1055,7 @@ export class Viewport {
             : "color",
     );
     this.#refreshSelectionGizmo();
+    this.#syncWireframes();
     this.#syncCenterOfMass();
   }
   setSelected(
@@ -1063,9 +1076,9 @@ export class Viewport {
       material,
       this.painted,
     );
+    this.#syncWireframes();
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#refreshSelectionGizmo();
-    this.#rebuildViewWireframe();
   }
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {
@@ -1145,6 +1158,152 @@ export class Viewport {
     this.render();
   }
 
+  #clearWireframes() {
+    const overlays: THREE.Mesh[] = [];
+    this.#models.traverse((node) => {
+      if (node instanceof THREE.Mesh && node.name === "wireframe-overlay") overlays.push(node);
+    });
+    for (const overlay of overlays) {
+      overlay.parent?.remove(overlay);
+      const materials = Array.isArray(overlay.material) ? overlay.material : [overlay.material];
+      for (const material of materials) material.dispose();
+    }
+  }
+
+  #volumeWireColor(material: THREE.Material | THREE.Material[], colorPainting: boolean) {
+    const first = (Array.isArray(material) ? material[0] : material) as THREE.ShaderMaterial;
+    const value = first.uniforms?.uniformColor?.value as THREE.Vector4 | undefined;
+    if (value) {
+      if (colorPainting) {
+        const brightness = 0.2126 * value.x + 0.7152 * value.y + 0.0722 * value.z;
+        if (brightness > 0.75) return new THREE.Color().setRGB(0.11, 0.165, 0.208, THREE.SRGBColorSpace);
+        return new THREE.Color().setRGB(0.988, 0.988, 0.988, THREE.SRGBColorSpace);
+      }
+      return new THREE.Color().setRGB(value.x, value.y, value.z, THREE.SRGBColorSpace);
+    }
+    const basic = first as unknown as THREE.MeshBasicMaterial;
+    return basic.color ?? new THREE.Color(1, 1, 1);
+  }
+
+  #wireMaterial(color: THREE.Color, _colorPainting: boolean) {
+    const material = new THREE.MeshBasicMaterial({ color, wireframe: true, toneMapped: false });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\n\tgl_Position.z -= 0.00001 * abs(gl_Position.w);",
+      );
+    };
+    return material;
+  }
+
+  #addWireframe(parent: THREE.Mesh, geometry: THREE.BufferGeometry, materials: THREE.Material | THREE.Material[]) {
+    const overlay = new THREE.Mesh(geometry, materials);
+    overlay.name = "wireframe-overlay";
+    overlay.matrixAutoUpdate = false;
+    overlay.raycast = () => {};
+    overlay.renderOrder = 2;
+    parent.add(overlay);
+  }
+
+  #syncWireframes() {
+    this.#clearWireframes();
+    const colorPainting = this.#gizmos.mode === "mmuSegmentation";
+    let meshes = 0;
+    if (this.#showWireframe) {
+      const bases: THREE.Mesh[] = [];
+      this.#models.traverse((node) => {
+        if (
+          node instanceof THREE.Mesh &&
+          node.name !== "paint-overlay" &&
+          node.name !== "wireframe-overlay" &&
+          node.userData.volumeType === "ModelPart"
+        )
+          bases.push(node);
+      });
+      for (const base of bases) {
+        this.#addWireframe(
+          base,
+          base.userData.baseGeometry as THREE.BufferGeometry,
+          this.#wireMaterial(this.#volumeWireColor(base.material, colorPainting), colorPainting),
+        );
+        meshes += 1;
+        if (colorPainting) {
+          const painted = base.children.find(
+            (child): child is THREE.Mesh =>
+              child instanceof THREE.Mesh && child.name === "paint-overlay" && child.visible,
+          );
+          if (painted) {
+            const source = Array.isArray(painted.material) ? painted.material : [painted.material];
+            const wires = source.map((entry) => this.#wireMaterial(this.#volumeWireColor(entry, true), true));
+            this.#addWireframe(painted, painted.geometry, wires.length === 1 ? wires[0] : wires);
+            meshes += 1;
+          }
+        }
+      }
+    }
+    if (viewerProbesEnabled())
+      this.container.dataset.wireframe = JSON.stringify({ show: this.#showWireframe, meshes, colorPainting });
+    else delete this.container.dataset.wireframe;
+  }
+
+  /** `Plater::toggle_show_wireframe` overlay in the Prepare viewport. */
+  setShowWireframe(show: boolean) {
+    if (this.#showWireframe === show) {
+      this.#syncWireframes();
+      return;
+    }
+    this.#showWireframe = show;
+    this.#syncWireframes();
+    this.render();
+  }
+
+  setCutSideListener(listener: ((fromBelow: boolean) => void) | undefined) {
+    this.#cutSideListener = listener;
+    listener?.(this.#cutFromBelow);
+  }
+
+  setCutConnectorClip(plane: { normal: [number, number, number]; offset: number } | null) {
+    this.#cutClip = plane;
+    this.#cutClipSide = null;
+    if (!plane) {
+      this.#modelMaterials.setClippingPlane(null);
+      this.#renderer.localClippingEnabled = false;
+      this.render();
+    }
+  }
+
+  #updateCutClip() {
+    const normal = this.#cutClip?.normal ?? this.#cutViewNormal;
+    if (!normal) return;
+    const forward = new THREE.Vector3();
+    this.#camera.getWorldDirection(forward);
+    const dot = forward.x * normal[0] + forward.y * normal[1] + forward.z * normal[2];
+    const fromBelow = dot >= 0.05;
+    if (fromBelow !== this.#cutFromBelow) {
+      this.#cutFromBelow = fromBelow;
+      this.#cutSideListener?.(fromBelow);
+    }
+    const clip = this.#cutClip;
+    if (!clip) return;
+    const hideUpper = !fromBelow;
+    if (this.#cutClipSide === hideUpper) return;
+    this.#cutClipSide = hideUpper;
+    this.#renderer.localClippingEnabled = true;
+    // The section ring is lifted 0.003 along the plane normal (MeshUtils.cpp:322-325); keep it on the shown
+    // side by shifting the clip plane 0.01 into the hidden half while connectors are edited (GLGizmoCut.cpp:547-566).
+    this.#modelMaterials.setClippingPlane(
+      hideUpper
+        ? new THREE.Plane(new THREE.Vector3(-clip.normal[0], -clip.normal[1], -clip.normal[2]), clip.offset + 0.01)
+        : new THREE.Plane(new THREE.Vector3(clip.normal[0], clip.normal[1], clip.normal[2]), -clip.offset + 0.01),
+    );
+  }
+
+  setCutColourPlane(plane: { normal: [number, number, number]; offset: number } | null) {
+    this.#cutViewNormal = plane?.normal ?? null;
+    this.#modelMaterials.setCutPlane(plane);
+    this.render();
+  }
+
   /** The Simplify tool's Show wireframe overlay in world coordinates. */
   setWireframe(positions: Float32Array | null) {
     disposeGeometries(this.#wireframe);
@@ -1176,35 +1335,6 @@ export class Viewport {
       this.#selectionTargets,
     );
     this.render();
-  }
-
-  /** View menu Wireframe row (`GLCanvas3D.cpp:10039`): coloured mesh edges over the shaded models. */
-  setViewWireframe(enabled: boolean) {
-    if (this.#wireframeEnabled === enabled) return;
-    this.#wireframeEnabled = enabled;
-    this.#rebuildViewWireframe();
-    this.render();
-  }
-
-  #rebuildViewWireframe() {
-    disposeGeometries(this.#viewWireframe);
-    this.#viewWireframe.clear();
-    if (!this.#wireframeEnabled) return;
-    this.#models.updateMatrixWorld(true);
-    this.#models.traverse((node) => {
-      if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay" || !node.visible) return;
-      const material = node.material as THREE.ShaderMaterial;
-      const color = material.uniforms?.uniformColor?.value as THREE.Vector4 | undefined;
-      const lineMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
-      if (color) lineMaterial.color.setRGB(color.x, color.y, color.z, THREE.SRGBColorSpace);
-      const line = new THREE.LineSegments(new THREE.WireframeGeometry(node.geometry), lineMaterial);
-      line.matrixAutoUpdate = false;
-      line.matrix.copy(node.matrixWorld);
-      line.matrixWorld.copy(node.matrixWorld);
-      line.matrixWorldAutoUpdate = false;
-      line.renderOrder = 3;
-      this.#viewWireframe.add(line);
-    });
   }
 
   setView(preset: camera.ViewPreset) {
@@ -1364,6 +1494,7 @@ export class Viewport {
     this.#centerOfMass.update(this.#camera);
     this.#syncBedView();
     this.#syncGhosts();
+    this.#updateCutClip();
     this.#renderer.getDrawingBufferSize(this.#viewportSize);
     this.#selectionBox.setResolution(this.#viewportSize.x, this.#viewportSize.y);
     const boxScene = this.#loadedScene;
@@ -1474,6 +1605,7 @@ export class Viewport {
     this.#renderTask.port1.close();
     this.#resize.disconnect();
     this.#controls.dispose();
+    this.#clearWireframes();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
     this.#bedScene.dispose();
@@ -1495,7 +1627,6 @@ export class Viewport {
     this.#outline.dispose();
     this.#selectionBox.dispose();
     this.#objectLabels.dispose();
-    disposeGeometries(this.#viewWireframe);
   }
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;

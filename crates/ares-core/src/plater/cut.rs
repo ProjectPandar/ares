@@ -6,23 +6,27 @@ use crate::project::CutIdentityUpdate;
 
 mod connector_validation;
 mod connectors;
+mod contour;
 mod cut_plane_frame;
 mod dowel;
 mod groove;
 mod one_sided;
 mod plane;
 mod plane_tools;
+mod section;
 mod stored_cut;
 pub use connector_validation::CutConnectorValidation;
+pub use contour::CutContourOptions;
 pub(crate) use cut_plane_frame::CutPlane;
 pub use cut_plane_frame::{CutPlacement, CutPlacementChoice};
 pub use dowel::{CutDowel, CutDowelShape};
-pub use groove::CutGroove;
+pub use groove::{CutGroove, CutGrooveCut, CutGrooveMetrics, CutGroovePreviewPart};
 pub use one_sided::CutConnectorEntry as CutOneSidedConnector;
 pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutSnap};
 pub(crate) use plane::CutPlaneEdit;
 pub use plane::{CutFrame, CutPlaneState};
 pub use plane_tools::{CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate};
+pub use section::CutSection;
 
 #[derive(Clone, Copy, Debug)]
 pub enum CutOrientedConnector {
@@ -58,7 +62,8 @@ pub struct CutSeparate {
 pub(crate) enum CutOutput<'a> {
     Separate([Option<CutPlacementChoice>; 2]),
     Parts,
-    Groove(CutGroove),
+    Selection,
+    Groove(CutGroove, [Option<CutPlacementChoice>; 2]),
     Connectors(CutConnectors<'a>),
 }
 
@@ -70,10 +75,17 @@ pub(crate) enum CutConnectors<'a> {
 
 impl CutOutput<'_> {
     fn separate([upper, lower]: [bool; 2], placement: CutPlacement) -> Self {
-        Self::Separate([
+        Self::Separate(Self::placements([upper, lower], placement))
+    }
+
+    fn placements(
+        [upper, lower]: [bool; 2],
+        placement: CutPlacement,
+    ) -> [Option<CutPlacementChoice>; 2] {
+        [
             upper.then_some(placement.upper),
             lower.then_some(placement.lower),
-        ])
+        ]
     }
 }
 
@@ -211,7 +223,10 @@ impl PlaterSession {
                 "the cut plane must be finite".into(),
             ));
         }
-        if matches!(output, CutOutput::Separate([None, None])) {
+        if matches!(
+            output,
+            CutOutput::Separate([None, None]) | CutOutput::Groove(_, [None, None])
+        ) {
             return Err(SliceError::InvalidInput(
                 "the cut must keep a result".into(),
             ));
@@ -253,10 +268,11 @@ impl PlaterSession {
         };
         let (keep_upper, keep_lower) = match &output {
             CutOutput::Separate([upper, lower]) => (upper.is_some(), lower.is_some()),
-            CutOutput::Parts | CutOutput::Groove(_) | CutOutput::Connectors(_) => (true, true),
+            CutOutput::Groove(_, [upper, lower]) => (upper.is_some(), lower.is_some()),
+            CutOutput::Parts | CutOutput::Selection | CutOutput::Connectors(_) => (true, true),
         };
         let has_connectors = matches!(output, CutOutput::Connectors(_));
-        let is_groove = matches!(output, CutOutput::Groove(_));
+        let is_groove = matches!(output, CutOutput::Groove(_, _));
         let objects = self.project.objects();
         let source = objects
             .get(object)

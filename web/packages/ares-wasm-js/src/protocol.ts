@@ -37,9 +37,11 @@ export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type {
   CutConnector,
   CutConnectorValidation,
+  CutGrooveMetrics,
   CutConnectorShape,
   CutConnectorStyle,
   CutConnectorType,
+  CutFrame,
   CutPlaneCutLine,
   CutPlaneDragMove,
   CutPlaneDragRotate,
@@ -75,6 +77,14 @@ export type WorkerRequest =
       catalogId: number;
       request: { kind: string; selected: string[]; localTime: string };
       bedFiles: { name: string; bytes: Uint8Array }[];
+    }
+  | {
+      id: number;
+      kind: "platerCutSection";
+      sessionId: number;
+      fill: boolean;
+      fromBelow: boolean;
+      token: number;
     }
   | {
       id: number;

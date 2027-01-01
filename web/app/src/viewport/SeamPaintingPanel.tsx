@@ -68,7 +68,7 @@ export function SeamPaintingPanel({ object, onClose }: { object: SceneObject; on
           onClose={onClose}
           erase={() => run(eraseAllSeam(object.id))}
           eraseDisabled={!object.painted.seam || slicing}
-          shortcuts={seamShortcuts(brush.tool)}
+          shortcuts={seamShortcuts}
         />
       </div>
     </section>

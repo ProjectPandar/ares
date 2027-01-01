@@ -5,6 +5,8 @@ import type {
   CutConnectorType,
   CutConnectorValidation,
   CutFrame,
+  CutGroove,
+  CutGrooveMetrics,
   CutPlaneCutLine,
   CutPlaneDragMove,
   CutPlaneDragRotate,
@@ -23,16 +25,16 @@ const same = (a: readonly number[], b: readonly number[]) =>
   a.length === b.length && a.every((value, index) => value === b[index]);
 
 export interface ConnectorSettings {
-  type: CutConnectorType;
-  style: CutConnectorStyle;
-  shape: CutConnectorShape;
-  size: number;
-  depth: number;
-  depthTolerance: number;
-  sizeTolerance: number;
-  angle: number;
-  space: number;
-  bulge: number;
+  type?: CutConnectorType;
+  style?: CutConnectorStyle;
+  shape?: CutConnectorShape;
+  size?: number;
+  depth?: number;
+  depthTolerance?: number;
+  sizeTolerance?: number;
+  angle?: number;
+  space?: number;
+  bulge?: number;
 }
 
 export const DEFAULT_CONNECTOR_SETTINGS: ConnectorSettings = {
@@ -49,17 +51,18 @@ export const DEFAULT_CONNECTOR_SETTINGS: ConnectorSettings = {
 };
 
 export function connectorTemplate(settings: ConnectorSettings): CutConnector {
+  const value = <K extends keyof ConnectorSettings>(key: K) => settings[key] ?? DEFAULT_CONNECTOR_SETTINGS[key]!;
   return {
     position: [0, 0, 0],
     rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1],
-    radius: settings.size / 2,
-    height: settings.depth,
-    radiusTolerance: settings.sizeTolerance / 2,
-    heightTolerance: settings.depthTolerance,
-    zAngle: (settings.angle * Math.PI) / 180,
-    attributes: { type: settings.type, style: settings.style, shape: settings.shape },
-    spaceProportion: settings.space,
-    bulgeProportion: settings.bulge,
+    radius: value("size") / 2,
+    height: value("depth"),
+    radiusTolerance: value("sizeTolerance") / 2,
+    heightTolerance: value("depthTolerance"),
+    zAngle: (value("angle") * Math.PI) / 180,
+    attributes: { type: value("type"), style: value("style"), shape: value("shape") },
+    spaceProportion: value("space"),
+    bulgeProportion: value("bulge"),
   };
 }
 
@@ -77,7 +80,10 @@ interface CutPlaneStore {
   setCenter(center: [number, number, number]): Promise<void>;
   setRotation(degrees: [number, number, number]): Promise<void>;
   reset(): Promise<void>;
+  resetCut(): Promise<void>;
+  grooveMetrics(frame: CutFrame, groove: CutGroove): Promise<CutGrooveMetrics | null>;
   flip(): Promise<void>;
+  togglePart(origin: [number, number, number], direction: [number, number, number]): Promise<void>;
   shift(delta: number): Promise<void>;
   dragMove(request: CutPlaneDragMove): Promise<void>;
   dragRotate(request: CutPlaneDragRotate): Promise<void>;
@@ -181,9 +187,47 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
       if (!get().state) return;
       await run("Reset cutting plane", () => useApp.getState().plater!.cutPlaneReset());
     },
+    resetCut: async () => {
+      const plater = useApp.getState().plater;
+      const { state, connectors } = get();
+      if (!plater || !state) return;
+      const initial = same(state.center, state.initialCenter) && state.rotationDegrees.every((value) => value === 0);
+      const snapshot = !initial || connectors.length > 0;
+      if (snapshot) takeSnapshot("Reset Cut", true);
+      try {
+        set({ error: null });
+        let response = await plater.cutPlaneReset();
+        if (connectors.length > 0) response = await plater.cutConnectorClear();
+        apply(response);
+        set({ selected: [] });
+      } catch (error) {
+        if (snapshot) await discardSnapshot();
+        set({ error: (error as Error).message });
+      }
+    },
+    grooveMetrics: async (frame, groove) => {
+      const plater = useApp.getState().plater;
+      if (!plater || !get().state) return null;
+      try {
+        return await plater.cutPlaneGrooveMetrics(frame, groove);
+      } catch (error) {
+        set({ error: (error as Error).message });
+        return null;
+      }
+    },
     flip: async () => {
       if (!get().state) return;
       await run("Flip cut plane", () => useApp.getState().plater!.cutPlaneFlip());
+    },
+    togglePart: async (origin, direction) => {
+      const plater = useApp.getState().plater;
+      if (!plater || !get().state) return;
+      try {
+        set({ error: null });
+        apply(await plater.cutPlaneTogglePart(origin, direction));
+      } catch (error) {
+        set({ error: (error as Error).message });
+      }
     },
     shift: async (delta) => {
       if (!get().state) return;

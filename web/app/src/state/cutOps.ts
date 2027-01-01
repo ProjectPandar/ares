@@ -75,6 +75,30 @@ export function cutObject(
   );
 }
 
+/** `GLGizmoCut3D::perform_cut` by contour (`Cut::perform_by_contour`, `CutUtils.cpp:450`). */
+export function cutObjectByContour(
+  object: number,
+  instance: number,
+  options: {
+    plane: CutFrame;
+    selected: readonly boolean[];
+    keepUpper: boolean;
+    keepLower: boolean;
+    placement: CutPlacement;
+  },
+) {
+  return performCut((plater) =>
+    plater.cutByContour(object, instance, {
+      plane: options.plane,
+      selected: options.selected,
+      keepUpper: options.keepUpper,
+      keepLower: options.keepLower,
+      placement: options.placement,
+      keepPaint: keepPaintingAfterMeshChange(),
+    }),
+  );
+}
+
 /** `GLGizmoCut3D::perform_cut` with "Cut to parts" (`GLGizmoCut.cpp:3020, 3581-3598`). */
 export function cutObjectToParts(object: number, instance: number, plane: CutFrame) {
   return performCut((plater) =>
@@ -83,9 +107,23 @@ export function cutObjectToParts(object: number, instance: number, plane: CutFra
 }
 
 /** `GLGizmoCut3D::perform_cut` in Dovetail mode (`Cut::perform_with_groove`). */
-export function cutObjectWithGroove(object: number, instance: number, plane: CutFrame, groove: CutGroove) {
+export function cutObjectWithGroove(
+  object: number,
+  instance: number,
+  plane: CutFrame,
+  groove: CutGroove,
+  keepUpper: boolean,
+  keepLower: boolean,
+  placement: CutPlacement,
+) {
   return performCut((plater) =>
-    plater.cut(object, instance, plane, { groove, keepPaint: keepPaintingAfterMeshChange() }),
+    plater.cut(object, instance, plane, {
+      groove,
+      keepUpper,
+      keepLower,
+      placement,
+      keepPaint: keepPaintingAfterMeshChange(),
+    }),
   );
 }
 

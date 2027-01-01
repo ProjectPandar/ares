@@ -10,6 +10,7 @@ mod clipboard_object;
 mod clone_object;
 mod cut;
 pub(crate) use cut::connector_unit_bounds;
+pub(crate) use cut::{ContourCut, PartSelection};
 mod import_slice;
 mod pressure_advance_calibration;
 mod pressure_advance_pattern;
@@ -322,7 +323,7 @@ pub enum ProjectVolumeType {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectVolume {
     source_model_path: String,
-    id: u32,
+    pub(crate) id: u32,
     mesh: ProjectMesh,
     transform: Transform3d,
     name: String,

@@ -7,7 +7,7 @@ import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { planeRequest, runCut, type CutRequest } from "./cutProbe";
-import { normalize } from "./orcaGcode";
+import { normalize, WINDOW_AMS_COUNTS } from "./orcaGcode";
 import {
   columnMajor,
   expectCutArchive,
@@ -92,6 +92,13 @@ function firstDifferentLine(actual: string, expected: string) {
   throw new Error("Unequal G-code has no differing line");
 }
 
+function nativePlate(project: string, lane: (typeof lanes)[number], ensureOnBed = false) {
+  const gcode = orcaPlate(project, 1, lane, undefined, "all", ensureOnBed);
+  return gcode === null
+    ? null
+    : gcode.replace(/^; extruder_ams_count = .*$/m, `; extruder_ams_count = ${WINDOW_AMS_COUNTS}`);
+}
+
 function expectOrderedGcode(actual: string, references: (string | null)[], mode: string, info: TestInfo) {
   const laneDiffs = references.map((native, index) => ({
     lane: lanes[index],
@@ -157,7 +164,7 @@ for (const { half, mode, fixture, placement, title } of cases) {
     expect(receipt.objects.map(({ bed_z_min, bed_z_max }) => [bed_z_min, bed_z_max])).toEqual(
       heights.map((height) => (fixture === frustum ? [expect.closeTo(0, 8), expect.closeTo(height, 8)] : [0, height])),
     );
-    const gcodeReferences = half === "both" ? [] : lanes.map((lane) => orcaPlate(project, 1, lane));
+    const gcodeReferences = half === "both" ? [] : lanes.map((lane) => nativePlate(project, lane));
     test.skip(gcodeReferences.includes(null), "Both OrcaSlicer references are required");
     const before = await loadSolid(page, fixture);
     const layout = await call<PlaterLayout>(page, "cut", 0, 0, z, ...policies[half], placement);
@@ -268,7 +275,7 @@ for (const [half, choice, mode, placement] of tiltedCases) {
     const rejectSlice = mode === "lower-flip";
     const compareReopened = mode === "lower-place-on-cut";
     if (rejectSlice) for (const lane of lanes) nativeEmptyFirstLayer(project, lane, info);
-    const references = rejectSlice || compareReopened ? [] : lanes.map((lane) => orcaPlate(project, 1, lane));
+    const references = rejectSlice || compareReopened ? [] : lanes.map((lane) => nativePlate(project, lane));
     const [exported] = await exportedGeometry(page, project);
     const [nativeObject] = receipt.objects;
     const [exportedVolume] = exported.volumes;
@@ -321,7 +328,7 @@ for (const [half, choice, mode, placement] of tiltedCases) {
           ),
         ).toEqual([[nativeVolume.mesh_sha1_f32le_indices_u32le]]);
         await loadSolid(page, saved);
-        sliceReferences = lanes.map((lane) => orcaPlate(saved, 1, lane));
+        sliceReferences = lanes.map((lane) => nativePlate(saved, lane, true));
       }
       const gcode = await call<string>(page, "slice", 1);
       writeFileSync(info.outputPath("ares.gcode"), gcode);
@@ -384,7 +391,7 @@ for (const mode of ["horizontal-parts", "tilted-parts", "horizontal-separate-kee
     writeFileSync(info.outputPath("ares-reopened-scene.json"), JSON.stringify(reopened));
     expectCutScene(reopened, receipt.reopened_objects!);
 
-    const references = lanes.map((lane) => orcaPlate(saved, 1, lane));
+    const references = lanes.map((lane) => nativePlate(saved, lane));
     const gcode = await call<string>(page, "slice", 1);
     writeFileSync(info.outputPath("ares.gcode"), gcode);
     expectOrderedGcode(normalize(gcode, "Ares"), references, mode, info);

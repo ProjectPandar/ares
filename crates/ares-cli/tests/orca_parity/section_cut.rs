@@ -90,6 +90,7 @@ fn section_cut_probe_matches_original_and_core() {
             SectionCutOptions {
                 limiting_plane: limiting,
                 fill: true,
+                contour_width: 0.0,
             },
         )
         .unwrap();

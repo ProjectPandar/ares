@@ -13,6 +13,8 @@ selection, strict latency budgets, and versioned GHCR container images.
 | `.github/workflows/oracles-build.yml` | `workflow_dispatch`, `push: main` on oracle recipe/patch paths | Builds only the programs of `scripts/ci/oracles.tsv` whose Nix store path the pinned image does not hold, takes all others from that image, stages the deduplicated runtime closure + preset catalog into `ghcr.io/<owner>/<repo>/ci-oracles:<tag>`, and retains the latest 3 versions. |
 | `.github/workflows/toolchain-build.yml` | `workflow_dispatch`, `push: main` on `scripts/ci/toolchain-image.*` or `ci-toolchain.Dockerfile` | Builds and publishes SHA-256-verified `ghcr.io/<owner>/<repo>/ci-toolchain:base-<hash>` and `browsers-<hash>` images (Rust `1.99.0`, `cargo-nextest`, `wasm-bindgen`, pinned Bun canary, `hk`, Playwright). |
 
+The oracle image includes the source-pinned `cut-plane` observer used by the web Cut and Dovetail cases. The web shard restore exports its verified executable as `ARES_ORCA_CUT_PLANE_BIN`.
+
 ## Non-Negotiable Rules & Latency Budgets
 
 1. **Complete suite before `main`**: `merge_group` always runs 100% of native, parity, and web E2E tests unconditionally. Diff selection (`scripts/ci/select-pr-checks.sh`) narrows PR feedback only.

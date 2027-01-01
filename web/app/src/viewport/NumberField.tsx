@@ -7,8 +7,12 @@ export function NumberField({
   min,
   max,
   step,
+  decimals = 2,
   disabled,
   unit,
+  ariaLabel,
+  hideLabel = false,
+  wrapperClass,
   onChange,
   onEditEnd,
 }: {
@@ -17,21 +21,25 @@ export function NumberField({
   min?: number;
   max?: number;
   step: number;
+  decimals?: number;
   disabled?: boolean;
   unit?: string;
+  ariaLabel?: string;
+  hideLabel?: boolean;
+  wrapperClass?: string;
   onChange: (value: number) => void;
   onEditEnd?: () => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const formatted = Number.isFinite(value) ? value.toFixed(2) : "";
+  const formatted = Number.isFinite(value) ? value.toFixed(decimals) : "";
   const shown = draft ?? formatted;
   return (
-    <label className="cut-field">
-      <span>{label}</span>
+    <label className={wrapperClass ? `cut-field ${wrapperClass}` : "cut-field"}>
+      {!hideLabel && <span>{label}</span>}
       <input
         type="number"
         className="option-field"
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         min={min}
         max={max}
         step={step}

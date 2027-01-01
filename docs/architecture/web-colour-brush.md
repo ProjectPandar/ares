@@ -208,3 +208,10 @@ walks from each, and `select_patch` gives it edge limit 0.1 (`TriangleSelector.c
 double `EPSILON` bounds and double-quotient `radius_sqr` match `TriangleSelector.cpp:1167-1197`.
 Press errors propagate through the viewport handler; release also propagates a commit error while
 keeping the snapshot so the failed stroke can be undone.
+
+## Toggle Wireframe help row
+
+`GLGizmoMmuSegmentation.cpp:160` lists `Alt+Shift+Enter` as the Toggle Wireframe shortcut, but
+`Shortcuts.cpp:158` binds `ShowWireframe` to `Ctrl+Shift+Enter` and that is the key the browser
+handles. The Color Painting help row takes its key label from `shortcutRegistry.display("ShowWireframe")`
+so it shows the key that works; the help row keeps the original meaning "Toggle Wireframe".

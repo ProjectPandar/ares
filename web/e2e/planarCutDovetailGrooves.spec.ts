@@ -9,7 +9,7 @@ import { oraclePath } from "./oracleEnv";
 import { firstDifferentLine, normalize } from "./orcaGcode";
 import { expectFamilyArchive, lanes as nativeLanes, nativeMember, nativeReadback } from "./planarCutDowelArchive";
 import { columnMajor, expectCutScene, exportedGeometry, type PublicScene } from "./planarCutOracle";
-import { grooveRequest, runCut } from "./cutProbe";
+import { cutSide, grooveRequest, runCut, type CutSide } from "./cutProbe";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
@@ -59,7 +59,12 @@ test.beforeEach(async ({ page }) => {
 type Rotation = readonly [number, number, number];
 const identity: Rotation = [0, 0, 0];
 
-function grooveReference(info: TestInfo, geometry: Groove, sourceFixture: string) {
+function grooveReference(
+  info: TestInfo,
+  geometry: Groove,
+  sourceFixture: string,
+  sides?: { upper: CutSide; lower: CutSide },
+) {
   const { depth, width, flapAngleDegrees, grooveAngleDegrees, depthTolerance, widthTolerance, count, gap } = geometry;
   const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
   test.skip(probe === null, "The Dovetail cut probe is required");
@@ -77,14 +82,16 @@ function grooveReference(info: TestInfo, geometry: Groove, sourceFixture: string
       count: count ?? 1,
       gap: gap ?? 10,
     },
+    ...sides,
   });
   const reference = runCut(probe!, sourceFixture, request, info);
+  const kept = sides ? [sides.upper.keep, sides.lower.keep].filter(Boolean).length : 2;
   expect(reference.receipt).toMatchObject({
     plane_center: center,
     rotation_degrees: identity,
     plane_normal: [0, 0, 1],
-    object_count: 2,
-    volume_count: 2,
+    object_count: kept,
+    volume_count: kept,
     admission: {
       allowed: true,
       flaps_fit: true,
@@ -222,5 +229,51 @@ for (const count of [1, 3]) {
     const nativeGeometry = await exportedGeometry(page, nativeProject);
     const aresGeometry = await exportedGeometry(page, saved);
     expect(aresGeometry).toEqual(nativeGeometry);
+  });
+}
+
+const afterCutScenarios: {
+  label: string;
+  upper: CutSide;
+  lower: CutSide;
+  placement: { upper: "keepOrientation" | "placeOnCut" | "flip"; lower: "keepOrientation" | "placeOnCut" | "flip" };
+}[] = [
+  {
+    label: "upper keeps orientation and the lower part flips",
+    upper: cutSide(true, false, false),
+    lower: cutSide(true, false, true),
+    placement: { upper: "keepOrientation", lower: "flip" },
+  },
+  {
+    label: "only the lower part is kept",
+    upper: cutSide(false, false, false),
+    lower: cutSide(true, false, false),
+    placement: { upper: "keepOrientation", lower: "keepOrientation" },
+  },
+];
+
+for (const scenario of afterCutScenarios) {
+  test(`Dovetail After cut matches Native when ${scenario.label}`, async ({ page }, info) => {
+    const { receipt, project: nativeProject } = grooveReference(info, groove, fixture, {
+      upper: scenario.upper,
+      lower: scenario.lower,
+    });
+    const frame = {
+      center: receipt.plane_center!,
+      rotation: columnMajor(receipt.cut_frame!.slice(0, 3).map((row) => row.slice(0, 3))),
+    };
+    await load(page, fixture);
+    await call(page, "cut", 0, 0, frame, {
+      groove,
+      keepUpper: scenario.upper.keep,
+      keepLower: scenario.lower.keep,
+      placement: scenario.placement,
+    });
+    expectCutScene(await scene(page), receipt.objects);
+    const saved = info.outputPath("ares-after-cut.3mf");
+    writeFileSync(saved, await save(page));
+    expect(await exportedGeometry(page, saved)).toEqual(await exportedGeometry(page, nativeProject));
+    await load(page, saved);
+    expectCutScene(await scene(page), receipt.reopened_objects!);
   });
 }

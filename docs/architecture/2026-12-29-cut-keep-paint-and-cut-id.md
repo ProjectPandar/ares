@@ -70,7 +70,7 @@ of `GLGizmoCut3D::perform_cut` without adding the interactive Cut gizmo:
 
 ## Verification
 
-The `cut-groove` oracle probe is extended to `operation: "plane"`, extracting
+The `cut-plane` oracle probe exposes `operation: "plane"`, extracting
 `update_object_cut_id` and `synchronize_model_after_cut` verbatim from the
 pinned `GLGizmoCut.cpp` via `cut-keep-cut.py` and calling the original
 `Cut::perform_with_plane` with `KeepPaint`. Tests compare all four painting

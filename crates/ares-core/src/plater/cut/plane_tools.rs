@@ -154,6 +154,9 @@ impl PlaterSession {
         edit.rotation =
             edit.rotation
                 .then(eigen::rotation_transform([std::f64::consts::PI, 0.0, 0.0]));
+        if let Some(selection) = edit.selection.as_mut() {
+            selection.turn_over_selection();
+        }
         let state = edit.state();
         self.sync_connectors_to_plane();
         Ok(state)
@@ -178,6 +181,7 @@ impl PlaterSession {
             center[2] + normal[2] * delta,
         ];
         edit.set_center(target)?;
+        edit.clear_selection();
         let state = edit.state();
         self.sync_connectors_to_plane();
         Ok(state)
@@ -216,6 +220,7 @@ impl PlaterSession {
                 edit.center[1] + shift[1],
                 edit.center[2] + shift[2],
             ])?;
+            edit.clear_selection();
         }
         let state = edit.state();
         self.sync_connectors_to_plane();
@@ -289,7 +294,11 @@ impl PlaterSession {
         if request.axis != 1 {
             theta += half;
         }
+        let previous = edit.rotation;
         edit.rotation = start.then(angle_axis(usize::from(request.axis), theta));
+        if edit.rotation.to_column_major() != previous.to_column_major() {
+            edit.clear_selection();
+        }
         let state = edit.state();
         self.sync_connectors_to_plane();
         Ok(state)
@@ -349,6 +358,7 @@ impl PlaterSession {
         let edit = self.cut_plane.as_mut().expect("cut plane was checked");
         edit.rotation = rotation;
         edit.set_center(new_center)?;
+        edit.clear_selection();
         self.sync_connectors_to_plane();
         Ok(true)
     }

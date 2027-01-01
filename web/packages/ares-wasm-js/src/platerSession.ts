@@ -15,6 +15,8 @@ import type { SvgMirrorAxis, SvgVolumeSettings, SvgVolumeType, SvgVolumeUpdate }
 import type {
   ArrangeSettings,
   CoordinateType,
+  CutPlacement,
+  CutPlane,
   ArrangeSettingsModel,
   CalibrationPresetEdits,
   FilamentTarget,
@@ -159,6 +161,31 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement, keepPaint } : keepUpper;
     // CutArgs already pairs each cut result with its plane form.
     return this.edit({ op: "cut", object, instance, plane, result } as CutEdit);
+  }
+
+  cutByContour(
+    object: number,
+    instance: number,
+    options: {
+      plane: CutPlane;
+      selected: readonly boolean[];
+      keepUpper?: boolean;
+      keepLower?: boolean;
+      placement?: CutPlacement;
+      keepPaint?: boolean;
+    },
+  ): Promise<PlaterLayout> {
+    return this.edit({
+      op: "cutByContour",
+      object,
+      instance,
+      plane: options.plane,
+      selected: [...options.selected],
+      placement: options.placement,
+      keepUpper: options.keepUpper,
+      keepLower: options.keepLower,
+      keepPaint: options.keepPaint,
+    });
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
