@@ -64,7 +64,11 @@ export function CalibrationMenu() {
       title: "Retraction",
       run: usable ? () => useApp.setState({ calibrationDialog: "retraction" }) : undefined,
     },
-    { label: "Cornering", title: "Cornering calibration" },
+    {
+      label: "Cornering",
+      title: "Cornering calibration",
+      run: usable ? () => useApp.setState({ calibrationDialog: "cornering" }) : undefined,
+    },
     {
       label: "Input Shaping",
       title: "Input Shaping",

@@ -138,3 +138,43 @@ export interface InputShapingValidationRequest {
   start: number | null;
   end: number | null;
 }
+
+export interface CorneringCalibrationParams {
+  start: number;
+  end: number;
+  testModel: number;
+}
+
+export interface CorneringCalibrationRequest extends CorneringCalibrationParams {
+  id: number;
+  kind: "platerCreateCorneringCalibration";
+  sessionId: number;
+  input: Uint8Array;
+  filename: string;
+  catalog: string | number;
+  selection: string;
+  options: string;
+}
+
+export interface CorneringDialogInfo {
+  start: string;
+  end: string;
+  units: string;
+  note: string;
+  secondaryNote: string | null;
+  maxEnd: number;
+  warningThreshold: number;
+  junctionDeviation: boolean;
+}
+
+export interface CorneringValidationRequest {
+  flavor: string;
+  maxJunctionDeviation: number;
+  start: number | null;
+  end: number | null;
+}
+
+export interface CorneringValidation {
+  error: string | null;
+  warning: string | null;
+}

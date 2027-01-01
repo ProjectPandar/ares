@@ -252,6 +252,7 @@ export interface AppState {
     | "vfa"
     | "inputShapingFreq"
     | "inputShapingDamp"
+    | "cornering"
     | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;

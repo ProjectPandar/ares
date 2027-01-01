@@ -57,6 +57,12 @@ export interface RetractionCalibrationParams {
   step: number;
 }
 
+export interface CorneringCalibrationParams {
+  start: number;
+  end: number;
+  testModel: number;
+}
+
 export interface FlowRateCalibrationParams {
   linear: boolean;
   pass: 1 | 2;
@@ -76,7 +82,7 @@ export interface PressureAdvanceCalibrationParams {
 interface CalibrationMode<Params> {
   title: (params: Params) => string;
   filename: (params: Params) => string;
-  directory: string;
+  directory: (params: Params) => string;
   missing: (params: Params, filename: string) => string;
   create: (
     model: Uint8Array,
@@ -102,7 +108,7 @@ async function startCalibration<Params>(params: Params, mode: CalibrationMode<Pa
     await sessionRestored;
     await filamentPicksCommitted();
     const filename = mode.filename(params);
-    const response = await fetch(new URL(`calib/${mode.directory}/${filename}`, document.baseURI));
+    const response = await fetch(new URL(`calib/${mode.directory(params)}/${filename}`, document.baseURI));
     if (!response.ok) throw new Error(mode.missing(params, filename));
     const model = new Uint8Array(await response.arrayBuffer());
     if (!(await confirmUnsavedProject((saved) => confirmPresetChanges("newproject", saved)))) return;
@@ -215,7 +221,7 @@ export function startTemperatureCalibration(params: TemperatureCalibrationParams
       modeParams.testModel >= 1
         ? `belt_temp_tower_${Math.round(modeParams.start)}_${Math.round(modeParams.end)}.stl`
         : "temperature_tower.drc",
-    directory: "temperature_tower",
+    directory: () => "temperature_tower",
     missing: (modeParams, filename) =>
       modeParams.testModel >= 1
         ? `No belt temperature tower is available for the range ${Math.round(modeParams.start)} to ${Math.round(modeParams.end)}℃. Use a range the tower models cover, for example 230 to 190.`
@@ -240,7 +246,7 @@ export function startPressureAdvanceCalibration(params: PressureAdvanceCalibrati
   return startCalibration(params, {
     title: () => "Pressure Advance Test",
     filename: (modeParams) => (modeParams.mode === "tower" ? "tower_with_seam.drc" : "pressure_advance_test.drc"),
-    directory: "pressure_advance",
+    directory: () => "pressure_advance",
     missing: (_params, filename) => `Could not load calibration model ${filename}`,
     create: (model, filename, catalog, profiles, options, modeParams) =>
       slicer.createPressureAdvanceCalibrationSession(
@@ -275,7 +281,7 @@ export function startFlowRateCalibration(params: FlowRateCalibrationParams) {
       }
       return modeParams.pass === 2 ? "flowrate-test-pass2.3mf" : "flowrate-test-pass1.3mf";
     },
-    directory: "filament_flow",
+    directory: () => "filament_flow",
     missing: (_modeParams, filename) => `Could not load calibration model ${filename}`,
     create: (model, filename, catalog, profiles, options, modeParams) =>
       slicer.createFlowRateCalibrationSession(
@@ -296,7 +302,7 @@ export function startRetractionCalibration(params: RetractionCalibrationParams) 
   return startCalibration(params, {
     title: () => "Retraction",
     filename: () => "retraction_tower.drc",
-    directory: "retraction",
+    directory: () => "retraction",
     missing: (_params, filename) => `Could not load calibration model ${filename}`,
     create: (model, filename, catalog, profiles, options, modeParams) =>
       slicer.createRetractionCalibrationSession(
@@ -317,7 +323,7 @@ export function startMaxFlowCalibration(params: MaxFlowCalibrationParams) {
   return startCalibration(params, {
     title: () => "Max volumetric speed test",
     filename: () => "SpeedTestStructure.drc",
-    directory: "volumetric_speed",
+    directory: () => "volumetric_speed",
     missing: (_params, filename) => `Could not load calibration model ${filename}`,
     create: (model, filename, catalog, profiles, options, modeParams) =>
       slicer.createMaxFlowCalibrationSession(
@@ -338,7 +344,7 @@ export function startVfaCalibration(params: VfaCalibrationParams) {
   return startCalibration(params, {
     title: () => "VFA test",
     filename: () => "vfa.drc",
-    directory: "vfa",
+    directory: () => "vfa",
     missing: (_params, filename) => `Could not load calibration model ${filename}`,
     create: (model, filename, catalog, profiles, options, modeParams) =>
       slicer.createVfaCalibrationSession(
@@ -361,9 +367,26 @@ export function startInputShapingCalibration(params: InputShapingCalibrationPara
   return startCalibration(params, {
     title: (modeParams) => (modeParams.damping ? "Input shaping Damping test" : "Input shaping Frequency test"),
     filename: (modeParams) => (modeParams.testModel >= 1 ? "fast_tower_test.drc" : "ringing_tower.drc"),
-    directory: "input_shaping",
+    directory: () => "input_shaping",
     missing: (_params, filename) => `Could not load calibration model ${filename}`,
     create: (model, filename, catalog, profiles, options, modeParams) =>
       slicer.createInputShapingCalibrationSession(model, filename, catalog, profiles, options, modeParams),
+  });
+}
+
+/** `Cornering_Test_Dlg::on_start` → `Plater::Calib_Cornering`. */
+export function startCorneringCalibration(params: CorneringCalibrationParams) {
+  return startCalibration(params, {
+    title: () => "Cornering test",
+    filename: (modeParams) =>
+      modeParams.testModel === 0
+        ? "ringing_tower.drc"
+        : modeParams.testModel === 1
+          ? "fast_tower_test.drc"
+          : "SCV-V2.drc",
+    directory: (modeParams) => (modeParams.testModel >= 2 ? "cornering" : "input_shaping"),
+    missing: (_params, filename) => `Could not load calibration model ${filename}`,
+    create: (model, filename, catalog, profiles, options, modeParams) =>
+      slicer.createCorneringCalibrationSession(model, filename, catalog, profiles, options, modeParams),
   });
 }

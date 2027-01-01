@@ -103,6 +103,25 @@ export class AresSlicer extends ConfigMethods {
     }) as Promise<string | null>;
   }
 
+  /** Cornering dialog defaults, notes and limits (`calib_dlg.cpp:1584-1770`). */
+  corneringDialogInfo(
+    flavor: string,
+    maxJunctionDeviation: number,
+  ): Promise<import("./calibrationProtocol.js").CorneringDialogInfo> {
+    return this.#client.call({ kind: "corneringDialogInfo", flavor, maxJunctionDeviation }) as Promise<
+      import("./calibrationProtocol.js").CorneringDialogInfo
+    >;
+  }
+
+  /** `Cornering_Test_Dlg::on_start` validation error/warning (`calib_dlg.cpp:1727-1768`). */
+  validateCornering(
+    request: import("./calibrationProtocol.js").CorneringValidationRequest,
+  ): Promise<import("./calibrationProtocol.js").CorneringValidation> {
+    return this.#client.call({ kind: "validateCornering", ...request }) as Promise<
+      import("./calibrationProtocol.js").CorneringValidation
+    >;
+  }
+
   /** Statistics of All Plates from the core slice results (`GCodeViewer.cpp:3452-3760`). */
   allPlatesStats(plates: AllPlatesInput[], useInches = false): Promise<AllPlatesStats> {
     return this.#client.call({ kind: "allPlatesStats", plates, useInches });
@@ -688,6 +707,23 @@ export class AresSlicer extends ConfigMethods {
     const ref = typeof catalog === "string" ? catalog : catalog.workerId;
     return this.#openSession((sessionId) => ({
       kind: "platerCreateInputShapingCalibration",
+      sessionId,
+      ...profilePayload(input, filename, ref, selection, options),
+      ...params,
+    }));
+  }
+
+  createCorneringCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    params: import("./calibrationProtocol.js").CorneringCalibrationParams,
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateCorneringCalibration",
       sessionId,
       ...profilePayload(input, filename, ref, selection, options),
       ...params,

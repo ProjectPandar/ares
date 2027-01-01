@@ -126,3 +126,10 @@ export function editedPrinterOption(source: PrinterOptionSource, key: string): s
 export function editedPrinterFlag(source: PrinterOptionSource, key: string): boolean {
   return ["1", "true"].includes(editedPrinterOption(source, key) ?? "");
 }
+
+export function editedPrinterNumber(source: PrinterOptionSource, key: string): number | undefined {
+  const text = editedPrinterOption(source, key);
+  if (text === undefined) return undefined;
+  const value = Number(text);
+  return Number.isFinite(value) ? value : undefined;
+}

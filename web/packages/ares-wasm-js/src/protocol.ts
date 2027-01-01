@@ -25,6 +25,7 @@ import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
 import type {
   FlowRateCalibrationRequest,
   MaxFlowCalibrationRequest,
+  CorneringCalibrationRequest,
   InputShapingCalibrationRequest,
   VfaCalibrationRequest,
   PressureAdvanceCalibrationRequest,
@@ -58,6 +59,15 @@ export type WorkerRequest =
   | { id: number; kind: "orcaSlicerVersion" }
   | { id: number; kind: "inputShapingDialogInfo"; flavor: string; damping: boolean }
   | { id: number; kind: "inputShapingTypeValues"; flavor: string; includeDisable: boolean }
+  | { id: number; kind: "corneringDialogInfo"; flavor: string; maxJunctionDeviation: number }
+  | {
+      id: number;
+      kind: "validateCornering";
+      flavor: string;
+      maxJunctionDeviation: number;
+      start: number | null;
+      end: number | null;
+    }
   | {
       id: number;
       kind: "validateInputShaping";
@@ -504,6 +514,7 @@ export type WorkerRequest =
   | FlowRateCalibrationRequest
   | RetractionCalibrationRequest
   | MaxFlowCalibrationRequest
+  | CorneringCalibrationRequest
   | InputShapingCalibrationRequest
   | VfaCalibrationRequest
   | {

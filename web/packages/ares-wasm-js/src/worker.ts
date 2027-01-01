@@ -15,6 +15,8 @@ import init, {
   loadScene,
   optionScopes,
   orcaSlicerVersion,
+  corneringDialogInfo,
+  validateCornering,
   inputShapingDialogInfo,
   inputShapingTypeValues,
   validateInputShaping,
@@ -124,6 +126,22 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [JSON.parse(inputShapingDialogInfo(request.flavor, request.damping)), []];
     case "inputShapingTypeValues":
       return [JSON.parse(inputShapingTypeValues(request.flavor, request.includeDisable)), []];
+    case "corneringDialogInfo":
+      return [JSON.parse(corneringDialogInfo(request.flavor, request.maxJunctionDeviation)), []];
+    case "validateCornering":
+      return [
+        JSON.parse(
+          validateCornering(
+            JSON.stringify({
+              flavor: request.flavor,
+              maxJunctionDeviation: request.maxJunctionDeviation,
+              start: request.start,
+              end: request.end,
+            }),
+          ),
+        ),
+        [],
+      ];
     case "validateInputShaping":
       return [
         JSON.parse(
@@ -396,6 +414,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerCreateFlowRateCalibration":
     case "platerCreateRetractionCalibration":
     case "platerCreateMaxFlowCalibration":
+    case "platerCreateCorneringCalibration":
     case "platerCreateInputShapingCalibration":
     case "platerCreateVfaCalibration":
     case "platerCreateFromStlFiles":
