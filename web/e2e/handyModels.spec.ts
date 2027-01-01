@@ -116,7 +116,7 @@ test("Add Handy models lists all ten entries in both menus and fetches only the 
     .getByRole("treeitem", { name: /^Plate 1\b/ })
     .click({ button: "right" });
   const plate = page.getByRole("menu", { name: "Plate menu", exact: true });
-  expect((await menuNames(plate)).slice(-4)).toEqual(["Add Primitive", "Add Handy models", "Add Models", "Text"]);
+  expect((await menuNames(plate)).slice(-3)).toEqual(["Add Primitive", "Add Handy models", "Add Models"]);
   const plateSubmenu = await openHandySubmenu(page, plate);
   await expect(plateSubmenu.getByRole("menuitem")).toHaveText(labels);
 });
