@@ -28,14 +28,14 @@ const labels = [
 const list = (page: Page) => page.getByTestId("object-list");
 const menuNames = (menu: ReturnType<Page["getByRole"]>) =>
   menu
-    .getByRole("menuitem")
+    .locator('[role="menuitem"], [role="menuitemcheckbox"]')
     .evaluateAll((items) =>
       items.map((item) => (item.querySelector(".menu-label")?.textContent ?? item.textContent ?? "").trim()),
     );
 
 async function openDefaultMenu(page: Page) {
   const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25, { button: "right" });
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2, { button: "right" });
   return page.getByRole("menu", { name: "Default menu", exact: true });
 }
 
@@ -100,7 +100,7 @@ test("Add Handy models lists all ten entries in both menus and fetches only the 
   await deleteAll(page);
   expect(requested).toEqual([]);
   const menu = await openDefaultMenu(page);
-  expect(await menuNames(menu)).toEqual(["Add Primitive", "Add Handy models", "Add Models", "Text"]);
+  expect(await menuNames(menu)).toEqual(["Add Primitive", "Add Handy models", "Add Models", "Text", "Show Labels"]);
   const submenu = await openHandySubmenu(page, menu);
   await expect(submenu.getByRole("menuitem")).toHaveText(labels);
   expect(requested).toEqual([]);
@@ -116,7 +116,13 @@ test("Add Handy models lists all ten entries in both menus and fetches only the 
     .getByRole("treeitem", { name: /^Plate 1\b/ })
     .click({ button: "right" });
   const plate = page.getByRole("menu", { name: "Plate menu", exact: true });
-  expect((await menuNames(plate)).slice(-3)).toEqual(["Add Primitive", "Add Handy models", "Add Models"]);
+  expect((await menuNames(plate)).slice(-5)).toEqual([
+    "Add Primitive",
+    "Add Handy models",
+    "Add Models",
+    "Reload All",
+    "Replace all with 3D files...",
+  ]);
   const plateSubmenu = await openHandySubmenu(page, plate);
   await expect(plateSubmenu.getByRole("menuitem")).toHaveText(labels);
 });

@@ -264,7 +264,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   // treats it as not enabled.
   await fileButton.click();
   await item("File", "Export").hover();
-  await item("Export", "Export Preset Bundle…").click({ force: true });
+  await item("Export", "Export toolpaths as OBJ…").click({ force: true });
   await expect(menu("Export")).toBeVisible();
   await status.click();
   expect(downloads).toEqual([button.suggestedFilename(), fromMenu.suggestedFilename()]);

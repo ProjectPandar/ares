@@ -35,6 +35,8 @@ test("plate menu offers Arrange, Lock and Delete Plate in the source order", asy
     "Add Primitive",
     "Add Handy models",
     "Add Models",
+    "Reload All",
+    "Replace all with 3D files...",
   ]);
   const lock = menu.getByRole("menuitem", { name: "Lock", exact: true });
   await expect(lock).not.toHaveAttribute("title", /./);

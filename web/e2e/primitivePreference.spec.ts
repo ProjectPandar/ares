@@ -9,8 +9,8 @@ const primitiveMenu = (page: Page) => page.getByRole("menu", { name: "Add Primit
 
 async function openPrimitive(page: Page, name: string) {
   const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25);
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25, { button: "right" });
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2, { button: "right" });
   const menu = page.getByRole("menu", { name: "Default menu", exact: true });
   await menu.getByRole("menuitem", { name: "Add Primitive", exact: true }).click();
   await primitiveMenu(page).getByRole("menuitem", { name, exact: true }).click();

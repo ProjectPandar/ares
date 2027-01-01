@@ -17,7 +17,7 @@ const objectList = (page: Page) => page.getByTestId("object-list");
 
 async function openDefaultMenu(page: Page) {
   const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25, { button: "right" });
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2, { button: "right" });
   return page.getByRole("menu", { name: "Default menu", exact: true });
 }
 
@@ -50,8 +50,8 @@ test("Add Primitive adds the six shapes, persists dialog defaults and matches Or
   // An empty-space right click opens the default menu with Add Primitive; Cancel leaves no change.
   const viewport = shownTab(page).getByTestId("viewport");
   const box = (await viewport.locator("canvas").boundingBox())!;
-  const clearSelection = () => page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25);
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25, { button: "right" });
+  const clearSelection = () => page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2, { button: "right" });
   const defaultMenu = page.getByRole("menu", { name: "Default menu", exact: true });
   await expect(defaultMenu).toBeVisible();
   await defaultMenu.getByRole("menuitem", { name: "Add Primitive", exact: true }).click();

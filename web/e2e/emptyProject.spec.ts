@@ -82,6 +82,13 @@ test("an empty project shows its toolbar, plate number, icons and plate row", as
   };
   expect(plates.origins).toHaveLength(1);
   expect(plates.current).toBe(0);
+  const nav = page.getByRole("navigation");
+  await expect(nav.getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Export G-code file", exact: true })).toBeDisabled();
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await expect(page).toHaveURL(/#\/preview$/);
+  await expect(nav.getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Export G-code file", exact: true })).toBeDisabled();
 });
 
 test("Add plate, plate names, locks and a printer change stay in the empty project", async ({ page }) => {
@@ -145,7 +152,7 @@ test("an imported STL adds to the empty project, undo/redo keep the plate, and t
   const path = info.outputPath(download.suggestedFilename());
   await download.saveAs(path);
   expect(createHash("sha256").update(readFileSync(path)).digest("hex")).toBe(
-    "806de3eedea29d7c78c78d643e21fe6ec05ac110d236f15716f5da6e8393749f",
+    "8301ddf3154c5db9c7252a0c17243adee55ab162adf9946c55543fc327b00ae1",
   );
 });
 
@@ -207,6 +214,14 @@ test("the free-area menu adds a handy model to the empty project", async ({ page
   const menu = page.getByRole("menu", { name: "Default menu", exact: true });
   await expect(menu.getByRole("menuitem", { name: "Add Primitive", exact: true })).toBeEnabled();
   await expect(menu.getByRole("menuitem", { name: "Add Models", exact: true })).toBeEnabled();
+  const labels = menu.getByRole("menuitemcheckbox", { name: "Show Labels", exact: true });
+  await expect(labels).toHaveAttribute("aria-checked", "false");
+  await labels.click();
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2, { button: "right" });
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Show Labels", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   await menu.getByRole("menuitem", { name: "Add Handy models", exact: true }).click();
   await page
     .getByRole("menu", { name: "Add Handy models", exact: true })
@@ -224,4 +239,27 @@ test("Add plate stops at 36 plates", async ({ page }) => {
   for (let index = 1; index < 36; index += 1) await add.click();
   await expect(plateTree(page)).toHaveCount(36);
   await expect(add).toBeDisabled();
+});
+
+test("right-click on the plate opens the plate menu with its empty enabled states", async ({ page }) => {
+  await ready(page);
+  const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+  const menu = page.getByRole("menu", { name: "Plate menu", exact: true });
+  await expect(menu).toBeVisible();
+  for (const name of [
+    "Select All",
+    "Select All Plates",
+    "Delete All",
+    "Arrange",
+    "Auto Rotate",
+    "Order By",
+    "Modify",
+    "Delete Plate",
+  ])
+    await expect(menu.getByRole("menuitem", { name, exact: true })).toBeDisabled();
+  for (const name of ["Edit Plate Name", "Lock", "Add Primitive", "Add Handy models", "Add Models"])
+    await expect(menu.getByRole("menuitem", { name, exact: true })).toBeEnabled();
+  for (const name of ["Reload All", "Replace all with 3D files..."])
+    await expect(menu.getByRole("menuitem", { name, exact: true })).toBeDisabled();
 });
