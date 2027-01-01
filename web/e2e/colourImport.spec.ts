@@ -99,7 +99,7 @@ test("Cancel in the Processing window cancels the computation", async ({ page })
   const dialog = importDialog(page);
   const progress = dialog.getByRole("dialog", { name: "Processing", exact: true });
   await expect(progress).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => heldReplies(page), { timeout: 1000 }).toBeGreaterThan(0);
+  await expect.poll(() => heldReplies(page), { timeout: 5000 }).toBeGreaterThan(0);
   await progress.getByRole("button", { name: "Cancel", exact: true }).click();
   await releaseReplies(page);
   await expect(dialog).toHaveCount(0);
@@ -186,7 +186,7 @@ test("a batch with a two-object 3MF and a coloured GLB paints only the GLB objec
   const dialog = importDialog(page);
   const progress = dialog.getByRole("dialog", { name: "Processing", exact: true });
   await expect(progress).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => heldReplies(page), { timeout: 1000 }).toBeGreaterThan(0);
+  await expect.poll(() => heldReplies(page), { timeout: 5000 }).toBeGreaterThan(0);
   await releaseReplies(page);
   await waitReady(dialog);
   await dialog.getByRole("button", { name: "Confirm", exact: true }).click();

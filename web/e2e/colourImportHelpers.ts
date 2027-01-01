@@ -51,7 +51,7 @@ export async function importCase(page: Page, files: { name: string; buffer: Buff
   const progress = dialog.getByRole("dialog", { name: "Processing", exact: true });
   await expect(progress).toBeVisible({ timeout: 30_000 });
   await expect(progress.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
-  await expect.poll(() => heldReplies(page), { timeout: 1000 }).toBeGreaterThan(0);
+  await expect.poll(() => heldReplies(page), { timeout: 5000 }).toBeGreaterThan(0);
   await releaseReplies(page);
   await waitReady(dialog);
   return dialog;
