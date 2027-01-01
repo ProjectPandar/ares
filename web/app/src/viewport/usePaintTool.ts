@@ -10,14 +10,11 @@ export function usePaintTool(
   onClose: () => void,
   slot?: number,
 ) {
-  const gizmoKey = `${object}:${channel}`;
   useEffect(() => {
-    if (!gizmoKey) return;
+    if (object < 0 || channel.length === 0) return;
     enterGizmo();
-    return () => {
-      void leaveGizmo();
-    };
-  }, [gizmoKey]);
+    return () => void leaveGizmo();
+  }, [object, channel]);
   useEffect(() => {
     let cancelled = false;
     let failed = false;

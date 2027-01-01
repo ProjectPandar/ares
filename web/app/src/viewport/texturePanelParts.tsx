@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { fetchLibraryTexture, imageFileToTexture, setTexturePicture } from "../state/textureDisplacement";
+import { fetchLibraryTexture, setTexturePicture } from "../state/textureDisplacement";
+import { imageFileToTexture } from "./texturePictures";
 import { showToolError } from "../state/toolError";
 import { OrcaIcon } from "../shell/icons";
 import { TEXTURE_PICTURES, texturePictureUrl } from "./texturePictures";

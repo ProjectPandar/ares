@@ -1,26 +1,30 @@
 import type { SceneObject, TextureLayerJson } from "@ares-slicer/wasm";
 import { DragNumberField, LayerPicker } from "./texturePanelParts";
+import { LayerCard } from "./texture/LayerCard";
+import { LayerRow } from "./texture/LayerRow";
 import { type DragEvent, useEffect, useId, useState } from "react";
 import {
-  addTextureLayerAction,
   bakeTextureDisplacement,
   beginTextureFieldEdit,
   eraseWholeTexture,
   kickTexturePreview,
-  moveTextureLayerAction,
   openTexturePanel,
   refreshTextureHeight,
   refreshTextureState,
   releaseTexturePanel,
-  removeTextureLayerAction,
   requestTexturePreview,
-  selectTextureLayer,
   selectWholeTexture,
   stopTextureBake,
   updateTextureLayer,
   useTextureBrush,
   useTexturePanel,
 } from "../state/textureDisplacement";
+import {
+  addTextureLayerAction,
+  moveTextureLayerAction,
+  removeTextureLayerAction,
+  selectTextureLayer,
+} from "../state/textureLayers";
 import { useApp } from "../state/store";
 import { showToolError } from "../state/toolError";
 import { OrcaIcon } from "../shell/icons";
@@ -282,364 +286,44 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
         </div>
         {loading && !layer && <p className="texture-loading">Loading…</p>}
         {orderedLayers.map((candidate) => {
-          const isActive = layer !== undefined && candidate.slot === layer.slot;
           const candidatePainted = object.texturePainted?.[candidate.slot] ?? false;
-          const picture = pictures[candidate.slot];
-          if (isActive) {
+          if (layer !== undefined && candidate.slot === layer.slot) {
             return (
-              <div
+              <LayerCard
                 key={candidate.slot}
-                className="texture-layer-card"
-                aria-current="true"
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => dropOn(event, candidate.slot)}
-              >
-                <div className="texture-layer-head">
-                  <span
-                    className="texture-grip"
-                    draggable={!baking}
-                    role="button"
-                    tabIndex={0}
-                    aria-label="Drag to reorder texture layers"
-                    title="Drag onto another layer to reorder. The first layer sits on the bare surface; each one after it adds its relief on top of the ones before."
-                    onDragStart={(event) => startDrag(event, candidate.slot)}
-                  >
-                    <OrcaIcon name="texture_displacement_drag" size={16} />
-                  </span>
-                  <button
-                    type="button"
-                    className="texture-thumb"
-                    aria-label="Pick a different image for this layer"
-                    title="Pick a different image for this layer. The paint, depth and tiling stay as they are."
-                    disabled={baking}
-                    onClick={() => pick(candidate.slot)}
-                  >
-                    {pictureUrl ? <img src={pictureUrl} alt="" /> : "?"}
-                  </button>
-                  <button
-                    type="button"
-                    className="texture-layer-name"
-                    title="Pick a different image for this layer. The paint, depth and tiling stay as they are."
-                    disabled={baking}
-                    onClick={() => pick(candidate.slot)}
-                  >
-                    {candidate.name || "Texture"}
-                  </button>
-                  {!candidatePainted && <span className="texture-layer-summary">not painted</span>}
-                  <div className="texture-layer-actions">
-                    <button
-                      type="button"
-                      className="paint-tool"
-                      aria-label="Move up"
-                      title="Move up - applied earlier"
-                      disabled={baking || layerIndex <= 0}
-                      onClick={() => run(moveTextureLayerAction(object.id, candidate.slot, layerIndex - 1))}
-                    >
-                      <OrcaIcon name="texture_displacement_move_up" size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="paint-tool"
-                      aria-label="Move down"
-                      title="Move down - applied later"
-                      disabled={baking || layerIndex + 1 >= orderedLayers.length}
-                      onClick={() => run(moveTextureLayerAction(object.id, candidate.slot, layerIndex + 2))}
-                    >
-                      <OrcaIcon name="texture_displacement_move_down" size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="paint-tool"
-                      aria-label="Remove this layer"
-                      title="Remove this layer"
-                      disabled={baking}
-                      onClick={() => run(removeTextureLayerAction(object.id, candidate.slot))}
-                    >
-                      <OrcaIcon name="texture_displacement_cross" size={16} />
-                    </button>
-                  </div>
-                </div>
-                <DragNumberField
-                  label="Depth"
-                  value={candidate.depth_mm}
-                  min={0.01}
-                  max={10}
-                  step={0.001}
-                  digits={3}
-                  unit="mm"
-                  title="Height of the relief: how far white in the texture lifts the surface, in millimetres. Black does not move it at all, unless Midlevel says otherwise."
-                  disabled={baking}
-                  onChange={(depth_mm) => patch({ depth_mm })}
-                  onBegin={beginTextureFieldEdit}
-                  onRelease={releaseField}
-                />
-                <DragNumberField
-                  label="Tile size"
-                  value={candidate.tiling_scale}
-                  min={0.2}
-                  max={200}
-                  step={0.01}
-                  digits={2}
-                  unit="mm"
-                  title="How wide one copy of the texture is on the model. Smaller repeats the pattern more often and makes its detail finer; with Tile off, this is the size of the single copy."
-                  disabled={baking || candidate.projection_method === 5}
-                  onChange={(tiling_scale) => patch({ tiling_scale })}
-                  onBegin={beginTextureFieldEdit}
-                  onRelease={releaseField}
-                />
-                <DragNumberField
-                  label="Rotation"
-                  value={candidate.rotation_deg}
-                  min={0}
-                  max={360}
-                  step={1}
-                  digits={0}
-                  unit="°"
-                  title="Turns the texture on the surface, in degrees - for lining a pattern up with an edge of the model."
-                  disabled={baking}
-                  onChange={(rotation_deg) => patch({ rotation_deg })}
-                  onBegin={beginTextureFieldEdit}
-                  onRelease={releaseField}
-                />
-                <button
-                  type="button"
-                  className="texture-more"
-                  aria-label={expanded[candidate.slot] ? "Fewer settings" : "More settings"}
-                  aria-expanded={expanded[candidate.slot] ?? false}
-                  onClick={() => setExpanded((current) => ({ ...current, [candidate.slot]: !current[candidate.slot] }))}
-                >
-                  <span aria-hidden="true">{expanded[candidate.slot] ? "▾" : "▸"}</span>{" "}
-                  {expanded[candidate.slot] ? "Fewer settings" : "More settings"}
-                </button>
-                {expanded[candidate.slot] && (
-                  <div className="texture-more-settings">
-                    <DragNumberField
-                      label="Offset U"
-                      value={candidate.offset[0]}
-                      min={-200}
-                      max={200}
-                      step={0.01}
-                      digits={2}
-                      unit="mm"
-                      title="Slides the texture along the model."
-                      disabled={baking}
-                      onChange={(offset_u) => patch({ offset: [offset_u, candidate.offset[1]] })}
-                      onBegin={beginTextureFieldEdit}
-                      onRelease={releaseField}
-                    />
-                    <DragNumberField
-                      label="Offset V"
-                      value={candidate.offset[1]}
-                      min={-200}
-                      max={200}
-                      step={0.01}
-                      digits={2}
-                      unit="mm"
-                      title="Slides the texture along the model."
-                      disabled={baking}
-                      onChange={(offset_v) => patch({ offset: [candidate.offset[0], offset_v] })}
-                      onBegin={beginTextureFieldEdit}
-                      onRelease={releaseField}
-                    />
-                    <DragNumberField
-                      label="Midlevel"
-                      value={candidate.midlevel}
-                      min={0}
-                      max={10}
-                      step={0.01}
-                      digits={2}
-                      unit=""
-                      title="Which gray stays where the surface already is. At 0 the texture only pushes outwards; at 0.5 mid-gray stays put, so darker grays cut in and lighter ones still push out - one image both embosses and engraves.\n\nWhat cuts in has to fit: inside a sharp corner or through a thin wall, a deep cut can pass through the other side."
-                      disabled={baking}
-                      onChange={(midlevel) => patch({ midlevel })}
-                      onBegin={beginTextureFieldEdit}
-                      onRelease={releaseField}
-                    />
-                    {candidate.midlevel > 0 && candidate.depth_mm > 1 && (
-                      <p className="texture-warning" role="alert">
-                        Deep inward displacement may self-intersect.
-                      </p>
-                    )}
-                    <DragNumberField
-                      label="Smoothing"
-                      value={candidate.smoothing}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      digits={2}
-                      unit=""
-                      title="Blurs the image before it is used, which rounds off hard steps and removes speckle from a noisy photo. Raise it if the relief looks harsh or grainy; it costs fine detail."
-                      disabled={baking}
-                      onChange={(smoothing) => patch({ smoothing })}
-                      onBegin={beginTextureFieldEdit}
-                      onRelease={releaseField}
-                    />
-                    <div className="texture-check-row">
-                      <label title="Flattens the relief as it approaches the edge of the painted area, so it blends into the bare surface instead of stopping at a step.">
-                        <input
-                          type="checkbox"
-                          aria-label="Edge fade"
-                          checked={candidate.edge_smoothing}
-                          disabled={baking}
-                          onChange={(event) => patch({ edge_smoothing: event.target.checked })}
-                        />
-                        Edge fade
-                      </label>
-                      <DragNumberField
-                        label="Edge fade amount"
-                        hideLabel
-                        value={candidate.edge_smoothing_amount}
-                        min={0.02}
-                        max={1}
-                        step={0.01}
-                        digits={2}
-                        unit=""
-                        title="How far in the fade reaches, as a share of the painted area. Small values soften a narrow band at the edge; 1 flattens almost all of it."
-                        disabled={baking || !candidate.edge_smoothing}
-                        onChange={(edge_smoothing_amount) => patch({ edge_smoothing_amount })}
-                        onBegin={beginTextureFieldEdit}
-                        onRelease={releaseField}
-                      />
-                    </div>
-                    <div className="texture-check-row">
-                      <label title="Turns the relief inside out: what stood out is cut in, and the other way round. The same as using a negative of the image.">
-                        <input
-                          type="checkbox"
-                          aria-label="Invert"
-                          checked={candidate.invert}
-                          disabled={baking}
-                          onChange={(event) => patch({ invert: event.target.checked })}
-                        />
-                        Invert
-                      </label>
-                    </div>
-                    <div className="texture-check-row">
-                      <label title="Repeats the texture across the painted area. Off places one copy, like a decal, at the size set by Tile size.">
-                        <input
-                          type="checkbox"
-                          aria-label="Tile"
-                          checked={candidate.tile_enabled}
-                          disabled={baking}
-                          onChange={(event) => patch({ tile_enabled: event.target.checked })}
-                        />
-                        Tile
-                      </label>
-                      <div className="paint-tools" role="group" aria-label="Tile repeat">
-                        <button
-                          type="button"
-                          className="paint-tool"
-                          aria-label="Repeat"
-                          aria-pressed={candidate.tile_method === 0}
-                          title={candidate.tile_enabled ? "Repeat" : "Turn Tile on to choose how the texture repeats."}
-                          disabled={baking || !candidate.tile_enabled}
-                          onClick={() => patch({ tile_method: 0 })}
-                        >
-                          <OrcaIcon name="texture_displacement_tile_repeat" size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="paint-tool"
-                          aria-label="Mirrored repeat"
-                          aria-pressed={candidate.tile_method === 1}
-                          title={
-                            candidate.tile_enabled
-                              ? "Mirrored repeat - every other tile is flipped, so edges meet seamlessly"
-                              : "Turn Tile on to choose how the texture repeats."
-                          }
-                          disabled={baking || !candidate.tile_enabled}
-                          onClick={() => patch({ tile_method: 1 })}
-                        >
-                          <OrcaIcon name="menu_mirror_x" size={16} />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="texture-check-row">
-                      <span className="texture-row-label">Blend</span>
-                      <select
-                        className="texture-blend"
-                        aria-label="Blend"
-                        disabled={baking || layerIndex === 0}
-                        title={
-                          layerIndex === 0
-                            ? "The base layer has nothing beneath it to combine with, so it always adds."
-                            : "What this layer does where it overlaps the ones below. Add and Subtract pile relief on or carve it away. Override replaces them, so only this layer's relief is left where it is painted. Multiply and Divide scale what is underneath, which turns this layer into a mask over it - there, Depth acts as a strength, and 1 mm leaves white areas untouched."
-                        }
-                        value={layerIndex === 0 ? 0 : candidate.blend_mode}
-                        onChange={(event) => patch({ blend_mode: Number(event.target.value) })}
-                      >
-                        <option value={0}>Add</option>
-                        <option value={4}>Override</option>
-                        <option value={1}>Subtract</option>
-                        <option value={2}>Multiply</option>
-                        <option value={3}>Divide</option>
-                      </select>
-                    </div>
-                  </div>
-                )}
-              </div>
+                layer={candidate}
+                layerIndex={layerIndex}
+                layerCount={orderedLayers.length}
+                painted={candidatePainted}
+                pictureUrl={pictureUrl}
+                baking={baking}
+                expanded={expanded[candidate.slot] ?? false}
+                onToggle={() => setExpanded((current) => ({ ...current, [candidate.slot]: !current[candidate.slot] }))}
+                onPick={() => pick(candidate.slot)}
+                onRemove={() => run(removeTextureLayerAction(object.id, candidate.slot))}
+                onMoveUp={() => run(moveTextureLayerAction(object.id, candidate.slot, layerIndex - 1))}
+                onMoveDown={() => run(moveTextureLayerAction(object.id, candidate.slot, layerIndex + 2))}
+                onDragStart={startDrag}
+                onDrop={dropOn}
+                onChange={patch}
+                onBegin={beginTextureFieldEdit}
+                onRelease={releaseField}
+              />
             );
           }
           return (
-            <div
+            <LayerRow
               key={candidate.slot}
-              className="texture-layer-row"
-              data-slot={candidate.slot}
-              role="button"
-              tabIndex={0}
-              aria-label={`Select ${candidate.name || "Texture"}`}
-              onClick={() => run(selectTextureLayer(object.id, candidate.slot))}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") run(selectTextureLayer(object.id, candidate.slot));
-              }}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => dropOn(event, candidate.slot)}
-            >
-              <span
-                className="texture-grip"
-                draggable={!baking}
-                role="button"
-                tabIndex={0}
-                aria-label="Drag to reorder texture layers"
-                title="Drag onto another layer to reorder. The first layer sits on the bare surface; each one after it adds its relief on top of the ones before."
-                onDragStart={(event) => startDrag(event, candidate.slot)}
-                onClick={(event) => event.stopPropagation()}
-              >
-                <OrcaIcon name="texture_displacement_drag" size={16} />
-              </span>
-              <span className="texture-row-chevron" aria-hidden="true">
-                ▸
-              </span>
-              <button
-                type="button"
-                className="texture-thumb"
-                aria-label="Pick a different image for this layer"
-                title="Pick a different image for this layer. The paint, depth and tiling stay as they are."
-                disabled={baking}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  pick(candidate.slot);
-                }}
-              >
-                {picture ? <img src={picture} alt="" /> : "?"}
-              </button>
-              <span className="texture-layer-row-name">{candidate.name || "Texture"}</span>
-              <span className="texture-layer-summary">
-                {candidatePainted ? `${candidate.depth_mm.toFixed(3)} mm` : "not painted"}
-              </span>
-              <button
-                type="button"
-                className="paint-tool"
-                aria-label="Remove this layer"
-                title="Remove this layer"
-                disabled={baking}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  run(removeTextureLayerAction(object.id, candidate.slot));
-                }}
-              >
-                <OrcaIcon name="texture_displacement_cross" size={16} />
-              </button>
-            </div>
+              layer={candidate}
+              painted={candidatePainted}
+              pictureUrl={pictures[candidate.slot]}
+              baking={baking}
+              onSelect={() => run(selectTextureLayer(object.id, candidate.slot))}
+              onPick={() => pick(candidate.slot)}
+              onRemove={() => run(removeTextureLayerAction(object.id, candidate.slot))}
+              onDragStart={startDrag}
+              onDrop={dropOn}
+            />
           );
         })}
         <div className="texture-footer">

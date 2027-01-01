@@ -246,6 +246,32 @@ test("several layers: add, select, move, remove, drag reorder and undo names", a
   await expect(add).toHaveAttribute("title", "Maximum number of texture displacement layers reached.");
 });
 
+test("Enter on a collapsed row's Remove button removes only that layer", async ({ page }) => {
+  test.setTimeout(180_000);
+  const work = fresh("texture-displacement", "rowenter");
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  const add = panel.getByRole("button", { name: "Add layer", exact: true });
+  await add.click();
+  await expect(panel.locator(".texture-layer-count")).toHaveText("2 / 8", { timeout: 30_000 });
+  await add.click();
+  await expect(panel.locator(".texture-layer-count")).toHaveText("3 / 8", { timeout: 30_000 });
+  const active = panel.locator(".texture-layer-card .texture-layer-name");
+  await expect(active).toHaveText("Bark");
+  const remove = panel
+    .locator(".texture-layer-row")
+    .first()
+    .getByRole("button", { name: "Remove this layer", exact: true });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(panel.locator(".texture-layer-count")).toHaveText("2 / 8", { timeout: 30_000 });
+  await expect(active).toHaveText("Bark");
+  const saved = `${work}removed.3mf`;
+  await saveProjectAs(page, saved);
+  expect(textureState(saved).options.active_slot).toBe(2);
+});
+
 test("More settings exposes the layer's advanced controls and saves them", async ({ page }) => {
   test.setTimeout(300_000);
   const work = fresh("texture-displacement", "more");
@@ -297,11 +323,15 @@ test("More settings exposes the layer's advanced controls and saves them", async
     await field.fill(value);
     await field.press("Enter");
   };
+  const thumb = panel.locator(".texture-layer-card .texture-thumb img");
+  const pictureSrc = await thumb.getAttribute("src");
+  expect(pictureSrc).not.toBeNull();
   await setField("Offset U", "1.25");
   await setField("Offset V", "-0.5");
   await setField("Smoothing", "0.25");
   await setField("Depth", "1.5");
   await setField("Midlevel", "2");
+  await expect(thumb).toHaveAttribute("src", pictureSrc!);
   await expect(panel.getByText("Deep inward displacement may self-intersect.", { exact: true })).toBeVisible();
   const saved = `${work}advanced.3mf`;
   await saveProjectAs(page, saved);
