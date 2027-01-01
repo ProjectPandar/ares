@@ -7,6 +7,7 @@ mod brims;
 mod cad;
 mod calibration;
 pub mod config_rules;
+pub mod custom_gcode;
 mod downward;
 pub mod emboss;
 mod extrusion_entity;
@@ -52,6 +53,11 @@ pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
     ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, RuleRun, ValueChangeState,
     change_print_fff_config, open_print_fff_config, print_fff_rules,
+};
+pub use custom_gcode::{
+    CustomGcodeInsertion, CustomGcodePlaceholderNode, ReservedKeywordMessage,
+    contains_reserved_tags, custom_gcode_placeholders, insert_custom_gcode_placeholder,
+    reserved_keyword_message,
 };
 pub use geometry::section_cut::{
     ClippingPlane, SectionCut, SectionCutOptions, SectionIsland, cut_mesh as cut_section_mesh,

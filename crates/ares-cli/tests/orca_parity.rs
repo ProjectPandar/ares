@@ -381,6 +381,8 @@ mod sync_time;
 #[path = "orca_parity/vg1_flush_state.rs"]
 mod vg1_flush_state;
 
+#[path = "orca_parity/gcode_placeholders.rs"]
+mod gcode_placeholders;
 #[path = "stock_project_whole_file/golden.rs"]
 mod golden;
 // Diagnostic-only semantic behavior tests; never a whole-output acceptance gate.
