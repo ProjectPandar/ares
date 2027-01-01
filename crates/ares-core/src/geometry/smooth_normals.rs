@@ -169,15 +169,18 @@ impl Assignment<'_> {
             return None;
         }
         let mut sum = whole_groups_sum;
-        for &near in near_groups {
-            for &other in &members.members[members.starts[near]..members.starts[near + 1]] {
-                if dot(
-                    self.groups.unit_normals[member],
-                    self.groups.unit_normals[other],
-                ) > self.cos_threshold
-                {
-                    sum = add(sum, self.area_normals[self.groups.faces[other]]);
-                }
+        let candidates = near_groups.iter().flat_map(|&near| {
+            members.members[members.starts[near]..members.starts[near + 1]]
+                .iter()
+                .copied()
+        });
+        for other in candidates {
+            let cos = dot(
+                self.groups.unit_normals[member],
+                self.groups.unit_normals[other],
+            );
+            if cos > self.cos_threshold {
+                sum = add(sum, self.area_normals[self.groups.faces[other]]);
             }
         }
         Some(normalized(sum))
@@ -192,7 +195,9 @@ impl Assignment<'_> {
                 let cos_between = dot(group.unit_normal, other.unit_normal);
                 if cos_between > self.cos_all_in {
                     whole_groups_sum = add(whole_groups_sum, other.area_normal_sum);
-                } else if cos_between >= self.cos_all_out {
+                    continue;
+                }
+                if cos_between >= self.cos_all_out {
                     near_groups.push(other_index);
                 }
             }
@@ -203,13 +208,10 @@ impl Assignment<'_> {
                     .near_groups_sum(whole_groups_sum, member, &members, &near_groups)
                     .unwrap_or(group_normal);
                 let face = self.triangles[self.groups.faces[member]];
-                let corner = if face[0] as usize == self.vertex {
-                    0
-                } else if face[1] as usize == self.vertex {
-                    1
-                } else {
-                    2
-                };
+                let corner = face
+                    .iter()
+                    .position(|&vertex| vertex as usize == self.vertex)
+                    .unwrap_or(2);
                 self.normals[3 * self.groups.faces[member] + corner] =
                     normal.map(|value| value as f32);
             }
