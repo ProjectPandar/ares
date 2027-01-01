@@ -193,15 +193,10 @@ fn mixed_components_use_pre_enforcement_sequences() {
         config["filament_mixed_components"] = json!(["", "", "1,2"]);
         config["filament_map_mode"] = json!("Manual");
         config["filament_map"] = json!(["1", "1", "1"]);
-        *model = model
-            .replace(
-                "key=\"filament_map_mode\" value=\"Auto For Flush\"",
-                "key=\"filament_map_mode\" value=\"Manual\"",
-            )
-            .replace(
-                "key=\"filament_maps\" value=\"1 1 1\"",
-                "key=\"filament_maps\" value=\"1 1 1\"",
-            );
+        *model = model.replace(
+            "key=\"filament_map_mode\" value=\"Auto For Flush\"",
+            "key=\"filament_map_mode\" value=\"Manual\"",
+        );
     });
     assert_matches_native("x2d mixed manual", &project);
 }
