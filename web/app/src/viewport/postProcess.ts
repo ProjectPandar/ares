@@ -3,8 +3,8 @@ import { fxaaMaterial } from "./fxaa";
 import { ssaoMaterial } from "./ssao";
 
 /**
- * Shared single-sample colour+depth scene target for FXAA and SSAO (`GLCanvas3D.cpp:8835-8940`).
- * Nothing is allocated until one of the post-process options is on.
+ * Offscreen target for SSAO and the finished-canvas input for FXAA (`GLCanvas3D.cpp:8835-8940`).
+ * The scene target exists only while SSAO is on; FXAA alone copies the canvas.
  */
 export class PostProcess {
   readonly #quadScene = new THREE.Scene();
@@ -42,6 +42,7 @@ export class PostProcess {
         magFilter: THREE.LinearFilter,
         generateMipmaps: false,
       });
+      // Three writes linear colours into an ordinary render target; this keeps the canvas' sRGB output and the same programs.
       (target as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
       target.texture.colorSpace = THREE.SRGBColorSpace;
       target.texture.internalFormat = "RGBA8";
@@ -120,35 +121,33 @@ export class PostProcess {
     return target;
   }
 
-  fxaaFromTexture(renderer: THREE.WebGLRenderer, source: THREE.Texture, width: number, height: number) {
+  fxaa(renderer: THREE.WebGLRenderer, width: number, height: number) {
+    const texture = this.#ensureFxaaTexture(width, height);
+    renderer.setRenderTarget(null);
+    renderer.copyFramebufferToTexture(texture);
     const material = this.#quadMaterial();
-    material.uniforms.uniformTexture.value = source;
+    material.uniforms.uniformTexture.value = texture;
     material.uniforms.invTexSize.value.set(1 / width, 1 / height);
     this.#renderQuad(renderer, material);
   }
 
-  fxaaFromFramebuffer(renderer: THREE.WebGLRenderer, width: number, height: number) {
-    const texture = this.#ensureFxaaTexture(width, height);
-    renderer.setRenderTarget(null);
-    renderer.copyFramebufferToTexture(texture);
-    this.fxaaFromTexture(renderer, texture, width, height);
-  }
-
-  release() {
-    if (this.#target) {
+  release(ssao: boolean, fxaa: boolean) {
+    if (!ssao && this.#target) {
       this.#target.dispose();
       this.#target = null;
     }
-    if (this.#fxaaTexture) {
+    if (!fxaa && this.#fxaaTexture) {
       this.#fxaaTexture.dispose();
       this.#fxaaTexture = null;
     }
-    this.#width = 0;
-    this.#height = 0;
+    if (!ssao && !fxaa) {
+      this.#width = 0;
+      this.#height = 0;
+    }
   }
 
   dispose() {
-    this.release();
+    this.release(false, false);
     this.#fxaa?.dispose();
     this.#fxaa = null;
     this.#ssao?.dispose();

@@ -1161,46 +1161,29 @@ export class Viewport {
     else delete this.container.dataset.shadows;
     const ssao = this.#preferences.phongSsao && this.#realistic() && !this.#preview;
     const fxaa = this.#preferences.fxaaEnabled;
-    if (ssao || fxaa) {
-      const width = this.#viewportSize.x;
-      const height = this.#viewportSize.y;
-      const target = this.#postProcess.begin(this.#renderer, width, height);
-      this.#centerOfMass.setSceneHidden(ssao);
-      this.#renderer.render(this.#scene, this.#camera);
-      if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible) {
-        this.#renderer.setRenderTarget(target);
-        this.#outline.render(
-          this.#renderer,
-          this.#camera,
-          this.#selectionMeshes(boxKeys ?? []),
-          this.#modelMaterials,
-          width,
-          height,
-        );
-      }
-      if (ssao) {
-        this.#postProcess.ssao(this.#renderer, this.#camera, width, height);
-        this.#centerOfMass.setSceneHidden(false);
-        this.#centerOfMass.renderOverlay(this.#renderer, this.#camera);
-      }
-      if (fxaa) {
-        if (ssao) this.#postProcess.fxaaFromFramebuffer(this.#renderer, width, height);
-        else this.#postProcess.fxaaFromTexture(this.#renderer, target.texture, width, height);
-      }
-    } else {
-      this.#postProcess.release();
+    const width = this.#viewportSize.x;
+    const height = this.#viewportSize.y;
+    this.#postProcess.release(ssao, fxaa);
+    const target = ssao ? this.#postProcess.begin(this.#renderer, width, height) : null;
+    this.#centerOfMass.setSceneHidden(ssao);
+    this.#renderer.setRenderTarget(target);
+    this.#renderer.autoClear = true;
+    this.#renderer.render(this.#scene, this.#camera);
+    if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
+      this.#outline.render(
+        this.#renderer,
+        this.#camera,
+        this.#selectionMeshes(boxKeys ?? []),
+        this.#modelMaterials,
+        width,
+        height,
+      );
+    if (target) {
+      this.#postProcess.ssao(this.#renderer, this.#camera, width, height);
       this.#centerOfMass.setSceneHidden(false);
-      this.#renderer.render(this.#scene, this.#camera);
-      if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
-        this.#outline.render(
-          this.#renderer,
-          this.#camera,
-          this.#selectionMeshes(boxKeys ?? []),
-          this.#modelMaterials,
-          this.#viewportSize.x,
-          this.#viewportSize.y,
-        );
+      this.#centerOfMass.renderOverlay(this.#renderer, this.#camera);
     }
+    if (fxaa) this.#postProcess.fxaa(this.#renderer, width, height);
     if (viewerProbesEnabled())
       this.container.dataset.post = JSON.stringify({
         fxaa,
