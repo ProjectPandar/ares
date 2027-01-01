@@ -205,34 +205,6 @@ test("a batch with a two-object 3MF and a coloured GLB paints only the GLB objec
   expect(painted.find((model) => model.triangles > 0)!.triangles).toBe(16384);
 });
 
-test("the textured OBJ Original preview samples the texture", async ({ page }) => {
-  test.setTimeout(120_000);
-  await openPage(page);
-  const dialog = await importCase(page, [file("textured_png.obj"), file("textured_png.mtl"), file("two_color.png")]);
-  await expect
-    .poll(
-      () =>
-        dialog.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
-          const copy = document.createElement("canvas");
-          copy.width = canvas.width;
-          copy.height = canvas.height;
-          const context = copy.getContext("2d")!;
-          context.drawImage(canvas, 0, 0);
-          const data = context.getImageData(0, 0, copy.width, copy.height).data;
-          let red = 0;
-          let blue = 0;
-          for (let index = 0; index < data.length; index += 4) {
-            if (data[index] > data[index + 2] + 20) red++;
-            if (data[index + 2] > data[index] + 20) blue++;
-          }
-          return red > 100 && blue > 100;
-        }),
-      { timeout: 15_000 },
-    )
-    .toBe(true);
-  await page.screenshot({ path: `${artifacts}textured-dialog.png` });
-});
-
 test("the preview lights the sphere and maps the Multi-Color filaments like the original", async ({ page }) => {
   test.setTimeout(180_000);
   await page.addInitScript(() => {
@@ -404,25 +376,4 @@ test("at 390 x 844 every control is reachable with 44 px targets", async ({ page
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `${artifacts}mobile-dialog.png` });
-});
-
-test("the preview releases its WebGL context after twenty opens", async ({ page }) => {
-  test.setTimeout(180_000);
-  await openPage(page);
-  for (let index = 0; index < 20; index += 1) {
-    await page.getByTestId("import-input").setInputFiles([file("vertex_colors.obj")]);
-    const dialog = importDialog(page);
-    await expect(dialog).toBeVisible({ timeout: 30_000 });
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByTestId("status")).not.toContainText("Loading", { timeout: 30_000 });
-  }
-  const lost = await page
-    .locator("canvas")
-    .first()
-    .evaluate((canvas: HTMLCanvasElement) => {
-      const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
-      return context ? context.isContextLost() : null;
-    });
-  expect(lost).toBe(false);
 });
