@@ -1,5 +1,6 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { attachLongPress } from "./longPress";
 import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
 import { cancelStepImport, resolveStepImport } from "../state/importSession";
 import { attachShortcutDispatcher } from "../shortcuts/dispatcher";
@@ -51,7 +52,6 @@ const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => 
 
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
 
-import { attachLongPress } from "./longPress";
 export function Shell() {
   const theme = useApp((state) => state.theme);
   const engine = useApp((state) => state.engine);
@@ -87,12 +87,13 @@ export function Shell() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  // Plater::select_view_3D("3D") resets the plate toolbar selection (`Plater.cpp:12729`).
   useEffect(() => {
     const end = new AbortController();
     attachLongPress(end.signal);
     return () => end.abort();
   }, []);
+
+  // Plater::select_view_3D("3D") resets the plate toolbar selection (`Plater.cpp:12729`).
   useEffect(() => {
     if (!preview && useApp.getState().allPlatesStats) useApp.setState({ allPlatesStats: false });
   }, [preview]);
