@@ -59,7 +59,7 @@ The reasons beside the numbers:
   20–41 s saving the edited project for the helpers. Helpers are therefore
   started only when a plate is waiting, and a single-plate or single-engine run
   keeps today's path without saving or starting a helper;
-- halving the core count (`floor(cores / 2)`) leaves one core for the page and
+- halving the core count (`floor(cores / 2)`) leaves half of the cores for the page and
   keeps the measured two-engine gain (66.4 s to 55.2 s) while allowing four
   engines only on 8+ core machines. The measurements show diminishing returns
   beyond two engines on six plates (3 engines 61.4 s, 4 engines 59.1 s), which
