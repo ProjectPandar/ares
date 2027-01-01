@@ -173,6 +173,11 @@
     & input[type="range"] {
       min-height: 44px;
     }
+    & label:has(> input:is([type="checkbox"], [type="radio"])) {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
   .sidebar button,
   .sidebar a[href] {
