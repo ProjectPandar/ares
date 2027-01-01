@@ -92,7 +92,7 @@ void main() {
   if (s < 0.01) discard;
   float brightness = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b;
   vec3 backface = brightness > 0.75 ? vec3(0.11, 0.165, 0.208) : vec3(0.988, 0.988, 0.988);
-  gl_FragColor = vec4(mix(fill, backface, s), 1.0);
+  gl_FragColor = vec4(mix(fill, backface, s), color.a);
 }
 `;
 

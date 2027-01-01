@@ -36,7 +36,6 @@ export const PHONG_FRAGMENT = `
 ${OBJECT_CLIPPING_FRAGMENT_PARS}
 ${OBJECT_SURFACE_UNIFORMS}
 ${TRANSLUCENT_UNIFORMS}
-uniform bool opaqueSurface;
 varying vec3 eyeNormal;
 varying vec3 eyePosition;
 varying vec3 worldPos;
@@ -95,7 +94,7 @@ void main() {
       abs(dot(normal, viewDir))
     );
   else
-    gl_FragColor = vec4(clamp(lit, vec3(0.0), vec3(1.0)), opaqueSurface ? 1.0 : color.a);
+    gl_FragColor = vec4(clamp(lit, vec3(0.0), vec3(1.0)), color.a);
 }
 `;
 
@@ -104,7 +103,7 @@ export function phongMaterial(color: Rgba, transparent: boolean, translucent: bo
   return new THREE.ShaderMaterial({
     vertexShader: PHONG_VERTEX,
     fragmentShader: PHONG_FRAGMENT,
-    uniforms: objectUniforms(color, translucent, gloss, !transparent),
+    uniforms: objectUniforms(color, translucent, gloss),
     clipping: true,
     ...objectBlending(transparent, translucent),
     depthWrite: true,

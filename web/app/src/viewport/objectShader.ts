@@ -39,10 +39,10 @@ vec4 objectSurfaceColor(vec3 worldPos, float worldNormalZ) {
   if (slopeActive) {
     if (worldPos.z < 0.1 && worldPos.z > -0.1) {
       color.rgb = LightBlue;
-      color.a = 0.8;
+      color.a = 1.0;
     } else if (worldNormalZ < slopeNormalZ - EPSILON) {
       color.rgb = color.rgb * 0.5 + LightRed * 0.5;
-      color.a = 0.8;
+      color.a = 1.0;
     }
   }
   vec3 pvCheckMin = vec3(0.0);
@@ -71,7 +71,7 @@ vec4 translucentFilamentColor(vec3 diffuse, float alpha, vec3 highlight, float c
 }
 `;
 
-export function objectUniforms(color: Rgba, translucent: boolean, gloss: boolean, opaque: boolean) {
+export function objectUniforms(color: Rgba, translucent: boolean, gloss: boolean) {
   return {
     uniformColor: { value: new THREE.Vector4(...color) },
     worldNormalMatrix: { value: new THREE.Matrix3() },
@@ -84,7 +84,6 @@ export function objectUniforms(color: Rgba, translucent: boolean, gloss: boolean
     extruderPrintableHeights: { value: new THREE.Vector3(0, 0, 0) },
     translucentFilament: { value: translucent },
     translucentGloss: { value: gloss },
-    opaqueSurface: { value: opaque },
   };
 }
 
