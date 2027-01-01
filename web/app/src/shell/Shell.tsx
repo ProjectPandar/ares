@@ -30,6 +30,7 @@ import { ShortcutsDialog } from "./ShortcutsDialog";
 import { ExportNotice } from "./ExportNotice";
 import { NotificationHost } from "./NotificationHost";
 import { DailyTipsWindow } from "./DailyTipsWindow";
+import { SlicingProgressPanel } from "./SlicingProgressPanel";
 import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
@@ -67,7 +68,13 @@ export function Shell() {
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
+  const jobSlicing = useApp((state) => state.slice.status === "slicing");
   const closeTips = useCallback(() => setTipsOpen(false), []);
+  useEffect(() => {
+    if (!jobSlicing) return;
+    const timer = setTimeout(() => setTipsOpen(false), 0);
+    return () => clearTimeout(timer);
+  }, [jobSlicing]);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
@@ -183,6 +190,7 @@ export function Shell() {
           <SimplifyNotices />
           <ExportNotice />
           <PresetLoadNotice />
+          <SlicingProgressPanel />
         </NotificationHost>
         {tipsOpen && <DailyTipsWindow onClose={closeTips} />}
         {dragging && (

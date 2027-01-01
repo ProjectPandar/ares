@@ -37,6 +37,7 @@ import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
+import { drawTip } from "./dailyTip";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
@@ -295,6 +296,7 @@ async function slicePlates(indices: number[]) {
     return;
   if (initial.presetSelection && presetSliceBlocker(initial.presetSelection, initial.scene)) return;
   const firstStartedAt = performance.now();
+  drawTip();
   useApp.setState({
     currentPlate: indices[0],
     slice: { status: "slicing", startedAt: firstStartedAt },

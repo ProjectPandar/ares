@@ -1,4 +1,12 @@
-import { describe, expect, test } from "bun:test";
+declare function test(name: string, run: () => void): void;
+declare function describe(name: string, run: () => void): void;
+declare function expect<T>(value: T): {
+  toBe(value: unknown): void;
+  toHaveLength(value: number): void;
+  toBeGreaterThan(value: number): void;
+  toContain(value: unknown): void;
+};
+
 import { DAILY_TIPS, nextTip, previousTip, randomTip } from "./dailyTips";
 
 describe("daily tips", () => {

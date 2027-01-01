@@ -8,6 +8,8 @@ export interface PreferencesConfig {
   keepPainting: boolean;
   /** Indices of the tips already shown (hints.cereal). */
   shownTips: number[];
+  /** show_hints (AppConfig.cpp:388). */
+  showHints: boolean;
   /** `auto_calculate_flush` (`AppConfig.cpp:536-538`). */
   autoCalculateFlush: AutoCalculateFlush;
   /** `auto_arrange` (`AppConfig.cpp:512-513`). */
@@ -52,6 +54,7 @@ export interface PreferencesConfig {
 export const DEFAULT_PREFERENCES: PreferencesConfig = {
   keepPainting: false,
   shownTips: [],
+  showHints: false,
   autoCalculateFlush: "all",
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
