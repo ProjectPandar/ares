@@ -195,8 +195,8 @@ test("an opened two-filament G-code shows the window's Filament legend rows", as
   await expect(estimation).toContainText("Model Filament:");
   await expect(estimation).toContainText("0.63 m");
   await expect(estimation).toContainText("1.91g");
-  await expect(estimation).toContainText("Cost: 0.06");
-  await expect(estimation).toContainText("Prepare time: 7m15s");
-  await expect(estimation).toContainText("Model printing time: 18m16s");
-  await expect(estimation).toContainText("Total time: 25m32s");
+  await expect(estimation).toContainText(/Cost:\s*0\.06/);
+  await expect(estimation).toContainText(/Prepare time:\s*7m15s/);
+  await expect(estimation).toContainText(/Model printing time:\s*18m16s/);
+  await expect(estimation).toContainText(/Total time:\s*25m32s/);
 });
