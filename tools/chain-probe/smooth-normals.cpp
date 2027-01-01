@@ -1,6 +1,7 @@
 // Source probe for `its_smooth_corner_normals` (TriangleMesh.cpp:1634).
 #include "libslic3r/TriangleMesh.hpp"
 #include <nlohmann/json.hpp>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <vector>
@@ -32,11 +33,17 @@ int main(int argc, char **argv)
     }
     const double threshold = request.value("threshold_degrees", 5.0);
     const std::vector<Vec3f> normals = its_smooth_corner_normals(its, threshold);
-    Json out = Json::object();
-    Json values = Json::array();
-    for (const Vec3f &normal : normals)
-        values.push_back(Json::array({normal.x(), normal.y(), normal.z()}));
-    out["normals"] = std::move(values);
-    std::cout << out.dump() << "\n";
+    std::cout << "{\"normals\":[";
+    for (size_t index = 0; index < normals.size(); ++index) {
+        const Vec3f &normal = normals[index];
+        char x[32], y[32], z[32];
+        std::snprintf(x, sizeof(x), "%.9g", double(normal.x()));
+        std::snprintf(y, sizeof(y), "%.9g", double(normal.y()));
+        std::snprintf(z, sizeof(z), "%.9g", double(normal.z()));
+        if (index != 0)
+            std::cout << ',';
+        std::cout << '[' << x << ',' << y << ',' << z << ']';
+    }
+    std::cout << "]}\n";
     return 0;
 }

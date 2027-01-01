@@ -36,6 +36,13 @@ fn probe(request: &Value) -> Option<Vec<[f32; 3]>> {
     )
 }
 
+fn bits(normals: &[[f32; 3]]) -> Vec<[u32; 3]> {
+    normals
+        .iter()
+        .map(|normal| normal.map(f32::to_bits))
+        .collect()
+}
+
 fn cuboid() -> (Vec<[f32; 3]>, Vec<[u32; 3]>) {
     let vertices = vec![
         [0., 0., 0.],
@@ -134,15 +141,12 @@ fn smooth_corner_normals_match_the_source_probe() {
         };
         let actual = its_smooth_corner_normals(&vertices, &triangles, 5.0);
         assert_eq!(actual.len(), expected.len(), "{name}: corner count");
+        let actual_bits = bits(&actual);
+        let expected_bits = bits(&expected);
         for (index, (actual, expected)) in actual.iter().zip(&expected).enumerate() {
-            let error = actual
-                .iter()
-                .zip(expected)
-                .map(|(a, b)| (a - b).abs())
-                .fold(0.0_f32, f32::max);
-            assert!(
-                error <= 1e-5,
-                "{name}: corner {index}: expected {expected:?}, got {actual:?} (error {error})"
+            assert_eq!(
+                actual_bits[index], expected_bits[index],
+                "{name}: corner {index}: expected {expected:?}, got {actual:?}"
             );
         }
     }
@@ -159,17 +163,7 @@ fn smooth_corner_normals_leave_degenerate_faces_and_bad_indices_at_zero() {
     });
     if let Some(expected) = probe(&request) {
         let actual = its_smooth_corner_normals(&vertices, &triangles, 5.0);
-        for (index, (actual, expected)) in actual.iter().zip(&expected).enumerate() {
-            let error = actual
-                .iter()
-                .zip(expected)
-                .map(|(a, b)| (a - b).abs())
-                .fold(0.0_f32, f32::max);
-            assert!(
-                error <= 1e-5,
-                "degenerate corner {index}: {actual:?} vs {expected:?}"
-            );
-        }
+        assert_eq!(bits(&actual), bits(&expected), "degenerate faces");
     }
 
     let invalid = vec![[0, 1, 3]];
@@ -180,7 +174,7 @@ fn smooth_corner_normals_leave_degenerate_faces_and_bad_indices_at_zero() {
     });
     if let Some(expected) = probe(&request) {
         let actual = its_smooth_corner_normals(&vertices, &invalid, 5.0);
-        assert_eq!(actual, expected);
+        assert_eq!(bits(&actual), bits(&expected));
         assert!(actual.iter().all(|normal| *normal == [0.0, 0.0, 0.0]));
     }
 }

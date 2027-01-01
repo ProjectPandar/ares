@@ -273,7 +273,7 @@ pub fn its_smooth_corner_normals(
 
     const MERGE_DEGREES: f64 = 0.25;
     const SLACK_DEGREES: f64 = 1e-6;
-    let cos_threshold = cos_of_degrees(threshold_degrees);
+    let cos_threshold = (threshold_degrees * std::f64::consts::PI / 180.0).cos();
     let cos_merge = cos_of_degrees(MERGE_DEGREES);
     let cos_all_in = cos_of_degrees(threshold_degrees - 2.0 * MERGE_DEGREES - SLACK_DEGREES);
     let cos_all_out = cos_of_degrees(threshold_degrees + 2.0 * MERGE_DEGREES + SLACK_DEGREES);
