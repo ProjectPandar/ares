@@ -77,4 +77,3 @@ Slice E takes menu labels and tooltips from the registry and wires the remaining
 - `TabPrevious` (`tab_previous`) — not wired in the browser yet.
 - `ReloadDevicePage` (`reload_device_page`) — not wired in the browser yet.
 - `Quit` (`quit`) — not wired in the browser yet.
-- `SpeedDial` (`speed_dial`) — not wired in the browser yet.

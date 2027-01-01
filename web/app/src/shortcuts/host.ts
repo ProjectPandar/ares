@@ -8,11 +8,14 @@ export type SliderKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "
 export interface ShortcutHost {
   openPreferences: () => void;
   openShortcuts: (page?: ShortcutContext) => void;
+  openSpeedDial: () => void;
+  openAbout: () => void;
   openProjectDialog: () => void;
   openImportDialog: () => void;
   navigate: (path: "/prepare" | "/preview") => void;
   zoomBy: (delta: number) => void;
   setView: (preset: ViewPreset) => void;
+  fitBed: () => void;
   toggleGizmo: (mode: GizmoMode) => void;
   canGizmo: (mode: GizmoMode) => boolean;
   currentGizmo: () => GizmoMode | null;

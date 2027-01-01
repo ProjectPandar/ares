@@ -1,0 +1,279 @@
+/* Speed Dial launcher: 540 px wide, 7 px corners, 44 px rows, 5-row list with a peek; the tokens
+   come from styles/tokens.css for both themes. */
+.speed-dial-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+}
+
+.speed-dial {
+  display: flex;
+  flex-direction: column;
+  width: 540px;
+  max-width: calc(100vw - 16px);
+  max-height: 85vh;
+  overflow: hidden;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: normal;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  box-shadow: var(--shadow);
+}
+
+.sd-head {
+  flex: 0 0 auto;
+  padding: 8px;
+}
+
+.sd-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.sd-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.sd-search-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-dim);
+}
+
+.sd-search-field {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.sd-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.sd-ghost-typed {
+  visibility: hidden;
+}
+
+.sd-ghost-suffix {
+  color: var(--text-dim);
+  opacity: 0.7;
+}
+
+.sd-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  background: transparent;
+  border: 0;
+  outline: 0;
+}
+
+.sd-clear {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  color: var(--text-dim);
+  cursor: pointer;
+  background: color-mix(in srgb, var(--text-dim) 20%, transparent);
+  border: 0;
+  border-radius: 50%;
+}
+
+.sd-count {
+  padding: 4px 4px 0;
+  color: var(--text-dim);
+  font-size: 11px;
+  text-align: left;
+}
+
+.sd-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(5 * 44px + 0.3 * 44px + 4px);
+  padding: 4px 4px 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.sd-list.sd-list-empty {
+  overflow-y: hidden;
+}
+
+.sd-section {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.sd-spacer {
+  flex: 0 0 auto;
+}
+
+.sd-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px;
+  cursor: pointer;
+  border-radius: 7px;
+}
+
+.sd-row:hover {
+  background: var(--panel-raised);
+}
+
+.sd-row.sd-selected,
+.sd-row[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+
+.sd-tile {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  overflow: hidden;
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.sd-tile img {
+  display: block;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  transform: translate(0.5px, 0.5px);
+}
+
+.sd-row-left {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sd-eyebrow {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.sd-row-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sd-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sd-name mark,
+.sd-eyebrow mark {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  border-radius: 2px;
+}
+
+.sd-mode {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  color: var(--warning);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  border-radius: 8px;
+}
+
+.sd-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  padding: 18px 10px;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.sd-detail {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+}
+
+.sd-detail-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  .speed-dial {
+    width: calc(100vw - 16px);
+    font-size: 16px;
+  }
+  .sd-input {
+    font-size: 16px;
+  }
+  .sd-row {
+    min-height: 44px;
+  }
+}

@@ -465,3 +465,29 @@ pointer sequence. States marked “hard” may need a stripped config/plugin set
 | 16 | No tabs | Hard: notebook with zero pages | Space, enter `Go to tab...` | `No tabs` |
 | 17 | Non-English alias hit | Non-English UI, setting whose translated title differs from English | Space, type English name | English name hint + English breadcrumb highlighted beside translated eyebrow |
 | 18 | Dark and light appearance | Any | Space in both themes | Popup colors, border, corner radius, hover/selection contrast |
+
+## Ares S1 command coverage
+
+The S1 table in `web/app/src/speedDial/actions.ts` has 56 commands with an existing Ares function.
+Commands omitted from that table (no grey rows and no "not available" messages are shown):
+
+- **Deferred to S3:** `go_to_layer` (percent phase), `go_to_tab` (tab phase), and the dynamic settings,
+  plate and recent-project actions.
+- **Not implemented on purpose:** `toggle_developer_mode` (developer mode is not part of this work).
+- **Calibration wizards (other branch):** all nine `calib_*` commands.
+- **Viewport/window gaps:** `view_toggle_perspective` (Ares has one perspective camera, no projection
+  toggle), `reset_window_layout` (no persisted window layout).
+- **Add Text / Add SVG:** `add_primitive_text`, `add_primitive_svg` (text/SVG volume flows live on other
+  branches).
+- **Handy models:** all ten `add_handy_*` entries (handy model assets are not shipped in Ares).
+- **Cloud/printer gaps:** `sync_ams` (Ares syncs AMS only from a Devices page printer row with its printer
+  id), `preset_bundle` (preset bundle dialog not available), `sync_presets` (browser has no cloud preset
+  sync).
+- **Export gaps:** `export_drc_single`, `export_drc_multi` (DRC export unavailable), `export_config`
+  (preset bundle export unavailable).
+- **Help/browser gaps:** `help_open_config_folder` (no configuration folder in the browser),
+  `help_migrate_filament_presets` (no legacy preset migration), `help_troubleshoot` (no troubleshoot UI),
+  `help_network_test` (no network test dialog), `help_benchmark_3d_scene` (no benchmark), `help_tip_of_the_day`
+  (no tips), `help_check_updates` (no update check), `open_wiki`, `open_youtube` (external links not wired).
+- **Plugins:** `open_plugins`, `refresh_plugins`, `install_plugin`, `install_local_plugin` and all plugin
+  script/page actions (no plugin runtime in the browser).

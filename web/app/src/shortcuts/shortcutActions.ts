@@ -74,6 +74,15 @@ function gizmoAvailable(mode: GizmoMode) {
   );
 }
 
+const SPEED_DIAL_CONTROL =
+  "input, textarea, select, button, a[href], summary, [contenteditable], [role=button], [role=checkbox], [role=combobox], [role=slider], [role=textbox]";
+
+function speedDialFocusKeepsSpace(event: KeyboardEvent) {
+  if (document.querySelector("dialog[open]")) return true;
+  const active = document.activeElement ?? event.target;
+  return active instanceof Element && active.closest(SPEED_DIAL_CONTROL) !== null;
+}
+
 const action = (entry: ShortcutAction): ShortcutAction => entry;
 const view = (preset: ViewPreset) =>
   action({
@@ -184,6 +193,10 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   Preferences: action({
     available: () => !!host().openPreferences,
     run: () => host().openPreferences!(),
+  }),
+  SpeedDial: action({
+    available: (event) => !!host().openSpeedDial && !speedDialFocusKeepsSpace(event),
+    run: () => host().openSpeedDial!(),
   }),
   OpenProject: action({
     available: () => {

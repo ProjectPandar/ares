@@ -45,6 +45,7 @@ import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { FileArchiveDialog } from "./FileArchiveDialog";
 import { ProjectDropDialog } from "./ProjectDropDialog";
 import { TabBar, TitleBar } from "./TopBar";
+import { SpeedDial } from "../speedDial/SpeedDial";
 
 const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => ({ default: module.SetupWizard })));
 
@@ -66,6 +67,7 @@ export function Shell() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [speedDialOpen, setSpeedDialOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [preferencesTab, setPreferencesTab] = useState<"general" | "control" | "graphics">("general");
   const [cloudDialog, setCloudDialog] = useState<"sign-in" | "sign-in-to-send" | "send" | null>(null);
@@ -119,6 +121,8 @@ export function Shell() {
           setShortcutsPage(page);
           setShortcutsOpen(true);
         },
+        openSpeedDial: () => setSpeedDialOpen(true),
+        openAbout: () => setAboutOpen(true),
         openProjectDialog: () => projectInput.current?.click(),
         openImportDialog: () => importInput.current?.click(),
         sendToPrinter: () => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send"),
@@ -139,6 +143,7 @@ export function Shell() {
           setShortcutsOpen(true);
         }}
         onAbout={() => setAboutOpen(true)}
+        onSpeedDial={() => setSpeedDialOpen(true)}
         onSignIn={() => setCloudDialog("sign-in")}
         onPreferences={() => {
           setPreferencesTab("general");
@@ -220,6 +225,7 @@ export function Shell() {
         />
       )}
       {preferencesOpen && <PreferencesDialog initialTab={preferencesTab} onClose={() => setPreferencesOpen(false)} />}
+      {speedDialOpen && <SpeedDial onClose={() => setSpeedDialOpen(false)} />}
       <EngineCrashDialog />
       <UnsavedChangesDialog />
       <NoticeDialog />
