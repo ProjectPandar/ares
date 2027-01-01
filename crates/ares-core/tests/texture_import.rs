@@ -122,7 +122,7 @@ fn vertex_colour_obj_loads_paints_matches_and_saves_like_the_window() {
             .iter()
             .map(|matching| (matching.cluster_index, matching.filament_index))
             .collect::<Vec<_>>(),
-        vec![(0, 1), (1, 2)]
+        vec![(0, Some(1)), (1, Some(2))]
     );
     assert_eq!(paint["match"]["hexes"], serde_json::json!(state.hexes));
 
@@ -254,7 +254,7 @@ fn auto_match_keeps_a_close_existing_filament_and_creates_new_ones_when_merge_is
             .iter()
             .map(|matching| (matching.cluster_index, matching.filament_index))
             .collect::<Vec<_>>(),
-        vec![(0, 0), (1, 1)]
+        vec![(0, Some(0)), (1, Some(1))]
     );
     let separate = do_auto_match(&clusters, &existing, false);
     assert_eq!(separate.hexes, vec!["#FF0000", "#FF0000", "#0000FF"]);
@@ -264,6 +264,6 @@ fn auto_match_keeps_a_close_existing_filament_and_creates_new_ones_when_merge_is
             .iter()
             .map(|matching| (matching.cluster_index, matching.filament_index))
             .collect::<Vec<_>>(),
-        vec![(0, 1), (1, 2)]
+        vec![(0, Some(1)), (1, Some(2))]
     );
 }
