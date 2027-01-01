@@ -2,15 +2,53 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { setView } from "./groupTransformPointer";
+import { project, setView } from "./groupTransformPointer";
 import { canvas, viewport } from "./groupTransformSupport";
 import { importAppFixture, openApp } from "./platerOpsOracle";
+import { ssaoFactor } from "./ssaoExpectation";
 
 const fixture = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../../tests/parity/plater-shading/${name}`, import.meta.url)));
 type Rgb = [number, number, number];
 type GlStats = { draws: number; created: number; textures: [number, number, number][] };
 type EdgeCandidate = { x: number; y: number; min: Rgb; max: Rgb };
+
+async function setIso(page: Page) {
+  await page
+    .locator(".tab-pane:not([hidden]) .view-cube-corner")
+    .evaluate((element) => (element as HTMLElement).click());
+  await expect
+    .poll(async () => {
+      const camera = JSON.parse((await viewport(page).getAttribute("data-camera"))!) as {
+        position: number[];
+        target: number[];
+      };
+      const offset = camera.position.map((value, index) => value - camera.target[index]);
+      const length = Math.hypot(...offset);
+      return (offset[0] / length) * -0.5 + (offset[1] / length) * -0.5 + (offset[2] / length) * Math.SQRT1_2;
+    })
+    .toBeGreaterThan(0.9999);
+}
+
+async function toggleRealistic(page: Page) {
+  const toolbar = page.getByRole("toolbar", { name: "Canvas toolbar" });
+  await toolbar.getByRole("button", { name: "View menu" }).click();
+  const menu = page.getByRole("menu", { name: "View menu" });
+  await menu.getByRole("menuitemcheckbox", { name: "Realistic View", exact: true }).click();
+  await toolbar.getByRole("button", { name: "View menu" }).click();
+}
+
+async function toggleSsao(page: Page, enabled: boolean) {
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Preferences", exact: true });
+  await dialog.getByRole("tab", { name: "Graphics", exact: true }).click();
+  const box = dialog.getByRole("checkbox", { name: "SSAO ambient occlusion", exact: true });
+  if (enabled) await box.check();
+  else await box.uncheck();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+}
 
 async function toggleFxaa(page: Page, enabled: boolean) {
   await page.getByRole("button", { name: "Menu", exact: true }).click();
@@ -196,4 +234,85 @@ test("FXAA turns a hard diagonal cube edge into an intermediate colour", async (
     }
   }
   expect(found, "an edge pixel that was pure face colour without FXAA is a bounded blend with FXAA").not.toBeNull();
+});
+
+test("SSAO darkens a concave corner and leaves the flat face unchanged from ssao.fs", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "step-part.3mf", fixture("step-part.3mf"));
+  await setIso(page);
+  await toggleRealistic(page);
+  const flat: [number, number, number] = [102, 110, 5];
+  const corner: [number, number, number] = [104.5, 107, 5];
+  const flatOff = (await pixelsAt(page, [await projectPoint(page, flat)]))[0];
+  const cornerOff = (await pixelsAt(page, [await projectPoint(page, corner)]))[0];
+  expect(flatOff).toEqual([197, 96, 64]);
+  expect(cornerOff).toEqual([197, 96, 64]);
+  await toggleSsao(page, true);
+  await expect.poll(async () => JSON.parse((await viewport(page).getAttribute("data-post"))!).ssao).toBe(true);
+  await expect
+    .poll(async () =>
+      Math.max(
+        ...(await pixelsAt(page, [await projectPoint(page, flat)]))
+          .flat()
+          .map((v, i) => Math.abs(v - [197, 96, 64][i % 3])),
+      ),
+    )
+    .toBeLessThanOrEqual(2);
+  const [x, y] = await projectPoint(page, corner);
+  const camera = JSON.parse((await viewport(page).getAttribute("data-camera"))!) as {
+    position: number[];
+    target: number[];
+    up: number[];
+    zoom: number;
+  };
+  const size = await canvas(page).evaluate((node) => ({
+    width: (node as HTMLCanvasElement).width,
+    height: (node as HTMLCanvasElement).height,
+  }));
+  const { factor } = ssaoFactor(camera, size.width, size.height, x, y);
+  const expected: Rgb = [197, 96, 64].map((value) => Math.round(value * factor)) as Rgb;
+  expect(expected[0]).toBeLessThan(197);
+  await expect
+    .poll(
+      async () => {
+        const got = (await pixelsAt(page, [[x, y]]))[0];
+        return Math.max(...got.map((value, index) => Math.abs(value - expected[index])));
+      },
+      `concave corner expected ${expected} from ssao.fs factor ${factor.toFixed(4)}`,
+    )
+    .toBeLessThanOrEqual(4);
+});
+
+async function projectPoint(page: Page, world: readonly [number, number, number]): Promise<[number, number]> {
+  const point = await project(page, world);
+  const source = await canvas(page).evaluate((node) => {
+    const rect = (node as HTMLCanvasElement).getBoundingClientRect();
+    return {
+      width: rect.width,
+      height: rect.height,
+      pixelWidth: (node as HTMLCanvasElement).width,
+      pixelHeight: (node as HTMLCanvasElement).height,
+    };
+  });
+  return [
+    Math.round((point[0] / source.width) * source.pixelWidth),
+    Math.round((point[1] / source.height) * source.pixelHeight),
+  ];
+}
+
+test("SSAO and FXAA share the target and both passes run together", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "step-part.3mf", fixture("step-part.3mf"));
+  await setIso(page);
+  await toggleRealistic(page);
+  await toggleSsao(page, true);
+  await toggleFxaa(page, true);
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-post"))!))
+    .toMatchObject({ ssao: true, fxaa: true, target: true });
+  const corner: [number, number, number] = [104.5, 107, 5];
+  const pixel = (await pixelsAt(page, [await projectPoint(page, corner)]))[0];
+  expect(pixel[0]).toBeLessThan(180);
 });

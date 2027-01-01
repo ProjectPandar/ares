@@ -31,9 +31,11 @@ test("Graphics has the S1 Realistic View rows with the 2.5.5 defaults and no ine
   const smooth = dialog.getByRole("checkbox", { name: "Smooth normals", exact: true });
   const phong = dialog.getByRole("checkbox", { name: "Phong shading", exact: true });
   const fxaa = dialog.getByRole("checkbox", { name: "FXAA post-processing", exact: true });
+  const ssao = dialog.getByRole("checkbox", { name: "SSAO ambient occlusion", exact: true });
   await expect(smooth).not.toBeChecked();
   await expect(phong).toBeChecked();
   await expect(fxaa).not.toBeChecked();
+  await expect(ssao).not.toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "Enable in Preview", exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("heading", { name: "Realistic View", exact: true })).toBeVisible();
 });
@@ -49,7 +51,13 @@ test("Smooth normals and Phong shading persist in preferences and malformed valu
     },
     {
       ...FIRST_RUN_CONFIG,
-      preferences: { smoothNormals: "yes", phongShading: 0, realisticPreview: "false", fxaaEnabled: "yes" },
+      preferences: {
+        smoothNormals: "yes",
+        phongShading: 0,
+        realisticPreview: "false",
+        fxaaEnabled: "yes",
+        phongSsao: 1,
+      },
     },
   );
   await ready(page);
@@ -57,9 +65,11 @@ test("Smooth normals and Phong shading persist in preferences and malformed valu
   await expect(dialog.getByRole("checkbox", { name: "Smooth normals", exact: true })).not.toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "Phong shading", exact: true })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "FXAA post-processing", exact: true })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "SSAO ambient occlusion", exact: true })).not.toBeChecked();
   await dialog.getByRole("checkbox", { name: "Smooth normals", exact: true }).check();
   await dialog.getByRole("checkbox", { name: "Phong shading", exact: true }).uncheck();
   await dialog.getByRole("checkbox", { name: "FXAA post-processing", exact: true }).check();
+  await dialog.getByRole("checkbox", { name: "SSAO ambient occlusion", exact: true }).check();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   expect(
@@ -70,15 +80,17 @@ test("Smooth normals and Phong shading persist in preferences and malformed valu
         phongShading: prefs.phongShading,
         realisticPreview: prefs.realisticPreview,
         fxaaEnabled: prefs.fxaaEnabled,
+        phongSsao: prefs.phongSsao,
       };
     }),
-  ).toEqual({ smoothNormals: true, phongShading: false, realisticPreview: false, fxaaEnabled: true });
+  ).toEqual({ smoothNormals: true, phongShading: false, realisticPreview: false, fxaaEnabled: true, phongSsao: true });
   await page.reload();
   await ready(page);
   dialog = await openGraphics(page);
   await expect(dialog.getByRole("checkbox", { name: "Smooth normals", exact: true })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "Phong shading", exact: true })).not.toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "FXAA post-processing", exact: true })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "SSAO ambient occlusion", exact: true })).toBeChecked();
 });
 
 test("View menu Realistic View toggles and survives a reload", async ({ page }) => {
