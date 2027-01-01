@@ -93,6 +93,9 @@ test("opened G-code keeps preview-only mode guards and asks before Prepare", asy
   await expect(page).toHaveURL(/#\/preview$/);
   await expect(page.locator(".titlebar-title")).toHaveText("plate_1 - Ares");
   await expect(page.getByTestId("sidebar")).toHaveCount(0);
+  const moves = page.getByRole("slider", { name: "Moves", exact: true });
+  const lastMove = await moves.getAttribute("max");
+  await expect(page.locator("[data-testid=moves-slider] .moves-slider-label")).toHaveText(lastMove!);
 
   // Slice, output, save, undo and plate selection are off in preview-only mode.
   const nav = page.getByRole("navigation");
