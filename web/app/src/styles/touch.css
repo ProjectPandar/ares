@@ -209,3 +209,14 @@
     display: none;
   }
 }
+
+@media (pointer: coarse) {
+  .settings-search input {
+    min-height: 44px;
+  }
+  .settings-search [role="option"] {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}
