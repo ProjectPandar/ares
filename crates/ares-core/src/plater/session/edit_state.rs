@@ -46,6 +46,17 @@ impl PlaterSession {
                     .map(|object| object.id())
                     .collect(),
             ),
+            volume_order: self
+                .project
+                .objects()
+                .iter()
+                .map(|object| {
+                    (
+                        object.id(),
+                        object.volumes().iter().map(|v| v.id()).collect(),
+                    )
+                })
+                .collect(),
             wipe_tower: self.wipe_tower.clone(),
             instances: self.instance_changes(),
             deleted_objects: self.deleted_objects(),

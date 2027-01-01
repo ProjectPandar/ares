@@ -125,6 +125,17 @@ impl Project {
         if let Some(order) = &edits.object_order {
             self.order_objects(order);
         }
+        for (object_id, order) in &edits.volume_order {
+            let Some(object) = self.objects.iter_mut().find(|o| o.id() == *object_id) else {
+                continue;
+            };
+            object.volumes.sort_by_key(|volume| {
+                order
+                    .iter()
+                    .position(|id| *id == volume.id())
+                    .unwrap_or(usize::MAX)
+            });
+        }
         for object in &mut self.objects {
             if let Some(profile) = edits.layer_height_profiles.get(&object.id()) {
                 object.set_layer_height_profile(profile.clone());
