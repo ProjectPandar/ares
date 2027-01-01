@@ -46,6 +46,8 @@ export type CatalogRequest = Extract<
       | "catalogPresetChangeRows"
       | "catalogPresetCompare"
       | "catalogPresetTransferOptions"
+      | "catalogPresetSyncRows"
+      | "catalogPresetSyncApply"
       | "catalogPresetNames"
       | "catalogPresetTransfer"
       | "catalogPresetSavedConfig"
@@ -186,6 +188,36 @@ export function handleCatalog(
       return [JSON.parse(catalog.presetChangeRows(request.presetKind, request.name, request.edits)), []];
     case "catalogPresetCompare":
       return [JSON.parse(catalog.presetCompare(request.presetKind, request.left, request.right, request.edited)), []];
+    case "catalogPresetSyncRows":
+      return [
+        JSON.parse(
+          catalog.presetSyncVariantRows(
+            request.presetKind,
+            JSON.stringify({
+              name: request.name,
+              edits: request.edits,
+              pageOptions: request.pageOptions,
+              columns: request.columns,
+            }),
+          ),
+        ),
+        [],
+      ];
+    case "catalogPresetSyncApply":
+      return [
+        JSON.parse(
+          catalog.presetSyncVariantApply(
+            request.presetKind,
+            JSON.stringify({
+              name: request.name,
+              edits: request.edits,
+              columns: request.columns,
+              ticked: request.ticked,
+            }),
+          ),
+        ),
+        [],
+      ];
     case "catalogPresetTransferOptions":
       return [
         JSON.parse(

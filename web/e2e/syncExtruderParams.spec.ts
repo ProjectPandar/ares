@@ -87,21 +87,26 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await notice.getByRole("button", { name: "OK", exact: true }).click();
   await expect(ask).toHaveCount(0);
   await variant(page, "Left SF").check();
-  await commit(outer(page), "150");
+  await commit(outer(page), "200");
   await variant(page, "Right SF").check();
   await commit(outer(page), "170");
   await variant(page, "Left SF").check();
   await sync(page).click();
   await expect(notice).toContainText("No modifications need to be copied.");
   await notice.getByRole("button", { name: "OK", exact: true }).click();
-  await process(page).getByRole("tab", { name: "Strength", exact: true }).click();
-  const wallLoops = process(page).getByRole("textbox", { name: "wall_loops", exact: true });
-  await commit(wallLoops, "3");
+  await process(page).getByRole("tab", { name: "Quality", exact: true }).click();
+  const flow = process(page).getByRole("textbox", { name: "top_solid_infill_flow_ratio", exact: true });
+  await commit(flow, "1.1");
   await process(page).getByRole("tab", { name: "Speed", exact: true }).click();
   await sync(page).click();
   await expect(notice).toContainText("No modifications need to be copied.");
   await notice.getByRole("button", { name: "OK", exact: true }).click();
   await expect(ask).toHaveCount(0);
+  await process(page).getByRole("tab", { name: "Quality", exact: true }).click();
+  await sync(page).click();
+  await expect(ask).toBeVisible();
+  await expect(ask.getByRole("row").filter({ hasText: "Top surface flow ratio" })).toHaveCount(1);
+  await ask.getByRole("button", { name: "No", exact: true }).click();
 });
 
 test("a one-extruder printer has no synchronize button", async ({ page }) => {

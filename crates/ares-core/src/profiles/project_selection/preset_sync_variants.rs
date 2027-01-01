@@ -19,14 +19,14 @@ pub struct SyncVariantRow {
     pub values: Vec<Option<String>>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize)]
 pub struct SyncColumn {
     pub title: String,
     pub name: String,
     pub slot: usize,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, serde::Deserialize)]
 pub struct SyncColumns {
     pub columns: Vec<SyncColumn>,
     pub source: usize,

@@ -261,4 +261,69 @@ impl PresetCatalog {
     pub fn unsaved_header(&self, name: &str, transfer: bool) -> String {
         ares_core::unsaved_header(name, transfer)
     }
+
+    #[wasm_bindgen(js_name = presetSyncVariantRows)]
+    pub fn preset_sync_variant_rows(&self, kind: &str, request: &str) -> Result<String, JsValue> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Request {
+            name: String,
+            edits: String,
+            page_options: String,
+            columns: String,
+        }
+        let request: Request =
+            serde_json::from_str(request).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let edits = ConfigOverrides::from_json(request.edits.as_bytes())
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let page_options: Vec<String> = serde_json::from_str(&request.page_options)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let page_options: Vec<&str> = page_options.iter().map(String::as_str).collect();
+        let columns: ares_core::SyncColumns = serde_json::from_str(&request.columns)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let rows = ares_core::preset_sync_variant_rows(
+            self.catalog_json(),
+            PresetRef {
+                kind,
+                name: &request.name,
+            },
+            &edits,
+            &page_options,
+            &columns,
+        )
+        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        serde_json::to_string(&rows).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = presetSyncVariantApply)]
+    pub fn preset_sync_variant_apply(&self, kind: &str, request: &str) -> Result<String, JsValue> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Request {
+            name: String,
+            edits: String,
+            columns: String,
+            ticked: String,
+        }
+        let request: Request =
+            serde_json::from_str(request).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let edits = ConfigOverrides::from_json(request.edits.as_bytes())
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let columns: ares_core::SyncColumns = serde_json::from_str(&request.columns)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let ticked: Vec<(String, usize)> =
+            serde_json::from_str(&request.ticked).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        let config = ares_core::preset_sync_variant_apply(
+            self.catalog_json(),
+            PresetRef {
+                kind,
+                name: &request.name,
+            },
+            &edits,
+            &columns,
+            &ticked,
+        )
+        .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        serde_json::to_string(&config).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
 }

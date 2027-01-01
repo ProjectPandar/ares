@@ -537,6 +537,42 @@ export class PresetCatalog extends PresetCatalogBase {
   }
 
   /** Releases the worker's catalog. */
+
+  async presetSyncVariantRows(
+    kind: PresetKind,
+    name: string,
+    edits: Record<string, string | string[]>,
+    pageOptions: string[],
+    columns: unknown,
+  ): Promise<{ option: string; values: (string | null)[] }[]> {
+    return (await this.call({
+      kind: "catalogPresetSyncRows",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      edits: JSON.stringify(edits),
+      pageOptions: JSON.stringify(pageOptions),
+      columns: JSON.stringify(columns),
+    } as never)) as never;
+  }
+  async presetSyncVariantApply(
+    kind: PresetKind,
+    name: string,
+    edits: Record<string, string | string[]>,
+    columns: unknown,
+    ticked: [string, number][],
+  ): Promise<OptionMap> {
+    return (await this.call({
+      kind: "catalogPresetSyncApply",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      edits: JSON.stringify(edits),
+      columns: JSON.stringify(columns),
+      ticked: JSON.stringify(ticked),
+    } as never)) as OptionMap;
+  }
+
   async free(): Promise<void> {
     await this.call({ kind: "catalogFree", catalogId: this.catalogId });
   }

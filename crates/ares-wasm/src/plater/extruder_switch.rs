@@ -11,7 +11,7 @@ pub fn process_extruder_switch(input: &str) -> Result<String, JsValue> {
 }
 
 #[wasm_bindgen(js_name = processExtruderSyncColumns)]
-pub fn process_extruder_sync_columns(input: &str, source_slot: usize) -> Result<String, JsValue> {
-    let columns = ares_core::process_extruder_sync_columns(input, source_slot).map_err(js_error)?;
+pub fn process_extruder_sync_columns(input: &str, tag_index: usize) -> Result<String, JsValue> {
+    let columns = ares_core::process_extruder_sync_columns(input, tag_index).map_err(js_error)?;
     serde_json::to_string(&columns).map_err(|error| JsValue::from_str(&error.to_string()))
 }

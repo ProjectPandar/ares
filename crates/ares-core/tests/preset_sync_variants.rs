@@ -41,7 +41,7 @@ fn ref_p() -> PresetRef<'static> {
 
 #[test]
 fn both_columns_dirty_gives_one_row() {
-    let input = catalog(r#"["150","200","150"]"#);
+    let input = catalog(r#"["200","200","200"]"#);
     let edits = ConfigOverrides::from_json(br#"{"outer_wall_speed":["150","200","150"]}"#).unwrap();
     let rows =
         preset_sync_variant_rows(&input, ref_p(), &edits, &["outer_wall_speed"], &columns(0))
@@ -55,7 +55,7 @@ fn both_columns_dirty_gives_one_row() {
 
 #[test]
 fn only_the_target_dirty_gives_no_row() {
-    let input = catalog(r#"["200","150","200"]"#);
+    let input = catalog(r#"["200","200","200"]"#);
     let edits = ConfigOverrides::from_json(br#"{"outer_wall_speed":["200","150","200"]}"#).unwrap();
     let rows =
         preset_sync_variant_rows(&input, ref_p(), &edits, &["outer_wall_speed"], &columns(0))
@@ -65,7 +65,7 @@ fn only_the_target_dirty_gives_no_row() {
 
 #[test]
 fn short_vector_uses_first_value_and_apply_writes_two_values() {
-    let input = catalog(r#"["150"]"#);
+    let input = catalog(r#"["200"]"#);
     let edits = ConfigOverrides::from_json(br#"{"outer_wall_speed":["150"]}"#).unwrap();
     let two = SyncColumns {
         columns: vec![
@@ -99,7 +99,7 @@ fn short_vector_uses_first_value_and_apply_writes_two_values() {
 
 #[test]
 fn three_columns_apply_leaves_the_third_alone() {
-    let input = catalog(r#"["150","200","250"]"#);
+    let input = catalog(r#"["200","200","250"]"#);
     let edits = ConfigOverrides::from_json(br#"{"outer_wall_speed":["150","200","250"]}"#).unwrap();
     let rows =
         preset_sync_variant_rows(&input, ref_p(), &edits, &["outer_wall_speed"], &columns(0))
@@ -125,7 +125,7 @@ fn three_columns_apply_leaves_the_third_alone() {
 
 #[test]
 fn hybrid_tag_chooses_the_right_extruder_and_high_flow_targets() {
-    let input = r#"{"modelId":"","bbl":true,"extruderCount":2,"extruderType":["DirectDrive","DirectDrive"],"extruderVariantList":["Direct Drive Standard,Direct Drive High Flow","Direct Drive Standard,Direct Drive High Flow"],"nozzleVolumeType":["HighFlow","Hybrid"],"printExtruderId":[1,1,2,2],"printExtruderVariant":["Direct Drive Standard","Direct Drive High Flow","Direct Drive Standard","Direct Drive High Flow"]}"#;
+    let input = r#"{"modelId":"","bbl":true,"extruderCount":2,"extruderType":["Direct Drive","Direct Drive"],"extruderVariantList":["Direct Drive Standard,Direct Drive High Flow","Direct Drive Standard,Direct Drive High Flow"],"nozzleVolumeType":["High Flow","Hybrid"],"printExtruderId":[1,1,2,2],"printExtruderVariant":["Direct Drive Standard","Direct Drive High Flow","Direct Drive Standard","Direct Drive High Flow"]}"#;
     let columns = ares_core::process_extruder_sync_columns(input, 2).unwrap();
     assert_eq!(
         columns
@@ -144,4 +144,10 @@ fn hybrid_tag_chooses_the_right_extruder_and_high_flow_targets() {
         vec!["left nozzle", "right nozzle"]
     );
     assert_eq!(columns.source, 1);
+    let no_slot = input.replace(
+        r#""printExtruderId":[1,1,2,2]"#,
+        r#""printExtruderId":[1,1]"#,
+    );
+    let columns = ares_core::process_extruder_sync_columns(&no_slot, 2).unwrap();
+    assert!(columns.columns.is_empty());
 }

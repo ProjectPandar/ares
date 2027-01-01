@@ -345,6 +345,32 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "catalogPresetSyncRows";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      pageOptions: string;
+      columns: string;
+    }
+  | {
+      id: number;
+      kind: "catalogPresetSyncApply";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      edits: string;
+      columns: string;
+      ticked: string;
+    }
+  | {
+      id: number;
+      kind: "processExtruderSyncColumns";
+      config: string;
+      tagIndex: number;
+    }
+  | {
+      id: number;
       kind: "catalogPresetTransferOptions";
       catalogId: number;
       presetKind: PresetKind;

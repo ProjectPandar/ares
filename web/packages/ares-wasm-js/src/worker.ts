@@ -21,6 +21,7 @@ import init, {
   placementScene,
   printConfigDef,
   processExtruderSwitch,
+  processExtruderSyncColumns,
   readModelFile,
   readModelFileGeometry,
   readStepGeometry,
@@ -328,6 +329,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPresetSaveAs":
     case "catalogPresetChangeRows":
     case "catalogPresetCompare":
+    case "catalogPresetSyncRows":
+    case "catalogPresetSyncApply":
     case "catalogPresetTransferOptions":
     case "catalogPresetNames":
     case "catalogPresetTransfer":
@@ -547,6 +550,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
+    case "processExtruderSyncColumns":
+      return [JSON.parse(processExtruderSyncColumns(request.config, request.tagIndex)), []];
     case "configRules":
     case "configRulePrinterKeys":
     case "configRulePlateFilamentSelectors":

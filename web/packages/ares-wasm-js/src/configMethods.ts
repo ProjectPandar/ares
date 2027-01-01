@@ -70,6 +70,13 @@ export class ConfigMethods extends ViewerMethods {
     });
   }
 
+  processExtruderSyncColumns(
+    input: ProcessExtruderSwitchInput,
+    tagIndex: number,
+  ): Promise<{ columns: { title: string; name: string; slot: number }[]; source: number }> {
+    return this.#client.call({ kind: "processExtruderSyncColumns", config: JSON.stringify(input), tagIndex } as never);
+  }
+
   /** Field states and change outcome of the OrcaSlicer 2.5.5 `ConfigManipulation` rules. */
   evaluateConfigRules(request: ConfigRulesRequest): Promise<ConfigRulesResult> {
     return this.#client.call({

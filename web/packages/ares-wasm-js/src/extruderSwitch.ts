@@ -16,4 +16,6 @@ export type ExtruderSwitchTag = { label: string; slot: number | null };
 /** The tags, none when the switch is inactive, and the slot bound without a switch. */
 export type ProcessExtruderSwitch = { tags: ExtruderSwitchTag[]; slot: number | null };
 
-export type ExtruderSwitchRequest = { id: number; kind: "processExtruderSwitch"; config: string };
+export type ExtruderSwitchRequest =
+  | { id: number; kind: "processExtruderSwitch"; config: string }
+  | { id: number; kind: "processExtruderSyncColumns"; config: string; tagIndex: number };
