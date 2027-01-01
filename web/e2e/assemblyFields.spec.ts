@@ -202,4 +202,11 @@ test("the assembly tool row keeps Color Painting and the bar, and stays beside t
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   }
+  const slots = page.getByRole("toolbar", { name: "Filaments" });
+  const stripBox = (await slots.boundingBox())!;
+  for (const button of await slots.getByRole("button").all()) {
+    const box = (await button.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(stripBox.x - 0.5);
+    expect(box.x + box.width).toBeLessThanOrEqual(stripBox.x + stripBox.width + 0.5);
+  }
 });

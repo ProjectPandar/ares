@@ -358,6 +358,10 @@
 }
 
 @media (max-width: 640px) {
+  .assembly-filaments {
+    top: 56px;
+    max-width: calc(100% - 16px);
+  }
   .assembly-tools {
     top: 100%;
     left: 50%;
