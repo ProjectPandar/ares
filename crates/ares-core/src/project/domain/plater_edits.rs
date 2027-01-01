@@ -223,6 +223,21 @@ impl Project {
             self.order_objects(order);
         }
         self.replay_printable_auto_drop(edits);
+        for &((object_id, instance_id), label) in &edits.labels {
+            let Some(object) = self
+                .objects
+                .iter_mut()
+                .find(|object| object.id() == object_id)
+            else {
+                continue;
+            };
+            object
+                .instances
+                .iter_mut()
+                .chain(&mut object.import_instances)
+                .filter(|instance| instance.instance_id() == instance_id)
+                .for_each(|instance| apply_label(instance, label));
+        }
         if let Some((x, y)) = &edits.wipe_tower {
             let floats =
                 |values: &[f64]| OrcaFloats(values.iter().copied().map(OrcaFloat).collect());
@@ -374,6 +389,12 @@ impl Project {
 
     pub(crate) fn retain_objects(&mut self, ids: &std::collections::BTreeSet<u32>) {
         self.objects.retain(|object| ids.contains(&object.id()));
+    }
+}
+
+fn apply_label(instance: &mut crate::ProjectInstance, label: u32) {
+    if instance.identify_id() != label {
+        instance.set_unique_label(label);
     }
 }
 

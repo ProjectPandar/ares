@@ -116,3 +116,11 @@ path = "tests/user_filament_rules.rs"
 [[test]]
 name = "bed_shape"
 path = "tests/bed_shape.rs"
+
+[[test]]
+name = "project_preset_warning"
+path = "tests/project_preset_warning.rs"
+
+[[test]]
+name = "project_repeated_instance_labels"
+path = "tests/project_repeated_instance_labels.rs"

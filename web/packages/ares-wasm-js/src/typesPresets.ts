@@ -15,6 +15,14 @@ export interface PresetBundleMetadata {
   updated_time: number;
 }
 
+/** `PresetBundle::validate_presets` result for an archive before its project loads. */
+export type ProjectPresetWarningKind = "modified_gcode" | "customized_presets";
+
+export interface ProjectPresetWarning {
+  kind: ProjectPresetWarningKind;
+  names: string[];
+}
+
 /** Native archive-load metadata; raw/deferred masks retain every requested bit. */
 export interface ThreeMfImportInfo {
   origin: "From_Orca" | "From_BBS" | "From_Prusa" | "From_Other";
@@ -24,6 +32,7 @@ export interface ThreeMfImportInfo {
   deferred_strategy_mask: number;
   effective_strategy: "project" | "geometry";
   message: string | null;
+  preset_warning: ProjectPresetWarning | null;
 }
 
 /** `parsePresetBundle` result: one entry of the catalog's `imports`. */

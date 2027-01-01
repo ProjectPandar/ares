@@ -109,7 +109,7 @@ test("auto flush off keeps the flushing matrix on a flow switch", async ({ page 
         nozzleVolumeTypes: {},
         preferredFilamentMapMode: "Auto For Flush",
         useInches: false,
-        preferences: { autoCalculateFlush: "disabled" },
+        preferences: { autoCalculateFlush: "disabled", noWarnWhenModifiedGcodes: true },
       }),
     );
   });
