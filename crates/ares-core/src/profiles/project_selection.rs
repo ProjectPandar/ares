@@ -14,6 +14,7 @@ mod preset_delete_replacement;
 pub(in crate::profiles) mod preset_editor;
 mod preset_name;
 mod preset_save;
+mod preset_sync_variants;
 mod preset_temperature;
 mod preset_transfer;
 mod project_options;
@@ -34,6 +35,9 @@ pub use preset_name::{
 pub use preset_save::{
     PresetSaveOptions, preset_save_as, preset_save_as_with_options, process_save_as,
     process_save_as_with_options,
+};
+pub use preset_sync_variants::{
+    SyncVariantRow, preset_sync_variant_apply, preset_sync_variant_rows,
 };
 pub use preset_temperature::preset_temperature_warning;
 pub use preset_transfer::{

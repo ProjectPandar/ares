@@ -104,7 +104,7 @@ fn variant_keys(kind: crate::ProfileKind) -> (&'static str, &'static str) {
     }
 }
 
-fn has_variant_option(kind: crate::ProfileKind, base: &str) -> bool {
+pub(super) fn has_variant_option(kind: crate::ProfileKind, base: &str) -> bool {
     match kind {
         crate::ProfileKind::Process => crate::print_options_with_variant().contains(&base),
         crate::ProfileKind::Filament => crate::filament_options_with_variant().contains(&base),

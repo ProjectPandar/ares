@@ -94,3 +94,7 @@ path = "tests/object_table.rs"
 [[test]]
 name = "hidden_gcode_flavors"
 path = "tests/hidden_gcode_flavors.rs"
+
+[[test]]
+name = "preset_sync_variants"
+path = "tests/preset_sync_variants.rs"
