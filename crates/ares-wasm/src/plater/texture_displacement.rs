@@ -1,7 +1,7 @@
 use super::{PlaterSession, js_error};
+use ares_core::TexturePreviewOutcome;
 use ares_core::texture_displacement::{
-    TextureDisplacementLayer, TextureDisplacementOptions, layer_color_texture_rgba,
-    layer_height_texture_rgba,
+    TextureDisplacementLayer, TextureDisplacementOptions, layer_texture_rgba,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -12,19 +12,97 @@ struct TextureMeta {
     path: String,
 }
 
-#[derive(Serialize)]
-struct PreviewPartJson<'a> {
+#[wasm_bindgen]
+pub struct PreviewPartData {
     volume: u32,
-    vertices: &'a [[f32; 3]],
-    indices: &'a [[u32; 3]],
-    colors: &'a [u8],
+    vertices: Vec<f32>,
+    indices: Vec<u32>,
+    runs: Vec<u32>,
 }
 
-#[derive(Serialize)]
-struct PreviewJson<'a> {
+#[wasm_bindgen]
+impl PreviewPartData {
+    #[wasm_bindgen(getter)]
+    pub fn volume(&self) -> u32 {
+        self.volume
+    }
+
+    #[wasm_bindgen(js_name = takeVertices)]
+    pub fn take_vertices(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.vertices)
+    }
+
+    #[wasm_bindgen(js_name = takeIndices)]
+    pub fn take_indices(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.indices)
+    }
+
+    /// `(entry, start, count)` triples: triangles of each colour run in the sorted index buffer.
+    #[wasm_bindgen(js_name = takeRuns)]
+    pub fn take_runs(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.runs)
+    }
+}
+
+#[wasm_bindgen]
+pub struct PreviewOutcomeData {
     canceled: bool,
-    palette: &'a [[f32; 3]],
-    parts: Vec<PreviewPartJson<'a>>,
+    palette: Vec<f32>,
+    parts: Vec<Option<PreviewPartData>>,
+}
+
+impl PreviewOutcomeData {
+    fn new(outcome: TexturePreviewOutcome) -> Self {
+        Self {
+            canceled: outcome.canceled,
+            palette: outcome
+                .palette
+                .iter()
+                .flat_map(|entry| entry.iter().copied())
+                .collect(),
+            parts: outcome
+                .parts
+                .into_iter()
+                .map(|part| {
+                    let mut runs = Vec::with_capacity(part.runs.len() * 3);
+                    for run in part.runs {
+                        runs.extend_from_slice(&[run.entry, run.start, run.count]);
+                    }
+                    Some(PreviewPartData {
+                        volume: part.volume_id,
+                        vertices: part.vertices.iter().flatten().copied().collect(),
+                        indices: part.indices.iter().flatten().copied().collect(),
+                        runs,
+                    })
+                })
+                .collect(),
+        }
+    }
+}
+
+#[wasm_bindgen]
+impl PreviewOutcomeData {
+    #[wasm_bindgen(getter)]
+    pub fn canceled(&self) -> bool {
+        self.canceled
+    }
+
+    pub fn len(&self) -> u32 {
+        self.parts.len() as u32
+    }
+
+    #[wasm_bindgen(js_name = takePart)]
+    pub fn take_part(&mut self, index: usize) -> Result<PreviewPartData, JsValue> {
+        self.parts
+            .get_mut(index)
+            .and_then(Option::take)
+            .ok_or_else(|| js_error("Preview part index out of range"))
+    }
+
+    #[wasm_bindgen(js_name = takePalette)]
+    pub fn take_palette(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.palette)
+    }
 }
 
 #[derive(Serialize)]
@@ -196,14 +274,15 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// The Normal preview: the displaced meshes of every painted part, never written back to the project.
+    /// The Normal preview: the displaced meshes of every painted part, returned as typed arrays
+    /// (vertices, indices sorted by palette entry, `(entry, start, count)` runs and the palette).
     /// `cancel` is an `Int32Array` over a shared buffer; nonzero stops the run and returns `canceled`.
     #[wasm_bindgen(js_name = previewTextureDisplacement)]
     pub fn preview_texture_displacement(
         &self,
         object: u32,
         cancel: Option<js_sys::Int32Array>,
-    ) -> Result<String, JsValue> {
+    ) -> Result<PreviewOutcomeData, JsValue> {
         let mut callback = |_: i32| -> bool {
             match &cancel {
                 Some(flag) => js_sys::Atomics::load::<js_sys::Int32Array>(flag, 0)
@@ -215,28 +294,18 @@ impl PlaterSession {
             .session
             .preview_texture_displacement(object, Some(&mut callback))
             .map_err(js_error)?;
-        let parts = outcome
-            .parts
-            .iter()
-            .map(|part| PreviewPartJson {
-                volume: part.volume_id,
-                vertices: &part.vertices,
-                indices: &part.indices,
-                colors: &part.triangle_color,
-            })
-            .collect();
-        serde_json::to_string(&PreviewJson {
-            canceled: outcome.canceled,
-            palette: &outcome.palette,
-            parts,
-        })
-        .map_err(js_error)
+        Ok(PreviewOutcomeData::new(outcome))
     }
 
-    /// The active layer's height image for the Fast shader, box-filtered to at most 2048 px:
-    /// `[width u32 LE, height u32 LE, RGBA bytes]`.
-    #[wasm_bindgen(js_name = textureLayerHeight)]
-    pub fn texture_layer_height(&self, object: u32, slot: i32) -> Result<Vec<u8>, JsValue> {
+    /// The active layer's image for the Fast shader, box-filtered to at most 2048 px:
+    /// `[width u32 LE, height u32 LE, RGBA bytes]`; `color` selects the colour upload (empty for grey).
+    #[wasm_bindgen(js_name = textureLayerImage)]
+    pub fn texture_layer_image(
+        &self,
+        object: u32,
+        slot: i32,
+        color: bool,
+    ) -> Result<Vec<u8>, JsValue> {
         let (layers, _) = self
             .session
             .texture_layers_and_options(object)
@@ -245,7 +314,7 @@ impl PlaterSession {
             .into_iter()
             .find(|layer| layer.slot == slot)
             .ok_or_else(|| js_error("No such texture layer"))?;
-        let Some((width, height, rgba)) = layer_height_texture_rgba(&layer, 2048) else {
+        let Some((width, height, rgba)) = layer_texture_rgba(&layer, 2048, color) else {
             return Ok(Vec::new());
         };
         let mut out = Vec::with_capacity(8 + rgba.len());
@@ -255,28 +324,8 @@ impl PlaterSession {
         Ok(out)
     }
 
-    /// The active layer's colour image for the Fast shader, `[width, height, RGBA]`; empty when grey.
-    #[wasm_bindgen(js_name = textureLayerColor)]
-    pub fn texture_layer_color(&self, object: u32, slot: i32) -> Result<Vec<u8>, JsValue> {
-        let (layers, _) = self
-            .session
-            .texture_layers_and_options(object)
-            .map_err(js_error)?;
-        let layer = layers
-            .into_iter()
-            .find(|layer| layer.slot == slot)
-            .ok_or_else(|| js_error("No such texture layer"))?;
-        let Some((width, height, rgba)) = layer_color_texture_rgba(&layer, 2048) else {
-            return Ok(Vec::new());
-        };
-        let mut out = Vec::with_capacity(8 + rgba.len());
-        out.extend_from_slice(&(width as u32).to_le_bytes());
-        out.extend_from_slice(&(height as u32).to_le_bytes());
-        out.extend_from_slice(&rgba);
-        Ok(out)
-    }
-
-    /// The active layer's cylindrical/spherical projection frame: JSON `{mode, center, axis}`.
+    /// The active layer's cylindrical/spherical projection frame for the Fast shader:
+    /// JSON `{mode, center, axis}`.
     #[wasm_bindgen(js_name = textureLayerFrame)]
     pub fn texture_layer_frame(&self, object: u32, slot: i32) -> Result<String, JsValue> {
         let (mode, center, axis) = self

@@ -86,7 +86,7 @@ export class PlaterTextureDisplacementMethods extends PlaterPaintMethods {
     return this.edit({ op: "eraseWholeModelTexture", object, slot });
   }
 
-  /** The Normal preview's displaced meshes, never written back to the project; `cancel[0]` stops the run. */
+  /** The Normal preview's displaced meshes as typed arrays, never written back to the project. */
   async previewTextureDisplacement(object: number, cancel?: Int32Array): Promise<TexturePreview> {
     return (await this.request({
       kind: "platerPreviewTextureDisplacement",
@@ -96,23 +96,14 @@ export class PlaterTextureDisplacementMethods extends PlaterPaintMethods {
     })) as TexturePreview;
   }
 
-  /** The active layer's height image for the Fast shader: `[width, height, RGBA]`; empty when missing. */
-  async textureLayerHeight(object: number, slot: number): Promise<Uint8Array> {
+  /** The active layer's image for the Fast shader: `[width, height, RGBA]`; empty when missing/grey. */
+  async textureLayerImage(object: number, slot: number, color = false): Promise<Uint8Array> {
     return (await this.request({
-      kind: "platerTextureLayerHeight",
+      kind: "platerTextureLayerImage",
       sessionId: this.sessionId,
       object,
       slot,
-    })) as Uint8Array;
-  }
-
-  /** The active layer's colour image for the Fast shader: `[width, height, RGBA]`; empty when grey. */
-  async textureLayerColor(object: number, slot: number): Promise<Uint8Array> {
-    return (await this.request({
-      kind: "platerTextureLayerColor",
-      sessionId: this.sessionId,
-      object,
-      slot,
+      color,
     })) as Uint8Array;
   }
 

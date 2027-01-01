@@ -67,14 +67,18 @@ export interface TextureBakeOutcome {
 
 export interface TexturePreviewPart {
   volume: number;
-  vertices: number[][];
-  indices: number[][];
-  colors: number[];
+  /** xyz triples per vertex. */
+  vertices: Float32Array;
+  /** Three vertex indices per triangle, sorted by palette entry. */
+  indices: Uint32Array;
+  /** `(entry, start, count)` triples for each colour run in the index buffer. */
+  runs: Uint32Array;
 }
 
 export interface TexturePreview {
   canceled: boolean;
-  palette: [number, number, number][];
+  /** RGB triples of the printable palette. */
+  palette: Float32Array;
   parts: TexturePreviewPart[];
 }
 

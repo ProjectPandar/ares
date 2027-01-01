@@ -586,8 +586,14 @@ export type WorkerRequest =
       object: number;
       cancel?: Int32Array;
     }
-  | { id: number; kind: "platerTextureLayerHeight"; sessionId: number; object: number; slot: number }
-  | { id: number; kind: "platerTextureLayerColor"; sessionId: number; object: number; slot: number }
+  | {
+      id: number;
+      kind: "platerTextureLayerImage";
+      sessionId: number;
+      object: number;
+      slot: number;
+      color: boolean;
+    }
   | { id: number; kind: "platerTextureLayerFrame"; sessionId: number; object: number; slot: number }
   | {
       id: number;

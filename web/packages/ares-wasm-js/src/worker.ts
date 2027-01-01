@@ -521,14 +521,26 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const picture = session(request.sessionId).texturePicture(request.object, request.slot);
       return picture ? [picture, [picture.buffer]] : [undefined, []];
     }
-    case "platerPreviewTextureDisplacement":
-      return [JSON.parse(session(request.sessionId).previewTextureDisplacement(request.object, request.cancel)), []];
-    case "platerTextureLayerHeight": {
-      const bytes = session(request.sessionId).textureLayerHeight(request.object, request.slot);
-      return [bytes, [bytes.buffer]];
+    case "platerPreviewTextureDisplacement": {
+      const data = session(request.sessionId).previewTextureDisplacement(request.object, request.cancel);
+      const canceled = data.canceled;
+      const palette = data.takePalette();
+      const parts = [];
+      const transfer: Transferable[] = [palette.buffer];
+      for (let index = 0; index < data.len(); index += 1) {
+        const part = data.takePart(index);
+        const vertices = part.takeVertices();
+        const indices = part.takeIndices();
+        const runs = part.takeRuns();
+        parts.push({ volume: part.volume, vertices, indices, runs });
+        transfer.push(vertices.buffer, indices.buffer, runs.buffer);
+        part.free();
+      }
+      data.free();
+      return [{ canceled, palette, parts }, transfer];
     }
-    case "platerTextureLayerColor": {
-      const bytes = session(request.sessionId).textureLayerColor(request.object, request.slot);
+    case "platerTextureLayerImage": {
+      const bytes = session(request.sessionId).textureLayerImage(request.object, request.slot, request.color);
       return [bytes, [bytes.buffer]];
     }
     case "platerTextureLayerFrame":
