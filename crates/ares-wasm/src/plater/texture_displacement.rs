@@ -302,12 +302,20 @@ impl PlaterSession {
     pub fn select_texture_visible_faces(
         &mut self,
         object: u32,
+        instance: usize,
         slot: u8,
         pose_json: &str,
     ) -> Result<(), JsValue> {
         let pose: ViewPose = serde_json::from_str(pose_json).map_err(js_error)?;
         self.session
-            .select_texture_visible_faces(object, slot, pose.eye, pose.forward, pose.ortho)
+            .select_texture_visible_faces(
+                object,
+                instance,
+                slot,
+                pose.eye,
+                pose.forward,
+                pose.ortho,
+            )
             .map_err(js_error)
     }
 

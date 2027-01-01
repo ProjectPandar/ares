@@ -117,6 +117,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "captureTextureViewProjection":
       return session.captureTextureViewProjection(
         edit.object,
+        edit.instance,
         edit.slot,
         JSON.stringify({ right: edit.right, up: edit.up }),
         edit.setMethod,
@@ -124,6 +125,7 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "selectTextureVisibleFaces":
       return session.selectTextureVisibleFaces(
         edit.object,
+        edit.instance,
         edit.slot,
         JSON.stringify({ eye: edit.eye, forward: edit.forward, ortho: edit.ortho }),
       );

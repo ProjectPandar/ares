@@ -59,6 +59,7 @@ export type PlaterEdit =
   | {
       op: "captureTextureViewProjection";
       object: number;
+      instance: number;
       slot: number;
       right: [number, number, number];
       up: [number, number, number];
@@ -68,6 +69,7 @@ export type PlaterEdit =
   | {
       op: "selectTextureVisibleFaces";
       object: number;
+      instance: number;
       slot: number;
       eye: [number, number, number];
       forward: [number, number, number];

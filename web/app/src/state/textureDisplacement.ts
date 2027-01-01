@@ -184,14 +184,21 @@ export async function openTexturePanel(object: number) {
 }
 
 export async function captureTextureView(object: number, slot: number, setMethod: boolean) {
-  const { plater, currentPlate } = useApp.getState();
+  const { plater, currentPlate, selectedInstance } = useApp.getState();
   if (!plater) return;
   const axes = shortcutHost().cameraAxes?.();
   if (!axes) return;
   cancelTexturePreview();
   takeSnapshot("Capture current view for texture displacement", true);
   try {
-    const layout = await plater.captureTextureViewProjection(object, slot, axes.right, axes.up, setMethod);
+    const layout = await plater.captureTextureViewProjection(
+      object,
+      selectedInstance ?? 0,
+      slot,
+      axes.right,
+      axes.up,
+      setMethod,
+    );
     if (useApp.getState().plater !== plater) return;
     applyLayout(layout, currentPlate);
     await refreshTextureState(object);
@@ -202,14 +209,21 @@ export async function captureTextureView(object: number, slot: number, setMethod
 }
 
 export async function selectTextureVisibleFaces(object: number, slot: number) {
-  const { plater, currentPlate } = useApp.getState();
+  const { plater, currentPlate, selectedInstance } = useApp.getState();
   if (!plater) return;
   const pose = shortcutHost().cameraAxes?.();
   if (!pose) return;
   cancelTexturePreview();
   takeSnapshot("Select visible faces for texture displacement", true);
   try {
-    const layout = await plater.selectTextureVisibleFaces(object, slot, pose.eye, pose.forward, pose.ortho);
+    const layout = await plater.selectTextureVisibleFaces(
+      object,
+      selectedInstance ?? 0,
+      slot,
+      pose.eye,
+      pose.forward,
+      pose.ortho,
+    );
     if (useApp.getState().plater !== plater) return;
     applyLayout(layout, currentPlate);
     await refreshTextureState(object);

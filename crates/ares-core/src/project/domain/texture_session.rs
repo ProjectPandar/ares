@@ -355,6 +355,7 @@ impl crate::project::Project {
     pub(crate) fn capture_texture_view_projection(
         &mut self,
         object_id: u32,
+        instance_index: usize,
         slot: i32,
         world_right: [f32; 3],
         world_up: [f32; 3],
@@ -374,7 +375,7 @@ impl crate::project::Project {
             .ok_or_else(|| SliceError::InvalidInput("No such model part".into()))?;
         let instance = entry
             .instances()
-            .first()
+            .get(instance_index)
             .ok_or_else(|| SliceError::InvalidInput("No such instance".into()))?;
         let transform = crate::texture_displacement::texture_displacement_volume_to_world(
             &volume.transform(),

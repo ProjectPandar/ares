@@ -350,44 +350,6 @@ pub(crate) fn closest_facet(vertices: &[Vector], faces: &[[u32; 3]], point: [f32
 mod closest_f32;
 pub(crate) use closest_f32::{closest_facet_f32, within_distance_f32};
 
-fn ray_hits_triangle(
-    origin: [f64; 3],
-    direction: [f64; 3],
-    a: [f64; 3],
-    b: [f64; 3],
-    c: [f64; 3],
-) -> bool {
-    let sub = |u: [f64; 3], v: [f64; 3]| [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
-    let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-    let cross = |u: [f64; 3], v: [f64; 3]| {
-        [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ]
-    };
-    let e1 = sub(b, a);
-    let e2 = sub(c, a);
-    let pvec = cross(direction, e2);
-    let det = dot(e1, pvec);
-    if det.abs() < 1e-14 {
-        return false;
-    }
-    let inv = 1.0 / det;
-    let tvec = sub(origin, a);
-    let u = dot(tvec, pvec) * inv;
-    if !(0.0..=1.0).contains(&u) {
-        return false;
-    }
-    let qvec = cross(tvec, e1);
-    let v = dot(direction, qvec) * inv;
-    if v < 0.0 || u + v > 1.0 {
-        return false;
-    }
-    let t = dot(e2, qvec) * inv;
-    t > 1e-9
-}
-
 fn ray_intersects_bounds(origin: [f64; 3], direction: [f64; 3], bounds: &Aabb) -> bool {
     let mut tmin = 0.0f64;
     let mut tmax = f64::INFINITY;
@@ -423,6 +385,7 @@ pub(crate) fn any_ray_hit(
     nodes: &[Node],
     origin: [f64; 3],
     direction: [f64; 3],
+    eps: f64,
 ) -> bool {
     if nodes.is_empty() {
         return false;
@@ -441,7 +404,9 @@ pub(crate) fn any_ray_hit(
                 let p = vertices[vertex as usize];
                 [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]
             });
-            if ray_hits_triangle(origin, direction, a, b, c) {
+            if crate::geometry::ray_triangle::intersect_triangle(origin, direction, [a, b, c], eps)
+                .is_some_and(|t| t > 0.0)
+            {
                 return true;
             }
         }
