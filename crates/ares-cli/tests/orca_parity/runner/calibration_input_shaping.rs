@@ -256,23 +256,11 @@ fn run_case(probe: &Path, case: Case) {
         ..CalibParams::default()
     };
     let rt = runtime();
-    let result = rt.block_on(async {
-        if case.damping {
-            PlaterSession::calibrate_input_shaping_damp(
-                model,
-                request(&presets, &base_overrides, model_name),
-                params,
-            )
-            .await
-        } else {
-            PlaterSession::calibrate_input_shaping_freq(
-                model,
-                request(&presets, &base_overrides, model_name),
-                params,
-            )
-            .await
-        }
-    });
+    let result = rt.block_on(PlaterSession::calibrate_input_shaping(
+        model,
+        request(&presets, &base_overrides, model_name),
+        params,
+    ));
     let (mut session, edits) = result.unwrap();
     let expected = &probe_result["prepare"];
     check_object_config(&session, &expected["object_config"], case.label);

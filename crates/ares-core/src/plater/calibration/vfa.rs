@@ -42,7 +42,9 @@ impl PlaterSession {
         }
         if params.nozzle_based_resize {
             let (xy, z) = vfa::scale(nozzle, layer_height);
-            if (xy - 1.0).abs() > vfa::EPSILON || (z - 1.0).abs() > vfa::EPSILON {
+            if (xy - 1.0).abs() > crate::calibration::EPSILON
+                || (z - 1.0).abs() > crate::calibration::EPSILON
+            {
                 self.project.scale_calibration_volume(0, [xy, xy, z]);
             }
         }

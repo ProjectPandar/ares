@@ -5,12 +5,11 @@ use super::Project;
 use crate::calibration::CalibrationPresetEdits;
 use crate::calibration::edits::{object_token, scalar_token, vector_tokens};
 use crate::calibration::input_shaping;
-use crate::{CalibParams, ProcessBrimType, ProcessInfillPattern, ProcessTimelapseType, SliceError};
+use crate::{ProcessBrimType, ProcessInfillPattern, ProcessTimelapseType, SliceError};
 
 impl Project {
     pub(crate) fn apply_input_shaping_calibration_settings(
         &mut self,
-        params: &CalibParams,
         damping: bool,
     ) -> Result<CalibrationPresetEdits, SliceError> {
         let mut edits = CalibrationPresetEdits::default();
@@ -207,7 +206,6 @@ impl Project {
         ] {
             self.set_object_option(0, key, Some(&token))?;
         }
-        let _ = params;
         Ok(edits)
     }
 

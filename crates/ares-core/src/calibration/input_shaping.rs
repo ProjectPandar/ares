@@ -1,10 +1,9 @@
 //! Input shaping frequency/damping calibration arithmetic
 //! (`Plater.cpp:17970-18103`, `GCode.cpp:6868-6890`).
 
+use super::EPSILON;
 use crate::GCodeFlavor;
 
-/// `libslic3r.h:52` `EPSILON`.
-pub(crate) const EPSILON: f64 = 1e-4;
 /// `Plater.cpp:17988,17993`: minimum machine junction deviation/jerk.
 pub(crate) const MIN_JUNCTION_DEVIATION: f64 = 0.25;
 pub(crate) const KLIPPER_MIN_JERK: f64 = 5.0;
@@ -46,7 +45,7 @@ use crate::options::InputShaperType;
 
 /// `input_shaper_types_for_flavor` (`Tab.cpp:6649-6683`): the shaper types
 /// the printer settings row offers for a flavor, including `Disable`.
-pub fn shaper_types_for_flavor(flavor: GCodeFlavor) -> Vec<InputShaperType> {
+pub fn input_shaper_types_for_flavor(flavor: GCodeFlavor) -> Vec<InputShaperType> {
     match flavor {
         GCodeFlavor::Klipper => vec![
             InputShaperType::Default,
@@ -76,16 +75,20 @@ pub fn shaper_types_for_flavor(flavor: GCodeFlavor) -> Vec<InputShaperType> {
 
 /// `calib_dlg.cpp:85-114` (`get_shaper_type_values`): flavor's allowed
 /// types with `Disable` skipped, falling back to `Default`.
-pub fn dialog_shaper_types(flavor: GCodeFlavor) -> Vec<String> {
-    let mut values: Vec<String> = shaper_types_for_flavor(flavor)
+pub fn input_shaper_type_names(flavor: GCodeFlavor, include_disable: bool) -> Vec<String> {
+    let mut values: Vec<String> = input_shaper_types_for_flavor(flavor)
         .into_iter()
-        .filter(|kind| *kind != InputShaperType::Disable)
+        .filter(|kind| include_disable || *kind != InputShaperType::Disable)
         .map(|kind| kind.as_str().to_owned())
         .collect();
     if values.is_empty() {
         values.push("Default".to_owned());
     }
     values
+}
+
+pub fn dialog_shaper_types(flavor: GCodeFlavor) -> Vec<String> {
+    input_shaper_type_names(flavor, false)
 }
 
 /// `calib_dlg.cpp:1191-1211,1410-1432`: the firmware compatibility note.

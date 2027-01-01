@@ -2,13 +2,12 @@
 //! generators (`GCodeWriter.cpp:58-65,428-560,599-645,728-780,854-925,
 //! 1155-1205,1288-1545`).
 
+use super::EPSILON;
 use super::pa_format::{axis_word, is_approx, quantize};
 use crate::GCodeFlavor;
 use crate::project_slice::gcode_emit::klipper_acceleration::append_klipper_accel_to_decel;
 use crate::project_slice::gcode_emit::motion::jerk;
 use crate::project_slice::gcode_emit::pressure_advance;
-
-const EPSILON: f64 = 1e-4;
 
 #[derive(Clone, Debug)]
 pub(crate) struct PaWriterConfig {

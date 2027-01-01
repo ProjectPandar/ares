@@ -1,6 +1,7 @@
 //! Source-cited constants and geometry cuts of `Plater::calib_temp`
 //! (`Plater.cpp:17448-17740`). Shared by the upright and belt preparations.
 
+use super::EPSILON;
 use crate::OrcaFloat;
 
 /// `base_temp_tower_nozzle_diameter` (`Plater.cpp:17449`).
@@ -9,8 +10,6 @@ pub(crate) const BASE_NOZZLE_DIAMETER: f64 = 0.4;
 pub(crate) const BASE_BLOCK_HEIGHT: f64 = 10.0;
 /// `base_temp_tower_temp_step` (`Plater.cpp:17451`).
 pub(crate) const TEMPERATURE_STEP: i32 = 5;
-/// `libslic3r.h:52` `EPSILON`.
-pub(crate) const EPSILON: f64 = 1e-4;
 
 /// The dialog's start temperature (`lround(params.start)`).
 pub(crate) fn rounded_temperature(value: f64) -> i32 {

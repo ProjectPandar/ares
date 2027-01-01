@@ -1,8 +1,7 @@
 //! `CalibPressureAdvance` drawing primitives (`calib.cpp:60-619`).
 
+use super::EPSILON;
 use super::pa_gcode::PaWriter;
-
-const EPSILON: f64 = 1e-4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DigitMode {

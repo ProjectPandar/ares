@@ -47,7 +47,8 @@ pub use cad::CadImportOptions;
 pub use calibration::{
     CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits, FlowRateParams,
     InputShapingDialogInfo, InputShapingValidation, VfaAdjustment, VfaDialogParams,
-    input_shaping_dialog_info, input_shaping_validation_message, vfa_adjustment,
+    input_shaper_type_names, input_shaper_types_for_flavor, input_shaping_dialog_info,
+    input_shaping_validation_message, vfa_adjustment,
 };
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,

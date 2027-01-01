@@ -5,7 +5,6 @@
 
 use super::super::selection;
 use crate::calibration::CalibrationPresetEdits;
-use crate::calibration::temperature;
 use crate::{
     BeltRotationAxis, CalibMode, CalibParams, PlaterSession, ProcessBrimType, ProcessSeamPosition,
     ProcessSeamScarfType, ProcessSupportBasePattern, ProcessSupportStyle, ProcessSupportType,
@@ -120,7 +119,7 @@ impl PlaterSession {
         }
         let angle_rad =
             -settings.printer.remaining.belt_slice_rotation_angle.0 * std::f64::consts::PI / 180.0;
-        if angle_rad.abs() <= temperature::EPSILON {
+        if angle_rad.abs() <= crate::calibration::EPSILON {
             return Ok(CalibrationPresetEdits::default());
         }
         let axis = settings.printer.remaining.belt_slice_rotation;

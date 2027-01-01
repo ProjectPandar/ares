@@ -1,12 +1,11 @@
 //! `Plater::calib_VFA` arithmetic (`Plater.cpp:17886-17968`,
 //! `GCode.cpp:6844-6852,10371-10402`, `calib.hpp:65-67`).
 
+use super::EPSILON;
 use serde::Serialize;
 
 use crate::{ConfigOverrides, FloatOrPercent, OrcaFloat, PresetCatalogHandle, SliceError};
 
-/// `libslic3r.h:52` `EPSILON`.
-pub(crate) const EPSILON: f64 = 1e-4;
 /// `calib.hpp:65`: printed layers per speed block.
 pub(crate) const LAYERS_PER_BLOCK: f64 = 25.0;
 /// `calib.hpp:66`: base block height of the reference model.

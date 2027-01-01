@@ -179,16 +179,8 @@ pub(super) fn append_machine_envelope(
     Ok(())
 }
 
-/// `GCodeWriter::set_input_shaping` (`GCodeWriter.cpp:395-481`): one
-/// `M593`/`SET_INPUT_SHAPER` line per flavor. The `full_gcode_comment`
-/// suffix is only emitted when G-code comments are enabled
-/// (`GCodeWriter.cpp:473-477`), which the smoke fixture leaves off.
-/// `GCodeWriter::set_input_shaping` (`GCodeWriter.cpp:395-481`) for the
-/// X axis / disable call: `Disable` zeroes freq/damp, switches to the
-/// all-axis `A`, and resets the type — but `disable` stays set so the
-/// `|| disable` guards still emit the zeroed params. `full_gcode_comment`
-/// suffix (`GCodeWriter.cpp:473-477`) is omitted — the smoke fixture
-/// leaves comments off.
+/// `GCodeWriter.cpp:473-477`: the ` ; Override input shaping` suffix is
+/// emitted only when G-code comments are enabled.
 fn suffix_comment(line: String, comment: bool) -> String {
     if line.is_empty() {
         return String::new();
@@ -200,8 +192,9 @@ fn suffix_comment(line: String, comment: bool) -> String {
     }
 }
 
-/// `GCodeWriter::set_input_shaping` (`GCodeWriter.cpp:643-712`) for the
-/// calibration switch's string shaper type and its flavor errors.
+/// `GCodeWriter::set_input_shaping` (`GCodeWriter.cpp:643-712`), shared by
+/// the machine-envelope start lines and the calibration switch, with the
+/// original's string shaper type and flavor errors.
 pub(in crate::project_slice::gcode_emit) fn set_input_shaping(
     flavor: crate::GCodeFlavor,
     axis: char,

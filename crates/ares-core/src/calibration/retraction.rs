@@ -1,9 +1,7 @@
 //! `Plater::calib_retraction` arithmetic (`Plater.cpp:17823-17884`,
 //! `GCode.cpp:6859-6866`).
 
-/// `libslic3r.h:52` `EPSILON`.
-pub(crate) const EPSILON: f64 = 1e-4;
-
+use super::EPSILON;
 /// `Plater.cpp:17842-17850`: the `float` layer height selected by nozzle.
 pub(crate) fn layer_height(nozzle_diameter: f32) -> f32 {
     if nozzle_diameter <= 0.1 {

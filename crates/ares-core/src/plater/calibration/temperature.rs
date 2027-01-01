@@ -69,7 +69,7 @@ impl PlaterSession {
         {
             super::cut_calibration(self, (0, 0), z, [true, false])?;
         }
-        if params.nozzle_based_resize && (scale - 1.0).abs() > temperature::EPSILON {
+        if params.nozzle_based_resize && (scale - 1.0).abs() > crate::calibration::EPSILON {
             self.project.scale_calibration_volume(0, [scale; 3]);
         }
         self.project.ensure_objects_on_bed(&[0]);
@@ -182,7 +182,7 @@ impl PlaterSession {
         }
         let radians =
             -settings.printer.remaining.belt_slice_rotation_angle.0 * std::f64::consts::PI / 180.0;
-        if radians.abs() > temperature::EPSILON {
+        if radians.abs() > crate::calibration::EPSILON {
             radians.abs()
         } else {
             0.0
@@ -233,7 +233,7 @@ impl PlaterSession {
                 super::cut_calibration(
                     self,
                     (object, 0),
-                    block_bottom + temperature::BASE_BLOCK_HEIGHT - temperature::EPSILON,
+                    block_bottom + temperature::BASE_BLOCK_HEIGHT - crate::calibration::EPSILON,
                     [false, true],
                 )?;
             }
@@ -241,11 +241,11 @@ impl PlaterSession {
                 super::cut_calibration(
                     self,
                     (object, 0),
-                    block_bottom + temperature::EPSILON,
+                    block_bottom + crate::calibration::EPSILON,
                     [true, false],
                 )?;
             }
-            if (scale - 1.0).abs() > temperature::EPSILON {
+            if (scale - 1.0).abs() > crate::calibration::EPSILON {
                 self.scale_instance(object, 0, [scale; 3])?;
             }
             self.project.ensure_objects_on_bed(&[object]);

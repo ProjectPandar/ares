@@ -2,6 +2,8 @@
 //! `Print.hpp:1348-1351,1588`, `Print.cpp:661-663`). They are caller state
 //! handed to one slice; they are never serialized into a project.
 
+pub(crate) const EPSILON: f64 = 1e-4;
+
 pub(crate) mod edits;
 pub(crate) mod flow_rate;
 pub(crate) mod input_shaping;
@@ -21,6 +23,7 @@ pub(crate) mod vfa;
 pub use edits::{CalibrationPresetEdit, CalibrationPresetEdits};
 pub use input_shaping::{
     InputShapingDialogInfo, InputShapingValidation, dialog_info as input_shaping_dialog_info,
+    input_shaper_type_names, input_shaper_types_for_flavor,
     validation_message as input_shaping_validation_message,
 };
 pub use vfa::{VfaAdjustment, VfaDialogParams, vfa_adjustment};
