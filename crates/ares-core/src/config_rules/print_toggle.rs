@@ -14,11 +14,11 @@ pub(crate) type ReloadCallback<'a> = &'a mut dyn FnMut(&mut DynamicPrintConfig, 
 
 /// `ConfigManipulation::toggle_print_fff_options` state and call recorder.
 pub(super) struct Toggle<'a> {
-    config: &'a mut DynamicPrintConfig,
-    facts: &'a ConfigRuleFacts,
-    calls: Vec<ConfigRuleCall>,
-    changes: Vec<ConfigRuleChange>,
-    reload: Option<ReloadCallback<'a>>,
+    pub(super) config: &'a mut DynamicPrintConfig,
+    pub(super) facts: &'a ConfigRuleFacts,
+    pub(super) calls: Vec<ConfigRuleCall>,
+    pub(super) changes: Vec<ConfigRuleChange>,
+    pub(super) reload: Option<ReloadCallback<'a>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +158,12 @@ impl Toggle<'_> {
             checked: false,
             values: Vec::new(),
         });
+    }
+
+    pub(super) fn values(&mut self, key: &'static str, values: Vec<String>) {
+        if let Some(call) = self.calls.iter_mut().rev().find(|call| call.key == key) {
+            call.values = values;
+        }
     }
 
     pub(super) fn label(&mut self, key: &'static str, label: &'static str, index: i32) {
