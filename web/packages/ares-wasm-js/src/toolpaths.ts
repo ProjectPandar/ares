@@ -469,6 +469,10 @@ export interface SliceResult {
   filamentChangeStats: FilamentChangeStatsSet;
   /** `GCodeProcessorResult::settings_ids` (`GCodeProcessor.hpp:224-236`). */
   settingsIds: { printer: string; print: string; filament: string[] };
+  /** `GCodeProcessorResult::bed_type` (`GCodeProcessor.hpp:426`). */
+  bedType: string;
+  /** `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`). */
+  beltTiltAngle: number;
   /** True when the preview was opened from a `.gcode` file (`Plater::m_only_gcode`). */
   onlyGcode: boolean;
   /** Preview data; `null` for `sliceStl`, which the engine does not record moves for yet. */

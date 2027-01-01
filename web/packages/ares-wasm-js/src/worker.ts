@@ -295,7 +295,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return stlResult(owned(await slice_stl(request.input, request.options)));
     case "openGcode": {
       replaceViewer();
-      return processedResult(openGcodeProcessed(request.input));
+      return processedResult(openGcodeProcessed(request.input, request.filename));
     }
     case "exportPlateSlicedFile": {
       const archive = owned(await exportPlateSlicedFile(request.input, request.filename, request.gcode));

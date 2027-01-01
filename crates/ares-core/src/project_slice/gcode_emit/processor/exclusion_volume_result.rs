@@ -10,6 +10,7 @@ impl Default for GCodeProcessorResult {
             filament_map: Vec::new(),
             filament_change_stats: Default::default(),
             settings_ids: Default::default(),
+            bed_type: Default::default(),
             moves: Default::default(),
             path_conflict: None,
             spiral_vase_mode: false,

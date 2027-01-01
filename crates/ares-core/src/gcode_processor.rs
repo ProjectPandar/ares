@@ -276,6 +276,9 @@ pub struct GCodeProcessorResult {
     pub filament_change_stats: FilamentChangeStatsSet,
     /// `GCodeProcessorResult::settings_ids` (`GCodeProcessor.hpp:224-236`).
     pub settings_ids: GCodeSettingsIds,
+    /// `GCodeProcessorResult::bed_type` (`GCodeProcessor.hpp:426`): the loaded
+    /// settings' `curr_bed_type` (`GCodeProcessor.cpp:3779-3781`).
+    pub bed_type: crate::ProjectBedType,
     pub moves: ChunkedMoves,
     pub path_conflict: Option<PathConflict>,
     pub spiral_vase_mode: bool,

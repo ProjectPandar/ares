@@ -105,6 +105,8 @@ export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transfe
       filamentMap: [],
       filamentChangeStats: ZERO_FILAMENT_CHANGE_STATS,
       settingsIds: { printer: "", print: "", filament: [] },
+      bedType: "",
+      beltTiltAngle: 0,
       onlyGcode: false,
     },
     [gcode.buffer],
@@ -125,11 +127,15 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let filamentMap: number[];
     let filamentChangeStats: SliceResult["filamentChangeStats"];
     let settingsIds: SliceResult["settingsIds"];
+    let bedType: string;
+    let beltTiltAngle: number;
     let onlyGcode: boolean;
     try {
       filamentMap = Array.from(output.filamentMap);
       filamentChangeStats = JSON.parse(output.filamentChangeStats) as SliceResult["filamentChangeStats"];
       settingsIds = JSON.parse(output.settingsIds) as SliceResult["settingsIds"];
+      bedType = output.bedType;
+      beltTiltAngle = output.beltTiltAngle;
       onlyGcode = output.onlyGcode;
       gcode = owned(output.takeGcode());
       vertices = output.takeVertices();
@@ -217,6 +223,8 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
         filamentMap: filamentMap!,
         filamentChangeStats: filamentChangeStats!,
         settingsIds: settingsIds!,
+        bedType: bedType!,
+        beltTiltAngle: beltTiltAngle!,
         onlyGcode: onlyGcode!,
       },
       [

@@ -11,7 +11,7 @@ export async function openGcodeFile(file: File) {
   });
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const result = await slicer.openGcode(bytes);
+    const result = await slicer.openGcode(bytes, file.name);
     setSliceResult(result, 0);
     useApp.setState({
       loadingFile: false,

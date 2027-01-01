@@ -175,6 +175,8 @@ export const checks = [
         filamentMap: number[];
         filamentChangeStats: FilamentChangeStatsSet;
         settingsIds: { printer: string; print: string; filament: string[] };
+        bedType: string;
+        beltTiltAngle: number;
         onlyGcode: boolean;
       }
     >

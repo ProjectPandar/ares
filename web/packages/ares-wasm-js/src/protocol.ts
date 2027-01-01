@@ -159,7 +159,7 @@ export type WorkerRequest =
       slot?: number;
     }
   | { id: number; kind: "sliceStl"; input: Uint8Array; options: string }
-  | { id: number; kind: "openGcode"; input: Uint8Array }
+  | { id: number; kind: "openGcode"; input: Uint8Array; filename: string }
   | {
       id: number;
       kind: "exportPlateSlicedFile";

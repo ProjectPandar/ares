@@ -367,6 +367,7 @@ fn complete_result(
         print: preset.print_settings_id.0.clone(),
         filament: preset.filament_settings_id.0.clone(),
     };
+    processor_result.bed_type = config.settings.project.print.curr_bed_type;
     crate::StreamedGCode {
         bytes_written,
         warnings: Vec::new(),

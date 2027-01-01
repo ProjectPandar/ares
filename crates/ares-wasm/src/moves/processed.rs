@@ -36,6 +36,8 @@ impl SliceOutput {
             filament_map: output.result.filament_map.clone(),
             filament_change_stats: output.result.filament_change_stats,
             settings_ids: output.result.settings_ids.clone(),
+            bed_type: output.result.bed_type.as_str().to_owned(),
+            belt_tilt_angle: output.result.belt_tilt_angle,
             only_gcode: false,
         }
     }

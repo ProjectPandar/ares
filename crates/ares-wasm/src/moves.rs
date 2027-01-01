@@ -24,6 +24,8 @@ pub struct SliceOutput {
     filament_map: Vec<i32>,
     filament_change_stats: FilamentChangeStatsSet,
     settings_ids: GCodeSettingsIds,
+    bed_type: String,
+    belt_tilt_angle: f32,
     only_gcode: bool,
 }
 
@@ -94,6 +96,18 @@ impl SliceOutput {
     #[wasm_bindgen(getter, js_name = settingsIds)]
     pub fn settings_ids(&self) -> String {
         serde_json::to_string(&self.settings_ids).expect("GCodeSettingsIds serializes")
+    }
+
+    /// `GCodeProcessorResult::bed_type` (`GCodeProcessor.hpp:426`).
+    #[wasm_bindgen(getter, js_name = bedType)]
+    pub fn bed_type(&self) -> String {
+        self.bed_type.clone()
+    }
+
+    /// `GCodeProcessorResult::belt_tilt_angle` (`GCodeProcessor.hpp:369-371`).
+    #[wasm_bindgen(getter, js_name = beltTiltAngle)]
+    pub fn belt_tilt_angle(&self) -> f32 {
+        self.belt_tilt_angle
     }
 
     /// True when the preview was opened from a `.gcode` file (`Plater::m_only_gcode`).

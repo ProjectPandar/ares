@@ -61,8 +61,8 @@ pub use extrusion_entity::ExtrusionRole;
 pub use gcode_open::open_gcode_preview;
 pub(crate) use gcode_processor::LayerFilaments;
 pub use gcode_processor::{
-    GCodeProcessorResult, MoveVertex, PrintEstimatedStatistics, PrintStatistics, ProcessedGCode,
-    SlicedArchive, SlicedArchiveObject, WindowSliceSnapshot,
+    EMoveType, GCodeProcessorResult, MoveVertex, PrintEstimatedStatistics, PrintStatistics,
+    ProcessedGCode, SlicedArchive, SlicedArchiveObject, WindowSliceSnapshot,
 };
 pub use gcode_sink::{
     FnSink, GCODE_OUTPUT_BLOCK_SIZE, GCodeSink, IoWriteSink, StreamedGCode, fn_sink,
