@@ -1,7 +1,7 @@
 use super::common::*;
 use ares_core::texture_displacement::{
-    DecodedHeightTexture, TextureDisplacementLayer, decode_colored_png, decode_height_texture,
-    decode_png, is_decodable_8bit_png, is_png,
+    DecodedHeightTexture, LayerImage, TextureDisplacementLayer, decode_colored_png,
+    decode_height_texture, decode_png, is_decodable_8bit_png, is_png,
 };
 
 fn crc32(bytes: &[u8]) -> u32 {
@@ -344,7 +344,7 @@ fn slice3_decode_matches_probe() {
 
         let expected = run_probe(&probe, &["s3_decode_height".into()], &bytes);
         let layer = TextureDisplacementLayer {
-            image_data: Some(bytes),
+            image_data: Some(LayerImage::new(bytes)),
             ..TextureDisplacementLayer::default()
         };
         let texture = decode_height_texture(&layer);

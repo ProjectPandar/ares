@@ -6,9 +6,7 @@ mod math;
 
 pub use math::{PREFER_PURE_DE, PaletteQuantizer};
 
-use super::{
-    DecodedHeightTexture, TextureDisplacementLayer, analyze_texture_detail, decode_height_texture,
-};
+use super::{TextureDisplacementLayer, analyze_texture_detail, decoded_raw_texture};
 
 pub(crate) const MAX_FILAMENT_STATES: i32 = 32;
 const MIX_TARGET_SAMPLES: usize = 1 << 20;
@@ -31,6 +29,10 @@ impl PrintableColor {
 
     pub fn a_percent(&self) -> i32 {
         (100.0 * f64::from(self.num) / f64::from(self.den)).round() as i32
+    }
+
+    pub fn lab(&self) -> [f32; 3] {
+        math::srgb_to_lab(self.rgb)
     }
 }
 
@@ -94,9 +96,7 @@ pub fn mix_targets(layers: &[TextureDisplacementLayer]) -> Vec<MixTarget> {
         if !layer.color_enabled || layer.empty() || analyze_texture_detail(layer).flat_colors {
             continue;
         }
-        let mut raw = layer.clone();
-        raw.smoothing = 0.0;
-        let tex: DecodedHeightTexture = decode_height_texture(&raw);
+        let tex = decoded_raw_texture(layer);
         if !tex.has_color() {
             continue;
         }

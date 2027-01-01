@@ -1,7 +1,7 @@
 use super::slice3_image::make_texture;
 use ares_core::texture_bake::IndexedTriangleSet;
 use ares_core::texture_displacement::{
-    BuildTextureDisplacementRequest, FacetsAnnotation, TextureBakeStats,
+    BuildTextureDisplacementRequest, FacetsAnnotation, LayerImage, TextureBakeStats,
     TextureDisplacementFacetsData, TextureDisplacementLayer, TextureDisplacementOptions,
     TextureProjectionMethod, Transform3d, build_texture_displacement,
 };
@@ -44,7 +44,7 @@ fn setup() -> (
     let mesh = box_mesh(80.0);
     let layer = TextureDisplacementLayer {
         slot: 0,
-        image_data: Some(make_texture(8, 8, false)),
+        image_data: Some(LayerImage::new(make_texture(8, 8, false))),
         depth_mm: 2.0,
         tiling_scale: 40.0,
         projection_method: TextureProjectionMethod::Triplanar,

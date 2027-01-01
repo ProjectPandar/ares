@@ -1,7 +1,7 @@
 //! The Fast preview's GPU uploads (`GLGizmoTextureDisplacement.cpp:397-470, 6608-6645`):
 //! the decoded layer box-filtered to at most `max_px` on its longer side, RGBA with alpha 255.
 
-use super::{DecodedHeightTexture, TextureDisplacementLayer, decode_height_texture};
+use super::{DecodedHeightTexture, TextureDisplacementLayer, decoded_texture};
 
 fn add_pixel(decoded: &DecodedHeightTexture, color: bool, si: usize, sum: &mut [u32; 3]) {
     if color {
@@ -70,5 +70,5 @@ pub fn layer_texture_rgba(
     if layer.empty() || (color && !layer.color_enabled) {
         return None;
     }
-    upload(&decode_height_texture(layer), max_px, color)
+    upload(&decoded_texture(layer), max_px, color)
 }

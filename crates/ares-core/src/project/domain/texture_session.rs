@@ -5,6 +5,7 @@ use super::object_id::ObjectIdCounter;
 use super::{Project, ProjectObject, ProjectVolume, ProjectVolumeType};
 use crate::SliceError;
 use crate::project::texture_displacement::TextureDisplacement;
+use crate::texture_displacement::LayerImage;
 use crate::texture_displacement::{
     FacetsAnnotation, TextureDisplacementLayer, TextureDisplacementOptions,
 };
@@ -92,7 +93,8 @@ impl Project {
         if let Some((name, path, image_data)) = default_texture {
             layer.name = name;
             layer.path = path;
-            layer.image_data = Some(image_data);
+            layer.image_crc32 = crc32fast::hash(&image_data);
+            layer.image_data = Some(LayerImage::new(image_data));
         }
         layers.push(layer);
         options.active_slot = free_slot as i32;
@@ -113,7 +115,8 @@ impl Project {
             .ok_or_else(|| SliceError::InvalidInput("No such texture displacement layer".into()))?;
         layer.name = name;
         layer.path = path;
-        layer.image_data = Some(image_data);
+        layer.image_crc32 = crc32fast::hash(&image_data);
+        layer.image_data = Some(LayerImage::new(image_data));
         self.save_texture_layers(object_id, &options, &layers)?;
         Ok(Some("Change texture displacement texture"))
     }

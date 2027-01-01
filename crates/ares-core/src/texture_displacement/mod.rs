@@ -31,6 +31,8 @@ pub use sampling::{
 };
 use serde::{Deserialize, Serialize};
 pub use shader_texture::layer_texture_rgba;
+use std::borrow::Cow;
+use std::sync::{Arc, OnceLock};
 pub use types::{
     BuildTextureDisplacementRequest, TextureBakeStats, TextureColorRequest,
     TextureDisplacementFacetsData, TextureDisplacementOptions,
@@ -128,7 +130,8 @@ pub struct TextureDisplacementLayer {
     pub path: String,
     pub path_in_3mf: String,
     #[serde(skip)]
-    pub image_data: Option<Vec<u8>>,
+    pub image_data: Option<Arc<LayerImage>>,
+    pub image_crc32: u32,
     pub depth_mm: f32,
     pub tiling_scale: f32,
     pub rotation_deg: f32,
@@ -190,6 +193,7 @@ impl Default for TextureDisplacementLayer {
             path: String::new(),
             path_in_3mf: String::new(),
             image_data: None,
+            image_crc32: 0,
             depth_mm: 0.4,
             tiling_scale: 12.5,
             rotation_deg: 0.0,
@@ -222,7 +226,89 @@ impl Default for TextureDisplacementLayer {
 
 impl TextureDisplacementLayer {
     pub fn empty(&self) -> bool {
-        self.image_data.as_ref().is_none_or(Vec::is_empty)
+        self.image_data
+            .as_ref()
+            .is_none_or(|image| image.bytes.is_empty())
+    }
+
+    fn decoded_texture(&self) -> Cow<'_, DecodedHeightTexture> {
+        let Some(image) = self.image_data.as_ref() else {
+            return Cow::Owned(DecodedHeightTexture::default());
+        };
+        let raw = image.decoded();
+        if raw.empty() {
+            return Cow::Borrowed(raw);
+        }
+        if !self.preview_adjust.identity() {
+            let mut result = image::apply_texture_adjustments(raw, &self.preview_adjust);
+            self.smooth_decoded(&mut result);
+            return Cow::Owned(result);
+        }
+        if self.smoothing > 0.0 {
+            let mut result = raw.clone();
+            self.smooth_decoded(&mut result);
+            return Cow::Owned(result);
+        }
+        Cow::Borrowed(raw)
+    }
+
+    fn decoded_raw_texture(&self) -> Cow<'_, DecodedHeightTexture> {
+        let Some(image) = self.image_data.as_ref() else {
+            return Cow::Owned(DecodedHeightTexture::default());
+        };
+        let raw = image.decoded();
+        if raw.empty() || self.preview_adjust.identity() {
+            return Cow::Borrowed(raw);
+        }
+        Cow::Owned(image::apply_texture_adjustments(raw, &self.preview_adjust))
+    }
+
+    fn smooth_decoded(&self, result: &mut DecodedHeightTexture) {
+        if self.smoothing <= 0.0 {
+            return;
+        }
+        let span = 0.05 * result.width.min(result.height) as f32;
+        let radius = self.smoothing.clamp(0.0, 1.0) * span.min(48.0);
+        image::smooth_height_pixels(&mut result.pixels, result.width, result.height, radius);
+        if result.has_color() {
+            image::smooth_color_channels(result, radius);
+        }
+    }
+}
+
+/// One layer picture's encoded bytes and its decode-once cache; clones share both.
+#[derive(Debug)]
+pub struct LayerImage {
+    bytes: Vec<u8>,
+    crc32: u32,
+    decoded: OnceLock<DecodedHeightTexture>,
+}
+
+impl PartialEq for LayerImage {
+    fn eq(&self, other: &Self) -> bool {
+        self.bytes == other.bytes
+    }
+}
+
+impl LayerImage {
+    pub fn new(bytes: Vec<u8>) -> Arc<Self> {
+        Arc::new(Self {
+            crc32: crc32fast::hash(&bytes),
+            bytes,
+            decoded: OnceLock::new(),
+        })
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub fn crc32(&self) -> u32 {
+        self.crc32
+    }
+
+    pub fn decoded(&self) -> &DecodedHeightTexture {
+        self.decoded.get_or_init(|| decode_bytes(&self.bytes))
     }
 }
 
@@ -279,14 +365,25 @@ pub fn height_texture_has_color(layer: &TextureDisplacementLayer) -> bool {
     if layer.empty() {
         return false;
     }
-    decode_height_texture(layer).has_color()
+    layer.decoded_raw_texture().has_color()
 }
 
 pub fn decode_height_texture(layer: &TextureDisplacementLayer) -> DecodedHeightTexture {
+    layer.decoded_texture().into_owned()
+}
+
+pub(crate) fn decoded_raw_texture(
+    layer: &TextureDisplacementLayer,
+) -> Cow<'_, DecodedHeightTexture> {
+    layer.decoded_raw_texture()
+}
+
+pub(crate) fn decoded_texture(layer: &TextureDisplacementLayer) -> Cow<'_, DecodedHeightTexture> {
+    layer.decoded_texture()
+}
+
+fn decode_bytes(bytes: &[u8]) -> DecodedHeightTexture {
     let mut result = DecodedHeightTexture::default();
-    let Some(bytes) = layer.image_data.as_deref() else {
-        return result;
-    };
     if let Some(img) = decode_png(bytes) {
         if img.cols == 0 || img.rows == 0 {
             return result;
@@ -319,19 +416,6 @@ pub fn decode_height_texture(layer: &TextureDisplacementLayer) -> DecodedHeightT
                 let luma = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
                 result.pixels[dst] = luma.round() as u8;
             }
-        }
-    } else {
-        return result;
-    }
-    if !layer.preview_adjust.identity() {
-        result = image::apply_texture_adjustments(&result, &layer.preview_adjust);
-    }
-    if layer.smoothing > 0.0 {
-        let span = 0.05 * result.width.min(result.height) as f32;
-        let radius = layer.smoothing.clamp(0.0, 1.0) * span.min(48.0);
-        image::smooth_height_pixels(&mut result.pixels, result.width, result.height, radius);
-        if result.has_color() {
-            image::smooth_color_channels(&mut result, radius);
         }
     }
     result

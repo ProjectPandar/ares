@@ -1,10 +1,10 @@
 use super::common::*;
 use ares_core::texture_bake::IndexedTriangleSet;
 use ares_core::texture_displacement::{
-    BuildTextureDisplacementRequest, FacetsAnnotation, TextureBakeStats, TextureColorRequest,
-    TextureDisplacementFacetsData, TextureDisplacementLayer, TextureDisplacementOptions,
-    TextureProjectionMethod, Transform3d, build_texture_displacement, make_palette,
-    make_palette_quantizer, texture_color_palette,
+    BuildTextureDisplacementRequest, FacetsAnnotation, LayerImage, TextureBakeStats,
+    TextureColorRequest, TextureDisplacementFacetsData, TextureDisplacementLayer,
+    TextureDisplacementOptions, TextureProjectionMethod, Transform3d, build_texture_displacement,
+    make_palette, make_palette_quantizer, texture_color_palette,
 };
 
 fn crc32(bytes: &[u8]) -> u32 {
@@ -137,7 +137,7 @@ fn box_mesh(size: f32) -> IndexedTriangleSet {
 fn layer(png: &[u8]) -> TextureDisplacementLayer {
     TextureDisplacementLayer {
         slot: 0,
-        image_data: Some(png.to_vec()),
+        image_data: Some(LayerImage::new(png.to_vec())),
         depth_mm: 2.0,
         tiling_scale: 40.0,
         projection_method: TextureProjectionMethod::Triplanar,

@@ -8,6 +8,7 @@
 //! `ObjectBase` id names the archive members and `path_in_3mf` is rewritten to those names.
 
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 use super::{ProjectArchive, ProjectObject};
 
@@ -21,7 +22,7 @@ const TEXTURE_DISPLACEMENT_DIR: &str = "Metadata/texture_displacement/";
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TextureDisplacement {
     json: Value,
-    images: Vec<Option<Vec<u8>>>,
+    images: Vec<Option<Arc<crate::texture_displacement::LayerImage>>>,
     native_volume_id: u32,
 }
 
@@ -110,9 +111,9 @@ impl TextureDisplacement {
                 .and_then(Value::as_i64)
                 .expect("validated slot");
             let path = match self.images.get(index).and_then(Option::as_ref) {
-                Some(bytes) if !bytes.is_empty() => {
+                Some(image) if !image.bytes().is_empty() => {
                     let path = format!("{TEXTURE_DISPLACEMENT_DIR}{volume_id}_{slot}.png");
-                    members.push((path.clone(), bytes.clone()));
+                    members.push((path.clone(), image.bytes().to_vec()));
                     path
                 }
                 _ => String::new(),
@@ -163,7 +164,9 @@ fn attach_volume(
         if path.is_empty() {
             images.push(None);
         } else if let Some(bytes) = files.get(path) {
-            images.push(Some(bytes.clone()));
+            images.push(Some(crate::texture_displacement::LayerImage::new(
+                bytes.clone(),
+            )));
         } else {
             errors.push(format!("Missing texture displacement image: {path}"));
             images.push(None);

@@ -1,7 +1,7 @@
 use super::common::*;
 use ares_core::texture_bake::IndexedTriangleSet;
 use ares_core::texture_displacement::{
-    TextureAdjustments, TextureDisplacementLayer, Transform3d, analyze_texture_detail,
+    LayerImage, TextureAdjustments, TextureDisplacementLayer, Transform3d, analyze_texture_detail,
     decode_height_texture, height_texture_has_color, recommend_v2_resolution,
 };
 
@@ -169,7 +169,7 @@ fn slice3_image_ops_match_probe() {
             ];
             let expected = run_probe(&probe, &args, bytes);
             let layer = TextureDisplacementLayer {
-                image_data: Some(bytes.clone()),
+                image_data: Some(LayerImage::new(bytes.clone())),
                 smoothing: *smoothing,
                 preview_adjust: adjust.clone(),
                 ..TextureDisplacementLayer::default()
@@ -249,7 +249,7 @@ fn slice3_v2_resolution_matches_probe() {
         let layers: Vec<TextureDisplacementLayer> = layer_specs
             .iter()
             .map(|&(texture_index, tiling_scale)| TextureDisplacementLayer {
-                image_data: Some(textures[texture_index].clone()),
+                image_data: Some(LayerImage::new(textures[texture_index].clone())),
                 tiling_scale,
                 ..TextureDisplacementLayer::default()
             })

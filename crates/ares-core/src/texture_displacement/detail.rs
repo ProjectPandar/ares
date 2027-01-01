@@ -3,8 +3,7 @@
 use crate::texture_bake::IndexedTriangleSet;
 
 use super::{
-    DecodedHeightTexture, TextureDetail, TextureDisplacementLayer, Transform3d, V2Resolution,
-    decode_height_texture,
+    TextureDetail, TextureDisplacementLayer, Transform3d, V2Resolution, decoded_raw_texture,
 };
 
 pub fn analyze_texture_detail(layer: &TextureDisplacementLayer) -> TextureDetail {
@@ -12,9 +11,7 @@ pub fn analyze_texture_detail(layer: &TextureDisplacementLayer) -> TextureDetail
     if layer.empty() {
         return out;
     }
-    let mut raw = layer.clone();
-    raw.smoothing = 0.0;
-    let tex = decode_height_texture(&raw);
+    let tex = decoded_raw_texture(layer);
     let w = tex.width;
     let h = tex.height;
     if w >= 3 && h >= 3 {
@@ -80,7 +77,7 @@ pub fn recommend_v2_resolution(
         if layer.empty() || layer.tiling_scale <= 0.0 {
             continue;
         }
-        let tex: DecodedHeightTexture = decode_height_texture(layer);
+        let tex = decoded_raw_texture(layer);
         if tex.width <= 0 {
             continue;
         }

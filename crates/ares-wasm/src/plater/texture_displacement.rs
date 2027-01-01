@@ -1,7 +1,8 @@
 use super::{PlaterSession, js_error};
 use ares_core::TexturePreviewOutcome;
 use ares_core::texture_displacement::{
-    TextureDisplacementLayer, TextureDisplacementOptions, decode_height_texture, layer_texture_rgba,
+    TextureDisplacementLayer, TextureDisplacementOptions, height_texture_has_color,
+    layer_texture_rgba,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -117,6 +118,7 @@ struct TextureState<'a> {
 #[derive(Serialize)]
 struct FastPaletteEntry {
     rgb: [f32; 3],
+    lab: [f32; 3],
     a: i32,
     b: i32,
 }
@@ -132,7 +134,7 @@ impl PlaterSession {
             .map_err(js_error)?;
         let has_color = layers
             .iter()
-            .map(|layer| !layer.empty() && decode_height_texture(layer).has_color())
+            .map(|layer| height_texture_has_color(layer))
             .collect();
         serde_json::to_string(&TextureState {
             version: 1,
@@ -153,7 +155,8 @@ impl PlaterSession {
         Ok(layers
             .into_iter()
             .find(|layer| layer.slot == slot)
-            .and_then(|layer| layer.image_data))
+            .and_then(|layer| layer.image_data)
+            .map(|image| image.bytes().to_vec()))
     }
 
     #[wasm_bindgen(js_name = addTextureLayer)]
@@ -254,6 +257,7 @@ impl PlaterSession {
                 .map_err(js_error)?;
             if let Some(existing) = layers.into_iter().find(|item| item.slot == layer.slot) {
                 layer.image_data = existing.image_data;
+                layer.image_crc32 = existing.image_crc32;
             }
         }
         self.session
@@ -322,6 +326,7 @@ impl PlaterSession {
             .into_iter()
             .map(|entry| FastPaletteEntry {
                 rgb: entry.rgb,
+                lab: entry.lab(),
                 a: entry.a,
                 b: entry.b,
             })

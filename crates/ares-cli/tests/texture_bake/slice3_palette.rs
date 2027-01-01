@@ -1,7 +1,7 @@
 use super::common::*;
 use super::slice3_image::make_texture;
 use ares_core::texture_displacement::{
-    PrintableColor, TextureDisplacementLayer, mix_targets, pick_mixes, rank_mixes,
+    LayerImage, PrintableColor, TextureDisplacementLayer, mix_targets, pick_mixes, rank_mixes,
 };
 
 fn push_entries(out: &mut Vec<u8>, entries: &[PrintableColor]) {
@@ -28,7 +28,7 @@ fn slice3_palette_matches_probe() {
     ];
     let png = make_texture(37, 53, true);
     let layer = TextureDisplacementLayer {
-        image_data: Some(png.clone()),
+        image_data: Some(LayerImage::new(png.clone())),
         color_enabled: true,
         ..Default::default()
     };

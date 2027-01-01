@@ -1,9 +1,9 @@
 use super::common::*;
 use super::slice3_image::make_texture;
 use ares_core::texture_displacement::{
-    TextureBlendMode, TextureDisplacementLayer, TextureTileMethod, UvTransform, apply_uv_transform,
-    blend_displacement, box_projection_axes, decode_height_texture, project_cylindrical,
-    project_planar, project_spherical, triplanar_weights,
+    LayerImage, TextureBlendMode, TextureDisplacementLayer, TextureTileMethod, UvTransform,
+    apply_uv_transform, blend_displacement, box_projection_axes, decode_height_texture,
+    project_cylindrical, project_planar, project_spherical, triplanar_weights,
 };
 
 fn write_v3(out: &mut Vec<u8>, v: [f32; 3]) {
@@ -65,7 +65,7 @@ fn slice3_texture_sampling_matches_probe() {
         ("gray", make_texture(37, 53, false)),
     ] {
         let layer = TextureDisplacementLayer {
-            image_data: Some(png.clone()),
+            image_data: Some(LayerImage::new(png.clone())),
             ..Default::default()
         };
         let tex = decode_height_texture(&layer);
