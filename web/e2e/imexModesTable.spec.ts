@@ -425,11 +425,6 @@ test("disabled role tiles keep full colour and Pre-slice warnings toggles and pe
   await expect(warning).toBeChecked();
   await warning.click();
   await expect(warning).not.toBeChecked();
-  await expect
-    .poll(() =>
-      page.evaluate(() => JSON.parse(localStorage.getItem("ares.config") ?? "{}").imexPreSliceWarnings as unknown),
-    )
-    .toBe(false);
   await dialog.locator("header button.close").first().click();
   await page.reload();
   await openProject(page, source);

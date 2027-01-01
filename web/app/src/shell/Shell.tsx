@@ -32,6 +32,7 @@ import { NotificationHost } from "./NotificationHost";
 import { PresetLoadNotice } from "./PresetLoadNotice";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
+import { ImexWarningDialog } from "./ImexWarningDialog";
 import { ObjectTableDialog } from "./ObjectTableDialog";
 import { StatusBar } from "./StatusBar";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
@@ -227,6 +228,7 @@ export function Shell() {
       <NoticeDialog />
       <SpiralVaseDialog />
       <MixedSublayerDialog />
+      <ImexWarningDialog />
       <ObjectTableDialog />
       {plateGroupingDialog && (
         <PlateGroupingDialog

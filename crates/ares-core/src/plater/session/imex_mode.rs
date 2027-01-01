@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::PlaterSession;
+use super::imex_warnings::collect_imex_warnings;
 use crate::SliceError;
 use crate::Transform3d;
 use crate::arrangement::imex::BoundingBoxf;
@@ -77,6 +78,8 @@ pub struct PlateImexState {
     pub ghosts: Vec<PlateImexGhost>,
     /// Preview marker plan (`GCodeViewer::resolve_imex_marker_plan`), empty when not IMEX.
     pub markers: ImexMarkerPlan,
+    /// Pre-slice warning lines (`collect_imex_warnings`, `Plater.cpp:13650-13785`).
+    pub warnings: Vec<String>,
 }
 
 /// `Plater::select_plate_by_hover_id`'s IMEX query: `is_imex`, the ordered choices and every
@@ -261,6 +264,14 @@ impl PlaterSession {
                 printer, mixed, &used, &effective,
             );
             let head_filament_map = self.plate_imex_head_filament_map(index)?;
+            let used_1b = self.plates.plate_extruders_with(
+                index,
+                (&self.project, &config, &zones),
+                true,
+                true,
+            )?;
+            let warnings =
+                collect_imex_warnings(project.settings(), &effective, &used_1b, &head_filament_map);
             let origin = self.plates.plates[index].origin;
             let extents = BoundingBoxf {
                 min: [shape.0[0] + origin[0], shape.0[1] + origin[1]],
@@ -295,6 +306,7 @@ impl PlaterSession {
                 zones: PlateImexZones::from_layout(layouts.get(index)),
                 ghosts,
                 markers,
+                warnings,
             });
         }
         Ok(PlateImexModes {

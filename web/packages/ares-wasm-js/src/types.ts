@@ -357,6 +357,8 @@ export interface PlateImexState {
   ghosts: PlateImexGhost[];
   /** Preview secondary marker plan and resolved carriage filament slots. */
   markers: PlateImexMarkerPlan;
+  /** `collect_imex_warnings` (`Plater.cpp:13650-13785`) lines for this plate. */
+  warnings: string[];
 }
 
 /** `Plater::select_plate_by_hover_id`'s IMEX query answer. */

@@ -46,6 +46,7 @@ struct ImexPlateView {
     zones: ImexZonesView,
     ghosts: Vec<ImexGhostView>,
     markers: ImexMarkerPlan,
+    warnings: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -89,6 +90,7 @@ fn view(modes: PlateImexModes) -> String {
                     })
                     .collect(),
                 markers: plate.markers,
+                warnings: plate.warnings,
             })
             .collect(),
     };

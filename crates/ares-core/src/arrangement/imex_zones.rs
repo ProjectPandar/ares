@@ -16,10 +16,10 @@ mod helpers;
 mod marker_plan;
 pub use helpers::ImexRole;
 pub(crate) use helpers::{
-    IMEX_GHOST_MAX_HEADS, find_active_tools, group_imex_active_tools_by_gantry,
-    imex_head_transform, imex_hull_violates_zones, imex_mirror_axis_for, imex_mode_kind,
-    imex_primary_tool_for_mode, parse_imex_active_tools, parse_imex_head_filament_map,
-    resolve_filament_for_head,
+    IMEX_GHOST_MAX_HEADS, find_active_tools, first_filament_for_physical_head,
+    group_imex_active_tools_by_gantry, imex_head_transform, imex_hull_violates_zones,
+    imex_mirror_axis_for, imex_mode_kind, imex_primary_tool_for_mode, parse_imex_active_tools,
+    parse_imex_head_filament_map, resolve_filament_for_head,
 };
 pub use marker_plan::{
     ImexMarkerCarriage, ImexMarkerInput, ImexMarkerPlan, resolve_imex_marker_plan,

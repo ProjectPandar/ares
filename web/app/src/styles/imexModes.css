@@ -276,10 +276,6 @@
     grid-area: tools;
     grid-template-columns: repeat(var(--imex-cols, 4), 44px) !important;
   }
-  .imex-tile:disabled {
-    opacity: 1;
-    cursor: default;
-  }
   .imex-gcode {
     grid-area: gcode;
   }

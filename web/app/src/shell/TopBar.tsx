@@ -1,6 +1,12 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { exportAllGcode, exportGcode, setTheme, sliceAllPlates, slicePlate } from "../state/actions";
+import {
+  exportAllGcode,
+  exportGcode,
+  setTheme,
+  sliceAllPlatesWithWarnings,
+  slicePlateWithWarnings,
+} from "../state/actions";
 import { importFiles, importZipFiles, openProjectFile } from "../state/loadFiles";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { liveValidationHasError } from "../state/liveValidation";
@@ -193,10 +199,10 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
   const multiPlate = (scene?.plates.length ?? 0) > 1;
   const navigate = useNavigate();
-  // MainFrame.cpp:2411-2415: the button posts the slice event, then selects Preview at once.
-  const sliceAndPreview = (start: () => Promise<void>) => {
-    void start();
-    void navigate({ to: "/preview" });
+  // MainFrame.cpp:2411-2415: the button posts the slice event, then selects Preview at once;
+  // declining the IDEX/IQEX warning selects Prepare (`Plater.cpp:13787-13880`).
+  const sliceAndPreview = (start: () => Promise<boolean>) => {
+    void start().then((proceed) => void navigate({ to: proceed ? "/preview" : "/prepare" }));
   };
   const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
   const slicePlateDisabled =
@@ -246,12 +252,12 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
             actions={[
               {
                 label: "Slice plate",
-                run: () => sliceAndPreview(slicePlate),
+                run: () => sliceAndPreview(slicePlateWithWarnings),
                 disabled: slicePlateDisabled,
               },
               {
                 label: "Slice all",
-                run: () => sliceAndPreview(sliceAllPlates),
+                run: () => sliceAndPreview(sliceAllPlatesWithWarnings),
                 disabled: sliceDisabled,
               },
             ]}
@@ -260,7 +266,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
           <button
             type="button"
             className="side-button slice-action"
-            onClick={() => sliceAndPreview(slicePlate)}
+            onClick={() => sliceAndPreview(slicePlateWithWarnings)}
             disabled={slicePlateDisabled}
             title={blocker ?? undefined}
           >

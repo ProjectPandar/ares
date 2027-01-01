@@ -1,3 +1,4 @@
+import { confirmImexWarnings } from "./imexWarnings";
 import { SliceFailureError } from "@ares-slicer/wasm";
 import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
@@ -253,6 +254,20 @@ export function selectObject(id: number | null) {
   setSelectionMode("instance");
   useApp.setState(selectObjectState(id));
 }
+/** Slices the current plate after the pre-slice IMEX warning (`on_action_slice_plate`). */
+export async function slicePlateWithWarnings(): Promise<boolean> {
+  if (!(await confirmImexWarnings("plate"))) return false;
+  await slicePlate();
+  return true;
+}
+
+/** Slices all plates after the pre-slice IMEX warning (`on_action_slice_all`). */
+export async function sliceAllPlatesWithWarnings(): Promise<boolean> {
+  if (!(await confirmImexWarnings("all"))) return false;
+  await sliceAllPlates();
+  return true;
+}
+
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {
   const { currentPlate, liveValidation } = useApp.getState();
