@@ -742,8 +742,14 @@ test("two user pictures with the same file name refresh the thumbnail and the Fa
   const secondPhoto = (await thumb.getAttribute("src"))!;
   const secondSaved = `${work}second.3mf`;
   await saveProjectAs(page, secondSaved);
-  const crc = (path: string) => (textureState(path).layers[0]! as unknown as { image_crc32: number }).image_crc32;
-  expect(crc(secondSaved)).not.toBe(crc(firstSaved));
+  const texturePng = (path: string) => {
+    const files = archive(path);
+    const name = Object.keys(files).find(
+      (candidate) => candidate.startsWith("Metadata/texture_displacement/") && candidate.endsWith(".png"),
+    )!;
+    return Buffer.from(files[name]!);
+  };
+  expect(texturePng(secondSaved).equals(texturePng(firstSaved))).toBe(false);
   await panel.getByRole("heading", { name: "Texture displacement", exact: true }).click();
   await page.keyboard.press("Control+z");
   await expect.poll(() => thumb.getAttribute("src"), { timeout: 30_000 }).not.toBe(secondPhoto);
@@ -752,11 +758,11 @@ test("two user pictures with the same file name refresh the thumbnail and the Fa
     .poll(
       async () => {
         await saveProjectAs(page, undoneSaved);
-        return crc(undoneSaved);
+        return texturePng(undoneSaved).equals(texturePng(firstSaved));
       },
       { timeout: 30_000 },
     )
-    .toBe(crc(firstSaved));
+    .toBe(true);
 });
 
 test("the footer stays visible and uncovered with More settings open at desktop and phone sizes", async ({ page }) => {
