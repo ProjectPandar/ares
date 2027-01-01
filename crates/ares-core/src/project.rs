@@ -28,6 +28,7 @@ pub(crate) mod model_file;
 mod model_identity;
 mod model_settings;
 pub(crate) mod obj;
+pub use domain::texture_import;
 pub(crate) use model_settings::Metadata;
 mod model_xml;
 mod numeric;

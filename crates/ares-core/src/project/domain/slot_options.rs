@@ -31,6 +31,9 @@ impl Project {
         for edit in edits {
             match edit {
                 SlotEdit::Slots(change) => self.apply_slot_options(*change)?,
+                SlotEdit::SlotsWithColour(change, colour) => {
+                    self.apply_slot_options_with_colour(*change, Some(colour))?
+                }
                 SlotEdit::Colour(colour, recalculate) => {
                     self.apply_slot_colour(colour, *recalculate)?
                 }
@@ -47,6 +50,14 @@ impl Project {
     }
 
     pub(crate) fn apply_slot_options(&mut self, change: SlotChange) -> Result<(), SliceError> {
+        self.apply_slot_options_with_colour(change, None)
+    }
+
+    pub(crate) fn apply_slot_options_with_colour(
+        &mut self,
+        change: SlotChange,
+        inserted_colour: Option<&str>,
+    ) -> Result<(), SliceError> {
         let slots = self.filament_slots();
         let last = match change {
             SlotChange::Insert { .. } => slots.len() + 1,
@@ -119,7 +130,7 @@ impl Project {
             "filament_settings_id",
             names.iter().map(text).collect(),
         );
-        resize_option_vectors(&mut raw, (&slots, count), change);
+        resize_option_vectors(&mut raw, (&slots, count), change, inserted_colour);
         if let Some(selection) = self.preset_selection() {
             selection.compose_filament_device_options(&mut raw, &names)?;
         }
@@ -169,9 +180,15 @@ fn resize_option_vectors(
     raw: &mut ProjectSettingsRaw,
     (slots, count): (&[FilamentSlot], usize),
     change: SlotChange,
+    inserted_colour: Option<&str>,
 ) {
     let inserted = change.inserted();
-    let colour = inserted.map(|slot| slot.colour(slots)).unwrap_or_default();
+    let colour = inserted
+        .map(|slot| match (slot, inserted_colour) {
+            (NewSlot::Physical(_), Some(colour)) => colour.to_owned(),
+            _ => slot.colour(slots),
+        })
+        .unwrap_or_default();
     let colours: Vec<_> = (0..count)
         .map(|index| match change.previous_index(index) {
             Some(old) => text(&slots[old].colour),
