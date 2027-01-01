@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use ares_core::{CliPresetProject, ConfigOverrides, SavedProjectDiagnostic, UpwardMachineSource};
+use ares_core::{
+    CliPresetProject, ConfigOverrides, LoadSettingsFile, LoadedPresetSources, Project,
+    SavedProjectDiagnostic, UpwardMachineSource,
+};
 
 use super::DiagnosticLog;
 
@@ -164,14 +167,10 @@ impl DiagnosticLog {
                 .exists()
         };
         let printer = source.system_printer();
-        if !printer.is_empty() {
-            let line = if uptodate && !explicit_machine {
-                2669
-            } else {
-                2864
-            };
-            if missing("machine_full", printer) {
-                self.warning(format_args!(
+        let process = source.system_process();
+        let machine_miss = |log: &mut Self, line: usize| {
+            if !printer.is_empty() && missing("machine_full", printer) {
+                log.warning(format_args!(
                     "run:{line}, can not find system preset file: {} ",
                     resources
                         .join("profiles/BBL/machine_full")
@@ -179,16 +178,10 @@ impl DiagnosticLog {
                         .display()
                 ));
             }
-        }
-        let process = source.system_process();
-        if !process.is_empty() {
-            let line = if uptodate && !explicit_process {
-                2710
-            } else {
-                2888
-            };
-            if missing("process_full", process) {
-                self.warning(format_args!(
+        };
+        let process_miss = |log: &mut Self, line: usize| {
+            if !process.is_empty() && missing("process_full", process) {
+                log.warning(format_args!(
                     "run:{line}, can not find system preset file: {} ",
                     resources
                         .join("profiles/BBL/process_full")
@@ -196,9 +189,21 @@ impl DiagnosticLog {
                         .display()
                 ));
             }
+        };
+        if uptodate && !explicit_machine {
+            machine_miss(self, 2669);
+        }
+        if uptodate && !explicit_process {
+            process_miss(self, 2710);
         }
         if uptodate && !explicit_filaments {
             self.filament_resource_misses(source, &resources);
+        }
+        if !uptodate || explicit_machine {
+            machine_miss(self, 2864);
+        }
+        if !uptodate || explicit_process {
+            process_miss(self, 2888);
         }
     }
 
@@ -215,6 +220,29 @@ impl DiagnosticLog {
             }
         }
     }
+    pub(crate) fn log_cli_palette_diagnostics(
+        &mut self,
+        input: CliPaletteDiagnostics<'_, '_>,
+        overrides: &ConfigOverrides,
+    ) -> Result<(), crate::failure::CliFailure> {
+        let palette = Project::cli_palette_diagnostics_for_settings(
+            input.settings,
+            input.filaments,
+            input.loaded_sources,
+            overrides,
+        )
+        .map_err(|error| {
+            crate::failure::slice_error_to_failure(
+                error,
+                input.report,
+                #[cfg(target_os = "linux")]
+                0,
+            )
+        })?;
+        self.saved_project_diagnostics(palette);
+        Ok(())
+    }
+
     pub(crate) fn saved_project_diagnostics(
         &mut self,
         events: Vec<ares_core::SavedProjectDiagnostic>,
@@ -223,4 +251,12 @@ impl DiagnosticLog {
             self.saved_project_diagnostic(event);
         }
     }
+}
+
+/// Inputs for logging palette diagnostics from CLI settings and filaments.
+pub(crate) struct CliPaletteDiagnostics<'a, 'b> {
+    pub(crate) settings: &'a [LoadSettingsFile<'b>],
+    pub(crate) filaments: &'a [LoadSettingsFile<'b>],
+    pub(crate) loaded_sources: Option<&'a LoadedPresetSources>,
+    pub(crate) report: &'a Path,
 }

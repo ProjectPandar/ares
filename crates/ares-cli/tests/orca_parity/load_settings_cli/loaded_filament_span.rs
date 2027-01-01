@@ -17,7 +17,7 @@ use super::project_preset_support::{
 
 const TWO_CATEGORIES: &str = "bbl-type1-tower/two-categories.3mf";
 const CANTILEVER: &str = "ordered-slicing-warnings/cantilever-with-gap.3mf";
-const ARD_0123_ERR: &str = "Error: loaded filament selection has 2 slots but the project embeds 1; load at most 1 files or add the filament to the project first\n";
+const ARD_0123_TRIPLE_ERR: &str = "Error: loaded filament selection has 3 slots but the project embeds 1; load at most 2 files or add the filament to the project first\n";
 
 #[test]
 fn non_bbl_loaded_filament_count_bounds_palette_growth() {
@@ -110,7 +110,7 @@ fn selection_above_embedded_filaments_refused_across_actions() {
         profile("BBL/process/0.20mm Standard @BBL X1C.json"),
     );
     let x1_fil = profile("BBL/filament/Bambu PLA Basic @BBL X1C.json");
-    let pair = format!("{x1_fil};{x1_fil}");
+    let triple = format!("{x1_fil};{x1_fil};{x1_fil}");
     let sparse = format!("{x1_fil};;{x1_fil}");
 
     for (label, base_args) in [
@@ -140,7 +140,7 @@ fn selection_above_embedded_filaments_refused_across_actions() {
             "--load-settings".to_owned(),
             x1_mp.clone(),
             "--load-filaments".to_owned(),
-            pair.clone(),
+            triple.clone(),
         ]);
         let dir = subdir(&root, label);
         let result = run(&dir, "ares", &args, &cant);
@@ -148,7 +148,7 @@ fn selection_above_embedded_filaments_refused_across_actions() {
         assert!(result.1.is_empty(), "refusal stdout {label}");
         assert_eq!(
             String::from_utf8(result.2).unwrap(),
-            ARD_0123_ERR,
+            ARD_0123_TRIPLE_ERR,
             "refusal stderr {label}"
         );
     }
@@ -163,7 +163,7 @@ fn selection_above_embedded_filaments_refused_across_actions() {
     assert_eq!(result.0, Some(1), "sparse refusal exit");
     assert_eq!(
         String::from_utf8(result.2).unwrap(),
-        ARD_0123_ERR,
+        ARD_0123_TRIPLE_ERR,
         "sparse refusal stderr"
     );
 }

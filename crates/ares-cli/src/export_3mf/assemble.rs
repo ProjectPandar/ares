@@ -112,6 +112,16 @@ pub(super) async fn run_direct(
     } else {
         None
     };
+    if let Some(source) = upward_source.as_ref() {
+        let settings_files = as_load_settings_files(&files.settings);
+        let filament_files = as_load_settings_files(&files.filaments);
+        args.diagnostics.project_vendors(
+            Some(source),
+            (&settings_files, &filament_files, Some(&files.sources)),
+            (refresh.as_ref(), catalog.as_ref(), args.uptodate),
+            resources.as_deref(),
+        );
+    }
     let metadata = args.model_metadata();
     let mut completed: Vec<(u32, SlicedPlate)> = Vec::new();
     let (no_check, strict) = (args.slice_no_check(), args.strict_enabled());

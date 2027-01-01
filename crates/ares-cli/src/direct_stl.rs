@@ -140,6 +140,15 @@ pub(super) async fn run(
         && !mesh
         && args.export_settings.is_none()
     {
+        args.diagnostics.log_cli_palette_diagnostics(
+            crate::diagnostics::CliPaletteDiagnostics {
+                settings: &[],
+                filaments: &[],
+                loaded_sources: None,
+                report: &output,
+            },
+            &args.print_overrides,
+        )?;
         crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if selection > 1 {
             Vec::new()
@@ -209,6 +218,15 @@ pub(super) async fn run(
             let files = (&*settings, Some(&loaded_sources));
             args.diagnostics.variant_misses(None, files);
         }
+        args.diagnostics.log_cli_palette_diagnostics(
+            crate::diagnostics::CliPaletteDiagnostics {
+                settings: &settings,
+                filaments: &filaments,
+                loaded_sources: Some(&loaded_sources),
+                report: &output,
+            },
+            &args.print_overrides,
+        )?;
         crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if let Some(destination) = args.export_settings.clone() {
             let placement = args.arrange.placement_for_model(true, bbl_like, false);

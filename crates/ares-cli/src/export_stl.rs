@@ -154,6 +154,16 @@ fn export(
         None
     };
     let raw_stl = loaded.is_none();
+    let saved_first = files
+        .first()
+        .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
+    if !saved_first && args.uptodate {
+        let settings = loaded.as_ref().map_or_else(Vec::new, |presets| {
+            as_load_settings_files(&presets.settings)
+        });
+        let sources = loaded.as_ref().map(|presets| &presets.sources);
+        args.diagnostics.variant_misses(None, (&settings, sources));
+    }
     let inputs = files
         .iter()
         .map(|(bytes, filename)| (bytes.as_slice(), *filename))
@@ -173,12 +183,9 @@ fn export(
         .zip(&source_paths)
         .map(|((input, filename), path)| (input, filename, path.as_str()))
         .collect::<Vec<_>>();
-    let saved_first = files
-        .first()
-        .is_some_and(|(bytes, filename)| ares_core::is_saved_project_input(bytes, filename));
     let mut downward_machines = Vec::new();
     let mut saved_project_events = Vec::new();
-    let artifacts = if saved_first {
+    let (artifacts, palette_events) = if saved_first {
         saved::export(
             (&mut args, loaded.as_ref()),
             &files,
@@ -191,6 +198,7 @@ fn export(
                 &mut saved_project_events,
             ),
         )?
+        .map(|artifacts| (artifacts, Vec::new()))
     } else if args.ensure_on_bed {
         project::export_transformed_inputs(&inputs, &source_paths[0], loaded.as_ref(), &args)
     } else if let Some(loaded) = &loaded {
@@ -344,6 +352,9 @@ fn export(
             _ => failure(StlExportFailure::Input, err.to_string()),
         }
     })?;
+    for event in palette_events {
+        args.diagnostics.saved_project_diagnostic(event);
+    }
     let presets = match loaded {
         Some(presets) => presets,
         None => load_presets(
