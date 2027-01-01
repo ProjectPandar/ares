@@ -148,7 +148,7 @@ test("Instances, Transform, Modify and More open as submenus with the original r
         "Set number of instances...",
         "Fill bed with instances...",
         "-",
-        "Set as An Individual Object",
+        "Set as Individual Objects",
       ],
     ],
     ["Transform", ["Mirror:", "Along X Axis", "Along Y Axis", "Along Z Axis", "-", "Scale to build volume"]],
