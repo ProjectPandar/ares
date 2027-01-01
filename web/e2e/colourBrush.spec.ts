@@ -3,6 +3,7 @@
 // seed_fill_apply_on_triangles, Shift erase, and Erase all (:666-683). The expected codes are what the Native GUI
 // saves for the same presses on the painted beam.
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import {
   expectNativeSlice,
@@ -13,6 +14,7 @@ import {
   panel,
   saveProject,
   sliceAndExport,
+  status,
   triangles,
   usedFilaments,
 } from "./colourPaintingProject";
@@ -20,6 +22,7 @@ import { test } from "./failureDiagnostics";
 import { pixel, type Point } from "./pixels";
 import { shownTab } from "./shownTab";
 
+const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const filament = (page: Page, slot: number) =>
   panel(page)
     .getByRole("group", { name: "Filaments", exact: true })
@@ -227,4 +230,32 @@ test("An open Color Painting panel follows filament list changes and resets an o
   await addFilaments(page, 1);
   await expect(filaments(page).getByRole("button")).toHaveCount(4);
   await expect(filament(page, 2)).toHaveAttribute("aria-pressed", "true");
+});
+
+test("A project made from an STL offers Color Painting once it has two filaments", async ({ page }) => {
+  test.setTimeout(300_000);
+  const work = fresh("colour-brush", "stl");
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(CUBE);
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
+  const gizmo = page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Color Painting", exact: true });
+  // GLGizmoMmuSegmentation::on_is_selectable (GLGizmoMmuSegmentation.cpp:84-88): more than one filament.
+  await expect(gizmo).toHaveCount(0);
+  await addFilaments(page, 1);
+  await expect(page.getByTestId("filament-swatch-2")).toBeVisible();
+  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first().click();
+  await expect(gizmo).toBeVisible();
+  await gizmo.click();
+  await expect(filaments(page).getByRole("button")).toHaveCount(2);
+
+  const top = await topTriangles(page);
+  await filament(page, 2).click();
+  await tool(page, "Fill").click();
+  await press(page, top[2]);
+  const saved = `${work}saved.3mf`;
+  await saveProject(page, saved);
+  expect(triangles(saved).filter((triangle) => triangle.includes('paint_color="8"'))).toHaveLength(2);
 });
