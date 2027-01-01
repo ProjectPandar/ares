@@ -75,7 +75,7 @@ async function updateCompatibility(kind: PresetKind, previous: Side, next: Side,
   return { machine, process, filament };
 }
 
-export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
+export function ComparePresetsDialog({ onClose, filamentSlot = 0 }: { onClose: () => void; filamentSlot?: number }) {
   const selection = useApp((state) => state.presetSelection);
   const imports = useApp((state) => state.presetImports);
   const systemPrinters = useApp((state) => state.systemPrinters);
@@ -89,12 +89,12 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
   const [allNames, setAllNames] = useState<Record<"filament" | "process", string[]> | null>(null);
   const [left, setLeft] = useState<Side>(() => ({
     machine: selection?.printer ?? "",
-    filament: selection?.filaments[0] ?? "",
+    filament: selection?.filaments[filamentSlot] ?? selection?.filaments[0] ?? "",
     process: selection?.process ?? "",
   }));
   const [right, setRight] = useState<Side>(() => ({
     machine: selection?.printer ?? "",
-    filament: selection?.filaments[0] ?? "",
+    filament: selection?.filaments[filamentSlot] ?? selection?.filaments[0] ?? "",
     process: selection?.process ?? "",
   }));
   const [showAll, setShowAll] = useState(false);
@@ -157,7 +157,11 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
       const entries = await Promise.all(
         PRESET_TYPE_ORDER.map(async (kind) => {
           const selected =
-            kind === "machine" ? current?.printer : kind === "process" ? current?.process : current?.filaments[0];
+            kind === "machine"
+              ? current?.printer
+              : kind === "process"
+                ? current?.process
+                : (current?.filaments[filamentSlot] ?? current?.filaments[0]);
           const draft =
             kind === "machine"
               ? state.printerDraft
@@ -179,7 +183,7 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
     return () => {
       stale = true;
     };
-  }, [left, right, compareKey]);
+  }, [left, right, compareKey, filamentSlot]);
 
   const values = results?.value;
   const status = (kind: PresetKind): Status => {
@@ -240,7 +244,7 @@ export function ComparePresetsDialog({ onClose }: { onClose: () => void }) {
       options: selectedOptions[kind] ?? [],
     })).filter((request) => request.options.length > 0);
     onClose();
-    void transferCompareValues(requests);
+    void transferCompareValues(requests, filamentSlot);
   };
 
   const choose = async (side: "left" | "right", kind: PresetKind, name: string) => {

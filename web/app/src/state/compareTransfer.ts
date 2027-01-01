@@ -15,12 +15,13 @@ export interface CompareTransferRequest {
 const selectedName = (
   kind: PresetKind,
   selection: NonNullable<ReturnType<typeof useApp.getState>["presetSelection"]>,
+  filamentSlot = 0,
 ) =>
   kind === "machine"
     ? selection.printer
     : kind === "process"
       ? (selection.process ?? "")
-      : (selection.filaments[0] ?? "");
+      : (selection.filaments[filamentSlot] ?? selection.filaments[0] ?? "");
 
 const draftFor = (kind: PresetKind, state: ReturnType<typeof useApp.getState>, name: string) =>
   kind === "machine"
@@ -30,17 +31,17 @@ const draftFor = (kind: PresetKind, state: ReturnType<typeof useApp.getState>, n
       : (state.filamentDrafts[name] ?? {});
 
 /** `Tab::transfer_options` (`Tab.cpp:8235-8261`): copy ticked whole options from left to right. */
-export async function transferCompareValues(requests: readonly CompareTransferRequest[]) {
+export async function transferCompareValues(requests: readonly CompareTransferRequest[], filamentSlot = 0) {
   for (const request of requests) {
-    if (request.options.length > 0) await transferOne(request);
+    if (request.options.length > 0) await transferOne(request, filamentSlot);
   }
 }
 
-async function transferOne({ kind, left, right, options }: CompareTransferRequest) {
+async function transferOne({ kind, left, right, options }: CompareTransferRequest, filamentSlot: number) {
   const state = useApp.getState();
   const selection = state.presetSelection;
   if (!selection) return;
-  const active = selectedName(kind, selection);
+  const active = selectedName(kind, selection, filamentSlot);
   const leftDraft = left === active ? draftFor(kind, state, left) : {};
   const rightDraft = right === active ? draftFor(kind, state, right) : {};
   const leftTokens = Object.keys(leftDraft).length > 0 ? await overrideTokens(leftDraft) : {};
@@ -54,9 +55,9 @@ async function transferOne({ kind, left, right, options }: CompareTransferReques
     if (current.presetSelection?.process !== right) return;
     useApp.setState(({ slice }) => ({ processDraft: overrides, ...invalidatedSlices(slice) }));
   } else if (kind === "filament") {
-    if (selection.filaments[0] !== right) await selectFilament(0, right);
+    if (selection.filaments[filamentSlot] !== right) await selectFilament(filamentSlot, right);
     const current = useApp.getState();
-    if (current.presetSelection?.filaments[0] !== right) return;
+    if (current.presetSelection?.filaments[filamentSlot] !== right) return;
     const drafts = { ...current.filamentDrafts };
     if (Object.keys(overrides).length === 0) delete drafts[right];
     else drafts[right] = overrides;

@@ -26,6 +26,7 @@ export function Sidebar() {
   const selection = useApp((state) => state.presetSelection);
   const settings = scene?.settings ?? (selection ? sessionSettings : null);
   const [tab, setTab] = useState<SettingsTab | null>(null);
+  const [filamentSlot, setFilamentSlot] = useState(0);
   const optionJump = useApp((state) => state.optionJump);
   // Phones show the sidebar as a drawer over the viewport; wider layouts always show it.
   const [open, setOpen] = useState(false);
@@ -49,6 +50,7 @@ export function Sidebar() {
   const openTab = async (next: SettingsTab) => {
     clearOptionJump();
     if (next.kind === "filament") {
+      setFilamentSlot(next.slot);
       const state = useApp.getState();
       const current = state.presetSelection;
       if (current) {
@@ -115,7 +117,7 @@ export function Sidebar() {
       </aside>
       {compareOpen && (
         <Suspense>
-          <ComparePresetsDialog onClose={() => setCompareOpen(false)} />
+          <ComparePresetsDialog filamentSlot={filamentSlot} onClose={() => setCompareOpen(false)} />
         </Suspense>
       )}
       {searchOpen && (
