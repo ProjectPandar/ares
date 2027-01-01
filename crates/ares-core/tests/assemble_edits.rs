@@ -143,3 +143,105 @@ fn part_move_changes_the_shared_part_and_undo_restores_one_step() {
         before_volume.to_column_major()
     );
 }
+
+#[test]
+fn assembly_part_move_uses_the_rotated_assembly_frame() {
+    let mut session = PlaterSession::load(MULTI.to_vec()).unwrap();
+    let key = SelectionKey {
+        object: 4,
+        volume: 0,
+        instance: 0,
+    };
+    session
+        .transform_selection(
+            SelectionMode::Instance,
+            &[key],
+            SelectionOperation::Rotate {
+                radians: [0.0, 0.0, std::f64::consts::FRAC_PI_2],
+            },
+            SelectionFrame::Assemble,
+        )
+        .unwrap();
+    let before = session.project().objects()[4].volumes()[0]
+        .transform()
+        .to_column_major();
+    session
+        .transform_selection(
+            SelectionMode::Volume,
+            &[key],
+            SelectionOperation::Translate {
+                displacement: [5.0, 0.0, 0.0],
+                coordinates: CoordinateType::World,
+            },
+            SelectionFrame::Assemble,
+        )
+        .unwrap();
+    let after = session.project().objects()[4].volumes()[0]
+        .transform()
+        .to_column_major();
+    assert!(
+        (after[12] - before[12]).abs() < 1e-6,
+        "{before:?} -> {after:?}"
+    );
+    assert!(
+        (after[13] - before[13] + 5.0).abs() < 1e-6,
+        "{before:?} -> {after:?}"
+    );
+    assert!(
+        (after[14] - before[14]).abs() < 1e-6,
+        "{before:?} -> {after:?}"
+    );
+}
+
+#[test]
+fn assembly_part_lift_drops_the_prepare_instance() {
+    let mut session = PlaterSession::load(THREE_OBJECTS.to_vec()).unwrap();
+    let key = key(0);
+    let before = session.project().objects()[0].instances()[0]
+        .transform()
+        .to_column_major();
+    let before_z = before[14];
+    session
+        .transform_selection(
+            SelectionMode::Volume,
+            &[key],
+            SelectionOperation::Translate {
+                displacement: [0.0, 0.0, 2.0],
+                coordinates: CoordinateType::World,
+            },
+            SelectionFrame::Assemble,
+        )
+        .unwrap();
+    let after_z = session.project().objects()[0].instances()[0]
+        .transform()
+        .to_column_major()[14];
+    assert!(
+        (after_z - (before_z - 2.0)).abs() < 1e-6,
+        "{before_z} -> {after_z}"
+    );
+}
+
+#[test]
+fn assembly_move_skips_displacements_up_to_the_01mm_threshold() {
+    let mut session = PlaterSession::load(THREE_OBJECTS.to_vec()).unwrap();
+    let before = session.project().objects()[0].instances()[0]
+        .assemble()
+        .unwrap()
+        .0;
+    session
+        .transform_selection(
+            SelectionMode::Instance,
+            &[key(0)],
+            SelectionOperation::Translate {
+                displacement: [0.005, 0.0, 0.0],
+                coordinates: CoordinateType::World,
+            },
+            SelectionFrame::Assemble,
+        )
+        .unwrap();
+    let after = session.project().objects()[0].instances()[0]
+        .assemble()
+        .unwrap()
+        .0;
+    assert_eq!(before.to_column_major(), after.to_column_major());
+}
