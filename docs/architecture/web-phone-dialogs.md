@@ -25,9 +25,9 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Plate grouping | plate menu → Plate grouping | sidebar/PlateGroupingDialog.tsx | no |
 | Bed Shape | Printer settings → Set... | shell/BedShapeDialog.tsx | no |
 | Clone | object menu → Clone | sidebar/CloneDialog.tsx | yes |
-| Copies | object menu → Add/Remove instance | sidebar/CopiesDialog.tsx | no |
-| Primitive size | object menu → Add primitive | shell/PrimitiveSizeDialog.tsx | no |
-| Rename | object menu → Rename | shell/RenameDialog.tsx | no |
+| Copies | object list cube10 right-click → Set number of instances... | sidebar/CopiesDialog.tsx | yes |
+| Primitive size | canvas empty right-click → Add Primitive → Cube | shell/PrimitiveSizeDialog.tsx | yes |
+| Rename | object list cube10 right-click → Rename | shell/RenameDialog.tsx | yes |
 | Step mesh | object menu → Split to objects | shell/StepMeshDialog.tsx | no |
 | Mixed Filament | sidebar → Add Mixed Filament | sidebar/MixedFilamentDialog.tsx | no |
 | Nozzle count | printer menu → Nozzle count | sidebar/NozzleCountDialog.tsx | no |

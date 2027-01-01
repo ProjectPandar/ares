@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { shownTab } from "./shownTab";
 
 const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const DIR = fileURLToPath(new URL("../../target/web-e2e/phone-dialogs/", import.meta.url));
@@ -54,6 +55,23 @@ async function printerMenu(page: Page, item: string) {
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, exact: true });
 async function selectObject(page: Page) {
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first().click();
+}
+async function objectMenu(page: Page, item: string) {
+  const row = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first();
+  await row.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu", exact: true });
+  await menu.getByRole("menuitem", { name: item, exact: true }).click();
+}
+async function openPrimitive(page: Page, name: string) {
+  await button(page, "Settings panel");
+  const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25, { button: "right" });
+  const menu = page.getByRole("menu", { name: "Default menu", exact: true });
+  await menu.getByRole("menuitem", { name: "Add Primitive", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Add Primitive", exact: true })
+    .getByRole("menuitem", { name, exact: true })
+    .click();
 }
 
 /** A cube on an X1C with two filaments: every button of the sidebar is there. */
@@ -166,11 +184,20 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     return dialog(page, "Edit Plate Name");
   },
   clone: async (page) => {
-    const row = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first();
-    await row.click({ button: "right" });
-    const menu = page.getByRole("menu", { name: "Object menu", exact: true });
-    await menu.getByRole("menuitem", { name: "Clone", exact: true }).click();
+    await objectMenu(page, "Clone");
     return dialog(page, "Clone");
+  },
+  rename: async (page) => {
+    await objectMenu(page, "Rename");
+    return dialog(page, "Renaming");
+  },
+  copies: async (page) => {
+    await objectMenu(page, "Set number of instances...");
+    return page.getByRole("dialog", { name: "Copies of the selected object" });
+  },
+  "primitive-size": async (page) => {
+    await openPrimitive(page, "Cube");
+    return dialog(page, "Cube");
   },
   arrange: async (page) => {
     await button(page, "Settings panel");
