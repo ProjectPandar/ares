@@ -2,6 +2,9 @@ import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
+import { openFile } from "./openFile";
+
+const twoPlates = fileURLToPath(new URL("../../tests/parity/custom-gcode-overview/two-plates.3mf", import.meta.url));
 
 const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const pictures = fileURLToPath(new URL("../../target/web-e2e/slicing-panel/", import.meta.url));
@@ -18,9 +21,14 @@ test("the slicing panel shows the running slice, a tip on request and its end", 
   const slice = page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
   await expect(panel).toHaveCount(0);
 
+  await page.getByRole("button", { name: "Help", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Show Tip of the Day", exact: true }).click();
+  const tips = page.getByRole("dialog", { name: "Daily Tips", exact: true });
+  await expect(tips).toBeVisible();
   await holdReplies(page);
   await slice.click();
   await expect.poll(() => heldReplies(page)).toBe(1);
+  await expect(tips).toHaveCount(0);
   await expect(panel.getByText(/^Slicing plate 1: .+\.$/)).toBeVisible();
   await expect(panel.getByText(/^\d+%$/)).toBeVisible();
   await page.screenshot({ path: `${pictures}folded.png` });
@@ -44,4 +52,21 @@ test("the slicing panel shows the running slice, a tip on request and its end", 
   await panel.getByRole("button", { name: "Collapse", exact: true }).click();
   await expect(panel.getByTestId("daily-tip-page")).toHaveCount(0);
   await releaseReplies(page);
+});
+
+test("choosing a plate that is already sliced shows no slicing panel", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openFile(page, twoPlates);
+  const panel = page.getByRole("region", { name: "Slicing progress", exact: true });
+  const plates = page.getByRole("navigation", { name: "Plates" });
+  const exportGcode = page.getByRole("button", { name: "Export G-code file", exact: true });
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(panel.getByText("Slice complete", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(panel).toHaveCount(0, { timeout: 6_000 });
+  await plates.getByRole("button", { name: "Plate 2", exact: true }).click();
+  await expect(exportGcode).toBeDisabled();
+  await plates.getByRole("button", { name: "Plate 1", exact: true }).click();
+  await expect(exportGcode).toBeEnabled();
+  expect(await panel.count()).toBe(0);
 });
