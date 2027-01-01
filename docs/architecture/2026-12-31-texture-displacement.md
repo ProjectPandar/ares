@@ -454,3 +454,48 @@ reverted): `flip_edges_to_height` 52.3%, `apply_displacement` with its layer
 sample callback 25.8%, `subdivide` 12.4%, `clamp_below_bottom` 9.5%. On
 new-mixed-filaments (colour enabled) the shares are 45.2%, 28.4%, 10.8%,
 `clamp_below_bottom` 9.8% and the colour sampler 6.6%.
+
+
+## (k) Core preview speed (before B3)
+
+Original `flip_edges_to_height` (`libslic3r/TextureBake/TextureBakeFlip.cpp:22-207`) visits every
+half-edge in every pass (up to 3 passes, stopping early when a pass flips none): it builds a
+sorted half-edge list keyed by the undirected edge, keeps manifold runs of two, tests level
+quads/planarity/convexity/gain, sorts the surviving candidates by gain, applies the best
+non-conflicting flips, and rebuilds normals after each pass. Our Rust port
+(`crates/ares-core/src/texture_bake/flip.rs`) does the same work on the same data (same pass
+count, same filters, same early stop); it does not visit more edges.
+
+Measurements on one CPU (`ARES_TEXTURE_BAKE_BIN`, `s4_build`, one-part-input preview options,
+`taskset -c 16`, `TBB_NUM_THREADS=1`):
+- whole-painted one-part input (the state the window fixtures store): original probe 1.21-1.52 s;
+  our native Rust stage profile ~1.00 s (flip 526 ms, displace 259 ms, refine 125 ms, bottom
+  95 ms); our browser wasm core was 1.21 s before repairs and 1.08 s after them.
+- after an erase stroke (partial paint: `settings.painted` and `paint_within` are active):
+  original probe 4.18-4.84 s for the same erased project; our browser wasm core 3.14 s before
+  repairs and 3.21 s after them (the difference is within machine noise). The partial-paint
+  state is the 3.1 s case: most of its extra time is the AABB-tree `painted`/`paint_within`
+  queries during `paint()` and `subdivide`, plus the same per-sample sampling cost.
+
+Three largest causes of the browser core run (shares of the whole-painted one-part profile):
+1. Per-sample height sampling in `flip_edges_to_height` (52.3% of the core run) and
+   `apply_displacement` (25.8%) = 78.1% together: every sample constructs `UvTransform` (two
+   `cos`/`sin` per sample), triplanar samples three planes, and `DecodedHeightTexture::sample`
+   wraps with f32 `% 1.0` and divides every texel by 255.
+2. `subdivide` (12.4%): the refinement pass before flip/displace; with partial paint it also
+   calls `paint_within` (AABB tree) for every too-long edge.
+3. `clamp_below_bottom` (9.5%): the bottom clamp after displacement.
+
+Repairs (all bit-preserving): `PreparedLayer` caches `UvTransform` once per layer and
+`sample_height` uses it; the texel tap takes an exact in-range fast path before `%` and uses a
+precomputed `[f32; 256]` byte-to-float table built by the same division; `flip_edges_to_height`
+uses unstable sorts and builds candidates directly from the half-edge run; `paint_within` and
+`painted` use iterative tree queries with a within-distance early return and containing-child
+first. Proof stays `window_preview_meshes_match_oracle` plus all 26 bake cases in `texture_bake`
+(all 28 tests pass; the probe shim's `TextureProjectionMethod` enum order was corrected to the
+pinned header: `ViewProjected = 4`, `ModelUV = 5`).
+
+The original itself needs 4.2-4.8 s on one CPU for the partial-paint (erased) state, above the
+1.5 s browser goal; our browser core is 3.21 s for that state and 1.08 s for the whole-painted
+state. Per the Lead's stop rule the next lever for the partial-paint case is another engine
+(helper engines); stopped here before B3.
