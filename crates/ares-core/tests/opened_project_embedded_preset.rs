@@ -18,13 +18,12 @@ fn catalog() -> String {
             "machine_model_list": [{"name": "Bambu Lab X1 Carbon", "sub_path": "model.json"}],
             "machine_list": [{"sub_path": "printer.json"}],
             "process_list": [{"sub_path": "process.json"}],
-            "filament_list": [{"sub_path": "filament.json"}, {"sub_path": "p2.json"}]
+            "filament_list": [{"sub_path": "filament.json"}]
         },
         "files": {
             "model.json": {"name": "Bambu Lab X1 Carbon", "nozzle_diameter": "0.4"},
             "printer.json": {"type": "machine", "name": "Bambu Lab X1 Carbon 0.4 nozzle", "from": "system", "instantiation": "true", "printer_model": "Bambu Lab X1 Carbon", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "256x0", "256x256", "0x256"]},
             "process.json": {"type": "process", "name": "0.20mm Standard @BBL X1C", "from": "system", "instantiation": "true", "layer_height": "0.2"},
-            "p2.json": {"type": "filament", "name": "P2 PLA", "from": "project", "inherits": "Bambu PLA Basic @BBL X1C", "filament_settings_id": ["P2 PLA"], "filament_type": ["PLA"], "nozzle_temperature": ["210"], "version": "2.5.5.0"},
             "filament.json": {"type": "filament", "name": "Bambu PLA Basic @BBL X1C", "from": "system", "instantiation": "true", "filament_type": ["PLA"], "filament_extruder_variant": ["Direct Drive Standard", "Direct Drive High Flow"], "nozzle_temperature": ["220", "220"], "compatible_printers": ["Bambu Lab X1 Carbon 0.4 nozzle"]}
         }
     }], "imports": []}).to_string()
@@ -102,8 +101,22 @@ async fn opened_project_saves_its_embedded_filament_as_a_difference() {
     .unwrap();
     let session =
         PlaterSession::from_import_with_presets(imported, "p2-list.3mf", &catalog, &[]).unwrap();
+    let mut saved_catalog: Value = serde_json::from_str(&catalog).unwrap();
+    saved_catalog["vendors"][0]["index"]["filament_list"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"sub_path": "p2.json"}));
+    saved_catalog["vendors"][0]["files"]["p2.json"] = json!({
+        "type": "filament", "name": "P2 PLA", "from": "project",
+        "inherits": "Bambu PLA Basic @BBL X1C", "filament_settings_id": ["P2 PLA"],
+        "filament_type": ["PLA"], "nozzle_temperature": ["210"], "version": "2.5.5.0"
+    });
+    let saved_catalog = saved_catalog.to_string();
     let saved = session
-        .save_project_with_profiles(GuiProfileSliceRequest(request()))
+        .save_project_with_profiles(GuiProfileSliceRequest(ProfileSliceRequest {
+            catalog_json: &saved_catalog,
+            ..request()
+        }))
         .unwrap();
     assert_eq!(
         member_json(&saved, "Metadata/filament_settings_1.config"),
