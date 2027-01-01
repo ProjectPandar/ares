@@ -253,7 +253,7 @@ test("AMF inch files convert without the small-object question", async ({ page }
   await expect(page.getByRole("textbox", { name: "Size X", exact: true })).toHaveValue("508.00");
 });
 
-test("coloured OBJ opens the Import Model window and Skip Matching loads the plain model", async ({ page }) => {
+test("coloured OBJ loads without colours and says so", async ({ page }) => {
   await openPage(page);
   await page
     .getByTestId("import-input")
