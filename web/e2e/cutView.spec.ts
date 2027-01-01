@@ -247,6 +247,9 @@ test("Dovetail shows its two halves in place of every object", async ({ page }) 
   const depth = panel(page).getByRole("spinbutton", { name: "Dovetail depth", exact: true });
   await depth.fill("3");
   await depth.press("Enter");
+  const width = panel(page).getByRole("spinbutton", { name: "Dovetail width", exact: true });
+  await width.fill("4");
+  await width.press("Enter");
   await expect.poll(async () => new Set(await colours()).size).toBe(1);
   expect(await side([x - 8, y - 10.2, z + 4])).toBe("upper");
   expect(await side([x - 8, y - 10.2, z - 4])).toBe("lower");
@@ -279,6 +282,9 @@ test("Dovetail shows the object while the depth slider is held and halves after 
   const depth = panel(page).getByRole("spinbutton", { name: "Dovetail depth", exact: true });
   await depth.fill("3");
   await depth.press("Enter");
+  const width = panel(page).getByRole("spinbutton", { name: "Dovetail width", exact: true });
+  await width.fill("4");
+  await width.press("Enter");
   await expect.poll(async () => new Set(await colours()).size).toBe(1);
   const slider = panel(page).getByRole("slider", { name: "Dovetail depth slider" });
   const box = (await slider.boundingBox())!;
