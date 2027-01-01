@@ -371,6 +371,7 @@ fn complete_result(
         filament: preset.filament_settings_id.0.clone(),
     };
     processor_result.bed_type = config.settings.project.print.curr_bed_type;
+    processor_result.extruder_colors = extruder_colors(&config.settings.filament.gcode);
     crate::StreamedGCode {
         bytes_written,
         warnings: Vec::new(),

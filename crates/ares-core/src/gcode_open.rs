@@ -66,6 +66,12 @@ fn foreign_settings() -> ProjectSettings {
     machine.machine_max_junction_deviation.0.clear();
     machine.machine_min_travel_rate.0.clear();
     machine.machine_min_extruding_rate.0.clear();
+    // `GCodeProcessor` reset values (`GCodeProcessor.cpp:2746-2749`): diameter 1.75,
+    // density 1.245 and cost 29.99 for the first MIN_EXTRUDERS_COUNT extruders.
+    let diameter = vec![crate::OrcaFloat(1.75); 5];
+    settings.filament.gcode.filament_diameter.0 = diameter.clone();
+    settings.filament.gcode.filament_density.0 = vec![crate::OrcaFloat(1.245); 5];
+    settings.filament.gcode.filament_cost.0 = vec![crate::OrcaFloat(29.99); 5];
     settings
 }
 
