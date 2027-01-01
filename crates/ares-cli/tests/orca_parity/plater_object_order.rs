@@ -256,6 +256,9 @@ fn moved_projects_slice_like_the_native_command_line() {
         return;
     }
     let mut a = load(&format!("{ROOT}a-input.3mf"));
+    a.translate_instance(0, 0, [-15.0, 0.0, 0.0]).unwrap();
+    a.translate_instance(1, 0, [5.0, 0.0, 0.0]).unwrap();
+    a.translate_instance(2, 0, [25.0, 0.0, 0.0]).unwrap();
     a.move_object(0, 2).unwrap();
     let a_saved = by_object(save(&a));
     let a_reloaded = PlaterSession::load(a_saved.clone()).unwrap();
@@ -268,6 +271,8 @@ fn moved_projects_slice_like_the_native_command_line() {
     super::assert_oracle_like_native("object-order-b-modifiers", &b_reloaded, b_saved, 1);
 }
 
+// Format/STL.cpp:33-39 names the object after the file with its ending; bbs_3mf.cpp:7368 writes
+// "3D/Objects/%s_%d.model" % obj->name % backup_id.
 #[test]
 fn new_objects_get_backup_numbers_before_a_move() {
     let cube = include_bytes!("../../../../tests/parity/cube10.stl");
@@ -298,7 +303,7 @@ fn new_objects_get_backup_numbers_before_a_move() {
         files(&saved),
         [
             "3D/Objects/Cube_3.model",
-            "3D/Objects/first_1.model",
+            "3D/Objects/first.stl_1.model",
             "3D/Objects/second_2.model"
         ]
     );
