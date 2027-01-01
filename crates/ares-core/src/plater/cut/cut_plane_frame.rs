@@ -63,9 +63,9 @@ impl CutPlane {
     }
 
     pub(crate) fn in_instance_frame(&self, offset: Point3d) -> (Transform3d, Transform3d) {
-        let [x, y] = self.center.map_or([-offset.x, -offset.y], |[x, y]| {
-            [x - offset.x, y - offset.y]
-        });
+        let [x, y] = self
+            .center
+            .map_or([0.0; 2], |[x, y]| [x - offset.x, y - offset.y]);
         let z = self.z - offset.z;
         (
             self.rotation.pretranslated(Point3d::new(x, y, z)),
