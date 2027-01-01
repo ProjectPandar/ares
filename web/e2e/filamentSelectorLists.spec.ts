@@ -415,7 +415,7 @@ test("opened projects list compatible and incompatible filaments like OrcaSlicer
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText(
     "0.20mm Standard @BBL X1C",
   );
-  await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveText("P2 PLA");
+  await expect(page.getByRole("button", { name: "Filament 1 preset", exact: true })).toHaveText("* P2 PLA");
   await expect(page.getByRole("button", { name: "Filament 2 preset", exact: true })).toHaveText(
     "Bambu PLA Basic @BBL X1C",
   );
