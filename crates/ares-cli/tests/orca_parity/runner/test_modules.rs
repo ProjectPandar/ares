@@ -356,3 +356,7 @@ mod template_rng;
 mod tests;
 #[path = "text_escape_export.rs"]
 mod text_escape_export;
+
+#[cfg(test)]
+#[path = "random_real_printers.rs"]
+mod random_real_printers;
