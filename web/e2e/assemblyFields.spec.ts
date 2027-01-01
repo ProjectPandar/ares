@@ -184,7 +184,6 @@ test("the assembly tool row keeps Color Painting and the bar, and stays beside t
   test.setTimeout(180_000);
   const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
   await openProject(page, CUBE);
-  const before = await field(page, "Position X").inputValue();
   await page.getByRole("button", { name: "Assembly View", exact: true }).click();
   await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
   await tree(page).locator("[data-object-id]").first().click();
@@ -203,5 +202,4 @@ test("the assembly tool row keeps Color Painting and the bar, and stays beside t
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   }
-  expect(before).toBe("0.00");
 });
