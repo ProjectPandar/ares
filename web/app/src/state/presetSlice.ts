@@ -90,7 +90,7 @@ export async function documentArguments(): Promise<DocumentArguments> {
     const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
     return { kind: "profiles", catalog: await presetCatalog(), profiles, request };
   }
-  if (file!.kind === "stl-batch" || file!.kind === "step" || file!.kind === "model") {
+  if (file && (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model")) {
     return { kind: "overrides", overrides: await overrideTokens(overrides) };
   }
   const preset_edits = await presetEdits();
