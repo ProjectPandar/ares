@@ -134,8 +134,9 @@ async fn vendor_profile_omitted_filament_gcodes_keep_registered_space_defaults()
     assert_eq!(settings["filament_start_gcode"], json!([" "]));
 }
 
+// PresetBundle.cpp:8200 normalizes a completed vendor preset: an empty vector takes the option's default (" ").
 #[tokio::test]
-async fn vendor_profile_empty_filament_gcode_vectors_become_one_empty_slot() {
+async fn vendor_profile_empty_filament_gcode_vectors_take_the_default() {
     let (mut catalog, selection) = catalog_parts();
     let filament = &mut catalog["vendors"][0]["files"]["filament.json"];
     filament["filament_end_gcode"] = json!([]);
@@ -148,8 +149,8 @@ async fn vendor_profile_empty_filament_gcode_vectors_become_one_empty_slot() {
             .await
             .unwrap();
     let settings = serde_json::to_value(settings).unwrap();
-    assert_eq!(settings["filament_end_gcode"], json!([""]));
-    assert_eq!(settings["filament_start_gcode"], json!([""]));
+    assert_eq!(settings["filament_end_gcode"], json!([" "]));
+    assert_eq!(settings["filament_start_gcode"], json!([" "]));
 }
 
 fn write_artifact(name: &str, bytes: &[u8]) {

@@ -150,7 +150,8 @@ latest = {}
 for r in runs:
     name = r.get("name")
     rid = r.get("id", 0)
-    if not name:
+    # A matrix job cancelled before its shards started keeps the unexpanded name and stands for no shard.
+    if not name or "${{" in name:
         continue
     prev = latest.get(name)
     if prev is None or rid > prev.get("id", 0):

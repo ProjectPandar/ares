@@ -10,16 +10,16 @@ const projectName = basename(PROJECT);
 
 const fileButton = (page: Page) => page.getByRole("button", { name: "File", exact: true });
 const saveItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
+const positionX = (page: Page) => page.getByRole("textbox", { name: "Position X", exact: true });
 const editObject = async (page: Page, value = 130) => {
   const row = page
     .getByTestId("object-list")
     .getByRole("treeitem", { name: /cube10\.stl/ })
     .first();
   if ((await row.getAttribute("aria-selected")) !== "true") await row.click();
-  const position = page.getByRole("textbox", { name: "Position X", exact: true });
-  await position.fill(String(value));
-  await position.press("Enter");
-  await expect(position).toHaveValue(`${value}.00`);
+  await positionX(page).fill(String(value));
+  await positionX(page).press("Enter");
+  await expect(positionX(page)).toHaveValue(`${value}.00`);
 };
 const undo = async (page: Page) => {
   await page.getByRole("button", { name: "Edit", exact: true }).click();
@@ -174,8 +174,10 @@ test("undo returns to the opened and saved states and undo plus edits stays chan
   expect(download.suggestedFilename()).toBe(projectName);
   await expect(page.locator(".titlebar-title")).toHaveText(`${projectName} - Ares`);
   await undo(page);
+  await expect(positionX(page)).toHaveValue("140.00");
   await expect(page.locator(".titlebar-title")).toHaveText(`*${projectName} - Ares`);
   await undo(page);
+  await expect(positionX(page)).toHaveValue("130.00");
   await expect(page.locator(".titlebar-title")).toHaveText(`*${projectName} - Ares`);
   await editObject(page, 160);
   await editObject(page, 170);

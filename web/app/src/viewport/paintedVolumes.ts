@@ -247,7 +247,6 @@ export class PaintedVolumes {
         } finally {
           active.done?.();
           active.done = undefined;
-          if (stroke === active) stroke = undefined;
         }
       }
     };
@@ -325,6 +324,8 @@ export class PaintedVolumes {
     const stop = (event: PointerEvent) => {
       if (!stroke || stroke.pointerId !== event.pointerId) return;
       const active = stroke;
+      // The released stroke finishes on its own; later pointer events belong to the next click.
+      stroke = undefined;
       const initial = [...active.touched.values()][0];
       active.release = { shift: event.shiftKey, button: active.button, initial };
       if (!active.pumping) void pump(active);
