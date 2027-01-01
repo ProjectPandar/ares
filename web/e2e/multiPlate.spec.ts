@@ -42,7 +42,7 @@ async function slice(page: Page) {
 async function exportCurrent(page: Page) {
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
   const name = download.suggestedFilename();
-  expect(name).toMatch(/^two-plates_[A-Z]+_\d+m\d+s\.gcode$/);
+  expect(name).toMatch(/^two-plates_PLA_(?:<1s|\d+[dhms])+\.gcode$/);
   await download.saveAs(`${artifacts}${name}`);
   return readFileSync(`${artifacts}${name}`, "utf8");
 }
