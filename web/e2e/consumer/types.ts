@@ -172,6 +172,9 @@ export const checks = [
       SliceResult,
       {
         gcode: Uint8Array<ArrayBuffer>;
+        filename: string;
+        slicedFilename: string;
+        filenameError?: string;
         toolpaths: Toolpaths | null;
         pathConflict?: { objectNames: [string, string]; bottomZMm: number };
         gcodeCheckResult: GCodeCheckResult;

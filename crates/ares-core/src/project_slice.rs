@@ -334,7 +334,7 @@ struct PreparedPostClosing {
 
 struct PreparedPostRegions {
     project: Project,
-    resolved: BoundedResolvedProjectConfig,
+    resolved: Box<BoundedResolvedProjectConfig>,
     config_block: Option<Vec<u8>>,
     scale: CoordinateScale,
     objects: Vec<region_slices::PostRegionPrintObject>,

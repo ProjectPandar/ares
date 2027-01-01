@@ -64,6 +64,8 @@ pub struct SlicerContext<'a> {
     pub(crate) saved_project_diagnostic: Option<&'a dyn Fn(SavedProjectDiagnostic)>,
     pub(crate) orientation_diagnostic: Option<crate::OrientationDiagnostic<'a>>,
     pub(crate) gcode_filename: Option<GCodeFilename<'a>>,
+    /// Source file name for the finished export filename (`Print::output_filename`).
+    pub(crate) source_filename: Option<String>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
     pub(crate) max_triangle_count: i32,
@@ -120,6 +122,7 @@ impl<'a> SlicerContext<'a> {
             saved_project_diagnostic: None,
             orientation_diagnostic: None,
             gcode_filename: None,
+            source_filename: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,
             max_triangle_count: 0,
@@ -260,6 +263,14 @@ impl<'a> SlicerContext<'a> {
             downward: (!targets.is_empty()).then_some((targets, report)),
             ..self
         }
+    }
+
+    /// The source file name used by the finished export filename
+    /// (`Print::output_filename`).
+    #[must_use]
+    pub fn with_source_filename(mut self, filename: impl Into<String>) -> Self {
+        self.source_filename = Some(filename.into());
+        self
     }
 
     /// Request the output name when the supplied G-code path is a directory.

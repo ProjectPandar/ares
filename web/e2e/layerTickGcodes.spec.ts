@@ -79,7 +79,7 @@ async function openMenu(page: Page) {
 async function sliceAndExport(page: Page, work: string) {
   await slicePlate(page);
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
-  expect(download.suggestedFilename()).toMatch(/_plate_1\.gcode$/);
+  expect(download.suggestedFilename()).toMatch(/_[A-Z]+_.*\.gcode$/);
   const capture = `${work}${download.suggestedFilename()}`;
   await download.saveAs(capture);
   return { capture, lines: readFileSync(capture, "utf8").split("\n") };
