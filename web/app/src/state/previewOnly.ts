@@ -8,4 +8,4 @@ export const previewOnlyPrepareQuestion = (file: string) =>
 
 export const previewOnlyTitle = (file: string) => file.replace(/\.gcode$/i, "");
 
-export const previewOnly = (state: Pick<AppState, "previewOnly">) => state.previewOnly !== null;
+export const previewOnly = (state: Pick<AppState, "previewOnly">) => state.previewOnly != null;
