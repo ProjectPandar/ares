@@ -62,6 +62,9 @@ export async function toolpathColourNear(
   return canvas(page).evaluate(
     (node, input) => {
       const source = node as HTMLCanvasElement;
+      const gl = source.getContext("webgl2");
+      gl?.finish();
+      if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       const rect = source.getBoundingClientRect();
       const copy = document.createElement("canvas");
       copy.width = source.width;
