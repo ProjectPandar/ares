@@ -2,11 +2,31 @@ use super::{Catalog, PresetCatalogHandle, ProfileKind, invalid};
 use crate::{SliceError, project::raw_settings::RawConfigValue};
 
 impl Catalog {
-    /// `filaments.first_visible().name`.
+    /// `filaments.first_visible().name` (`Preset.cpp:3985-4010`): the first visible
+    /// library filament, preferring one whose name contains `PLA`.
     pub(in crate::profiles) fn first_visible_filament(&self) -> &str {
-        self.selectable_positions(ProfileKind::Filament)
-            .into_iter()
-            .find(|position| self.missing_parent(*position).is_none())
+        let mut first_library = None;
+        let mut first_any = None;
+        for position in self.selectable_positions(ProfileKind::Filament) {
+            if self.missing_parent(position).is_some() {
+                continue;
+            }
+            if first_any.is_none() {
+                first_any = Some(position);
+            }
+            if self.vendor_name(position) != crate::profiles::compatible::ORCA_FILAMENT_LIBRARY {
+                continue;
+            }
+            if first_library.is_none() {
+                first_library = Some(position);
+            }
+            let name = &self.document(position).name;
+            if name.contains("PLA") {
+                return name.as_str();
+            }
+        }
+        first_library
+            .or(first_any)
             .map(|position| self.document(position).name.as_str())
             .unwrap_or_default()
     }

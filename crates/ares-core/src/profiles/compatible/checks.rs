@@ -30,7 +30,12 @@ pub(super) fn active_printer(
     Ok(ActivePrinter {
         name,
         is_system: !catalog.is_user_scope(position) && !catalog.is_default(position),
-        inherits: catalog.leaf_inherits(position),
+        // PresetBundle.cpp:8769 loads vendor presets with `load_inherits_to_config = false`,
+        // so a system preset's `inherits` option is empty (`Preset::inherits`, Preset.hpp:358).
+        inherits: catalog
+            .is_user_scope(position)
+            .then(|| catalog.leaf_inherits(position))
+            .flatten(),
         config,
     })
 }
