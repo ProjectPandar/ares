@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { project, volumeWorldPoint } from "./cameraProjection";
 import { uiProbe } from "./platerOpsOracle";
 import { shownTab } from "./shownTab";
+import { downloadProjectFile } from "./projectDownload";
 
 const FIXTURE = new URL("../../tests/parity/canvas-selection/four-objects.3mf", import.meta.url).pathname;
 
@@ -166,4 +169,19 @@ test("12. Shift+empty and Rotate-open Ctrl+empty keep A", async ({ page }) => {
   await gizmo(page, "Rotate");
   await clickEmpty(page, ["Control"]);
   await expectSelected(page, ["object:4"]);
+});
+
+test("13. object row selected, Ctrl+first copy, Delete leaves the first copy", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await page.getByTestId("object-list").locator('[data-list-row="object:5"]').click();
+  await expectSelected(page, ["object:5"]);
+  await click(page, await point(page, "B", "Part 1", 0), ["Control"]);
+  await page.keyboard.press("Delete");
+  const path = test.info().outputPath("after-delete.3mf");
+  await downloadProjectFile(page, path);
+  const model = strFromU8(unzipSync(readFileSync(path))["3D/3dmodel.model"]);
+  const items = [...model.matchAll(/<item\b[^>]*objectid="5"[^>]*>/g)].map((match) => match[0]);
+  expect(items).toHaveLength(1);
+  expect(items[0]).toContain("90 100 0");
 });
