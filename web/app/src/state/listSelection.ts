@@ -37,8 +37,8 @@ export function parseRow(key: string): ListRow {
   }
 }
 
-const same = (a: ListRow, b: ListRow) => rowKey(a) === rowKey(b);
-const contains = (rows: readonly ListRow[], row: ListRow) => rows.some((item) => same(item, row));
+export const same = (a: ListRow, b: ListRow) => rowKey(a) === rowKey(b);
+export const contains = (rows: readonly ListRow[], row: ListRow) => rows.some((item) => same(item, row));
 
 /** `update_selection_mode` (`:5543-5557`). */
 function modeOf(row: ListRow): ListMode {

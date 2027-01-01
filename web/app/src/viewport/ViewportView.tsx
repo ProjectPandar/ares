@@ -11,7 +11,8 @@ import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
-import { chooseFilamentTarget, filamentPalette } from "../state/filamentAssignment";
+import { chooseFilamentTarget, filamentPalette, setTargets } from "../state/filamentAssignment";
+import { canvasHit, canvasSelection, canvasTargets, clickCanvas } from "../state/canvasClick";
 import { bedFromSettings } from "./bedShape";
 import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
@@ -75,6 +76,20 @@ export function ViewportView({
   const previousGizmoRef = useRef<GizmoMode | null>(null);
   const gizmoOpen = useRef(false);
   const measureOpen = useRef(false);
+  const onPick = useCallback(
+    (
+      target: { object: number; volume: number; instance: number } | null,
+      keys: { toggle: boolean; alt: boolean; shift: boolean },
+    ) => {
+      if (measureOpen.current) return;
+      const state = useApp.getState();
+      const current = canvasTargets(state.filamentSelection, state.scene);
+      const hit = target ? canvasHit(target, state.scene) : null;
+      const next = clickCanvas(current, hit, keys, gizmoRef.current);
+      if (next !== current) setTargets(canvasSelection(next), "canvas");
+    },
+    [],
+  );
   const [menu, setMenu] = useState<{
     objectId: number;
     instance?: number;
@@ -126,9 +141,7 @@ export function ViewportView({
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
       if (editable) {
-        instance.onPick = (objectId) => {
-          if (!measureOpen.current) selectObject(objectId);
-        };
+        instance.onPick = onPick;
         // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
         instance.onPickPlate = (plate) => {
           // GLGizmoMeasure.cpp:421-423: a click beside the model stays inside the open tool.
@@ -198,7 +211,7 @@ export function ViewportView({
       disposed = true;
       instance?.dispose();
     };
-  }, [editable]);
+  }, [editable, onPick]);
 
   useEffect(() => {
     viewport?.setLayerEditing(editable && shown && layerHeightOpen);

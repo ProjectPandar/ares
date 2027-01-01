@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cmdDown } from "../shell/keys";
 
 type PickTarget = { object: number; volume: number; instance: number } | { plate: number } | null;
 
@@ -48,7 +49,10 @@ export function attachPicking(
   models: THREE.Object3D,
   plates: () => THREE.Object3D | null,
   handlers: {
-    onPick: (objectId: number | null) => void;
+    onPick: (
+      target: { object: number; volume: number; instance: number } | null,
+      keys: { toggle: boolean; alt: boolean; shift: boolean },
+    ) => void;
     onPickPlate?: (plate: number) => void;
     onContextPick: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
     layerEditing?: () => boolean;
@@ -72,10 +76,16 @@ export function attachPicking(
       const editing = handlers.layerEditing?.() ?? false;
       const target = pick(canvas, camera, models, plates, event);
       if (event.button === 0) {
+        const keys = { toggle: cmdDown(event), alt: event.altKey, shift: event.shiftKey };
         if (editing) {
-          if (target && "object" in target) handlers.onPick(target.object);
+          if (target && "object" in target) {
+            handlers.onPick(
+              { object: target.object, volume: target.volume, instance: target.instance },
+              { toggle: false, alt: false, shift: false },
+            );
+          }
         } else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
-        else handlers.onPick(target?.object ?? null);
+        else handlers.onPick(target && "object" in target ? target : null, keys);
       } else if (event.button === 2 && !editing) {
         handlers.onContextPick(target && "object" in target ? target : null, [event.clientX, event.clientY]);
       }

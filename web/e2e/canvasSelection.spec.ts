@@ -40,7 +40,21 @@ async function click(page: Page, at: [number, number], modifiers: string[] = [])
 }
 
 async function clickEmpty(page: Page, modifiers: string[] = []) {
-  await click(page, [5, 5], modifiers);
+  const viewport = shownTab(page).getByTestId("viewport");
+  const box = (await viewport.locator("canvas").boundingBox())!;
+  for (const world of [
+    [110, 300, 0],
+    [110, -80, 0],
+    [300, 110, 0],
+    [-80, 110, 0],
+  ]) {
+    const at = await project(page, world);
+    if (at[0] > 20 && at[0] < box.width - 20 && at[1] > 20 && at[1] < box.height - 20) {
+      await click(page, at, modifiers);
+      return;
+    }
+  }
+  throw new Error("no empty canvas point");
 }
 
 async function selected(page: Page) {
