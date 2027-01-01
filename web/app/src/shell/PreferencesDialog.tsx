@@ -382,6 +382,20 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                 </label>
               </section>
               <section className="preferences-group">
+                <h2>Anti-aliasing</h2>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.fxaaEnabled}
+                    title={
+                      "Applies Fast Approximate Anti-Aliasing as a screen-space pass.\nUseful for disabling or reducing the MSAA setting to improve performance.\n\nTakes effect immediately."
+                    }
+                    onChange={(event) => setPreference({ fxaaEnabled: event.target.checked })}
+                  />
+                  <span>FXAA post-processing</span>
+                </label>
+              </section>
+              <section className="preferences-group">
                 <h2>G-code Preview</h2>
                 <label className="field">
                   <span>Default view type</span>

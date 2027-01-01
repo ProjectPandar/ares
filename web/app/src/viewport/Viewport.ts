@@ -42,6 +42,7 @@ import {
 import { OutlinePass } from "./outlinePass";
 import { shadowUniforms, type ShadowUniforms } from "./objectShader";
 import { ShadowMap } from "./shadows";
+import { PostProcess } from "./postProcess";
 import type { ShadowMode } from "./shadowLight";
 import { ObjectLabels } from "./objectLabels";
 import type { FilamentSelection } from "../state/filamentAssignment";
@@ -110,6 +111,7 @@ export class Viewport {
   readonly #shadow: ShadowUniforms = shadowUniforms();
   readonly #outline = new OutlinePass(this.#shadow);
   readonly #shadowMap: ShadowMap;
+  readonly #postProcess = new PostProcess();
   readonly #selectionBox: SelectionBox;
   readonly #objectLabels: ObjectLabels;
   #outlineEnabled = false;
@@ -439,7 +441,8 @@ export class Viewport {
     if (
       previous.phongShading !== preferences.phongShading ||
       previous.realisticPreview !== preferences.realisticPreview ||
-      previous.shadows !== preferences.shadows
+      previous.shadows !== preferences.shadows ||
+      previous.fxaaEnabled !== preferences.fxaaEnabled
     )
       this.#syncShading();
   }
@@ -1155,16 +1158,45 @@ export class Viewport {
         light: this.#shadowMap.lightDirection,
       });
     else delete this.container.dataset.shadows;
-    this.#renderer.render(this.#scene, this.#camera);
-    if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
-      this.#outline.render(
-        this.#renderer,
-        this.#camera,
-        this.#selectionMeshes(boxKeys ?? []),
-        this.#modelMaterials,
-        this.#viewportSize.x,
-        this.#viewportSize.y,
-      );
+    const fxaa = this.#preferences.fxaaEnabled;
+    if (fxaa) {
+      const width = this.#viewportSize.x;
+      const height = this.#viewportSize.y;
+      const target = this.#postProcess.begin(this.#renderer, width, height);
+      this.#renderer.render(this.#scene, this.#camera);
+      if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible) {
+        this.#renderer.setRenderTarget(target);
+        this.#outline.render(
+          this.#renderer,
+          this.#camera,
+          this.#selectionMeshes(boxKeys ?? []),
+          this.#modelMaterials,
+          width,
+          height,
+        );
+      }
+      this.#postProcess.fxaaFromTexture(this.#renderer, target.texture, width, height);
+    } else {
+      this.#postProcess.release();
+      this.#renderer.render(this.#scene, this.#camera);
+      if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
+        this.#outline.render(
+          this.#renderer,
+          this.#camera,
+          this.#selectionMeshes(boxKeys ?? []),
+          this.#modelMaterials,
+          this.#viewportSize.x,
+          this.#viewportSize.y,
+        );
+    }
+    if (viewerProbesEnabled())
+      this.container.dataset.post = JSON.stringify({
+        fxaa,
+        ssao: false,
+        target: this.#postProcess.targetAllocated,
+        passes: this.#postProcess.passes,
+      });
+    else delete this.container.dataset.post;
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
@@ -1246,6 +1278,7 @@ export class Viewport {
     this.#selectionRectangle.dispose();
     this.#outline.dispose();
     this.#shadowMap.dispose();
+    this.#postProcess.dispose();
     this.#selectionBox.dispose();
     this.#objectLabels.dispose();
     disposeGeometries(this.#viewWireframe);

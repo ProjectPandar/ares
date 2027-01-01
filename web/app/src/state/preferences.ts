@@ -39,6 +39,8 @@ export interface PreferencesConfig {
   realisticPreview: boolean;
   /** `opengl_realistic_shadows` (`Preferences.cpp:2033-2052`, default "off"). */
   shadows: RealisticShadows;
+  /** `opengl_fxaa_enabled` (`Preferences.cpp:2072-2078`, default false). */
+  fxaaEnabled: boolean;
   /** `camera_navigation_style` (Preferences.cpp:1922): 0 Default, 1 Touchpad. */
   cameraNavigationStyle: "0" | "1";
   /** `camera_orbit_mult` (Preferences.cpp:791-838): kept as the AppConfig string, clamped 0.05..2.0. */
@@ -74,6 +76,7 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   phongShading: true,
   realisticPreview: false,
   shadows: "off",
+  fxaaEnabled: false,
   cameraNavigationStyle: "0",
   cameraOrbitMult: "1.0",
   zoomToMouse: false,
@@ -149,6 +152,7 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
     "smoothNormals",
     "phongShading",
     "realisticPreview",
+    "fxaaEnabled",
     "zoomToMouse",
     "useFreeCamera",
     "reverseMouseWheelZoom",

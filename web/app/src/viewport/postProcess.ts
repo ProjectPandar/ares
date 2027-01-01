@@ -1,0 +1,134 @@
+import * as THREE from "three";
+import { fxaaMaterial } from "./fxaa";
+
+/**
+ * Shared single-sample colour+depth scene target for FXAA and SSAO (`GLCanvas3D.cpp:8835-8940`).
+ * Nothing is allocated until one of the post-process options is on.
+ */
+export class PostProcess {
+  readonly #quadScene = new THREE.Scene();
+  readonly #quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  readonly #quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  #target: THREE.WebGLRenderTarget | null = null;
+  #fxaaTexture: THREE.FramebufferTexture | null = null;
+  #fxaa: THREE.ShaderMaterial | null = null;
+  #width = 0;
+  #height = 0;
+  #passes = 0;
+
+  constructor() {
+    this.#quad.frustumCulled = false;
+    this.#quad.matrixAutoUpdate = false;
+    this.#quadScene.add(this.#quad);
+  }
+
+  get targetAllocated() {
+    return this.#target !== null;
+  }
+
+  get passes() {
+    return this.#passes;
+  }
+
+  #ensureTarget(width: number, height: number) {
+    if (this.#target && this.#width === width && this.#height === height) return this.#target;
+    if (!this.#target) {
+      const target = new THREE.WebGLRenderTarget(width, height, {
+        depthBuffer: true,
+        stencilBuffer: false,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        generateMipmaps: false,
+      });
+      (target as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+      target.texture.colorSpace = THREE.SRGBColorSpace;
+      target.texture.internalFormat = "RGBA8";
+      target.texture.generateMipmaps = false;
+      target.texture.minFilter = THREE.LinearFilter;
+      target.texture.magFilter = THREE.LinearFilter;
+      target.texture.wrapS = THREE.ClampToEdgeWrapping;
+      target.texture.wrapT = THREE.ClampToEdgeWrapping;
+      target.depthTexture = new THREE.DepthTexture(width, height, THREE.UnsignedIntType);
+      target.depthTexture.format = THREE.DepthFormat;
+      target.depthTexture.minFilter = THREE.NearestFilter;
+      target.depthTexture.magFilter = THREE.NearestFilter;
+      target.depthTexture.wrapS = THREE.ClampToEdgeWrapping;
+      target.depthTexture.wrapT = THREE.ClampToEdgeWrapping;
+      this.#target = target;
+    } else {
+      this.#target.setSize(width, height);
+    }
+    this.#width = width;
+    this.#height = height;
+    return this.#target;
+  }
+
+  #ensureFxaaTexture(width: number, height: number) {
+    if (this.#fxaaTexture && this.#fxaaTexture.image.width === width && this.#fxaaTexture.image.height === height)
+      return this.#fxaaTexture;
+    this.#fxaaTexture?.dispose();
+    const texture = new THREE.FramebufferTexture(width, height);
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    this.#fxaaTexture = texture;
+    return texture;
+  }
+
+  #quadMaterial() {
+    this.#fxaa ??= fxaaMaterial();
+    return this.#fxaa;
+  }
+
+  #renderQuad(renderer: THREE.WebGLRenderer, material: THREE.ShaderMaterial) {
+    const previousAutoClear = renderer.autoClear;
+    renderer.setRenderTarget(null);
+    renderer.autoClear = false;
+    this.#quad.material = material;
+    renderer.render(this.#quadScene, this.#quadCamera);
+    renderer.autoClear = previousAutoClear;
+    this.#passes++;
+  }
+
+  begin(renderer: THREE.WebGLRenderer, width: number, height: number) {
+    const target = this.#ensureTarget(width, height);
+    renderer.setRenderTarget(target);
+    renderer.autoClear = true;
+    return target;
+  }
+
+  fxaaFromTexture(renderer: THREE.WebGLRenderer, source: THREE.Texture, width: number, height: number) {
+    const material = this.#quadMaterial();
+    material.uniforms.uniformTexture.value = source;
+    material.uniforms.invTexSize.value.set(1 / width, 1 / height);
+    this.#renderQuad(renderer, material);
+  }
+
+  fxaaFromFramebuffer(renderer: THREE.WebGLRenderer, width: number, height: number) {
+    const texture = this.#ensureFxaaTexture(width, height);
+    renderer.setRenderTarget(null);
+    renderer.copyFramebufferToTexture(texture);
+    this.fxaaFromTexture(renderer, texture, width, height);
+  }
+
+  release() {
+    if (this.#target) {
+      this.#target.dispose();
+      this.#target = null;
+    }
+    if (this.#fxaaTexture) {
+      this.#fxaaTexture.dispose();
+      this.#fxaaTexture = null;
+    }
+    this.#width = 0;
+    this.#height = 0;
+  }
+
+  dispose() {
+    this.release();
+    this.#fxaa?.dispose();
+    this.#fxaa = null;
+    this.#quad.geometry.dispose();
+  }
+}
