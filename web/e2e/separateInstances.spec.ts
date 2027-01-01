@@ -59,7 +59,9 @@ test("a single instance row separates as an individual object, ctrl+z restores i
     .filter({ hasText: /^Instance 2$/ });
   await expect(instance).toBeVisible();
   await instance.click({ button: "right" });
-  const entry = menu(page).getByRole("menuitem", { name: "Set as An Individual Object", exact: true });
+  const entry = page
+    .getByRole("menu", { name: "Instance menu", exact: true })
+    .getByRole("menuitem", { name: "Set as An Individual Object", exact: true });
   await expect(entry).toBeEnabled();
   await entry.click();
   await expect.poll(() => objectRows(page).count()).toBe(2);

@@ -314,6 +314,10 @@ test("Mesh Boolean page union saved project slices like OrcaSlicer as a whole", 
   const input = `${work}crossing-x1c.3mf`;
   writeFileSync(input, bblCrossing);
   await openProject(page, input);
+  const notice = page.getByRole("dialog", { name: /was loaded, but some values were not recognized/ });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(notice).toHaveCount(0);
   await poll(async () => (await uiProbe(page)).objects.length).toBe(1);
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
   await page.keyboard.press("b");
