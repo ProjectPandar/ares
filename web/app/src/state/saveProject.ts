@@ -7,7 +7,6 @@ import { FROM_PROJECT } from "./projectPresets";
 import { presetSliceBlocker } from "./presets";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
-import { previewOnlyBlocked } from "./previewOnly";
 import { markProjectSaved } from "./projectDirty";
 import { addRecentProject, recentError } from "./recentFiles";
 import { useApp } from "./store";
@@ -104,7 +103,6 @@ async function saveProjectNamed(name?: string) {
 
 /** Save Project as… asks for the name first (`Plater::save_project(true)`). */
 export function promptSaveProjectAs(): Promise<boolean> {
-  if (previewOnlyBlocked(useApp.getState())) return Promise.resolve(false);
   return new Promise((resolve) => {
     if (useApp.getState().saveAsPrompt) {
       resolve(false);
@@ -122,13 +120,11 @@ export function promptSaveProjectAs(): Promise<boolean> {
 
 /** `Plater::save_project(false)`: without a project file name it behaves as Save As. */
 export async function saveProject() {
-  if (previewOnlyBlocked(useApp.getState())) return false;
   if (!useApp.getState().projectFile) return promptSaveProjectAs();
   return saveProjectNamed();
 }
 
 /** `Plater::save_project(true)`: the chosen name becomes the project name. */
 export async function saveProjectAs(name: string) {
-  if (previewOnlyBlocked(useApp.getState())) return false;
   return saveProjectNamed(name);
 }

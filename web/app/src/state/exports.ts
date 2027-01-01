@@ -62,7 +62,6 @@ export async function exportStl(
   const selectedFile = useApp.getState().file;
   await opening;
   const state = useApp.getState();
-  if (previewOnly(state)) return;
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   const plater = state.plater;
   useApp.setState({ exportNotices: [] });
@@ -89,7 +88,6 @@ export async function exportGeneric3mf() {
   const selectedFile = useApp.getState().file;
   await opening;
   const state = useApp.getState();
-  if (previewOnly(state)) return;
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   const { file, plater } = state;
   useApp.setState({ exportNotices: [] });
@@ -168,7 +166,6 @@ export async function exportSlicedFile(all: boolean) {
   const selectedFile = useApp.getState().file;
   await opening;
   const state = useApp.getState();
-  if (previewOnly(state)) return;
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   if (!canExportSlicedFile(state, all)) return;
   const plater = state.plater;

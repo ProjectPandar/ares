@@ -14,6 +14,7 @@ import { MoonIcon, OrcaIcon, SunIcon } from "./icons";
 import { SplitAction, type ToolbarAction } from "./SplitAction";
 import { MainMenu } from "./MainMenu";
 import { PreviewOnlyPrepareDialog } from "./PreviewOnlyPrepareDialog";
+import { previewOnlyTitle } from "../state/previewOnly";
 import { shortcutDisplay } from "../shortcuts/labels";
 
 /** BBLTopbar: the File and Cloud menus and the project title. */
@@ -35,7 +36,7 @@ export function TitleBar({
   onPreferences: () => void;
 }) {
   const { theme, file, projectName, projectDirty, previewOnly } = useApp();
-  const title = previewOnly ? previewOnly.file.replace(/\.gcode$/i, "") : (projectName ?? file?.name);
+  const title = previewOnly ? previewOnlyTitle(previewOnly.file) : (projectName ?? file?.name);
   const presetInput = useRef<HTMLInputElement>(null);
   return (
     <header className="titlebar">

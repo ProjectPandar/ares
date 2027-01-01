@@ -9,6 +9,3 @@ export const previewOnlyPrepareQuestion = (file: string) =>
 export const previewOnlyTitle = (file: string) => file.replace(/\.gcode$/i, "");
 
 export const previewOnly = (state: Pick<AppState, "previewOnly">) => state.previewOnly !== null;
-
-export const previewOnlyBlocked = (state: Pick<AppState, "previewOnly">) =>
-  state.previewOnly === null ? undefined : "Unavailable in preview mode.";
