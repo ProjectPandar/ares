@@ -10,7 +10,14 @@ import { shownTab } from "./shownTab";
 const fixture = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../../tests/parity/plater-shading/${name}`, import.meta.url)));
 type Rgb = [number, number, number];
-type ShadowProbe = { mode: string; passes: number; valid: boolean; texture: boolean; casters: number };
+type ShadowProbe = {
+  mode: string;
+  passes: number;
+  valid: boolean;
+  texture: boolean;
+  casters: number;
+  light?: [number, number, number];
+};
 type GlStats = { draws: number; created: number; textures: [number, number, number][] };
 
 async function pixel(page: Page, world: readonly [number, number, number]): Promise<Rgb> {
@@ -220,4 +227,12 @@ test("Orbit shadows follow the camera light and redraw on camera moves", async (
   await expect.poll(async () => (await shadowProbe(page)).passes).toBe(2);
   await setView(page, "Top");
   await expect.poll(async () => (await shadowProbe(page)).passes).toBe(3);
+  await page.keyboard.press("Control+3");
+  await expect
+    .poll(async () => {
+      const light = (await shadowProbe(page)).light;
+      if (!light) return Number.POSITIVE_INFINITY;
+      return Math.max(Math.abs(light[0] + 0.4574957), Math.abs(light[1] + 0.7624929), Math.abs(light[2] - 0.4574957));
+    })
+    .toBeLessThan(1e-4);
 });
