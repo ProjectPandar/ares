@@ -34,6 +34,5 @@ test("a tool's window leaves the model to the finger", async ({ page }) => {
     }
     await page.keyboard.press("Escape");
   }
-  console.log(`COVERED ${JSON.stringify(covered)}`);
   expect(covered).toEqual([]);
 });
