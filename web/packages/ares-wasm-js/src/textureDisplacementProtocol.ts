@@ -65,6 +65,19 @@ export interface TextureBakeOutcome {
   budgetLimited: boolean;
 }
 
+export interface TexturePreviewPart {
+  volume: number;
+  vertices: number[][];
+  indices: number[][];
+  colors: number[];
+}
+
+export interface TexturePreview {
+  canceled: boolean;
+  palette: [number, number, number][];
+  parts: TexturePreviewPart[];
+}
+
 export interface TextureLibraryAsset {
   name: string;
   path: string;

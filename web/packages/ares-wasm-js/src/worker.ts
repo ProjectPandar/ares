@@ -521,6 +521,18 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const picture = session(request.sessionId).texturePicture(request.object, request.slot);
       return picture ? [picture, [picture.buffer]] : [undefined, []];
     }
+    case "platerPreviewTextureDisplacement":
+      return [JSON.parse(session(request.sessionId).previewTextureDisplacement(request.object, request.cancel)), []];
+    case "platerTextureLayerHeight": {
+      const bytes = session(request.sessionId).textureLayerHeight(request.object, request.slot);
+      return [bytes, [bytes.buffer]];
+    }
+    case "platerTextureLayerColor": {
+      const bytes = session(request.sessionId).textureLayerColor(request.object, request.slot);
+      return [bytes, [bytes.buffer]];
+    }
+    case "platerTextureLayerFrame":
+      return [JSON.parse(session(request.sessionId).textureLayerFrame(request.object, request.slot)), []];
     case "platerBakeTextureDisplacement": {
       const active = session(request.sessionId);
       const report = (percent: number) =>

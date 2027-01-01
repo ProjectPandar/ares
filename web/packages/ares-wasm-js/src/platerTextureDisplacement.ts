@@ -7,6 +7,7 @@ import type {
   TextureLayerJson,
   TextureLibraryAsset,
   TextureOptionsJson,
+  TexturePreview,
 } from "./textureDisplacementProtocol.js";
 
 /** A plater session's texture-displacement layer, picture, paint and bake actions. */
@@ -83,6 +84,49 @@ export class PlaterTextureDisplacementMethods extends PlaterPaintMethods {
 
   eraseWholeModelTexture(object: number, slot: number): Promise<PlaterLayout> {
     return this.edit({ op: "eraseWholeModelTexture", object, slot });
+  }
+
+  /** The Normal preview's displaced meshes, never written back to the project; `cancel[0]` stops the run. */
+  async previewTextureDisplacement(object: number, cancel?: Int32Array): Promise<TexturePreview> {
+    return (await this.request({
+      kind: "platerPreviewTextureDisplacement",
+      sessionId: this.sessionId,
+      object,
+      ...(cancel ? { cancel } : {}),
+    })) as TexturePreview;
+  }
+
+  /** The active layer's height image for the Fast shader: `[width, height, RGBA]`; empty when missing. */
+  async textureLayerHeight(object: number, slot: number): Promise<Uint8Array> {
+    return (await this.request({
+      kind: "platerTextureLayerHeight",
+      sessionId: this.sessionId,
+      object,
+      slot,
+    })) as Uint8Array;
+  }
+
+  /** The active layer's colour image for the Fast shader: `[width, height, RGBA]`; empty when grey. */
+  async textureLayerColor(object: number, slot: number): Promise<Uint8Array> {
+    return (await this.request({
+      kind: "platerTextureLayerColor",
+      sessionId: this.sessionId,
+      object,
+      slot,
+    })) as Uint8Array;
+  }
+
+  /** The active layer's cylindrical/spherical projection frame for the Fast shader. */
+  async textureLayerFrame(
+    object: number,
+    slot: number,
+  ): Promise<{ mode: number; center: [number, number, number]; axis: [number, number, number] }> {
+    return (await this.request({
+      kind: "platerTextureLayerFrame",
+      sessionId: this.sessionId,
+      object,
+      slot,
+    })) as { mode: number; center: [number, number, number]; axis: [number, number, number] };
   }
 
   /** Bakes every painted part, reporting progress statuses and stopping when `cancel[0]` becomes nonzero. */

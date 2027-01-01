@@ -581,6 +581,16 @@ export type WorkerRequest =
   | { id: number; kind: "platerTexturePicture"; sessionId: number; object: number; slot: number }
   | {
       id: number;
+      kind: "platerPreviewTextureDisplacement";
+      sessionId: number;
+      object: number;
+      cancel?: Int32Array;
+    }
+  | { id: number; kind: "platerTextureLayerHeight"; sessionId: number; object: number; slot: number }
+  | { id: number; kind: "platerTextureLayerColor"; sessionId: number; object: number; slot: number }
+  | { id: number; kind: "platerTextureLayerFrame"; sessionId: number; object: number; slot: number }
+  | {
+      id: number;
       kind: "platerBakeTextureDisplacement";
       sessionId: number;
       object: number;

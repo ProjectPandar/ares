@@ -1,5 +1,8 @@
 use super::{PlaterSession, js_error};
-use ares_core::texture_displacement::{TextureDisplacementLayer, TextureDisplacementOptions};
+use ares_core::texture_displacement::{
+    TextureDisplacementLayer, TextureDisplacementOptions, layer_color_texture_rgba,
+    layer_height_texture_rgba,
+};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -7,6 +10,21 @@ use wasm_bindgen::prelude::*;
 struct TextureMeta {
     name: String,
     path: String,
+}
+
+#[derive(Serialize)]
+struct PreviewPartJson<'a> {
+    volume: u32,
+    vertices: &'a [[f32; 3]],
+    indices: &'a [[u32; 3]],
+    colors: &'a [u8],
+}
+
+#[derive(Serialize)]
+struct PreviewJson<'a> {
+    canceled: bool,
+    palette: &'a [[f32; 3]],
+    parts: Vec<PreviewPartJson<'a>>,
 }
 
 #[derive(Serialize)]
@@ -176,6 +194,96 @@ impl PlaterSession {
             .erase_whole_model_texture(object, slot)
             .map(|_| ())
             .map_err(js_error)
+    }
+
+    /// The Normal preview: the displaced meshes of every painted part, never written back to the project.
+    /// `cancel` is an `Int32Array` over a shared buffer; nonzero stops the run and returns `canceled`.
+    #[wasm_bindgen(js_name = previewTextureDisplacement)]
+    pub fn preview_texture_displacement(
+        &self,
+        object: u32,
+        cancel: Option<js_sys::Int32Array>,
+    ) -> Result<String, JsValue> {
+        let mut callback = |_: i32| -> bool {
+            match &cancel {
+                Some(flag) => js_sys::Atomics::load::<js_sys::Int32Array>(flag, 0)
+                    .map_or(true, |value| value == 0),
+                None => true,
+            }
+        };
+        let outcome = self
+            .session
+            .preview_texture_displacement(object, Some(&mut callback))
+            .map_err(js_error)?;
+        let parts = outcome
+            .parts
+            .iter()
+            .map(|part| PreviewPartJson {
+                volume: part.volume_id,
+                vertices: &part.vertices,
+                indices: &part.indices,
+                colors: &part.triangle_color,
+            })
+            .collect();
+        serde_json::to_string(&PreviewJson {
+            canceled: outcome.canceled,
+            palette: &outcome.palette,
+            parts,
+        })
+        .map_err(js_error)
+    }
+
+    /// The active layer's height image for the Fast shader, box-filtered to at most 2048 px:
+    /// `[width u32 LE, height u32 LE, RGBA bytes]`.
+    #[wasm_bindgen(js_name = textureLayerHeight)]
+    pub fn texture_layer_height(&self, object: u32, slot: i32) -> Result<Vec<u8>, JsValue> {
+        let (layers, _) = self
+            .session
+            .texture_layers_and_options(object)
+            .map_err(js_error)?;
+        let layer = layers
+            .into_iter()
+            .find(|layer| layer.slot == slot)
+            .ok_or_else(|| js_error("No such texture layer"))?;
+        let Some((width, height, rgba)) = layer_height_texture_rgba(&layer, 2048) else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::with_capacity(8 + rgba.len());
+        out.extend_from_slice(&(width as u32).to_le_bytes());
+        out.extend_from_slice(&(height as u32).to_le_bytes());
+        out.extend_from_slice(&rgba);
+        Ok(out)
+    }
+
+    /// The active layer's colour image for the Fast shader, `[width, height, RGBA]`; empty when grey.
+    #[wasm_bindgen(js_name = textureLayerColor)]
+    pub fn texture_layer_color(&self, object: u32, slot: i32) -> Result<Vec<u8>, JsValue> {
+        let (layers, _) = self
+            .session
+            .texture_layers_and_options(object)
+            .map_err(js_error)?;
+        let layer = layers
+            .into_iter()
+            .find(|layer| layer.slot == slot)
+            .ok_or_else(|| js_error("No such texture layer"))?;
+        let Some((width, height, rgba)) = layer_color_texture_rgba(&layer, 2048) else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::with_capacity(8 + rgba.len());
+        out.extend_from_slice(&(width as u32).to_le_bytes());
+        out.extend_from_slice(&(height as u32).to_le_bytes());
+        out.extend_from_slice(&rgba);
+        Ok(out)
+    }
+
+    /// The active layer's cylindrical/spherical projection frame: JSON `{mode, center, axis}`.
+    #[wasm_bindgen(js_name = textureLayerFrame)]
+    pub fn texture_layer_frame(&self, object: u32, slot: i32) -> Result<String, JsValue> {
+        let (mode, center, axis) = self
+            .session
+            .texture_layer_projection_frame(object, slot)
+            .map_err(js_error)?;
+        Ok(serde_json::json!({ "mode": mode, "center": center, "axis": axis }).to_string())
     }
 
     /// Bakes every painted part of `object`; `cancel` is an `Int32Array` over a shared buffer
