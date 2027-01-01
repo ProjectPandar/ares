@@ -22,6 +22,7 @@ import { FilamentAssignment } from "./FilamentAssignment";
 import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
+import { ObjectMenuSeparateInstances } from "./ObjectMenuSeparateInstances";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
 import { ObjectMenuVolumes } from "./ObjectMenuVolumes";
@@ -337,6 +338,13 @@ export function ObjectMenu({
             disabled={busy || object < 0 || !edits.add || sceneObjects?.[object]?.isCut === true}
             onClose={onClose}
           />
+          <ObjectMenuSeparateInstances
+            object={object}
+            objectId={objectId}
+            targets={targets}
+            disabled={slicing || busy}
+            onClose={onClose}
+          />
           <div className="context-menu-label" role="presentation">
             Mirror:
           </div>
@@ -540,6 +548,17 @@ export function ObjectMenu({
       {replaceTarget && (
         <ObjectMenuMore object={replaceTarget.object} volume={replaceTarget.volume} disabled={busy} onClose={onClose} />
       )}
+      {volume === undefined &&
+        targets.length > 1 &&
+        targets.every((item) => item.object === objectId && item.volume === undefined) && (
+          <ObjectMenuSeparateInstances
+            object={object}
+            objectId={objectId}
+            targets={targets}
+            disabled={slicing || busy}
+            onClose={onClose}
+          />
+        )}
       {volume === undefined && (
         <ObjectMenuStlExport targets={targets} busy={busy} onClose={onClose} multiple={targets.length > 1} />
       )}

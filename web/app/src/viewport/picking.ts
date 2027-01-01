@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { PlateIconAction } from "./plateIcons";
 
-type PickTarget = { object: number; volume: number } | { plate: number; icon?: PlateIconAction } | null;
+type PickTarget =
+  { object: number; volume: number; instance: number } | { plate: number; icon?: PlateIconAction } | null;
 type GhostHit = { plate: number; head: number; filament: number | null; distance: number };
 type PickResult = { target: PickTarget; ghost: GhostHit | null };
 
@@ -64,7 +65,11 @@ function pick(
   }
   return {
     target: objectHit
-      ? { object: objectHit.object.userData.objectId as number, volume: objectHit.object.userData.volumeId as number }
+      ? {
+          object: objectHit.object.userData.objectId as number,
+          volume: objectHit.object.userData.volumeId as number,
+          instance: (objectHit.object.parent?.userData.ref as { instance?: number } | undefined)?.instance ?? 0,
+        }
       : null,
     ghost: ghostWins ? ghost : null,
   };
@@ -96,7 +101,7 @@ export function attachPicking(
     onGhostClick?: (ghost: { plate: number; head: number }, at: [number, number]) => void;
     ghosts?: () => THREE.Object3D | null;
     ghostPickingEnabled?: () => boolean;
-    onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+    onContextPick: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
     onDoublePick?: (target: { object: number; volume: number } | null) => void;
     layerEditing?: () => boolean;
     visible?: (point: THREE.Vector3) => boolean;
@@ -173,7 +178,9 @@ export function attachPicking(
           handlers.onPlateIconMenu(target.plate, [event.clientX, event.clientY]);
         } else {
           handlers.onContextPick(
-            target && "object" in target ? { object: target.object, volume: target.volume } : null,
+            target && "object" in target
+              ? { object: target.object, volume: target.volume, instance: target.instance }
+              : null,
             [event.clientX, event.clientY],
           );
         }

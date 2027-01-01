@@ -8,6 +8,7 @@ import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { loadedObjectsSelection } from "./selection";
 import { setSelectionMode } from "./selectionMode";
+import { setSelectionOrigin } from "./selection";
 import { currentPreferences, setPreference } from "./preferenceActions";
 import { askProjectPresetWarning } from "./projectPresetWarning";
 import { storedConfig } from "./persistence";
@@ -267,6 +268,7 @@ export async function newProject() {
   if (selection) await updateCompatible(savedProject);
 }
 export function selectObject(id: number | null) {
+  setSelectionOrigin("canvas");
   setSelectionMode("instance");
   useApp.setState(selectObjectState(id));
 }

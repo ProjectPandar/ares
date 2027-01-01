@@ -65,6 +65,7 @@ export function Shell() {
   const pendingImportFile = useApp((state) => state.pendingImportFile);
   const primitiveMessage = useApp((state) => state.primitiveMessage);
   const partMessage = useApp((state) => state.partMessage);
+  const listSelectionConflict = useApp((state) => state.listSelectionConflict);
   const renameMessage = useApp((state) => state.renameMessage);
   const recentError = useApp((state) => state.recentError);
   const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
@@ -279,6 +280,11 @@ export function Shell() {
         onClose={() => useApp.setState({ partMessage: null })}
       />
       <ExportPresetBundleDialog />
+      <MessageDialog
+        label="Ares - Info"
+        message={listSelectionConflict}
+        onClose={() => useApp.setState({ listSelectionConflict: null })}
+      />
       <FileArchiveDialog />
       <ModelFileQuestionDialog />
       <RenameDialog />

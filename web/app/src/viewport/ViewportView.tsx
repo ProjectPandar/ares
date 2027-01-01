@@ -32,7 +32,7 @@ import { ObjectMenu } from "../sidebar/ObjectMenu";
 import { ImexFilamentPicker } from "./ImexFilamentPicker";
 import { PlateImexModeMenu } from "./PlateImexModeMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
-import { chooseFilamentTarget, filamentPalette, sameTarget } from "../state/filamentAssignment";
+import { chooseFilamentTarget, filamentPalette } from "../state/filamentAssignment";
 import { bedExcludeAreas, bedFromSettings } from "./bedShape";
 import { useBedAssets } from "./useBedAssets";
 import type { ViewPreset, ZoomTarget } from "./camera";
@@ -44,6 +44,7 @@ import { ViewCube } from "./ViewCube";
 import { CanvasToolbar } from "./CanvasToolbar";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
+import { onZoomToSelection } from "./zoomSelection";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
 import { useSupportPainting } from "./useSupportPainting";
@@ -144,7 +145,12 @@ export function ViewportView({
   const gizmoOpen = useRef(false);
   const measureOpen = useRef(false);
   const openGizmoRef = useRef<(mode: GizmoMode | null) => Promise<void>>(async () => {});
-  const [menu, setMenu] = useState<{ objectId: number; volume?: number; at: [number, number] } | null>(null);
+  const [menu, setMenu] = useState<{
+    objectId: number;
+    instance?: number;
+    volume?: number;
+    at: [number, number];
+  } | null>(null);
   const [emptyMenu, setEmptyMenu] = useState<[number, number] | null>(null);
   const [imexMenu, setImexMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
   const [imexFilaments, setImexFilaments] = useState<{ plate: number; at: [number, number]; head?: number } | null>(
@@ -292,11 +298,44 @@ export function ViewportView({
           return;
         }
         setEmptyMenu(null);
-        const volume = useApp.getState().filamentSelection.some((item) => sameTarget(item, hit))
-          ? hit.volume
-          : undefined;
-        chooseFilamentTarget({ object: hit.object, volume }, "context");
-        setMenu(gizmoOpen.current ? null : { objectId: hit.object, volume, at });
+        const state = useApp.getState();
+        const sceneObject = state.scene?.objects.find(({ id }) => id === hit.object);
+        const covering = state.filamentSelection.find(
+          (item) =>
+            item.object === hit.object &&
+            (item.instance === undefined || item.instance === hit.instance) &&
+            (item.volume === undefined || item.volume === hit.volume),
+        );
+        if (covering) {
+          setMenu(
+            gizmoOpen.current
+              ? null
+              : {
+                  objectId: covering.object,
+                  ...(covering.instance === undefined ? {} : { instance: covering.instance }),
+                  ...(covering.volume === undefined ? {} : { volume: covering.volume }),
+                  at,
+                },
+          );
+          return;
+        }
+        const modifier = sceneObject?.volumes.find(({ id }) => id === hit.volume)?.type !== "ModelPart";
+        const chosen = modifier
+          ? { object: hit.object, instance: hit.instance, volume: hit.volume }
+          : sceneObject && sceneObject.instances.length > 1
+            ? { object: hit.object, instance: hit.instance }
+            : { object: hit.object };
+        chooseFilamentTarget(chosen, "context");
+        setMenu(
+          gizmoOpen.current
+            ? null
+            : {
+                objectId: chosen.object,
+                ...("instance" in chosen && chosen.instance !== undefined ? { instance: chosen.instance } : {}),
+                ...("volume" in chosen && chosen.volume !== undefined ? { volume: chosen.volume } : {}),
+                at,
+              },
+        );
       };
       instance.onOrbit = () => setActive(null);
       void slicer.prepareViewerTextures(instance.maxTextureSize, { probes: viewerProbesEnabled() });
@@ -682,6 +721,12 @@ export function ViewportView({
         : undefined,
     [scene],
   );
+  useEffect(() => {
+    if (!viewport) return;
+    return onZoomToSelection(() => {
+      if (editable) viewport.zoomToSelection();
+    });
+  }, [viewport, editable]);
 
   return (
     <div className="viewport" data-instances={instances} data-paint={paintStamps}>
@@ -735,6 +780,7 @@ export function ViewportView({
       {menu && (
         <ObjectMenu
           objectId={menu.objectId}
+          instance={menu.instance}
           volume={menu.volume}
           position={menu.at}
           onClose={() => setMenu(null)}

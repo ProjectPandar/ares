@@ -31,8 +31,9 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
+import { selectionTransform, type SelectionKey } from "../state/selectionTransform";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
-import type { SelectionDragData, SelectionKey } from "./selectionDrag";
+import type { SelectionDragData } from "./selectionDrag";
 import { flatSelectionKeys, type SelectionTransformState } from "../state/selectionTransform";
 import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
 import { selectByRectangle } from "../state/selectionRectangle";
@@ -131,7 +132,7 @@ export class Viewport {
   onPlateIconMenu?: (plate: number, at: [number, number]) => void;
   onGhostClick?: (ghost: { plate: number; head: number }, at: [number, number]) => void;
   /** A right click without a drag where instances can be edited. */
-  onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+  onContextPick?: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
   /** A double click without a drag on an object volume (`GLCanvas3D.cpp:5622-5655`). */
   onDoublePick?: (target: { object: number; volume: number } | null) => void;
   /** Where one instance can be edited. */
@@ -865,8 +866,8 @@ export class Viewport {
   #scaleAxisEnabled() {
     return this.#selectionTransform?.mode === "volume" && this.#selectionTransform.keys.length === 1;
   }
-  #selectionMeshes() {
-    const keys = new Set(this.#selectionTransform?.keys.map((key) => key.join(":")));
+  #selectionMeshes(selected: readonly SelectionKey[] = this.#selectionTransform?.keys ?? []) {
+    const keys = new Set(selected.map((key) => key.join(":")));
     const meshes: THREE.Mesh[] = [];
     for (const group of this.#models.children) {
       const ref = group.userData.ref as { object?: number; instance?: number } | undefined;
@@ -1097,6 +1098,21 @@ export class Viewport {
       return;
     }
     this.zoomTo("bed");
+  }
+
+  /** `GLCanvas3D::zoom_to_selection` (`GLCanvas3D.cpp:2424`): frames the selection; false when nothing is selected. */
+  zoomToSelection(): boolean {
+    const box = new THREE.Box3();
+    this.#models.updateMatrixWorld(true);
+    const keys = selectionTransform(this.#loadedScene, useApp.getState().filamentSelection)?.keys ?? [];
+    for (const mesh of this.#selectionMeshes(keys)) box.expandByObject(mesh, true);
+    if (box.isEmpty() || !this.#attached) return false;
+    const center = camera.zoomToBox(this.#camera, box, "objects");
+    if (!center) return false;
+    this.#controls.target.copy(center);
+    this.#controls.update();
+    this.render();
+    return true;
   }
 
   #zoom(target: camera.ZoomTarget) {

@@ -83,9 +83,10 @@ test("plate menu Fix All / Fix All Plates and multi-selection Fix Model", async 
   await expect(plates).toHaveCount(2);
 
   await plates.nth(1).click({ button: "right" });
-  const plateMenu = page.getByRole("menu", { name: "Plate menu" });
-  const fixAll = plateMenu.getByRole("menuitem", { name: "Fix All", exact: true });
-  const fixAllPlates = plateMenu.getByRole("menuitem", { name: "Fix All Plates", exact: true });
+  await page.getByRole("menu", { name: "Plate menu" }).getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const modify = page.getByRole("menu", { name: "Modify" });
+  const fixAll = modify.getByRole("menuitem", { name: "Fix All", exact: true });
+  const fixAllPlates = modify.getByRole("menuitem", { name: "Fix All Plates", exact: true });
   await expect(fixAll).toBeEnabled();
   await expect(fixAllPlates).toBeEnabled();
   await fixAllPlates.click();
