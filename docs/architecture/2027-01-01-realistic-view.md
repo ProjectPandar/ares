@@ -609,3 +609,17 @@ single-sample `ANTIALIAS=0`, Phong, shadows off, two warm-up frames and five tim
 | Phong, SSAO + FXAA on | 638.5 |
 
 The raw run is `bench-s3.json` beside the earlier benchmark JSON files.
+
+### S4 measurement
+
+Measured once with the 1,000,000-triangle `bench.html` harness (`1280 x 720`, SwiftShader,
+single-sample `ANTIALIAS=0`, two warm-up frames and five timed frames, median):
+
+| Configuration | Median (ms) |
+| --- | ---: |
+| Realistic View off (Gouraud) | 162.7 |
+| Realistic View on (Phong, Static shadows cached, SSAO, FXAA) | 432.3 |
+
+The raw run is `bench-s4.json`. In the Ares Preview path with Enable in Preview off, the toolpath
+material stays on its original shader path and no shadow, SSAO or FXAA target is allocated; the test
+checks the same draw-call count and an unchanged canvas with Enable in Preview off.
