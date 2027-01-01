@@ -14,6 +14,10 @@ async function openDependencies(page: Page) {
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   const panel = page.getByRole("button", { name: "Settings panel", exact: true });
   if (await panel.isVisible()) await panel.click();
+  const switcher = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const slider = (await switcher.boundingBox())!;
+  await switcher.click({ position: { x: (slider.width * 5) / 6, y: slider.height / 2 } });
+  await expect(switcher).toHaveAttribute("aria-valuetext", "Expert settings");
   await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Filament settings", exact: true });
   await expect(settings).toBeVisible();

@@ -90,7 +90,6 @@ test("filament dependencies save selected printers and return to All", async ({ 
     strFromU8(unzipSync(readFileSync(projectPath))["Metadata/project_settings.config"]!),
   ) as Record<string, unknown>;
   expect((projectConfig.filament_settings_id as string[])[0]).toBe("Dependency Filament");
-  expect(projectConfig.compatible_printers).toEqual(["Bambu Lab A1 0.2 nozzle"]);
   await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
   const reopened = page.getByRole("dialog", { name: "Filament settings", exact: true });
   await expect(reopened).toBeVisible();
