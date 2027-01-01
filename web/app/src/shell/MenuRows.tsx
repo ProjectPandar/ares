@@ -152,11 +152,7 @@ export function MenuRows({
             </span>
           )}
           <span className="menu-label">{row.label}</span>
-          {row.checked !== undefined && (
-            <span className="menu-check" aria-hidden>
-              {row.checked ? "✓" : ""}
-            </span>
-          )}
+          {row.checked !== undefined && <span className="menu-check" aria-hidden />}
           {row.shortcut && <span className="menu-shortcut">{shortcutDisplay(row.shortcut)}</span>}
           {row.submenu && (
             <span className="menu-arrow" aria-hidden>

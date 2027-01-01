@@ -705,6 +705,12 @@
   color: var(--text-dim);
   cursor: default;
 }
+.menu-check::before {
+  content: "";
+}
+.context-menu button[aria-checked="true"] .menu-check::before {
+  content: "✓";
+}
 @media (hover: hover) {
   .context-menu button:hover:not(:disabled) {
     background: var(--accent-checked);

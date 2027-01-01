@@ -1,0 +1,110 @@
+import type { MenuRow } from "../../shell/MenuRows";
+import {
+  alignBack,
+  alignBottom,
+  alignCenterX,
+  alignCenterY,
+  alignCenterZ,
+  alignFront,
+  alignLeft,
+  alignRight,
+  alignTop,
+  distributeX,
+  distributeY,
+  distributeZ,
+  mirrorInstance,
+  scaleToFit,
+} from "../../state/plates";
+import { alignParts, distributeParts, type AlignType, type DistributeType } from "../../state/partsOps";
+import { partsSelection } from "../../state/partsSelection";
+import { objectIndex, targetsOf, type MenuContext } from "./context";
+
+export function transformRows(ctx: MenuContext, showMirror = true, scalable = true): MenuRow[] {
+  const index = ctx.objectIndex;
+  const rows: MenuRow[] = [];
+  if (showMirror) {
+    rows.push({ heading: "Mirror:" });
+    for (const [label, axis] of [
+      ["Along X Axis", 0],
+      ["Along Y Axis", 1],
+      ["Along Z Axis", 2],
+    ] as const)
+      rows.push({
+        label,
+        title: `Mirror along the ${label.split(" ")[1]} axis`,
+        disabled: ctx.busy,
+        run: () => void mirrorInstance({ object: index, instance: ctx.instance ?? 0 }, axis),
+      });
+  }
+  if (scalable) {
+    if (rows.length) rows.push("-");
+    rows.push({
+      label: "Scale to build volume",
+      title: "Scale an object to fit the build volume",
+      disabled: ctx.busy || targetsOf(ctx).length !== 1,
+      run: () => void scaleToFit({ object: index, instance: ctx.instance ?? 0 }),
+    });
+  }
+  return rows;
+}
+
+const DISTRIBUTE: readonly [string, DistributeType, (objects: readonly number[]) => Promise<void>, string][] = [
+  ["Distribute left-right", "x", distributeX, "Distribute the selected objects left-right"],
+  ["Distribute front-back", "y", distributeY, "Distribute the selected objects front-back"],
+  ["Distribute top-bottom", "z", distributeZ, "Distribute the selected objects top-bottom"],
+];
+const ALIGN: readonly [string, AlignType, (objects: readonly number[]) => Promise<void>, string, boolean?][] = [
+  ["Align left", "left", alignLeft, "Align the selected objects to the left"],
+  ["Align left-right center", "centerX", alignCenterX, "Align the selected objects to the left-right center"],
+  ["Align right", "right", alignRight, "Align the selected objects to the right"],
+  ["Align front", "front", alignFront, "Align the selected objects to the front"],
+  ["Align front-back center", "centerY", alignCenterY, "Align the selected objects to the front-back center"],
+  ["Align back", "back", alignBack, "Align the selected objects to the back"],
+  ["Align bottom", "bottom", alignBottom, "Align the selected objects to the bottom", true],
+  ["Align top-bottom center", "centerZ", alignCenterZ, "Align the selected objects to the top-bottom center", true],
+  ["Align top", "top", alignTop, "Align the selected objects to the top", true],
+];
+
+export function alignDistributeRows(ctx: MenuContext): MenuRow[] {
+  const targets = targetsOf(ctx);
+  const parts = partsSelection(ctx.scene, targets);
+  const wholeObjects =
+    ctx.volume === undefined &&
+    targets.length > 1 &&
+    targets.every(({ volume, instance }) => volume === undefined && instance === undefined)
+      ? [
+          ...new Set(
+            targets
+              .map(({ object }) => ctx.scene.objects.findIndex(({ id }) => id === object))
+              .filter((index) => index >= 0),
+          ),
+        ]
+      : [];
+  const objects = [...new Set(targets.map((t) => objectIndex(ctx.scene, t.object)).filter((i) => i >= 0))];
+  const count = parts
+    ? parts.count
+    : wholeObjects.reduce((n, index) => n + (ctx.scene.objects[index]?.instances.length ?? 0), 0);
+  const disabled = ctx.busy || (parts?.disabled ?? false);
+  const zAllowed = parts ? true : !wholeObjects.some((i) => ctx.scene.objects[i]?.instances[0]?.auto_drop !== false);
+  const rows: MenuRow[] = DISTRIBUTE.map(([label, type, run, title]) => ({
+    label,
+    title: parts ? title.replace("objects", "parts") : title,
+    disabled: disabled || count < 3 || (type === "z" && !zAllowed),
+    run: () => {
+      if (parts) void distributeParts(parts.object, parts.instance, parts.volumes, parts.mode, type, "world");
+      else void run(objects);
+    },
+  }));
+  rows.push("-");
+  for (const [label, type, run, title, z] of ALIGN)
+    rows.push({
+      label,
+      title: parts ? title.replace("objects", "parts") : title,
+      disabled: disabled || count < 2 || (!!z && !zAllowed),
+      run: () => {
+        if (parts) void alignParts(parts.object, parts.instance, parts.volumes, parts.mode, type, "selection", "world");
+        else void run(objects);
+      },
+    });
+  return rows;
+}

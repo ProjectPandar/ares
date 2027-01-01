@@ -167,8 +167,8 @@ command:
 - **Rename (object, part)** — v2.5.5 defines `append_menu_item_rename` (`GUI_Factories.cpp:1058`)
   and calls it from `create_common_object_menu` (`:1730`), but `create_object_menu` is commented
   out at `:2109`, so the runtime object and part menus have no Rename. Ares keeps its pre-S1
-  Rename row in both menus (existing `viewportObjectMenu` and `objectListDoubleClick` specs
-  cover it); F2 stays too.
+  Rename row in both menus because touch devices have no F2 (existing `viewportObjectMenu`,
+  `objectListDoubleClick` and `platerMenuCommandsSlice2` specs cover it); F2 stays too.
 - **Part menu Center and Transform** — the core has only object-level `center_object` and
   `mirror`/`scale_to_fit` commands, which would change the whole object. The part menu leaves
   out Center and Transform rather than run an object command; part Drop uses `drop_parts`,

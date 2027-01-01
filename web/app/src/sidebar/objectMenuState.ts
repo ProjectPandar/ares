@@ -1,4 +1,4 @@
-import type { InstanceKey, OptionMap, OptionValue, PlaterSession, Scene, SceneObject } from "@ares-slicer/wasm";
+import type { InstanceKey, OptionMap, OptionValue, PlaterSession, Scene } from "@ares-slicer/wasm";
 import { useEffect, useState } from "react";
 import { applyLayout, dropObjects } from "../state/plates";
 import { dropParts } from "../state/partsOps";
@@ -165,5 +165,3 @@ export function dropObjectsSelection(drop: DropMenu) {
   if (drop.allVolumes) return dropParts(drop.volumeParts);
   return dropObjects(drop.dropSelection);
 }
-
-export type SceneObjectOption = SceneObject["options"];

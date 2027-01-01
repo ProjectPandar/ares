@@ -1,16 +1,12 @@
 import type { MenuRow } from "../shell/MenuRows";
-import {
-  alignDistributeRows,
-  changeTypeRows,
-  filamentRows,
-  modifyRows,
-  moreRows,
-  preciseSeamRows,
-  processRows,
-  type MenuContext,
-} from "./menuRowHelpers";
+import { alignDistributeRows } from "./menuRows/align";
+import { type MenuContext } from "./menuRows/context";
+import { filamentRows } from "./menuRows/filament";
+import { modifyRows } from "./menuRows/modify";
+import { moreRows } from "./menuRows/more";
+import { processRows } from "./menuRows/process";
+import { changeTypeRows, preciseSeamRows } from "./menuRows/volumes";
 import { dropParts } from "../state/partsOps";
-import { setAutoDrop } from "../state/printable";
 import { deleteSelection } from "../state/clipboard";
 import { openObjectTable } from "../state/objectTable";
 import { useApp } from "../state/store";
@@ -42,13 +38,6 @@ export function partMenuRows(ctx: MenuContext): MenuRow[] {
       run: () => void dropParts(ctx.drop.volumeParts),
     },
     {
-      label: "Auto Drop",
-      title: "Automatically drops the selected parts to the build plate",
-      checked: ctx.drop.volumeAutoDrop,
-      disabled: ctx.busy,
-      run: () => void setAutoDrop(ctx.drop.volumeObjects, !ctx.drop.volumeAutoDrop),
-    },
-    {
       label: "Align/Distribute",
       title: "Align and distribute parts",
       disabled: ctx.busy,
@@ -70,7 +59,6 @@ export function partMenuRows(ctx: MenuContext): MenuRow[] {
       disabled: ctx.busy,
       submenu: changeTypeRows(ctx),
     },
-    ...filamentRows(ctx),
     ...(seam.length
       ? [
           {
@@ -81,6 +69,7 @@ export function partMenuRows(ctx: MenuContext): MenuRow[] {
           },
         ]
       : []),
+    ...filamentRows(ctx),
     "-",
     ...processRows(ctx),
     {

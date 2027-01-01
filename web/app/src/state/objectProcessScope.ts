@@ -6,7 +6,13 @@ export function setObjectProcessEditing(editing: boolean) {
   useApp.setState((state) => ({ objectProcessScope: { file: state.file, editing } }));
 }
 
-/** The Edit Process Settings row: the same state switch as the Process panel's Objects button. */
+/** `ObjectList::switch_to_object_process`: the menu row only switches the Objects scope on. */
+export function openObjectProcessSettings() {
+  clearOptionJump();
+  setObjectProcessEditing(true);
+}
+
+/** The Process panel's Objects button toggles the Objects scope. */
 export function toggleObjectProcessSettings() {
   const { objectProcessScope, file } = useApp.getState();
   const editing = objectProcessScope?.file === file && objectProcessScope.editing;

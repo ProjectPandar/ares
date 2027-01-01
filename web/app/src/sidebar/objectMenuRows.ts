@@ -1,16 +1,12 @@
 import type { MenuRow } from "../shell/MenuRows";
-import {
-  addVolumeRows,
-  alignDistributeRows,
-  filamentRows,
-  flushRows,
-  instancesRows,
-  modifyRows,
-  moreRows,
-  processRows,
-  transformRows,
-  type MenuContext,
-} from "./menuRowHelpers";
+import { transformRows, alignDistributeRows } from "./menuRows/align";
+import { type MenuContext } from "./menuRows/context";
+import { filamentRows } from "./menuRows/filament";
+import { instancesRows } from "./menuRows/instances";
+import { modifyRows } from "./menuRows/modify";
+import { moreRows } from "./menuRows/more";
+import { flushRows, processRows } from "./menuRows/process";
+import { addVolumeRows } from "./menuRows/volumes";
 import { ADD_VOLUME_TYPES } from "../state/parts";
 import { centerObject, deleteInstance, deleteObject, dropObjects } from "../state/plates";
 import { toggleAutoDrop, togglePrintable } from "../state/printable";
@@ -21,8 +17,7 @@ import { useApp } from "../state/store";
 
 export function objectMenuRows(ctx: MenuContext): MenuRow[] {
   const index = ctx.objectIndex;
-  const item = ctx.scene.objects[index];
-  if (index < 0 || !item) return [];
+  const item = ctx.scene.objects[index]!;
   const instance = ctx.instance;
   const current = item.instances[instance ?? 0];
   const rows: MenuRow[] = [];
@@ -44,7 +39,7 @@ export function objectMenuRows(ctx: MenuContext): MenuRow[] {
       label: "Clone",
       title: instance === undefined ? "Clone the selected object" : "Clone the selected instance",
       shortcut: "CloneSelected",
-      disabled: ctx.busy || index < 0,
+      disabled: ctx.busy,
       run: () => ctx.onClone?.(index, instance),
     },
     { label: "Instances", title: "Instances", submenu: instancesRows(ctx) },
@@ -52,7 +47,7 @@ export function objectMenuRows(ctx: MenuContext): MenuRow[] {
     {
       label: "Center",
       title: "Center the selected object on its plate",
-      disabled: ctx.busy || index < 0,
+      disabled: ctx.busy,
       run: () => void centerObject(index),
     },
     {
@@ -74,7 +69,7 @@ export function objectMenuRows(ctx: MenuContext): MenuRow[] {
       label: "Delete",
       title: "Delete the selected object",
       shortcut: "DeleteSelected",
-      disabled: ctx.busy || index < 0,
+      disabled: ctx.busy,
       run: () => void (instance === undefined ? deleteObject(index) : deleteInstance(index, instance)),
     },
     "-",
@@ -87,7 +82,7 @@ export function objectMenuRows(ctx: MenuContext): MenuRow[] {
     {
       label: "Height Range Modifier",
       title: "Height Range Modifier",
-      disabled: ctx.busy || index < 0,
+      disabled: ctx.busy,
       run: () => void addHeightRangeModifier(ctx.objectId),
     },
     ...filamentRows(ctx),
@@ -97,7 +92,7 @@ export function objectMenuRows(ctx: MenuContext): MenuRow[] {
       title: "Toggle printable for the selected object",
       shortcut: "TogglePrintable",
       checked: current?.printable ?? false,
-      disabled: ctx.busy || index < 0 || !current,
+      disabled: ctx.busy || !current,
       run: () => void togglePrintable({ object: index, instance }),
     },
     {
@@ -105,7 +100,7 @@ export function objectMenuRows(ctx: MenuContext): MenuRow[] {
       title: "Automatically drops the selected object to the build plate",
       shortcut: "ToggleAutoDrop",
       checked: item.instances[0]?.auto_drop ?? true,
-      disabled: ctx.busy || index < 0 || !item.instances[0],
+      disabled: ctx.busy || !item.instances[0],
       run: () => void toggleAutoDrop([index]),
     },
     "-",

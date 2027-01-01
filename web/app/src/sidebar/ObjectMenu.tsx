@@ -5,7 +5,7 @@ import type { MenuRow } from "../shell/MenuRows";
 import { objectMenuRows } from "./objectMenuRows";
 import { partMenuRows } from "./partMenuRows";
 import { selectionMenuRows } from "./selectionMenuRows";
-import { chooseReplacementFile } from "./menuRowHelpers";
+import { chooseReplacementFile } from "./menuRows/more";
 import { useObjectMenuState } from "./objectMenuState";
 
 /** The object/part/selection menu, built as rows in the original's order (`MenuRows`). */
@@ -29,7 +29,6 @@ export function ObjectMenu({
   const scene = useApp((state) => state.scene);
   const selection = useApp((state) => state.filamentSelection);
   const clipboard = useApp((state) => state.processSettingsClipboard);
-  const slicing = useApp((state) => state.slice.status === "slicing");
   const busy = useApp(
     ({ slice, arranging, orienting, loadingFile }) =>
       slice.status === "slicing" || arranging || orienting || loadingFile,
@@ -44,7 +43,6 @@ export function ObjectMenu({
     objectId,
     volume,
     instance,
-    slicing,
     busy,
     objectIndex: data.objectIndex,
     onClose,
