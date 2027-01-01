@@ -4,12 +4,25 @@
 
 use std::collections::BTreeMap;
 
-use super::SelectionKey;
+use super::{SelectionFrame, SelectionKey};
 use crate::plater::eigen::translation_transform;
 use crate::plater::plate_list::{BoundingBox, InstanceKey};
 use crate::plater::transformation::get_offset;
 use crate::plater::{SINKING_MIN_Z_THRESHOLD, selection};
 use crate::{Point3d, Project, ProjectVolumeType, SliceError, Transform3d};
+
+pub(super) fn instance_frame(
+    project: &Project,
+    key: SelectionKey,
+    frame: SelectionFrame,
+) -> Transform3d {
+    match frame {
+        SelectionFrame::Prepare => {
+            project.objects()[key.object].instances()[key.instance].transform()
+        }
+        SelectionFrame::Assemble => project.assemble_transform(key.object, key.instance),
+    }
+}
 
 fn merge(bbox: &mut BoundingBox, point: Point3d) {
     for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
@@ -20,7 +33,11 @@ fn merge(bbox: &mut BoundingBox, point: Point3d) {
 
 /// `Selection::get_bounding_box()` (`Selection.cpp:998-1010`) over the selected volumes:
 /// every volume's vertices through its world matrix.
-pub(super) fn selection_box(project: &Project, keys: &[SelectionKey]) -> BoundingBox {
+pub(super) fn selection_box(
+    project: &Project,
+    keys: &[SelectionKey],
+    frame: SelectionFrame,
+) -> BoundingBox {
     let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
     for &key in keys {
         let Some(object) = project.objects().get(key.object) else {
@@ -32,7 +49,7 @@ pub(super) fn selection_box(project: &Project, keys: &[SelectionKey]) -> Boundin
         ) else {
             continue;
         };
-        let world = instance.transform().then(volume.transform());
+        let world = instance_frame(project, key, frame).then(volume.transform());
         for vertex in volume.mesh().vertices() {
             merge(&mut bbox, world.transform_point(*vertex));
         }
@@ -41,13 +58,21 @@ pub(super) fn selection_box(project: &Project, keys: &[SelectionKey]) -> Boundin
 }
 
 /// `Selection::get_bounding_box().center()` (`Selection.cpp:2530`, `m_cache.dragging_center`).
-pub(super) fn selection_box_center(project: &Project, keys: &[SelectionKey]) -> [f64; 3] {
-    let bbox = selection_box(project, keys);
+pub(super) fn selection_box_center(
+    project: &Project,
+    keys: &[SelectionKey],
+    frame: SelectionFrame,
+) -> [f64; 3] {
+    let bbox = selection_box(project, keys, frame);
     std::array::from_fn(|axis| 0.5 * (bbox.0[axis] + bbox.1[axis]))
 }
 
 /// `Selection::get_bounding_sphere()` (`Selection.cpp:1207-1236`, `m_cache.rotation_pivot`).
-pub(super) fn selection_sphere(project: &Project, keys: &[SelectionKey]) -> ([f64; 3], f64) {
+pub(super) fn selection_sphere(
+    project: &Project,
+    keys: &[SelectionKey],
+    frame: SelectionFrame,
+) -> ([f64; 3], f64) {
     let mut points = Vec::new();
     for &key in keys {
         let Some(object) = project.objects().get(key.object) else {
@@ -59,7 +84,7 @@ pub(super) fn selection_sphere(project: &Project, keys: &[SelectionKey]) -> ([f6
         ) else {
             continue;
         };
-        let world = instance.transform().then(volume.transform());
+        let world = instance_frame(project, key, frame).then(volume.transform());
         points.extend(volume.mesh().vertices().iter().map(|vertex| {
             let p = world.transform_point(*vertex);
             [p.x as f32, p.y as f32, p.z as f32]
@@ -106,11 +131,12 @@ pub(super) fn volume_transforms(
     transform: Transform3d,
     world_pivot: [f64; 3],
     independent: impl Fn(usize) -> bool,
+    frame: SelectionFrame,
 ) -> Result<Vec<(SelectionKey, Transform3d)>, SliceError> {
     let mut updates = Vec::with_capacity(keys.len());
     for (index, &key) in keys.iter().enumerate() {
         let object = &project.objects()[key.object];
-        let old_instance = object.instances()[key.instance].transform();
+        let old_instance = instance_frame(project, key, frame);
         let old_volume = object.volumes()[key.volume].transform();
         let updated = world_volume_transform(
             old_instance,

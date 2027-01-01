@@ -93,6 +93,9 @@ pub(super) fn translate_assemble(
     displacement: [f64; 3],
     coordinates: super::CoordinateType,
 ) {
+    if displacement.iter().map(|v| v * v).sum::<f64>().sqrt() <= 1e-2 {
+        return;
+    }
     for &key in selected {
         let old = project.assemble_transform(key.0, key.1);
         let delta = match coordinates {

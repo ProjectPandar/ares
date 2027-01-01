@@ -109,7 +109,6 @@ impl PlaterSession {
         operation: SelectionOperation,
         frame: SelectionFrame,
     ) -> Result<(), SliceError> {
-        let _ = frame;
         let keys = self.validate_selection_keys(keys)?;
         let info = selection_info(&self.project, &keys);
         let request = SelectionRequest {
@@ -199,7 +198,8 @@ impl PlaterSession {
         let center: [f64; 3] = std::array::from_fn(|row| {
             axes[0][row] * mean[0] + axes[1][row] * mean[1] + axes[2][row] * mean[2]
         });
-        let (sphere_center, sphere_radius) = volume::selection_sphere(&self.project, &keys);
+        let (sphere_center, sphere_radius) =
+            volume::selection_sphere(&self.project, &keys, SelectionFrame::Prepare);
         Ok(SelectionGeometry {
             center,
             size,
@@ -278,13 +278,14 @@ impl PlaterSession {
             }
             SelectionMode::Volume => {
                 let updates = if coordinates == CoordinateType::World {
-                    let pivot = volume::selection_box_center(&self.project, keys);
+                    let pivot = volume::selection_box_center(&self.project, keys, request.frame);
                     volume::volume_transforms(
                         &self.project,
                         keys,
                         translation_transform(displacement),
                         pivot,
                         |_| false,
+                        request.frame,
                     )?
                 } else {
                     volume::translate_volume_object(&self.project, keys, displacement)
@@ -296,11 +297,9 @@ impl PlaterSession {
                 self.notify_volume_move(keys);
             }
         }
-        if request.frame == SelectionFrame::Prepare {
-            for key in instance_keys(&self.project) {
-                if super::drop_after_move(&mut self.project, key) {
-                    self.notify_instance_update(key, false);
-                }
+        for key in instance_keys(&self.project) {
+            if super::drop_after_move(&mut self.project, key) {
+                self.notify_instance_update(key, false);
             }
         }
         Ok(())
@@ -334,13 +333,14 @@ impl PlaterSession {
                 }
             }
             SelectionMode::Volume => {
-                let (pivot, _) = volume::selection_sphere(&self.project, keys);
+                let (pivot, _) = volume::selection_sphere(&self.project, keys, request.frame);
                 let updates = volume::volume_transforms(
                     &self.project,
                     keys,
                     rotation_transform(radians),
                     pivot,
                     |_| false,
+                    request.frame,
                 )?;
                 volume::apply_volume_transforms(&mut self.project, updates);
             }
@@ -371,12 +371,14 @@ impl PlaterSession {
         let objects = selected_objects(keys);
         match (mode, coordinates) {
             (SelectionMode::Instance, CoordinateType::Object) => {
-                scale::scale_object(&mut self.project, keys, relative)?
+                scale::scale_object(&mut self.project, keys, relative, request.frame)?
             }
             (SelectionMode::Volume, CoordinateType::Object) => {
-                scale::scale_volume_object(&mut self.project, keys, relative)?
+                scale::scale_volume_object(&mut self.project, keys, relative, request.frame)?
             }
-            (_, _) => scale::scale_relative(&mut self.project, mode, keys, relative)?,
+            (_, _) => {
+                scale::scale_relative(&mut self.project, mode, keys, relative, request.frame)?
+            }
         }
         self.finish_transform(&objects, min_zs);
         Ok(())

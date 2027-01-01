@@ -152,6 +152,7 @@ impl PlaterSession {
             self.measure.selection_mode,
             &selection_keys,
             [ratio; 3],
+            crate::plater::SelectionFrame::Prepare,
         )?;
         let objects: BTreeSet<usize> = keys.iter().map(|&(object, _, _)| object).collect();
         if self.measure.selection_mode == crate::plater::SelectionMode::Volume {

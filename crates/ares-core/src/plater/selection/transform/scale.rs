@@ -1,8 +1,8 @@
 //! `Selection::scale_and_translate` (`Selection.cpp:1635-1706`) through
 //! `transform_instance_relative` (`:3372-3387`) and `transform_volume_relative` (`:3389-3418`).
 
-use super::volume::{selection_box_center, volume_transforms};
-use super::{SelectionKey, SelectionMode, SelectionRequest};
+use super::volume::{instance_frame, selection_box_center, volume_transforms};
+use super::{SelectionFrame, SelectionKey, SelectionMode, SelectionRequest};
 use crate::geometry::compute_rotation_scaling;
 use crate::plater::CoordinateType;
 use crate::plater::coordinates;
@@ -66,13 +66,14 @@ pub(in crate::plater) fn scale_relative(
     mode: SelectionMode,
     keys: &[SelectionKey],
     relative: [f64; 3],
+    frame: SelectionFrame,
 ) -> Result<(), SliceError> {
     if keys.is_empty() {
         return Ok(());
     }
     match mode {
         SelectionMode::Instance => {
-            let pivot = selection_box_center(project, keys);
+            let pivot = selection_box_center(project, keys, frame);
             let trafo = translation_transform(pivot)
                 .then(scale_transform(relative))
                 .then(translation_transform(pivot.map(|value| -value)));
@@ -95,10 +96,16 @@ pub(in crate::plater) fn scale_relative(
             let pivot = if single {
                 [0.0; 3]
             } else {
-                selection_box_center(project, keys)
+                selection_box_center(project, keys, frame)
             };
-            let updates =
-                volume_transforms(project, keys, scale_transform(relative), pivot, |_| single)?;
+            let updates = volume_transforms(
+                project,
+                keys,
+                scale_transform(relative),
+                pivot,
+                |_| single,
+                frame,
+            )?;
             super::volume::apply_volume_transforms(project, updates);
         }
     }
@@ -112,8 +119,9 @@ pub(super) fn scale_object(
     project: &mut Project,
     keys: &[SelectionKey],
     relative: [f64; 3],
+    frame: SelectionFrame,
 ) -> Result<(), SliceError> {
-    let center = selection_box_center(project, keys);
+    let center = selection_box_center(project, keys, frame);
     let mut old_transforms = Vec::new();
     for (object, instance) in unique_instances(keys) {
         let key = (object, instance);
@@ -155,18 +163,19 @@ pub(super) fn scale_volume_object(
     project: &mut Project,
     keys: &[SelectionKey],
     relative: [f64; 3],
+    frame: SelectionFrame,
 ) -> Result<(), SliceError> {
     let single = keys.len() == 1;
     let center = if single {
         [0.0; 3]
     } else {
-        selection_box_center(project, keys)
+        selection_box_center(project, keys, frame)
     };
     let transform = scale_transform(relative);
     let mut updates = Vec::with_capacity(keys.len());
     for &key in keys {
         let object = &project.objects()[key.object];
-        let old_instance = object.instances()[key.instance].transform();
+        let old_instance = instance_frame(project, key, frame);
         let old_volume = object.volumes()[key.volume].transform();
         let pivot = if single {
             get_offset(old_volume)
