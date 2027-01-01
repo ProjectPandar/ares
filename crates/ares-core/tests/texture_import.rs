@@ -13,6 +13,8 @@ mod archive;
 mod edge;
 #[path = "texture_import/png_glb.rs"]
 mod png_glb;
+#[path = "texture_import/repair.rs"]
+mod repair;
 
 use archive::{archive_facets, archive_geometry};
 
