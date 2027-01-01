@@ -6,7 +6,12 @@ import { activateEmboss } from "../state/embossText";
 import { embossController, flushEmbossText, setEmbossOpener } from "../state/embossController";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys } from "../state/clipboard";
-import { layOnFaceInstance, selectPlate } from "../state/plates";
+import { autoOrient, deletePlate, layOnFaceInstance, lockPlate, movePlate, selectPlate } from "../state/plates";
+import { arrange } from "../state/arrange";
+import { isDual } from "../state/extruders";
+import { openPlateGroupingDialog } from "../state/plateGrouping";
+import { openPlateSequences } from "../state/plateSequences";
+import type { PlateIconAction } from "./plateIcons";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { CloneDialog } from "../sidebar/CloneDialog";
@@ -43,6 +48,37 @@ import { THUMBNAIL_SIZE } from "./viewportViewSupport";
 
 // Three.js lives in this chunk; requesting it with the entry lets the shell render while it downloads.
 const viewportModule = import("./Viewport");
+
+/** One handler per `PartPlate` icon action, checked complete by the compiler. */
+const PLATE_ICON_HANDLERS: Record<PlateIconAction, (plate: number) => void> = {
+  delete: (plate) => {
+    if ((useApp.getState().scene?.plates.length ?? 0) > 1) void deletePlate(plate);
+  },
+  orient: (plate) => {
+    void selectPlate(plate).then(() => autoOrient(true));
+  },
+  arrange: (plate) => {
+    void arrange(plate);
+  },
+  lock: (plate) => {
+    void lockPlate(plate, useApp.getState().scene?.plates[plate]?.locked !== true);
+  },
+  settings: (plate) => {
+    void openPlateSequences(plate).then((input) => useApp.setState({ plateSequencesDialog: input }));
+  },
+  rename: (plate) => {
+    void selectPlate(plate).then(() => {
+      const name = useApp.getState().scene?.plates[plate]?.name ?? "";
+      useApp.setState({ plateNameDialog: { plate, name } });
+    });
+  },
+  moveFront: (plate) => {
+    void movePlate(plate);
+  },
+  filamentMap: (plate) => {
+    void openPlateGroupingDialog(plate);
+  },
+};
 
 export function ViewportView({
   scene,
@@ -106,6 +142,8 @@ export function ViewportView({
   const [layerHeightOpen, setLayerHeightOpen] = useState(false);
   const currentPlate = useApp((state) => state.currentPlate);
   const plater = useApp((state) => state.plater);
+  const printerPanel = useApp((state) => state.printerPanel);
+  const dualBbl = isDual(printerPanel);
   const { model: bedModel, texture: bedTexture } = useBedAssets();
   // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
   // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
@@ -161,6 +199,7 @@ export function ViewportView({
           selectObject(null);
           void selectPlate(plate);
         };
+        instance.onPlateIcon = (plate, action) => PLATE_ICON_HANDLERS[action](plate);
       }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
@@ -342,6 +381,22 @@ export function ViewportView({
   useEffect(() => {
     viewport?.setBedTexture(bedTexture);
   }, [viewport, bedTexture]);
+  useEffect(() => {
+    if (!viewport || !editable || !scene) {
+      viewport?.setPlateIcons(null);
+      return;
+    }
+    viewport.setPlateIcons({
+      shape: bedFromSettings(scene.settings ?? null),
+      origins: scene.plates.map(({ origin }) => origin ?? [0, 0]),
+      names: scene.plates.map(({ name }) => name ?? ""),
+      locked: scene.plates.map(({ locked }) => locked === true),
+      changed: scene.plates.map(({ hasPlateSettings }) => hasPlateSettings === true),
+      current: currentPlate,
+      dualBbl,
+      dark: theme === "dark",
+    });
+  }, [viewport, editable, scene, currentPlate, dualBbl, theme]);
   useEffect(() => {
     viewport?.setScene(
       drawn,

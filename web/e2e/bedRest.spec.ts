@@ -1,7 +1,7 @@
 // Exclude areas, plate name, Preview and plate pictures (PartPlate.cpp:5114-5178,2012-2026,4309-4357; GLCanvas3D.cpp:7270-7271).
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { strFromU8, strToU8, unzipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { project } from "./mixedFilamentProject";
@@ -9,6 +9,7 @@ import { downloadProjectFile } from "./projectDownload";
 import { pngPixels } from "./platePictureArchive";
 import { saveProjectFixture } from "./saveProjectFixture";
 import { shownTab } from "./shownTab";
+import { project as projectPoint } from "./cameraProjection";
 
 test.use({ firstRunConfig: false });
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -108,6 +109,89 @@ async function countColor(page: Page, target: number[], tolerance = 12) {
     );
 }
 
+async function countPlateColor(page: Page, plate: number, target: number[], tolerance = 3) {
+  await settled(page);
+  const container = viewport(page);
+  const shape = JSON.parse((await container.getAttribute("data-bed"))!) as { polygon: [number, number][] };
+  const origins = JSON.parse((await container.getAttribute("data-plates"))!) as { origins: [number, number][] };
+  const [ox, oy] = origins.origins[plate];
+  const points = await Promise.all(shape.polygon.map(([x, y]) => projectPoint(page, [x + ox, y + oy, 0])));
+  const box = (await container.locator("canvas").boundingBox())!;
+  return container.locator("canvas").evaluate(
+    (canvas: HTMLCanvasElement, [corners, width, color, tol]) => {
+      const scale = canvas.width / width;
+      const xs = corners.map(([x]) => x);
+      const ys = corners.map(([, y]) => y);
+      const x0 = Math.max(0, Math.floor((Math.min(...xs) + 4) * scale));
+      const x1 = Math.min(canvas.width, Math.ceil((Math.max(...xs) - 4) * scale));
+      const top = Math.max(0, Math.floor((Math.min(...ys) + 4) * scale));
+      const bottom = Math.min(canvas.height, Math.ceil((Math.max(...ys) - 4) * scale));
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.canvas.width = canvas.width;
+      context.canvas.height = canvas.height;
+      context.drawImage(canvas, 0, 0);
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let count = 0;
+      for (let y = top; y < bottom; y++) {
+        for (let x = x0; x < x1; x++) {
+          const index = (y * canvas.width + x) * 4;
+          if (
+            Math.abs(data[index] - color[0]) <= tol &&
+            Math.abs(data[index + 1] - color[1]) <= tol &&
+            Math.abs(data[index + 2] - color[2]) <= tol
+          )
+            count += 1;
+        }
+      }
+      return count;
+    },
+    [points, box.width, target, tolerance] as [number[][], number, number[], number],
+  );
+}
+
+async function orangePlacement(page: Page) {
+  await settled(page);
+  const container = viewport(page);
+  const shape = JSON.parse((await container.getAttribute("data-bed"))!) as { polygon: [number, number][] };
+  const points = await Promise.all(shape.polygon.map(([x, y]) => projectPoint(page, [x, y, 0])));
+  const box = (await container.locator("canvas").boundingBox())!;
+  return container.locator("canvas").evaluate(
+    (canvas: HTMLCanvasElement, [corners, width]) => {
+      const scale = canvas.width / width;
+      const xs = corners.map(([x]) => x);
+      const ys = corners.map(([, y]) => y);
+      const left = Math.min(...xs);
+      const bedRight = Math.max(...xs);
+      const top = Math.min(...ys);
+      const bottom = Math.max(...ys);
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.canvas.width = canvas.width;
+      context.canvas.height = canvas.height;
+      context.drawImage(canvas, 0, 0);
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let outsideRight = 0;
+      let onBed = 0;
+      for (let y = 0; y < canvas.height; y++) {
+        const cssY = y / scale;
+        for (let x = 0; x < canvas.width; x++) {
+          const index = (y * canvas.width + x) * 4;
+          if (
+            Math.abs(data[index] - 242) > 8 ||
+            Math.abs(data[index + 1] - 117) > 8 ||
+            Math.abs(data[index + 2] - 78) > 8
+          )
+            continue;
+          const cssX = x / scale;
+          if (cssX > bedRight + 1 && cssY >= top - 1 && cssY <= bottom + 1) outsideRight += 1;
+          if (cssX >= left && cssX <= bedRight && cssY >= top && cssY <= bottom) onBed += 1;
+        }
+      }
+      return { outsideRight, onBed };
+    },
+    [points, box.width] as [number[][], number],
+  );
+}
+
 async function countIn(page: Page, color: number[], tolerance: number, x0: number, x1: number) {
   await settled(page);
   return viewport(page)
@@ -166,9 +250,19 @@ test("plate name draws the orange Untitled label and a plate picture has no bed"
     project(`${artifacts}name.3mf`, () => {}),
   );
   await viewTop(page);
-  expect(await countIn(page, [242, 117, 78], 6, 0, 0.5)).toBeGreaterThan(100);
-  expect(await countIn(page, [242, 117, 78], 6, 0.5, 1)).toBe(0);
+  expect(await countIn(page, [242, 117, 78], 6, 0, 0.5)).toBeGreaterThan(20);
+  const lightNumber = await orangePlacement(page);
+  expect(lightNumber.outsideRight).toBeGreaterThan(10);
+  expect(lightNumber.onBed).toBe(0);
   expect(await countIn(page, [0, 0, 0], 5, 0, 0.5)).toBe(0);
+  await page.getByRole("button", { name: "Dark theme", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await viewTop(page);
+  const darkNumber = await orangePlacement(page);
+  expect(darkNumber.outsideRight).toBeGreaterThan(10);
+  expect(darkNumber.onBed).toBe(0);
+  await page.screenshot({ path: `${artifacts}plate-number-dark.png` });
+  await page.getByRole("button", { name: "Light theme", exact: true }).click();
   await page.screenshot({ path: `${artifacts}plate-name.png` });
   await downloadProjectFile(page, info.outputPath("name-saved.3mf"));
   const archive = unzipSync(readFileSync(info.outputPath("name-saved.3mf")));
@@ -210,8 +304,6 @@ test("two plates keep their own bed types for the bed-type texture", async ({ pa
   settings = plates.join("</plate>");
   archive["Metadata/model_settings.config"] = strToU8(settings);
   const path = `${artifacts}two-bed-types.3mf`;
-  const { zipSync } = await import("fflate");
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, zipSync(archive));
   await openFixture(page, path);
   await page.getByRole("treeitem", { name: /^Plate 2\b/ }).click();
@@ -231,8 +323,6 @@ test("plate names and numbers keep a stable texture count across 50 plate edits"
   await developerConfig(page);
   const archive = unzipSync(saveProjectFixture());
   const path = `${artifacts}memory.3mf`;
-  const { zipSync } = await import("fflate");
-  const { writeFileSync } = await import("node:fs");
   writeFileSync(path, zipSync(archive));
   await openFixture(page, path);
   await viewTop(page);
@@ -244,4 +334,22 @@ test("plate names and numbers keep a stable texture count across 50 plate edits"
   }
   const after = Number(await viewport(page).getAttribute("data-textures"));
   expect(after).toBe(before);
+});
+
+test("two plates both show their grid, the unselected one in LINE_TOP_COLOR", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  const path = `${artifacts}two-grid.3mf`;
+  writeFileSync(path, saveProjectFixture());
+  await openFixture(page, path);
+  await viewTop(page);
+  expect(await countPlateColor(page, 1, [227, 227, 227])).toBeGreaterThan(100);
+  expect(await countPlateColor(page, 0, [135, 139, 136])).toBeGreaterThan(100);
+  await page.screenshot({ path: `${artifacts}two-plates-grid.png` });
+  await page.getByRole("button", { name: "Dark theme", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await viewTop(page);
+  expect(await countPlateColor(page, 1, [110, 110, 118])).toBeGreaterThan(100);
+  expect(await countPlateColor(page, 0, [76, 76, 85])).toBeGreaterThan(100);
+  await page.screenshot({ path: `${artifacts}two-plates-grid-dark.png` });
 });

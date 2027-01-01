@@ -13,6 +13,7 @@ import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
 import { PlateGroupingDialog } from "../sidebar/PlateGroupingDialog";
 import { FlushingVolumesDialog } from "../sidebar/FlushingVolumesDialog";
+import { PlateSettingsDialog } from "../sidebar/PlateSettingsDialog";
 import { DevicesPage } from "../devices/DevicesPage";
 import { useApp } from "../state/store";
 import { usePlacedScene } from "../viewport/usePlacedScene";
@@ -63,6 +64,7 @@ export function Shell() {
   const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
   const calibrationDialog = useApp((state) => state.calibrationDialog);
   const flushingVolumesDialog = useApp((state) => state.flushingVolumesDialog);
+  const plateSequencesDialog = useApp((state) => state.plateSequencesDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
@@ -239,6 +241,12 @@ export function Shell() {
         <FlushingVolumesDialog
           data={flushingVolumesDialog}
           onClose={() => useApp.setState({ flushingVolumesDialog: null })}
+        />
+      )}
+      {plateSequencesDialog && (
+        <PlateSettingsDialog
+          input={plateSequencesDialog}
+          onClose={() => useApp.setState({ plateSequencesDialog: null })}
         />
       )}
       <SplitAutoDropDialog />

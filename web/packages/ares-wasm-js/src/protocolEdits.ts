@@ -124,6 +124,7 @@ export type PlaterEdit =
     }
   | { op: "invalidateCut"; object: number }
   | { op: "deletePlate"; index: number }
+  | { op: "movePlate"; index: number }
   | { op: "lockPlate"; index: number; locked: boolean }
   | {
       op: "setPlateTicks";

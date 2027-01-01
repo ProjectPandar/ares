@@ -117,6 +117,10 @@ pub(crate) struct ScenePlate {
     /// Instances on the plate that are outside it (`instance_outside_set`); plater sessions only.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) outside: Vec<[u32; 3]>,
+    /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): the plate sets a bed type, print
+    /// sequence, first/other-layers sequences or spiral mode.
+    #[serde(rename = "hasPlateSettings")]
+    pub(crate) has_plate_settings: bool,
 }
 
 #[derive(Serialize)]

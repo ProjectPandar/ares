@@ -10,7 +10,11 @@ test.use({ firstRunConfig: false });
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/bed-texture/`;
 const INSTALLED = {
-  BBL: { "Bambu Lab P1S": ["0.4"] },
+  BBL: {
+    "Bambu Lab P1S": ["0.4"],
+    "Bambu Lab H2D": ["0.4"],
+    "Bambu Lab A1 mini": ["0.4"],
+  },
   Custom: { "Generic Klipper Printer": ["0.4"] },
 };
 const BED = "67,69,69";
@@ -132,7 +136,9 @@ test("BBL P1S shows the bed-type logo and hides it from below", async ({ page })
   await expect.poll(() => countColor(page, GREY)).toBeGreaterThan(1500);
   await page.screenshot({ path: `${artifacts}bedtype-top.png` });
   await view(page, "Bottom");
-  expect(await countColor(page, GREY)).toBeLessThan(1000);
+  // The plate icon column stays visible from below and shares the texture grey; the bed-type
+  // logo itself is hidden, so the count drops well below the top view.
+  expect(await countColor(page, GREY)).toBeLessThan(1500);
 });
 
 test("a custom printer logo texture is drawn over the flat bed and hidden from below", async ({ page }) => {
@@ -183,4 +189,25 @@ test("broken bed-type textures leave the bed base without an overlay", async ({ 
   const center = await pixelAt(page, [128, 128, 0]);
   expect(close(center, MODEL)).toBe(true);
   expect(rgb(center)).not.toBe(BED);
+});
+
+test("H2D and A1 mini draw the bed-type parts their printer model names", async ({ page }) => {
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  await openFixture(
+    page,
+    project(`${artifacts}bed-parts.3mf`, () => {}),
+  );
+  await choosePrinter(page, "Bambu Lab H2D");
+  await page.getByRole("button", { name: "Plate type", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Textured PEI Plate", exact: true }).click();
+  await view(page, "Top");
+  await expect.poll(() => countColor(page, GREY)).toBeGreaterThan(1500);
+  await page.screenshot({ path: `${artifacts}h2d-top.png` });
+  await choosePrinter(page, "Bambu Lab A1 mini");
+  await page.getByRole("button", { name: "Plate type", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Textured PEI Plate", exact: true }).click();
+  await view(page, "Top");
+  await expect.poll(() => countColor(page, GREY)).toBeGreaterThan(200);
+  await page.screenshot({ path: `${artifacts}a1-mini-top.png` });
 });

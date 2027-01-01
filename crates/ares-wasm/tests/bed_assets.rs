@@ -24,19 +24,24 @@ fn bed_assets_reports_system_model_and_custom_override() {
         "imports": []
     });
     let catalog = PresetCatalog::from_json_str(catalog.to_string()).unwrap();
-    let assets: Value = serde_json::from_str(&catalog.bed_assets("P1S", "{}").unwrap()).unwrap();
+    let assets: Value =
+        serde_json::from_str(&catalog.bed_assets("P1S", "{}", "Cool Plate").unwrap()).unwrap();
     assert_eq!(
         assets,
         json!({
             "model": {"kind": "vendor", "vendor": "BBL", "file": "bed.stl"},
             "texture": {"kind": "vendor", "vendor": "BBL", "file": "logo.svg"},
             "bedTypeLogo": true,
-            "caliLines": true
+            "caliLines": true,
+            "parts": [
+                {"x": 10.0, "y": 130.0, "w": 10.0, "h": 110.0, "file": "bbl_bed_pc_left.svg"},
+                {"x": 74.0, "y": -10.0, "w": 148.0, "h": 12.0, "file": "bbl_bed_pc_bottom.svg"}
+            ]
         })
     );
     let custom: Value = serde_json::from_str(
         &catalog
-            .bed_assets("P1S", r#"{"bed_custom_model":"custom.stl"}"#)
+            .bed_assets("P1S", r#"{"bed_custom_model":"custom.stl"}"#, "Cool Plate")
             .unwrap(),
     )
     .unwrap();

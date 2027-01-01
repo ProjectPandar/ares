@@ -5,6 +5,7 @@
 
 use serde::Serialize;
 
+use super::bed_parts::{BedPart, bed_parts};
 use super::catalog::Catalog;
 use super::preset_config;
 use super::project_selection::loaded_catalog;
@@ -21,16 +22,17 @@ pub enum BedFile {
 }
 
 /// Selected printer's bed inputs (`Tab.cpp:2847-2858`, `3DBed.cpp:270-305`).
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BedAssets {
     pub model: Option<BedFile>,
     pub texture: Option<BedFile>,
     pub bed_type_logo: bool,
     pub cali_lines: bool,
+    pub parts: Vec<BedPart>,
 }
 
-fn raw_text(value: Option<&RawConfigValue>) -> String {
+pub(super) fn raw_text(value: Option<&RawConfigValue>) -> String {
     match value {
         Some(RawConfigValue::Text(text)) => text.clone(),
         Some(value) => value.token().unwrap_or_default(),
@@ -38,7 +40,7 @@ fn raw_text(value: Option<&RawConfigValue>) -> String {
     }
 }
 
-fn point_list(value: Option<&RawConfigValue>) -> Vec<[f64; 2]> {
+pub(super) fn point_list(value: Option<&RawConfigValue>) -> Vec<[f64; 2]> {
     let Some(value) = value else {
         return Vec::new();
     };
@@ -64,7 +66,7 @@ fn point_list(value: Option<&RawConfigValue>) -> Vec<[f64; 2]> {
 
 /// `make_counter_clockwise` (`ClipperUtils.cpp:1568-1576`): `Polygon::new_scale`
 /// treats area >= 0 as counter-clockwise and reverses a clockwise list.
-fn counter_clockwise(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+pub(super) fn counter_clockwise(mut points: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
     let mut area = 0.0;
     for index in 0..points.len() {
         let current = points[index];
@@ -95,6 +97,7 @@ pub fn bed_assets(
     catalog_json: &str,
     name: &str,
     overrides: &ConfigOverrides,
+    bed_type: &str,
 ) -> Result<BedAssets, SliceError> {
     let spec = spec("machine")?;
     let original = preset_config(catalog_json, "machine", name)?;
@@ -135,12 +138,18 @@ pub fn bed_assets(
         && first.is_some_and(|(_, model)| {
             matches!(model.model_id.as_str(), "BL-P001" | "BL-P002" | "C13")
         });
+    let parts = if bed_type_logo {
+        bed_parts(catalog, position, &original, &edited, bed_type)?
+    } else {
+        Vec::new()
+    };
 
     Ok(BedAssets {
         model,
         texture,
         bed_type_logo,
         cali_lines,
+        parts,
     })
 }
 

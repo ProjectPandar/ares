@@ -52,6 +52,7 @@ import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
 import { PlatePickProbe } from "./platePick";
+import { type PlateIconAction, type PlateIconInput, PlateIcons } from "./plateIcons";
 import { plateThumbnails } from "./plateThumbnails";
 import { capturePlatePictures, type PlatePictureKind } from "./platePictures";
 import { type SharedGl, sharedGl } from "./sharedGl";
@@ -79,6 +80,8 @@ export class Viewport {
   #bed = new THREE.Group();
   readonly #bedScene: BedScene;
   readonly #plateTexts = new PlateTextCache();
+  readonly #plateIcons = new PlateIcons();
+  readonly #iconTooltip: HTMLDivElement;
   #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -114,6 +117,7 @@ export class Viewport {
   readonly #paintOverlay: PaintOverlay;
   onPick?: (target: { object: number; volume: number } | null) => void;
   onPickPlate?: (plate: number) => void;
+  onPlateIcon?: (plate: number, action: PlateIconAction) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
   /** Where one instance can be edited. */
@@ -171,6 +175,7 @@ export class Viewport {
     key.position.set(-0.6, -1, 1.4);
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(1, 0.8, 0.6);
+    this.#bedScene = new BedScene(this.#plateMaterials, this.#bedShape);
     this.#scene.add(
       hemisphere,
       key,
@@ -180,8 +185,14 @@ export class Viewport {
       this.#bed,
       this.#bedScene.textureGroup,
       this.#wireframe,
+      this.#plateIcons.group,
     );
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
+    this.#iconTooltip = document.createElement("div");
+    this.#iconTooltip.className = "plate-icon-tooltip";
+    this.#iconTooltip.setAttribute("role", "tooltip");
+    container.appendChild(this.#iconTooltip);
+    this.#plateIcons.onChanged = () => this.render();
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -341,10 +352,19 @@ export class Viewport {
       canvas,
       this.#camera,
       this.#models,
-      () => (this.onPickPlate ? this.#bed : null),
+      () => (this.onPickPlate || this.onPlateIcon ? [this.#bed, this.#plateIcons.group] : []),
       {
         onPick: (target) => this.onPick?.(target),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
+        onPlateIcon: (plate, action) => {
+          if (this.#plateIcons.setHover(null)) this.render();
+          this.#showIconTooltip(null);
+          this.onPlateIcon?.(plate, action);
+        },
+        onPlateIconHover: (hover, at) => {
+          if (this.#plateIcons.setHover(hover)) this.render();
+          this.#showIconTooltip(hover && at ? { ...hover, at } : null);
+        },
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
         visible: (point) => this.section.visible(point),
         layerEditing: () => this.#layerEditing,
@@ -534,7 +554,7 @@ export class Viewport {
 
   setColors(colors: ViewportColors) {
     this.#scene.background = new THREE.Color(colors.background);
-    recolorPlates(this.#bed, this.#currentPlate, this.#plateMaterials, colors);
+    recolorPlates(this.#plateMaterials, colors);
     this.render();
   }
   /** The bed shape at every plate origin; toolpaths and plate zoom follow the current plate. */
@@ -557,6 +577,25 @@ export class Viewport {
     this.container.dataset.bed = JSON.stringify(shape);
     this.#toolpaths.place(this.#origin);
     this.render();
+  }
+
+  /** The plate icon column and plate name edit icon (`PartPlate::render_icons`); null hides them (Preview). */
+  setPlateIcons(input: PlateIconInput | null) {
+    this.#plateIcons.set(input);
+    this.#showIconTooltip(null);
+    this.render();
+  }
+
+  #showIconTooltip(hover: { plate: number; action: PlateIconAction; at: [number, number] } | null) {
+    if (!hover) {
+      this.#iconTooltip.style.display = "none";
+      return;
+    }
+    const rect = this.container.getBoundingClientRect();
+    this.#iconTooltip.textContent = this.#plateIcons.tooltip(hover.plate, hover.action);
+    this.#iconTooltip.style.left = `${hover.at[0] - rect.left + 12}px`;
+    this.#iconTooltip.style.top = `${hover.at[1] - rect.top + 12}px`;
+    this.#iconTooltip.style.display = "block";
   }
 
   /** The selected printer's bed STL (`Bed3D::render_model`); null keeps the flat default bed. */
@@ -935,15 +974,18 @@ export class Viewport {
     const bed = this.#bed.visible;
     const model = this.#bedScene.modelGroup.visible;
     const texture = this.#bedScene.textureGroup.visible;
+    const icons = this.#plateIcons.group.visible;
     this.#bed.visible = false;
     this.#bedScene.modelGroup.visible = false;
     this.#bedScene.textureGroup.visible = false;
+    this.#plateIcons.group.visible = false;
     try {
       return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
     } finally {
       this.#bed.visible = bed;
       this.#bedScene.modelGroup.visible = model;
       this.#bedScene.textureGroup.visible = texture;
+      this.#plateIcons.group.visible = icons;
     }
   }
   /**
@@ -990,6 +1032,9 @@ export class Viewport {
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
     if (viewerProbesEnabled()) {
+      const icons = this.#plateIcons.probe(this.#camera, this.container.clientWidth, this.container.clientHeight);
+      if (icons.length > 0) this.container.dataset.plateIcons = JSON.stringify(icons);
+      else delete this.container.dataset.plateIcons;
       this.container.dataset.textures = String(this.#renderer.info.memory.textures);
       this.container.dataset.camera = JSON.stringify({
         position: this.#camera.position.toArray(),
@@ -1034,6 +1079,8 @@ export class Viewport {
     disposeGeometries(this.#bed);
     this.#bedScene.dispose();
     this.#plateTexts.dispose();
+    this.#plateIcons.dispose();
+    this.#iconTooltip.remove();
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();

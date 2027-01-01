@@ -177,7 +177,7 @@ export function handleCatalog(
     case "catalogPresetTemperatureWarning":
       return [catalog.presetTemperatureWarning(request.name, request.edits), []];
     case "catalogBedAssets":
-      return [JSON.parse(catalog.bedAssets(request.name, request.edits)), []];
+      return [JSON.parse(catalog.bedAssets(request.name, request.edits, request.bedType)), []];
     case "catalogPresetExportChoices":
       return [JSON.parse(catalog.presetExportChoices()), []];
     case "catalogExportPresetBundle":

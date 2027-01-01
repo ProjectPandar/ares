@@ -29,7 +29,7 @@ export function buildPlates(
   const xs = shape.polygon.map(([x]) => x);
   const ys = shape.polygon.map(([, y]) => y);
   origins.forEach(([x, y], index) => {
-    const outline = origins.length > 1 && index === current ? materials.current : materials.outline;
+    const outline = index === current ? materials.current : materials.outline;
     const plate = buildBed(
       shape,
       materials,
@@ -40,10 +40,8 @@ export function buildPlates(
       options.showGrid ?? true,
     );
     if (texts) {
-      if (origins.length > 1) {
-        const number = buildPlateNumber(index + 1, xs, ys, outline.color.getHex(), texts);
-        if (number) plate.add(number);
-      }
+      const number = buildPlateNumber(index + 1, xs, ys, texts);
+      if (number) plate.add(number);
       const name = options.names?.[index] || "Untitled";
       const nameMesh = buildPlateName(name, xs, ys, texts);
       if (nameMesh) plate.add(nameMesh);
@@ -138,7 +136,7 @@ export function setBedView(group: THREE.Group, materials: PlateMaterials, lookin
  * colour-mode change keeps the bed and plate models and only stores `m_is_dark` (GLCanvas3D::on_change_color_mode,
  * GLCanvas3D.cpp:1787; Bed3D, 3DBed.cpp:387-390; PartPlateList, PartPlate.hpp:1059), so no shader compiles.
  */
-export function recolorPlates(group: THREE.Group, current: number, materials: PlateMaterials, colors: ViewportColors) {
+export function recolorPlates(materials: PlateMaterials, colors: ViewportColors) {
   materials.bed.color.setHex(colors.bed);
   materials.gridMinor.color.setHex(colors.gridMinor);
   materials.gridMajor.color.setHex(colors.gridMajor);
@@ -146,13 +144,6 @@ export function recolorPlates(group: THREE.Group, current: number, materials: Pl
   materials.current.color.setHex(colors.current);
   materials.model.uniforms.uniform_color.value.set(...colors.model, 1);
   materials.colors = colors;
-  // Plate numbers follow the theme colour; their alpha-mask texture is kept per plate.
-  group.children.slice(0, -1).forEach((plate, index) => {
-    const number = plate.children.find((child) => child.userData.plateNumber === true);
-    if (number instanceof THREE.Mesh) {
-      (number.material as THREE.MeshBasicMaterial).color.setHex(index === current ? colors.current : colors.outline);
-    }
-  });
 }
 
 type TextEntry = { texture: THREE.CanvasTexture; material: THREE.MeshBasicMaterial };
@@ -239,7 +230,7 @@ function buildBed(
   surface.userData.plateIndex = plateIndex;
   surface.userData.bedSurface = true;
   surface.userData.selected = selected;
-  surface.renderOrder = -2;
+  surface.renderOrder = -101;
   group.add(surface);
   for (const area of excludeAreas) {
     if (area.length < 3) continue;
@@ -248,7 +239,7 @@ function buildBed(
       selected ? materials.excludeSelected : materials.excludeUnselected,
     );
     exclude.position.z = -0.02;
-    exclude.renderOrder = -1.5;
+    exclude.renderOrder = -100.5;
     exclude.userData.bedExclude = true;
     group.add(exclude);
   }
@@ -270,8 +261,8 @@ function buildBed(
     return new THREE.LineSegments(geometry, material);
   };
   if (showGrid) {
-    const minorLines = lines(minor, materials.gridMinor);
-    const majorLines = lines(major, materials.gridMajor);
+    const minorLines = lines(minor, selected ? materials.gridMinor : outlineMaterial);
+    const majorLines = lines(major, selected ? materials.gridMajor : outlineMaterial);
     minorLines.renderOrder = -100;
     majorLines.renderOrder = -100;
     group.add(minorLines, majorLines);
@@ -287,28 +278,33 @@ function buildBed(
 }
 
 /** `PartPlate::generate_plate_name_texture`: flat #f2754e alpha-mask text above the top-left corner. */
-function buildPlateName(text: string, xs: number[], ys: number[], texts: PlateTextCache) {
+export function plateNameMetrics(text: string, xs: number[], ys: number[]) {
   const width = Math.max(...xs) - Math.min(...xs);
   const depth = Math.max(...ys) - Math.min(...ys);
   const factor = Math.min(depth / 200, (width * 0.2) / (16 + 2 * 3));
   if (!(factor > 0)) return null;
-  const iconSize = factor * 9;
+  const height = factor * 9;
   const probe = document.createElement("canvas").getContext("2d")!;
   probe.font = "bold 64px sans-serif";
   const canvasWidth = Math.max(1, Math.ceil(probe.measureText(text).width + 16));
-  const height = iconSize;
-  const quadWidth = (height * canvasWidth) / 84;
+  return { factor, height, canvasWidth, quadWidth: (height * canvasWidth) / 84 };
+}
+
+function buildPlateName(text: string, xs: number[], ys: number[], texts: PlateTextCache) {
+  const metrics = plateNameMetrics(text, xs, ys);
+  if (!metrics) return null;
+  const { factor, height, canvasWidth, quadWidth } = metrics;
   const entry = texts.get(`name:${text}:${canvasWidth}:${height.toFixed(3)}`, text, canvasWidth, 84, false);
   entry.material.color.setHex(0xf2754e);
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(quadWidth - 2 * factor, height - 2 * factor), entry.material);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(quadWidth, height), entry.material);
   mesh.position.set(Math.min(...xs) + quadWidth / 2, Math.max(...ys) + factor + height / 2, -0.04);
   mesh.renderOrder = -0.5;
   mesh.userData.plateName = true;
   return mesh;
 }
 
-/** `PartPlate::calc_vertex_for_number`: flat number at the bottom-left corner, inside the bed. */
-function buildPlateNumber(number: number, xs: number[], ys: number[], color: number, texts: PlateTextCache) {
+/** `PartPlate::calc_vertex_for_number`: flat two-digit number just right of the bed's bottom-right corner. */
+function buildPlateNumber(number: number, xs: number[], ys: number[], texts: PlateTextCache) {
   const width = Math.max(...xs) - Math.min(...xs);
   const depth = Math.max(...ys) - Math.min(...ys);
   const factor = Math.min(depth / 200, (width * 0.2) / (16 + 2 * 3));
@@ -317,11 +313,11 @@ function buildPlateNumber(number: number, xs: number[], ys: number[], color: num
   const offsetX = factor;
   const offsetY = factor;
   const gapLeft = 3 * factor;
-  const text = String(number);
+  const text = String(number).padStart(2, "0");
   const entry = texts.get(`number:${text}:${size.toFixed(3)}`, text, 64, 64, true);
-  entry.material.color.setHex(color);
+  entry.material.color.setHex(0xf2754e);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size - 2 * offsetX, size - 2 * offsetY), entry.material);
-  mesh.position.set(Math.min(...xs) + gapLeft + size / 2, Math.min(...ys) + size / 2, -0.04);
+  mesh.position.set(Math.max(...xs) + gapLeft + size / 2, Math.min(...ys) + offsetY + (size - 2 * offsetY) / 2, -0.04);
   mesh.renderOrder = -0.75;
   mesh.userData.plateNumber = true;
   return mesh;

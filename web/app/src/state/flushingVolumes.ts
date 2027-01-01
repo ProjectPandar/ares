@@ -6,6 +6,7 @@ import { extruderOverrides } from "./extruders";
 import { editFilamentSlots } from "./filamentAssignment";
 import { queueFilamentEdit } from "./filamentQueue";
 import { presetCatalog } from "./presetCatalog";
+import { applyLayout } from "./plates";
 import { saveProjectSlots, saveSelection } from "./presetPersistence";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";

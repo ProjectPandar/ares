@@ -9,6 +9,7 @@
 #include "libslic3r/Utils.hpp"
 #include <nlohmann/json.hpp>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -65,6 +66,108 @@ static Json area_json(const Pointfs& area) {
     for (const auto& point : area)
         list.push_back(point_string(point.x()) + "x" + point_string(point.y()));
     return list;
+}
+
+static std::array<double, 4> rect_of(const std::string& text) {
+    std::array<double, 4> out{0, 0, 0, 0};
+    std::string cleaned;
+    for (char c : text) if (c != ' ') cleaned.push_back(c);
+    std::vector<std::string> fields;
+    std::stringstream stream(cleaned);
+    std::string field;
+    while (std::getline(stream, field, ',')) fields.push_back(field);
+    if (fields.size() != 4) return out;
+    for (size_t index = 0; index < 4; ++index) {
+        try { out[index] = std::stod(fields[index]); } catch (...) { return {0, 0, 0, 0}; }
+    }
+    return out;
+}
+
+struct BedRow {
+    const char* bed_type;
+    const char* kind;
+    double single[4];
+    const char* left;
+    bool longer;
+    bool pct;
+};
+
+static const BedRow BED_ROWS[] = {
+    {"Cool Plate", "pc", {10, 130, 10, 110}, "bbl_bed_pc_left.svg", false, false},
+    {"Engineering Plate", "ep", {7.5, 90, 12.5, 150}, "bbl_bed_ep_left.svg", true, false},
+    {"High Temp Plate", "pei", {7.5, 50, 12.5, 190}, "bbl_bed_pei_left.svg", false, false},
+    {"Textured PEI Plate", "pte", {10, 80, 10, 160}, "bbl_bed_pte_left.svg", false, false},
+    {"Textured Cool Plate", "pc", {10, 130, 10, 110}, "orca_bed_pct_left.svg", false, true},
+    {"Supertack Plate", "st", {9, 70, 12.5, 170}, "bbl_bed_st_left.svg", true, false},
+};
+
+static Json bed_parts_json(const VendorProfile::PrinterModel& model, const Preset& edited, const char* bed_type) {
+    const BedRow* row = nullptr;
+    for (const BedRow& item : BED_ROWS) {
+        if (std::string(item.bed_type) == bed_type) { row = &item; break; }
+    }
+    Json result = Json::array();
+    if (row == nullptr) return result;
+    const auto* nozzle_option = edited.config.opt<ConfigOptionFloats>("nozzle_diameter");
+    const int nozzles = nozzle_option ? std::max<int>(1, int(nozzle_option->values.size())) : 1;
+    const bool double_texture = nozzles > 1 || model.use_double_extruder_default_texture == "true";
+    std::string label = bed_type;
+    if (label == "Cool Plate") label = "Smooth Cool Plate";
+    else if (label == "High Temp Plate") label = "Smooth High Temp Plate";
+    else if (label == "Supertack Plate") label = "Cool Plate (SuperTack)";
+    if (double_texture && std::find(model.not_support_bed_types.begin(), model.not_support_bed_types.end(), label) != model.not_support_bed_types.end()) {
+        return result;
+    }
+    const Pointfs shape = area_of(edited);
+    double min_x = 1e30, max_x = -1e30, min_y = 1e30, max_y = -1e30;
+    for (const auto& point : shape) {
+        min_x = std::min(min_x, point.x()); max_x = std::max(max_x, point.x());
+        min_y = std::min(min_y, point.y()); max_y = std::max(max_y, point.y());
+    }
+    const double rate[2] = {
+        double_texture ? 1.0 : (max_x - min_x) / 256.0,
+        double_texture ? 1.0 : (max_y - min_y) / 256.0,
+    };
+    auto add = [&](std::array<double, 4> rect, const std::string& file) {
+        result.push_back(Json{
+            {"x", rect[0] * rate[0]}, {"y", rect[1] * rate[1]},
+            {"w", rect[2] * rate[0]}, {"h", rect[3] * rate[1]}, {"file", file},
+        });
+    };
+    const std::string& end = model.bottom_texture_end_name;
+    const std::array<double, 4> bottom = rect_of(model.bottom_texture_rect);
+    const std::array<double, 4> longer = rect_of(model.bottom_texture_rect_longer);
+    const std::array<double, 4> middle = rect_of(model.middle_texture_rect);
+    const std::string suffix = end.empty() ? "" : "_" + end;
+    if (double_texture) {
+        std::array<double, 4> head = {57, 300, 236.12, 10};
+        std::string head_file = std::string("bbl_bed_") + row->kind + "_middle.svg";
+        if (row->pct) {
+            head = {row->single[0], row->single[1], row->single[2], row->single[3]};
+            head_file = row->left;
+        } else if (middle[2] > 0.0) {
+            head = middle;
+        }
+        std::array<double, 4> tail;
+        std::string tail_file = std::string("bbl_bed_") + row->kind + "_left_bottom.svg";
+        if (!end.empty() && bottom[2] > 0.0) {
+            tail = bottom;
+            tail_file = std::string("bbl_bed_") + row->kind + "_bottom" + suffix + ".svg";
+        } else if (row->longer && longer[2] > 0.0) {
+            tail = longer;
+        } else if (row->longer) {
+            tail = {45, -14.5, 260, 8};
+        } else {
+            tail = {45, -14.5, 70, 8};
+        }
+        add(head, head_file);
+        add(tail, tail_file);
+    } else {
+        std::array<double, 4> head = {row->single[0], row->single[1], row->single[2], row->single[3]};
+        add(head, row->left);
+        add({74, -10, 148, 12}, std::string("bbl_bed_") + row->kind + "_bottom" + suffix + ".svg");
+    }
+    return result;
 }
 
 static Pointfs rectangle(double width, double height) {
@@ -142,6 +245,43 @@ int main(int argc, char** argv) {
         printers.push_back(entry);
     }
     output["system_printers"] = printers;
+
+    Json bed_parts = Json::object();
+    const char* part_models[] = {"Bambu Lab A1 mini", "Bambu Lab A2L", "Bambu Lab H2C", "Bambu Lab H2D",
+                                 "Bambu Lab H2D Pro", "Bambu Lab H2S", "Bambu Lab P2S", "Bambu Lab X2D"};
+    for (const char* model_name : part_models) {
+        const VendorProfile::PrinterModel* model = nullptr;
+        for (const auto& [vendor_id, profile] : bundle.vendors) {
+            for (const auto& candidate : profile.models) {
+                if (candidate.name == model_name) { model = &candidate; break; }
+            }
+            if (model != nullptr) break;
+        }
+        if (model == nullptr) continue;
+        std::string printer_name;
+        for (const Preset& preset : bundle.printers) {
+            if (!preset.is_system) continue;
+            if (preset.config.opt_string("printer_model") == model_name) { printer_name = preset.name; break; }
+        }
+        if (printer_name.empty()) continue;
+        bundle.printers.select_preset_by_name(printer_name, true);
+        const Preset& edited = bundle.printers.get_edited_preset();
+        Json by_type = Json::object();
+        for (const BedRow& row : BED_ROWS) {
+            by_type[row.bed_type] = bed_parts_json(*model, edited, row.bed_type);
+        }
+        Json nozzle_values = Json::array();
+        if (const auto* nozzles = edited.config.opt<ConfigOptionFloats>("nozzle_diameter")) {
+            for (double value : nozzles->values) nozzle_values.push_back(value);
+        }
+        bed_parts[model_name] = Json{
+            {"printer", printer_name},
+            {"nozzle_diameter", nozzle_values},
+            {"printable_area", area_json(area_of(edited))},
+            {"bed_types", by_type},
+        };
+    }
+    output["bed_parts"] = bed_parts;
 
     std::set<std::string> names;
     std::set<std::string> ids;
