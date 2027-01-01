@@ -1135,6 +1135,7 @@ export class Viewport {
         valid: this.#shadowMap.valid,
         texture: this.#shadowMap.textureAllocated,
         casters: this.#shadowMap.casterCount,
+        light: this.#shadowMap.lightDirection,
       });
     else delete this.container.dataset.shadows;
     this.#renderer.render(this.#scene, this.#camera);

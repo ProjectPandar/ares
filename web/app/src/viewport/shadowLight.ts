@@ -16,7 +16,7 @@ export function staticLightDirEye(camera: THREE.Camera): THREE.Vector3 {
 /** `_render_shadows` light direction: fixed world light or the eye light rotated to world. */
 export function shadowLightDirection(camera: THREE.Camera, mode: Exclude<ShadowMode, "off">): THREE.Vector3 {
   if (mode === "static") return STATIC_LIGHT_DIR.clone();
-  const viewRot = new THREE.Matrix3().setFromMatrix4(camera.matrixWorldInverse);
+  const viewRot = new THREE.Matrix3().setFromMatrix4(camera.matrixWorldInverse).transpose();
   return LIGHT_TOP_DIR.clone().applyMatrix3(viewRot).normalize();
 }
 

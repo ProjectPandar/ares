@@ -125,6 +125,7 @@ export class ShadowMap {
   #valid = false;
   #passes = 0;
   #casters = 0;
+  #lightDirection: [number, number, number] = [0, 0, 0];
 
   constructor(scene: THREE.Scene, shadow: ShadowUniforms) {
     this.#scene = scene;
@@ -147,6 +148,10 @@ export class ShadowMap {
 
   get casterCount() {
     return this.#casters;
+  }
+
+  get lightDirection(): [number, number, number] {
+    return this.#lightDirection;
   }
 
   #ensureTarget() {
@@ -278,11 +283,13 @@ export class ShadowMap {
     this.#shadow.shadowMapTexel.value = 1 / MAP_SIZE;
     this.#casters = casters.length;
     this.#valid = false;
+    this.#lightDirection = [0, 0, 0];
     if (mode === "off" || casters.length === 0) {
       if (this.#plateMesh) this.#plateMesh.visible = false;
       return;
     }
     const dir = shadowLightDirection(camera, mode);
+    this.#lightDirection = [dir.x, dir.y, dir.z];
     const light = computeShadowLight(dir, castersBox(casters), plateBox);
     if (!light) {
       if (this.#plateMesh) this.#plateMesh.visible = false;
