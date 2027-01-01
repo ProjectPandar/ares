@@ -89,7 +89,12 @@ fn run<'a>(
     reader.config_mut().check_comments = true;
     reader.config_mut().check_end_names = true;
     let mut normalizer = normalizer::Normalizer::new(role, backup_ids, direct_bytes, source);
+    let mut events = 0usize;
     loop {
+        events += 1;
+        if events.is_multiple_of(1024) && crate::project::load::load_canceled() {
+            return Err("canceled".to_owned());
+        }
         let start = reader.buffer_position() as usize;
         let event = match reader.read_event() {
             Ok(event) => event,
