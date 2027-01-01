@@ -6,7 +6,13 @@ export function AssemblyInfo({ viewport }: { viewport: Viewport | null }) {
   const [size, setSize] = useState<[number, number, number] | null>(() => viewport?.assemblyInfoSize() ?? null);
   useEffect(() => {
     if (!viewport) return;
-    return viewport.subscribeDraw(() => setSize(viewport.assemblyInfoSize()));
+    return viewport.subscribeDraw(() => {
+      const next = viewport.assemblyInfoSize();
+      setSize((previous) => {
+        if (previous === null || next === null) return previous === next ? previous : next;
+        return previous[0] === next[0] && previous[1] === next[1] && previous[2] === next[2] ? previous : next;
+      });
+    });
   }, [viewport]);
   if (!size) return null;
   const [x, y, z] = size;

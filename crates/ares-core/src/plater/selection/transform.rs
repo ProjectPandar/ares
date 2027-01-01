@@ -299,11 +299,6 @@ impl PlaterSession {
             SelectionMode::Instance => {
                 let selected = selected_instances(keys);
                 super::rotate(&mut self.project, &selected, radians);
-                for &key in &selected {
-                    let transform = self.project.objects()[key.0].instances()[key.1].transform();
-                    self.project
-                        .update_instance_assemble_rotation(key.0, key.1, transform);
-                }
             }
             SelectionMode::Volume => {
                 let (pivot, _) = volume::selection_sphere(&self.project, keys);
