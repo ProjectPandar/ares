@@ -30,6 +30,7 @@ import { STEP_CTRL, STEP_SHIFT, type ShortcutContext, type ShortcutMatch } from 
 import type { SliderKey } from "./host";
 import type { ImplementedShortcutId } from "./implemented";
 import { shortcutHost } from "./host";
+import { speedDialEnabled } from "../speedDial/storage";
 
 export interface ShortcutAction {
   /** Whether the action can run now; the dispatcher calls preventDefault only when this is true. */
@@ -195,7 +196,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
     run: () => host().openPreferences!(),
   }),
   SpeedDial: action({
-    available: (event) => !!host().openSpeedDial && !speedDialFocusKeepsSpace(event),
+    available: (event) => !!host().openSpeedDial && speedDialEnabled() && !speedDialFocusKeepsSpace(event),
     run: () => host().openSpeedDial!(),
   }),
   OpenProject: action({

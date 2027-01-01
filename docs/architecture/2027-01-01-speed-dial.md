@@ -468,7 +468,7 @@ pointer sequence. States marked “hard” may need a stripped config/plugin set
 
 ## Ares S1 command coverage
 
-The S1 table in `web/app/src/speedDial/actions.ts` has 56 commands with an existing Ares function.
+The S1 table in `web/app/src/speedDial/catalog.ts` has 56 commands with an existing Ares function; `actions.ts` attaches each command's run function from `runs.ts`.
 Commands omitted from that table (no grey rows and no "not available" messages are shown):
 
 - **Deferred to S3:** `go_to_layer` (percent phase), `go_to_tab` (tab phase), and the dynamic settings,
@@ -491,3 +491,12 @@ Commands omitted from that table (no grey rows and no "not available" messages a
   (no tips), `help_check_updates` (no update check), `open_wiki`, `open_youtube` (external links not wired).
 - **Plugins:** `open_plugins`, `refresh_plugins`, `install_plugin`, `install_local_plugin` and all plugin
   script/page actions (no plugin runtime in the browser).
+
+## Ares S2 storage
+
+`ares.config.speedDial` holds the page state: `enabled` (default true), `recentCount` (default 5, 0..10),
+`favourites` (ordered ids, max 10), `stats` (`{count, last}` epoch seconds; frecency halves every 30 idle
+days) and `tooltipExpanded` (default true). The Preferences rows for W42 are "Open the Speed Dial from the
+keyboard" (checkbox, description "When enabled, the Speed Dial keyboard shortcut (Space by default) opens
+the action search from any page.") and "Recent actions" (number 0..10, unit "actions", description "How
+many recently launched actions to show at the top of the Speed Dial. Set to 0 to hide recent actions.").

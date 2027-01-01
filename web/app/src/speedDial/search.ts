@@ -16,7 +16,7 @@ interface SearchField {
   range: keyof MatchEntry | null;
 }
 
-export const SEARCH_FIELDS: SearchField[] = [
+const SEARCH_FIELDS: SearchField[] = [
   { text: (a) => a.title, weight: SCORE_TITLE, range: "title" },
   { text: (a) => a.group, weight: SCORE_GROUP, range: "group" },
   { text: (a) => a.source, weight: 0, range: "source" },
@@ -31,7 +31,7 @@ interface PreparedField {
 
 const fieldCache = new WeakMap<SearchableAction, PreparedField[]>();
 
-export function searchFields(action: SearchableAction): PreparedField[] {
+function searchFields(action: SearchableAction): PreparedField[] {
   let fields = fieldCache.get(action);
   if (!fields) {
     fields = [];
@@ -50,11 +50,11 @@ interface FieldMatch {
   contiguous: boolean;
 }
 
-export function fieldMatchScore(norm: string, needle: string, wwRe: RegExp): FieldMatch | null {
+function fieldMatchScore(norm: string, needle: string, wwRe: RegExp): FieldMatch | null {
   if (!needle) return null;
-  const m = wwRe.exec(norm || "");
+  const m = wwRe.exec(norm);
   if (m) return { score: 1000 - m.index * 10, ranges: [[m.index, m.index + m[0].length]], contiguous: true };
-  const ranges = fuzzyRangesNorm(norm || "", needle);
+  const ranges = fuzzyRangesNorm(norm, needle);
   if (!ranges) return null;
   let gaps = 0;
   let len = 0;
@@ -69,12 +69,12 @@ export function fieldMatchScore(norm: string, needle: string, wwRe: RegExp): Fie
   };
 }
 
-export function queryTokens(query: string): string[] {
-  const norm = normText(String(query || "").trim(), false);
+function queryTokens(query: string): string[] {
+  const norm = normText(query.trim(), false);
   return norm ? norm.split(/\s+/).filter(Boolean) : [];
 }
 
-export function tokenWordRe(token: string): RegExp {
+function tokenWordRe(token: string): RegExp {
   return new RegExp(`\\b${escapeRegExp(token)}\\b`);
 }
 
@@ -83,7 +83,7 @@ interface FieldMatches {
   ranges: Partial<Record<keyof MatchEntry, Range[]>>;
 }
 
-export function matchFields(action: SearchableAction, needle: string, wwRe: RegExp): FieldMatches | null {
+function matchFields(action: SearchableAction, needle: string, wwRe: RegExp): FieldMatches | null {
   const fields = searchFields(action);
   let best: number | null = null;
   let ranges: Partial<Record<keyof MatchEntry, Range[]>> | null = null;
@@ -97,7 +97,7 @@ export function matchFields(action: SearchableAction, needle: string, wwRe: RegE
   return best === null ? null : { score: best, ranges: ranges || {} };
 }
 
-export function mergeRanges(ranges: (Range[] | undefined)[]): Range[] | null {
+function mergeRanges(ranges: (Range[] | undefined)[]): Range[] | null {
   const flat: Range[] = [];
   for (const list of ranges) if (list) for (const range of list) flat.push([range[0], range[1]]);
   if (!flat.length) return null;
@@ -111,36 +111,17 @@ export function mergeRanges(ranges: (Range[] | undefined)[]): Range[] | null {
   return out;
 }
 
-export function modeFilterFromQuery(query: string): string[] {
-  const MODE_WORDS: Record<string, string> = {
-    advanced: "advanced",
-    expert: "expert",
-    developer: "develop",
-    develop: "develop",
-  };
-  const found: string[] = [];
-  normText(String(query || "").trim(), false)
-    .split(/[^a-z0-9]+/)
-    .forEach((word) => {
-      const mode = MODE_WORDS[word];
-      if (mode && !found.includes(mode)) found.push(mode);
-    });
-  return found;
-}
-
-export function searchActions(actions: readonly SearchableAction[], query: string): SearchResult {
-  const q = (query || "").trim();
+export function searchActions<T extends SearchableAction>(actions: readonly T[], query: string): SearchResult<T> {
+  const q = query.trim();
   const list = [...actions];
   if (!q) return { list, matchIndex: {} };
   const needle = normText(q, false);
   const tokens = queryTokens(q);
   const tokenRes = tokens.map(tokenWordRe);
-  const modes = modeFilterFromQuery(q);
   const wwRe = new RegExp(`\\b${escapeRegExp(needle)}\\b`);
   const tokenPass = tokens.length !== 1 || tokens[0] !== needle;
   const matchIndex: Record<string, MatchEntry> = {};
-  const scored: { a: SearchableAction; s: number; ranges: Partial<Record<keyof MatchEntry, Range[]>> }[] = [];
-  const seen = new Set<string>();
+  const scored: { a: T; s: number }[] = [];
   for (const action of list) {
     const phrase = matchFields(action, needle, wwRe);
     let score: number;
@@ -176,39 +157,28 @@ export function searchActions(actions: readonly SearchableAction[], query: strin
       group: ranges.group ?? null,
       source: ranges.source ?? null,
     };
-    scored.push({ a: action, s: score, ranges });
-    seen.add(action.id);
+    scored.push({ a: action, s: score });
   }
   scored.sort((x, y) => {
     if (x.s !== y.s) return y.s - x.s;
     if (x.a.title !== y.a.title) return x.a.title < y.a.title ? -1 : 1;
     return x.a.id < y.a.id ? -1 : x.a.id > y.a.id ? 1 : 0;
   });
-  let result = scored.map((entry) => entry.a);
-  if (modes.length) {
-    const extras = list.filter((action) => !seen.has(action.id) && modes.includes(action.mode ?? ""));
-    extras.sort((x, y) => {
-      if (x.title !== y.title) return x.title < y.title ? -1 : 1;
-      return x.id < y.id ? -1 : x.id > y.id ? 1 : 0;
-    });
-    result = result.concat(extras);
-  }
-  return { list: result, matchIndex };
+  return { list: scored.map((entry) => entry.a), matchIndex };
 }
 
-export function completionWords(text: string | undefined): string[] {
+function completionWords(text: string | undefined): string[] {
   return String(text || "")
     .split(/[\s:]+/)
     .filter(Boolean);
 }
 
-export function completionFor(query: string, list: readonly SearchableAction[]) {
-  const raw = String(query || "");
-  const parts = raw.match(/(\S+)\s*$/);
+export function completionFor<T extends SearchableAction>(query: string, list: readonly T[]) {
+  const parts = query.match(/(\S+)\s*$/);
   if (!parts) return null;
   const prefix = normText(parts[1], false);
   if (!prefix) return null;
-  for (const action of (list || []).slice(0, 10)) {
+  for (const action of list.slice(0, 10)) {
     const fields = [action.title, action.group, action.source, action.full_label];
     for (const field of fields) {
       for (const word of completionWords(field)) {

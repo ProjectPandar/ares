@@ -1,84 +1,90 @@
-import {
-  Fragment,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { OrcaIcon } from "../shell/icons";
-import { speedDialPool } from "./actions";
+import { Fragment, type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { speedDialPool, type SpeedDialAction } from "./actions";
+import { recentActions, sortByFrecency } from "./config";
 import {
   actionEyebrow,
-  actionLabel,
   commandList,
   commandSections,
   completionFor,
+  favDigitFromEvent,
+  favIndexForDigit,
+  K_FAV_LIMIT,
   K_ROWS,
-  modeBadge,
   nextSel,
-  ROW_H,
   resultCountText,
   revealTarget,
+  ROW_H,
   searchActions,
   shouldRenderActionList,
   spacerHeight,
-  T,
-  tileIcon,
-  type Range,
-  type SearchableAction,
+  visibleFavourites,
 } from "./rules";
+import { readSpeedDialConfig, recordActionRun, updateSpeedDialConfig } from "./storage";
+import { ActionRow, DetailFooter, FavMenu, FavTile, SearchHead } from "./SpeedDialParts";
 import "./speedDial.css";
+import "./speedDialFavourites.css";
 
-function marked(text: string, ranges: Range[] | null | undefined): ReactNode {
-  if (!ranges || !ranges.length) return text;
-  const nodes: ReactNode[] = [];
-  let last = 0;
-  ranges.forEach(([start, end], index) => {
-    if (start > last) nodes.push(text.slice(last, start));
-    nodes.push(<mark key={index}>{text.slice(start, end)}</mark>);
-    last = end;
-  });
-  if (last < text.length) nodes.push(text.slice(last));
-  return nodes;
+function clampIndex(index: number, length: number) {
+  return Math.max(0, Math.min(index, Math.max(0, length - 1)));
 }
 
-function selectionIndex(selection: { zone: string; i: number }, length: number) {
-  return Math.max(0, Math.min(selection.i, Math.max(0, length - 1)));
-}
+const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
+const altPrefix = isMac ? "⌥+" : "Alt+";
+const ctrlPrefix = isMac ? "⌘+" : "Ctrl+";
 
 /** SpeedDialWebDialog's HTML page (`resources/web/dialog/SpeedDial`): a centred 540 px launcher. */
 export function SpeedDial({ onClose }: { onClose: () => void }) {
-  const pool = useMemo(() => speedDialPool(), []);
+  const basePool = useMemo(() => speedDialPool(), []);
+  const [openedAt] = useState(() => Math.floor(Date.now() / 1000));
+  const [config, setConfig] = useState(readSpeedDialConfig);
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState({ zone: "list", i: 0 });
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [renderEnd, setRenderEnd] = useState(K_ROWS);
   const [caretAtEnd, setCaretAtEnd] = useState(true);
+  const [favMenu, setFavMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const flashTimer = useRef<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listEl = useRef<HTMLDivElement>(null);
 
+  const pool = useMemo(() => sortByFrecency(basePool, config.stats, openedAt), [basePool, config.stats, openedAt]);
+  const byId = useMemo(() => new Map<string, SpeedDialAction>(pool.map((action) => [action.id, action])), [pool]);
+  const favourites = useMemo(() => visibleFavourites(config.favourites, pool), [config.favourites, pool]);
+  const recents = useMemo(
+    () => recentActions(pool, config.stats, config.recentCount),
+    [pool, config.stats, config.recentCount],
+  );
+
   const typed = shouldRenderActionList(query);
   const search = useMemo(() => searchActions(pool, query), [pool, query]);
-  const list = useMemo(() => (typed ? search.list : commandList(pool, [], query)), [typed, search, pool, query]);
+  const list = useMemo(
+    () => (typed ? search.list : commandList(pool, recents, query)),
+    [typed, search, pool, query, recents],
+  );
   const matchIndex = typed ? search.matchIndex : {};
-  const sections = typed ? null : commandSections(list, 0, query);
+  const sections = typed ? null : commandSections(list, recents.length, query);
   const sectionCount = sections ? Object.keys(sections).length : 0;
-  const index = selection.zone === "list" ? selectionIndex(selection, list.length) : 0;
+  const listIndex = selection.zone === "list" ? clampIndex(selection.i, list.length) : 0;
+  const favIndex = selection.zone === "fav" ? clampIndex(selection.i, favourites.length) : 0;
   const visibleEnd = Math.min(list.length, renderEnd);
   const renderedSections = sections ? Object.keys(sections).filter((key) => Number(key) < visibleEnd).length : 0;
   const completion = typed && query && caretAtEnd && !/\s$/.test(query) ? completionFor(query, list) : null;
-  const selectedAction = list[index];
-  const hoveredAction = hoverId ? pool.find((action) => action.id === hoverId) : undefined;
+  const selectedAction = selection.zone === "fav" ? byId.get(favourites[favIndex] ?? "") : list[listIndex];
+  const hoveredAction = hoverId ? byId.get(hoverId) : undefined;
   const detailAction = hoveredAction ?? (hoverId ? undefined : selectedAction);
   const noMatches = !list.length;
-  const userMode = "simple";
 
   useEffect(() => {
     input.current?.focus();
   }, []);
+
+  const flashHint = (text: string) => {
+    setFlash(text);
+    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setFlash(null), 2500);
+  };
 
   const resetQuery = (next: string) => {
     setQuery(next);
@@ -94,17 +100,37 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
     input.current?.focus();
   };
 
-  const run = (action: SearchableAction) => {
-    if (!action) return;
+  const run = (action: SpeedDialAction) => {
+    setConfig(recordActionRun(action.id));
     onClose();
-    const command = pool.find((candidate) => candidate.id === action.id);
-    if (command) void command.run();
+    void action.run();
+  };
+
+  const toggleFavourite = (id: string) => {
+    if (favourites.includes(id)) {
+      setConfig(updateSpeedDialConfig({ favourites: favourites.filter((candidate) => candidate !== id) }));
+      if (selection.zone === "fav" && favourites.length === 1) setSelection({ zone: "list", i: 0 });
+    } else if (favourites.length >= K_FAV_LIMIT) {
+      flashHint("Favorites are full (10 max)");
+    } else {
+      setConfig(updateSpeedDialConfig({ favourites: [...favourites, id] }));
+    }
+  };
+
+  const moveFavourite = (id: string, direction: -1 | 1) => {
+    const from = favourites.indexOf(id);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= favourites.length) return;
+    const next = [...favourites];
+    [next[from], next[to]] = [next[to]!, next[from]!];
+    setConfig(updateSpeedDialConfig({ favourites: next }));
+    setSelection({ zone: "fav", i: to });
+    setFavMenu(null);
   };
 
   const acceptCompletion = () => {
     if (!completion) return;
-    const next = query + completion.suffix;
-    setQuery(next);
+    setQuery(query + completion.suffix);
     setHoverId(null);
     setRenderEnd(K_ROWS);
     setCaretAtEnd(true);
@@ -113,11 +139,19 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
 
   const scrollSelected = () => {
     requestAnimationFrame(() => {
-      root.current?.querySelector(".sd-row.sd-selected")?.scrollIntoView({ block: "nearest" });
+      root.current
+        ?.querySelector(".sd-row.sd-selected, .sd-fav-tile.sd-selected")
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && favMenu) {
+      event.preventDefault();
+      event.stopPropagation();
+      setFavMenu(null);
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -131,14 +165,35 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
       acceptCompletion();
       return;
     }
-    if ((event.key === "ArrowDown" || event.key === "ArrowUp") && selection.zone === "list") {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b") {
       event.preventDefault();
       event.stopPropagation();
-      const next = nextSel({ zone: "list", i: index }, event.key, list.length, 0);
+      if (selectedAction) toggleFavourite(selectedAction.id);
+      return;
+    }
+    if (event.altKey && !event.ctrlKey && !event.metaKey) {
+      const slot = favIndexForDigit(favDigitFromEvent(event));
+      if (slot >= 0 && slot < favourites.length) {
+        event.preventDefault();
+        event.stopPropagation();
+        const action = byId.get(favourites[slot]!);
+        if (action) run(action);
+        return;
+      }
+    }
+    const leftRight = event.key === "ArrowLeft" || event.key === "ArrowRight";
+    if (event.key === "ArrowDown" || event.key === "ArrowUp" || (leftRight && selection.zone === "fav")) {
+      event.preventDefault();
+      event.stopPropagation();
+      const next = nextSel(
+        { zone: selection.zone, i: selection.zone === "fav" ? favIndex : listIndex },
+        event.key,
+        list.length,
+        favourites.length,
+      );
       setSelection(next);
       setHoverId(null);
-      const nextIndex = next.i;
-      if (nextIndex >= renderEnd) setRenderEnd(revealTarget(list.length, nextIndex, K_ROWS));
+      if (next.zone === "list" && next.i >= renderEnd) setRenderEnd(revealTarget(list.length, next.i, K_ROWS));
       scrollSelected();
       return;
     }
@@ -164,6 +219,8 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
 
   const visibleRows = list.slice(0, visibleEnd);
   const spacer = spacerHeight(list.length, visibleEnd, sectionCount, renderedSections);
+  const favAction = selection.zone === "fav" ? selectedAction : undefined;
+  const menuIndex = favMenu ? favourites.indexOf(favMenu.id) : -1;
 
   return (
     <div
@@ -175,101 +232,72 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
       }}
     >
       <div ref={root} className="speed-dial" role="dialog" aria-label="Speed Dial" data-testid="speed-dial">
-        <div className="sd-head">
-          <div className="sd-search">
-            <span className="sd-search-icon" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="11" cy="11" r="7" />
-                <line x1="21" y1="21" x2="16.5" y2="16.5" />
-              </svg>
-            </span>
-            <span className="sd-search-field">
-              {completion && (
-                <span className="sd-ghost" id="sd-ghost" hidden={false} aria-hidden="true">
-                  <span className="sd-ghost-typed">{query}</span>
-                  <span className="sd-ghost-suffix">{completion.suffix}</span>
-                </span>
-              )}
-              <input
-                ref={input}
-                className="sd-input"
-                type="text"
-                placeholder={T("sd_search", "Search actions")}
-                spellCheck={false}
-                autoComplete="off"
-                aria-label={T("sd_search", "Search actions")}
-                data-testid="speed-dial-input"
-                value={query}
-                onChange={(event) =>
-                  onInput(event.target.value, event.target.selectionStart === event.target.value.length)
-                }
-                onKeyUp={(event) =>
-                  setCaretAtEnd(
-                    event.currentTarget.selectionStart === event.currentTarget.value.length &&
-                      event.currentTarget.value === query,
-                  )
-                }
-                onClick={(event) =>
-                  setCaretAtEnd(
-                    event.currentTarget.selectionStart === event.currentTarget.value.length &&
-                      event.currentTarget.value === query,
-                  )
-                }
-              />
-            </span>
-            {query && (
-              <button
-                type="button"
-                className="sd-clear"
-                title={T("sd_clear", "Clear")}
-                aria-label={T("sd_clear", "Clear")}
-                data-testid="speed-dial-clear"
-                onClick={clear}
-              >
-                <svg
-                  viewBox="0 0 16 16"
-                  width="12"
-                  height="12"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <line x1="5" y1="5" x2="11" y2="11" />
-                  <line x1="11" y1="5" x2="5" y2="11" />
-                </svg>
-              </button>
-            )}
+        {flash && (
+          <div className="sd-flash" role="status" data-testid="speed-dial-flash">
+            {flash}
           </div>
-          {typed && !noMatches && (
-            <div className="sd-count" data-testid="speed-dial-count">
-              {resultCountText(pool.length, list.length, query)}
-            </div>
-          )}
-        </div>
+        )}
+        {favAction && <div className="sd-fav-eyebrow">{favAction.title}</div>}
+        {favourites.length > 0 && (
+          <div className="sd-fav-bar" data-testid="speed-dial-favourites">
+            {favourites.map((id, index) => {
+              const action = byId.get(id);
+              if (!action) return null;
+              return (
+                <FavTile
+                  key={id}
+                  action={action}
+                  index={index}
+                  selected={selection.zone === "fav" && favIndex === index}
+                  pool={pool}
+                  altPrefix={altPrefix}
+                  onRun={(chosen, tileIndex) => {
+                    setSelection({ zone: "fav", i: tileIndex });
+                    run(chosen);
+                  }}
+                  onHover={setHoverId}
+                  onContext={(favId, tileIndex, x, y) => {
+                    setSelection({ zone: "fav", i: tileIndex });
+                    setFavMenu({
+                      id: favId,
+                      x: Math.max(0, Math.min(x, window.innerWidth - 140)),
+                      y: Math.max(0, Math.min(y, window.innerHeight - 110)),
+                    });
+                  }}
+                />
+              );
+            })}
+          </div>
+        )}
+        <SearchHead
+          query={query}
+          completion={completion}
+          inputRef={input}
+          count={typed && !noMatches ? resultCountText(pool.length, list.length, query) : null}
+          onInput={onInput}
+          onClear={clear}
+          onCaret={setCaretAtEnd}
+        />
         <div
           ref={listEl}
           className={noMatches ? "sd-list sd-list-empty" : "sd-list"}
           data-testid="speed-dial-list"
           role="listbox"
           aria-label="Actions"
-          hidden={false}
           onScroll={onScroll}
           onMouseLeave={() => setHoverId(null)}
         >
           {noMatches ? (
             <div className="sd-empty" data-testid="speed-dial-empty">
-              {typed
-                ? T("sd_no_match_total", "No actions match (Total: %s)", String(pool.length))
-                : T("sd_no_actions", "No actions yet")}
+              {typed ? `No actions match (Total: ${pool.length})` : "No actions yet"}
             </div>
           ) : (
             visibleRows.map((action, rowIndex) => {
               const entry = matchIndex[action.id];
               const eyebrow = actionEyebrow(action);
               const eyebrowRange = entry ? (entry.useEyebrowGroup ? entry.group : entry.source) : null;
-              const selected = rowIndex === index;
+              const selected = rowIndex === listIndex;
+              const pinned = favourites.includes(action.id);
               return (
                 <Fragment key={action.id}>
                   {sections?.[rowIndex] !== undefined && (
@@ -277,42 +305,50 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
                       {sections[rowIndex]}
                     </div>
                   )}
-                  <div
-                    className={selected ? "sd-row sd-selected" : "sd-row"}
-                    role="option"
-                    aria-selected={selected}
-                    aria-label={actionLabel(action, pool)}
-                    data-testid="speed-dial-row"
-                    data-id={action.id}
-                    onClick={() => {
-                      setSelection({ zone: "list", i: rowIndex });
-                      run(action);
+                  <ActionRow
+                    action={action}
+                    rowIndex={rowIndex}
+                    selected={selected}
+                    pinned={pinned}
+                    eyebrow={eyebrow}
+                    eyebrowRange={eyebrowRange}
+                    titleRange={entry ? entry.title : null}
+                    pool={pool}
+                    ctrlPrefix={ctrlPrefix}
+                    onRun={(chosen, chosenIndex) => {
+                      setSelection({ zone: "list", i: chosenIndex });
+                      run(chosen);
                     }}
-                    onMouseEnter={() => setHoverId(action.id)}
-                  >
-                    <span className="sd-tile" aria-hidden="true">
-                      <OrcaIcon name={tileIcon(action)} size={16} />
-                    </span>
-                    <span className="sd-row-left">
-                      <span className="sd-eyebrow">{marked(eyebrow, eyebrowRange)}</span>
-                      <span className="sd-row-line">
-                        <span className="sd-name">{marked(action.title, entry ? entry.title : null)}</span>
-                        {modeBadge(action, userMode) && <span className="sd-mode">{modeBadge(action, userMode)}</span>}
-                      </span>
-                    </span>
-                  </div>
+                    onHover={setHoverId}
+                    onTogglePin={toggleFavourite}
+                  />
                 </Fragment>
               );
             })
           )}
           {spacer > 0 && !noMatches && <div className="sd-spacer" style={{ height: spacer }} />}
         </div>
-        {detailAction && (detailAction.desc || detailAction.wiki) && (
-          <div className="sd-detail" data-testid="speed-dial-detail">
-            {detailAction.desc && <div className="sd-detail-desc">{detailAction.desc}</div>}
-          </div>
+        {detailAction && (
+          <DetailFooter
+            action={detailAction}
+            expanded={config.tooltipExpanded}
+            onToggle={() => setConfig(updateSpeedDialConfig({ tooltipExpanded: !config.tooltipExpanded }))}
+          />
         )}
       </div>
+      {favMenu && (
+        <FavMenu
+          menu={favMenu}
+          index={menuIndex}
+          length={favourites.length}
+          onMove={moveFavourite}
+          onUnpin={(id) => {
+            toggleFavourite(id);
+            setFavMenu(null);
+          }}
+          onClose={() => setFavMenu(null)}
+        />
+      )}
     </div>
   );
 }

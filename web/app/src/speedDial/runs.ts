@@ -1,183 +1,170 @@
 import { shortcutHost } from "../shortcuts/host";
+import { slicePlate } from "../state/actions";
+import { setMode } from "../state/appearance";
+import { arrange } from "../state/arrange";
+import { deleteSelection, selectedInstanceKeys } from "../state/clipboard";
+import { exportGeneric3mf, exportStl, exportSlicedFile } from "../state/exports";
+import { exportGcode } from "../state/gcodeExport";
+import {
+  addPlate,
+  autoOrient,
+  centerObjects,
+  changeInstances,
+  deleteAllObjects,
+  deletePlate,
+  dropObjects,
+  duplicatePlate,
+  lockPlate,
+  mirrorInstance,
+  scaleToFit,
+  selectPlate,
+} from "../state/plates";
+import { splitToObjects, splitToParts } from "../state/platerOps";
+import { addPrimitive } from "../state/primitiveSize";
+import { promptSaveProjectAs, saveProject } from "../state/saveProject";
+import { splitAvailability } from "../state/split";
+import { useApp } from "../state/store";
+import { exportToolpathsObj } from "../state/toolpathExport";
+import type { SpeedDialCommandId } from "./catalog";
 
-async function appState() {
-  return (await import("../state/store")).useApp.getState();
-}
+const state = () => useApp.getState();
+type AppState = ReturnType<typeof state>;
 
-function selectedObjectIndex(state: Awaited<ReturnType<typeof appState>>) {
-  const first = state.filamentSelection[0];
-  const id = first?.object ?? state.selectedObject;
-  if (id === null || id === undefined || !state.scene) return null;
-  const object = state.scene.objects.findIndex((candidate) => candidate.id === id);
+function selectedObjectIndex(current: AppState) {
+  const first = current.filamentSelection[0];
+  const id = first?.object ?? current.selectedObject;
+  if (id === null || id === undefined || !current.scene) return null;
+  const object = current.scene.objects.findIndex((candidate) => candidate.id === id);
   return object < 0 ? null : object;
 }
 
-export const speedDialRuns = {
-  async sliceAndPreview() {
-    const [{ slicePlate }, { router }] = await Promise.all([import("../state/actions"), import("../router")]);
+function selectedInstance(current: AppState) {
+  return current.filamentSelection[0]?.instance ?? current.selectedInstance ?? 0;
+}
+
+function splitTargets(current: AppState) {
+  const selection = current.filamentSelection;
+  const selected = current.selectedObject;
+  return selection.length === 1 ? selection : selection.length === 0 && selected !== null ? [{ object: selected }] : [];
+}
+
+function splitReady(current: AppState) {
+  return (
+    !!current.plater &&
+    !current.loadingFile &&
+    !current.arranging &&
+    !current.orienting &&
+    current.slice.status !== "slicing"
+  );
+}
+
+export const runs: Record<SpeedDialCommandId, () => void | Promise<void>> = {
+  slice_and_preview: () => {
     void slicePlate();
-    void router.navigate({ to: "/preview" });
+    shortcutHost().navigate!("/preview");
   },
-  loadProject: () => shortcutHost().openProjectDialog?.(),
-  saveProject: async () => {
-    const { saveProject } = await import("../state/saveProject");
-    void saveProject();
+  load_project: () => shortcutHost().openProjectDialog!(),
+  save_project: () => void saveProject(),
+  save_project_as: () => void promptSaveProjectAs(),
+  open_preferences: () => shortcutHost().openPreferences!(),
+  mode_simple: () => setMode("simple"),
+  mode_advanced: () => setMode("advanced"),
+  mode_expert: () => setMode("expert"),
+  export_gcode: () => exportGcode(),
+  export_stl: () => void exportStl(null, false, state().filamentSelection),
+  export_3mf: () => void exportGeneric3mf(),
+  export_sliced_file: () => void exportSlicedFile(false),
+  export_all_sliced_file: () => void exportSlicedFile(true),
+  view_top: () => shortcutHost().setView!("top"),
+  view_bottom: () => shortcutHost().setView!("bottom"),
+  view_front: () => shortcutHost().setView!("front"),
+  view_rear: () => shortcutHost().setView!("rear"),
+  view_left: () => shortcutHost().setView!("left"),
+  view_right: () => shortcutHost().setView!("right"),
+  view_iso: () => shortcutHost().setView!("iso"),
+  view_default: () => shortcutHost().setView!("plate"),
+  view_fit_bed: () => shortcutHost().fitBed!(),
+  obj_delete: () => void deleteSelection(),
+  obj_delete_all: () => void deleteAllObjects(),
+  obj_mirror_x: () => {
+    const current = state();
+    const index = selectedObjectIndex(current);
+    if (index !== null) void mirrorInstance({ object: index, instance: selectedInstance(current) }, 0);
   },
-  saveProjectAs: async () => {
-    const { promptSaveProjectAs } = await import("../state/saveProject");
-    void promptSaveProjectAs();
+  obj_mirror_y: () => {
+    const current = state();
+    const index = selectedObjectIndex(current);
+    if (index !== null) void mirrorInstance({ object: index, instance: selectedInstance(current) }, 1);
   },
-  openPreferences: () => shortcutHost().openPreferences?.(),
-  openShortcuts: () => shortcutHost().openShortcuts?.(),
-  openAbout: () => shortcutHost().openAbout?.(),
-  openSetupWizard: async () => {
-    const { useApp } = await import("../state/store");
-    useApp.setState({ wizard: "first-run" });
+  obj_mirror_z: () => {
+    const current = state();
+    const index = selectedObjectIndex(current);
+    if (index !== null) void mirrorInstance({ object: index, instance: selectedInstance(current) }, 2);
   },
-  async setMode(mode: "simple" | "advanced" | "expert") {
-    const { setMode } = await import("../state/appearance");
-    setMode(mode);
+  obj_split_objects: () => {
+    const current = state();
+    const split = splitReady(current) ? splitAvailability(current.scene, splitTargets(current)) : null;
+    if (split?.toObjects) void splitToObjects(split.object);
   },
-  exportGcode: async () => {
-    const { exportGcode } = await import("../state/gcodeExport");
-    exportGcode();
+  obj_split_parts: () => {
+    const current = state();
+    const split = splitReady(current) ? splitAvailability(current.scene, splitTargets(current)) : null;
+    if (split?.toParts) void splitToParts(split.object, split.volumeIndex);
   },
-  exportStl: async () => {
-    const { exportStl } = await import("../state/exports");
-    const state = await appState();
-    void exportStl(null, false, state.filamentSelection);
+  obj_center: () => {
+    const index = selectedObjectIndex(state());
+    if (index !== null) void centerObjects([index]);
   },
-  exportStlMulti: async () => {
-    const { exportStl } = await import("../state/exports");
-    const state = await appState();
-    void exportStl(null, true, state.filamentSelection);
+  obj_drop: () => {
+    const keys = selectedInstanceKeys(state());
+    if (keys.length) void dropObjects(keys);
   },
-  export3mf: async () => {
-    const { exportGeneric3mf } = await import("../state/exports");
-    void exportGeneric3mf();
+  obj_fit_volume: () => {
+    const current = state();
+    const index = selectedObjectIndex(current);
+    if (index !== null) void scaleToFit({ object: index, instance: selectedInstance(current) });
   },
-  exportSliced: async () => {
-    const { exportSlicedFile } = await import("../state/exports");
-    void exportSlicedFile(false);
+  obj_instances_up: () => {
+    const index = selectedObjectIndex(state());
+    if (index !== null) void changeInstances(index, true);
   },
-  exportAllSliced: async () => {
-    const { exportSlicedFile } = await import("../state/exports");
-    void exportSlicedFile(true);
+  obj_instances_down: () => {
+    const index = selectedObjectIndex(state());
+    if (index !== null) void changeInstances(index, false);
   },
-  exportToolpathsObj: async () => {
-    const { exportToolpathsObj } = await import("../state/toolpathExport");
-    void exportToolpathsObj();
-  },
-  view: (preset: "plate" | "top" | "bottom" | "front" | "rear" | "left" | "right" | "iso") =>
-    shortcutHost().setView?.(preset),
-  fitBed: () => shortcutHost().fitBed?.(),
-  async addPrimitive(shape: "Cube" | "Cylinder" | "Sphere" | "Cone" | "Disc" | "Torus") {
-    const { addPrimitive } = await import("../state/primitiveSize");
-    void addPrimitive(shape);
-  },
-  async deleteSelected() {
-    const { deleteSelection } = await import("../state/clipboard");
-    void deleteSelection();
-  },
-  async deleteAll() {
-    const { deleteAllObjects } = await import("../state/plates");
-    void deleteAllObjects();
-  },
-  async mirror(axis: 0 | 1 | 2) {
-    const state = await appState();
-    const index = selectedObjectIndex(state);
-    if (index === null) return;
-    const { mirrorInstance } = await import("../state/plates");
-    void mirrorInstance({ object: index, instance: 0 }, axis);
-  },
-  async splitObjects() {
-    const state = await appState();
-    const index = selectedObjectIndex(state);
-    if (index === null) return;
-    const { splitToObjects } = await import("../state/platerOps");
-    void splitToObjects(index);
-  },
-  async splitParts() {
-    const state = await appState();
-    const index = selectedObjectIndex(state);
-    if (index === null) return;
-    const { splitToParts } = await import("../state/platerOps");
-    const volume = state.filamentSelection[0]?.volume ?? 0;
-    void splitToParts(index, volume);
-  },
-  async center() {
-    const state = await appState();
-    const index = selectedObjectIndex(state);
-    if (index === null) return;
-    const { centerObjects } = await import("../state/plates");
-    void centerObjects([index]);
-  },
-  async drop() {
-    const state = await appState();
-    const { selectedInstanceKeys } = await import("../state/clipboard");
-    const keys = selectedInstanceKeys(state);
-    if (!keys.length) return;
-    const { dropObjects } = await import("../state/plates");
-    void dropObjects(keys);
-  },
-  async fitVolume() {
-    const state = await appState();
-    const index = selectedObjectIndex(state);
-    if (index === null) return;
-    const { scaleToFit } = await import("../state/plates");
-    const instance = state.filamentSelection[0]?.instance ?? state.selectedInstance ?? 0;
-    void scaleToFit({ object: index, instance });
-  },
-  async instances(more: boolean) {
-    const state = await appState();
-    const index = selectedObjectIndex(state);
-    if (index === null) return;
-    const { changeInstances } = await import("../state/plates");
-    void changeInstances(index, more);
-  },
-  async arrange() {
-    const { arrange } = await import("../state/arrange");
-    void arrange();
-  },
-  async orient() {
-    const { autoOrient } = await import("../state/plates");
-    void autoOrient();
-  },
-  async addPlate() {
-    const { addPlate } = await import("../state/plates");
-    void addPlate();
-  },
-  async duplicatePlate() {
-    const { duplicatePlate } = await import("../state/plates");
-    void duplicatePlate();
-  },
-  async deletePlate() {
-    const state = await appState();
-    const { deletePlate } = await import("../state/plates");
-    void deletePlate(state.currentPlate);
-  },
-  async renamePlate() {
-    const state = await appState();
-    const { useApp } = await import("../state/store");
+  obj_arrange: () => void arrange(),
+  obj_orient: () => void autoOrient(),
+  add_primitive_cube: () => void addPrimitive("Cube"),
+  add_primitive_cylinder: () => void addPrimitive("Cylinder"),
+  add_primitive_sphere: () => void addPrimitive("Sphere"),
+  add_primitive_cone: () => void addPrimitive("Cone"),
+  add_primitive_disc: () => void addPrimitive("Disc"),
+  add_primitive_torus: () => void addPrimitive("Torus"),
+  plate_add: () => void addPlate(),
+  plate_duplicate: () => void duplicatePlate(),
+  plate_delete: () => void deletePlate(state().currentPlate),
+  plate_rename: () => {
+    const current = state();
     useApp.setState({
       plateNameDialog: {
-        plate: state.currentPlate,
-        name: state.scene?.plates[state.currentPlate]?.name ?? "",
+        plate: current.currentPlate,
+        name: current.scene?.plates[current.currentPlate]?.name ?? "",
       },
     });
   },
-  async togglePlateLock() {
-    const state = await appState();
-    const plate = state.scene?.plates[state.currentPlate];
-    if (!plate) return;
-    const { lockPlate } = await import("../state/plates");
-    void lockPlate(state.currentPlate, !plate.locked);
+  plate_toggle_lock: () => {
+    const current = state();
+    const plate = current.scene?.plates[current.currentPlate];
+    if (plate) void lockPlate(current.currentPlate, !plate.locked);
   },
-  async gotoPlate() {
-    const { selectPlate } = await import("../state/plates");
-    void selectPlate(0);
-  },
-  openImport: () => shortcutHost().openImportDialog?.(),
-  openZipImport: () => document.querySelector<HTMLInputElement>('[data-testid="zip-import-input"]')?.click(),
-  openConfigImport: () => document.querySelector<HTMLInputElement>('[data-testid="preset-import-input"]')?.click(),
+  // No palette param here: NativeCommands.cpp:491-508 parses "" as 0 and selects the first plate.
+  plate_goto: () => void selectPlate(0),
+  import_file: () => shortcutHost().openImportDialog!(),
+  import_zip_archive: () => document.querySelector<HTMLInputElement>('[data-testid="zip-import-input"]')?.click(),
+  import_configs: () => document.querySelector<HTMLInputElement>('[data-testid="preset-import-input"]')?.click(),
+  export_stl_multi: () => void exportStl(null, true, state().filamentSelection),
+  export_toolpaths_obj: () => void exportToolpathsObj(),
+  help_keyboard_shortcuts: () => shortcutHost().openShortcuts!(),
+  help_setup_wizard: () => useApp.setState({ wizard: "first-run" }),
+  help_about: () => shortcutHost().openAbout!(),
 };

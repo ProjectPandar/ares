@@ -8,7 +8,7 @@ export interface SpeedDialCatalogEntry {
   input?: "percent" | "tab";
 }
 
-export const SPEED_DIAL_CATALOG: readonly SpeedDialCatalogEntry[] = [
+export const SPEED_DIAL_CATALOG = [
   {
     id: "slice_and_preview",
     title: "Slice and Preview",
@@ -18,7 +18,13 @@ export const SPEED_DIAL_CATALOG: readonly SpeedDialCatalogEntry[] = [
   { id: "load_project", title: "Load Project", group: "Commands", icon: "menu_open" },
   { id: "save_project", title: "Save Project", group: "Commands", icon: "menu_save" },
   { id: "save_project_as", title: "Save Project As", group: "Commands", icon: "menu_save" },
-  { id: "open_preferences", title: "Preferences", group: "Commands", icon: "cog" },
+  {
+    id: "open_preferences",
+    title: "Preferences",
+    group: "Commands",
+    icon: "cog",
+    desc: "Open the Preferences dialog.",
+  },
   { id: "mode_simple", title: "Mode: Simple", group: "Mode", icon: "advanced" },
   { id: "mode_advanced", title: "Mode: Advanced", group: "Mode", icon: "advanced" },
   { id: "mode_expert", title: "Mode: Expert", group: "Mode", icon: "advanced" },
@@ -135,4 +141,6 @@ export const SPEED_DIAL_CATALOG: readonly SpeedDialCatalogEntry[] = [
     group: "Help",
     icon: "OrcaSlicer_gradient_circle",
   },
-];
+] as const satisfies readonly SpeedDialCatalogEntry[];
+
+export type SpeedDialCommandId = (typeof SPEED_DIAL_CATALOG)[number]["id"];
