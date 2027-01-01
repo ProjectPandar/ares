@@ -286,6 +286,9 @@ mod print_volume_object_state;
 #[path = "zip_archive_reader.rs"]
 mod zip_archive_reader;
 
+#[path = "opened_mixed_filament_growth.rs"]
+mod opened_mixed_filament_growth;
+
 #[path = "preset_create.rs"]
 mod preset_create;
 
