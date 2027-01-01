@@ -926,6 +926,11 @@ export class Viewport {
     this.render();
   }
 
+  setCutColourPlane(plane: { normal: [number, number, number]; offset: number } | null) {
+    this.#modelMaterials.setCutPlane(plane);
+    this.render();
+  }
+
   /** The Simplify tool's Show wireframe overlay in world coordinates. */
   setWireframe(positions: Float32Array | null) {
     disposeGeometries(this.#wireframe);

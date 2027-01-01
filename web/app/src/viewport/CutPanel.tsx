@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import { useApp } from "../state/store";
 import type { Viewport } from "./Viewport";
 import { ConnectorPanel } from "./ConnectorPanel";
@@ -25,6 +25,18 @@ export function CutPanel({
   const sides = useCutSidesState();
   const useInches = useApp((state) => state.useInches);
   const d = cutPanelDerived(ctx, groove, sides);
+  useEffect(() => {
+    if (!viewport) return;
+    const plane = ctx.plane;
+    if (!plane) {
+      viewport.setCutColourPlane(null);
+      return;
+    }
+    const normal: [number, number, number] = [plane.rotation[6], plane.rotation[7], plane.rotation[8]];
+    const offset = normal[0] * plane.center[0] + normal[1] * plane.center[1] + normal[2] * plane.center[2];
+    viewport.setCutColourPlane({ normal, offset });
+    return () => viewport.setCutColourPlane(null);
+  }, [viewport, ctx.plane]);
   return (
     <section className="popup cut-panel" aria-labelledby={titleId}>
       <header className="dialog-header">

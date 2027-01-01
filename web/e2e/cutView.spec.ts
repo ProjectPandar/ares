@@ -51,8 +51,8 @@ test("Cut view splits the object into cyan above and magenta below, flips, and r
     center: [number, number, number];
   };
   const [x, y, z] = state.center;
-  const above: [number, number, number] = [x, y, z + 3];
-  const below: [number, number, number] = [x, y, z - 3];
+  const above: [number, number, number] = [x - 3.5, y - 4, z + 3];
+  const below: [number, number, number] = [x - 3.5, y - 4, z - 3];
   await expect.poll(async () => cyan(await pixel(page, above))).toBe(true);
   await expect.poll(async () => magenta(await pixel(page, below))).toBe(true);
   await panel(page).getByRole("button", { name: "Add connectors", exact: true }).click();

@@ -37,6 +37,7 @@ export class ModelMaterials {
   #slopeNormalZ: number | null = null;
   #printVolume: PrintVolume = NO_PRINT_VOLUME;
   #clippingPlanes: THREE.Plane[] = [];
+  #cutPlane: { normal: [number, number, number]; offset: number } | null = null;
 
   setClippingPlane(plane: THREE.Plane | null) {
     this.#clippingPlanes = plane ? [plane] : [];
@@ -59,6 +60,7 @@ export class ModelMaterials {
     const material = gouraudMaterial(color, color[3] < 1);
     material.clippingPlanes = this.#clippingPlanes;
     this.#applyPrintVolume(material);
+    this.#applyCutPlane(material);
     this.#materials.set(key, material);
     return material;
   }
@@ -100,6 +102,16 @@ export class ModelMaterials {
   setPrintVolume(volume: PrintVolume) {
     this.#printVolume = volume;
     for (const material of this.#materials.values()) this.#applyPrintVolume(material);
+  }
+
+  setCutPlane(plane: { normal: [number, number, number]; offset: number } | null) {
+    this.#cutPlane = plane;
+    for (const material of this.#materials.values()) this.#applyCutPlane(material);
+  }
+
+  #applyCutPlane(material: THREE.ShaderMaterial) {
+    material.uniforms.uUseCutColours.value = this.#cutPlane !== null;
+    if (this.#cutPlane) material.uniforms.uCutPlane.value.set(...this.#cutPlane.normal, this.#cutPlane.offset);
   }
 
   #applyPrintVolume(material: THREE.ShaderMaterial) {
