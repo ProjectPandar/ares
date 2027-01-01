@@ -62,14 +62,19 @@ fn probe_args(case: &Case, base: &str) -> (Vec<String>, String) {
     (args, packed)
 }
 
+struct TolerantProbe<'a> {
+    mode: &'a str,
+    args: &'a [String],
+    packed: &'a str,
+}
+
 fn run_tolerant_probe(
     probe: &Path,
-    mode: &str,
-    args: &[String],
-    packed: &str,
+    probe_case: TolerantProbe<'_>,
     overrides: &Value,
     root: &Path,
 ) -> Value {
+    let TolerantProbe { mode, args, packed } = probe_case;
     let receipt = root.join("probe.json");
     let data = root.join("data");
     std::fs::create_dir_all(&data).unwrap();
@@ -215,7 +220,16 @@ fn run_case(probe: &Path, case: Case) {
     let legacy_error = case.label == "marlin-legacy-error";
     let (probe_result, expected_gcode) = if belt_prepare_only || legacy_error {
         (
-            run_tolerant_probe(probe, mode, &args, &packed, &overrides_json, &root),
+            run_tolerant_probe(
+                probe,
+                TolerantProbe {
+                    mode,
+                    args: &args,
+                    packed: &packed,
+                },
+                &overrides_json,
+                &root,
+            ),
             None,
         )
     } else {
