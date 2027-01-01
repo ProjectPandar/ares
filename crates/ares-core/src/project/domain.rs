@@ -395,6 +395,9 @@ impl ProjectVolume {
     pub fn transform(&self) -> Transform3d {
         self.transform
     }
+    pub(crate) fn paint_origin(&self) -> Option<Point3d> {
+        self.paint_origin
+    }
     pub fn name(&self) -> &str {
         &self.name
     }

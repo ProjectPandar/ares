@@ -1,4 +1,4 @@
-use super::{CutFrame, CutOutput, CutPlacement, CutPlane, PlaterSession};
+use super::{CutFrame, CutOutput, CutPlacement, CutPlacementChoice, CutPlane, PlaterSession};
 use crate::SliceError;
 use crate::project::{ProjectVolume, ProjectVolumeType, Transform3d};
 
@@ -175,22 +175,46 @@ impl PlaterSession {
             .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {}", edit.object)))?
             .clone();
         let volume_id = source.volumes().first().map_or(0, |volume| volume.id);
-        let placements = CutOutput::placements([true, true], CutPlacement::default());
+        let selected_transform = source
+            .instances()
+            .get(edit.instance)
+            .ok_or_else(|| SliceError::InvalidInput(format!("no instance {}", edit.instance)))?
+            .transform();
+        let placements = CutOutput::placements(
+            [true, true],
+            CutPlacement {
+                upper: CutPlacementChoice::KeepOrientation,
+                lower: CutPlacementChoice::KeepOrientation,
+            },
+        );
         let replacements = source.cut(
             edit.instance,
             &plane,
             CutOutput::Groove(groove, placements),
             ((source.id(), volume_id, 0), false),
         )?;
+        let normal = [frame.rotation[6], frame.rotation[7], frame.rotation[8]];
         let mut parts = Vec::new();
-        for (side, object) in replacements.iter().enumerate() {
-            let instance = &object.instances()[0];
+        for object in &replacements {
             for volume in object.volumes() {
-                let world = instance.transform().then(volume.transform());
+                let center = volume
+                    .paint_origin()
+                    .unwrap_or(crate::project::Point3d::new(0.0, 0.0, 0.0));
+                let world = selected_transform
+                    .then(Transform3d::IDENTITY.pretranslated(center))
+                    .then(volume.transform());
                 let positions = volume_positions(volume, world);
+                let side: f32 = positions
+                    .chunks_exact(3)
+                    .map(|p| {
+                        (p[0] - frame.center[0] as f32) * normal[0] as f32
+                            + (p[1] - frame.center[1] as f32) * normal[1] as f32
+                            + (p[2] - frame.center[2] as f32) * normal[2] as f32
+                    })
+                    .sum();
                 parts.push(CutGroovePreviewPart {
                     positions,
-                    upper: side == 0,
+                    upper: side >= 0.0,
                     model_part: volume.volume_type() == ProjectVolumeType::ModelPart,
                 });
             }
