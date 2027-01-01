@@ -1,5 +1,6 @@
 //! The colour and the stored keys of a two-component mixed filament (`libslic3r/FilamentMixer.cpp`).
 
+mod decompose;
 mod measured;
 mod model;
 
@@ -10,14 +11,15 @@ fn parse_hex(hex: &str) -> Option<[u8; 3]> {
     Some([channel(0)?, channel(1)?, channel(2)?])
 }
 
-fn format_hex([r, g, b]: [u8; 3]) -> String {
+pub(super) fn format_hex([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 
 /// `blend_color_multi` (`FilamentMixer.cpp:124-170`) of two colours: the measured table's colour, else the
 /// polynomial blend accumulated pairwise. A colour that does not parse is 128,128,128.
 pub(crate) fn blend_color_multi(colours: [&str; 2], weights: [i32; 2]) -> String {
-    if let Some(measured) = measured::lookup_measured_blend_color(colours, weights) {
+    let names: Vec<String> = colours.iter().map(|colour| (*colour).to_owned()).collect();
+    if let Some(measured) = measured::lookup_measured_blend_color(&names, &weights) {
         return measured;
     }
     let mut rgb = [128; 3];
@@ -123,3 +125,9 @@ pub(crate) fn check_mixed_filament_type_consistency(
     }
     mismatched
 }
+pub use decompose::{
+    Component as ColorDecomposeComponent, Mode as ColorDecomposeMode,
+    PhysicalFilament as ColorDecomposePhysicalFilament, Result as ColorDecomposeResult,
+    Rgb as ColorDecomposeRgb, hex_to_rgb as color_decompose_hex_to_rgb, lookup_standard_recipe,
+    recommend_from_physical_filaments, rgb_to_hex as color_decompose_rgb_to_hex,
+};

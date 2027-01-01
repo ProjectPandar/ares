@@ -8,6 +8,12 @@ mod downward;
 mod extrusion_entity;
 mod extrusions;
 mod filament_mixer;
+
+pub use filament_mixer::{
+    ColorDecomposeComponent, ColorDecomposeMode, ColorDecomposePhysicalFilament,
+    ColorDecomposeResult, ColorDecomposeRgb, color_decompose_hex_to_rgb,
+    color_decompose_rgb_to_hex, lookup_standard_recipe, recommend_from_physical_filaments,
+};
 mod fill;
 mod gcode_junction_deviation;
 mod gcode_power_loss_recovery;
