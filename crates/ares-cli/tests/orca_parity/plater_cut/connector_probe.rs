@@ -25,6 +25,40 @@ fn connector(
     })
 }
 
+fn config_values(config: &impl serde::Serialize) -> std::collections::BTreeMap<String, String> {
+    serde_json::to_value(config)
+        .unwrap()
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, value)| !value.is_null())
+        .map(|(key, value)| {
+            (
+                key.clone(),
+                value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_owned),
+            )
+        })
+        .collect()
+}
+
+fn mesh_bytes(volume: &ares_core::ProjectVolume) -> Vec<u8> {
+    let mesh = volume.mesh();
+    let mut bytes = Vec::with_capacity(mesh.vertices().len() * 12 + mesh.triangles().len() * 12);
+    for vertex in mesh.vertices() {
+        bytes.extend(
+            [vertex.x, vertex.y, vertex.z]
+                .into_iter()
+                .flat_map(|coordinate| (coordinate as f32).to_le_bytes()),
+        );
+    }
+    for triangle in mesh.triangles() {
+        bytes.extend(triangle.iter().flat_map(|index| index.to_le_bytes()));
+    }
+    bytes
+}
+
 fn compare_archives(native_bytes: &[u8], ares_bytes: &[u8]) {
     let native = PlaterSession::load(native_bytes.to_vec()).unwrap();
     let ares = PlaterSession::load(ares_bytes.to_vec()).unwrap();
@@ -64,6 +98,18 @@ fn compare_archives(native_bytes: &[u8], ares_bytes: &[u8]) {
             assert_eq!(
                 ares_volume.mesh().triangles().len(),
                 native_volume.mesh().triangles().len()
+            );
+            assert_eq!(
+                mesh_bytes(ares_volume),
+                mesh_bytes(native_volume),
+                "{} mesh bytes",
+                ares_volume.name()
+            );
+            assert_eq!(
+                config_values(ares_volume.region_overrides()),
+                config_values(native_volume.region_overrides()),
+                "{} per-part settings",
+                ares_volume.name()
             );
             let ares_matrix = ares_volume.transform().to_column_major();
             let native_matrix = native_volume.transform().to_column_major();
@@ -188,4 +234,130 @@ fn stored_connector_cut_matches_original_probe() {
                 )
         );
     }
+}
+
+fn connector_json(position: [f64; 3], radius: f32, height: f32, kind: &str) -> Value {
+    json!({
+        "type": kind,
+        "style": "prism",
+        "shape": "circle",
+        "position": position,
+        "radius": radius,
+        "height": height,
+        "radius_tolerance": 0.1,
+        "height_tolerance": 0.2,
+        "z_angle": 0.0,
+    })
+}
+
+fn stored_cut(session: &mut PlaterSession, offset: [f64; 3], connectors: &[Value]) {
+    let frame = CutFrame {
+        center: [135.5, 136.0, 5.0],
+        rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+    };
+    session.cut_plane_open(0, 0).unwrap();
+    session.cut_plane_set_center(frame.center).unwrap();
+    for connector in connectors {
+        let template: ares_core::CutConnector = serde_json::from_value(json!({
+            "position": connector["position"],
+            "rotation": frame.rotation,
+            "radius": connector["radius"],
+            "height": connector["height"],
+            "radiusTolerance": connector["radius_tolerance"],
+            "heightTolerance": connector["height_tolerance"],
+            "zAngle": connector["z_angle"],
+            "attributes": {
+                "type": connector["type"],
+                "style": connector["style"],
+                "shape": connector["shape"],
+            },
+            "spaceProportion": 0.3,
+            "bulgeProportion": 0.15,
+        }))
+        .unwrap();
+        let world = [
+            template.position[0] + offset[0],
+            template.position[1] + offset[1],
+            template.position[2] + offset[2],
+        ];
+        session.cut_connector_add_with(world, template).unwrap();
+    }
+    session
+        .cut_with_stored_connectors((0, 0), frame, Default::default(), false)
+        .unwrap();
+}
+
+#[test]
+fn multi_part_and_copy_cuts_match_original_probe() {
+    let probe = Probe::from_env().unwrap();
+
+    // (a) Two solid parts + modifier + negative part, two plugs and one dowel.
+    let multi = read("tests/parity/planar-cut/cut-multi-part-connectors.3mf");
+    let connectors = [
+        connector_json([-2.0, 0.0, -1.0], 1.5, 3.0, "plug"),
+        connector_json([22.0, 0.0, -1.0], 1.5, 3.0, "plug"),
+        connector_json([2.0, 0.0, -1.0], 1.0, 2.5, "dowel"),
+    ];
+    let mut probe_request = request("plane", 5.0);
+    probe_request["connectors"] = json!(connectors);
+    probe_request["upper"]["place_on_cut"] = json!(true);
+    let (_, native) = probe.run(&multi, probe_request);
+    let mut session = PlaterSession::load(multi).unwrap();
+    stored_cut(&mut session, [135.5, 136.0, 6.0], &connectors);
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    compare_archives(&native, &saved);
+
+    // (b) Same multi-part object with two copies, Dovetail.
+    let groove_input = read("tests/parity/planar-cut/cut-multi-part-groove.3mf");
+    let mut probe_request = request("groove", 5.0);
+    probe_request["groove"] = json!({
+        "inverse_zoom": 1.0,
+        "depth": 1.5,
+        "width": 4.0,
+        "flaps_angle_degrees": 60.0,
+        "angle_degrees": 0.0,
+        "depth_tolerance": 0.1,
+        "width_tolerance": 0.1,
+        "count": 1,
+        "gap": 10.0,
+    });
+    let (_, native) = probe.run(&groove_input, probe_request);
+    let mut session = PlaterSession::load(groove_input).unwrap();
+    session
+        .cut_with_groove(
+            (0, 0),
+            CutFrame {
+                center: [135.5, 136.0, 5.0],
+                rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            },
+            ares_core::CutGroove {
+                depth: 1.5,
+                width: 4.0,
+                flap_angle_degrees: 60.0,
+                groove_angle_degrees: 0.0,
+                depth_tolerance: 0.1,
+                width_tolerance: 0.1,
+                count: 1,
+                gap: 10.0,
+            },
+            false,
+        )
+        .unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    compare_archives(&native, &saved);
+
+    // (c) One part, selected instance rotated and mirrored, two copies, connectors.
+    let mirrored = read("tests/parity/planar-cut/cut-mirrored-copies.3mf");
+    let connectors = [
+        connector_json([-2.0, 0.0, -1.0], 1.5, 3.0, "plug"),
+        connector_json([2.0, 0.0, -1.0], 1.0, 2.5, "dowel"),
+    ];
+    let mut probe_request = request("plane", 5.0);
+    probe_request["connectors"] = json!(connectors);
+    probe_request["upper"]["place_on_cut"] = json!(true);
+    let (_, native) = probe.run(&mirrored, probe_request);
+    let mut session = PlaterSession::load(mirrored).unwrap();
+    stored_cut(&mut session, [135.5, 136.0, 6.0], &connectors);
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    compare_archives(&native, &saved);
 }
