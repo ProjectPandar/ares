@@ -54,6 +54,7 @@ mod spiral_vase;
 mod split;
 mod step;
 mod stl_files;
+mod texture_import;
 mod transform;
 mod volume_config;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
@@ -71,6 +72,17 @@ pub use stl_files::{
 pub use center_of_mass::CenterOfMassPrepareData;
 pub use clipboard::PlaterClipboard;
 pub use snapshot::PlaterSnapshot;
+
+pub(crate) fn parse_hex_color(hex: &str) -> [f32; 4] {
+    let clean = hex.strip_prefix('#').unwrap_or(hex);
+    let channel = |start: usize| {
+        clean
+            .get(start..start + 2)
+            .and_then(|value| u8::from_str_radix(value, 16).ok())
+            .map_or(1.0, |value| f32::from(value) / 255.0)
+    };
+    [channel(0), channel(2), channel(4), 1.0]
+}
 
 #[wasm_bindgen]
 pub struct PlaterSession {

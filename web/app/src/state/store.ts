@@ -42,6 +42,7 @@ import type { PrinterPanel } from "./printerPanel";
 import type { TypedSettings } from "./typedSettings";
 import type { ModelFilePrompt } from "./modelPrompt";
 import type { ModelFileQuestion } from "./modelFilePrompt";
+import type { TextureImportDialogState } from "./textureImport";
 import type { PrimitivePrompt } from "./primitiveSize";
 import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 import type { ArchivePrompt } from "./zipArchive";
@@ -298,6 +299,8 @@ export interface AppState {
   primitiveMessage: string | null;
   /** The Add Models unit/multipart question while open (`ModelFileQuestionDialog`). */
   modelFileQuestion: ModelFileQuestion | null;
+  /** The coloured model import window (`TextureImportDialog`). */
+  textureImportDialog: TextureImportDialogState | null;
   partMessage: string | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
@@ -439,6 +442,7 @@ export const useApp = create<AppState>(() => ({
   primitiveMessage: null,
   modelFilePrompt: null,
   modelFileQuestion: null,
+  textureImportDialog: null,
   partMessage: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,

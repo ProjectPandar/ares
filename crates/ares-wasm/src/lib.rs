@@ -25,6 +25,7 @@ mod scene;
 mod search;
 mod simplify;
 mod status;
+mod texture_import;
 mod toolpaths_obj;
 mod warnings;
 mod zip_archive;
@@ -70,6 +71,7 @@ pub use profiles::{
 pub use scene::{SceneData, load_scene, scene_from_bytes, scene_from_bytes_named};
 pub use search::{search_settings, search_settings_text};
 pub use simplify::{SimplifiedMeshData, simplify_mesh};
+pub use texture_import::{TextureImportHandle, load_texture_import};
 
 /// Preview facet count for a STEP CAD file (`Step::get_triangle_num`).
 #[wasm_bindgen(js_name = cadTriangleCount)]

@@ -24,6 +24,7 @@ import type {
 } from "./types.js";
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
+import { createTextureImportClient } from "./textureImportClient.js";
 
 function modelDecisions(decisions: ModelFileDecisions) {
   return { unitScale: decisions.unitScale ?? null, mergeMultipart: decisions.mergeMultipart ?? false };
@@ -41,6 +42,8 @@ export class AresSlicer extends ConfigMethods {
   #nextCatalogId = 0;
   #nextSessionId = 0;
   #nextModelFileId = 0;
+  #nextTextureImportId = 0;
+  readonly textureImport: ReturnType<typeof createTextureImportClient>;
   #nextZipArchiveId = 0;
   /** Reads the app's edited global process config for every plater session this slicer creates. */
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
@@ -49,6 +52,10 @@ export class AresSlicer extends ConfigMethods {
     const client = new WorkerClient(options);
     super(client);
     this.#client = client;
+    this.textureImport = createTextureImportClient(
+      () => this.#nextTextureImportId++,
+      (body) => this.#client.send(body),
+    );
   }
 
   /** Resolves once the WebAssembly module is instantiated in the worker. */

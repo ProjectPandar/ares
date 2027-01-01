@@ -246,3 +246,21 @@ The project rule is equality with the original, no tolerances.
 4. **GLB/glTF:** port the Assimp subset these files use with the same order and
    float operations; FBX stays refused. W41's `ColorDecompose*` arrives with the
    next batches; auto-mix and Decompose Color are the last step.
+
+## Step 4 window decisions (2027-01-01)
+
+The `Import Model` page window keeps the controls of table 2 up to the Filament Mapping rows,
+the filament selector popup (Project Physical / New Physical / Project Mixed), Auto-merge, the
+drop warning, Confirm, Skip Matching, Cancel, the mesh repair question and both error windows.
+The auto-mix buttons, **Decompose Color** and **New Mixed Filaments** are left out completely in
+this step because they need W41's recipes, which arrive with batch 10e.
+
+The probe's `texture-import` executable links nixpkgs Assimp 6.0.5 (`assimp-6.0.5-lib`); the
+release uses Assimp 5.4.3 (`deps/Assimp/Assimp.cmake`).
+
+AABB hint speed (native, one thread, 298,662 faces, 200 closest-point queries): the previous
+linear scan over all face reference points took **1714.3 ms**; the reference-point tree takes
+**5.7 ms** (same sum of results). Scaled to the 10,000 border points x 6 passes case, that is
+about **514 s** before and **1.7 s** after. The four/five GLB edge fixtures above were compared
+with the probe bit for bit; the OBJ corner without a `vt` index now uses the upstream `uv = 0`
+start and matches `probe/textured_missing_vt-load.json`.
