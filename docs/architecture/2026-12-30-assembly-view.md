@@ -84,11 +84,11 @@ Original 2.5.5 pictures were retaken on :213 with distinct md5 for entry/part/se
 |---|---|---|---|---|
 | First-entry camera | Isometric fitted to parts (Top/Left/Front cube, parts fill canvas) | Same isometric fitted camera after 3bb0f7b55f | Plater.cpp:12894-12897; GLCanvas3D.cpp:2632-2635, 2417-2423 | repaired |
 | Bed/grid | Hidden in assemble view | Hidden | GLCanvas3D.cpp:2937-2954 | equal |
-| Selection of a part | Part turns light pink with yellow outline; mode shows Part | Uses existing filament/volume selection materials; outline/colour needs side-by-side capture after wasm rebuild | Selection.cpp add_volume; GLCanvas3D.cpp:3508 | later (colour check pending) |
-| Explosion Ratio | Slider + value box at bottom (1.00-3.00); value 2.00 spreads parts; Assembly Info box appears | Missing (no slider/value/explosion state) | GLCanvas3D.cpp:11792-11888; 11890-11935 | later, slice 2c/3 |
-| Section slider | Present in assemble bar | Missing | GLCanvas3D.cpp:11800-11840 | later, slice 2c/3 |
+| Selection of a part | Part turns light pink with yellow outline; mode shows Part | Part selected; yellow corner lines via W25 SelectionBox; canvas light applied | Selection.cpp:2015-2016; 3DScene.cpp:369-370 | built (W25 merge) |
+| Explosion Ratio | Slider + value box at bottom (1.00-3.00); value 2.00 spreads parts; Assembly Info box appears | Slider/value + formula + Assembly Info built; ratio 2.00 spreads parts | GLCanvas3D.cpp:11792-11888; 11890-11935; 3DScene.cpp:450-459 | built |
+| Section slider | Present in assemble bar | Missing | GLCanvas3D.cpp:11800-11840 | still different |
 | Color Painting | N opens painting tool; panel/brush | Panel wired when mmuSegmentation open; N after empty click/select works in Ares; original N after value box did not open it in our last run (focus), still to retake | GLCanvas3D.cpp:11794-11798; GLGizmosManager.cpp:89-102 | later retake |
-| Bottom bar labels | Explosion Ratio, Selection Mode combo | Selection Mode combo only; Explosion Ratio missing | GLCanvas3D.cpp:11791-11888 | later, slice 2c/3 |
+| Bottom bar labels | Explosion Ratio, Selection Mode combo | Explosion Ratio slider/value + Selection Mode combo (one line >=641 px, stacked full-width above cube on phones) | GLCanvas3D.cpp:11791-11888 | built |
 
 ## Final visible-difference table (2026-12-31)
 
@@ -98,21 +98,32 @@ Pictures: one-filament belt project `ir3-v2-multipart-three-parts-one-slot.3mf`:
 |---|---|---|---|---|---|
 | entry | camera | isometric fitted to parts | isometric fitted to parts | Plater.cpp:12894-12897; GLCanvas3D.cpp:2632-2635 | equal |
 | entry | bed/grid | hidden | hidden | GLCanvas3D.cpp:2937-2954 | equal |
-| entry | bottom bar | Explosion Ratio slider/value + Selection Mode combo | Selection Mode combo only; no Explosion Ratio | GLCanvas3D.cpp:11792-11888 | to do in slice 2c |
-| entry | Assembly Info box | Volume/Size box appears bottom-right when a part is selected/exploded | absent | GLCanvas3D.cpp:11890-11935 | to do |
+| entry | bottom bar | Explosion Ratio slider/value + Selection Mode combo | Explosion Ratio slider/value + Selection Mode combo | GLCanvas3D.cpp:11792-11888 | built |
+| entry | Assembly Info box | Volume/Size box appears bottom-right when a part is selected/exploded | Built: world box, Volume/Size %.2f, follows ratio, stays while painting | GLCanvas3D.cpp:11890-11935 | built |
 | part selected | selected face colour | light pink (206,172,162), yellow corner outline (255,255,0); unselected orange face (241,117,78) | selected face (217,157,66); unselected orange (179,86,58) / green (146,160,64); no yellow outline | 3DScene.cpp:369-370 brighten_color(base,1.25f); outline in 3DScene.cpp | to do (selection colour/outline) |
 | several selected | selection drawing | all parts light pink with yellow outlines | all parts tinted (no outline) | same as above | to do |
-| explosion | Explosion Ratio | slider/value bottom; value 2.00 spreads parts and shows Assembly Info | absent | GLCanvas3D.cpp:11792-11888, 11890-11935 | to do in slice 2c |
-| painting | top-right toolbar | exactly five tools Move/Rotate/Color Painting/Measure/Assembly; active Color Painting highlighted with tooltip "Color Painting [N]" | no top-right tool row in this view | GLGizmosManager.cpp:89-101; GLCanvas3D.cpp:11791-11800 | to do |
-| painting | bar while painting | Explosion Ratio/Selection Mode bar hidden | Ares keeps its Selection Mode bar? (Color Painting panel renders over viewport; bar still present in view) | GLCanvas3D.cpp:11794-11798 | to do |
-| painting | Color Painting panel | Remap filaments directly under swatches; Erase all and Done last row; panel right | panel right; Remap filaments at bottom, no Done; same as Ares Prepare panel | GLGizmoMmuSegmentation.cpp:440-466 | one line for painting panel in general, to do (panel order/Done) |
+| explosion | Explosion Ratio | slider/value bottom; value 2.00 spreads parts and shows Assembly Info | Built; ratio 2.00 shows 680.00 / 10.00 x 10.00 x 6.80 | GLCanvas3D.cpp:11792-11888, 11890-11935 | built |
+| painting | top-right toolbar | exactly five tools Move/Rotate/Color Painting/Measure/Assembly; active Color Painting highlighted with tooltip "Color Painting [N]" | no top-right tool row in this view | GLGizmosManager.cpp:89-101; GLCanvas3D.cpp:11791-11800 | still different (C4) |
+| painting | bar while painting | Explosion Ratio/Selection Mode bar hidden | Bar hidden while painting (AssemblyControl rendered only when gizmo is null) | GLCanvas3D.cpp:11794-11798 | built |
+| painting | Color Painting panel | Remap filaments directly under swatches; Erase all and Done last row; panel right | panel right; Remap filaments at bottom, no Done | GLGizmoMmuSegmentation.cpp:440-466 | still different (C4 panel order/Done) |
 | painting | non-selected objects | original canvas shows no parts (empty) while painting in assembly view | Ares keeps both objects visible | accepted: Ares keeps the object visible (empty canvas not copied) | accepted |
-| painting | temporary messages/warnings | no bottom-right Ares-style messages in assembly view | Ares shows "Number of currently selected objects" + two warning boxes | Ares state UI | accepted because messages are Ares warnings, not original behaviour |
+| painting | temporary messages/warnings | no notices in assembly view | Whole notification stack hidden in assembly view; prime tower notice returns after Return | GLCanvas3D.cpp:2777-2790 | built |
 
 ### Corrections from review (2026-12-31)
 
-- **Positions (largest difference):** `orig-entry-two-filaments.png` shows the two objects 30 mm apart; `ares-entry.png` shows them stacked at one point. Every opened project without `<assemble_item>` was drawn at the origin. Slice 1's "Load-time initialization ... EQUAL" row is only true for geometry files; opened PROJECT files must copy each uninitialized instance transformation into its assemble transformation after grounding (`Plater.cpp:10075, 10417-10424`). Repair: `Project::initialize_assemble` called by window loads; to do / fixed in code.
-- **Notices:** the original draws no notices at all in this view (`GLCanvas3D.cpp:2777-2790`, notification stack skipped for `CanvasAssembleView`). Ares must hide the whole notice stack (object info box, "Number of currently selected objects", warnings) while its view is open; messages return in Prepare. Verdict corrected: to do.
+- **Positions (largest difference):** `orig-entry-two-filaments.png` shows the two objects 30 mm apart; `ares-entry.png` shows them stacked at one point. Every opened project without `<assemble_item>` was drawn at the origin. Slice 1's "Load-time initialization ... EQUAL" row is only true for geometry files; opened PROJECT files must copy each uninitialized instance transformation into its assemble transformation after grounding (`Plater.cpp:10075, 10417-10424`). Repair: `Project::initialize_assemble` called by window loads; built and covered by `assemble_loaded_project` and browser position spec.
+- **Notices:** the original draws no notices at all in this view (`GLCanvas3D.cpp:2777-2790`, notification stack skipped for `CanvasAssembleView`). Ares hides the whole notice stack while its view is open; messages return in Prepare. Verdict corrected: built (NotificationHost hidden in assemble view).
 - **Empty canvas while painting:** the Prepare control could not open the panel there (N did nothing; object was visible and selected before N), so it does not prove the cause; record no conclusion from that control. Decision stays: Ares keeps objects visible; accepted.
 - **Yellow corner lines:** rule `Selection.cpp:2015-2016` — white in Prepare, yellow in the assembly view; not `3DScene.cpp`. Pink face and shading are the light/brightening W25 already ported; nothing to do here.
 - **Colour measurements:** original selected face (206,172,162), yellow lines (255,255,0), unselected orange (241,117,78); Ares selected face (217,157,66), unselected orange (179,86,58) / green (146,160,64), no yellow lines.
+
+
+## Still different (2027-01-01)
+
+Rows above marked "still different" and the remaining visible differences, each with its source line:
+
+- Top-right five-tool toolbar (Move, Rotate, Color Painting, Measure, Assembly) with active highlight/tooltip: missing in the assembly view (GLGizmosManager.cpp:89-101; GLCanvas3D.cpp:11791-11800).
+- Color Painting panel order: Remap filaments directly under swatches, Erase all and Done last row (GLGizmoMmuSegmentation.cpp:440-500).
+- Section slider in the assemble bar: missing (GLCanvas3D.cpp:11800-11840).
+- Selection face colour comparison still needs a fresh side-by-side picture; yellow corner lines and light brightening are in place (Selection.cpp:2015-2016; 3DScene.cpp:369-370).
+- Assembly Info box overlaps Selection Mode slightly at 1200 px (z-index above bar; GLCanvas3D.cpp:11890-11935).
