@@ -150,13 +150,6 @@ void projectionAxes(vec3 p, vec3 n, out vec3 t, out vec3 b, out vec2 unitsPerMm)
     unitsPerMm = vec2(1.0 / max(c, 1e-3), 1.0);
     return;
   }
-  if (uProjectionMode == 4) {
-    vec3 rt = uViewRight - n * dot(n, uViewRight);
-    vec3 up = uViewUp - n * dot(n, uViewUp);
-    t = length(rt) > 1e-6 ? normalize(rt) : uViewRight;
-    b = length(up) > 1e-6 ? -normalize(up) : -uViewUp;
-    return;
-  }
   vec3 an = abs(n);
   if (an.x >= an.y && an.x >= an.z) {
     t = vec3(0.0, boxFaceSign(n.x), 0.0);
@@ -192,50 +185,68 @@ const PERTURB = /* glsl */ `
     if (uMirrored > 0.5) textureNormal = -textureNormal;
     if (vTextureWeight > 0.0) {
       vec3 texPos = vTextureWorldPos - uAnchor;
-      vec3 t, b;
-      vec2 unitsPerMm;
-      projectionAxes(texPos, textureNormal, t, b, unitsPerMm);
       float weight = clamp(vTextureWeight, 0.0, 1.0);
-      float amp = (uInvert > 0.5 ? -1.0 : 1.0) * uDepthMm * weight;
-      vec3 viewDir = normalize(cameraPosition - vTextureWorldPos);
-      float vDotN = dot(viewDir, textureNormal);
-      vec2 uv = projectUv(texPos, textureNormal);
-      float hEndA = amp * (0.0 - uMidlevel);
-      float hEndB = amp * (1.0 - uMidlevel);
-      float hHi = max(hEndA, hEndB);
-      float hLo = min(hEndA, hEndB);
-      float sweep = length(viewDir - textureNormal * vDotN) * (hHi - hLo) / max(vDotN, 1e-4);
-      if (vDotN > 0.05 && sweep > 0.5 * uTilingScale * uHeightTexel.x) {
-        float s = hHi / vDotN;
-        float ds = (hHi - hLo) / (vDotN * float(${PARALLAX_STEPS}));
-        vec2 prevUv = projectUv(texPos + viewDir * s, textureNormal);
-        float prevGap = hHi - amp * (sampleHeight(prevUv) - uMidlevel);
-        for (int i = 0; i < ${PARALLAX_STEPS}; ++i) {
-          s -= ds;
-          vec2 curUv = projectUv(texPos + viewDir * s, textureNormal);
-          float gap = s * vDotN - amp * (sampleHeight(curUv) - uMidlevel);
-          if (gap <= 0.0) {
-            uv = mix(prevUv, curUv, clamp(prevGap / max(prevGap - gap, 1e-6), 0.0, 1.0));
-            break;
+      vec2 uv;
+      if (uProjectionMode == 4) {
+        // From view (and later Unwrap / Model UV): surface-gradient perturbation from the planar uv,
+        // without the parallax march (texture_displacement_shaded.fs:318-347).
+        uv = projectUv(texPos, textureNormal);
+        float h = sampleHeight(uv);
+        float k = (uInvert > 0.5 ? -1.0 : 1.0) * uDepthMm * weight;
+        vec3 sigmaS = dFdx(vTextureWorldPos);
+        vec3 sigmaT = dFdy(vTextureWorldPos);
+        vec3 R1 = cross(sigmaT, textureNormal);
+        vec3 R2 = cross(textureNormal, sigmaS);
+        float det = dot(sigmaS, R1);
+        float dHdx = k * dFdx(h);
+        float dHdy = k * dFdy(h);
+        if (abs(det) > 1e-12)
+          textureNormal = normalize(textureNormal - (dHdx * R1 + dHdy * R2) / det);
+      } else {
+        vec3 t, b;
+        vec2 unitsPerMm;
+        projectionAxes(texPos, textureNormal, t, b, unitsPerMm);
+        float amp = (uInvert > 0.5 ? -1.0 : 1.0) * uDepthMm * weight;
+        vec3 viewDir = normalize(cameraPosition - vTextureWorldPos);
+        float vDotN = dot(viewDir, textureNormal);
+        uv = projectUv(texPos, textureNormal);
+        float hEndA = amp * (0.0 - uMidlevel);
+        float hEndB = amp * (1.0 - uMidlevel);
+        float hHi = max(hEndA, hEndB);
+        float hLo = min(hEndA, hEndB);
+        float sweep = length(viewDir - textureNormal * vDotN) * (hHi - hLo) / max(vDotN, 1e-4);
+        if (vDotN > 0.05 && sweep > 0.5 * uTilingScale * uHeightTexel.x) {
+          float s = hHi / vDotN;
+          float ds = (hHi - hLo) / (vDotN * float(${PARALLAX_STEPS}));
+          vec2 prevUv = projectUv(texPos + viewDir * s, textureNormal);
+          float prevGap = hHi - amp * (sampleHeight(prevUv) - uMidlevel);
+          for (int i = 0; i < ${PARALLAX_STEPS}; ++i) {
+            s -= ds;
+            vec2 curUv = projectUv(texPos + viewDir * s, textureNormal);
+            float gap = s * vDotN - amp * (sampleHeight(curUv) - uMidlevel);
+            if (gap <= 0.0) {
+              uv = mix(prevUv, curUv, clamp(prevGap / max(prevGap - gap, 1e-6), 0.0, 1.0));
+              break;
+            }
+            prevUv = curUv;
+            prevGap = gap;
           }
-          prevUv = curUv;
-          prevGap = gap;
         }
+        float hL = sampleHeight(uv - vec2(uHeightTexel.x, 0.0));
+        float hR = sampleHeight(uv + vec2(uHeightTexel.x, 0.0));
+        float hD = sampleHeight(uv - vec2(0.0, uHeightTexel.y));
+        float hU = sampleHeight(uv + vec2(0.0, uHeightTexel.y));
+        vec2 dhDuv = vec2((hR - hL) / (2.0 * uHeightTexel.x), (hU - hD) / (2.0 * uHeightTexel.y));
+        float invTiling = (uTilingScale > 1e-6) ? (1.0 / uTilingScale) : 1.0;
+        float amplitude = (uInvert > 0.5 ? -1.0 : 1.0) * uDepthMm * invTiling * weight;
+        float cs = cos(uRotationRad);
+        float sn = sin(uRotationRad);
+        vec2 g = vec2(dhDuv.x, dhDuv.y * uTexAspect);
+        vec2 slope = amplitude * vec2(g.x * cs + g.y * sn, -g.x * sn + g.y * cs) * unitsPerMm;
+        vec3 gradient = slope.x * t + slope.y * b;
+        gradient -= textureNormal * dot(textureNormal, gradient);
+        textureNormal = normalize(textureNormal - gradient);
       }
-      float hL = sampleHeight(uv - vec2(uHeightTexel.x, 0.0));
-      float hR = sampleHeight(uv + vec2(uHeightTexel.x, 0.0));
-      float hD = sampleHeight(uv - vec2(0.0, uHeightTexel.y));
-      float hU = sampleHeight(uv + vec2(0.0, uHeightTexel.y));
-      vec2 dhDuv = vec2((hR - hL) / (2.0 * uHeightTexel.x), (hU - hD) / (2.0 * uHeightTexel.y));
-      float invTiling = (uTilingScale > 1e-6) ? (1.0 / uTilingScale) : 1.0;
-      float amplitude = (uInvert > 0.5 ? -1.0 : 1.0) * uDepthMm * invTiling * weight;
-      float cs = cos(uRotationRad);
-      float sn = sin(uRotationRad);
-      vec2 g = vec2(dhDuv.x, dhDuv.y * uTexAspect);
-      vec2 slope = amplitude * vec2(g.x * cs + g.y * sn, -g.x * sn + g.y * cs) * unitsPerMm;
-      vec3 gradient = slope.x * t + slope.y * b;
-      gradient -= textureNormal * dot(textureNormal, gradient);
-      textureNormal = normalize(textureNormal - gradient);
       if (uPaletteCount > 0 && uHasColorTex > 0.5) {
         int best = nearestPaletteEntry(texture2D(uColorTex, uv).rgb);
         diffuseColor.rgb = uPaletteAlbedo[best];
