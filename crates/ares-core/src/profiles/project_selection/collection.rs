@@ -12,10 +12,7 @@ use super::{
     super::{catalog::Catalog, project_refresh::preset::connection},
     config::PresetConfig,
 };
-use crate::{
-    ProfileKind, SliceError,
-    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
-};
+use crate::{ProfileKind, SliceError, project::raw_settings::ProjectSettingsRaw};
 use helpers::version;
 use helpers::{affected_names, catalog_affected, copy_compatible, loaded_record};
 pub(in crate::profiles::project_selection) use load::identity;
