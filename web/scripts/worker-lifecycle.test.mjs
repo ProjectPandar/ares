@@ -281,6 +281,7 @@ describe("Worker handle lifecycle, self-inherit guards, and FIFO serialization",
       }
     }
 
+    mock.module("../packages/ares-wasm-js/src/wasm/ares_step.js?raw", () => ({ default: "" }));
     mock.module("../packages/ares-wasm-js/src/wasm/ares_wasm.js", () => ({
       default: async () => undefined,
       GCodePlugin: class {},
