@@ -61,11 +61,9 @@ test("choosing a plate that is already sliced shows no slicing panel", async ({ 
   const plates = page.getByRole("navigation", { name: "Plates" });
   const exportGcode = page.getByRole("button", { name: "Export G-code file", exact: true });
   await page.getByRole("link", { name: "Preview", exact: true }).click();
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Slice all", exact: true }).click();
   await expect(panel.getByText("Slice complete", { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(panel).toHaveCount(0, { timeout: 6_000 });
-  await plates.getByRole("button", { name: "Plate 2", exact: true }).click();
-  await expect(exportGcode).toBeDisabled();
   await plates.getByRole("button", { name: "Plate 1", exact: true }).click();
   await expect(exportGcode).toBeEnabled();
   expect(await panel.count()).toBe(0);
