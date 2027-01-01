@@ -114,15 +114,7 @@ pub(crate) fn load_profile_slice(
         super::super::saved_diagnostics::flush_pending(&mut loaded, saved_diagnostic);
         return Err(error);
     }
-    let plate = match loaded.resolve_cli_plate_selection(cli_plate_selection, project.plate) {
-        Ok(plate) => plate,
-        Err(error) => {
-            super::super::saved_diagnostics::flush_pending(&mut loaded, saved_diagnostic);
-            return Err(error);
-        }
-    };
-    project.plate = plate;
-    let (loaded, placed_without_rotations) = load_helpers::place_with_preparation(
+    let (mut loaded, placed_without_rotations) = load_helpers::place_with_preparation(
         loaded,
         &preparation,
         project,
@@ -132,6 +124,14 @@ pub(crate) fn load_profile_slice(
             (allow_rotations, align_to_y_axis, false, None),
         ),
     )?;
+    let plate = match loaded.resolve_cli_plate_selection(cli_plate_selection, project.plate) {
+        Ok(plate) => plate,
+        Err(error) => {
+            super::super::saved_diagnostics::flush_pending(&mut loaded, saved_diagnostic);
+            return Err(error);
+        }
+    };
+    project.plate = plate;
     let (mut loaded, arranged_without_rotations) = load_helpers::arrange_profile_loaded(
         loaded,
         project,
