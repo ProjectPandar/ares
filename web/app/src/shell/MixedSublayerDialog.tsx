@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../state/store";
+import { saveConfig, storedConfig } from "../state/persistence";
 
 /** Shared with variable layer height (`no_warn_mixed_sublayer_variable_layer`). */
 export const MIXED_SUBLAYER_WARNING_KEY = "no_warn_mixed_sublayer_variable_layer";
 
 export function mixedSublayerWarningSuppressed() {
-  return localStorage.getItem(MIXED_SUBLAYER_WARNING_KEY) === "1";
+  return (
+    localStorage.getItem(MIXED_SUBLAYER_WARNING_KEY) === "1" || storedConfig.noWarnMixedSublayerVariableLayer === true
+  );
 }
 
 export function suppressMixedSublayerWarning() {
   localStorage.setItem(MIXED_SUBLAYER_WARNING_KEY, "1");
+  saveConfig({ noWarnMixedSublayerVariableLayer: true });
 }
 
 /** `MessageDialog` raised by `ObjectList::layers_editing` (GUI_ObjectList.cpp:3461-3478). */
@@ -27,6 +31,11 @@ export function MixedSublayerDialog() {
   };
   return (
     <dialog ref={dialog} className="dialog" role="dialog" aria-label="Warning" onClose={close}>
+      <header className="dialog-header">
+        <div className="dialog-heading">
+          <h1>Warning</h1>
+        </div>
+      </header>
       <div className="dialog-body">
         <p className="notice">
           Using variable layer height together with mixed color sublayer may result in poor color mixing quality.
