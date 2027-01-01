@@ -1,47 +1,51 @@
 import type { MenuRow } from "../../shell/MenuRows";
 import { exportStl, stlSelectionKind } from "../../state/exports";
 import { replace3dFile, replaceAll3dFiles } from "../../state/replace3d";
-import { chooseFiles } from "../filePicker";
-import { selectedObject, targetVolume } from "./context";
+import { chooseFiles, MODEL_FILE_ACCEPT } from "../filePicker";
+import { selectedObject } from "./context";
 import { targetsOf, type MenuContext } from "./context";
 
 export function moreRows(ctx: MenuContext): MenuRow[] {
   const rows: MenuRow[] = [];
   const targets = targetsOf(ctx);
-  const item = ctx.scene.objects[ctx.objectIndex]!;
-  const replaceVolume =
-    targets.length === 1
-      ? ctx.volume !== undefined
-        ? item.volumes.findIndex(({ id }) => id === ctx.volume)
-        : item.volumes.length === 1
-          ? 0
-          : -1
-      : -1;
-  if (replaceVolume >= 0 && ctx.openReplace) {
+  const parts: { object: number; volume: number }[] = [];
+  let selectedCount = 0;
+  for (const target of targets) {
+    const objectIndex = ctx.scene.objects.findIndex(({ id }) => id === target.object);
+    if (objectIndex < 0) continue;
+    const object = ctx.scene.objects[objectIndex]!;
+    if (target.volume !== undefined) {
+      const volume = object.volumes.findIndex(({ id }) => id === target.volume);
+      if (volume >= 0) {
+        parts.push({ object: objectIndex, volume });
+        selectedCount += 1;
+      }
+      continue;
+    }
+    const copies = target.instance === undefined ? object.instances.length : 1;
+    selectedCount += copies * object.volumes.length;
+    for (let volume = 0; volume < object.volumes.length; volume += 1) parts.push({ object: objectIndex, volume });
+  }
+  const selectedCut = targets.some((target) => selectedObject(ctx.scene, target.object)?.isCut === true);
+  const canReplaceOne = !selectedCut && selectedCount === 1;
+  if (targets.length === 1 && ctx.openReplace) {
+    const replaceVolume = parts[0]?.volume ?? -1;
     rows.push({
       label: "Replace 3D file...",
       title: "Replace the selected part with a new 3D file",
-      disabled: ctx.busy,
-      run: () => ctx.openReplace?.(ctx.objectIndex, replaceVolume),
+      disabled: ctx.busy || !canReplaceOne,
+      run: () => ctx.openReplace?.(parts[0]?.object ?? ctx.objectIndex, replaceVolume),
     });
   }
-  const selectedVolumes = targets.flatMap((target) => {
-    const object = selectedObject(ctx.scene, target.object);
-    if (!object) return [];
-    if (target.volume === undefined) return object.volumes.map((volume) => ({ object, volume }));
-    const volume = targetVolume(object, target.volume);
-    return volume ? [{ object, volume }] : [];
-  });
-  const selectedCut = targets.some((target) => selectedObject(ctx.scene, target.object)?.isCut === true);
-  const canReplaceAll = !selectedCut && selectedVolumes.length !== 1;
+  const canReplaceAll = !selectedCut && selectedCount !== 1;
   rows.push({
     label: "Replace all with 3D files...",
     title: "Replace all selected parts with 3D files from folder",
     disabled: ctx.busy || !canReplaceAll,
     run: () =>
-      chooseFiles(".stl,.oltp,.obj,.amf,.drc,.3mf,.step,.stp,.scad,.zip", true, (files) => {
+      chooseFiles(MODEL_FILE_ACCEPT, true, (files) => {
         ctx.onClose();
-        void replaceAll3dFiles(targets, files);
+        void replaceAll3dFiles(parts, files);
       }),
   });
   if (ctx.volume === undefined) {
@@ -72,7 +76,7 @@ export function moreRows(ctx: MenuContext): MenuRow[] {
 }
 
 export function chooseReplacementFile(object: number, volume: number, onClose: () => void) {
-  chooseFiles(".stl,.oltp,.obj,.amf,.drc,.3mf,.step,.stp,.scad,.zip", false, ([file]) => {
+  chooseFiles(MODEL_FILE_ACCEPT, false, ([file]) => {
     if (!file) return;
     onClose();
     void replace3dFile(object, volume, file);
