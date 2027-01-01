@@ -203,8 +203,7 @@ pub(crate) fn reject_incompatible_load_settings(
         String::new()
     };
     if !machine.name.is_empty()
-        && !current_printer_name.is_empty()
-        && machine.name != current_printer_name
+        && (current_printer_name.is_empty() || machine.name != current_printer_name)
     {
         if names.process.is_none() {
             return Ok(());
@@ -216,6 +215,12 @@ pub(crate) fn reject_incompatible_load_settings(
             {
                 return Ok(());
             }
+            return Err(SliceError::NewMachineNotSupported {
+                printer_name: machine.name.clone(),
+                system_name: new_printer_system_name.to_owned(),
+            });
+        }
+        if !bbl_family_3mf {
             return Err(SliceError::NewMachineNotSupported {
                 printer_name: machine.name.clone(),
                 system_name: new_printer_system_name.to_owned(),
