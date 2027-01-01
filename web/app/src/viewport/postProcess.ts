@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { fxaaMaterial } from "./fxaa";
+import { ssaoMaterial } from "./ssao";
 
 /**
  * Shared single-sample colour+depth scene target for FXAA and SSAO (`GLCanvas3D.cpp:8835-8940`).
@@ -12,6 +13,7 @@ export class PostProcess {
   #target: THREE.WebGLRenderTarget | null = null;
   #fxaaTexture: THREE.FramebufferTexture | null = null;
   #fxaa: THREE.ShaderMaterial | null = null;
+  #ssao: THREE.ShaderMaterial | null = null;
   #width = 0;
   #height = 0;
   #passes = 0;
@@ -81,6 +83,26 @@ export class PostProcess {
     return this.#fxaa;
   }
 
+  #ssaoMaterial() {
+    this.#ssao ??= ssaoMaterial();
+    return this.#ssao;
+  }
+
+  ssao(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, width: number, height: number) {
+    const target = this.#target;
+    if (!target) return;
+    const material = this.#ssaoMaterial();
+    material.uniforms.colorTexture.value = target.texture;
+    material.uniforms.depthTexture.value = target.depthTexture;
+    material.uniforms.invTexSize.value.set(1 / width, 1 / height);
+    material.uniforms.zFar.value = camera.far;
+    material.uniforms.isOutline.value = false;
+    material.uniforms.invProjectionMatrix.value.copy(camera.projectionMatrixInverse);
+    const viewRot = new THREE.Matrix3().setFromMatrix4(camera.matrixWorldInverse);
+    material.uniforms.upView.value.set(0, 0, 1).applyMatrix3(viewRot).normalize();
+    this.#renderQuad(renderer, material);
+  }
+
   #renderQuad(renderer: THREE.WebGLRenderer, material: THREE.ShaderMaterial) {
     const previousAutoClear = renderer.autoClear;
     renderer.setRenderTarget(null);
@@ -129,6 +151,8 @@ export class PostProcess {
     this.release();
     this.#fxaa?.dispose();
     this.#fxaa = null;
+    this.#ssao?.dispose();
+    this.#ssao = null;
     this.#quad.geometry.dispose();
   }
 }

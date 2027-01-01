@@ -442,7 +442,8 @@ export class Viewport {
       previous.phongShading !== preferences.phongShading ||
       previous.realisticPreview !== preferences.realisticPreview ||
       previous.shadows !== preferences.shadows ||
-      previous.fxaaEnabled !== preferences.fxaaEnabled
+      previous.fxaaEnabled !== preferences.fxaaEnabled ||
+      previous.phongSsao !== preferences.phongSsao
     )
       this.#syncShading();
   }
@@ -1158,11 +1159,13 @@ export class Viewport {
         light: this.#shadowMap.lightDirection,
       });
     else delete this.container.dataset.shadows;
+    const ssao = this.#preferences.phongSsao && this.#realistic() && !this.#preview;
     const fxaa = this.#preferences.fxaaEnabled;
-    if (fxaa) {
+    if (ssao || fxaa) {
       const width = this.#viewportSize.x;
       const height = this.#viewportSize.y;
       const target = this.#postProcess.begin(this.#renderer, width, height);
+      this.#centerOfMass.setSceneHidden(ssao);
       this.#renderer.render(this.#scene, this.#camera);
       if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible) {
         this.#renderer.setRenderTarget(target);
@@ -1175,9 +1178,18 @@ export class Viewport {
           height,
         );
       }
-      this.#postProcess.fxaaFromTexture(this.#renderer, target.texture, width, height);
+      if (ssao) {
+        this.#postProcess.ssao(this.#renderer, this.#camera, width, height);
+        this.#centerOfMass.setSceneHidden(false);
+        this.#centerOfMass.renderOverlay(this.#renderer, this.#camera);
+      }
+      if (fxaa) {
+        if (ssao) this.#postProcess.fxaaFromFramebuffer(this.#renderer, width, height);
+        else this.#postProcess.fxaaFromTexture(this.#renderer, target.texture, width, height);
+      }
     } else {
       this.#postProcess.release();
+      this.#centerOfMass.setSceneHidden(false);
       this.#renderer.render(this.#scene, this.#camera);
       if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
         this.#outline.render(
@@ -1192,7 +1204,7 @@ export class Viewport {
     if (viewerProbesEnabled())
       this.container.dataset.post = JSON.stringify({
         fxaa,
-        ssao: false,
+        ssao,
         target: this.#postProcess.targetAllocated,
         passes: this.#postProcess.passes,
       });

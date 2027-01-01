@@ -42,6 +42,7 @@ export class CenterOfMassOverlay {
   readonly #container: HTMLElement;
   readonly #redraw: () => void;
   readonly #group = new THREE.Group();
+  readonly #overlayScene = new THREE.Scene();
   readonly #spheres: OctantSpheres;
   readonly #details: HTMLDivElement;
   readonly #materials = new Map<string, THREE.ShaderMaterial>();
@@ -52,6 +53,7 @@ export class CenterOfMassOverlay {
   ];
   #view: CenterOfMassView | null = null;
   #visible = false;
+  #sceneHidden = false;
   #layerHeightEditing = false;
   #picked: Picked | null = null;
   #detailsMarker: CenterOfMassMarker | null = null;
@@ -199,7 +201,26 @@ export class CenterOfMassOverlay {
   }
 
   #syncGroup() {
-    this.#group.visible = this.#visible && (this.#view?.markers.length ?? 0) > 0;
+    this.#group.visible = !this.#sceneHidden && this.#visible && (this.#view?.markers.length ?? 0) > 0;
+  }
+
+  /** Hide the markers while the scene is rendered into the post-process target; draw them after SSAO. */
+  setSceneHidden(hidden: boolean) {
+    if (this.#sceneHidden === hidden) return;
+    this.#sceneHidden = hidden;
+    this.#syncGroup();
+  }
+
+  /** Draw only the markers after the SSAO pass, as `GLCanvas3D.cpp:2986-2987` does. */
+  renderOverlay(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
+    if (!this.#group.visible) return;
+    const parent = this.#group.parent;
+    this.#overlayScene.add(this.#group);
+    const previousAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.render(this.#overlayScene, camera);
+    renderer.autoClear = previousAutoClear;
+    if (parent) parent.add(this.#group);
   }
 
   #material(kind: number, octant: number, alpha: number) {

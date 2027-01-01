@@ -365,6 +365,15 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                   />
                   <span>Phong shading</span>
                 </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.phongSsao}
+                    title="Applies SSAO in realistic view."
+                    onChange={(event) => setPreference({ phongSsao: event.target.checked })}
+                  />
+                  <span>SSAO ambient occlusion</span>
+                </label>
                 <label className="field">
                   <span>Shadows</span>
                   <select
