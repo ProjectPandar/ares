@@ -185,7 +185,7 @@ async fn manual_grouping_filament_printable_names_the_nozzle_and_blocks_slicing(
         Some("The right nozzle cannot print PLA.")
     );
     let error = slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: Some(1),
             overrides: &overrides,
@@ -258,7 +258,7 @@ async fn nozzle_filament_incompatible_warns_for_the_selected_preset_and_nozzle()
 
 #[tokio::test]
 async fn mixed_filament_broken_reports_invalid_or_mismatched_components() {
-    let session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
+    let mut session = PlaterSession::load(TWO_EXTRUDER.to_vec()).unwrap();
     let unused = overrides(
         r##"{"flush_volumes_matrix":["0","280","280","280","0","280","280","280","0","0","280","280","280","0","280","280","280","0"],"flush_volumes_vector":["140","140","140","140","140","140"],"filament_colour":["#F2754E","#0000FF","#00FF00"],"filament_type":["PLA","PLA","PLA"],"filament_is_mixed":["0","0","1"],"filament_mixed_components":["","","1,3"],"filament_mixed_sublayer_ratios":["","","0.5,0.5"],"filament_settings_id":["Snapmaker J1 PLA","Snapmaker J1 PLA","Snapmaker J1 PLA"]}"##,
     );
@@ -271,7 +271,7 @@ async fn mixed_filament_broken_reports_invalid_or_mismatched_components() {
     );
     assert!(!outcome.placement.plate.mixed_filament_broken_used);
     slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: Some(1),
             overrides: &unused,
@@ -296,7 +296,7 @@ async fn mixed_filament_broken_reports_invalid_or_mismatched_components() {
     let outcome = validate(&used, &unused).await;
     assert!(outcome.placement.plate.mixed_filament_broken_used);
     let error = slice_plater_plate(
-        &used,
+        &mut used,
         PlaterSlice {
             plate: Some(1),
             overrides: &unused,
@@ -374,7 +374,7 @@ async fn mixed_broken_blocks_used_mix_without_notice_with_one_physical_filament(
     assert_eq!(outcome.placement.plate.mixed_filament_broken, None);
     assert!(outcome.placement.plate.mixed_filament_broken_used);
     let error = slice_plater_plate(
-        &used,
+        &mut used,
         PlaterSlice {
             plate: Some(1),
             overrides: &overrides,

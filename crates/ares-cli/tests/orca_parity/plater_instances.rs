@@ -58,7 +58,7 @@ fn plater_add_instance_places_copies_beside_the_last_instance_like_native() {
     assert_eq!(matrix(&session, 1), moved(cube, 11.0));
     assert_eq!(matrix(&session, 2), moved(cube, 22.0));
     assert_eq!(session.plates()[0].instances, vec![(0, 0), (0, 1), (0, 2)]);
-    assert_plate_like_native("instances-two-copies", &session, 1);
+    assert_plate_like_native("instances-two-copies", &mut session, 1);
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn plater_remove_instance_drops_the_last_copy_like_native() {
     session.decrease_instances(0, 1).unwrap();
     assert_eq!(session.project().objects()[0].instances().len(), 2);
     assert_eq!(matrix(&session, 1), moved(cube, 11.0));
-    assert_plate_like_native("instances-copy-removed", &session, 1);
+    assert_plate_like_native("instances-copy-removed", &mut session, 1);
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn plater_add_instance_composes_a_rotated_mirrored_copy_like_native() {
         assert_eq!(mirror, [-1.0, 1.0, 1.0]);
     }
     assert_close(matrix(&session, 1), moved(cube, 11.0));
-    assert_plate_like_native("instances-rotated-mirrored-copy", &session, 1);
+    assert_plate_like_native("instances-rotated-mirrored-copy", &mut session, 1);
 }
 
 #[test]

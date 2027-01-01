@@ -3,7 +3,7 @@ use ares_core::{
     SlicerContext,
 };
 
-async fn slice_layers(session: &PlaterSession) -> Result<(String, String), String> {
+async fn slice_layers(session: &mut PlaterSession) -> Result<(String, String), String> {
     let output = ares_core::slice_plater_plate(
         session,
         PlaterSlice {
@@ -52,7 +52,7 @@ async fn cut_then_slice_keeps_the_original_heights() {
         ] {
             let mut session = PlaterSession::load(bytes.clone()).unwrap();
             cut_keep(&mut session, keep);
-            let actual = slice_layers(&session).await.unwrap();
+            let actual = slice_layers(&mut session).await.unwrap();
             assert_eq!(
                 actual,
                 (layers.to_owned(), height.to_owned()),
@@ -90,7 +90,7 @@ async fn groove_cut_then_slice_keeps_the_original_header() {
             false,
         )
         .unwrap();
-    let actual = slice_layers(&session).await.unwrap();
+    let actual = slice_layers(&mut session).await.unwrap();
     assert_eq!(
         actual,
         (

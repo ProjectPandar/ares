@@ -43,7 +43,7 @@ fn plater_delete_all_empties_the_plates_and_fails_to_slice_like_native() {
         .build()
         .unwrap()
         .block_on(crate::runner::application::slice_plater_plate(
-            &session,
+            &mut session,
             ares_core::PlaterSlice {
                 plate: Some(1),
                 overrides: &ares_core::ConfigOverrides::default(),

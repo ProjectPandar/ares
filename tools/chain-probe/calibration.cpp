@@ -17,14 +17,19 @@
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 #include "libslic3r/Utils.hpp"
+#include "libslic3r/Arrange.hpp"
 #include "libslic3r/calib.hpp"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
+#include "slic3r/GUI/GUI_Geometry.hpp"
+#include <boost/iterator/counting_iterator.hpp>
+#include <clocale>
 #include <boost/filesystem.hpp>
 #include <boost/log/trivial.hpp>
 #include <nlohmann/json.hpp>
 #include <tbb/global_control.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -37,8 +42,25 @@ using Json = nlohmann::json;
 
 struct wxWindow {};
 struct wxBusyCursor {};
-using wxString = std::string;
-#define _L(text) std::string(text)
+struct WxString : std::string {
+    using std::string::string;
+    WxString(const std::string &text) : std::string(text) {}
+    WxString utf8_string() const { return *this; }
+    static WxString Format(const WxString &format, int value) {
+        std::string text = format;
+        const size_t at = text.find("%d");
+        if (at != std::string::npos) text.replace(at, 2, std::to_string(value));
+        return WxString(text);
+    }
+};
+inline WxString operator+(const WxString &a, const char *b) {
+    return WxString(static_cast<const std::string &>(a) + b);
+}
+inline WxString operator+(const WxString &a, const WxString &b) {
+    return WxString(static_cast<const std::string &>(a) + static_cast<const std::string &>(b));
+}
+using wxString = WxString;
+#define _L(text) WxString(text)
 #ifndef wxCHECK_RET
 #define wxCHECK_RET(condition, message) do { if (!(condition)) return; } while (0)
 #endif
@@ -49,11 +71,12 @@ inline constexpr int wxICON_ERROR = 0;
 inline constexpr int wxICON_WARNING = 1;
 inline constexpr int wxOK = 0;
 inline constexpr int TAB_ID_PREPARE = 0;
+inline constexpr int wxID_CANCEL = 1;
 inline constexpr const char *wxEmptyString = "";
 
 template <typename... Args>
-static std::string format_wxstr(const std::string &text, Args &&...) {
-    return text;
+static wxString format_wxstr(const std::string &text, Args &&...) {
+    return wxString(text);
 }
 
 struct MessageDialog {
@@ -75,11 +98,14 @@ struct TabStub {
 };
 
 struct ObjListStub {
+    Model *model = nullptr;
     void delete_object_from_list(size_t) {}
     void update_info_items(size_t) {}
     void update_selections() {}
     void add_object_to_list(size_t) {}
     void add_objects_to_list(const std::vector<size_t> &, bool = false) {}
+    void update_name_for_items() {}
+    void load_generic_subobject(const std::string &type_name, ModelVolumeType, bool);
 };
 
 struct SidebarStub {
@@ -88,9 +114,28 @@ struct SidebarStub {
 };
 
 struct Selection {
+    Model *model = nullptr;
     void clear() {}
     void add_object(int, bool) {}
     void notify_instance_update(int, int) {}
+    void setup_cache() {}
+    void scale(const Vec3d &scale, TransformationType) {
+        if (model == nullptr || model->objects.empty()) return;
+        BoundingBoxf3 bounds;
+        for (ModelObject *object : model->objects)
+            for (size_t index = 0; index < object->instances.size(); ++index)
+                bounds.merge(object->instance_bounding_box(index, false));
+        const Vec3d pivot = bounds.center();
+        const Transform3d around = Geometry::translation_transform(pivot) *
+                                   Geometry::scale_transform(scale) *
+                                   Geometry::translation_transform(-pivot);
+        for (ModelObject *object : model->objects) {
+            for (ModelInstance *instance : object->instances)
+                instance->set_transformation(
+                    Geometry::Transformation(around * instance->get_transformation().get_matrix()));
+            object->invalidate_bounding_box();
+        }
+    }
 };
 
 struct GizmosStub {
@@ -101,10 +146,15 @@ struct GizmosStub {
 struct Canvas3DStub {
     Selection selection;
     GizmosStub gizmos;
+    Model *model = nullptr;
     void update_instance_printable_state_for_objects(const std::vector<size_t> &) {}
-    Selection &get_selection() { return selection; }
+    Selection &get_selection() {
+        selection.model = model;
+        return selection;
+    }
     GizmosStub &get_gizmos_manager() { return gizmos; }
     void update_gizmos_on_off_state() {}
+    void do_scale(const std::string &) {}
 };
 
 struct View3DStub {
@@ -114,16 +164,54 @@ struct View3DStub {
 };
 
 struct PlateStub {
-    Vec3d get_origin() { return Vec3d::Zero(); }
+    Vec3d origin = Vec3d::Zero();
+    std::vector<size_t> objects;
+    Model *model = nullptr;
+    Vec3d get_origin() { return origin; }
+    bool empty() const { return objects.empty(); }
+    std::vector<ModelObject *> get_objects_on_this_plate() {
+        std::vector<ModelObject *> result;
+        if (model == nullptr) return result;
+        for (size_t index : objects)
+            if (index < model->objects.size()) result.push_back(model->objects[index]);
+        return result;
+    }
 };
 
 struct PartPlateListStub {
-    int get_curr_plate_index() const { return 0; }
+    Model *model = nullptr;
+    PlateStub plate;
+    std::vector<PlateStub> plates{PlateStub()};
+    int curr = 0;
+    int get_curr_plate_index() const { return curr; }
     void notify_instance_removed(size_t, int) {}
     void invalidate_exclusion_volume_previews() {}
-    PlateStub *get_plate(int) { return &plate; }
-    PlateStub plate;
+    PlateStub *get_plate(int index) {
+        if (index < 0) return nullptr;
+        if (static_cast<size_t>(index) >= plates.size()) plates.resize(index + 1);
+        plates[index].model = model;
+        return &plates[index];
+    }
+    PlateStub *get_curr_plate() { return get_plate(curr); }
+    int create_plate() {
+        plates.emplace_back();
+        return static_cast<int>(plates.size()) - 1;
+    }
+    void add_to_plate(size_t object_idx, int, int plate_idx) {
+        PlateStub *p = get_plate(plate_idx);
+        if (p != nullptr && std::find(p->objects.begin(), p->objects.end(), object_idx) == p->objects.end())
+            p->objects.push_back(object_idx);
+    }
 };
+
+struct NotificationManagerStub {
+    void push_notification(const std::string &) {}
+};
+
+inline NotificationManagerStub *get_notification_manager() {
+    static NotificationManagerStub manager;
+    return &manager;
+}
 
 struct CalibrationSink {
     Calib_Params params;
@@ -175,6 +263,26 @@ static BoundingBoxf bed_extents(const DynamicPrintConfig &config) {
                              : get_extents(points->values);
 }
 
+void ObjListStub::load_generic_subobject(const std::string &type_name, ModelVolumeType, bool) {
+    if (type_name != "Cube" || model == nullptr) return;
+    const DynamicPrintConfig &full = wxGetApp().preset_bundle->full_config();
+    BoundingBoxf bed = bed_extents(full);
+    double side = 0.1 * std::max(bed.size().x(), bed.size().y());
+    ModelObject *object = model->add_object();
+    object->name = "Cube";
+    object->add_instance();
+    TriangleMesh mesh = make_cube(side, side, side);
+    ModelVolume *volume = object->add_volume(mesh);
+    volume->name = "Cube";
+    object->config.set_key_value("extruder", new ConfigOptionInt(1));
+    object->invalidate_bounding_box();
+    object->translate(-mesh.bounding_box().center());
+    object->instances[0]->set_offset(Vec3d(bed.center().x(), bed.center().y(), 0.0));
+    object->ensure_on_bed();
+    Geometry::Transformation t = object->instances[0]->get_transformation();
+    object->instances[0]->set_assemble_transformation(t);
+}
+
 class Plater {
 public:
     struct priv {
@@ -197,15 +305,18 @@ public:
     const Model &model() const { return p->model; }
     PartPlateListStub &get_partplate_list() { return p->partplate_list; }
     SidebarStub &sidebar() { return sidebar_stub; }
-    Canvas3DStub *canvas3D() { return &canvas_stub; }
+    Canvas3DStub *canvas3D() {
+        canvas_stub.model = p != nullptr ? &p->model : nullptr;
+        return &canvas_stub;
+    }
     void update() {}
     bool is_loading_project() const { return false; }
     void fire_lifecycle_event(LifecycleEvent, const LifecycleEventContext &) {}
     std::string get_project_name() const { return project_name; }
     void set_project_name(const std::string &name) { project_name = name; }
 
-    void new_project(bool skip_confirm, bool silent, const wxString &project_name,
-                     bool reload_presets = true);
+    int new_project(bool skip_confirm, bool silent, const wxString &project_name,
+                    bool reload_presets = true);
     bool add_model(bool imperial_units, std::string fname);
     void calib_temp(const Calib_Params &params);
     void _calib_temp_belt_sectioned(const Calib_Params &params, double belt_angle_rad);
@@ -213,7 +324,9 @@ public:
     void calib_pa(const Calib_Params &params);
     void _calib_pa_tower(const Calib_Params &params);
     void _calib_pa_pattern(const Calib_Params &params);
+    void _calib_pa_pattern_gen_gcode();
     void _calib_pa_select_added_objects();
+    void calib_flowrate(bool is_linear, int pass, InfillPattern pattern = ipArchimedeanChords);
     void cut_horizontal(size_t obj_idx, size_t instance_idx, double z,
                         ModelObjectCutAttributes attributes);
     void apply_cut_object_to_model(size_t obj_idx, const ModelObjectPtrs &new_objects);
@@ -262,13 +375,14 @@ void Plater::priv::load_model_objects(const ModelObjectPtrs &objects, bool allow
 // Plater::new_project stand-in: clears the current model, custom G-codes and
 // calibration object as Plater.cpp:16114-16118,16146-16161,16171-16175 do;
 // the selected presets stay untouched.
-void Plater::new_project(bool, bool, const wxString &name, bool) {
+int Plater::new_project(bool, bool, const wxString &name, bool) {
     p->model = Model();
     p->model.calib_pa_pattern.reset(nullptr);
     p->model.plates_custom_gcodes.clear();
     p->model.curr_plate_index = 0;
     p->background_process.sink = CalibrationSink();
     project_name = name;
+    return 0;
 }
 
 // Plater::add_model model-only stand-in following Plater.cpp:9835-9855
@@ -281,13 +395,13 @@ bool Plater::add_model(bool imperial_units, std::string fname) {
     Model loaded = Model::read_from_file(fname, nullptr, nullptr, strategy);
     if (loaded.objects.empty())
         return false;
+    // Plater.cpp:10031-10035: a single 3MF geometry file is centered on the bed
+    // center before its objects are handed to load_model_objects.
+    const BoundingBoxf bed = bed_extents(
+        wxGetApp().preset_bundle->printers.get_edited_preset().config);
+    loaded.center_instances_around_point(bed.center());
     p->load_model_objects(loaded.objects, false, false, true);
     return true;
-}
-
-// Slice 3 replaces this branch with the extracted Plater::_calib_pa_pattern.
-void Plater::_calib_pa_pattern(const Calib_Params &) {
-    throw std::runtime_error("PA pattern preparation is not enabled yet");
 }
 
 #include "calibration-extracted.inc"
@@ -409,7 +523,15 @@ static Json config_tokens(const DynamicPrintConfig &config) {
     for (const char *key : {"enable_wrapping_detection", "slow_down_layer_time",
                             "max_volumetric_extrusion_rate_slope", "outer_wall_speed",
                             "inner_wall_speed", "wipe_inward", "overhang_reverse",
-                            "precise_z_height", "resonance_avoidance"}) {
+                            "precise_z_height", "resonance_avoidance",
+                            "filament_retract_when_changing_layer", "filament_wipe",
+                            "wipe", "retract_when_changing_layer", "print_sequence",
+                            "outer_wall_acceleration", "default_jerk", "outer_wall_jerk",
+                            "inner_wall_jerk", "top_surface_jerk", "infill_jerk",
+                            "travel_jerk", "default_junction_deviation",
+                            "initial_layer_speed", "line_width",
+                            "initial_layer_line_width", "skirt_loops", "wall_loops",
+                            "brim_type"}) {
         if (config.has(key))
             out[key] = config.opt_serialize(key);
     }
@@ -424,7 +546,8 @@ static Json object_config_json(const ModelObject &object) {
                             "brim_ears_max_angle", "seam_slope_type", "overhang_reverse",
                             "precise_z_height", "enable_support", "support_type",
                             "support_style", "support_on_build_plate_only",
-                            "support_base_pattern"}) {
+                            "support_base_pattern", "outer_wall_speed",
+                            "outer_wall_acceleration"}) {
         if (object.config.has(key))
             out[key] = object.config.opt_serialize(key);
     }
@@ -462,6 +585,66 @@ static Json prepare_result(const Model &model, const DynamicPrintConfig &config)
     };
 }
 
+static Json flow_object_config_json(const ModelObject &object) {
+    Json config = Json::object();
+    for (const char *key : {
+             "wall_loops", "only_one_wall_top", "thick_internal_bridges",
+             "enable_extra_bridge_layer", "internal_bridge_density",
+             "sparse_infill_density", "min_width_top_surface", "bottom_shell_layers",
+             "top_shell_layers", "top_shell_thickness", "bottom_shell_thickness",
+             "detect_thin_wall", "filter_out_gap_fill", "sparse_infill_pattern",
+             "fill_multiline", "top_surface_line_width", "internal_solid_infill_line_width",
+             "top_surface_pattern", "top_solid_infill_flow_ratio", "infill_direction",
+             "solid_infill_direction", "center_of_surface_pattern", "separated_infills",
+             "align_infill_direction_to_model", "ironing_type", "internal_solid_infill_speed",
+             "top_surface_speed", "seam_slope_type", "gap_fill_target",
+             "calib_flowrate_topinfill_special_order", "top_surface_fill_order",
+             "print_flow_ratio"}) {
+        if (object.config.has(key))
+            config[key] = object.config.opt_serialize(key);
+    }
+    return config;
+}
+
+static Json flow_rate_json(const Model &model, const std::string &project_name,
+                           const DynamicPrintConfig &config) {
+    Json objects = Json::array();
+    for (const ModelObject *object : model.objects) {
+        Json entry = {{"name", object->name}, {"config", flow_object_config_json(*object)}};
+        if (!object->instances.empty()) {
+            const ModelInstance *instance = object->instances.front();
+            entry["offset"] = json_vec3(instance->get_offset());
+            entry["rotation"] = json_vec3(instance->get_rotation());
+            entry["scaling"] = json_vec3(instance->get_scaling_factor());
+            const Transform3d matrix = instance->get_transformation().get_matrix();
+            Json values = Json::array();
+            for (int col = 0; col < 4; ++col)
+                for (int row = 0; row < 4; ++row)
+                    values.push_back(matrix(row, col));
+            entry["matrix"] = values;
+        }
+        objects.push_back(std::move(entry));
+    }
+    Json process = Json::object();
+    for (const char *key : {"layer_height", "initial_layer_print_height",
+                            "alternate_extra_wall", "reduce_crossing_wall",
+                            "enable_wrapping_detection",
+                            "max_volumetric_extrusion_rate_slope"})
+        if (config.has(key)) process[key] = config.opt_serialize(key);
+    Json printer = Json::object();
+    for (const char *key : {"resonance_avoidance", "nozzle_diameter", "extruder_type",
+                            "nozzle_volume_type", "printer_structure"})
+        if (config.has(key)) printer[key] = config.opt_serialize(key);
+    Json filament = Json::object();
+    for (const char *key : {"filament_flow_ratio", "filament_max_volumetric_speed"})
+        if (config.has(key)) filament[key] = config.opt_serialize(key);
+    return {{"project_name", project_name},
+            {"objects", objects},
+            {"process", process},
+            {"printer", printer},
+            {"filament", filament}};
+}
+
 static void select_presets(PresetBundle &bundle, const DynamicPrintConfig &saved) {
     const std::string printer = saved.opt_string("printer_settings_id");
     if (!printer.empty())
@@ -481,12 +664,63 @@ static void select_presets(PresetBundle &bundle, const DynamicPrintConfig &saved
     }
 }
 
+static void apply_calibration_overrides(PresetBundle &bundle) {
+    const char *path = std::getenv("ORCA_CALIBRATION_OVERRIDES");
+    if (path == nullptr || *path == '\0') return;
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error(std::string("cannot read overrides: ") + path);
+    Json overrides;
+    input >> overrides;
+    if (!overrides.is_object()) throw std::runtime_error("overrides must be an object");
+    auto scalar = [](const Json &value) -> std::string {
+        if (value.is_string()) return value.get<std::string>();
+        if (value.is_boolean()) return value.get<bool>() ? "1" : "0";
+        if (value.is_number_integer()) return std::to_string(value.get<long long>());
+        if (value.is_number_unsigned()) return std::to_string(value.get<unsigned long long>());
+        return value.dump();
+    };
+    auto token = [&](const Json &value) -> std::string {
+        if (!value.is_array()) return scalar(value);
+        std::string joined;
+        bool first = true;
+        for (const auto &entry : value) {
+            if (!first) joined.push_back(',');
+            first = false;
+            if (!entry.is_array()) {
+                joined += scalar(entry);
+                continue;
+            }
+            bool nested_first = true;
+            for (const auto &inner : entry) {
+                if (!nested_first) joined.push_back(',');
+                nested_first = false;
+                joined += scalar(inner);
+            }
+        }
+        return joined;
+    };
+    auto apply = [&](DynamicPrintConfig &config, const std::string &key, const std::string &value) {
+        if (config.option(key) == nullptr) return false;
+        ConfigSubstitutionContext substitutions{ForwardCompatibilitySubstitutionRule::Enable};
+        config.set_deserialize(key, value, substitutions);
+        return true;
+    };
+    for (const auto &item : overrides.items()) {
+        const std::string value = token(item.value());
+        if (apply(bundle.printers.get_edited_preset().config, item.key(), value)) continue;
+        if (apply(bundle.prints.get_edited_preset().config, item.key(), value)) continue;
+        if (apply(bundle.filaments.get_edited_preset().config, item.key(), value)) continue;
+        if (!apply(bundle.project_config, item.key(), value))
+            throw std::runtime_error("unknown override option: " + item.key());
+    }
+}
+
 // Headless Print::set_calib_params + Print::apply/validate/process/export_gcode.
 // The input is the same 3MF the CLIs load; the parameters enter only the live
 // Print, never the project settings.
 int main(int argc, char **argv) {
-    if (argc < 9 || argc > 10) {
-        std::cerr << "usage: calibration-probe none|temp_tower|temp_prepare|belt_standard|belt_overhang|pa_prepare|pa_tower start end input.3mf resources data-dir output.gcode result.json [resize|step]\n";
+    if (argc < 9 || argc > 13) {
+        std::cerr << "usage: calibration-probe none|temp_tower|temp_prepare|belt_standard|belt_overhang|pa_prepare|pa_line_prepare|pa_pattern_prepare|pa_pattern_reslice|pa_pattern_object_edit|pa_pattern_plate|flow_rate|pa_tower start end input.3mf resources data-dir output.gcode result.json [resize|step] [print_numbers] [accelerations] [speeds] [flow_rate: linear pass pattern [no_gcode]]\n";
         return 2;
     }
     const tbb::global_control lanes(tbb::global_control::max_allowed_parallelism, 4);
@@ -498,7 +732,9 @@ int main(int argc, char **argv) {
     try {
         if (mode != "none" && mode != "temp_tower" && mode != "temp_prepare" &&
             mode != "belt_standard" && mode != "belt_overhang" && mode != "pa_prepare" &&
-            mode != "pa_tower")
+            mode != "pa_line_prepare" && mode != "pa_pattern_prepare" &&
+            mode != "pa_pattern_reslice" && mode != "pa_pattern_object_edit" &&
+            mode != "pa_pattern_plate" && mode != "flow_rate" && mode != "pa_tower")
             throw std::runtime_error("unsupported calibration mode: " + mode);
         set_resources_dir(argv[5]);
         set_data_dir(argv[6]);
@@ -507,7 +743,10 @@ int main(int argc, char **argv) {
         DynamicPrintConfig saved;
         Model model = load_model(argv[4], saved);
         if (mode == "temp_prepare" || mode == "belt_standard" || mode == "belt_overhang" ||
-            mode == "pa_prepare") {
+            mode == "pa_prepare" || mode == "pa_line_prepare" ||
+            mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
+            mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate" ||
+            mode == "flow_rate") {
             const boost::filesystem::path profiles =
                 boost::filesystem::path(argv[5]) / "profiles";
             const boost::filesystem::path data_dir(argv[6]);
@@ -569,6 +808,7 @@ int main(int argc, char **argv) {
                     multi->values = colours->values;
             }
             select_presets(bundle, saved);
+            apply_calibration_overrides(bundle);
             MainFrameStub mainframe;
             View3DStub view3d;
             Plater plater;
@@ -581,13 +821,49 @@ int main(int argc, char **argv) {
             wxGetApp().plater_ptr = &plater;
 
             priv.sidebar = &plater.sidebar_stub;
+            plater.sidebar_stub.list.model = &priv.model;
+            priv.partplate_list.model = &priv.model;
+            priv.partplate_list.plates[0].model = &priv.model;
             Calib_Params params;
-            if (mode == "pa_prepare") {
-                params.mode = CalibMode::Calib_PA_Tower;
+            if (mode == "flow_rate") {
+                if (argc < 12)
+                    throw std::runtime_error("flow_rate requires linear pass pattern");
+                const bool linear = std::stoi(argv[9]) != 0;
+                const int pass = std::stoi(argv[10]);
+                const std::string pattern_name = argv[11];
+                const InfillPattern pattern =
+                    pattern_name == "monotonic" ? ipMonotonic : ipArchimedeanChords;
+                plater.calib_flowrate(linear, pass, pattern);
+            } else if (mode == "pa_prepare" || mode == "pa_line_prepare" ||
+                mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
+            mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate") {
+                if (mode == "pa_prepare") params.mode = CalibMode::Calib_PA_Tower;
+                else if (mode == "pa_line_prepare") params.mode = CalibMode::Calib_PA_Line;
+                else params.mode = CalibMode::Calib_PA_Pattern;
                 params.start = start;
                 params.end = end;
                 params.step = argc >= 10 ? std::stod(argv[9]) : 0.1;
+                if (mode == "pa_line_prepare")
+                    params.print_numbers = argc >= 11 ? std::stoi(argv[10]) != 0 : true;
+                if (mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
+                    mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate") {
+                    auto parse = [](const std::string &text) {
+                        std::vector<double> values;
+                        std::string replaced = text;
+                        std::replace(replaced.begin(), replaced.end(), ',', ' ');
+                        std::istringstream stream(replaced);
+                        double value;
+                        while (stream >> value)
+                            if (value > 0) values.push_back(value);
+                        return values;
+                    };
+                    params.accelerations = argc >= 12 ? parse(argv[11]) : std::vector<double>{};
+                    params.speeds = argc >= 13 ? parse(argv[12]) : std::vector<double>{};
+                }
                 plater.calib_pa(params);
+                if (mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
+                    mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate")
+                    plater._calib_pa_pattern_gen_gcode();
             } else {
                 const bool resize =
                     mode != "temp_prepare" || argc < 10 || std::stoi(argv[9]) != 0;
@@ -599,8 +875,44 @@ int main(int argc, char **argv) {
                 plater.calib_temp(params);
             }
 
-            const DynamicPrintConfig full_config = bundle.full_config();
+            DynamicPrintConfig full_config = bundle.full_config();
             result["prepare"] = prepare_result(priv.model, full_config);
+            if (mode == "flow_rate") {
+                result["flow"] = flow_rate_json(priv.model, plater.get_project_name(), full_config);
+                if (argc >= 13 && std::string(argv[12]) == "no_gcode") {
+                    result["ok"] = true;
+                    std::ofstream(argv[8]) << result.dump(2) << '\n';
+                    return 0;
+                }
+            }
+            if (mode == "pa_pattern_reslice") {
+                const double line_width = argc >= 11 ? std::stod(argv[10]) : 0.5;
+                bundle.prints.get_edited_preset().config.set_key_value(
+                    "line_width", new ConfigOptionFloatOrPercent(line_width, false));
+                plater._calib_pa_pattern_gen_gcode();
+                full_config = bundle.full_config();
+                result["resliced"] = prepare_result(priv.model, full_config);
+            } else if (mode == "pa_pattern_object_edit") {
+                if (!priv.model.objects.empty())
+                    priv.model.objects.front()->config.set_key_value("wall_loops", new ConfigOptionInt(4));
+                plater._calib_pa_pattern_gen_gcode();
+                result["resliced"] = prepare_result(priv.model, full_config);
+            } else if (mode == "pa_pattern_plate") {
+                const int plate = argc >= 11 ? std::stoi(argv[10]) : 1;
+                const int index = plate > 0 ? plate - 1 : 0;
+                priv.partplate_list.curr = index;
+                priv.model.curr_plate_index = index;
+                plater._calib_pa_pattern_gen_gcode();
+                result["resliced"] = prepare_result(priv.model, full_config);
+                const auto *target = priv.partplate_list.get_plate(index);
+                for (size_t object_index = 0; object_index < priv.model.objects.size(); ++object_index) {
+                    const bool on_plate = target != nullptr &&
+                        std::find(target->objects.begin(), target->objects.end(), object_index) != target->objects.end();
+                    if (on_plate) continue;
+                    for (ModelInstance *instance : priv.model.objects[object_index]->instances)
+                        instance->printable = false;
+                }
+            }
 
             Print print;
             for (ModelObject *object : priv.model.objects) {

@@ -24,6 +24,7 @@ import { NoticeDialog } from "./NoticeDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
+import { FlowRateCalibrationDialog } from "./FlowRateCalibrationDialog";
 import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
 import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
@@ -229,6 +230,7 @@ export function Shell() {
       <SpiralVaseDialog />
       {calibrationDialog === "temperature" && <TemperatureCalibrationDialog />}
       {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}
+      {calibrationDialog === "flowRate" && <FlowRateCalibrationDialog />}
       <MixedSublayerDialog />
       <ObjectTableDialog />
       {plateGroupingDialog && (

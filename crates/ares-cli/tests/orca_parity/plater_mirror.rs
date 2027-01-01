@@ -32,7 +32,7 @@ fn plater_mirror_along_x_flips_the_prism_about_its_centre_like_native() {
     // Native slices the prism's own mesh frame: the box centre (10, 8, 5) taken back off,
     // (110, 108, 5) - diag(-1, 1, 1) (10, 8, 5) = (120, 100, 0).
     let oracle = prism_project("-1 0 0 0 1 0 0 0 1 120 100 0");
-    assert_oracle_like_native("mirror-x-prism", &session, oracle, 1);
+    assert_oracle_like_native("mirror-x-prism", &mut session, oracle, 1);
 }
 
 #[test]
@@ -48,7 +48,7 @@ fn plater_mirror_along_z_turns_the_prism_upside_down_without_a_drop_like_native(
     );
     // (110, 108, 5) - diag(1, 1, -1) (10, 8, 5) = (100, 100, 10).
     let oracle = prism_project("1 0 0 0 1 0 0 0 -1 100 100 10");
-    assert_oracle_like_native("mirror-z-prism", &session, oracle, 1);
+    assert_oracle_like_native("mirror-z-prism", &mut session, oracle, 1);
 }
 
 #[test]
@@ -72,5 +72,5 @@ fn plater_mirroring_one_instance_mirrors_its_sibling_like_native() {
             );
         }
     }
-    assert_plate_like_native("mirror-y-siblings", &session, 1);
+    assert_plate_like_native("mirror-y-siblings", &mut session, 1);
 }

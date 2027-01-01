@@ -115,7 +115,7 @@ fn request<'a>(presets: &'a Presets, overrides: &'a ConfigOverrides) -> ProfileS
     }
 }
 
-fn slice(session: &PlaterSession, presets: &Presets) -> Vec<u8> {
+fn slice(session: &mut PlaterSession, presets: &Presets) -> Vec<u8> {
     let overrides = ConfigOverrides::default();
     tokio::runtime::Builder::new_current_thread()
         .build()
@@ -168,7 +168,7 @@ fn plater_stl_session_centers_moves_and_slices_like_native() {
         .unwrap();
     // Loaded onto the empty LH Stinger plate: bbox center at the bed center (118, 138), grounded.
     let centered = native("stl-session-centered", &cube_at([118.0, 138.0, 0.0]));
-    let actual = slice(&session, &presets);
+    let actual = slice(&mut session, &presets);
     std::fs::write(runner.work.join("stl-session-centered/ares.gcode"), &actual).unwrap();
     crate::golden::compare_ordered_bytes_generator_only(&centered, &actual).unwrap();
     // A raised move drops back onto the bed (GLCanvas3D::do_move).
@@ -176,7 +176,7 @@ fn plater_stl_session_centers_moves_and_slices_like_native() {
         .translate_instance(0, 0, [20.0, -15.0, 3.0])
         .unwrap();
     let moved = native("stl-session-moved", &cube_at([138.0, 123.0, 0.0]));
-    let actual = slice(&session, &presets);
+    let actual = slice(&mut session, &presets);
     std::fs::write(runner.work.join("stl-session-moved/ares.gcode"), &actual).unwrap();
     crate::golden::compare_ordered_bytes_generator_only(&moved, &actual).unwrap();
 }

@@ -52,7 +52,7 @@ fn assert_window_gcode(label: &str, window: &[u8], ares: &[u8]) {
 }
 
 fn slice_session(project: &[u8], flavor: &str) -> Vec<u8> {
-    let session = PlaterSession::load(project.to_vec()).expect("session loads hidden flavour");
+    let mut session = PlaterSession::load(project.to_vec()).expect("session loads hidden flavour");
     let invalid = session.invalid_values().expect("invalid values map");
     assert_eq!(
         invalid.get("gcode_flavor").map(String::as_str),
@@ -65,7 +65,7 @@ fn slice_session(project: &[u8], flavor: &str) -> Vec<u8> {
         .build()
         .unwrap()
         .block_on(slice_plater_plate(
-            &session,
+            &mut session,
             PlaterSlice {
                 plate: Some(1),
                 overrides: &overrides,

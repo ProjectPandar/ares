@@ -208,10 +208,10 @@ async fn circle_extruder_area_excludes_the_object_on_a_round_bed() {
 
 #[tokio::test]
 async fn sinking_edge_crossing_also_blocks_the_window_slice() {
-    let session =
+    let mut session =
         PlaterSession::load(project_3mf(SINKING_TETRA, base_settings(circle_area(15.0)))).unwrap();
     let error = slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: Some(1),
             overrides: &ConfigOverrides::default(),

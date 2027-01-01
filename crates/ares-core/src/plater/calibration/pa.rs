@@ -26,16 +26,27 @@ impl PlaterSession {
             ..base
         });
         let mut session = Self::load_with_profiles(input, placed).await?;
-        if params.mode != CalibMode::PaTower {
-            return Ok((session, CalibrationPresetEdits::default()));
-        }
-        let edits = session.prepare_pa_tower(params)?;
+        let edits = match params.mode {
+            CalibMode::PaTower => session.prepare_pa_tower(params.clone())?,
+            CalibMode::PaLine => session.prepare_pa_line(params.clone())?,
+            CalibMode::PaPattern => session.prepare_pa_pattern(params.clone())?,
+            _ => return Ok((session, CalibrationPresetEdits::default())),
+        };
         session.project.refresh_calibration_settings()?;
         session.refresh_calibration_input();
         Ok((session, edits))
     }
 
-    fn prepare_pa_tower(
+    pub(super) fn prepare_pa_line(
+        &mut self,
+        params: CalibParams,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
+        let edits = self.project.apply_pressure_advance_common_settings()?;
+        self.finish_pressure_advance_calibration(Some(params))?;
+        Ok(edits)
+    }
+
+    pub(super) fn prepare_pa_tower(
         &mut self,
         params: CalibParams,
     ) -> Result<CalibrationPresetEdits, SliceError> {
@@ -107,7 +118,9 @@ impl PlaterSession {
 
     /// `_calib_apply_belt_mode` (`Plater.cpp:16806-16900`): counter-rotate
     /// the test objects in slicing space and enable the tree-support wedge.
-    fn apply_belt_calibration_mode(&mut self) -> Result<CalibrationPresetEdits, SliceError> {
+    pub(super) fn apply_belt_calibration_mode(
+        &mut self,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
         let settings = self.project.settings();
         if !settings.printer.remaining.belt_printer.0 {
             return Ok(CalibrationPresetEdits::default());
@@ -190,7 +203,11 @@ impl PlaterSession {
         Ok(())
     }
 
-    fn finish_pressure_advance_calibration(
+    pub fn take_calibration_notices(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.calibration_notices)
+    }
+
+    pub(super) fn finish_pressure_advance_calibration(
         &mut self,
         params: Option<CalibParams>,
     ) -> Result<(), SliceError> {

@@ -164,7 +164,7 @@ fn plater_split_multivolume_two_instances_like_native() {
         vec![(0, 0), (0, 1), (1, 0), (1, 1)]
     );
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("split-multivolume-two-instances", &session, oracle, 1);
+    assert_oracle_like_native("split-multivolume-two-instances", &mut session, oracle, 1);
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn plater_split_disconnected_two_instances_like_native() {
     let plates = session.plates();
     assert_eq!(plates[0].instances.len(), objects.len() * 2);
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("split-disconnected-two-instances", &session, oracle, 1);
+    assert_oracle_like_native("split-disconnected-two-instances", &mut session, oracle, 1);
 }
 
 #[test]
@@ -207,7 +207,7 @@ fn plater_split_to_parts_non_model_volumes_like_native() {
             .split_to_parts(0, 1)
             .unwrap_or_else(|error| panic!("{label}: {error}"));
         let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-        assert_oracle_like_native(&format!("split-parts-{label}"), &session, oracle, 1);
+        assert_oracle_like_native(&format!("split-parts-{label}"), &mut session, oracle, 1);
     }
 }
 
@@ -224,7 +224,7 @@ fn plater_split_to_objects_auto_drop_answers_like_native() {
             .split_to_objects(0, keep_z)
             .unwrap_or_else(|error| panic!("{label}: {error}"));
         let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-        assert_oracle_like_native(&format!("split-objects-{label}"), &session, oracle, 1);
+        assert_oracle_like_native(&format!("split-objects-{label}"), &mut session, oracle, 1);
     }
 }
 
@@ -236,6 +236,6 @@ fn plater_split_to_parts_flat_sheets_like_native() {
             .split_to_parts(0, 0)
             .unwrap_or_else(|error| panic!("{label}: {error}"));
         let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-        assert_oracle_like_native(&format!("split-parts-{label}"), &session, oracle, 1);
+        assert_oracle_like_native(&format!("split-parts-{label}"), &mut session, oracle, 1);
     }
 }

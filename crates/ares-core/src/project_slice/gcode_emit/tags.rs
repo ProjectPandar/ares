@@ -12,7 +12,7 @@ pub(super) const FEATURE: &str = "; FEATURE: ";
 pub(super) const TYPE: &str = ";TYPE:";
 
 #[derive(Clone, Copy)]
-pub(super) struct Tags {
+pub(crate) struct Tags {
     bbl: bool,
 }
 
@@ -23,13 +23,17 @@ impl Default for Tags {
 }
 
 impl Tags {
+    pub(crate) const fn from_bbl(bbl: bool) -> Self {
+        Self { bbl }
+    }
+
     pub(super) fn of(traversal: &PreparedPostClassicTraversal) -> Self {
         Self {
             bbl: traversal.resolved.is_bbl,
         }
     }
 
-    pub(super) fn layer_change(&self) -> &str {
+    pub(crate) fn layer_change(&self) -> &str {
         if self.bbl { CHANGE_LAYER } else { LAYER_CHANGE }
     }
 
@@ -41,7 +45,7 @@ impl Tags {
         }
     }
 
-    pub(super) fn height(&self, height: &str) -> String {
+    pub(crate) fn height(&self, height: &str) -> String {
         if self.bbl {
             format!("; LAYER_HEIGHT: {height}")
         } else {
@@ -49,7 +53,7 @@ impl Tags {
         }
     }
 
-    pub(super) fn feature(&self, feature: &str) -> String {
+    pub(crate) fn feature(&self, feature: &str) -> String {
         if self.bbl {
             format!("{FEATURE}{feature}")
         } else {

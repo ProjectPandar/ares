@@ -231,7 +231,7 @@ async fn changing_the_head_map_invalidates_the_stored_slice() {
     let mut s = session(STANDARD);
     let overrides = ConfigOverrides::default();
     let mut output = slice_plater_plate(
-        &s,
+        &mut s,
         PlaterSlice {
             plate: Some(1),
             overrides: &overrides,

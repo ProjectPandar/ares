@@ -243,7 +243,7 @@ export interface AppState {
   /** Object shown by `show_object_info` for the load itself, cleared by selection/Escape. */
   objectInfoLoad: number | null;
   /** The open Calibration menu dialog (`MainFrame::run_calibration`). */
-  calibrationDialog: "temperature" | "pressureAdvance" | null;
+  calibrationDialog: "temperature" | "pressureAdvance" | "flowRate" | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   /** Invalid values found in the 3MF (`Plater.cpp:9466-9481`), an Error notice. */

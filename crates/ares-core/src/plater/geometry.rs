@@ -174,6 +174,7 @@ impl PlaterSession {
             auto_drop,
             keep_relative,
         } = batch;
+        self.clear_calibration();
         let build_volume = clipboard_grid::build_volume(self);
         let center = clipboard_grid::center(&build_volume);
         let plate_empty = self

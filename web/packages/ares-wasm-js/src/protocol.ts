@@ -18,7 +18,11 @@ export type { TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 import type { GeometryFileReadRequest, ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.js";
 import type { PaintPress } from "./platerPaint.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
-import type { PressureAdvanceCalibrationRequest, TemperatureCalibrationRequest } from "./calibrationProtocol.js";
+import type {
+  FlowRateCalibrationRequest,
+  PressureAdvanceCalibrationRequest,
+  TemperatureCalibrationRequest,
+} from "./calibrationProtocol.js";
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
@@ -141,6 +145,7 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
+  | FlowRateCalibrationRequest
   | {
       id: number;
       kind: "platerCreateFromStlFiles";
@@ -186,6 +191,18 @@ export type WorkerRequest =
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerSelectionGeometry"; sessionId: number; keys: number[] }
   | { id: number; kind: "platerTakeCalibrationEdits"; sessionId: number }
+  | { id: number; kind: "platerTakeCalibrationNotices"; sessionId: number }
+  | { id: number; kind: "platerCenterOfMass"; sessionId: number; densities: number[] }
+  | {
+      id: number;
+      kind: "platerCenterOfMassTransform";
+      sessionId: number;
+      markerId: number;
+      object: number;
+      instance: number;
+      delta: number[];
+    }
+  | { id: number; kind: "platerCenterOfMassFree"; sessionId: number; markerId: number }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
   | SetPartTypeRequest
   | ModelFileRequest

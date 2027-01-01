@@ -316,12 +316,17 @@ fn export(session: &PlaterSession) -> Vec<u8> {
     })
 }
 
-fn assert_plate_like_native(label: &str, session: &PlaterSession, plate: u32) {
+fn assert_plate_like_native(label: &str, session: &mut PlaterSession, plate: u32) {
     assert_oracle_like_native(label, session, export(session), plate);
 }
 
 /// Native slicing `oracle`, a project the GUI exports for the session.
-fn assert_oracle_like_native(label: &str, session: &PlaterSession, oracle: Vec<u8>, plate: u32) {
+fn assert_oracle_like_native(
+    label: &str,
+    session: &mut PlaterSession,
+    oracle: Vec<u8>,
+    plate: u32,
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -337,7 +342,7 @@ fn assert_oracle_like_native(label: &str, session: &PlaterSession, oracle: Vec<u
     );
 }
 
-fn slice_session(session: &PlaterSession, plate: u32) -> Vec<u8> {
+fn slice_session(session: &mut PlaterSession, plate: u32) -> Vec<u8> {
     tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()
@@ -412,9 +417,9 @@ fn volume_offset_project(item: &str) -> Vec<u8> {
 fn plater_volume_offset_project_slices_like_native() {
     let input = volume_offset_project("1 0 0 0 1 0 0 0 1 0 0 0");
     let mut session = PlaterSession::load(input.clone()).unwrap();
-    assert_oracle_like_native("volume-offset", &session, input, 1);
+    assert_oracle_like_native("volume-offset", &mut session, input, 1);
     // A world move of the instance moves the build item the same way in the project's frame.
     session.translate_instance(0, 0, [10.0, -5.0, 0.0]).unwrap();
     let moved = volume_offset_project("1 0 0 0 1 0 0 0 1 10 -5 0");
-    assert_oracle_like_native("volume-offset-moved", &session, moved, 1);
+    assert_oracle_like_native("volume-offset-moved", &mut session, moved, 1);
 }

@@ -365,6 +365,10 @@ const _: ResolveExternalPerimeterFlow = resolve_external_perimeter_flow;
 
 /// `Flow::Flow(float, float, float)` spacing check and `Flow::mm3_per_mm()`
 /// (`Flow.cpp:58-59,207-237`) for `CalibUtils.cpp::update_speed_parameter`.
+pub(crate) fn calibration_auto_width(nozzle_diameter: f64) -> f64 {
+    Flow::auto_infill_width(nozzle_diameter)
+}
+
 pub(crate) fn calibration_flow_volume(
     line_width: f64,
     layer_height: f64,

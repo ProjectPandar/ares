@@ -264,6 +264,21 @@ pub(super) fn append(
         ));
     }
 
+    if super::calibration::mode(traversal) == crate::CalibMode::PaLine {
+        preamble::emit(&mut startup, state, traversal, metadata, first_layer_bounds)?;
+        sink.send(Stage1Msg::Direct {
+            bytes: std::mem::take(&mut startup),
+            filter_fan: false,
+        });
+        let mut pattern = Vec::new();
+        super::calibration_pa_line::emit(&mut pattern, state, traversal)?;
+        sink.send(Stage1Msg::Direct {
+            bytes: pattern,
+            filter_fan: false,
+        });
+        return Ok(0.0);
+    }
+
     let mut active_phase: Option<usize> = None;
     let mut phase_index = 0usize;
     let mut group_start = 0;

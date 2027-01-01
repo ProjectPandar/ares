@@ -10,6 +10,7 @@ import {
   createPlaterSessionEmptyWithProfiles,
   createPlaterSessionFromModelFiles,
   createPlaterSessionFromModelFilesWithProfiles,
+  createFlowRateCalibrationSession,
   createPressureAdvanceCalibrationSession,
   createTemperatureCalibrationSession,
 } from "./wasm/ares_wasm.js";
@@ -40,6 +41,7 @@ type Request = Extract<
       | "platerCreateFromModelFilesWithProfiles"
       | "platerCreateTemperatureCalibration"
       | "platerCreatePressureAdvanceCalibration"
+      | "platerCreateFlowRateCalibration"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
       | "platerProfileSettings";
@@ -127,7 +129,21 @@ export function handlePlaterSource(
       return;
     }
     case "platerCreatePressureAdvanceCalibration": {
-      const { sessionId, input, filename, catalog, selection, options, start, end, step } = request;
+      const {
+        sessionId,
+        input,
+        filename,
+        catalog,
+        selection,
+        options,
+        start,
+        end,
+        step,
+        mode,
+        printNumbers,
+        accelerations,
+        speeds,
+      } = request;
       replaceSession(
         sessions,
         sessionId,
@@ -141,6 +157,30 @@ export function handlePlaterSource(
             start,
             end,
             step,
+            mode,
+            print_numbers: printNumbers,
+            accelerations,
+            speeds,
+          }),
+        ),
+      );
+      return;
+    }
+    case "platerCreateFlowRateCalibration": {
+      const { sessionId, input, filename, catalog, selection, options, linear, pass, pattern } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createFlowRateCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            linear,
+            pass,
+            pattern,
           }),
         ),
       );

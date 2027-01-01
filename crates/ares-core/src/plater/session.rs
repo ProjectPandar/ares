@@ -107,6 +107,7 @@ pub struct PlaterSession {
     /// `Print::m_calib_params` (`Print.hpp:1588`, `Print.cpp:661-663`): the
     /// execution-local calibration of this session's next slice.
     pub(super) calibration: Option<crate::CalibParams>,
+    pub(super) calibration_notices: Vec<String>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -314,6 +315,7 @@ impl PlaterSession {
             auxiliary: Vec::new(),
             center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache::new(),
             calibration: None,
+            calibration_notices: Vec::new(),
         }
     }
 

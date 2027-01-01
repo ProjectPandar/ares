@@ -47,7 +47,9 @@ mod stl;
 mod stod;
 
 pub use ares_cad::{CadImportOptions, NamedMesh};
-pub use calibration::{CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits};
+pub use calibration::{
+    CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits, FlowRateParams,
+};
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
     ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, RuleRun, ValueChangeState,

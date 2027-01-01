@@ -164,7 +164,7 @@ fn window_saved_mode_cli_slice_matches_ares_session_slice_after_edit() {
             .build()
             .unwrap()
             .block_on(ares_core::slice_plater_plate(
-                &session,
+                &mut session,
                 PlaterSlice {
                     plate: Some(1),
                     overrides: &ConfigOverrides::default(),
@@ -223,7 +223,7 @@ fn window_saved_head_map_cli_slice_matches_ares_session_slice_after_edit() {
         .build()
         .unwrap()
         .block_on(ares_core::slice_plater_plate(
-            &session,
+            &mut session,
             PlaterSlice {
                 plate: Some(1),
                 overrides: &ConfigOverrides::default(),

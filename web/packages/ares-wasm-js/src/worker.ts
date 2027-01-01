@@ -385,6 +385,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerCreateFromModelFilesWithProfiles":
     case "platerCreateTemperatureCalibration":
     case "platerCreatePressureAdvanceCalibration":
+    case "platerCreateFlowRateCalibration":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
     case "platerProfileSettings":
@@ -395,6 +396,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
     case "platerScene":
+    case "platerTakeCalibrationEdits":
+    case "platerTakeCalibrationNotices":
     case "platerLayOnFacePlanes":
     case "platerInvalidValues":
     case "platerArrangeSettings":
@@ -412,8 +415,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "platerPlateTicks":
       return plateTicksResult(request, sessions, catalogs);
-    case "platerTakeCalibrationEdits":
-      return [JSON.parse(session(request.sessionId).takeCalibrationEdits()), []];
     case "platerPlateImexModes":
       return imexModesResult(request, sessions, catalogs);
     case "platerBrimEars":

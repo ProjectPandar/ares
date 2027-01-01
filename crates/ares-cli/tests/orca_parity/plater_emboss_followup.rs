@@ -154,5 +154,10 @@ fn emboss_text_delete_negative_volume_on_source_offset_object_slices_like_native
         "{matrix:?}"
     );
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("emboss-text-neg-delete-source-offset", &session, saved, 1);
+    assert_oracle_like_native(
+        "emboss-text-neg-delete-source-offset",
+        &mut session,
+        saved,
+        1,
+    );
 }
