@@ -1,5 +1,6 @@
 import type { PaintChannel, PaintedFacets } from "@ares-slicer/wasm";
 import * as THREE from "three";
+import { trackStroke } from "../state/undoRedo";
 
 /** One sampled ray hit along a drag (`ProjectedMousePosition`, GLGizmoPainterBase.hpp:282-287). */
 export interface PaintSample {
@@ -287,6 +288,7 @@ export class PaintedVolumes {
         previousStroke = new Promise<void>((resolve) => {
           active.done = resolve;
         });
+        trackStroke(previousStroke);
         const screen = { x: event.clientX, y: event.clientY };
         const shift = event.shiftKey;
         void previous.then(() => {
