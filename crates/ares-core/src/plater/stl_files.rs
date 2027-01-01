@@ -38,7 +38,7 @@ impl PlaterSession {
             |source| crate::project_slice::load_profile_project(&source),
         )?;
         project.place_stl_files(options);
-        Ok(Self::with_stl_model(project))
+        Self::with_stl_model(project).with_new_project_tower()
     }
 
     pub fn load_model_files(
@@ -63,7 +63,7 @@ impl PlaterSession {
             |source| crate::project_slice::load_profile_project(&source),
         )?;
         project.place_stl_files(options);
-        Ok(Self::with_stl_model(project))
+        Self::with_stl_model(project).with_new_project_tower()
     }
 
     /// Opens an empty plater session with the selected presets, for one geometry load on an empty page.
@@ -77,7 +77,7 @@ impl PlaterSession {
             &super::NO_EDITS,
             |source| crate::project_slice::load_profile_project(&source),
         )?;
-        Ok(Self::with_stl_model(project))
+        Self::with_stl_model(project).with_new_project_tower()
     }
 
     pub(super) fn with_stl_model(project: Project) -> Self {

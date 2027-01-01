@@ -120,6 +120,7 @@ mod snapshot;
 mod spiral_vase;
 mod split;
 mod stl_files;
+mod tower_places;
 pub use stl_files::{StlFile, StlImportOptions};
 pub(crate) mod transformation;
 

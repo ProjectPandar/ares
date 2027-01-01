@@ -2,8 +2,7 @@
 //! (`GLCanvas3D::reload_scene`, `GLCanvas3D.cpp:3564-3663`; `load_wipe_tower_preview`,
 //! `3DScene.cpp:987-1052`; `GLCanvas3D::get_wipe_tower_info`, `GLCanvas3D.cpp:6149-6185`;
 //! `WipeTower::get_arrange_polygon`, `ArrangeJob.cpp:122-145`), `prepare_wipe_tower`
-//! (`ArrangeJob.cpp:442-528`) with `estimate_wipe_tower_info` (`:416-430`), and the tower
-//! position of a plate the arrange adds (`PartPlateList::create_plate`, `PartPlate.cpp:6644-6646`).
+//! (`ArrangeJob.cpp:442-528`) with `estimate_wipe_tower_info` (`:416-430`).
 
 use std::collections::BTreeSet;
 
@@ -372,34 +371,5 @@ impl PlaterSession {
             unlocked += 1;
         }
         Ok(items)
-    }
-
-    /// `create_plate`'s `set_default_wipe_tower_pos_for_plate(new_index, true)` for each plate from
-    /// `first` on: the stored positions resized to the plates, the new plates' positions set.
-    pub(in crate::plater) fn place_new_towers(
-        &self,
-        config: &DynamicPrintConfig,
-        positions: &mut TowerPositions,
-        first: usize,
-    ) -> Result<(), SliceError> {
-        let zones = self.plates.imex_zones(&self.project, config);
-        for plate in first..self.plates.plates.len() {
-            let count = plate + 1;
-            for values in [&mut positions.0, &mut positions.1] {
-                let front = values[0];
-                values.resize(count, front);
-            }
-            let towers = Towers {
-                plates: &self.plates,
-                project: &self.project,
-                config,
-                positions: (&positions.0, &positions.1),
-                zones: &zones,
-            };
-            let [x, y] = towers.default_position(plate)?;
-            set_at(&mut positions.0, plate, f64::from(x as f32));
-            set_at(&mut positions.1, plate, f64::from(y as f32));
-        }
-        Ok(())
     }
 }
