@@ -1,6 +1,7 @@
 import type { ModelFileDecisions, PlaterSession, ProfileSliceOptions, Scene } from "@ares-slicer/wasm";
 import { readArrangeSettings } from "./arrange";
-import { beginSessionImport, handOffPreviousSession, invalidValuesWarning } from "./importSession";
+import { beginSessionImport, handOffPreviousSession } from "./importSession";
+import { invalidValuesWarning } from "./loadText";
 import { askFileDecisions } from "./modelFileQuestions";
 import { mergeWipeTowerNotices } from "./platesNotices";
 import { presetCatalog } from "./presetCatalog";
@@ -30,7 +31,15 @@ async function modelProfileRequest(selection: PresetSelection) {
 /** `Plater::load_files` for a named model file (OBJ, AMF, DRC, OLTP or STL). */
 export async function importModelFile(file: File, savedDecisions?: ModelFileDecisions) {
   const isCurrent = beginSessionImport();
-  useApp.setState({ loadingFile: true, loadError: undefined, loadWarning: undefined, saveError: undefined });
+  useApp.setState({
+    loadingFile: true,
+    loadError: undefined,
+    loadWarning: undefined,
+    invalidValues: undefined,
+    plateInfoNotice: undefined,
+    exportFinishedNotice: undefined,
+    saveError: undefined,
+  });
   let handleId: number | null = null;
   let candidate: PlaterSession | null = null;
   try {
@@ -85,13 +94,8 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
     const selected = plater ? await plater.selectPlate(0) : null;
     if (!isCurrent()) return;
     const scene: Scene = { ...finished, settings: null, wipeTower: selected?.wipeTower };
-    const loadWarning =
-      [
-        info.colorsDropped ? "The colours were left out of this model." : undefined,
-        plater && invalidValuesWarning(await plater.invalidValues()),
-      ]
-        .filter(Boolean)
-        .join("\n\n") || undefined;
+    const loadWarning = info.colorsDropped ? "The colours were left out of this model." : undefined;
+    const invalidValues = plater ? invalidValuesWarning(await plater.invalidValues()) : undefined;
     const arrange = plater ? await readArrangeSettings(plater) : null;
     if (!isCurrent()) return;
     const previous = useApp.getState().plater;
@@ -116,6 +120,9 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       overrides: {},
       slice: { status: "idle" },
       loadWarning,
+      invalidValues,
+      plateInfoNotice: undefined,
+      exportFinishedNotice: undefined,
       wipeTowerNotices: mergeWipeTowerNotices([], selected?.wipeTowerNotices ?? []),
       ...(selected?.spiralVaseNotices?.length ? { spiralVasePrompt: selected.spiralVaseNotices } : {}),
     });

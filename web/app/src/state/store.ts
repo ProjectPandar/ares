@@ -7,6 +7,7 @@ import type {
   ConfigOverrides,
   CoordinateType,
   FilamentSlotState,
+  FlushingVolumes,
   InstanceKey,
   InstalledPrinters,
   NozzleCountState,
@@ -47,12 +48,6 @@ import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 import type { ArchivePrompt } from "./zipArchive";
 
 export type Theme = "dark" | "light";
-
-export interface FixModelNotice {
-  id: number;
-  level: "info" | "warning";
-  text: string;
-}
 
 /** Settings visibility of ModeSwitchButton (`comSimple`..`comExpert`). */
 export type ViewMode = "simple" | "advanced" | "expert";
@@ -239,22 +234,32 @@ export interface AppState {
   dismissedSimplifyNotices: number[];
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`). */
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
-  /** Fix Model result and painting-removed notifications (`GUI_ObjectList.cpp:6555-6589`). */
-  fixModelNotices: FixModelNotice[];
+  /** CgalFinished result message (`GUI_ObjectList.cpp:6555-6589`), PrintInfoShort 5 s. */
+  cgalFinishedNotice: string | null;
+  /** CustomSupportsAndSeamRemovedAfterRepair (`Plater.cpp:22354-22360`), PrintInfo 10 s. */
+  paintingRemovedNotice: string | null;
   /** Object shown by `show_object_info` for the load itself, cleared by selection/Escape. */
   objectInfoLoad: number | null;
   /** The open Calibration menu dialog (`MainFrame::run_calibration`). */
   calibrationDialog: "temperature" | "pressureAdvance" | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
+  /** Invalid values found in the 3MF (`Plater.cpp:9466-9481`), an Error notice. */
+  invalidValues?: string;
   /** Window STL export notifications (`Plater::export_stl`). */
   exportNotices?: string[];
+  /** Arrange/orient warnings from the last job (`BBLPlateInfo`). */
+  plateInfoNotice?: string;
+  /** G-code export finished notice (`NotificationManager::push_exporting_finished_notification`). */
+  exportFinishedNotice?: string;
   /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
   mixedSublayerWarning: boolean;
   /** Latest live `Print::validate` result (`Plater.cpp:11525-11560`). */
   liveValidation?: LiveValidationState;
   /** The Filament grouping dialog opened from a placement notice's regroup link. */
   plateGroupingDialog: GroupingInput | null;
+  /** The flushing volumes dialog opened from the zero-flush notice's link. */
+  flushingVolumesDialog: FlushingVolumes | null;
   filamentSelection: FilamentSelection[];
   /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
   layerRangeSelection: LayerRangeSelection | null;
@@ -264,6 +269,8 @@ export interface AppState {
   clipboardKind: ClipboardKind;
   /** Incremented when a Layers/range focus closes the open gizmo (`GLCanvas3D.cpp:6250-6256`). */
   gizmoReset: number;
+  /** The open viewport gizmo (`GLGizmosManager::m_current`); `assemble` hides object info. */
+  activeGizmo: string | null;
   /** Open Clone dialog: the selected instances, or null. */
   cloneDialog: InstanceKey[] | null;
   /** Open Rename dialog (`ObjectList::rename_item`), with the target object/part and current name. */
@@ -401,6 +408,7 @@ export const useApp = create<AppState>(() => ({
   plateGrouping: null,
   plateGroupingRevision: 0,
   plateGroupingDialog: null,
+  flushingVolumesDialog: null,
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,
@@ -413,7 +421,8 @@ export const useApp = create<AppState>(() => ({
   simplifyNotice: null,
   dismissedSimplifyNotices: [],
   wipeTowerNotices: [],
-  fixModelNotices: [],
+  cgalFinishedNotice: null,
+  paintingRemovedNotice: null,
   objectInfoLoad: null,
   calibrationDialog: null,
   mixedSublayerWarning: false,
@@ -425,6 +434,7 @@ export const useApp = create<AppState>(() => ({
   coordinates: "world",
   clipboardKind: "none",
   gizmoReset: 0,
+  activeGizmo: null,
   cloneDialog: null,
   renameDialog: null,
   plateNameDialog: null,

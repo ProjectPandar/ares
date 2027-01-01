@@ -149,6 +149,31 @@ pub(in crate::project_slice) fn apply_plate(
         Some(Err(error)) => return Err(error),
         None => base_report_config.expect("non-placement volume checks ran"),
     };
+    let blocking_message = placement.plate.filament_printable.clone().or_else(|| {
+        placement.plate.mixed_filament_broken_used.then(|| {
+            placement
+                .plate
+                .mixed_filament_broken
+                .clone()
+                .unwrap_or_else(|| crate::plater::MIXED_FILAMENT_BROKEN_TEXT.to_owned())
+        })
+    });
+    if let Some(message) = blocking_message {
+        let error = crate::print::validate::placement_validation_error(
+            &resolved.views.full,
+            plate_id,
+            message,
+        )
+        .with_validation_placement(placement.clone());
+        return Ok(AppliedPlate {
+            report_config: ReportConfig::from_project(&project, 0, sliced_count),
+            project,
+            resolved,
+            validation_warnings: Vec::new(),
+            placement,
+            blocking_error: Some(error),
+        });
+    }
     super::super::belt::admit(&project, &resolved).map_err(|error| {
         if placement_checks {
             error.with_validation_placement(placement.clone())

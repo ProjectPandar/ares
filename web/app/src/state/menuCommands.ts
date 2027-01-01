@@ -1,5 +1,6 @@
 /** Object/part/plate rename, Order By and cut-info invalidation. */
 import { slicePlate } from "./actions";
+import { refuseWhenGizmoOpen } from "./toolbarConflict";
 import { applyLayout, applyLayoutKeepingSlices } from "./plates";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
@@ -75,6 +76,7 @@ export async function renamePlate(plate: number, name: string) {
 }
 
 export async function orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean) {
+  if (refuseWhenGizmoOpen()) return;
   const { plater, scene, currentPlate } = useApp.getState();
   if (!plater || !scene) return;
   const before = scene.objects.map(({ id }) => id);

@@ -1,3 +1,4 @@
+use crate::options::effective_filament_type;
 use crate::{Project, SliceError, filament_mixer, project::raw_settings::RawConfigValue};
 
 use super::manual_filament;
@@ -39,11 +40,7 @@ pub(super) fn check_plate(project: &Project, plate_index: u32) -> Result<(), Sli
                 .get(slot)
                 .or_else(|| supports.first())
                 .is_some_and(|value| value.0);
-            let kind = match (support, raw_type.as_str()) {
-                (true, "PLA") => "PLA-S".to_owned(),
-                (true, "PA") => "PA-S".to_owned(),
-                _ => raw_type,
-            };
+            let kind = effective_filament_type(None, &raw_type, support).value;
             if kind.is_empty() {
                 "PLA".to_owned()
             } else {

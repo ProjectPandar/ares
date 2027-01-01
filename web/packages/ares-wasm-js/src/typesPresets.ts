@@ -152,3 +152,10 @@ export interface MissingParent {
   name: string;
   parent: string;
 }
+
+/** `parsePresetImport` result: accepted bundles and the native imported-file count. */
+export interface PresetImportResult {
+  imported: number;
+  bundles: ParsedPresetBundle[];
+  accepted: number[];
+}

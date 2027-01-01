@@ -67,3 +67,23 @@ test("Auto Orient remains available for a selected object without changing the s
     page.getByRole("toolbar", { name: "Main toolbar" }).getByRole("button", { name: "Auto orient", exact: true }),
   ).toBeEnabled();
 });
+
+test("Auto Orient reports locked current plate and locked selection notices", async ({ page }) => {
+  test.setTimeout(180_000);
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+  await openTiltedPrism(page);
+  await page.getByRole("button", { name: "Lock plate 1" }).click();
+  const before = await matrices(page);
+  await page.keyboard.press("Shift+q");
+  const notice = page.getByTestId("plate-info-notice");
+  await expect(notice).toContainText("This plate is locked.\nCannot auto-orient on this plate.");
+  expect(await matrices(page)).toEqual(before);
+  const object = page.getByTestId("object-list").getByRole("treeitem").nth(1);
+  await object.click();
+  await page.keyboard.press("q");
+  await expect(notice).toContainText(
+    "All the selected objects are on a locked plate.\nCannot auto-orient these objects.",
+  );
+  expect(await matrices(page)).toEqual(before);
+});

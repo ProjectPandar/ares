@@ -16,7 +16,7 @@ pub(super) struct SceneMetadata<'a> {
     pub(super) plates: Vec<ScenePlate>,
     pub(super) settings: Option<SceneSettings<'a>>,
     #[serde(rename = "substitutedSettings", skip_serializing_if = "Vec::is_empty")]
-    pub(super) substituted_settings: Vec<&'a str>,
+    pub(super) substituted_settings: Vec<&'a ares_core::ConfigSubstitution>,
     #[serde(rename = "filamentSlots", skip_serializing_if = "Option::is_none")]
     pub(super) filament_slots: Option<ares_core::FilamentSlots>,
     #[serde(rename = "modelFile", skip_serializing_if = "Option::is_none")]
@@ -47,6 +47,12 @@ pub(super) struct SceneObject<'a> {
     /// `ModelObject::is_cut`: valid cut information is attached.
     #[serde(rename = "isCut")]
     pub(super) is_cut: bool,
+    /// `ModelObject::has_connectors`: cut connector information is present.
+    #[serde(rename = "hasCutConnectors")]
+    pub(super) has_cut_connectors: bool,
+    /// `GLGizmoSimplify::add_simplify_suggestion_notification` (one volume, >= 1,000,000 triangles).
+    #[serde(rename = "simplifySuggestion")]
+    pub(super) simplify_suggestion: bool,
     /// `ModelObject::layer_height_profile` has more than four values.
     #[serde(rename = "hasVariableLayer")]
     pub(super) has_variable_layer: bool,
