@@ -51,6 +51,7 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await commit(outer(page), "150");
   await expect(outer(page)).toHaveValue("150");
   await expect(sync(page)).toBeVisible();
+  await expect(sync(page)).toBeEnabled();
   await sync(page).click();
   const ask = dialog(page);
   await expect(ask).toBeVisible();
@@ -63,6 +64,13 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await expect(row).toContainText("200");
   const check = row.getByRole("checkbox");
   await expect(check).toBeChecked();
+  await ask.getByRole("button", { name: "No", exact: true }).click();
+  await expect(ask).toHaveCount(0);
+  await variant(page, "Right SF").check();
+  await expect(outer(page)).toHaveValue("200");
+  await variant(page, "Left SF").check();
+  await sync(page).click();
+  await expect(ask).toBeVisible();
   await ask.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(ask).toHaveCount(0);
   await expect(variant(page, "Left SF")).toBeChecked();
@@ -71,15 +79,12 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await variant(page, "Right SF").check();
   await expect(outer(page)).toHaveValue("150");
   await variant(page, "Left SF").check();
-  await commit(outer(page), "160");
-  await sync(page).click();
-  await expect(ask).toBeVisible();
-  await ask.getByRole("button", { name: "No", exact: true }).click();
-  await expect(ask).toHaveCount(0);
+  await commit(outer(page), "200");
+  await expect(outer(page)).toHaveValue("200");
   await variant(page, "Right SF").check();
-  await expect(outer(page)).toHaveValue("150");
+  await commit(outer(page), "170");
+  await expect(outer(page)).toHaveValue("170");
   await variant(page, "Left SF").check();
-  await commit(outer(page), "150");
   await variant(page, "Right SF").check();
   await sync(page).click();
   const notice = page.getByRole("dialog", { name: "Copy parameters", exact: true });
@@ -90,6 +95,7 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await commit(outer(page), "200");
   await variant(page, "Right SF").check();
   await commit(outer(page), "170");
+  await expect(outer(page)).toHaveValue("170");
   await variant(page, "Left SF").check();
   await sync(page).click();
   await expect(notice).toContainText("No modifications need to be copied.");
@@ -97,6 +103,7 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await process(page).getByRole("tab", { name: "Quality", exact: true }).click();
   const flow = process(page).getByRole("textbox", { name: "top_solid_infill_flow_ratio", exact: true });
   await commit(flow, "1.1");
+  await expect(flow).toHaveValue("1.1");
   await process(page).getByRole("tab", { name: "Speed", exact: true }).click();
   await sync(page).click();
   await expect(notice).toContainText("No modifications need to be copied.");
