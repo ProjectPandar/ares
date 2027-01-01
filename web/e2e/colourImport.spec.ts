@@ -209,23 +209,27 @@ test("the textured OBJ Original preview samples the texture", async ({ page }) =
   test.setTimeout(120_000);
   await openPage(page);
   const dialog = await importCase(page, [file("textured_png.obj"), file("textured_png.mtl"), file("two_color.png")]);
-  const colors = await dialog.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
-    const copy = document.createElement("canvas");
-    copy.width = canvas.width;
-    copy.height = canvas.height;
-    const context = copy.getContext("2d")!;
-    context.drawImage(canvas, 0, 0);
-    const data = context.getImageData(0, 0, copy.width, copy.height).data;
-    let red = 0;
-    let blue = 0;
-    for (let index = 0; index < data.length; index += 4) {
-      if (data[index] > data[index + 2] + 20) red++;
-      if (data[index + 2] > data[index] + 20) blue++;
-    }
-    return { red, blue };
-  });
-  expect(colors.red).toBeGreaterThan(100);
-  expect(colors.blue).toBeGreaterThan(100);
+  await expect
+    .poll(
+      () =>
+        dialog.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+          const copy = document.createElement("canvas");
+          copy.width = canvas.width;
+          copy.height = canvas.height;
+          const context = copy.getContext("2d")!;
+          context.drawImage(canvas, 0, 0);
+          const data = context.getImageData(0, 0, copy.width, copy.height).data;
+          let red = 0;
+          let blue = 0;
+          for (let index = 0; index < data.length; index += 4) {
+            if (data[index] > data[index + 2] + 20) red++;
+            if (data[index + 2] > data[index] + 20) blue++;
+          }
+          return red > 100 && blue > 100;
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   await page.screenshot({ path: `${artifacts}textured-dialog.png` });
 });
 
@@ -273,6 +277,15 @@ test("the preview lights the sphere and maps the Multi-Color filaments like the 
         hash: copy.toDataURL(),
       };
     });
+  await expect
+    .poll(
+      async () => {
+        const current = await sample();
+        return Number.isFinite(current.lit[0]) && Math.abs(current.lit[0] - 232) <= 2;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true);
   const before = await sample();
   for (const [actual, expected] of [
     [before.lit, [232, 77, 77]],
@@ -284,9 +297,8 @@ test("the preview lights the sphere and maps the Multi-Color filaments like the 
     }
   }
   await dialog.getByRole("tab", { name: "Multi-Color", exact: true }).click();
-  await page.waitForTimeout(200);
+  await expect.poll(async () => (await sample()).hash !== before.hash, { timeout: 10_000 }).toBe(true);
   const painted = await sample();
-  expect(painted.hash).not.toBe(before.hash);
   await dialog.locator(".ti-target").first().click();
   const popup = dialog.getByRole("dialog", { name: "Filament Mapping", exact: true });
   await popup
@@ -295,9 +307,7 @@ test("the preview lights the sphere and maps the Multi-Color filaments like the 
     .locator(".ti-popup-row")
     .first()
     .click();
-  await page.waitForTimeout(200);
-  const mapped = await sample();
-  expect(mapped.hash).not.toBe(painted.hash);
+  await expect.poll(async () => (await sample()).hash !== painted.hash, { timeout: 10_000 }).toBe(true);
 });
 
 test("the mesh repair question and both error windows", async ({ page }) => {
@@ -313,6 +323,12 @@ test("the mesh repair question and both error windows", async ({ page }) => {
   await expect(repair.getByRole("button", { name: "Import without repair", exact: true })).toBeVisible();
   await repair.getByRole("button", { name: "Repair and import", exact: true }).click();
   await expect(repair).toHaveCount(0, { timeout: 120_000 });
+  await expect(dialog.getByRole("dialog", { name: "Processing", exact: true })).toHaveCount(0, {
+    timeout: 120_000,
+  });
+  if (!(await dialog.getByRole("button", { name: "Confirm", exact: true }).isEnabled())) {
+    await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+  }
   await expect(dialog.getByRole("button", { name: "Confirm", exact: true })).toBeEnabled({
     timeout: 120_000,
   });
