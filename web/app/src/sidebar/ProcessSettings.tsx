@@ -217,6 +217,7 @@ export function ProcessSettings({
         </dialog>
       )}
       <SettingsPages
+        rememberAs="process"
         pages={PROCESS_PAGES}
         empty={empty}
         context={values && { values, overrides, variantSlot: slot }}
