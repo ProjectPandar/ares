@@ -257,3 +257,19 @@ for (const [name, open] of Object.entries(windows))
     await page.screenshot({ path: `${DIR}${name}.png` });
     expect(await misfits(shown)).toEqual([]);
   });
+
+test("the save destination's labels stay on one line", async ({ page }) => {
+  await start(page);
+  await button(page, "Save As");
+  const text = dialog(page, "Save preset").getByText("Preset Inside Project", { exact: true });
+  expect((await text.boundingBox())!.height).toBeLessThan(30);
+});
+
+test("the unit stands beside the primitive's size", async ({ page }) => {
+  await start(page);
+  await openPrimitive(page, "Cube");
+  const size = dialog(page, "Cube");
+  const input = (await size.getByRole("textbox", { name: "X", exact: true }).boundingBox())!;
+  const unit = (await size.getByText("mm", { exact: true }).first().boundingBox())!;
+  expect(unit.x).toBeGreaterThanOrEqual(input.x + input.width);
+});
