@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { enterAssembly, host, picks, tree } from "./assemblyPage";
+import { enterAssembly, picks, tree } from "./assemblyPage";
 import { pixel } from "./pixels";
 import { shownTab } from "./shownTab";
 import { expectNoOverlap } from "./touch";
@@ -62,8 +62,7 @@ test("assembly filament strip assigns slots to objects, parts and keys and undo"
   await expect
     .poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.volumes[0]?.effectiveFilament)
     .toBe(2);
-  const canvas = (await host(page).locator("canvas").boundingBox())!;
-  await page.mouse.click(canvas.x + canvas.width - 40, canvas.y + canvas.height - 40);
+  await page.keyboard.press("Escape");
   const beforeEmpty = await probe(page);
   await buttons.nth(1).click();
   expect(await probe(page)).toEqual(beforeEmpty);
