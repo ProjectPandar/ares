@@ -56,3 +56,65 @@ export interface ProjectPresetPrompt {
   actions: PresetUnsavedAction[];
   remember: boolean;
 }
+
+export interface FilamentCreateInput {
+  vendor: string;
+  custom_vendor: boolean;
+  filament_type: string;
+  serial: string;
+  has_selection: boolean;
+}
+export interface FilamentCreatePlan {
+  vendor: string;
+  filament_type: string;
+  serial: string;
+  preset_name: string;
+  alias_exists: boolean;
+}
+export interface PrinterPresetRow {
+  printer: string;
+  preset: string;
+}
+export interface FilamentBaseChoice {
+  label: string;
+  filament_id: string;
+  printers: PrinterPresetRow[];
+}
+export interface PrinterFilamentChoice {
+  printer: string;
+  presets: string[];
+}
+export interface FilamentCreateChoices {
+  vendors: string[];
+  blocked_keys: number[];
+  types: string[];
+  base: FilamentBaseChoice[];
+  by_printer: PrinterFilamentChoice[];
+}
+export interface FilamentCloneRow {
+  preset: string;
+  compatible_printer: string;
+  decision: "ask" | "force" | "skip";
+}
+export interface CloneFilamentPresetsRequest {
+  rows: FilamentCloneRow[];
+  name: string;
+  filament_id: string;
+  vendor: string;
+  filament_type: string;
+}
+export interface FilamentCloneRowResult {
+  preset: string;
+  compatible_printer: string;
+  name: string;
+  document: Record<string, unknown> | null;
+  taken: string | null;
+  skipped: boolean;
+}
+export interface ClonePresetsResult {
+  rows: FilamentCloneRowResult[];
+}
+export interface CustomFilament {
+  name: string;
+  id: string;
+}

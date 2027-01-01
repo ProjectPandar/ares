@@ -83,3 +83,7 @@ path = "tests/object_table.rs"
 [[test]]
 name = "hidden_gcode_flavors"
 path = "tests/hidden_gcode_flavors.rs"
+
+[[test]]
+name = "user_filament_rules"
+path = "tests/user_filament_rules.rs"

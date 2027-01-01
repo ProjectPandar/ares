@@ -12,8 +12,9 @@ use crate::profiles::ProfileKind;
 use std::collections::{BTreeMap, btree_map::Entry};
 
 use crate::{
-    PresetAdmissionError, PresetAdmissionReason, SliceError, profiles::SourceIdentity,
-    project::raw_settings::ProjectSettingsRaw,
+    PresetAdmissionError, PresetAdmissionReason, SliceError,
+    profiles::SourceIdentity,
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
 pub(super) fn kind_name(kind: ProfileKind) -> &'static str {
@@ -284,6 +285,20 @@ impl Catalog {
             !(crate::options::legacy::erases_percentage_for_absolute_keys(key)
                 && value.token().is_some_and(|token| token.contains('%')))
         });
+        if scope == Scope::User
+            && key.0 == ProfileKind::Filament
+            && document.inherits.as_deref().is_none_or(str::is_empty)
+            && document.fields.get("compatible_printers").is_none_or(
+                |value| matches!(value, RawConfigValue::List(values) if values.is_empty()),
+            )
+            && let Some((_, suffix)) = document.name.split_once('@')
+            && !suffix.is_empty()
+        {
+            document.fields.insert(
+                "compatible_printers".to_owned(),
+                RawConfigValue::List(vec![RawConfigValue::Text(suffix.to_owned())]),
+            );
+        }
         let position = self.records.len();
         let (kind, identity) = key;
         let Entry::Vacant(scoped) = self.index.entry((scope, kind, identity.clone())) else {

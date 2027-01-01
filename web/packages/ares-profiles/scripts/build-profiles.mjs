@@ -51,6 +51,24 @@ export function profiles() {
   return { id, name: index.name, version: index.version, description: index.description };
 });
 writeFileSync(`${dist}models.js`, jsonModule(models));
+const filamentIdTable = [];
+const seen = new Set();
+for (const id of ids) {
+  const index = readJson(`${profiles}/${id}.json`);
+  for (const { sub_path: subPath } of index.filament_list ?? []) {
+    const value = readJson(`${profiles}/${id}/${subPath}`);
+    const name = typeof value.name === "string" ? value.name : "";
+    const filamentId = typeof value.filament_id === "string" ? value.filament_id : "";
+    const at = name.indexOf("@");
+    if (at < 0 || !filamentId || filamentId === "null") continue;
+    const prefix = name.slice(0, Math.max(0, at - 1));
+    const key = prefix + "\0" + filamentId;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    filamentIdTable.push({ name: prefix, filament_id: filamentId });
+  }
+}
+filamentIdTable.sort((a, b) => a.name.localeCompare(b.name) || a.filament_id.localeCompare(b.filament_id));
 
 const loaders = ids.map((id) => `  ${JSON.stringify(id)}: () => import("./vendors/${moduleName(id)}.js"),`).join("\n");
 writeFileSync(
@@ -58,6 +76,8 @@ writeFileSync(
   `export const ORCA_SLICER_COMMIT = ${JSON.stringify(commit)};
 
 export const vendors = ${JSON.stringify(summaries, null, 2)};
+
+export const FILAMENT_ID_TABLE = ${JSON.stringify(filamentIdTable)};
 
 const loaders = {
 ${loaders}

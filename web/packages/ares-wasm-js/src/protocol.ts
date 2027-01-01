@@ -612,5 +612,17 @@ export type WorkerRequest =
     }
   | { id: number; kind: "canExportToolpaths" }
   | { id: number; kind: "exportToolpathsObj"; filename: string }
+  | { id: number; kind: "catalogFilamentCreateChoices"; catalogId: number; filamentType: string; installed?: string[] }
+  | { id: number; kind: "catalogFilamentCreatePlan"; catalogId: number; request: string }
+  | {
+      id: number;
+      kind: "catalogFilamentCreateId";
+      catalogId: number;
+      presetName: string;
+      tableJson: string;
+      timestamp?: string;
+    }
+  | { id: number; kind: "catalogCloneFilamentPresets"; catalogId: number; request: string }
+  | { id: number; kind: "catalogCustomFilaments"; catalogId: number }
   | MeasureWorkerRequest;
 export type { RequestBody, WorkerResponse } from "./workerMessages.js";
