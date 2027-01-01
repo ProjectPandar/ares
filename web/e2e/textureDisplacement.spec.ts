@@ -789,3 +789,61 @@ test("the footer stays visible and uncovered with More settings open at desktop 
     }
   }
 });
+
+test("Mapping chooses the four working projections and captures the current view for From view", async ({ page }) => {
+  test.setTimeout(300_000);
+  const work = fresh("texture-displacement", "mapping");
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  await panel.getByRole("button", { name: "More settings", exact: true }).click();
+  const mapping = panel.getByRole("group", { name: "Mapping", exact: true });
+  for (const name of ["Triplanar (blended)", "Cylindrical", "Spherical", "From view"])
+    await expect(mapping.getByRole("button", { name, exact: true })).toBeVisible();
+  await mapping.getByRole("button", { name: "Cylindrical", exact: true }).click();
+  const saved = `${work}cyl.3mf`;
+  await saveProjectAs(page, saved);
+  expect((textureState(saved).layers[0] as unknown as { projection_method: number }).projection_method).toBe(1);
+  await mapping.getByRole("button", { name: "From view", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Capture current view", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Capture current view", exact: true }).click();
+  await expect(panel.getByRole("checkbox", { name: "Project only on visible", exact: true })).toBeVisible();
+  const fromView = `${work}view.3mf`;
+  await saveProjectAs(page, fromView);
+  const layer = textureState(fromView).layers[0] as unknown as {
+    projection_method: number;
+    view_project_right: number[];
+    view_project_up: number[];
+  };
+  expect(layer.projection_method).toBe(4);
+  expect(layer.view_project_right).toHaveLength(3);
+  expect(layer.view_project_up).toHaveLength(3);
+  expect(Math.abs(layer.view_project_up[2] ?? 0)).toBeGreaterThan(0.1);
+});
+
+test("Face and Connected area switch the paint tool and show the angle threshold", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  const brush = panel.getByRole("button", { name: "Brush", exact: true });
+  const face = panel.getByRole("button", { name: "Face", exact: true });
+  const area = panel.getByRole("button", { name: "Connected area", exact: true });
+  await expect(brush).toBeVisible({ timeout: 60_000 });
+  await expect(brush).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("textbox", { name: "Brush size", exact: true })).toBeVisible();
+  await face.click();
+  await expect(face).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("textbox", { name: "Brush size", exact: true })).toHaveCount(0);
+  await area.click();
+  await expect(area).toHaveAttribute("aria-pressed", "true");
+  const angle = panel.getByRole("textbox", { name: "Angle threshold", exact: true });
+  await expect(angle).toHaveValue("30°");
+  await expect(angle.locator("..")).toHaveAttribute(
+    "title",
+    "Angle threshold - the fill stops at edges sharper than this",
+  );
+  await brush.click();
+  await expect(panel.getByRole("textbox", { name: "Brush size", exact: true })).toBeVisible();
+  await expect(panel.getByRole("textbox", { name: "Angle threshold", exact: true })).toHaveCount(0);
+});
