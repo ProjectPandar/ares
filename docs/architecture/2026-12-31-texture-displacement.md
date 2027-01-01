@@ -333,7 +333,7 @@ Design answers (`GLGizmoTextureDisplacement.cpp:2422-2620`, `TextureDisplacement
 - Cancels: every `rebuild_preview()` and `on_shutdown()` increments the shared `m_preview_generation` (`:597`, `:2428`); the worker's `still_wanted` aborts at the next poll, stale completions are dropped and mark a rerun, and `cancel_all` delivers `finalize(canceled)` as an empty result (`TextureDisplacementPreviewJob.cpp:47-80`).
 - While running: the old preview stays (or the base model if none); no progress status is posted; an empty/cancelled result keeps the old preview and only a current non-empty result replaces it (`:2574-2612`).
 - Paint colours: `color_settings_for(*owner)` gives palette, pure palette and despeckle (`:5752-5761`); the job builds quantizers once and writes index+1 per triangle, and the handler groups runs with index 0 as neutral 0.8 grey and others as their palette RGB (`:2470-2498`); no mixed slots are created by a preview.
-- Resolution: the original preview runs Bake's `build_texture_displacement()` with `v2_max_triangles_k = 0` (`:2525-2527`), full resolution with no export budget/simplification/repair (measured: one-part-input preview 229,376 triangles against Bake's 5,000); constants: 8 layers, 64 palette entries, 2048 px height upload, 24 parallax steps, `PREFER_PURE_DE = 2.0`, refine auto `v2_refine_mm = 0`. Our shared core run uses Bake's options unchanged (auto budget `v2_max_triangles_k = -1` -> `recommend_v2_resolution`: 5 k budget for one-part; refine length `max(0.05, rec.edge_mm)`, repair included), so the Normal preview equals the Bake mesh as the P2 proof requires; this is the one deliberate deviation from `:2525-2527` (open question to Lead).
+- Resolution: the preview runs Bake's `build_texture_displacement()` with `v2_max_triangles_k = 0` (`:2525-2527`), full resolution with no export budget/simplification/repair (measured: one-part-input preview 229,376 triangles against Bake's 5,000); constants: 8 layers, 64 palette entries, 2048 px height upload, 24 parallax steps, `PREFER_PURE_DE = 2.0`, refine auto `v2_refine_mm = 0`. The caller passes the options to `compute_texture_parts(object, &options, progress)`; `preview_texture_displacement` sets `v2_max_triangles_k = 0` when `pipeline_v2`.
 - Undo/switch/close: undo reload calls `update_from_model_object(false)` and rebuilds; switching object reopens via `on_shutdown()` which bumps generation, clears preview models and pending work, and the completion handler refuses to queue when not On (`:581-600`, `:2502`).
 
 
@@ -383,12 +383,17 @@ Design answers (`GLGizmoTextureDisplacement.cpp:2422-2620`, `TextureDisplacement
    queueing a follow-up (`:2502`). On close the in-flight job aborts at its
    next poll and its result is ignored.
 
-Core: `compute_texture_parts(object, progress)` in
+Core: `compute_texture_parts(object, &options, progress)` in
 `crates/ares-core/src/plater/texture_displacement/compute.rs` is the one run
 shared by `bake_texture_displacement` and `preview_texture_displacement`
 (`preview.rs`, takes `&self`, returns the meshes and palette, never edits the
-project). Both call the same run with the same options;
-`build_texture_displacement` is the one pipeline in both paths.
+project). The preview passes its full-resolution options (`v2_max_triangles_k
+= 0`); `build_texture_displacement` is the one pipeline in both paths.
+Meshes cross wasm-bindgen as typed arrays (`Float32Array` vertices,
+`Uint32Array` indices sorted by palette entry, flattened `(entry, start,
+count)` runs, `Float32Array` palette), transferred from the worker; the page
+builds one indexed geometry with one `addGroup` per run and one
+`MeshStandardMaterial` per entry, no unindexed copy or vertex colours.
 
 Page: the View row has Normal (default) and Fast plus the Auto checkbox
 (tooltips from `:7600-7626`). Normal preview runs in the plater worker
@@ -409,16 +414,43 @@ Prepare view's own, so the shading matches the rest of the model. Checker,
 Distortion and Wireframe remain for P4; LSCM/Model UV/From view Fast paths
 stay on the triplanar shader until those mappings are wired.
 
-Measurements (headless Chromium 156, SwiftShader, CPUs 16-19, one worker):
-`requestTexturePreview` start to preview state for the 12-triangle cube
-476.5 ms; one-part (tetra) 4530.9 ms; two-parts 6516.8 ms; new-mixed-filaments
-5072.1 ms. Mouse-up to the preview attribute visible externally (including the
-release edit, layout, height refresh and the test's attribute polling) was
-6.0 s, 14.3 s, 17.7 s and 13.7 s for those four; the longest brush press
-wait was 15.1 ms. Evidence: `~/ares-evidence/w33/todo776/fix1/s5/p2-timings.json`.
-Open question to Lead: the original 2.5.5 preview sets `v2_max_triangles_k = 0`
-(`GLGizmoTextureDisplacement.cpp:2525-2527`), which measured 229,376 triangles
-for one-part-input against Bake's 5,000; to make the page's Normal preview
-equal the Bake mesh (as ordered) the shared core run uses Bake's options
-unchanged. Confirm whether to keep equality or follow `:2525-2527` full
-resolution.
+
+
+## (j) Web page P2 corrections (part A)
+
+1. Full resolution restored: preview options set `v2_max_triangles_k = 0` for
+   `pipeline_v2` (`:2525-2527`). Core test
+   `window_preview_meshes_match_oracle` runs the three window inputs against
+   `ARES_TEXTURE_BAKE_BIN` with that option; vertices match bit for bit and for
+   uncoloured parts the indices do too (coloured parts hold the same triangles
+   sorted by palette entry). The page's one-part-input shows 229,376 triangles.
+2. No JSON meshes: typed arrays transferred from the worker (vertices,
+   entry-sorted indices, run triples, palette); one indexed geometry and
+   material per entry on the page (`group_preview_by_color`, `:2470-2498`).
+3. One trigger: every edit changes the scene; the panel effect on `[scene,
+   object.id, activeSlot, loading, previewKick]` is the only place that
+   refreshes state and requests the preview. Height is loaded only for Fast
+   (`[view, object.id, activeSlot, pictureUrl]`), never on Normal edits. Auto
+   off holds previews while a field is dragged (local layer state only) and
+   commits once on release; paint releases always rebuild.
+4. Faults: preview, height, refresh and paint failures reach `showToolError`;
+   no `.catch(() => undefined)` remains in the texture path.
+5. Product state carries no measurements; the viewport probe keeps only
+   `{ parts: [{ volume, triangles }], palette }`.
+6. One wasm image call with a `color` parameter (`textureLayerImage`) and one
+   core upload (`layer_texture_rgba`), replacing the duplicate height/colour
+   pair; the colour upload is reserved for step B3.
+
+Measurements after corrections (headless Chromium 156, SwiftShader, CPUs
+16-19, one worker; `a-timings.json`): mouse-up to preview visible: cube
+2668.7 ms; one-part 9318.6 ms; two-parts 12235.1 ms; new-mixed 8752.9 ms
+(earlier run 3428/10352/14310/9087 ms). Breakdown on one-part-input:
+worker core run 3141.7 ms, typed-array pack 3.7 ms, JS geometry/materials
+0.28 ms, render dispatch 0.03 ms, state refresh 42.9 ms, release paint
+9.8 ms; the remaining ~6.1 s is the headless SwiftShader raster/present of
+the 229 k-triangle frame. The core run is 99.7% of the preview request.
+Native core profile on one-part-input (release test, temporary stage timers,
+reverted): `flip_edges_to_height` 52.3%, `apply_displacement` with its layer
+sample callback 25.8%, `subdivide` 12.4%, `clamp_below_bottom` 9.5%. On
+new-mixed-filaments (colour enabled) the shares are 45.2%, 28.4%, 10.8%,
+`clamp_below_bottom` 9.8% and the colour sampler 6.6%.
