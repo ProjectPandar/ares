@@ -123,6 +123,10 @@ test("Calibration > Flow ratio dialog matches FlowRateCalibrationDialog and prep
       await expect(question).toBeVisible();
       await question.getByRole("button", { name: "No", exact: true }).click();
       await expect(question).toHaveCount(0);
+      const presetChanges = page.getByRole("dialog", { name: "Creating a new project", exact: true });
+      await expect(presetChanges).toBeVisible();
+      await presetChanges.getByRole("button", { name: "Discard", exact: true }).click();
+      await expect(presetChanges).toHaveCount(0);
     }
     await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
     await expect(page.locator(".titlebar-title")).toHaveText(
