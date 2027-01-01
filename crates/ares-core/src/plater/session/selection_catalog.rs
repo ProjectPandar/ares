@@ -1,11 +1,11 @@
 use super::PlaterSession;
 use crate::SliceError;
-use crate::profiles::PresetCatalogHandle;
+use crate::profiles::{PresetCatalogHandle, SelectionInput};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
 impl PlaterSession {
-    /// The selected printer, process and filament names as a selection JSON.
-    pub fn selected_preset_names_json(&self) -> Result<String, SliceError> {
+    /// The selected printer, process and filament names.
+    pub(crate) fn selected_preset_names(&self) -> Result<SelectionInput, SliceError> {
         let (machine, process, filaments) = if let Some(opened) = &self.opened_selection {
             opened.selected_names()
         } else {
@@ -22,11 +22,10 @@ impl PlaterSession {
                 "project selection names are missing".to_owned(),
             ));
         }
-        serde_json::to_string(
-            &serde_json::json!({"machine": machine, "process": process, "filaments": filaments}),
-        )
-        .map_err(|error| {
-            SliceError::InvalidInput(format!("selection names cannot serialize: {error}"))
+        Ok(SelectionInput {
+            machine,
+            process,
+            filaments,
         })
     }
 
@@ -44,9 +43,11 @@ impl PlaterSession {
             .and_then(serde_json::Value::as_bool)
             == Some(true)
         {
-            self.selected_preset_names_json()?
+            self.selected_preset_names()?
         } else {
-            selection_json.to_owned()
+            serde_json::from_value(value).map_err(|error| {
+                SliceError::InvalidInput(format!("invalid selection JSON: {error}"))
+            })?
         };
         catalog.selection_catalog_json(&names)
     }

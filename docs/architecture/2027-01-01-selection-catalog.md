@@ -6,7 +6,7 @@ Rust `PresetBundle` load of every preset in every installed vendor: on the six-p
 helper took 18.69 s with the 22,138,381 B full system catalog and 6.74 s with the app's 4,919,879 B
 BBL + Orca Filament Library catalog.
 
-`PresetCatalogHandle::selection_catalog_json` returns a catalog containing only what the current
+`PlaterSession::selection_catalog_json` returns a catalog containing only what the current
 selection needs:
 
 - the selected printer, process and every filament slot;

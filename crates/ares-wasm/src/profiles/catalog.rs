@@ -40,14 +40,6 @@ impl PresetCatalog {
         self.catalog_json().to_owned()
     }
 
-    /// The catalog reduced to the selected presets and what their composition needs.
-    #[wasm_bindgen(js_name = selectionCatalogJson)]
-    pub fn selection_catalog_json(&self, selection_json: String) -> Result<String, JsValue> {
-        self.handle
-            .selection_catalog_json(&selection_json)
-            .map_err(|error| JsValue::from_str(&error.to_string()))
-    }
-
     /// Loads and pads this catalog's presets once (`PresetBundle::load_presets`),
     /// so later profile and project loads reuse them without copying JSON across WASM.
     #[wasm_bindgen(js_name = loadPresetBundle)]

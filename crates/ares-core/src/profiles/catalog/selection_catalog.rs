@@ -2,28 +2,23 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::{Catalog, PresetCatalogHandle, ProfileDocument, ProfileKind, Record, Scope, invalid};
+use super::{
+    Catalog, PresetCatalogHandle, ProfileDocument, ProfileKind, Record, Scope, SelectionInput,
+    invalid,
+};
 use crate::SliceError;
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SelectionInput {
-    machine: String,
-    process: String,
-    filaments: Vec<String>,
-}
 
 impl PresetCatalogHandle {
     /// A catalog with just the selected printer, process and filament slots,
     /// their parent/include chains and the documents their compatibility and
     /// Orca Filament Library exclusions need.
-    pub fn selection_catalog_json(&self, selection_json: &str) -> Result<String, SliceError> {
-        let selection: SelectionInput = serde_json::from_str(selection_json)
-            .map_err(|error| invalid(format!("invalid selection JSON: {error}")))?;
-        self.catalog().selection_catalog_json(&selection)
+    pub(crate) fn selection_catalog_json(
+        &self,
+        selection: &SelectionInput,
+    ) -> Result<String, SliceError> {
+        self.catalog().selection_catalog_json(selection)
     }
 }
 
