@@ -43,7 +43,13 @@ describe("empty toolpath texture packing", () => {
       expect(() => prepareViewerTextures(bad, { probes: false })).toThrow(RangeError);
     }
     // Prior valid configuration (256, probes: true) remains intact after rejected calls.
-    const vertices = { count: 2 };
+    const vertices = {
+      count: 2,
+      positionsVec4Range: () => new Float32Array([0, 0, 0.1, 0, 10, 0, 0.1, 0]),
+      segmentPositionsRange: () => new Float32Array([0, 0, 0.1, 10, 0, 0.1]),
+      heightsWidthsRange: () => new Float32Array([0.2, 0.4, 0.2, 0.4]),
+      segmentAnglesRange: () => new Float32Array([0, 0]),
+    };
     const values = new Float32Array(32);
     values[16] = 10;
     const arrays = {
@@ -62,5 +68,27 @@ describe("empty toolpath texture packing", () => {
     expect(textures.positions.length).toBe(8);
     expect(textures.segments).toEqual(new Uint32Array([0]));
     expect(textures.probes).toBeDefined();
+  });
+
+  test("packTextures carries the joint flag from the Vec4 positions into position_tex w", () => {
+    prepareViewerTextures(256, { probes: false });
+    const vertices = {
+      count: 2,
+      positionsVec4Range: () => new Float32Array([0, 0, 0.1, 10.5, 1, 0, 0.1, 10]),
+      segmentPositionsRange: () => new Float32Array([0, 0, 0.1, 1, 0, 0.1]),
+      heightsWidthsRange: () => new Float32Array([0.2, 0.4, 0.2, 0.4]),
+      segmentAnglesRange: () => new Float32Array([0, 0]),
+    };
+    const arrays = {
+      ...EMPTY_ARRAYS,
+      values: new Float32Array(32),
+      ids: new Uint32Array([0, 10, 1, 10]),
+      tags: new Uint8Array([0, 10, 0, 0, 0, 10, 0, 0]),
+      options: new Uint8Array([255, 255]),
+      colors: new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255]),
+    };
+    const textures = packTextures(vertices, arrays);
+    expect(textures).toBeDefined();
+    expect(Array.from(textures.positions)).toEqual(Array.from(new Float32Array([0, 0, 0.1, 10.5, 1, 0, 0.1, 10])));
   });
 });

@@ -5,14 +5,27 @@ import { test } from "./failureDiagnostics";
 import { setView } from "./groupTransformPointer";
 import { viewport } from "./groupTransformSupport";
 import { importAppFixture, openApp } from "./platerOpsOracle";
+import { observeDrawings, waitForFrame } from "./previewFrame";
 
 const fixture = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../../tests/parity/plater-shading/${name}`, import.meta.url)));
 type FrameDiff = {
   changed: number;
   maxDiff: number;
-  maxDrop: { x: number; y: number; before: number[]; after: number[]; drop: number };
-  maxRise: { x: number; y: number; before: number[]; after: number[]; rise: number };
+  maxDrop: {
+    x: number;
+    y: number;
+    before: number[];
+    after: number[];
+    drop: number;
+  };
+  maxRise: {
+    x: number;
+    y: number;
+    before: number[];
+    after: number[];
+    rise: number;
+  };
 };
 
 async function storeFrame(page: Page, name: string) {
@@ -57,9 +70,21 @@ async function compareFrames(page: Page, before: string, after: string): Promise
         const x = (index / 4) % a.width;
         const y = Math.floor(index / 4 / a.width);
         if (delta < 0 && -delta > diff.maxDrop.drop)
-          diff.maxDrop = { x, y, before: [ar, ag, ab], after: [br, bg, bb], drop: -delta };
+          diff.maxDrop = {
+            x,
+            y,
+            before: [ar, ag, ab],
+            after: [br, bg, bb],
+            drop: -delta,
+          };
         if (delta > 0 && delta > diff.maxRise.rise)
-          diff.maxRise = { x, y, before: [ar, ag, ab], after: [br, bg, bb], rise: delta };
+          diff.maxRise = {
+            x,
+            y,
+            before: [ar, ag, ab],
+            after: [br, bg, bb],
+            rise: delta,
+          };
       }
       return diff;
     },
@@ -109,9 +134,12 @@ test("Realistic View changes shadowed and lit toolpaths only when Enable in Prev
     }
   });
   await openApp(page);
+  await observeDrawings(page);
   await importAppFixture(page, "step-part.3mf", fixture("step-part.3mf"));
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  await expect(page.getByTestId("status")).toContainText("Slice complete", {
+    timeout: 240_000,
+  });
   await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
   await expect(viewport(page)).not.toHaveAttribute("data-drawing");
   const draws = () =>
@@ -121,20 +149,17 @@ test("Realistic View changes shadowed and lit toolpaths only when Enable in Prev
       (window as unknown as { previewDraws: { draws: number } }).previewDraws.draws = 0;
     });
   const frameDraws = async () => {
-    await resetDraws();
-    await page.keyboard.press("Control+1");
-    await expect.poll(draws).toBeGreaterThan(0);
-    await page.waitForTimeout(50);
+    await waitForFrame(page, async () => {
+      await resetDraws();
+      await page.keyboard.press("Control+1");
+    });
     return draws();
   };
-  await setView(page, "Top");
-  await expect.poll(async () => (await viewport(page).getAttribute("data-drawing")) === null).toBe(true);
-  await page.waitForTimeout(100);
+  await waitForFrame(page, () => setView(page, "Top"));
   await storeFrame(page, "base");
   const baseDraws = await frameDraws();
 
-  await toggleRealistic(page);
-  await page.waitForTimeout(100);
+  await waitForFrame(page, () => toggleRealistic(page));
   await storeFrame(page, "menuOnly");
   expect(
     (await compareFrames(page, "base", "menuOnly")).maxDiff,
@@ -147,23 +172,25 @@ test("Realistic View changes shadowed and lit toolpaths only when Enable in Prev
   expect(JSON.parse((await viewport(page).getAttribute("data-post"))!)).toMatchObject({ ssao: false, target: false });
   expect(await frameDraws(), "Enable in Preview off keeps the same draw calls").toBe(baseDraws);
 
-  await setPreviewPreferences(page, async (dialog) => {
-    await dialog.getByRole("checkbox", { name: "Enable in Preview", exact: true }).check();
-    await dialog.getByRole("combobox", { name: "Shadows", exact: true }).selectOption("static");
-  });
+  await waitForFrame(page, () =>
+    setPreviewPreferences(page, async (dialog) => {
+      await dialog.getByRole("checkbox", { name: "Enable in Preview", exact: true }).check();
+      await dialog.getByRole("combobox", { name: "Shadows", exact: true }).selectOption("static");
+    }),
+  );
   await expect.poll(async () => JSON.parse((await viewport(page).getAttribute("data-shadows"))!).mode).toBe("static");
-  await expect.poll(async () => (await viewport(page).getAttribute("data-drawing")) === null).toBe(true);
   await storeFrame(page, "realistic");
   const on = await compareFrames(page, "base", "realistic");
   expect(on.maxDrop.drop, "a shadowed toolpath point darkens").toBeGreaterThan(3);
   expect(on.maxRise.rise, "a lit toolpath point changes brightness").toBeGreaterThan(1);
   expect(on.maxDrop.before).not.toEqual(on.maxDrop.after);
 
-  await setPreviewPreferences(page, async (dialog) => {
-    await dialog.getByRole("checkbox", { name: "Enable in Preview", exact: true }).uncheck();
-  });
+  await waitForFrame(page, () =>
+    setPreviewPreferences(page, async (dialog) => {
+      await dialog.getByRole("checkbox", { name: "Enable in Preview", exact: true }).uncheck();
+    }),
+  );
   await expect.poll(async () => JSON.parse((await viewport(page).getAttribute("data-shadows"))!).mode).toBe("off");
-  await page.waitForTimeout(100);
   expect(await frameDraws(), "Enable in Preview off restores the draw calls").toBe(baseDraws);
   await storeFrame(page, "previewOff");
   expect(
