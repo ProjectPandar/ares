@@ -270,30 +270,32 @@ to 29 ms.
 ## Repair 3 measured
 
 Branch `w25/todo806-mesh-stream-0101`: `490e2a02fb` streams the mesh payload in
-the normalizer; `f18852bcfd` keeps triangle indices and sparse paint/property
-buffers; `6bc8032101` adds the mesh-element behaviour test; `8db5554031`
-fixes the sink parents (f18852bcfd looked for `vertex`/`triangle` directly
-under `mesh`, so every mesh loaded empty) and moves the element state into
-`expat/mesh.rs`. `Triangles` no longer needs a hand-written `Deserialize`.
-Test: red on f18852bcfd (`volumes().len()` 0 vs 1), green on the fix; all
-2503 parity 3MF files load with identical debug output when hashed once per
-file.
+the normalizer; `92910f461a` adds the mesh-element behaviour test;
+`570d094906` keeps triangle indices and sparse paint/property buffers, moves
+the element state into `expat/mesh.rs` (`Element::attribute`/`finish`) and
+matches `<vertex>` under `<vertices>` and `<triangle>` under `<triangles>`
+inside the open mesh. `Triangles` no longer needs a hand-written
+`Deserialize`. Proof run on the final tree: **2503 project files, 0 differ**
+(each file in its own process against `b-old-perfile.tsv`); test red with the
+empty-mesh reader (`left 0`, `right 1` at `volumes().len()`), green on the
+fix; `cargo nextest run -p ares-core --no-fail-fast`: 675 passed, 1 skipped;
+`cargo check -p ares-wasm --target wasm32-unknown-unknown` exit 0.
 
 Native core `load_project` total, ms (CPUs 32-35, 3 runs):
 
 | file | runs | median | before repair 3 (load/scene) |
 |---|---|---:|---:|
-| `w25-1m.3mf` | 2035 / 2180 / 1874 | 2035 | 6123 / 6429 |
-| `sphere-1m.3mf` | 2544 / 2750 / 2854 | 2750 | 7951 / 8215 |
+| `w25-1m.3mf` | 1549 / 1517 / 1599 | 1549 | 6123 / 6429 |
+| `sphere-1m.3mf` | 2111 / 2048 / 2215 | 2111 | 7951 / 8215 |
 
-Browser release, `?probes=0`, CPUs 32-35, time from file given to Ready status
-(3 runs; median). Before column is the same page total from the previous
-table:
+Browser release, `?probes=0`, CPUs 32-35 idle, time from file given to Ready
+status, 3 runs each. The 0.1.124 page and this branch's page were measured
+back-to-back with the same Playwright spec and files:
 
-| file | runs (ms) | median | before |
-|---|---:|---:|---:|
-| `w25-1m.3mf` | 6287 / 5306 / 4824 | 5306 | 10328 |
-| `sphere-1m.3mf` | 6657 / 7493 / 6101 | 6657 | 11844 |
+| file | 0.1.124 runs (ms) | 0.1.124 median | this branch runs (ms) | this branch median |
+|---|---:|---:|---:|---:|
+| `w25-1m.3mf` | 8102 / 7880 / 8021 | 8021 | 4614 / 4076 / 3825 | 4076 |
+| `sphere-1m.3mf` | 10222 / 11596 / 10712 | 10712 | 4854 / 5669 / 4111 | 4854 |
 
 ## Plan: streaming 3MF `<vertices>` and `<triangles>` (repair 3)
 
