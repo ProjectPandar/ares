@@ -49,12 +49,6 @@ async function transferOne({ kind, left, right, options }: CompareTransferReques
   const catalog = await presetCatalog();
   const config = await catalog.presetTransferOptions(kind, left, leftTokens, right, rightTokens, options);
   const overrides = await overridesFromConfig(kind, right, config);
-  if (kind === "machine") {
-    for (const key of ["printer_extruder_id", "printer_extruder_variant"]) {
-      const value = overrides[key];
-      if (Array.isArray(value)) overrides[key] = value.map(String);
-    }
-  }
   if (kind === "process") {
     if (selection.process !== right) await selectProcess(right);
     const current = useApp.getState();

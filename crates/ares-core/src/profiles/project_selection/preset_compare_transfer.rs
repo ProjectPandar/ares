@@ -6,6 +6,7 @@ use super::{
     preset_editor::spec,
     preset_transfer::{edited_config, resize_printer_extruders, variant_count},
 };
+use crate::project::raw_settings::RawConfigValue;
 use crate::{ConfigOverrides, ProfileKind, SliceError};
 
 pub struct PresetTransferOptions<'a> {
@@ -39,6 +40,22 @@ pub fn preset_transfer_options(
         }
         if let Some(value) = from.0.get(key) {
             to.0.insert(key.clone(), value.clone());
+        }
+    }
+    for key in ["printer_extruder_id", "printer_extruder_variant"] {
+        if let Some(RawConfigValue::List(values)) = to.0.get(key).cloned() {
+            let texts = values
+                .into_iter()
+                .map(|value| {
+                    RawConfigValue::Text(match value {
+                        RawConfigValue::Text(text) => text,
+                        RawConfigValue::Number(number) => number.to_string(),
+                        RawConfigValue::Flag(flag) => u8::from(flag).to_string(),
+                        other => serde_json::to_string(&other).unwrap_or_default(),
+                    })
+                })
+                .collect();
+            to.0.insert(key.to_owned(), RawConfigValue::List(texts));
         }
     }
     Ok(to)
