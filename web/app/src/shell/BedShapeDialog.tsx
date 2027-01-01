@@ -81,17 +81,30 @@ export function BedShapeDialog({ points, texture = "", model = "", onAccept, onC
     return next;
   };
 
-  const request = (operation: BedShapeOperation) =>
-    enqueue(async () => {
+  const request = (operation: BedShapeOperation) => {
+    const sentDrafts = draftsRef.current;
+    return enqueue(async () => {
       const current = stateRef.current;
       if (!current) return null;
       const response = await slicer.bedShapeRequest(current, operation);
       if (mounted.current) {
-        applyState(response.state);
+        stateRef.current = response.state;
+        sessionId.current = response.state.sessionId;
+        setState(response.state);
+        const next = draftsFrom(response.state);
+        const latest = draftsRef.current;
+        const unchanged = (field: string[], fresh: string[]) =>
+          field.length === fresh.length && field.every((value, index) => value === fresh[index]);
+        writeDrafts({
+          rectSize: unchanged(latest.rectSize, sentDrafts.rectSize) ? next.rectSize : latest.rectSize,
+          rectOrigin: unchanged(latest.rectOrigin, sentDrafts.rectOrigin) ? next.rectOrigin : latest.rectOrigin,
+          diameter: latest.diameter === sentDrafts.diameter ? next.diameter : latest.diameter,
+        });
         setMessage(response.message);
       }
       return response;
     });
+  };
 
   useEffect(() => {
     const value = state?.texture;
