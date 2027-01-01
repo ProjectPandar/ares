@@ -1,7 +1,19 @@
 import * as THREE from "three";
+import {
+  OBJECT_CLIPPING_FRAGMENT,
+  OBJECT_CLIPPING_FRAGMENT_PARS,
+  OBJECT_CLIPPING_VERTEX,
+  OBJECT_CLIPPING_VERTEX_PARS,
+  OBJECT_SURFACE_UNIFORMS,
+  objectBlending,
+  objectUniforms,
+  TRANSLUCENT_UNIFORMS,
+  type PrintVolume,
+  type Rgba,
+} from "./objectShader";
 
-/** A colour in the original's display space: the values `gouraud.fs` writes unchanged. */
-export type Rgba = [red: number, green: number, blue: number, alpha: number];
+export type { PrintVolume, Rgba };
+export { NO_PRINT_VOLUME } from "./objectShader";
 
 /** `gouraud.vs` (resources/shaders/140/gouraud.vs): lights and constants in EYE space. */
 export const GOURAUD_VERTEX = `
@@ -14,10 +26,11 @@ export const GOURAUD_VERTEX = `
 #define INTENSITY_AMBIENT 0.3
 
 uniform mat3 worldNormalMatrix;
+${OBJECT_CLIPPING_VERTEX_PARS}
 varying vec2 vIntensity;
-#include <clipping_planes_pars_vertex>
 varying vec3 vWorldPos;
 varying float vWorldNormalZ;
+varying vec3 vEyeNormal;
 
 void main() {
   vec3 eyeNormal = normalize(normalMatrix * normal);
@@ -28,65 +41,44 @@ void main() {
   NdotL = max(dot(eyeNormal, LIGHT_FRONT_DIR), 0.0);
   diffuse += NdotL * LIGHT_FRONT_DIFFUSE;
   vIntensity = vec2(diffuse, specular);
+  vEyeNormal = eyeNormal;
   vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
   vWorldNormalZ = dot(normalize(worldNormalMatrix * normal), vec3(0.0, 0.0, 1.0));
   gl_Position = projectionMatrix * viewPosition;
-  #include <clipping_planes_vertex>
+  ${OBJECT_CLIPPING_VERTEX}
 }
 `;
-
 /** `gouraud.fs` (resources/shaders/140/gouraud.fs): the lit colour and its alpha, written unchanged. */
 export const GOURAUD_FRAGMENT = `
-uniform vec4 uniformColor;
-uniform bool slopeActive;
-#include <clipping_planes_pars_fragment>
-uniform float slopeNormalZ;
-uniform int printVolumeType;
-uniform vec4 printVolumeXY;
-uniform vec2 printVolumeZ;
-uniform bool printVolumeEnabled;
+${OBJECT_CLIPPING_FRAGMENT_PARS}
+${OBJECT_SURFACE_UNIFORMS}
+${TRANSLUCENT_UNIFORMS}
 uniform vec3 extruderPrintableHeights;
 varying vec2 vIntensity;
 varying vec3 vWorldPos;
 varying float vWorldNormalZ;
-const vec3 LightRed = vec3(0.78, 0.0, 0.0);
-const vec3 LightBlue = vec3(0.73, 1.0, 1.0);
-const float EPSILON = 0.0001;
+varying vec3 vEyeNormal;
 
 void main() {
-  #include <clipping_planes_fragment>
-  vec4 color = uniformColor;
-  if (slopeActive) {
-    if (vWorldPos.z < 0.1 && vWorldPos.z > -0.1) {
-      color.rgb = LightBlue;
-      color.a = 1.0;
-    } else if (vWorldNormalZ < slopeNormalZ - EPSILON) {
-      color.rgb = color.rgb * 0.5 + LightRed * 0.5;
-      color.a = 1.0;
-    }
-  }
-  vec3 pvCheckMin = vec3(0.0);
-  vec3 pvCheckMax = vec3(0.0);
-  if (printVolumeEnabled && printVolumeType == 0) {
-    pvCheckMin = vWorldPos - vec3(printVolumeXY.x, printVolumeXY.y, printVolumeZ.x);
-    pvCheckMax = vWorldPos - vec3(printVolumeXY.z, printVolumeXY.w, printVolumeZ.y);
-  } else if (printVolumeEnabled && printVolumeType == 1) {
-    float deltaRadius = printVolumeXY.z - distance(vWorldPos.xy, printVolumeXY.xy);
-    pvCheckMin = vec3(deltaRadius, 0.0, vWorldPos.z - printVolumeZ.x);
-    pvCheckMax = vec3(0.0, 0.0, vWorldPos.z - printVolumeZ.y);
-  }
-  if (any(lessThan(pvCheckMin, vec3(0.0))) || any(greaterThan(pvCheckMax, vec3(0.0))))
-    color.rgb = mix(color.rgb, vec3(0.0), 0.3333);
+  ${OBJECT_CLIPPING_FRAGMENT}
+  vec4 color = objectSurfaceColor(vWorldPos, vWorldNormalZ);
   if (extruderPrintableHeights.x >= 1.0) {
     vec3 ephCheckMin = (vWorldPos - vec3(printVolumeXY.x, printVolumeXY.y, extruderPrintableHeights.y)) * 10000.0;
     vec3 ephCheckMax = (vWorldPos - vec3(printVolumeXY.z, printVolumeXY.w, extruderPrintableHeights.z)) * 10000.0;
     bool isOutPrintableHeight = all(greaterThan(ephCheckMin, vec3(1.0))) && all(lessThan(ephCheckMax, vec3(1.0)));
     color.rgb = isOutPrintableHeight ? mix(color.rgb, vec3(0.0), 0.7) : color.rgb;
   }
-  gl_FragColor = vec4(vec3(vIntensity.y) + color.rgb * vIntensity.x, color.a);
+  if (translucentFilament)
+    gl_FragColor = translucentFilamentColor(
+      color.rgb * vIntensity.x,
+      color.a,
+      translucentGloss ? vec3(vIntensity.y) : vec3(0.0),
+      abs(normalize(vEyeNormal).z)
+    );
+  else
+    gl_FragColor = vec4(vec3(vIntensity.y) + color.rgb * vIntensity.x, color.a);
 }
 `;
-
 /** `gouraud_light.vs/.fs` (resources/shaders/140/gouraud_light.*): the gizmo grabbers' light with emission. */
 export const GOURAUD_LIGHT_VERTEX = `
 #define LIGHT_TOP_DIR vec3(-0.4574957, 0.4574957, 0.7624929)
@@ -139,41 +131,19 @@ export function gouraudLightMaterial(color: Rgba) {
   });
 }
 
-export interface PrintVolume {
-  type: 0 | 1 | 2;
-  xy: [number, number, number, number];
-  z: [number, number];
-  heights: [number, number] | null;
-}
-
-const NO_PRINT_VOLUME: PrintVolume = { type: 2, xy: [0, 0, 0, 0], z: [0, 0], heights: null };
-
-/** One `gouraud` material (`GLCanvas3D.cpp:9770-9800`, `3DScene.cpp:1265-1358`). */
-export function gouraudMaterial(color: Rgba, transparent: boolean) {
+/** One `gouraud` material (`GLCanvas3D.cpp:9778-9800`, `3DScene.cpp:1265-1358`). */
+export function gouraudMaterial(color: Rgba, transparent: boolean, translucent: boolean, gloss: boolean) {
   return new THREE.ShaderMaterial({
     vertexShader: GOURAUD_VERTEX,
     fragmentShader: GOURAUD_FRAGMENT,
-    uniforms: {
-      uniformColor: { value: new THREE.Vector4(...color) },
-      worldNormalMatrix: { value: new THREE.Matrix3() },
-      slopeActive: { value: false },
-      slopeNormalZ: { value: -Math.SQRT1_2 },
-      printVolumeType: { value: NO_PRINT_VOLUME.type },
-      printVolumeXY: { value: new THREE.Vector4(...NO_PRINT_VOLUME.xy) },
-      printVolumeZ: { value: new THREE.Vector2(...NO_PRINT_VOLUME.z) },
-      printVolumeEnabled: { value: false },
-      extruderPrintableHeights: { value: new THREE.Vector3(0, 0, 0) },
-    },
-    transparent,
+    uniforms: objectUniforms(color, translucent, gloss),
     clipping: true,
-    blending: transparent ? THREE.NormalBlending : THREE.NoBlending,
+    ...objectBlending(transparent, translucent),
     depthWrite: true,
     depthFunc: THREE.LessEqualDepth,
     side: THREE.FrontSide,
   });
 }
-
-export { NO_PRINT_VOLUME };
 
 /** Parse a CSS `#rrggbb` colour to the original's 0..1 display-space values. */
 export function hexToRgba(hex: number, alpha = 1): Rgba {
@@ -184,6 +154,19 @@ export function parseHex(colour: string, fallback: string) {
   const match = /^#?([0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(colour.trim());
   const source = match ? match[1] : /^#?([0-9a-f]{6})$/i.exec(fallback)![1];
   return Number.parseInt(source, 16);
+}
+
+/** `#rrggbb` or `#rrggbbaa`, the filament colour format ColorPickerDialog writes. */
+export function parseRgba(colour: string, fallback: string): Rgba {
+  const match = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(colour.trim());
+  const source = match ?? /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(fallback.trim())!;
+  const hex = source[1];
+  return [
+    Number.parseInt(hex.slice(0, 2), 16) / 255,
+    Number.parseInt(hex.slice(2, 4), 16) / 255,
+    Number.parseInt(hex.slice(4, 6), 16) / 255,
+    source[2] ? Number.parseInt(source[2], 16) / 255 : 1,
+  ];
 }
 
 /**

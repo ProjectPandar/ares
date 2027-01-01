@@ -30,6 +30,12 @@ export interface PreferencesConfig {
   previewDimPreviousLayersBrightness: number;
   /** `preview_translucent_filaments` (default true). */
   previewTranslucentFilaments: boolean;
+  /** `opengl_phong_smooth_normals` (`Preferences.cpp:2007-2012`, default false). */
+  smoothNormals: boolean;
+  /** `opengl_realistic_phong` (`Preferences.cpp:2018-2022`, default true). */
+  phongShading: boolean;
+  /** `opengl_realistic_preview` (`Preferences.cpp:2025-2030`, default false; stored for S4). */
+  realisticPreview: boolean;
   /** `camera_navigation_style` (Preferences.cpp:1922): 0 Default, 1 Touchpad. */
   cameraNavigationStyle: "0" | "1";
   /** `camera_orbit_mult` (Preferences.cpp:791-838): kept as the AppConfig string, clamped 0.05..2.0. */
@@ -61,6 +67,9 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   previewDimPreviousLayers: false,
   previewDimPreviousLayersBrightness: 40,
   previewTranslucentFilaments: true,
+  smoothNormals: false,
+  phongShading: true,
+  realisticPreview: false,
   cameraNavigationStyle: "0",
   cameraOrbitMult: "1.0",
   zoomToMouse: false,
@@ -133,6 +142,9 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
   for (const key of [
     "previewDimPreviousLayers",
     "previewTranslucentFilaments",
+    "smoothNormals",
+    "phongShading",
+    "realisticPreview",
     "zoomToMouse",
     "useFreeCamera",
     "reverseMouseWheelZoom",

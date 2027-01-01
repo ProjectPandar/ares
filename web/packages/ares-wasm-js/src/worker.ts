@@ -34,6 +34,7 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
+  smoothCornerNormals,
   slice_stl,
   validateWithProfilesProcessed,
 } from "./wasm/ares_wasm.js";
@@ -139,6 +140,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "loadScene":
       return sceneResult(loadScene(request.input, request.filename));
+    case "smoothCornerNormals": {
+      const normals = smoothCornerNormals(request.positions, request.indices, request.thresholdDegrees);
+      return [normals, [normals.buffer]];
+    }
     case "modelFileRead": {
       const modelHandle = readModelFile(request.input, request.filename);
       try {

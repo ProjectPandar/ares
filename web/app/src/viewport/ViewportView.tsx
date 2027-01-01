@@ -32,6 +32,8 @@ import { registerShortcutHost } from "../shortcuts/host";
 import { showToolError } from "../state/toolError";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
 import { useViewMenu } from "./viewMenuState";
+import { sceneSmoothNormals } from "./smoothNormals";
+import type { SceneSmoothNormals } from "./models";
 
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
@@ -281,6 +283,26 @@ export function ViewportView({
     );
   }, [viewport, drawn, loaded, selection, scene?.settings]);
   useEffect(() => {
+    if (!viewport) return;
+    if (!preferences.smoothNormals) {
+      if (drawn) viewport.setSmoothNormals(null, drawn.positions, drawn.indices);
+      return;
+    }
+    if (!drawn) return;
+    let cancelled = false;
+    const { positions, indices } = drawn;
+    void sceneSmoothNormals(drawn)
+      .then((values: SceneSmoothNormals) => {
+        if (!cancelled) viewport.setSmoothNormals(values, positions, indices);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) showToolError(reason);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewport, preferences.smoothNormals, drawn]);
+  useEffect(() => {
     const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
     const instance = index >= 0 ? scene!.objects[index].instances[0] : undefined;
     if (
@@ -465,6 +487,9 @@ export function ViewportView({
   }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
 
   const viewMenu = useViewMenu();
+  useEffect(() => {
+    viewport?.setRealisticView(viewMenu.realisticView);
+  }, [viewport, viewMenu.realisticView]);
   useEffect(() => {
     viewport?.setOutline(viewMenu.outline);
   }, [viewport, viewMenu.outline]);

@@ -62,6 +62,7 @@ export type WorkerRequest =
       angleDeflection?: number;
     }
   | { id: number; kind: "loadScene"; input: Uint8Array; filename?: string }
+  | { id: number; kind: "smoothCornerNormals"; positions: Float32Array; indices: Uint32Array; thresholdDegrees: number }
   | {
       id: number;
       kind: "modelFileRead";

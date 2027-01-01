@@ -6,13 +6,16 @@ import type { PaintedVolumes } from "./paintedVolumes";
 import { xrayMaterial } from "./xray";
 import {
   gouraudMaterial,
-  hexToRgba,
   NO_PRINT_VOLUME,
   parseHex,
+  parseRgba,
   renderColor,
   type PrintVolume,
   type Rgba,
 } from "./gouraud";
+import { phongMaterial } from "./phong";
+
+export type SceneSmoothNormals = (Float32Array | undefined)[][];
 
 // GLVolume::MODEL_* colours and alphas for non-part volumes (`3DScene.cpp:195-203`).
 const VOLUME_STYLE: Record<Exclude<VolumeType, "ModelPart">, Rgba> = {
@@ -33,10 +36,13 @@ export class ModelMaterials {
   readonly #materials = new Map<string, THREE.ShaderMaterial>();
   readonly #xray = new Map<string, THREE.ShaderMaterial>();
   #filaments: number[] = [];
+  #colours: Rgba[] = [];
   #xrayEnabled = false;
   #slopeNormalZ: number | null = null;
   #printVolume: PrintVolume = NO_PRINT_VOLUME;
   #clippingPlanes: THREE.Plane[] = [];
+  #phong = false;
+  #realistic = false;
 
   setClippingPlane(plane: THREE.Plane | null) {
     this.#clippingPlanes = plane ? [plane] : [];
@@ -46,17 +52,31 @@ export class ModelMaterials {
     }
   }
 
+  /** Whether the object shaders switch between Gouraud and Phong; updates the gloss uniform in place. */
+  setShading(phong: boolean, realistic: boolean) {
+    const shaderChanged = this.#phong !== phong;
+    this.#phong = phong;
+    this.#realistic = realistic;
+    for (const material of this.#materials.values()) material.uniforms.translucentGloss.value = realistic;
+    return shaderChanged;
+  }
+
   get(type: VolumeType, selected: boolean, slot: number) {
-    const hex = this.#filaments[slot - 1] ?? this.#filaments[0] ?? parseHex(FALLBACK, FALLBACK);
-    const base = type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
+    const filament = this.#colours[slot - 1] ?? this.#colours[0] ?? parseRgba(FALLBACK, FALLBACK);
+    const base = type === "ModelPart" ? filament : VOLUME_STYLE[type];
     const color = renderColor(base, selected);
-    const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}`;
+    const transparent = color[3] < 1;
+    const translucent = type === "ModelPart" && transparent;
+    const key = `${this.#phong ? "phong" : "gouraud"}:${type}:${selected}:${type === "ModelPart" ? slot : 0}:${transparent ? 1 : 0}`;
     const kept = this.#materials.get(key);
     if (kept) {
       kept.uniforms.uniformColor.value.set(...color);
+      kept.uniforms.translucentGloss.value = this.#realistic;
       return kept;
     }
-    const material = gouraudMaterial(color, color[3] < 1);
+    const material = this.#phong
+      ? phongMaterial(color, transparent, translucent, this.#realistic)
+      : gouraudMaterial(color, transparent, translucent, this.#realistic);
     material.clippingPlanes = this.#clippingPlanes;
     this.#applyPrintVolume(material);
     this.#materials.set(key, material);
@@ -72,8 +92,8 @@ export class ModelMaterials {
   }
 
   xray(type: VolumeType, selected: boolean, slot: number) {
-    const hex = this.#filaments[slot - 1] ?? this.#filaments[0] ?? parseHex(FALLBACK, FALLBACK);
-    const base = type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
+    const filament = this.#colours[slot - 1] ?? this.#colours[0] ?? parseRgba(FALLBACK, FALLBACK);
+    const base = type === "ModelPart" ? filament : VOLUME_STYLE[type];
     const color = renderColor(base, selected);
     const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}`;
     const kept = this.#xray.get(key);
@@ -90,6 +110,7 @@ export class ModelMaterials {
 
   setFilaments(colours: readonly string[]) {
     this.#filaments = colours.map((colour) => parseHex(colour, FALLBACK));
+    this.#colours = colours.map((colour) => parseRgba(colour, FALLBACK));
   }
 
   /** `slope.normal_z`; null turns the overhang highlight off. */
@@ -140,7 +161,11 @@ export class ModelMaterials {
 }
 
 /** One group per object instance, holding a mesh per volume. */
-export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.Group[] {
+export function buildInstances(
+  scene: Scene,
+  materials: ModelMaterials,
+  smoothNormals: SceneSmoothNormals | null = null,
+): THREE.Group[] {
   const groups: THREE.Group[] = [];
   for (const [objectIndex, object] of scene.objects.entries()) {
     const geometries = object.volumes.map((volume, volumeIndex) => {
@@ -157,7 +182,9 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
         ),
       );
       const geometry = indexed.toNonIndexed();
-      geometry.computeVertexNormals();
+      const normals = smoothNormals?.[objectIndex]?.[volumeIndex];
+      if (normals) geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+      else geometry.computeVertexNormals();
       return { volume, volumeIndex, geometry };
     });
     for (const [instanceIndex, instance] of object.instances.entries()) {
@@ -171,6 +198,7 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
         mesh.matrixAutoUpdate = false;
         mesh.matrix.fromArray(volume.matrix);
         mesh.userData.objectId = object.id;
+        mesh.userData.objectIndex = objectIndex;
         mesh.userData.volumeType = volume.type;
         mesh.userData.volumeId = volume.id;
         mesh.userData.volumeIndex = volumeIndex;
@@ -209,6 +237,23 @@ export function updateInstances(models: THREE.Group, scene: Scene): boolean {
     }
   });
   return true;
+}
+
+/** Replaces the model geometry normals with the core's smooth corner normals, or restores the flat ones. */
+export function applySmoothNormals(models: THREE.Group, normals: SceneSmoothNormals | null) {
+  const seen = new Set<THREE.BufferGeometry>();
+  models.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay") return;
+    const geometry = node.userData.baseGeometry as THREE.BufferGeometry | undefined;
+    if (!geometry || seen.has(geometry)) return;
+    seen.add(geometry);
+    const objectIndex = node.userData.objectIndex as number | undefined;
+    const volumeIndex = node.userData.volumeIndex as number | undefined;
+    const values = normals?.[objectIndex ?? -1]?.[volumeIndex ?? -1];
+    if (values && values.length > 0) geometry.setAttribute("normal", new THREE.BufferAttribute(values, 3));
+    else geometry.computeVertexNormals();
+    geometry.getAttribute("normal").needsUpdate = true;
+  });
 }
 
 /** The core's `print_volume` JSON (`GLCanvas3D.cpp:9719-9745`) for the shader uniforms. */

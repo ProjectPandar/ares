@@ -24,6 +24,7 @@ mod role_times;
 mod scene;
 mod search;
 mod simplify;
+mod smooth_normals;
 mod status;
 mod toolpaths_obj;
 mod warnings;
@@ -70,6 +71,7 @@ pub use profiles::{
 pub use scene::{SceneData, load_scene, scene_from_bytes, scene_from_bytes_named};
 pub use search::{search_settings, search_settings_text};
 pub use simplify::{SimplifiedMeshData, simplify_mesh};
+pub use smooth_normals::smooth_corner_normals;
 
 /// Preview facet count for a STEP CAD file (`Step::get_triangle_num`).
 #[wasm_bindgen(js_name = cadTriangleCount)]

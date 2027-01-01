@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { OBJECT_SURFACE_UNIFORMS } from "./objectShader";
 
 /**
  * `gouraud.vs/.fs` `is_outline` path (`resources/shaders/140/gouraud.*`, `3DScene.cpp:568-693`):
@@ -42,13 +43,7 @@ void main() {
 `;
 
 export const GOURAUD_OUTLINE_FRAGMENT = `
-uniform vec4 uniformColor;
-uniform bool slopeActive;
-uniform float slopeNormalZ;
-uniform int printVolumeType;
-uniform vec4 printVolumeXY;
-uniform vec2 printVolumeZ;
-uniform bool printVolumeEnabled;
+${OBJECT_SURFACE_UNIFORMS}
 uniform sampler2D depthTex;
 uniform vec2 screenSize;
 uniform float zNear;
@@ -56,9 +51,6 @@ uniform float zFar;
 varying vec2 vIntensity;
 varying vec3 vWorldPos;
 varying float vWorldNormalZ;
-const vec3 LightRed = vec3(0.78, 0.0, 0.0);
-const vec3 LightBlue = vec3(0.73, 1.0, 1.0);
-const float EPSILON = 0.0001;
 
 float fetchDepth(ivec2 coord) {
   return abs(texture2D(depthTex, (vec2(coord) + 0.5) / screenSize).r);
@@ -94,28 +86,7 @@ float detectSilho(ivec2 coord) {
 }
 
 void main() {
-  vec4 color = uniformColor;
-  if (slopeActive) {
-    if (vWorldPos.z < 0.1 && vWorldPos.z > -0.1) {
-      color.rgb = LightBlue;
-      color.a = 1.0;
-    } else if (vWorldNormalZ < slopeNormalZ - EPSILON) {
-      color.rgb = color.rgb * 0.5 + LightRed * 0.5;
-      color.a = 1.0;
-    }
-  }
-  vec3 pvCheckMin = vec3(0.0);
-  vec3 pvCheckMax = vec3(0.0);
-  if (printVolumeEnabled && printVolumeType == 0) {
-    pvCheckMin = vWorldPos - vec3(printVolumeXY.x, printVolumeXY.y, printVolumeZ.x);
-    pvCheckMax = vWorldPos - vec3(printVolumeXY.z, printVolumeXY.w, printVolumeZ.y);
-  } else if (printVolumeEnabled && printVolumeType == 1) {
-    float deltaRadius = printVolumeXY.z - distance(vWorldPos.xy, printVolumeXY.xy);
-    pvCheckMin = vec3(deltaRadius, 0.0, vWorldPos.z - printVolumeZ.x);
-    pvCheckMax = vec3(0.0, 0.0, vWorldPos.z - printVolumeZ.y);
-  }
-  if (any(lessThan(pvCheckMin, vec3(0.0))) || any(greaterThan(pvCheckMax, vec3(0.0))))
-    color.rgb = mix(color.rgb, vec3(0.0), 0.3333);
+  vec4 color = objectSurfaceColor(vWorldPos, vWorldNormalZ);
   vec3 fill = vec3(vIntensity.y) + color.rgb * vIntensity.x;
   float s = detectSilho(ivec2(gl_FragCoord.xy));
   if (s < 0.01) discard;

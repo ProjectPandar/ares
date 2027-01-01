@@ -97,6 +97,16 @@ export class AresSlicer extends ConfigMethods {
     return this.#client.call({ kind: "loadScene", input: input.slice(), filename });
   }
 
+  /** Per-corner smooth normals for one local mesh (`TriangleMesh.cpp:1634`); null on malformed arrays. */
+  smoothCornerNormals(positions: Float32Array, indices: Uint32Array, thresholdDegrees = 5): Promise<Float32Array> {
+    return this.#client.call({
+      kind: "smoothCornerNormals",
+      positions: positions.slice(),
+      indices: indices.slice(),
+      thresholdDegrees,
+    });
+  }
+
   /** Reads a named model file once and keeps its parsed value for questions. */
   async readModelFile(input: Uint8Array, filename: string): Promise<{ handleId: number; info: ModelFileInfo }> {
     await this.#client.ready();

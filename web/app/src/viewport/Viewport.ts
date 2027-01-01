@@ -32,8 +32,10 @@ import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTextu
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import {
   applySelectionMaterials,
+  applySmoothNormals,
   buildInstances,
-  type ModelMaterials,
+  ModelMaterials,
+  type SceneSmoothNormals,
   printVolumeFromScene,
   updateInstances,
 } from "./models";
@@ -148,6 +150,9 @@ export class Viewport {
   readonly #drawListeners = new Set<() => void>();
   #preferences: PreferencesConfig = useApp.getState().preferences;
   #preview = false;
+  #realisticView = false;
+  #smoothNormals: SceneSmoothNormals | null = null;
+  #smoothNormalsApplied = false;
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
   #bedView?: { lookingDown: boolean; colors: ViewportColors };
@@ -157,11 +162,9 @@ export class Viewport {
     colors: ViewportColors,
   ) {
     this.#gl = sharedGl(colors);
-    ({
-      renderer: this.#renderer,
-      plateMaterials: this.#plateMaterials,
-      modelMaterials: this.#modelMaterials,
-    } = this.#gl);
+    this.#renderer = this.#gl.renderer;
+    this.#plateMaterials = this.#gl.plateMaterials;
+    this.#modelMaterials = new ModelMaterials();
     this.#renderTask.port1.onmessage = () => {
       if (this.#dirty) this.#draw();
     };
@@ -425,11 +428,56 @@ export class Viewport {
   }
 
   setPreferences(preferences: PreferencesConfig) {
+    const previous = this.#preferences;
     this.#preferences = preferences;
+    if (
+      previous.phongShading !== preferences.phongShading ||
+      previous.realisticPreview !== preferences.realisticPreview
+    )
+      this.#syncShading();
   }
 
   setPreview(preview: boolean) {
     this.#preview = preview;
+    this.#syncShading();
+  }
+
+  /** View menu Realistic View row (`GLCanvas3D.cpp:8640-8647`, `11372-11378`). */
+  setRealisticView(enabled: boolean) {
+    this.#realisticView = enabled;
+    this.#syncShading();
+  }
+
+  #syncShading() {
+    const realistic = this.#realisticView && (!this.#preview || this.#preferences.realisticPreview);
+    const phong = realistic && this.#preferences.phongShading;
+    if (this.#modelMaterials.setShading(phong, realistic))
+      this.setSelected(
+        this.#selection.object,
+        this.#layerHeight.overlay ?? null,
+        this.#selection.instance,
+        this.#selection.coordinates,
+        this.#selectionTargets,
+      );
+    this.render();
+  }
+
+  /** Core smooth normals for the current mesh arrays; null restores the flat normals. */
+  setSmoothNormals(normals: SceneSmoothNormals | null, positions: Float32Array, indices: Uint32Array) {
+    if (positions !== this.#positions || indices !== this.#loadedScene?.indices) return;
+    if (!normals) {
+      if (!this.#smoothNormalsApplied) return;
+      this.#smoothNormals = null;
+      this.#smoothNormalsApplied = false;
+      applySmoothNormals(this.#models, null);
+      this.render();
+      return;
+    }
+    if (this.#smoothNormals === normals) return;
+    this.#smoothNormals = normals;
+    this.#smoothNormalsApplied = true;
+    applySmoothNormals(this.#models, normals);
+    this.render();
   }
 
   #plateBox(origin: readonly [number, number]) {
@@ -614,6 +662,8 @@ export class Viewport {
     disposeGeometries(this.#models);
     this.#models.clear();
     this.#positions = scene?.positions ?? null;
+    this.#smoothNormals = null;
+    this.#smoothNormalsApplied = false;
     if (scene) {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);
     }
