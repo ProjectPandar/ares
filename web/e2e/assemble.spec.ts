@@ -119,7 +119,7 @@ async function shiftPoint(page: Parameters<typeof clickWorld>[0], point: [number
   const [x, y] = await screenPoint(page, point);
   await page.keyboard.down("Shift");
   await page.mouse.move(x, y);
-  await page.waitForTimeout(150);
+  await poll(async () => (await panel(page).getAttribute("data-measure-point")) ?? "").not.toBe("");
   await page.mouse.down();
   await page.mouse.up();
   await page.keyboard.up("Shift");

@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
+import { nextFrame } from "./frame";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/plater-toolbar/", import.meta.url));
@@ -194,7 +195,7 @@ test("the Prepare toolbar follows GLToolbar and GLGizmosManager and runs its ite
 
   // Without a selection the gizmo keys open nothing (GLGizmosManager::open_gizmo_by_shortcut).
   await page.keyboard.press("m");
-  await page.waitForTimeout(300);
+  await nextFrame(page);
   expect(await gizmo(page)).toBeNull();
 
   // A selected cube enables the instance and transform items; none is open at first.
@@ -231,7 +232,7 @@ test("the Prepare toolbar follows GLToolbar and GLGizmosManager and runs its ite
   // With a gizmo open a right click on the cube shows no object menu (GLCanvas3D.cpp:5459).
   const [x, y] = [canvas.x + canvas.width / 2, canvas.y + canvas.height / 2];
   await page.mouse.click(x, y, { button: "right" });
-  await page.waitForTimeout(500);
+  await nextFrame(page);
   await expect(page.getByRole("menu", { name: "Object menu" })).toHaveCount(0);
   await expect(cube).toHaveAttribute("aria-selected", "true");
   await open("move");
