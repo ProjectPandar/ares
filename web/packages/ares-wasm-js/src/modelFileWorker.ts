@@ -93,32 +93,6 @@ export function handleModelFile(
       handle.free();
     }
   }
-  if (request.kind === "platerReplaceAllVolumesWithModelFiles") {
-    const batch = new ModelFileBatch();
-    for (const entry of request.handles) {
-      const handle = modelFiles.get(entry.handleId);
-      if (!handle) throw new Error("Model file handle is closed");
-      modelFiles.delete(entry.handleId);
-      try {
-        batch.push(handle, JSON.stringify(entry.decisions));
-      } finally {
-        handle.free();
-      }
-    }
-    try {
-      const statuses = active.replaceAllVolumesWithModelFiles(
-        JSON.stringify({
-          targets: request.targets,
-          filenames: request.filenames,
-          keepPainting: request.keepPainting,
-        }),
-        batch,
-      );
-      return [{ statuses: JSON.parse(statuses), layout: JSON.parse(active.layout()) }, []];
-    } finally {
-      batch.free();
-    }
-  }
   if (request.kind === "platerLoadPartFile") {
     return [
       JSON.parse(

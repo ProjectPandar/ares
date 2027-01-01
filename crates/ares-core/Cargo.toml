@@ -90,7 +90,3 @@ path = "tests/hidden_gcode_flavors.rs"
 [[test]]
 name = "plater_convert_units"
 path = "tests/plater_convert_units.rs"
-
-[[test]]
-name = "plater_replace_all"
-path = "tests/plater_replace_all.rs"

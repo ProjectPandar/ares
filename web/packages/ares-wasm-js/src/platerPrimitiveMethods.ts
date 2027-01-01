@@ -7,7 +7,6 @@ import type {
   PreparedGeometry,
   PrimitiveShape,
   PrimitiveSizeField,
-  ReplaceAllStatus,
 } from "./types.js";
 
 /** Add Primitive / Add Part and Change Type on a plater session (`GUI_ObjectList.cpp:2547-2805,6006-6193`). */
@@ -122,21 +121,6 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
       filename,
       keepPainting,
     }) as Promise<{ outcome: "replaced" | "tooManyVolumes"; layout: PlaterLayout }>;
-  }
-
-  replaceAllVolumesWithModelFiles(
-    targets: readonly (readonly [number, number])[],
-    handles: readonly { handleId: number; filename: string }[],
-    keepPainting: boolean,
-  ): Promise<{ statuses: ReplaceAllStatus[]; layout: PlaterLayout }> {
-    return this.request({
-      kind: "platerReplaceAllVolumesWithModelFiles",
-      sessionId: this.sessionId,
-      targets,
-      handles: handles.map(({ handleId }) => ({ handleId, decisions: {} })),
-      filenames: handles.map(({ filename }) => filename),
-      keepPainting,
-    }) as Promise<{ statuses: ReplaceAllStatus[]; layout: PlaterLayout }>;
   }
 
   async checkPartType(selection: readonly (readonly [number, number])[], target: PartVolumeType): Promise<boolean> {
