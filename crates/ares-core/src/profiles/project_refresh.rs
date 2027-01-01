@@ -307,7 +307,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                 )?;
                 apply_retained_preset_defaults(&mut refreshed, None, (false, false))?;
                 let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
-                    catalog, &project, &refreshed, filename, None,
+                    catalog, &project, &refreshed, filename, None, false,
                 )?;
                 preparation.bind_loaded_nozzle_count(&raw)?;
                 project.apply_project_preset_selection(

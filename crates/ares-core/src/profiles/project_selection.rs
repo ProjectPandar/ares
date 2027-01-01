@@ -109,6 +109,7 @@ pub(super) fn refresh(
     raw: &ProjectSettingsRaw,
     filename: &str,
     file_version: Option<&str>,
+    reset_embedded: bool,
 ) -> Result<(ProjectSettingsRaw, PresetSelection, bool), SliceError> {
     let filament_count = strings(raw, "filament_colour").len();
     if filament_count == 0 {
@@ -143,6 +144,11 @@ pub(super) fn refresh(
         .or(project.documents().preset_file_version.as_deref())
         .unwrap_or("0.0.0.0");
     let mut collections = catalog.collections()?.clone();
+    if reset_embedded {
+        for collection in &mut collections {
+            collection.remove_catalog_project_presets(&catalog.catalog);
+        }
+    }
     for collection in &mut collections {
         collection.load_project_embedded_presets(&project.documents().project_presets)?;
     }

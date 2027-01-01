@@ -12,7 +12,10 @@ use super::{
     super::{catalog::Catalog, project_refresh::preset::connection},
     config::PresetConfig,
 };
-use crate::{ProfileKind, SliceError, project::raw_settings::ProjectSettingsRaw};
+use crate::{
+    ProfileKind, SliceError,
+    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+};
 use helpers::version;
 use helpers::{affected_names, catalog_affected, copy_compatible, loaded_record};
 pub(in crate::profiles::project_selection) use load::identity;
@@ -64,6 +67,17 @@ impl Collection {
             records: Arc::new(records),
             renamed,
         })
+    }
+
+    /// `PresetBundle::reset_project_embedded_presets` (`Preset.cpp:2453-2483`) before another project opens.
+    pub(super) fn remove_catalog_project_presets(&mut self, catalog: &Catalog) {
+        let names = catalog.project_embedded_names(self.kind);
+        if names.is_empty() {
+            return;
+        }
+        let records = Arc::make_mut(&mut self.records);
+        records.retain(|record| !names.contains(&record.name));
+        records[0].visible = !records[1..].iter().any(|record| record.visible);
     }
 
     #[cfg(test)]

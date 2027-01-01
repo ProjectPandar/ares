@@ -338,6 +338,21 @@ impl Catalog {
 }
 
 impl Catalog {
+    pub(in crate::profiles) fn project_embedded_names(
+        &self,
+        kind: ProfileKind,
+    ) -> std::collections::BTreeSet<String> {
+        self.records
+            .iter()
+            .filter(|record| {
+                record.kind == kind
+                    && super::document_text(&record.document, "from")
+                        .eq_ignore_ascii_case("project")
+            })
+            .map(|record| record.document.name.clone())
+            .collect()
+    }
+
     /// Project-embedded presets (`PresetBundle::get_current_project_embedded_presets`,
     /// `bbs_3mf.cpp:2060-2082,2824-2918,8208-8245`): catalog presets whose `from` is `project`.
     pub(in crate::profiles) fn project_embedded_presets(

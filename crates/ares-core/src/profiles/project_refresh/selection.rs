@@ -80,6 +80,7 @@ pub(crate) fn select_imported_project_presets(
         &project.documents().project_settings_raw,
         filename,
         Some(file_version),
+        true,
     )?;
     let project_preset_bytes = project
         .documents()
