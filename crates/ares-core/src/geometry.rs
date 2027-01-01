@@ -34,7 +34,6 @@ pub(crate) mod support_grid;
 mod tessellation;
 pub(crate) mod triangle_mesh_primitives;
 pub(crate) mod voronoi;
-pub(crate) use tessellation::{triangulate_contours_2d, triangulate_expolygon_3d};
 
 pub(crate) use bbox_clip::{
     clip_clipper_expolygons_with_subject_bbox, clip_clipper_expolygons_with_subject_bbox_mode,
@@ -76,6 +75,7 @@ pub(crate) use clipper2::EndType;
 pub(crate) use convex_hull::convex_hull;
 pub use coord::Point;
 pub(crate) use coord::{Coord, CoordinateScale};
+
 pub(crate) use edge_grid::{ClosestPointResult, EdgeGrid, GridEdge};
 pub use expolygon::ExPolygon;
 pub(crate) use expolygon::keep_largest_contour_only;
@@ -101,6 +101,7 @@ pub(crate) use rotation_scaling::{
 pub(crate) use simplification::{
     append_simplified_expolygon, simplify_closed_points, simplify_expolygon_polygons,
 };
+pub(crate) use tessellation::triangulate_expolygon_3d;
 
 type DetectBridgingDirection = fn(&[Line], &[Polygon], CoordinateScale) -> ((f64, f64), f64);
 type BinaryExOperation = fn(&[ExPolygon], &[ExPolygon]) -> Result<Vec<ExPolygon>, ClipperError>;

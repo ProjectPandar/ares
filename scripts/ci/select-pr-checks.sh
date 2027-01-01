@@ -142,10 +142,10 @@ is_full_rerun_trigger() {
     Cargo.toml|Cargo.lock|rust-toolchain.toml|.config/nextest.toml|.cargo/*) return 0 ;;
     vendor/*) return 0 ;;
     web/package.json|web/bun.lock|web/tsconfig*.json|web/.oxlintrc.json|web/bunfig.toml) return 0 ;;
-    web/packages/ares-wasm-js/scripts/build-wasm.mjs|web/packages/ares-wasm-js/scripts/wasm-opt.mjs|scripts/ci/install-wasm-opt.sh) return 0 ;;
+    web/packages/ares-wasm-js/scripts/build-wasm.mjs|web/packages/ares-wasm-js/scripts/build-step-wasm.mjs|web/packages/ares-wasm-js/scripts/wasm-opt.mjs|scripts/ci/install-wasm-opt.sh) return 0 ;;
     .github/workflows/tier1.yml|.github/workflows/cloudflare-pages.yml|.github/workflows/generated-fixtures.yml|.github/actions/*) return 0 ;;
     tests/fixtures/*|tests/parity/validation/*.fixture.json) return 0 ;;
-    scripts/fixtures/*|scripts/gen-fixtures|scripts/ci/*|scripts/gen-configdef*|scripts/verify-configdef.mjs) return 0 ;;
+    scripts/fixtures/*|scripts/gen-fixtures|scripts/ci/*|scripts/gen-configdef*) return 0 ;;
     *) return 1 ;;
   esac
 }

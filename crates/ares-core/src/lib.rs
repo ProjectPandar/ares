@@ -42,13 +42,16 @@ mod step;
 mod stl;
 mod stod;
 
-pub use cad::CadImportOptions;
+pub use ares_cad::{CadImportOptions, NamedMesh};
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
     ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, RuleRun, ValueChangeState,
     change_print_fff_config, open_print_fff_config, print_fff_rules,
 };
-pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
+pub use step::{
+    StepImportOptions, load_step_model, load_step_model_from_meshes, load_step_project,
+    load_step_project_from_meshes, step_meshes_from_parts, step_triangle_count,
+};
 
 pub use geometry::quadric_edge_collapse::{IndexedTriangleSet, its_quadric_edge_collapse};
 pub use geometry::{ConvexHull3d, convex_hull_3d};
@@ -259,8 +262,9 @@ pub use project::{
     is_saved_project_input, leaf_name, load_project, pad_wipe_tower_positions, paint_summary,
     paint_summary_json, parse_layer_range_bound, print_object_id, print_object_id_for_project,
     project_config_substitutions, read_model_file, read_model_file_geometry, read_step_geometry,
-    read_three_mf_geometry, replace_invalid_utf8, saved_project_is_bbl_family,
-    saved_project_is_empty, uses_model_file, validate_project_version, validate_stl_preset_stages,
+    read_step_geometry_from_meshes, read_three_mf_geometry, replace_invalid_utf8,
+    saved_project_is_bbl_family, saved_project_is_empty, uses_model_file, validate_project_version,
+    validate_stl_preset_stages,
 };
 pub use project::{ArchiveBrowseEntry, ZipArchiveReader};
 pub use project_slice::{
