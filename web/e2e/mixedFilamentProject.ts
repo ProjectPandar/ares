@@ -75,7 +75,7 @@ export async function openFile(page: Page, path: string) {
   const reading = loading(page);
   const save = page.getByRole("alertdialog", { name: "Ares - Save" });
   await page.getByTestId("import-input").setInputFiles(path);
-  await Promise.race([reading, save.waitFor({ timeout: 3_000 }).catch(() => {})]);
+  await Promise.race([reading, save.waitFor({ timeout: 20_000 }).catch(() => {})]);
   if (await save.isVisible()) await save.getByRole("button", { name: "No", exact: true }).click();
   await expect(status(page)).toHaveText(READY, { timeout: 60_000 });
   await page.waitForTimeout(1_000);
