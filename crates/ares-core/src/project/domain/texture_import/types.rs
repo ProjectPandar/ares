@@ -84,8 +84,8 @@ impl Default for TexturePaintingSettings {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FilamentMatch {
-    pub cluster_index: i32,
-    pub filament_index: i32,
+    pub cluster_index: usize,
+    pub filament_index: Option<usize>,
     pub delta_e: f64,
     pub cluster_color: [u8; 3],
     pub filament_color: [f32; 4],

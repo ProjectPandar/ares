@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{Point3d, ProjectVolume, project::facets_annotation::FacetsAnnotation};
 
-pub fn compute_delta_e(rgb: [u8; 3], rgba: [f32; 4]) -> f64 {
+fn compute_delta_e(rgb: [u8; 3], rgba: [f32; 4]) -> f64 {
     let other = [
         (rgba[0] * 255.0_f32) as u8,
         (rgba[1] * 255.0_f32) as u8,
@@ -18,7 +18,7 @@ pub fn compute_delta_e(rgb: [u8; 3], rgba: [f32; 4]) -> f64 {
     calc_rgb_color_difference_by_ciede2000(rgb, other)
 }
 
-pub fn match_clusters_to_filaments(
+fn match_clusters_to_filaments(
     cluster_colors: &[[u8; 3]],
     filament_colors: &[[f32; 4]],
 ) -> Vec<FilamentMatch> {
@@ -27,18 +27,18 @@ pub fn match_clusters_to_filaments(
         .enumerate()
         .map(|(cluster_index, &cluster_color)| {
             let mut delta_e = 1e9_f64;
-            let mut filament_index = -1_i32;
+            let mut filament_index = None;
             let mut filament_color = [0.0_f32; 4];
             for (index, &color) in filament_colors.iter().enumerate() {
                 let distance = compute_delta_e(cluster_color, color);
                 if distance < delta_e {
                     delta_e = distance;
-                    filament_index = index as i32;
+                    filament_index = Some(index);
                     filament_color = color;
                 }
             }
             FilamentMatch {
-                cluster_index: cluster_index as i32,
+                cluster_index,
                 filament_index,
                 delta_e,
                 cluster_color,
@@ -52,12 +52,16 @@ fn hex_of_rgb(color: [u8; 3]) -> String {
     format!("#{:02X}{:02X}{:02X}", color[0], color[1], color[2])
 }
 
-fn add_virtual(state: &mut TexturedMatchState, dropped: &mut bool, color: [u8; 3]) -> i32 {
+fn add_virtual(
+    state: &mut TexturedMatchState,
+    dropped: &mut bool,
+    color: [u8; 3],
+) -> Option<usize> {
     if state.colors.len() >= 32 {
         *dropped = true;
-        return -1;
+        return None;
     }
-    let index = state.colors.len() as i32;
+    let index = state.colors.len();
     state.colors.push([
         f32::from(color[0]) / 255.0_f32,
         f32::from(color[1]) / 255.0_f32,
@@ -65,23 +69,23 @@ fn add_virtual(state: &mut TexturedMatchState, dropped: &mut bool, color: [u8; 3
         1.0,
     ]);
     state.hexes.push(hex_of_rgb(color));
-    index
+    Some(index)
 }
 
-fn closest_filament(state: &TexturedMatchState, color: [u8; 3]) -> i32 {
-    let mut best = -1_i32;
+fn closest_filament(state: &TexturedMatchState, color: [u8; 3]) -> Option<usize> {
+    let mut best = None;
     let mut best_delta = f64::MAX;
     for (index, &filament) in state.colors.iter().enumerate().take(32) {
         let delta = compute_delta_e(color, filament);
         if delta < best_delta {
             best_delta = delta;
-            best = index as i32;
+            best = Some(index);
         }
     }
     best
 }
 
-fn find_virtual_by_color(state: &TexturedMatchState, color: [u8; 3]) -> i32 {
+fn find_virtual_by_color(state: &TexturedMatchState, color: [u8; 3]) -> Option<usize> {
     let hex = hex_of_rgb(color);
     state
         .hexes
@@ -89,38 +93,39 @@ fn find_virtual_by_color(state: &TexturedMatchState, color: [u8; 3]) -> i32 {
         .enumerate()
         .skip(state.existing_count)
         .find(|(_, candidate)| candidate.as_str() == hex)
-        .map_or(-1, |(index, _)| index as i32)
+        .map(|(index, _)| index)
 }
 
 fn resolve_filament_index(
     state: &mut TexturedMatchState,
     dropped: &mut bool,
-    map: &mut BTreeMap<[u8; 3], i32>,
+    map: &mut BTreeMap<[u8; 3], usize>,
     color: [u8; 3],
-) -> i32 {
+) -> Option<usize> {
     if let Some(&index) = map.get(&color) {
-        return index;
+        return Some(index);
     }
-    let mut index = find_virtual_by_color(state, color);
-    if index < 0 {
-        index = add_virtual(state, dropped, color);
-    }
-    if index >= 0 {
+    let index = find_virtual_by_color(state, color).or_else(|| add_virtual(state, dropped, color));
+    if let Some(index) = index {
         map.insert(color, index);
     }
-    if index < 0 {
-        index = closest_filament(state, color);
-    }
-    index
+    index.or_else(|| closest_filament(state, color))
 }
 
-fn set_match_target(state: &TexturedMatchState, matching: &mut FilamentMatch, index: i32) {
+fn set_match_target(
+    state: &TexturedMatchState,
+    matching: &mut FilamentMatch,
+    index: Option<usize>,
+) {
     matching.filament_index = index;
-    if index < 0 || index as usize >= state.colors.len() {
+    let Some(index) = index else {
         return;
-    }
-    matching.filament_color = state.colors[index as usize];
-    matching.delta_e = if index as usize >= state.existing_count {
+    };
+    let Some(&color) = state.colors.get(index) else {
+        return;
+    };
+    matching.filament_color = color;
+    matching.delta_e = if index >= state.existing_count {
         0.0
     } else {
         compute_delta_e(matching.cluster_color, matching.filament_color)
@@ -150,7 +155,7 @@ pub fn do_auto_match(
     let mut dropped = false;
     if auto_merge {
         state.matches = match_clusters_to_filaments(cluster_colors, &existing_colors);
-        let mut virtual_color_index: BTreeMap<[u8; 3], i32> = BTreeMap::new();
+        let mut virtual_color_index: BTreeMap<[u8; 3], usize> = BTreeMap::new();
         for match_index in 0..state.matches.len() {
             let mut matching = state.matches[match_index].clone();
             if matching.delta_e <= 5.0 {
@@ -166,11 +171,11 @@ pub fn do_auto_match(
             state.matches[match_index] = matching;
         }
     } else {
-        let mut virtual_map: BTreeMap<[u8; 3], i32> = BTreeMap::new();
+        let mut virtual_map: BTreeMap<[u8; 3], usize> = BTreeMap::new();
         for (cluster_index, &color) in cluster_colors.iter().enumerate() {
             let mut matching = FilamentMatch {
-                cluster_index: cluster_index as i32,
-                filament_index: -1,
+                cluster_index,
+                filament_index: None,
                 delta_e: 0.0,
                 cluster_color: color,
                 filament_color: [0.0; 4],
@@ -182,21 +187,9 @@ pub fn do_auto_match(
     }
     compact_used_virtuals(&mut state);
     state.dropped = dropped;
-    state.matches.sort_by(|lhs, rhs| {
-        let lhs_valid = lhs.filament_index >= 0;
-        let rhs_valid = rhs.filament_index >= 0;
-        if lhs_valid != rhs_valid {
-            return if lhs_valid {
-                std::cmp::Ordering::Less
-            } else {
-                std::cmp::Ordering::Greater
-            };
-        }
-        if !lhs_valid {
-            return std::cmp::Ordering::Equal;
-        }
-        lhs.filament_index.cmp(&rhs.filament_index)
-    });
+    state
+        .matches
+        .sort_by_key(|matching| (matching.filament_index.is_none(), matching.filament_index));
     state
 }
 
@@ -206,10 +199,11 @@ fn compact_used_virtuals(state: &mut TexturedMatchState) {
     }
     let mut used: BTreeSet<usize> = BTreeSet::new();
     for matching in &state.matches {
-        if matching.filament_index >= state.existing_count as i32
-            && (matching.filament_index as usize) < state.colors.len()
+        if let Some(index) = matching.filament_index
+            && index >= state.existing_count
+            && index < state.colors.len()
         {
-            used.insert(matching.filament_index as usize);
+            used.insert(index);
         }
     }
     if used.len() == state.colors.len() - state.existing_count {
@@ -220,16 +214,15 @@ fn compact_used_virtuals(state: &mut TexturedMatchState) {
     let mut hexes = state.hexes[..existing_count].to_vec();
     let mut remap = BTreeMap::new();
     for old_index in used {
-        remap.insert(old_index, colors.len() as i32);
+        remap.insert(old_index, colors.len());
         colors.push(state.colors[old_index]);
         hexes.push(state.hexes[old_index].clone());
     }
     for matching in &mut state.matches {
-        if matching.filament_index >= state.existing_count as i32 {
-            matching.filament_index = remap
-                .get(&(matching.filament_index as usize))
-                .copied()
-                .unwrap_or(-1);
+        if let Some(index) = matching.filament_index
+            && index >= state.existing_count
+        {
+            matching.filament_index = remap.get(&index).copied();
         }
     }
     state.colors = colors;
@@ -246,16 +239,12 @@ pub fn apply_painted_mesh_to_volume(
     if painted.face_colors.is_empty() || matches.is_empty() {
         return false;
     }
-    let mut color_to_filament: BTreeMap<[u8; 3], i32> = BTreeMap::new();
+    let mut color_to_filament: BTreeMap<[u8; 3], usize> = BTreeMap::new();
     for matching in matches {
-        if matching.cluster_index >= 0
-            && (matching.cluster_index as usize) < painted.cluster_colors.len()
-            && matching.filament_index >= 0
+        if matching.cluster_index < painted.cluster_colors.len()
+            && let Some(index) = matching.filament_index
         {
-            color_to_filament.insert(
-                painted.cluster_colors[matching.cluster_index as usize],
-                matching.filament_index,
-            );
+            color_to_filament.insert(painted.cluster_colors[matching.cluster_index], index);
         }
     }
     // Ares keeps the volume mesh centered in its own frame (`center_raw_volumes`

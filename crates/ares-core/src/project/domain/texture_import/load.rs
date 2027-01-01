@@ -53,7 +53,7 @@ fn textured_mesh_from_loaded(loaded: LoadedObj) -> Option<TexturedMesh> {
         }
         textured.precomputed_face_colors = face_colors;
         textured.precomputed_vertex_colors = info.vertex_colors;
-    } else if !info.face_colors.is_empty() && !info.has_uv_png {
+    } else if !info.face_colors.is_empty() {
         let mut face_colors = vec![[128u8; 3]; face_count];
         for (index, color) in face_colors.iter_mut().enumerate() {
             if let Some(source) = info.face_colors.get(index) {

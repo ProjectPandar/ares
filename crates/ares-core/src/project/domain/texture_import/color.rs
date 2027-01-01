@@ -2,12 +2,10 @@
 
 mod lab;
 
-pub use lab::calc_rgb_color_difference_by_ciede2000;
+pub(crate) use lab::calc_rgb_color_difference_by_ciede2000;
 use lab::{ciede2000, lab_to_rgb, rgb_to_lab};
 
 const MAX_ITER: usize = 50;
-const MAX_COLOR_DISTANCE: f64 = 25.0;
-const MAX_CLUSTER_K: usize = 32;
 
 fn squared_rgb(c1: [f64; 3], c2: [f64; 3]) -> f64 {
     let dr = c1[0] - c2[0];
@@ -200,7 +198,7 @@ fn round_rgb(centers: &[[f64; 3]]) -> Vec<[u8; 3]> {
         .collect()
 }
 
-pub fn cluster_k_means(colors: &[[u8; 3]], k: usize, lab: bool) -> Vec<[u8; 3]> {
+pub(super) fn cluster_k_means(colors: &[[u8; 3]], k: usize, lab: bool) -> Vec<[u8; 3]> {
     if k == 0 || colors.is_empty() {
         return Vec::new();
     }
@@ -215,10 +213,6 @@ pub fn cluster_k_means(colors: &[[u8; 3]], k: usize, lab: bool) -> Vec<[u8; 3]> 
     } else {
         round_rgb(&centers)
     }
-}
-
-pub fn cluster_adaptive(colors: &[[u8; 3]], lab: bool) -> Vec<[u8; 3]> {
-    cluster_adaptive_with(colors, lab, MAX_COLOR_DISTANCE, MAX_CLUSTER_K)
 }
 
 pub(super) fn cluster_adaptive_with(
@@ -273,7 +267,7 @@ pub(super) fn cluster_adaptive_with(
     }
 }
 
-pub fn calc_nearest_color_id(colors: &[[u8; 3]], color: [u8; 3]) -> usize {
+pub(super) fn calc_nearest_color_id(colors: &[[u8; 3]], color: [u8; 3]) -> usize {
     let mut min_dist = f64::MAX;
     let mut nearest = 0;
     for (i, &candidate) in colors.iter().enumerate() {

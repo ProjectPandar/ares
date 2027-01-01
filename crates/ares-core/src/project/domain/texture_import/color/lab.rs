@@ -1,5 +1,7 @@
 //! CIELAB conversion and CIEDE2000 (`TextureToColor/ColorUtils.cpp:289-696`).
 
+use crate::scalar_math::{atan2_f64, cos_f64, sin_f64};
+
 pub(super) type Lab = [f64; 3];
 
 const D65_WHITE: [f64; 3] = [0.95047, 1.0, 1.08883];
@@ -87,8 +89,8 @@ pub(super) fn ciede2000(lab1: Lab, lab2: Lab) -> f64 {
     let c1p = (a1p * a1p + b1 * b1).sqrt();
     let c2p = (a2p * a2p + b2 * b2).sqrt();
     let c_prime_avg = (c1p + c2p) / 2.0;
-    let mut h1p = b1.atan2(a1p);
-    let mut h2p = b2.atan2(a2p);
+    let mut h1p = atan2_f64(b1, a1p);
+    let mut h2p = atan2_f64(b2, a2p);
     let tau = std::f64::consts::TAU;
     let pi = std::f64::consts::PI;
     if h1p < 0.0 {
@@ -104,7 +106,7 @@ pub(super) fn ciede2000(lab1: Lab, lab2: Lab) -> f64 {
     } else {
         h2p - h1p - tau
     };
-    let dh = 2.0 * (c1p * c2p).sqrt() * (dh_prime / 2.0).sin();
+    let dh = 2.0 * (c1p * c2p).sqrt() * sin_f64(dh_prime / 2.0);
     let dl = l2 - l1;
     let dc = c2p - c1p;
     let h_prime_avg = if (h1p - h2p).abs() > pi {
@@ -112,15 +114,15 @@ pub(super) fn ciede2000(lab1: Lab, lab2: Lab) -> f64 {
     } else {
         (h1p + h2p) / 2.0
     };
-    let t = 1.0 - 0.17 * (h_prime_avg - pi / 6.0).cos()
-        + 0.24 * (2.0 * h_prime_avg).cos()
-        + 0.32 * (3.0 * h_prime_avg + pi / 30.0).cos()
-        - 0.20 * (4.0 * h_prime_avg - 3.0 * pi / 6.0).cos();
+    let t = 1.0 - 0.17 * cos_f64(h_prime_avg - pi / 6.0)
+        + 0.24 * cos_f64(2.0 * h_prime_avg)
+        + 0.32 * cos_f64(3.0 * h_prime_avg + pi / 30.0)
+        - 0.20 * cos_f64(4.0 * h_prime_avg - 3.0 * pi / 6.0);
     let h_prime_avg_deg = h_prime_avg * 180.0 / pi;
     let cpa7 = c_prime_avg.powf(7.0);
     let r = -2.0
         * (cpa7 / (cpa7 + 6103515625.0)).sqrt()
-        * (60.0 * pi / 180.0 * (-((h_prime_avg_deg - 275.0) / 25.0).powf(2.0)).exp()).sin();
+        * sin_f64(60.0 * pi / 180.0 * (-((h_prime_avg_deg - 275.0) / 25.0).powf(2.0)).exp());
     let l_prime_avg = (l1 + l2) / 2.0;
     let sl = 1.0
         + 0.015 * (l_prime_avg - 50.0).powf(2.0) / (20.0 + (l_prime_avg - 50.0).powf(2.0)).sqrt();
@@ -130,6 +132,6 @@ pub(super) fn ciede2000(lab1: Lab, lab2: Lab) -> f64 {
         .sqrt()
 }
 
-pub fn calc_rgb_color_difference_by_ciede2000(rgb1: [u8; 3], rgb2: [u8; 3]) -> f64 {
+pub(crate) fn calc_rgb_color_difference_by_ciede2000(rgb1: [u8; 3], rgb2: [u8; 3]) -> f64 {
     ciede2000(rgb_to_lab(rgb1), rgb_to_lab(rgb2))
 }

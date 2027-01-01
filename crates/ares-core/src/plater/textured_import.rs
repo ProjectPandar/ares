@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{NewSlot, PlateSequences, PlaterSession, SlotChange, SlotEdit};
+use super::{NewSlot, PlaterSession, SlotChange, SlotEdit};
 use crate::{
     ProjectVolumeType, SliceError,
     texture_import::{
@@ -23,34 +23,6 @@ pub struct TexturedImportApplied {
 }
 
 impl PlaterSession {
-    fn remap_slot_insert(&mut self, change: SlotChange) {
-        self.project.remap_slot_references(change);
-        for plate in &mut self.plates.plates {
-            if let Some(sequences) = plate.sequences.as_mut() {
-                remap_sequences(sequences, change);
-            }
-            if let Some(maps) = plate
-                .grouping
-                .as_mut()
-                .and_then(|grouping| grouping.maps.as_mut())
-            {
-                change.remap_map(maps, 1, 1);
-            }
-        }
-        for edit in self.filament_edits.values_mut().flatten() {
-            *edit = change.assignment(*edit, 1);
-        }
-        for (key, paint) in &mut self.paint_edits {
-            if key.2 != crate::PaintChannel::Color {
-                continue;
-            }
-            paint.remap_states(|state| {
-                u8::try_from(change.assignment(i32::from(state), 0)).unwrap_or_default()
-            });
-        }
-        self.slot_remaps.push(change);
-    }
-
     /// Adds one physical slot with an explicit colour, like
     /// `Sidebar::add_custom_filament` (`Plater.cpp:5956-6045`). New physical
     /// slots sit after the last physical slot and before any mixed slots.
@@ -71,9 +43,7 @@ impl PlaterSession {
         };
         self.project
             .apply_slot_options_with_colour(change, Some(colour))?;
-        if at <= slots.slots.len() as i32 {
-            self.remap_slot_insert(change);
-        }
+        self.remap_slot_change(change);
         self.slot_changes
             .push(SlotEdit::SlotsWithColour(change, colour.to_owned()));
         Ok(())
@@ -114,17 +84,13 @@ impl PlaterSession {
             self.add_custom_physical_filament(hex)?;
             added_filaments.push(hex.clone());
         }
-        let map_index = |index: i32| -> i32 {
-            if index < 0 {
-                return -1;
-            }
-            let index = index as usize;
+        let map_index = |index: usize| -> Option<usize> {
             if index < state.existing_count {
-                index as i32
+                Some(index)
             } else if index < state.colors.len() {
-                (existing_physical + index - state.existing_count) as i32
+                Some(existing_physical + index - state.existing_count)
             } else {
-                -1
+                None
             }
         };
         let mut remapped: Vec<FilamentMatch> = state
@@ -132,37 +98,31 @@ impl PlaterSession {
             .iter()
             .cloned()
             .map(|mut matching| {
-                matching.filament_index = map_index(matching.filament_index);
+                matching.filament_index = matching.filament_index.and_then(map_index);
                 matching
             })
             .collect();
         for matching in &mut remapped {
-            if matching.filament_index < 0 {
+            let Some(index) = matching.filament_index else {
                 continue;
-            }
-            let Some(color) =
-                state
-                    .colors
-                    .get(if matching.filament_index < existing_physical as i32 {
-                        matching.filament_index as usize
-                    } else {
-                        state.existing_count
-                            + (matching.filament_index as usize - existing_physical)
-                    })
-            else {
+            };
+            let Some(color) = state.colors.get(if index < existing_physical {
+                index
+            } else {
+                state.existing_count + (index - existing_physical)
+            }) else {
                 continue;
             };
             matching.filament_color = *color;
         }
         let mut color_to_filament: BTreeMap<[u8; 3], i32> = BTreeMap::new();
         for matching in &remapped {
-            if matching.cluster_index >= 0
-                && (matching.cluster_index as usize) < painted.cluster_colors.len()
-                && matching.filament_index >= 0
+            if matching.cluster_index < painted.cluster_colors.len()
+                && let Some(index) = matching.filament_index
             {
                 color_to_filament.insert(
-                    painted.cluster_colors[matching.cluster_index as usize],
-                    matching.filament_index + 1,
+                    painted.cluster_colors[matching.cluster_index],
+                    (index + 1) as i32,
                 );
             }
         }
@@ -195,12 +155,5 @@ impl PlaterSession {
             added_filaments,
             extruder: min_extruder,
         })
-    }
-}
-
-fn remap_sequences(sequences: &mut PlateSequences, change: SlotChange) {
-    change.remap_order(&mut sequences.first_layer, true);
-    for range in &mut sequences.other_layers {
-        change.remap_order(&mut range.order, false);
     }
 }
