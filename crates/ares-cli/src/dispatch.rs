@@ -300,10 +300,11 @@ pub(super) async fn run(
             .as_deref()
             .is_some_and(crate::is_cad_extension)
     });
-    if admission.project().is_none()
-        && !cad_input
-        && (direct.saved_transform.invalid_scale_ratio().is_some()
-            || direct.selection.is_some_and(|selection| selection < 0))
+    let negative_selection = direct.selection.is_some_and(|selection| selection < 0);
+    if !cad_input
+        && (negative_selection
+            || (admission.project().is_none()
+                && direct.saved_transform.invalid_scale_ratio().is_some()))
     {
         direct.diagnostics.log_cli_palette_diagnostics(
             crate::diagnostics::CliPaletteDiagnostics {
