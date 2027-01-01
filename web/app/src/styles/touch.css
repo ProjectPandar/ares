@@ -89,6 +89,12 @@
   .settings-search-trigger {
     min-height: 44px;
   }
+  /* A link inside a sentence: the padding makes the target 44px high without moving the text. */
+  .summary-empty a {
+    display: inline-block;
+    padding-block: 14px;
+    margin-block: -14px;
+  }
   .object-row.plate-row {
     min-height: 44px;
   }

@@ -100,4 +100,5 @@ test("the first use on a phone", async ({ page }) => {
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
   await step("sliced-again");
   console.log(JSON.stringify(report, null, 1));
+  expect(Object.values(report).flat(), JSON.stringify(report, null, 1)).toEqual([]);
 });
