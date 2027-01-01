@@ -1,6 +1,6 @@
 import { SliceFailureError } from "@ares-slicer/wasm";
 import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
-import { loadArrangeSettings, readArrangeSettings } from "./arrange";
+import { readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
 import { isThreeMfFile } from "./modelFiles";
@@ -169,7 +169,6 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
     if (!isCurrent()) return;
-    if (plater) await loadArrangeSettings(plater);
     if (!isCurrent()) return;
     if (plater) {
       const { selectPlate } = await import("./plates");

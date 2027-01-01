@@ -1,5 +1,5 @@
 import type { ModelFileDecisions, PlaterSession, ProfileSliceOptions, Scene } from "@ares-slicer/wasm";
-import { loadArrangeSettings, readArrangeSettings } from "./arrange";
+import { readArrangeSettings } from "./arrange";
 import { beginSessionImport, handOffPreviousSession, invalidValuesWarning } from "./importSession";
 import { askFileDecisions } from "./modelFileQuestions";
 import { presetCatalog } from "./presetCatalog";
@@ -122,7 +122,6 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
     candidate = null;
     await handOffPreviousSession(plater, previous, Boolean(nextSelection));
     if (!isCurrent()) return;
-    if (plater) await loadArrangeSettings(plater);
     if (!isCurrent()) return;
     if (plater) {
       const { selectPlate } = await import("./plates");
