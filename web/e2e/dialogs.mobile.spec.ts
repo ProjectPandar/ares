@@ -117,6 +117,18 @@ async function start(page: Page) {
   await expect(page.getByTestId("filament-swatch-2")).toBeVisible();
 }
 
+async function slicedPreview(page: Page) {
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
+}
+async function layerMenu(page: Page, item: string) {
+  await slicedPreview(page);
+  const thumb = page.getByTestId("layer-slider").getByRole("slider", { name: "Top layer", exact: true });
+  await thumb.click({ button: "right" });
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
 /** Every window of the sidebar and how a finger gets there. */
 const windows: Record<string, (page: Page) => Promise<Locator>> = {
   preferences: async (page) => {
@@ -264,6 +276,18 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     await button(page, "File");
     await page.getByRole("menuitem", { name: /^New Project/ }).click();
     return page.getByRole("alertdialog", { name: "Ares - Save" });
+  },
+  "jump-to-layer": async (page) => {
+    await layerMenu(page, "Jump to layer");
+    return dialog(page, "Jump to layer");
+  },
+  "custom-gcode": async (page) => {
+    await layerMenu(page, "Add Custom G-code");
+    return dialog(page, "Custom G-code");
+  },
+  "settings-search": async (page) => {
+    await button(page, "Search settings");
+    return dialog(page, "Search settings");
   },
   "mixed-filament": async (page) => {
     await button(page, "Add Mixed Filament");

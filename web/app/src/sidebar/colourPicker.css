@@ -32,6 +32,8 @@
 .colour-mode,
 .colour-stops,
 .colour-fields,
+.colour-hex,
+.colour-number,
 .colour-previews {
   display: flex;
   align-items: center;

@@ -187,13 +187,6 @@
       min-width: 44px;
       min-height: 44px;
     }
-    & label:has(> input:not([type="file"])) {
-      gap: 8px;
-    }
-  }
-  .cut-panel label:has(> input),
-  .colour-picker label:has(> input) {
-    gap: 8px;
   }
   .sidebar button,
   .sidebar a[href] {
