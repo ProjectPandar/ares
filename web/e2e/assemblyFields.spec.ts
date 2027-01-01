@@ -1,0 +1,74 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, type Page } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
+import { host, tree } from "./assemblyPage";
+import { test } from "./failureDiagnostics";
+import { openProject } from "./mixedFilamentProject";
+import { downloadProjectFile } from "./projectDownload";
+
+const TWO_GAP = fileURLToPath(
+  new URL("../../tests/parity/mixed-filament-runtime/multi-gap-control.3mf", import.meta.url),
+);
+const field = (page: Page, name: string) => page.getByRole("textbox", { name, exact: true });
+const row = (page: Page, name: string) => page.getByRole("group", { name, exact: true });
+
+async function type(page: Page, name: string, value: string) {
+  await field(page, name).fill(value);
+  await field(page, name).press("Enter");
+}
+
+/** The `<assemble_item>` and `<item>` transforms of a saved project by object id. */
+function transforms(path: string) {
+  const files = unzipSync(readFileSync(path));
+  const read = (name: string, tag: string, id: string): Record<string, number[]> =>
+    Object.fromEntries(
+      strFromU8(files[name]!)
+        .split(`<${tag} `)
+        .slice(1)
+        .map((item) => [
+          item.split(`${id}="`)[1]!.split('"')[0]!,
+          item
+            .split('transform="')[1]!
+            .split('"')[0]!
+            .split(" ")
+            .map((value) => Number(Number(value).toFixed(4))),
+        ]),
+    );
+  return {
+    assemble: read("Metadata/model_settings.config", "assemble_item", "object_id"),
+    build: read("3D/3dmodel.model", "item", "objectid"),
+  };
+}
+
+test("the Position and Rotate fields of the assembly view show and change only the assembly", async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  await openProject(page, TWO_GAP);
+  const before = info.outputPath("before.3mf");
+  await downloadProjectFile(page, before);
+  await tree(page).locator("[data-object-id]").first().click();
+  const prepare = await field(page, "Position X").inputValue();
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await expect(field(page, "Position X")).toHaveValue("115.00");
+  await expect(field(page, "Rotate (absolute) Z")).toHaveValue("0.00");
+  for (const name of ["Scale", "Size"]) await expect(row(page, name)).toHaveCount(0);
+  await type(page, "Position X", "125");
+  await expect(field(page, "Position X")).toHaveValue("125.00");
+  await type(page, "Rotate (absolute) Z", "90");
+  await expect(field(page, "Rotate (absolute) Z")).toHaveValue("90.00");
+
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  await expect(field(page, "Position X")).toHaveValue(prepare);
+  await expect(field(page, "Rotate (absolute) Z")).toHaveValue("0.00");
+  for (const name of ["Scale", "Size"]) await expect(row(page, name)).toBeVisible();
+  const after = info.outputPath("after.3mf");
+  await downloadProjectFile(page, after);
+  const [old, now] = [before, after].map(transforms);
+  expect(now!.build).toEqual(old!.build);
+  expect(now!.assemble["6"]).toEqual(old!.assemble["6"]);
+  expect(now!.assemble["4"]!.slice(0, 9)).toEqual([0, 1, 0, -1, 0, 0, 0, 0, 1]);
+  expect(now!.assemble["4"]![9]).toBeCloseTo(125, 1);
+});
