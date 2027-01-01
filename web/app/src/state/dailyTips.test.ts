@@ -1,0 +1,27 @@
+import { describe, expect, test } from "bun:test";
+import { DAILY_TIPS, nextTip, previousTip, randomTip } from "./dailyTips";
+
+describe("daily tips", () => {
+  test("loads the 37 hints and the five documentation links", () => {
+    expect(DAILY_TIPS).toHaveLength(37);
+    expect(DAILY_TIPS[0].title).toBe("Precise wall");
+    expect(DAILY_TIPS[0].documentation).toContain("precise-wall");
+    expect(DAILY_TIPS.filter((tip) => tip.documentation)).toHaveLength(5);
+    for (const tip of DAILY_TIPS) {
+      expect(tip.title.length).toBeGreaterThan(0);
+      expect(tip.body.length).toBeGreaterThan(0);
+    }
+  });
+  test("chooses a missing tip and wraps previous and next", () => {
+    const shown = DAILY_TIPS.map((_, index) => index).filter((index) => index !== 12);
+    expect(randomTip(shown, () => 0)).toBe(12);
+    expect([0, 1, 2]).toContain(
+      randomTip(
+        DAILY_TIPS.map((_, index) => index),
+        () => 0.5,
+      ),
+    );
+    expect(nextTip(36)).toBe(0);
+    expect(previousTip(0)).toBe(36);
+  });
+});
