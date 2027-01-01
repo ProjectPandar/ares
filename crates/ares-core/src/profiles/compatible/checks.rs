@@ -172,7 +172,7 @@ impl Candidate {
 /// same-alias preset in a concrete vendor.
 pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<String>> {
     let mut by_alias: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for position in catalog.selectable_positions(ProfileKind::Filament) {
+    for &position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
             continue;
         };
@@ -190,7 +190,7 @@ pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<
         }
     }
     let mut excluded: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
-    for position in catalog.selectable_positions(ProfileKind::Filament) {
+    for &position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
             continue;
         };
@@ -327,10 +327,10 @@ pub(super) fn expression_config(catalog: &Catalog, position: usize) -> Result<Co
 
 fn expression_value(key: &str, value: &RawConfigValue) -> Option<Value> {
     let kind = crate::option_definition(key).map(|definition| definition.kind);
+    if matches!(kind, Some(crate::OptionValueKind::Bool)) {
+        return bool_option_value(value).map(Value::Bool);
+    }
     match value {
-        RawConfigValue::Text(text) if matches!(kind, Some(crate::OptionValueKind::Bool)) => Some(
-            Value::Bool(matches!(text.trim(), "1" | "true" | "True" | "TRUE")),
-        ),
         RawConfigValue::Text(text) => Some(Value::String(text.clone())),
         RawConfigValue::Number(number) => number
             .as_i64()
@@ -344,6 +344,25 @@ fn expression_value(key: &str, value: &RawConfigValue) -> Option<Value> {
                 .collect(),
         )),
         RawConfigValue::Object(_) | RawConfigValue::Null => None,
+    }
+}
+
+/// `ConfigOptionBool::deserialize` (`Config.hpp:1927-1950`): the first comma
+/// item, trimmed; `"1"` is true and `"0"` is false, anything else leaves the
+/// option at its default.
+fn bool_option_value(value: &RawConfigValue) -> Option<bool> {
+    let first = match value {
+        RawConfigValue::Text(text) => text.split(',').next()?.trim(),
+        RawConfigValue::List(values) => match values.first()? {
+            RawConfigValue::Text(text) => text.split(',').next()?.trim(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    match first {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
     }
 }
 

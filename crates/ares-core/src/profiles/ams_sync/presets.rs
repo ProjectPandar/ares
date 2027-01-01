@@ -43,7 +43,8 @@ impl<'a> Presets<'a> {
             .collect();
         let mut ordered = catalog
             .selectable_positions(ProfileKind::Filament)
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|&position| catalog.missing_parent(position).is_none())
             .map(|position| {
                 let name = &catalog.document(position).name;
@@ -239,7 +240,7 @@ pub(super) fn is_support(catalog: &Catalog, id: &str) -> Result<bool, SliceError
     if id.is_empty() {
         return Ok(false);
     }
-    let mut positions = catalog.selectable_positions(ProfileKind::Filament);
+    let mut positions = catalog.selectable_positions(ProfileKind::Filament).to_vec();
     positions.sort_unstable_by_key(|&position| sort_key(&catalog.document(position).name));
     for position in positions {
         if catalog.missing_parent(position).is_none() && effective_id(catalog, position)? == id {

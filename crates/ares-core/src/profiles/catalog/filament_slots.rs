@@ -7,7 +7,7 @@ impl Catalog {
     pub(in crate::profiles) fn first_visible_filament(&self) -> &str {
         let mut first_library = None;
         let mut first_any = None;
-        for position in self.selectable_positions(ProfileKind::Filament) {
+        for &position in self.selectable_positions(ProfileKind::Filament) {
             if self.missing_parent(position).is_some() {
                 continue;
             }

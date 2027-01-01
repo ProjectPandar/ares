@@ -27,7 +27,8 @@ impl PresetCatalogHandle {
         };
         let mut names: Vec<String> = catalog
             .selectable_positions(kind)
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|position| catalog.missing_parent(*position).is_none())
             .filter(|position| visible(catalog, kind, *position, &context))
             .map(|position| catalog.document(position).name.clone())

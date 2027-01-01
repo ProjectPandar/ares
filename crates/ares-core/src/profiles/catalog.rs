@@ -82,8 +82,9 @@ pub(super) struct Catalog {
     index: BTreeMap<(Scope, ProfileKind, String), usize>,
     selectable: BTreeMap<(ProfileKind, String), usize>,
     /// Selectable record positions per kind in `PresetCollection` order
-    /// (`Preset.hpp:1036-1044`), refreshed after catalog or user preset changes.
-    selectable_order: BTreeMap<ProfileKind, Vec<usize>>,
+    /// (`Preset.hpp:1036-1044`), computed on first use and cleared by
+    /// `catalog_changed`.
+    selectable_order: std::sync::OnceLock<BTreeMap<ProfileKind, Vec<usize>>>,
     /// PresetBundle.cpp:724–758. A selected but unusable bundle leaves a miss.
     pub(super) system_overrides: BTreeMap<(ProfileKind, String), Option<ProjectSettingsRaw>>,
     /// Vendor index name per vendor scope (`VendorProfile::name`).

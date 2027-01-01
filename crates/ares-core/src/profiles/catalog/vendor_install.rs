@@ -33,7 +33,7 @@ impl Catalog {
             self.vendor_models.truncate(vendor_index);
         }
         if result.is_ok() {
-            self.refresh_selectable_order();
+            self.catalog_changed();
         }
         result
     }

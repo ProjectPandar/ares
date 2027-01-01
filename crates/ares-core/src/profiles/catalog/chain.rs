@@ -184,18 +184,21 @@ impl Catalog {
             })
     }
 
+    /// Invalidate the lazily computed selection order after a catalog change.
+    /// Hosts can hang caches of computed answers on the same invalidation point.
+    pub(crate) fn catalog_changed(&mut self) {
+        self.selectable_order.take();
+    }
+
     /// `PresetBundle.cpp:8384-8390`: collections are sorted after every vendor
     /// install; printers and processes by name, filaments with `"Generic "`
     /// first then by name (`Preset.hpp:1021-1044`).
-    pub(in crate::profiles) fn refresh_selectable_order(&mut self) {
+    fn compute_selectable_order(&self) -> BTreeMap<ProfileKind, Vec<usize>> {
         let mut order: BTreeMap<ProfileKind, Vec<usize>> = BTreeMap::new();
-        for (position, record) in self.records.iter().enumerate() {
-            if self
-                .selectable
-                .get(&(record.kind, record.document.name.clone()))
-                == Some(&position)
-            {
-                order.entry(record.kind).or_default().push(position);
+        for ((kind, name), &position) in &self.selectable {
+            let record = &self.records[position];
+            if record.kind == *kind && record.document.name == *name {
+                order.entry(*kind).or_default().push(position);
             }
         }
         for (kind, positions) in &mut order {
@@ -206,14 +209,14 @@ impl Catalog {
                 _ => positions.sort_by_key(|&position| &self.records[position].document.name),
             }
         }
-        self.selectable_order = order;
+        order
     }
 
-    pub(in crate::profiles) fn selectable_positions(&self, kind: ProfileKind) -> Vec<usize> {
-        self.selectable_order
-            .get(&kind)
-            .cloned()
-            .unwrap_or_default()
+    pub(in crate::profiles) fn selectable_positions(&self, kind: ProfileKind) -> &[usize] {
+        let order = self
+            .selectable_order
+            .get_or_init(|| self.compute_selectable_order());
+        order.get(&kind).map_or(&[], Vec::as_slice)
     }
 
     pub(in crate::profiles) fn system_preset_renames(
@@ -221,7 +224,8 @@ impl Catalog {
         kind: ProfileKind,
     ) -> impl Iterator<Item = Result<(usize, Vec<String>), SliceError>> + '_ {
         self.selectable_positions(kind)
-            .into_iter()
+            .iter()
+            .copied()
             .filter_map(move |position| {
                 if !matches!(self.records[position].scope, Scope::Vendor(_)) {
                     return None;
