@@ -48,6 +48,10 @@ export type WorkerRequest =
   | WorkerRequestHead
   | TemperatureCalibrationRequest
   | PressureAdvanceCalibrationRequest
+  | { id: number; kind: "bedShapeCreate"; points: string; texture: string; model: string }
+  | { id: number; kind: "bedShapeRequest"; sessionId: number; op: string; a: string; b: string }
+  | { id: number; kind: "bedShapeLoadStl"; sessionId: number; filename: string; input: Uint8Array }
+  | { id: number; kind: "bedShapeClose"; sessionId: number }
   | {
       id: number;
       kind: "importThreeMf";

@@ -31,6 +31,7 @@ toolpaths-obj               one    toolpaths-obj-actions              ARES_ORCA_
 preset-editor               one    preset-editor-probe                ARES_ORCA_PRESET_EDITOR_PROBE_BIN
 value-text                  one    value-text                         ARES_VALUE_TEXT_BIN
 center-of-mass              one    center-of-mass-actions             ARES_ORCA_CENTER_OF_MASS_BIN
+bed-assets                 one    bed-assets                         ARES_ORCA_BED_ASSETS_BIN
 split                       two    split-actions                      ARES_ORCA_SPLIT_BIN
 split-painting              two    split-painting-actions             ARES_ORCA_SPLIT_PAINTING_BIN
 fix-model                   two    fix-model-actions                  ARES_ORCA_FIX_MODEL_BIN

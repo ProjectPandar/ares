@@ -46,6 +46,7 @@
   --modified: #f1754e;
   --canvas-bg: #e7e7e7;
   --bed: #434545;
+  --bed-model: #535656;
   --bed-grid: #878b88;
   --bed-grid-major: #878b88;
   --bed-outline: #e5e5e5;
@@ -91,6 +92,7 @@
   --modified: #f1754e;
   --canvas-bg: #54545a;
   --bed: #343439;
+  --bed-model: #414148;
   --bed-grid: #4c4c55;
   --bed-grid-major: #4c4c55;
   --bed-outline: #e5e5e5;

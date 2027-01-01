@@ -24,6 +24,7 @@ import type {
 } from "./types.js";
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
+import { bedShapeArgs, type BedShapeOperation, type BedShapeResponse, type BedShapeState } from "./bedShape.js";
 
 function modelDecisions(decisions: ModelFileDecisions) {
   return { unitScale: decisions.unitScale ?? null, mergeMultipart: decisions.mergeMultipart ?? false };
@@ -74,6 +75,32 @@ export class AresSlicer extends ConfigMethods {
   /** Statistics of All Plates from the core slice results (`GCodeViewer.cpp:3452-3760`). */
   allPlatesStats(plates: AllPlatesInput[], useInches = false): Promise<AllPlatesStats> {
     return this.#client.call({ kind: "allPlatesStats", plates, useInches });
+  }
+
+  /** Opens the Bed Shape dialog state for a printable area (`BedShapeDialog.cpp`). */
+  bedShapeCreate(points: readonly (readonly [number, number])[], texture = "", model = ""): Promise<BedShapeState> {
+    return this.#client.call({ kind: "bedShapeCreate", points: JSON.stringify(points), texture, model });
+  }
+
+  /** Applies one Bed Shape dialog operation; returns its message and OK values. */
+  bedShapeRequest(state: BedShapeState, operation: BedShapeOperation): Promise<BedShapeResponse> {
+    const [op, a, b] = bedShapeArgs(operation);
+    return this.#client.call({ kind: "bedShapeRequest", sessionId: state.sessionId, op, a, b });
+  }
+
+  /** Loads a custom bed contour from STL bytes (`BedShapePanel::load_stl`). */
+  bedShapeLoadStl(state: BedShapeState, filename: string, input: Uint8Array): Promise<BedShapeResponse> {
+    return this.#client.call({
+      kind: "bedShapeLoadStl",
+      sessionId: state.sessionId,
+      filename,
+      input: input.slice(),
+    });
+  }
+
+  /** Releases the WASM Bed Shape dialog session. */
+  bedShapeClose(sessionId: number): Promise<void> {
+    return this.#client.call({ kind: "bedShapeClose", sessionId });
   }
 
   /** Preview facet count for a STEP CAD file (`Step::get_triangle_num`). */

@@ -1,6 +1,8 @@
 export interface ViewportColors {
   background: number;
   bed: number;
+  /** Bed3D::DEFAULT_MODEL_COLOR(_DARK) raw RGB (hotbed shader). */
+  model: readonly [number, number, number];
   gridMinor: number;
   gridMajor: number;
   outline: number;
@@ -14,6 +16,7 @@ export function themeColors(): ViewportColors {
   return {
     background: color("--canvas-bg"),
     bed: color("--bed"),
+    model: document.documentElement.dataset.theme === "dark" ? [0.255, 0.255, 0.283] : [0.3255, 0.337, 0.337],
     gridMinor: color("--bed-grid"),
     gridMajor: color("--bed-grid-major"),
     outline: color("--bed-outline"),

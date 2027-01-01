@@ -104,6 +104,10 @@ impl PlaterSession {
                 name: plate.name.clone(),
                 instances: plate.instances.iter().copied().collect(),
                 source: plate.source,
+                bed_type: self
+                    .project
+                    .plate_bed_type(plate.source.unwrap_or(index))
+                    .map(str::to_owned),
                 grouping: plate.grouping.clone(),
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,

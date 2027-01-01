@@ -141,6 +141,9 @@ export class WorkerClient {
     if (request.kind === "platerEdit" && request.edit.op === "registerTextFont") {
       transfer.push(request.edit.data.buffer);
     }
+    if (request.kind === "catalogExportPresetBundle") {
+      transfer.push(...request.bedFiles.map((file) => file.bytes.buffer));
+    }
     return new Promise<T>((resolve, reject) => {
       this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus, onChunk });
       try {

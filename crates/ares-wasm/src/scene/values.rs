@@ -98,6 +98,9 @@ pub(crate) struct ScenePlate {
     pub(crate) id: u32,
     /// `PartPlate::get_plate_name`; empty when unset.
     pub(crate) name: String,
+    /// The plate's own `bed_type` metadata, else None (project bed type).
+    #[serde(rename = "bedType", skip_serializing_if = "Option::is_none")]
+    pub(crate) bed_type: Option<String>,
     /// The plate's origin in the plater scene; plater sessions only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<[f64; 2]>,

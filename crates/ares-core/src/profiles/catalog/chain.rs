@@ -224,6 +224,17 @@ impl Catalog {
         self.records[position].scope == Scope::User
     }
 
+    /// `Preset::is_user()` (`Preset.hpp:282-283`): user scope, not from an
+    /// imported bundle and not project embedded.
+    pub(in crate::profiles) fn is_user_preset(&self, position: usize) -> bool {
+        if !self.is_user_scope(position) {
+            return false;
+        }
+        let document = self.document(position);
+        !document.from_bundle
+            && !super::document_text(document, "from").eq_ignore_ascii_case("project")
+    }
+
     pub(in crate::profiles) fn is_default(&self, position: usize) -> bool {
         self.records[position].scope == Scope::Default
     }
@@ -262,6 +273,10 @@ impl Catalog {
 
     pub(in crate::profiles) fn document(&self, position: usize) -> &ProfileDocument {
         &self.records[position].document
+    }
+
+    pub(in crate::profiles) fn stored_document(&self, position: usize) -> Option<&[u8]> {
+        self.records[position].stored_document.as_deref()
     }
 
     /// The first unresolvable `inherits` link on the preset's chain, reported
