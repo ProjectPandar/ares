@@ -66,7 +66,7 @@ impl PlaterSession {
         if let Some(z) = upper
             && z < height(self)
         {
-            self.cut_with_placement(
+            self.cut_horizontal(
                 (0, 0),
                 z,
                 CutSeparate {
@@ -79,7 +79,7 @@ impl PlaterSession {
         if let Some(z) = lower
             && z < height(self)
         {
-            self.cut_with_placement(
+            self.cut_horizontal(
                 (0, 0),
                 z,
                 CutSeparate {
@@ -254,7 +254,7 @@ impl PlaterSession {
                 .round()
                 * temperature::BASE_BLOCK_HEIGHT;
             if block_bottom + temperature::BASE_BLOCK_HEIGHT < height(self, object) {
-                self.cut_with_placement(
+                self.cut_horizontal(
                     (object, 0),
                     block_bottom + temperature::BASE_BLOCK_HEIGHT - temperature::EPSILON,
                     CutSeparate {
@@ -265,7 +265,7 @@ impl PlaterSession {
                 )?;
             }
             if block_bottom > 0.0 {
-                self.cut_with_placement(
+                self.cut_horizontal(
                     (object, 0),
                     block_bottom + temperature::EPSILON,
                     CutSeparate {
