@@ -71,7 +71,7 @@ fn window_preview_meshes_match_oracle() {
                 u32::from_le_bytes(expected[vertices_end..vertices_end + 4].try_into().unwrap())
                     as usize;
             let mut oracle_indices = Vec::with_capacity(index_count);
-            for chunk in expected[vertices_end + 4..].chunks_exact(12) {
+            for chunk in expected[vertices_end + 4..].as_chunks::<12>().0 {
                 oracle_indices.push([
                     u32::from_le_bytes(chunk[0..4].try_into().unwrap()),
                     u32::from_le_bytes(chunk[4..8].try_into().unwrap()),
