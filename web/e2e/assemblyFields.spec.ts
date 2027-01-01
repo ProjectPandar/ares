@@ -150,7 +150,7 @@ test("the assembly view shows Move, Rotate and Color Painting and moves in the a
   await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
   await tree(page).locator("[data-object-id]").first().click();
   const gizmos = page.getByRole("toolbar", { name: "Gizmos" });
-  await expect(gizmos.getByRole("button")).toHaveCount(3);
+  await expect(gizmos.getByRole("button")).toHaveCount(5);
   for (const name of ["Move", "Rotate", "Color Painting"])
     await expect(gizmos.getByRole("button", { name, exact: true })).toBeVisible();
   await gizmos.getByRole("button", { name: "Move", exact: true }).click();
