@@ -17,10 +17,7 @@ export function useSupportPainting(viewport: Viewport | null, scene: Scene | nul
   const selected = useApp((state) => state.selectedObject);
   const brush = useSupportBrush();
   useEffect(() => {
-    if (!viewport || !active || !scene) {
-      viewport?.setPaintSlope(null);
-      return;
-    }
+    if (!viewport || !scene || !active) return;
     viewport.setPaintSlope(selected === null ? null : brush.highlightAngle);
     return () => viewport?.setPaintSlope(null);
   }, [viewport, active, brush.highlightAngle, scene, selected]);

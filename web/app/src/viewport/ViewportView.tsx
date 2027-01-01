@@ -66,6 +66,7 @@ import { registerShortcutHost } from "../shortcuts/host";
 import { useCutPlaneOverlay } from "./useCutPlaneOverlay";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
 import { useViewMenu } from "./viewMenuState";
+
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { THUMBNAIL_SIZE } from "./viewportViewSupport";
@@ -432,6 +433,7 @@ export function ViewportView({
       );
     };
     return registerShortcutHost({
+      isPrepare: () => editable,
       zoomBy: (delta) => instance.zoomBy(delta),
       cameraAxes: () => instance.cameraAxes(),
       viewPlate: () => {
@@ -449,7 +451,7 @@ export function ViewportView({
       canGizmo,
       currentGizmo: () => gizmoRef.current,
     });
-  }, [viewport, shown]);
+  }, [viewport, shown, editable]);
 
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
@@ -681,6 +683,26 @@ export function ViewportView({
   }, [viewport, editable]);
   // A layout effect: a result is set before its first enabled view below.
   useLayoutEffect(() => viewport?.setToolpaths(toolpaths), [viewport, toolpaths]);
+  // `GLVolume::SinkingContours::update`: core decides which parts sink; keep the old line until the answer.
+  useEffect(() => {
+    if (!viewport || !editable || !plater || !scene) {
+      viewport?.setSinkingContours(null);
+      return;
+    }
+    let live = true;
+    void plater
+      .sinkingContours()
+      .then((contours) => {
+        if (live) viewport.setSinkingContours(contours);
+      })
+      .catch((reason: unknown) => {
+        if (live) showToolError(reason);
+      });
+    return () => {
+      live = false;
+    };
+  }, [viewport, editable, plater, scene]);
+
   // A new scene or slice result is re-framed: Prepare the plate, Preview the print.
   useEffect(() => {
     if (!viewport) return;
@@ -764,6 +786,24 @@ export function ViewportView({
   }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
 
   const viewMenu = useViewMenu();
+  useEffect(() => {
+    viewport?.setOutline(viewMenu.outline);
+  }, [viewport, viewMenu.outline]);
+  const overhangNormalZ = scene?.supportNormalZ ?? loaded?.supportNormalZ ?? 0;
+  useEffect(() => {
+    if (editable) viewport?.setOverhang(viewMenu.overhang, overhangNormalZ);
+  }, [viewport, viewMenu.overhang, editable, overhangNormalZ]);
+  useEffect(() => {
+    if (editable) viewport?.setViewWireframe(viewMenu.wireframe);
+  }, [viewport, viewMenu.wireframe, editable]);
+  const paintingGizmo =
+    gizmo === "mmuSegmentation" || gizmo === "supportPainting" || gizmo === "seamPainting" || gizmo === "fuzzyPainting";
+  useEffect(() => {
+    if (editable) viewport?.setXray(viewMenu.xray && layerHeightOverlay === undefined && !paintingGizmo);
+  }, [viewport, viewMenu.xray, editable, layerHeightOverlay, paintingGizmo]);
+  useEffect(() => {
+    if (editable) viewport?.setObjectLabels(viewMenu.labels && shown);
+  }, [viewport, viewMenu.labels, editable, shown]);
   useEffect(() => {
     viewport?.setViewEffects({
       axes: viewMenu.axes,

@@ -164,14 +164,12 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const latest = sectionTokens.get(request.sessionId) ?? 0;
       if (request.token < latest) return [null, []];
       sectionTokens.set(request.sessionId, request.token);
-      return [
-        session(request.sessionId).sectionCaps(
-          Float64Array.from(request.normal),
-          request.ratio,
-          request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
-        ),
-        [],
-      ];
+      const caps = session(request.sessionId).sectionCaps(
+        Float64Array.from(request.normal),
+        request.ratio,
+        request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
+      );
+      return [caps, [caps.buffer]];
     }
     case "cadTriangleCount":
     case "loadScene":
@@ -182,7 +180,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "modelFileFinish":
     case "modelFileFinishWithProfiles":
     case "modelFileDiscard":
-      return handleNamedModelFile(request, sessions, modelFiles, catalogs);
+      return handleNamedModelFile(request, sessions, modelFiles, catalogs, sectionTokens);
     case "geometryFileRead": {
       const modelHandle =
         request.geometry === "model"
@@ -406,7 +404,19 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerArrangeSettings":
       return handlePlaterQueries(request, sessions);
     case "platerSelectionGeometry":
-      return [JSON.parse(session(request.sessionId).selectionGeometry(Uint32Array.from(request.keys))), []];
+      return [
+        JSON.parse(session(request.sessionId).selectionGeometry(Uint32Array.from(request.keys), request.coordinates)),
+        [],
+      ];
+    case "platerSinkingContours": {
+      const contours = session(request.sessionId).sinkingContours() as {
+        object: number;
+        volume: number;
+        instance: number;
+        vertices: Float32Array;
+      }[];
+      return [contours, contours.map((entry) => entry.vertices.buffer)];
+    }
     case "platerApplyConfigChange": {
       const plater = session(request.sessionId);
       const bedChanged = await plater.applyConfigChange(
@@ -681,6 +691,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
           preparedGeometry.delete(id);
         }
       }
+      sectionTokens.delete(request.sessionId);
       return handlePlaterQueries(request, sessions);
     case "decodeConfigValues":
     case "encodeConfigValues":

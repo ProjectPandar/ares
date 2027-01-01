@@ -34,8 +34,9 @@ import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
+import { SelectionBox, orientedBox, boxPositions } from "./selectionBox";
+import { currentSelectionMode } from "../state/selectionMode";
 import { selectionTransform, type SelectionKey } from "../state/selectionTransform";
-import { boxPositions } from "./selectionBox";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
 import type { SelectionDragData } from "./selectionDrag";
 import { flatSelectionKeys, type SelectionTransformState } from "../state/selectionTransform";
@@ -44,7 +45,15 @@ import { selectByRectangle } from "../state/selectionRectangle";
 import { SelectionRectangleTool } from "./selectionRectangleTool";
 import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTexture";
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
-import { applySelectionMaterials, buildInstances, type ModelMaterials, updateInstances } from "./models";
+import {
+  applySelectionMaterials,
+  buildInstances,
+  type ModelMaterials,
+  printVolumeFromScene,
+  updateInstances,
+} from "./models";
+import { OutlinePass } from "./outlinePass";
+import { ObjectLabels } from "./objectLabels";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
 import { useApp } from "../state/store";
@@ -65,6 +74,7 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
+import { SinkingContours } from "./sinkingContours";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -79,6 +89,7 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
+  readonly #viewWireframe = new THREE.Group();
   readonly section: ViewportSection;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({
     color: 0xffffff,
@@ -98,6 +109,7 @@ export class Viewport {
   #iconTooltipTimer: number | null = null;
   #iconTooltipKey = "";
   #iconTooltipAt: [number, number] | null = null;
+  readonly #sinkingContours = new SinkingContours();
   #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -122,11 +134,23 @@ export class Viewport {
   #dirty = false;
   /** The last fitted container size. */
   #size: [number, number] = [0, 0];
+  readonly #viewportSize = new THREE.Vector2();
+  readonly #outline = new OutlinePass();
+  readonly #selectionBox: SelectionBox;
+  readonly #objectLabels: ObjectLabels;
+  #outlineEnabled = false;
+  #overhang = false;
+  #overhangNormalZ = -Math.cos((31 * Math.PI) / 180);
+  #paintSlopeAngle: number | null = null;
+  #wireframeEnabled = false;
+  #xrayEnabled = false;
+  #labelsEnabled = false;
   readonly #selection = new SelectionState(this.#models);
   #selectionTargets: readonly FilamentSelection[] = [];
   #selectionTransform: SelectionTransformState | null = null;
   #selectionGeometry: SelectionGeometry | null = null;
   #selectionGeometryRequest = 0;
+  #selectionDragging = false;
   readonly #layerHeight = new LayerHeightMaterial();
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
@@ -191,24 +215,18 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-    const hemisphere = new THREE.HemisphereLight(0xffffff, 0x404048, 1.6);
-    const key = new THREE.DirectionalLight(0xffffff, 1.6);
-    key.position.set(-0.6, -1, 1.4);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.5);
-    fill.position.set(1, 0.8, 0.6);
     this.#bedScene = new BedScene(this.#plateMaterials, this.#bedShape);
     this.#scene.add(
-      hemisphere,
-      key,
-      fill,
       this.#models,
       this.#bedScene.modelGroup,
       this.#bed,
       this.#bedScene.textureGroup,
       this.#wireframe,
+      this.#viewWireframe,
       this.#plateIcons.group,
       this.#ghosts,
       this.#meshBooleanFrames,
+      this.#sinkingContours,
     );
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#iconTooltip = document.createElement("div");
@@ -240,6 +258,8 @@ export class Viewport {
     this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, this.#controls.target, container, () =>
       this.render(),
     );
+    this.#selectionBox = new SelectionBox(this.#scene);
+    this.#objectLabels = new ObjectLabels(container);
     this.#selectionRectangle = new SelectionRectangleTool(
       container,
       this.#renderer.domElement,
@@ -419,6 +439,8 @@ export class Viewport {
           instanceDragHit(this.#models, !!this.#edit && this.#models.visible, this.#gizmos, this.#selection, raycaster),
         previewed: (preview: DragPreview) => this.#dragPreviewed(preview),
         ended: (committed) => {
+          this.#sinkingContours.end(committed);
+          this.#selectionDragging = false;
           this.#placeGizmo();
           this.onCenterOfMassDrag?.({ kind: "end", committed });
         },
@@ -428,12 +450,40 @@ export class Viewport {
       () => this.#edit,
       signal,
     );
+    canvas.addEventListener(
+      "pointermove",
+      (event) => {
+        if (this.#sinkingContours.size === 0 || event.buttons) return;
+        const rect = canvas.getBoundingClientRect();
+        const pointer = new THREE.Vector2(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          -((event.clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        const raycaster = new THREE.Raycaster();
+        raycaster.setFromCamera(pointer, this.#camera);
+        const hit = raycaster.intersectObjects(this.#sinkingContours.pickRoots(this.#models), true)[0];
+        let target: { object: number; volume: number; instance: number } | null = null;
+        if (hit?.object instanceof THREE.Mesh) {
+          const ref = hit.object.parent?.userData.ref as { object: number; instance: number } | undefined;
+          if (ref)
+            target = { object: ref.object, volume: hit.object.userData.volumeIndex as number, instance: ref.instance };
+        }
+        const keys = target === null ? [] : (selectionTransform(this.#loadedScene, this.#selectionTargets)?.keys ?? []);
+        const selected =
+          target !== null &&
+          keys.some((key) => key[0] === target.object && key[1] === target.volume && key[2] === target.instance);
+        if (this.#sinkingContours.hover(target, selected)) this.render();
+      },
+      { signal },
+    );
     this.#attached = true;
     this.#size = [0, 0];
     this.#syncCenterOfMass();
     this.#fitCanvas();
   }
   #dragPreviewed(preview: DragPreview) {
+    this.#sinkingContours.preview(preview.target, preview.delta);
+    this.#selectionDragging = true;
     this.#placeGizmo();
     this.onCenterOfMassDrag?.({
       kind: "preview",
@@ -831,10 +881,12 @@ export class Viewport {
     this.#loadedScene = scene;
     this.#filamentColours = colours;
     this.#modelMaterials.setFilaments(colours);
+    this.#modelMaterials.setPrintVolume(printVolumeFromScene(scene?.printVolume));
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
       this.#syncGhosts();
+      this.#rebuildViewWireframe();
       return;
     }
     disposeGeometries(this.#models);
@@ -850,6 +902,14 @@ export class Viewport {
     this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
     this.#rebuildGhosts();
+    this.#rebuildViewWireframe();
+  }
+  setSinkingContours(
+    contours: readonly { object: number; volume: number; instance: number; vertices: Float32Array }[] | null,
+  ) {
+    this.#sinkingContours.set(contours);
+    this.container.dataset.sinkingContours = String(this.#sinkingContours.size);
+    this.render();
   }
   setMeasureSelection(selected: number[] | null) {
     this.#measure.setSelection(selected);
@@ -867,7 +927,28 @@ export class Viewport {
   #placeGizmo() {
     const visible = this.#edit && this.#models.visible;
     if (this.#selectionTransform) {
-      const geometry = visible ? this.#selectionGizmoGeometry() : null;
+      const base = visible ? this.#selectionGeometry : null;
+      let geometry = base;
+      if (base && this.#selectionDragging) {
+        const preview = orientedBox(this.#models, this.#selectionTransform.keys, this.#selection.coordinates);
+        if (preview) {
+          const axes = [0, 1, 2].map(
+            (column) =>
+              new THREE.Vector3().setFromMatrixColumn(preview.matrix, column).toArray() as [number, number, number],
+          ) as [[number, number, number], [number, number, number], [number, number, number]];
+          const center = new THREE.Vector3().setFromMatrixPosition(preview.matrix);
+          geometry = {
+            ...base,
+            center: [center.x, center.y, center.z],
+            size: [
+              preview.box.max.x - preview.box.min.x,
+              preview.box.max.y - preview.box.min.y,
+              preview.box.max.z - preview.box.min.z,
+            ],
+            axes,
+          };
+        }
+      }
       if (geometry) this.#gizmos.placeSelection(geometry, this.#scaleAxisEnabled());
       else this.#gizmos.place(null);
       this.render();
@@ -894,26 +975,6 @@ export class Viewport {
     }
     return meshes;
   }
-  #selectionGizmoGeometry(): SelectionGeometry | null {
-    const base = this.#selectionGeometry;
-    if (!base) return null;
-    if (this.#gizmos.mode === "rotate") return base;
-    const box = new THREE.Box3();
-    const meshes = this.#selectionMeshes();
-    if (meshes.length === 0) return base;
-    for (const mesh of meshes) {
-      mesh.updateWorldMatrix(true, false);
-      box.expandByObject(mesh, true);
-    }
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-    return {
-      center: [center.x, center.y, center.z],
-      size: [size.x, size.y, size.z],
-      sphereCenter: base.sphereCenter,
-      sphereRadius: base.sphereRadius,
-    };
-  }
   #refreshSelectionGizmo() {
     const selection = this.#edit?.selection?.state() ?? null;
     const request = ++this.#selectionGeometryRequest;
@@ -928,13 +989,15 @@ export class Viewport {
     this.#selectionGeometry = null;
     this.#gizmos.refresh(undefined, undefined, undefined, this.#selection.coordinates);
     this.#placeGizmo();
-    void this.#edit!.selection!.geometry(flatSelectionKeys(selection.keys))
+    void this.#edit!.selection!.geometry(flatSelectionKeys(selection.keys), this.#selection.coordinates)
       .then((geometry) => {
         if (request !== this.#selectionGeometryRequest) return;
         this.#selectionGeometry = geometry;
         this.#placeGizmo();
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        console.error(error);
+      });
   }
   #selectionDragData(): SelectionDragData | null {
     const selection = this.#edit?.selection;
@@ -1002,6 +1065,7 @@ export class Viewport {
     );
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#refreshSelectionGizmo();
+    this.#rebuildViewWireframe();
   }
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {
@@ -1091,6 +1155,56 @@ export class Viewport {
       this.#wireframe.add(new THREE.LineSegments(geometry, this.#wireframeMaterial));
     }
     this.render();
+  }
+
+  /** View menu Labels row (`GLCanvas3D.cpp:1762,10302`). */
+  setObjectLabels(enabled: boolean) {
+    this.#labelsEnabled = enabled;
+    this.render();
+  }
+
+  /** View menu X-Ray row (`GLCanvas3D.cpp:9962-10005`, `xray.fs`): translucent surfaces, no depth writes. */
+  setXray(enabled: boolean) {
+    if (this.#xrayEnabled === enabled) return;
+    this.#xrayEnabled = enabled;
+    this.#modelMaterials.setXray(enabled);
+    this.setSelected(
+      this.#selection.object,
+      this.#layerHeight.overlay ?? null,
+      this.#selection.instance,
+      this.#selection.coordinates,
+      this.#selectionTargets,
+    );
+    this.render();
+  }
+
+  /** View menu Wireframe row (`GLCanvas3D.cpp:10039`): coloured mesh edges over the shaded models. */
+  setViewWireframe(enabled: boolean) {
+    if (this.#wireframeEnabled === enabled) return;
+    this.#wireframeEnabled = enabled;
+    this.#rebuildViewWireframe();
+    this.render();
+  }
+
+  #rebuildViewWireframe() {
+    disposeGeometries(this.#viewWireframe);
+    this.#viewWireframe.clear();
+    if (!this.#wireframeEnabled) return;
+    this.#models.updateMatrixWorld(true);
+    this.#models.traverse((node) => {
+      if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay" || !node.visible) return;
+      const material = node.material as THREE.ShaderMaterial;
+      const color = material.uniforms?.uniformColor?.value as THREE.Vector4 | undefined;
+      const lineMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
+      if (color) lineMaterial.color.setRGB(color.x, color.y, color.z, THREE.SRGBColorSpace);
+      const line = new THREE.LineSegments(new THREE.WireframeGeometry(node.geometry), lineMaterial);
+      line.matrixAutoUpdate = false;
+      line.matrix.copy(node.matrixWorld);
+      line.matrixWorld.copy(node.matrixWorld);
+      line.matrixWorldAutoUpdate = false;
+      line.renderOrder = 3;
+      this.#viewWireframe.add(line);
+    });
   }
 
   setView(preset: camera.ViewPreset) {
@@ -1250,7 +1364,44 @@ export class Viewport {
     this.#centerOfMass.update(this.#camera);
     this.#syncBedView();
     this.#syncGhosts();
+    this.#renderer.getDrawingBufferSize(this.#viewportSize);
+    this.#selectionBox.setResolution(this.#viewportSize.x, this.#viewportSize.y);
+    const boxScene = this.#loadedScene;
+    const boxKeys =
+      this.#gizmos.mode !== null
+        ? null
+        : (this.#selectionTransform?.keys ??
+          (boxScene ? selectionTransform(boxScene, this.#selectionTargets)?.keys : undefined) ??
+          null);
+    this.#selectionBox.update({
+      models: this.#models,
+      scene: boxScene,
+      keys: boxKeys,
+      coordinates: this.#selection.coordinates,
+      mode: currentSelectionMode(),
+      visible: this.#gizmos.mode === null,
+    });
+    if (this.#selectionBox.probeCorners.length > 0)
+      this.container.dataset.selectionBox = JSON.stringify(this.#selectionBox.probeCorners);
+    else delete this.container.dataset.selectionBox;
+    this.#objectLabels.update({
+      models: this.#models,
+      scene: boxScene,
+      camera: this.#camera,
+      keys: boxKeys,
+      currentPlate: this.#currentPlate,
+      enabled: this.#labelsEnabled && this.#gizmos.mode === null,
+    });
     this.#renderer.render(this.#scene, this.#camera);
+    if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
+      this.#outline.render(
+        this.#renderer,
+        this.#camera,
+        this.#selectionMeshes(boxKeys ?? []),
+        this.#modelMaterials,
+        this.#viewportSize.x,
+        this.#viewportSize.y,
+      );
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
@@ -1287,9 +1438,34 @@ export class Viewport {
     this.render();
   }
 
-  /** Support Painting's overhang slope shading (`use_slope`). */
+  /** The View menu "Outline" row (`3DScene.cpp:1362`, default off). */
+  setOutline(enabled: boolean) {
+    this.#outlineEnabled = enabled;
+    this.render();
+  }
+
+  #syncSlope() {
+    const normalZ =
+      this.#paintSlopeAngle !== null
+        ? -Math.cos((this.#paintSlopeAngle * Math.PI) / 180)
+        : this.#overhang
+          ? this.#overhangNormalZ
+          : null;
+    this.#modelMaterials.setSlopeNormalZ(normalZ);
+  }
+
+  /** Support Painting's overhang highlight angle (`use_slope`); null leaves the View menu Overhangs state. */
   setPaintSlope(angleDeg: number | null) {
-    this.#paintOverlay.setSlope(this.#selection.group(), angleDeg);
+    this.#paintSlopeAngle = angleDeg === null ? null : Math.min(Math.max(angleDeg, 0), 90);
+    this.#syncSlope();
+    this.render();
+  }
+
+  /** View menu Overhangs row (`GLCanvas3D.cpp:1764`, `3DScene.cpp:1331`). */
+  setOverhang(enabled: boolean, normalZ: number) {
+    this.#overhang = enabled;
+    this.#overhangNormalZ = normalZ;
+    this.#syncSlope();
     this.render();
   }
 
@@ -1316,6 +1492,10 @@ export class Viewport {
     this.#toolpaths.dispose();
     this.#centerOfMass.dispose();
     this.#selectionRectangle.dispose();
+    this.#outline.dispose();
+    this.#selectionBox.dispose();
+    this.#objectLabels.dispose();
+    disposeGeometries(this.#viewWireframe);
   }
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;

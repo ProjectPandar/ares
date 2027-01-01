@@ -34,6 +34,7 @@ import { STEP_CTRL, STEP_SHIFT, type ShortcutContext, type ShortcutMatch } from 
 import type { SliderKey } from "./host";
 import type { ImplementedShortcutId } from "./implemented";
 import { shortcutHost } from "./host";
+import { toggleViewMenu } from "../viewport/viewMenuState";
 
 export interface ShortcutAction {
   /** Whether the action can run now; the dispatcher calls preventDefault only when this is true. */
@@ -367,6 +368,11 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   ViewRear: view("rear"),
   ViewLeft: view("left"),
   ViewRight: view("right"),
+  ShowLabels: action({ available: () => host().isPrepare?.() === true, run: () => toggleViewMenu("labels") }),
+  ShowWireframe: action({
+    available: () => host().isPrepare?.() === true,
+    run: () => toggleViewMenu("wireframe"),
+  }),
   GizmoMove: gizmo("GizmoMove"),
   GizmoRotate: gizmo("GizmoRotate"),
   GizmoScale: gizmo("GizmoScale"),

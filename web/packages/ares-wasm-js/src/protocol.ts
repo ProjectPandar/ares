@@ -200,7 +200,14 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
-  | { id: number; kind: "platerSelectionGeometry"; sessionId: number; keys: number[] }
+  | {
+      id: number;
+      kind: "platerSelectionGeometry";
+      sessionId: number;
+      keys: number[];
+      coordinates: CoordinateType;
+    }
+  | { id: number; kind: "platerSinkingContours"; sessionId: number }
   | { id: number; kind: "platerTakeCalibrationEdits"; sessionId: number }
   | { id: number; kind: "platerTakeCalibrationNotices"; sessionId: number }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }

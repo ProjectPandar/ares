@@ -130,6 +130,7 @@ export function handleNamedModelFile(
   sessions: Map<number, PlaterSession>,
   modelFiles: Map<number, ModelFileHandle>,
   catalogs: Map<number, PresetCatalog>,
+  sectionTokens?: Map<number, number>,
 ): [unknown, Transferable[]] {
   switch (request.kind) {
     case "modelFileRead": {
@@ -168,6 +169,7 @@ export function handleNamedModelFile(
           return [{ scene: result[0], sessionId: request.sessionId }, result[1]];
         } catch (error) {
           sessions.delete(request.sessionId);
+          sectionTokens?.delete(request.sessionId);
           created.free();
           throw error;
         }

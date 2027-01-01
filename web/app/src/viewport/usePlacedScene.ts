@@ -19,6 +19,7 @@ export function usePlacedScene(): Scene | null {
   const processDraft = useApp((state) => state.processDraft);
   const printerDraft = useApp((state) => state.printerDraft);
   const filamentDrafts = useApp((state) => state.filamentDrafts);
+  const overrides = useApp((state) => state.overrides);
   const drafts = useMemo(
     () => ({ processDraft, printerDraft, filamentDrafts }),
     [processDraft, printerDraft, filamentDrafts],
@@ -41,14 +42,14 @@ export function usePlacedScene(): Scene | null {
     if (openPlater) {
       const isCurrent = () =>
         !stale && current() && useApp.getState().plater === openPlater && useApp.getState().file === file;
-      void applySessionConfig(openPlater, model, selection, isCurrent).catch(() => undefined);
+      void applySessionConfig(openPlater, model, selection, overrides, isCurrent).catch(() => undefined);
     } else if (selection) {
       void openStlSession(file, model, selection).catch(() => undefined);
     }
     return () => {
       stale = true;
     };
-  }, [file, selection, drafts]);
+  }, [file, selection, drafts, overrides]);
   // An opened project keeps its own settings; under selected presets the plate shows the session's.
   return useMemo(() => {
     if (!loaded || !sessionSettings || (loaded.settings && !selection)) return loaded;

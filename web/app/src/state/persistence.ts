@@ -80,6 +80,12 @@ export interface StoredConfig {
   useInches?: boolean;
   /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default false. */
   showCenterOfMass?: boolean;
+  /** `show_outline` (`AppConfig.cpp:413-414`), default false. */
+  showOutline?: boolean;
+  /** `show_overhang` (`AppConfig.cpp:424-425`), default false. */
+  showOverhang?: boolean;
+  /** `show_labels` (`AppConfig.cpp:419-420`), default false. */
+  showLabels?: boolean;
   show3dNavigator?: boolean;
   showCanvasZoomButton?: boolean;
   showPlateGridlines?: boolean;
@@ -201,9 +207,12 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
       value.show3dNavigator,
       value.showCanvasZoomButton,
       value.showOutline,
+      value.showOverhang,
+      value.showLabels,
       value.showPlateGridlines,
       value.focusMode,
     ].every((v) => v === undefined || typeof v === "boolean") &&
+    (value.showAxes === undefined || typeof value.showAxes === "boolean") &&
     (value.primitiveSize === undefined ||
       (isRecord(value.primitiveSize) &&
         Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&

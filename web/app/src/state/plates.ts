@@ -108,6 +108,8 @@ function applyLayoutState(
       ),
       plates: layout.plates,
       wipeTower: layout.wipeTower,
+      printVolume: layout.printVolume,
+      supportNormalZ: layout.supportNormalZ,
       filamentSlots: layout.filamentSlots,
       filamentSettings: layout.filamentSettings,
       plateRuleValues: layout.plateRuleValues ?? scene!.plateRuleValues,

@@ -368,3 +368,6 @@ mod spiral_transition_e_precision;
 
 #[path = "runner/center_of_mass.rs"]
 mod center_of_mass;
+
+#[path = "runner/sinking_contour.rs"]
+mod sinking_contour;

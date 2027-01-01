@@ -57,3 +57,4 @@ extruder-clip               two    extruder-clip-actions              ARES_ORCA_
 clone-selection             two    clone-selection-actions            ARES_ORCA_CLONE_SELECTION_BIN
 export-stl                  two    export-stl-actions                 ARES_ORCA_EXPORT_STL_BIN
 export-3mf                  two    export-3mf-actions                 ARES_ORCA_EXPORT_3MF_BIN
+sinking-contour              one    sinking-contour-actions             ARES_ORCA_SINKING_CONTOUR_BIN

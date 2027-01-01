@@ -21,6 +21,7 @@ export interface ShortcutHost {
   cameraAxes: () => { right: [number, number, number]; up: [number, number, number] };
   moveSlider: (key: SliderKey, increment: number) => void;
   openGoToLayer: () => void;
+  isPrepare: () => boolean;
 }
 
 const host: Partial<ShortcutHost> = {};

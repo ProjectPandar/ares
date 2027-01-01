@@ -16,6 +16,7 @@ pub(super) use entry::{prepare_project_plate, prepare_project_source};
 pub(crate) use print_volume::{
     BedShape, Circle, ObjectState, PrintVolume, instance_partly_outside,
 };
+pub use print_volume::{PrintVolumeBed, PrintVolumeShading, print_volume_shading};
 use report::ReportConfig;
 pub(super) use validation::{PlateValidation, prepare_loaded_project_plate_with_validation};
 

@@ -82,3 +82,7 @@ path = "tests/bed_shape.rs"
 [[test]]
 name = "layer_height_flags"
 path = "tests/layer_height_flags.rs"
+
+[[test]]
+name = "sinking_contour"
+path = "tests/sinking_contour.rs"
