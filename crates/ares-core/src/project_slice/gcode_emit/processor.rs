@@ -187,7 +187,10 @@ pub fn process_gcode(
             (0.0, 0.0),
             (0.0, 0.0),
         ),
-        &limits.with_settings(settings).recording_moves(true),
+        &limits
+            .with_settings(settings)
+            .writer_extruders((0..settings.filament.gcode.filament_diameter.0.len()).collect())
+            .recording_moves(true),
         (None, None, None, false, &[]),
         &mut out,
     )
