@@ -31,16 +31,10 @@ pub struct CorneringDialogInfo {
 
 pub fn dialog_info(flavor: GCodeFlavor, max_junction_deviation: f64) -> CorneringDialogInfo {
     let junction_deviation = uses_junction_deviation(flavor, max_junction_deviation);
-    let (start, end, units, max_end, warning_threshold) = if junction_deviation {
-        (
-            "0.000",
-            "0.250",
-            "mm",
-            JUNCTION_DEVIATION_MAX_END,
-            JUNCTION_DEVIATION_WARNING,
-        )
+    let (start, end, units) = if junction_deviation {
+        ("0.000", "0.250", "mm")
     } else {
-        ("1.000", "15.000", "mm/s", JERK_MAX_END, JERK_WARNING)
+        ("1.000", "15.000", "mm/s")
     };
     let secondary_note = match flavor {
         GCodeFlavor::MarlinFirmware if junction_deviation => Some(JUNCTION_DEVIATION_NOTE),
