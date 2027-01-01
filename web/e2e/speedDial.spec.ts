@@ -1,100 +1,17 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { seedFirstRun, test } from "./failureDiagnostics";
-import { SPEED_DIAL_CATALOG } from "../app/src/speedDial/catalog";
-
-const artifacts = fileURLToPath(new URL("../../target/web-e2e/speed-dial/", import.meta.url));
-
-async function ready(page: Page) {
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-}
-
-const dialog = (page: Page) => page.getByTestId("speed-dial");
-const input = (page: Page) => page.getByTestId("speed-dial-input");
-const rows = (page: Page) => page.getByTestId("speed-dial-row");
-
-async function openSpace(page: Page) {
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.keyboard.press("Space");
-  await expect(dialog(page)).toBeVisible();
-  await expect(input(page)).toBeFocused();
-}
-
-async function closeSpace(page: Page) {
-  if (await dialog(page).count()) {
-    await input(page).fill("");
-    await page.keyboard.press("Escape");
-  }
-  await expect(dialog(page)).toHaveCount(0);
-}
-
-async function referencePayload() {
-  const pool = SPEED_DIAL_CATALOG.map((action) => ({
-    ...action,
-    source: "OrcaSlicer",
-    kind: "command" as const,
-    mode: "simple",
-  })).sort((a, b) => {
-    if (a.title !== b.title) return a.title < b.title ? -1 : 1;
-    if (a.source !== b.source) return a.source < b.source ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
-  return {
-    command: "list_actions",
-    actions: pool.map((action) => ({
-      id: action.id,
-      title: action.title,
-      source: action.source,
-      group: action.group,
-      kind: action.kind,
-      input: action.input ?? "",
-      icon: action.icon,
-      mode: action.mode,
-      desc: action.desc ?? "",
-      wiki: false,
-    })),
-    favourites: [],
-    recent: [],
-    user_mode: "simple",
-    tooltip_expanded: true,
-  };
-}
-
-async function openReference(page: Page, query = "") {
-  const payload = await referencePayload();
-  await page.addInitScript((data) => {
-    const host = window as unknown as { wx?: { postMessage: (text: string) => void } };
-    host.wx = {
-      postMessage(text: string) {
-        const message = JSON.parse(text) as { command?: string };
-        if (message.command === "request_actions") {
-          (window as unknown as { HandleStudio: (value: unknown) => void }).HandleStudio(data);
-        }
-      },
-    };
-  }, payload);
-  const url = pathToFileURL(
-    fileURLToPath(new URL("../../OrcaSlicer/resources/web/dialog/SpeedDial/index.html", import.meta.url)),
-  ).href;
-  await page.setViewportSize({ width: 540, height: 700 });
-  await page.goto(url);
-  await expect(page.locator(".row").first()).toBeVisible();
-  await page.addStyleTag({
-    content:
-      ":root{--orca-bg:#fff;--orca-fg:#181b20;--orca-muted:#5d646e;--orca-border:#e0e2e6;--orca-accent:#087e73;--orca-font:Arial,sans-serif}",
-  });
-  if (query) await page.locator("#q").fill(query);
-  return page.locator(".launcher");
-}
-
-const rowTexts = (page: Page, selector: string) =>
-  page
-    .locator(selector)
-    .evaluateAll((elements) =>
-      elements.map((element) => (element as HTMLElement).innerText.replace(/\s+/g, " ").trim()),
-    );
+import {
+  artifacts,
+  closeSpace,
+  dialog,
+  input,
+  openReference,
+  openSpace,
+  ready,
+  rowTexts,
+  rows,
+} from "./speedDialSupport";
 
 test("Space opens the Speed Dial on Prepare and Preview, runs a command, clears and closes", async ({ page }) => {
   await ready(page);

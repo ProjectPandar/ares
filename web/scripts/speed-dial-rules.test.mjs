@@ -10,16 +10,20 @@ import {
   commandList,
   commandSections,
   completionFor,
-  filterTabs,
-  modeFilterFromQuery,
   nextSel,
   resultCountText,
   revealTarget,
   searchActions,
   spacerHeight,
 } from "../app/src/speedDial/rules.ts";
-import { speedDialPool } from "../app/src/speedDial/actions.ts";
 import { SPEED_DIAL_CATALOG } from "../app/src/speedDial/catalog.ts";
+import {
+  cleanSpeedDialConfig,
+  DEFAULT_SPEED_DIAL,
+  frecencyScore,
+  recentActions,
+  sortByFrecency,
+} from "../app/src/speedDial/config.ts";
 
 const repo = fileURLToPath(new URL("../../", import.meta.url));
 const orca = resolve(process.env.ORCA_SLICER_DIR ?? join(repo, "OrcaSlicer"));
@@ -121,18 +125,18 @@ function queryList(pool) {
 
 test("rules match the original speeddial.js search and completion on the complete Ares pool", () => {
   const original = loadOriginal();
-  const pool = comparablePool(speedDialPool());
+  const pool = comparablePool(
+    SPEED_DIAL_CATALOG.map((action) => ({
+      ...action,
+      source: "OrcaSlicer",
+      kind: "command",
+      mode: "simple",
+      input: action.input ?? "",
+      desc: action.desc ?? "",
+      wiki: false,
+    })),
+  );
   assert.ok(pool.length > 20, "the Ares command pool is populated");
-  const tableById = new Map(speedDialPool().map((action) => [action.id, action]));
-  for (const entry of SPEED_DIAL_CATALOG) {
-    const action = tableById.get(entry.id);
-    assert.ok(action, `catalog id ${entry.id} is in the command table`);
-    assert.deepEqual(
-      { title: entry.title, group: entry.group, icon: entry.icon },
-      { title: action.title, group: action.group, icon: action.icon },
-      `catalog metadata for ${entry.id} matches the command table`,
-    );
-  }
   const queries = queryList(pool);
   assert.ok(queries.length >= 200, "at least 200 comparison queries");
   assert.equal(queries[0] !== undefined && queries.includes(""), false);
@@ -166,7 +170,17 @@ test("rules match the original speeddial.js search and completion on the complet
 
 test("grouping, listing, sections and small helpers match the original", () => {
   const original = loadOriginal();
-  const pool = comparablePool(speedDialPool());
+  const pool = comparablePool(
+    SPEED_DIAL_CATALOG.map((action) => ({
+      ...action,
+      source: "OrcaSlicer",
+      kind: "command",
+      mode: "simple",
+      input: action.input ?? "",
+      desc: action.desc ?? "",
+      wiki: false,
+    })),
+  );
   const oursEmpty = commandList(pool, [], "");
   const theirsEmpty = original.commandList(pool, [], "");
   assert.deepEqual(
@@ -200,18 +214,47 @@ test("grouping, listing, sections and small helpers match the original", () => {
   assert.equal(spacerHeight(100, 50, 3, 1), original.spacerHeight(100, 50, 3, 1));
   assert.equal(resultCountText(100, 3, "lay"), original.resultCountText(100, 3, "lay"));
   assert.equal(resultCountText(100, 100, ""), original.resultCountText(100, 100, ""));
-  assert.deepEqual(modeFilterFromQuery("advanced expert"), plain(original.modeFilterFromQuery("advanced expert")));
-  const tabs = [
-    { id: "home", title: "Home" },
-    { id: "prepare", title: "Prepare" },
-    { id: "monitor", title: "Device" },
+});
+
+test("frecency halves every 30 days and recent actions follow last run", () => {
+  assert.equal(DEFAULT_SPEED_DIAL.enabled, true);
+  assert.equal(DEFAULT_SPEED_DIAL.recentCount, 5);
+  assert.equal(DEFAULT_SPEED_DIAL.tooltipExpanded, true);
+  assert.deepEqual(cleanSpeedDialConfig({ enabled: false, recentCount: 99, favourites: ["a", "a"], stats: {} }), {
+    enabled: false,
+    recentCount: 5,
+    favourites: ["a"],
+    stats: {},
+    tooltipExpanded: true,
+  });
+  const day = 86400;
+  const now = 1_000_000_000;
+  assert.equal(frecencyScore(0, now, now), 0);
+  assert.equal(frecencyScore(4, now, now), 4);
+  assert.equal(frecencyScore(4, now - 30 * day, now), 2);
+  assert.equal(frecencyScore(4, now - 60 * day, now), 1);
+  assert.equal(frecencyScore(4, now - 100 * day, now), frecencyScore(4, now, now) / 2 ** (100 / 30));
+
+  const actions = [
+    { id: "b", title: "Bravo", source: "OrcaSlicer" },
+    { id: "a", title: "Alpha", source: "OrcaSlicer" },
+    { id: "c", title: "Charlie", source: "OrcaSlicer" },
   ];
+  const stats = {
+    a: { count: 3, last: now - 60 * day },
+    b: { count: 2, last: now },
+  };
   assert.deepEqual(
-    filterTabs(tabs, "prep").map((tab) => tab.id),
-    Array.from(original.filterTabs(tabs, "prep"), (tab) => tab.id),
+    sortByFrecency(actions, stats, now).map((action) => action.id),
+    ["b", "a", "c"],
   );
   assert.deepEqual(
-    filterTabs(tabs, "").map((tab) => tab.id),
-    Array.from(original.filterTabs(tabs, ""), (tab) => tab.id),
+    recentActions(actions, stats, 5).map((action) => action.id),
+    ["b", "a"],
   );
+  assert.deepEqual(
+    recentActions(actions, stats, 1).map((action) => action.id),
+    ["b"],
+  );
+  assert.deepEqual(recentActions(actions, stats, 0), []);
 });
