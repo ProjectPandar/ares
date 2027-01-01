@@ -305,7 +305,7 @@ async function requestPrinterSelection(
   } catch (error) {
     if (stillRelevant()) useApp.setState({ compatible: { status: "error", error: (error as Error).message } });
   } finally {
-    if (isLatest()) useApp.setState({ printerSelectionPending: false });
+    if (isLatest() && useApp.getState().printerSelectionPending) useApp.setState({ printerSelectionPending: false });
   }
 }
 
@@ -325,6 +325,7 @@ async function applyPrinterSelection(
   useApp.setState(({ slice }) => ({
     presetSelection: printer && remembered ? { printer, process, filaments: remembered.filaments } : null,
     compatible: printer && remembered ? { status: "filtering" } : null,
+    printerSelectionPending: false,
     processDraft: leave.processDraft,
     filamentDrafts: leave.filamentDrafts,
     ...(before?.printer === printer ? {} : { printerDraft: {} }),

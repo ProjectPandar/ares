@@ -30,7 +30,6 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const grouping = useApp((state) => state.preferences.groupFilamentPresets);
   const scene = useApp((state) => state.scene);
   const slicing = useApp((state) => state.arranging || state.slice.status === "slicing");
-  const printerPending = useApp((state) => state.printerSelectionPending);
   const [dialog, setDialog] = useState(false);
   const [picker, setPicker] = useState<number | null>(null);
   const [working, setWorking] = useState(false);
