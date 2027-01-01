@@ -61,7 +61,10 @@ pub(super) fn check_plate(project: &Project, plate_index: u32) -> Result<(), Sli
         .iter()
         .any(|&slot| slots.contains(&(slot as i32 + 1)))
     {
-        return Err(SliceError::MixedFilamentInvalid { plate_index });
+        return Err(SliceError::MixedFilamentInvalid {
+            plate_index,
+            missing_slot: None,
+        });
     }
     Ok(())
 }

@@ -71,7 +71,15 @@ pub(crate) fn saved_export_from_project(
     project
         .settings()
         .validate_loaded_config(&project.documents().project_settings_raw, true)?;
-    project.apply_cli_transforms(transforms)?;
+    if !transforms.is_empty() {
+        project.apply_cli_saved_transforms_checked(options.plate, transforms)?;
+    }
+    if !transforms
+        .iter()
+        .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
+    {
+        project.admit_cli_repetitions(options.repetitions as i32, options.plate)?;
+    }
     if options.orient.is_some() {
         crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }

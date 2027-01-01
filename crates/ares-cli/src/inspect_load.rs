@@ -204,16 +204,6 @@ fn load_models_inner(
             crate::preset_sources::has_named_machine(&settings, &presets.sources),
         );
     }
-    if args.selection.is_none() {
-        crate::direct_stl::repetitions::admit(args, report)?;
-    }
-    if let Err(failure) = args.saved_transform.validate_scale(report) {
-        if let Some(ratio) = args.saved_transform.invalid_scale_ratio() {
-            args.diagnostics
-                .error(format_args!("Invalid params:invalid scale ratio {ratio}"));
-        }
-        return Err(failure);
-    }
     let sources: Vec<String> = args
         .inputs
         .iter()
@@ -391,6 +381,10 @@ fn inspect_options<'a>(
         preloaded,
         clone_objects: &args.clone_objects,
         load_filament_ids: &args.load_filament_ids,
+        repetitions: args.repetitions.unwrap_or(1),
+        plate: u32::try_from(args.selection.unwrap_or(0))
+            .ok()
+            .filter(|&plate| plate > 0),
     }
 }
 

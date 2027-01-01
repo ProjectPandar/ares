@@ -37,7 +37,8 @@ impl CliTransformTarget for Project {
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, Orient, Repair, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Orient, Repair, Repetitions, RotateX, RotateY, RotateZ,
+            Scale,
         };
         match transform {
             Scale(ratio) => self.scale_cli_volumes(ratio),
@@ -64,6 +65,7 @@ impl CliTransformTarget for Project {
                 }
                 Ok(())
             }
+            Repetitions(_) => Ok(()),
         }
     }
 }
@@ -74,7 +76,8 @@ impl CliTransformTarget for ImportedStl {
         transform: CliSavedProjectTransform,
     ) -> Result<(), SliceError> {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, Orient, Repair, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Orient, Repair, Repetitions, RotateX, RotateY, RotateZ,
+            Scale,
         };
         match transform {
             Ground(face) => match self.apply_ground_face(face) {
@@ -88,9 +91,8 @@ impl CliTransformTarget for ImportedStl {
                 Ok(())
             }
             Repair => self.repair_volume(),
-            Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Assemble | Orient(_) => {
-                ImportedStl::apply_cli_transform(self, transform)
-            }
+            Scale(_) | RotateX(_) | RotateY(_) | RotateZ(_) | Assemble | Orient(_)
+            | Repetitions(_) => ImportedStl::apply_cli_transform(self, transform),
         }
     }
 }
@@ -112,7 +114,10 @@ impl CliTransformTarget for [ImportedStl] {
             // The ordered route rebuilds these models through Project::assemble_cli.
             return Ok(());
         }
-        if matches!(transform, CliSavedProjectTransform::Orient(_)) {
+        if matches!(
+            transform,
+            CliSavedProjectTransform::Orient(_) | CliSavedProjectTransform::Repetitions(_)
+        ) {
             return Ok(());
         }
         for model in self.iter_mut() {
@@ -155,6 +160,25 @@ impl Project {
         self.prepare_import_scope(plate);
         self.cli_orient_marks = None;
         apply_cli_transforms(self, transforms)
+    }
+
+    /// Applies ordered CLI transforms, checking `--repetitions` at its argv
+    /// position (`OrcaSlicer.cpp:4938-4960,5142-5148`).
+    pub fn apply_cli_saved_transforms_checked(
+        &mut self,
+        plate: Option<u32>,
+        transforms: &[CliSavedProjectTransform],
+    ) -> Result<(), SliceError> {
+        self.prepare_import_scope(plate);
+        self.cli_orient_marks = None;
+        for &transform in transforms {
+            if let CliSavedProjectTransform::Repetitions(count) = transform {
+                self.admit_cli_repetitions(count, plate)?;
+            } else {
+                self.apply_cli_transform(transform)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn apply_cli_transforms(
