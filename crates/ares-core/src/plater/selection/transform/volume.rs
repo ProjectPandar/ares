@@ -98,18 +98,17 @@ pub(super) fn world_volume_transform(
     old_instance: Transform3d,
     old_volume: Transform3d,
     transform: Transform3d,
-    world_pivot: [f64; 3],
-    independent: bool,
+    world_pivot: Option<[f64; 3]>,
 ) -> Result<Transform3d, SliceError> {
-    let inst_pivot = if independent {
-        get_offset(old_volume)
-    } else {
+    let inst_pivot = if let Some(world_pivot) = world_pivot {
         let inverse = old_instance
             .try_inverse_affine()
             .ok_or_else(|| SliceError::InvalidInput("singular instance transform".into()))?;
         let point =
             inverse.transform_point(Point3d::new(world_pivot[0], world_pivot[1], world_pivot[2]));
         [point.x, point.y, point.z]
+    } else {
+        get_offset(old_volume)
     };
     let no_offset = old_instance.without_translation();
     let inverse = no_offset
@@ -129,22 +128,15 @@ pub(super) fn volume_transforms(
     project: &Project,
     keys: &[SelectionKey],
     transform: Transform3d,
-    world_pivot: [f64; 3],
-    independent: impl Fn(usize) -> bool,
+    world_pivot: Option<[f64; 3]>,
     frame: SelectionFrame,
 ) -> Result<Vec<(SelectionKey, Transform3d)>, SliceError> {
     let mut updates = Vec::with_capacity(keys.len());
-    for (index, &key) in keys.iter().enumerate() {
+    for &key in keys {
         let object = &project.objects()[key.object];
         let old_instance = instance_frame(project, key, frame);
         let old_volume = object.volumes()[key.volume].transform();
-        let updated = world_volume_transform(
-            old_instance,
-            old_volume,
-            transform,
-            world_pivot,
-            independent(index),
-        )?;
+        let updated = world_volume_transform(old_instance, old_volume, transform, world_pivot)?;
         updates.push((key, updated));
     }
     Ok(updates)

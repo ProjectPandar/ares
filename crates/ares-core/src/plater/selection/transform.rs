@@ -283,8 +283,7 @@ impl PlaterSession {
                         &self.project,
                         keys,
                         translation_transform(displacement),
-                        pivot,
-                        |_| false,
+                        Some(pivot),
                         request.frame,
                     )?
                 } else {
@@ -338,8 +337,7 @@ impl PlaterSession {
                     &self.project,
                     keys,
                     rotation_transform(radians),
-                    pivot,
-                    |_| false,
+                    Some(pivot),
                     request.frame,
                 )?;
                 volume::apply_volume_transforms(&mut self.project, updates);

@@ -166,11 +166,7 @@ pub(super) fn scale_volume_object(
     frame: SelectionFrame,
 ) -> Result<(), SliceError> {
     let single = keys.len() == 1;
-    let center = if single {
-        [0.0; 3]
-    } else {
-        selection_box_center(project, keys, frame)
-    };
+    let center = (keys.len() > 1).then(|| selection_box_center(project, keys, frame));
     let transform = scale_transform(relative);
     let mut updates = Vec::with_capacity(keys.len());
     for &key in keys {
@@ -180,6 +176,7 @@ pub(super) fn scale_volume_object(
         let pivot = if single {
             get_offset(old_volume)
         } else {
+            let center = center.expect("several volumes");
             let Some(inverse) = old_instance.try_inverse_affine() else {
                 return Err(SliceError::InvalidInput(
                     "singular instance transform".into(),
