@@ -35,8 +35,10 @@ export interface PreferencesConfig {
   smoothNormals: boolean;
   /** `opengl_realistic_phong` (`Preferences.cpp:2018-2022`, default true). */
   phongShading: boolean;
-  /** `opengl_realistic_preview` (`Preferences.cpp:2025-2030`, default false; stored for S4). */
+  /** `opengl_realistic_preview` (`Preferences.cpp:2025-2032`, default false). */
   realisticPreview: boolean;
+  /** `opengl_realistic_gloss` (`Preferences.cpp:2055-2061`, default true). */
+  realisticGloss: boolean;
   /** `opengl_realistic_shadows` (`Preferences.cpp:2033-2052`, default "off"). */
   shadows: RealisticShadows;
   /** `opengl_fxaa_enabled` (`Preferences.cpp:2072-2078`, default false). */
@@ -77,6 +79,7 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   smoothNormals: false,
   phongShading: true,
   realisticPreview: false,
+  realisticGloss: true,
   shadows: "off",
   fxaaEnabled: false,
   phongSsao: false,
@@ -155,6 +158,7 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
     "smoothNormals",
     "phongShading",
     "realisticPreview",
+    "realisticGloss",
     "fxaaEnabled",
     "phongSsao",
     "zoomToMouse",

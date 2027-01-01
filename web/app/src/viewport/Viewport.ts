@@ -43,7 +43,7 @@ import { OutlinePass } from "./outlinePass";
 import { shadowUniforms, type ShadowUniforms } from "./objectShader";
 import { ShadowMap } from "./shadows";
 import { PostProcess } from "./postProcess";
-import type { ShadowMode } from "./shadowLight";
+import { staticLightDirEye, type ShadowMode } from "./shadowLight";
 import { ObjectLabels } from "./objectLabels";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
@@ -443,7 +443,8 @@ export class Viewport {
       previous.realisticPreview !== preferences.realisticPreview ||
       previous.shadows !== preferences.shadows ||
       previous.fxaaEnabled !== preferences.fxaaEnabled ||
-      previous.phongSsao !== preferences.phongSsao
+      previous.phongSsao !== preferences.phongSsao ||
+      previous.realisticGloss !== preferences.realisticGloss
     )
       this.#syncShading();
   }
@@ -464,7 +465,7 @@ export class Viewport {
   }
 
   #shadowMode(): ShadowMode {
-    return this.#realistic() && !this.#preview ? this.#preferences.shadows : "off";
+    return this.#realistic() ? this.#preferences.shadows : "off";
   }
 
   #syncShading() {
@@ -1124,19 +1125,25 @@ export class Viewport {
     }
     const shadowMode = this.#shadowMode();
     const casters: THREE.Mesh[] = [];
+    let toolpathCaster: { mesh: THREE.Mesh; material: THREE.ShaderMaterial } | null = null;
     let plateBox: THREE.Box3 | null = null;
     if (shadowMode !== "off") {
-      this.#models.updateMatrixWorld(true);
-      this.#models.traverseVisible((node) => {
-        if (
-          node instanceof THREE.Mesh &&
-          node.name !== "paint-overlay" &&
-          node.userData.volumeType === "ModelPart" &&
-          node.parent?.userData.printable === true
-        )
-          casters.push(node);
-      });
-      plateBox = this.#plateBox(this.#origin);
+      if (this.#preview) {
+        toolpathCaster = this.#toolpaths.shadowCaster();
+        if (toolpathCaster) plateBox = this.#plateBox(this.#origin);
+      } else {
+        this.#models.updateMatrixWorld(true);
+        this.#models.traverseVisible((node) => {
+          if (
+            node instanceof THREE.Mesh &&
+            node.name !== "paint-overlay" &&
+            node.userData.volumeType === "ModelPart" &&
+            node.parent?.userData.printable === true
+          )
+            casters.push(node);
+        });
+        plateBox = this.#plateBox(this.#origin);
+      }
     }
     const origin = this.#origin;
     this.#shadowMap.render(
@@ -1148,6 +1155,7 @@ export class Viewport {
       this.#bedShape.polygon,
       origin,
       this.#modelMaterials.clippingPlanes,
+      toolpathCaster,
     );
     if (viewerProbesEnabled())
       this.container.dataset.shadows = JSON.stringify({
@@ -1159,10 +1167,27 @@ export class Viewport {
         light: this.#shadowMap.lightDirection,
       });
     else delete this.container.dataset.shadows;
-    const ssao = this.#preferences.phongSsao && this.#realistic() && !this.#preview;
+    const ssao = this.#preferences.phongSsao && this.#realistic();
     const fxaa = this.#preferences.fxaaEnabled;
     const width = this.#viewportSize.x;
     const height = this.#viewportSize.y;
+    if (this.#preview) {
+      const realistic = this.#realistic();
+      const lossy = realistic && (shadowMode !== "off" || ssao);
+      const shadowValid = shadowMode !== "off" && this.#shadowMap.valid && this.#shadowMap.depthTexture !== null;
+      const lightTopDir =
+        shadowMode === "static" ? staticLightDirEye(this.#camera) : new THREE.Vector3(-0.4574957, 0.4574957, 0.7624929);
+      this.#toolpaths.setRealistic({
+        realistic,
+        gloss: realistic && this.#preferences.realisticGloss ? 0.6 : 0,
+        shadowMap: shadowValid ? this.#shadowMap.depthTexture : null,
+        shadowLightVP: shadowValid ? this.#shadowMap.lightViewProjection : new THREE.Matrix4(),
+        shadowIntensity: shadowValid ? 0.35 : 0,
+        lightTopDir,
+        exposure: lossy ? 1.1 : 1.0,
+        saturation: realistic ? 1.15 : 1.0,
+      });
+    }
     this.#postProcess.release(ssao, fxaa);
     const target = ssao ? this.#postProcess.begin(this.#renderer, width, height) : null;
     this.#centerOfMass.setSceneHidden(ssao);
@@ -1178,8 +1203,10 @@ export class Viewport {
         width,
         height,
       );
+    if (target) this.#postProcess.ssao(this.#renderer, this.#camera, width, height);
+    if (this.#preview && this.#realistic() && this.#toolpaths.hasTranslucentSegments())
+      this.#toolpaths.renderTranslucent(this.#renderer, this.#camera);
     if (target) {
-      this.#postProcess.ssao(this.#renderer, this.#camera, width, height);
       this.#centerOfMass.setSceneHidden(false);
       this.#centerOfMass.renderOverlay(this.#renderer, this.#camera);
     }

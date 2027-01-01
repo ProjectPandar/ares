@@ -73,6 +73,43 @@ void main() {
 }
 `;
 
+export interface ToolpathShadowCaster {
+  mesh: THREE.Mesh;
+  material: THREE.ShaderMaterial;
+}
+
+function toolpathCasterBox(caster: ToolpathShadowCaster): THREE.Box3 {
+  const geometry = caster.mesh.geometry;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  return geometry.boundingBox!.clone().applyMatrix4(caster.mesh.matrixWorld);
+}
+
+function toolpathSignature(
+  caster: ToolpathShadowCaster,
+  clippingPlanes: readonly THREE.Plane[],
+  light: ShadowLight,
+): string {
+  const geometry = caster.mesh.geometry as THREE.InstancedBufferGeometry;
+  const source = caster.mesh.material as THREE.ShaderMaterial;
+  const parts: (string | number)[] = [
+    geometry.uuid,
+    String(geometry.instanceCount),
+    ...caster.mesh.matrixWorld.elements,
+    ...light.lightVP.elements,
+  ];
+  for (const plane of clippingPlanes) parts.push(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+  const box = geometry.boundingBox;
+  if (box) parts.push(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z);
+  const layers = source.uniforms?.uLayers?.value as THREE.Vector2 | undefined;
+  if (layers) parts.push(layers.x, layers.y);
+  if (source.uniforms?.uHiddenRoles) parts.push(source.uniforms.uHiddenRoles.value as number);
+  if (source.uniforms?.uOptions) parts.push(source.uniforms.uOptions.value as number);
+  const segments = geometry.getAttribute("aSegment") as THREE.InstancedBufferAttribute | undefined;
+  if (segments)
+    for (let index = 0; index < geometry.instanceCount; index++) parts.push(segments.array[index] as number);
+  return parts.join(",");
+}
+
 export function castersBox(casters: readonly THREE.Mesh[]): THREE.Box3 {
   const box = new THREE.Box3();
   for (const mesh of casters) {
@@ -154,6 +191,14 @@ export class ShadowMap {
     return this.#lightDirection;
   }
 
+  get depthTexture() {
+    return this.#target?.depthTexture ?? null;
+  }
+
+  get lightViewProjection() {
+    return this.#shadow.shadowLightVP.value;
+  }
+
   #ensureTarget() {
     if (this.#target) return;
     const target = new THREE.WebGLRenderTarget(MAP_SIZE, MAP_SIZE, {
@@ -229,6 +274,7 @@ export class ShadowMap {
     casters: readonly THREE.Mesh[],
     light: ShadowLight,
     clippingPlanes: readonly THREE.Plane[],
+    toolpathCaster: ToolpathShadowCaster | null = null,
   ) {
     this.#ensureTarget();
     const target = this.#target!;
@@ -245,6 +291,15 @@ export class ShadowMap {
       proxy.matrixWorldAutoUpdate = false;
       proxy.matrix.copy(caster.matrix);
       proxy.matrixWorld.copy(caster.matrixWorld);
+      proxy.frustumCulled = false;
+      this.#depthScene.add(proxy);
+    }
+    if (toolpathCaster) {
+      const proxy = new THREE.Mesh(toolpathCaster.mesh.geometry, toolpathCaster.material);
+      proxy.matrixAutoUpdate = false;
+      proxy.matrixWorldAutoUpdate = false;
+      proxy.matrix.copy(toolpathCaster.mesh.matrix);
+      proxy.matrixWorld.copy(toolpathCaster.mesh.matrixWorld);
       proxy.frustumCulled = false;
       this.#depthScene.add(proxy);
     }
@@ -273,6 +328,7 @@ export class ShadowMap {
     platePolygon: readonly (readonly [number, number])[],
     plateOrigin: readonly [number, number],
     clippingPlanes: readonly THREE.Plane[],
+    toolpathCaster: ToolpathShadowCaster | null = null,
   ) {
     const staticDirEye = mode === "static" ? staticLightDirEye(camera) : null;
     this.#shadow.useStaticLight.value = mode === "static";
@@ -281,25 +337,34 @@ export class ShadowMap {
     this.#shadow.shadowMap.value = null;
     this.#shadow.shadowLightVP.value.identity();
     this.#shadow.shadowMapTexel.value = 1 / MAP_SIZE;
-    this.#casters = casters.length;
+    this.#casters = toolpathCaster ? 1 : casters.length;
     this.#valid = false;
     this.#lightDirection = [0, 0, 0];
-    if (mode === "off" || casters.length === 0 || !plateBox) {
+    if (mode === "off" || (!toolpathCaster && casters.length === 0) || !plateBox) {
       if (this.#plateMesh) this.#plateMesh.visible = false;
       return;
     }
     const dir = shadowLightDirection(camera, mode);
     this.#lightDirection = [dir.x, dir.y, dir.z];
-    const light = computeShadowLight(dir, castersBox(casters), plateBox);
+    const light = computeShadowLight(
+      dir,
+      toolpathCaster ? toolpathCasterBox(toolpathCaster) : castersBox(casters),
+      plateBox,
+    );
     if (!light) {
       if (this.#plateMesh) this.#plateMesh.visible = false;
       return;
     }
-    const key = mode === "static" ? casterSignature(casters, clippingPlanes, light) : null;
+    const key =
+      mode === "static"
+        ? toolpathCaster
+          ? toolpathSignature(toolpathCaster, clippingPlanes, light)
+          : casterSignature(casters, clippingPlanes, light)
+        : null;
     if (key !== null && this.#target && key === this.#key) {
       this.#valid = true;
     } else {
-      this.#renderDepth(renderer, casters, light, clippingPlanes);
+      this.#renderDepth(renderer, casters, light, clippingPlanes, toolpathCaster);
       this.#valid = true;
       this.#key = key;
     }

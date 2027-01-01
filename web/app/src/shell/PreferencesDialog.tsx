@@ -368,6 +368,17 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                 <label className="check">
                   <input
                     type="checkbox"
+                    checked={preferences.realisticPreview}
+                    title={
+                      "Also applies realistic view to the Preview canvas, not just Prepare.\nPreview draws the full toolpath geometry, so shadows and SSAO cost considerably more there than on a plain model."
+                    }
+                    onChange={(event) => setPreference({ realisticPreview: event.target.checked })}
+                  />
+                  <span>Enable in Preview</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
                     checked={preferences.phongSsao}
                     title="Applies SSAO in realistic view."
                     onChange={(event) => setPreference({ phongSsao: event.target.checked })}
@@ -388,6 +399,17 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                     <option value="static">Static</option>
                     <option value="orbit">Orbit</option>
                   </select>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.realisticGloss}
+                    title={
+                      "Highlights the toolpaths in Preview as glossy plastic in realistic view.\nOff, a translucent filament is matte and an opaque one keeps the highlight of the plain view."
+                    }
+                    onChange={(event) => setPreference({ realisticGloss: event.target.checked })}
+                  />
+                  <span>Glossy toolpaths</span>
                 </label>
               </section>
               <section className="preferences-group">

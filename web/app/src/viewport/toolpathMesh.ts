@@ -43,6 +43,16 @@ export function toolpathMaterial() {
       uLayers: { value: new THREE.Vector2(0, 0) },
       uHiddenRoles: { value: 0 },
       uOptions: { value: 0 },
+      uRealistic: { value: false },
+      uPass: { value: 0 },
+      light_top_dir: { value: new THREE.Vector3(-0.4574957, 0.4574957, 0.7624929) },
+      gloss_strength: { value: 0 },
+      shadow_map: { value: null },
+      shadow_light_vp: { value: new THREE.Matrix4() },
+      shadow_intensity: { value: 0 },
+      shadow_map_texel: { value: 1 / 2048 },
+      exposure: { value: 1 },
+      saturation: { value: 1 },
     },
   });
 }

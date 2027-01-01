@@ -19,7 +19,10 @@ export class ViewportToolpaths {
   readonly #scene: THREE.Scene;
   readonly #container: HTMLElement;
   #mesh: THREE.Mesh | null = null;
+  #casterMaterial: THREE.ShaderMaterial | null = null;
   readonly #toolMarker = buildToolMarker();
+  readonly #translucentScene = new THREE.Scene();
+  #enabled: Uint32Array | null = null;
   #colors: Uint8Array | null = null;
   #previewView: ToolpathFilter | null = null;
 
@@ -60,6 +63,9 @@ export class ViewportToolpaths {
       releaseToolpathMesh(this.#mesh);
     }
     this.#mesh = null;
+    this.#enabled = null;
+    this.#casterMaterial?.dispose();
+    this.#casterMaterial = null;
     this.#toolMarker.visible = false;
     delete this.#container.dataset.optionMarkers;
     delete this.#container.dataset.segmentSizes;
@@ -96,8 +102,44 @@ export class ViewportToolpaths {
   /** Shows only the enabled segments and option markers of the current toolpaths. */
   setEnabled(segments: Uint32Array, options: Uint32Array, vertexCount: number): boolean {
     if (!this.#mesh) return false;
+    this.#enabled = segments;
     applyEnabled(this.#mesh, segments, options, vertexCount);
     return true;
+  }
+
+  /** True when any enabled segment belongs to a translucent filament (alpha below 255). */
+  hasTranslucentSegments(): boolean {
+    if (!this.#enabled || !this.#colors) return false;
+    for (const id of this.#enabled) {
+      if (this.#colors[4 * id + 3] < 255) return true;
+    }
+    return false;
+  }
+
+  setPass(pass: 0 | 1 | 2) {
+    this.#gl.toolpaths.uniforms.uPass.value = pass;
+    const material = this.#gl.toolpaths;
+    material.transparent = pass !== 1;
+    material.blending = pass === 2 ? THREE.CustomBlending : pass === 1 ? THREE.NoBlending : THREE.NormalBlending;
+    material.blendSrc = THREE.OneFactor;
+    material.blendDst = THREE.OneMinusSrcAlphaFactor;
+    material.blendEquation = THREE.AddEquation;
+    material.depthWrite = pass !== 2;
+  }
+
+  /** Draw the translucent toolpaths after SSAO and before centre of mass/FXAA (`GLCanvas3D.cpp:2981-2991`). */
+  renderTranslucent(renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
+    const mesh = this.#mesh;
+    if (!mesh || !mesh.visible) return;
+    const parent = mesh.parent;
+    this.setPass(2);
+    this.#translucentScene.add(mesh);
+    const previousAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.render(this.#translucentScene, camera);
+    renderer.autoClear = previousAutoClear;
+    if (parent) parent.add(mesh);
+    this.setPass(1);
   }
 
   /** Shows the tool marker at vertex `vertex` of `toolpaths`, or hides it. */
@@ -114,6 +156,57 @@ export class ViewportToolpaths {
     if (this.#mesh) applyPreviewView(this.#mesh, view);
   }
 
+  /** Realistic Preview uniforms (`GLCanvas3D.cpp:10082-10098`, `ViewerImpl.cpp:2265-2274`). */
+  setRealistic(options: {
+    realistic: boolean;
+    gloss: number;
+    shadowMap: THREE.Texture | null;
+    shadowLightVP: THREE.Matrix4;
+    shadowIntensity: number;
+    lightTopDir: THREE.Vector3;
+    exposure: number;
+    saturation: number;
+  }) {
+    const material = this.#gl.toolpaths;
+    material.uniforms.uRealistic.value = options.realistic;
+    material.uniforms.uPass.value = options.realistic ? 1 : 0;
+    material.uniforms.gloss_strength.value = options.gloss;
+    material.uniforms.shadow_map.value = options.shadowMap;
+    material.uniforms.shadow_light_vp.value.copy(options.shadowLightVP);
+    material.uniforms.shadow_intensity.value = options.shadowIntensity;
+    material.uniforms.light_top_dir.value.copy(options.lightTopDir);
+    material.uniforms.exposure.value = options.exposure;
+    material.uniforms.saturation.value = options.saturation;
+    this.setPass(options.realistic ? 1 : 0);
+  }
+
+  /** The toolpath depth caster for the Preview shadow map; extrusions and travels only (`ViewerImpl.cpp:1526-1533`). */
+  shadowCaster(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } | null {
+    const mesh = this.#mesh;
+    if (!mesh || !mesh.visible || !(mesh.material as THREE.Material).visible) return null;
+    const geometry = mesh.geometry as THREE.InstancedBufferGeometry;
+    if (geometry.instanceCount === 0) return null;
+    if (!this.#casterMaterial) {
+      this.#casterMaterial = new THREE.ShaderMaterial({
+        glslVersion: THREE.GLSL3,
+        vertexShader: (mesh.material as THREE.ShaderMaterial).vertexShader,
+        fragmentShader: "out vec4 fragment_color; void main() { fragment_color = vec4(0.0); }",
+        uniforms: { ...this.#gl.toolpaths.uniforms },
+        colorWrite: false,
+        depthWrite: true,
+        depthTest: true,
+        depthFunc: THREE.LessDepth,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: 4,
+        polygonOffsetUnits: 4,
+        transparent: false,
+        blending: THREE.NoBlending,
+      });
+    }
+    return { mesh, material: this.#casterMaterial };
+  }
+
   boundingBox(): THREE.Box3 | null {
     return this.#mesh ? this.#mesh.geometry.boundingBox!.clone().translate(this.#mesh.position) : null;
   }
@@ -121,5 +214,7 @@ export class ViewportToolpaths {
   dispose() {
     disposeTree(this.#toolMarker);
     if (this.#mesh) releaseToolpathMesh(this.#mesh);
+    this.#casterMaterial?.dispose();
+    this.#casterMaterial = null;
   }
 }
