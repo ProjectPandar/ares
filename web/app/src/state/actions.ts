@@ -5,7 +5,6 @@ import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./three
 import { importModelFile } from "./modelImport";
 import { isThreeMfFile } from "./modelFiles";
 import { projectStem } from "./fileNames";
-import { projectHandleOf } from "./projectHandle";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { setSelectionMode } from "./selectionMode";
 import { currentPreferences } from "./preferenceActions";
@@ -13,6 +12,7 @@ import { storedConfig } from "./persistence";
 import { setOverride } from "./overrideEdits";
 import { presetCatalog } from "./presetCatalog";
 import { addRecentProject, recentError } from "./recentFiles";
+import { projectHandleOf } from "./projectHandle";
 import { markProjectClean } from "./projectDirty";
 import {
   filamentPicksCommitted,
@@ -172,7 +172,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       const dialog = substitutionDialog(file.name, substitutions, labels);
       void showNotice(dialog.title, dialog.text);
     }
-    if (strategy === 30) void addRecentProject(file.name, bytes).catch(recentError);
+    if (strategy === 30) void addRecentProject(file.name, bytes, projectHandleOf(file)).catch(recentError);
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
     if (!isCurrent()) return;

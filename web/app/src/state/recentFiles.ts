@@ -10,6 +10,7 @@ export interface RecentProject {
   id: number;
   filename: string;
   savedAt: number;
+  handle?: FileSystemFileHandle;
 }
 
 const DB = "ares-recent";
@@ -97,7 +98,12 @@ export function recentError(error: unknown) {
   useApp.setState({ recentError: error instanceof Error ? error.message : String(error) });
 }
 
-function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promise<void> {
+function putProject(
+  db: IDBDatabase,
+  filename: string,
+  bytes: Uint8Array,
+  handle: FileSystemFileHandle | null,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([ENTRIES, FILES], "readwrite");
     const entries = transaction.objectStore(ENTRIES);
@@ -116,7 +122,7 @@ function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promi
         entries.delete(entry.id);
         files.delete(entry.id);
       }
-      const added = entries.add({ filename, savedAt: nextSavedAt() });
+      const added = entries.add({ filename, savedAt: nextSavedAt(), ...(handle ? { handle } : {}) });
       added.onsuccess = () => files.put(bytes, Number(added.result));
     };
     transaction.oncomplete = () => resolve();
@@ -126,12 +132,16 @@ function putProject(db: IDBDatabase, filename: string, bytes: Uint8Array): Promi
 }
 
 /** Stores a copy, newest first; on a full store only the oldest entry and file go first. */
-export async function addRecentProject(filename: string, bytes: Uint8Array) {
+export async function addRecentProject(
+  filename: string,
+  bytes: Uint8Array,
+  handle: FileSystemFileHandle | null = null,
+) {
   const db = await openDb();
   try {
     for (;;) {
       try {
-        await putProject(db, filename, bytes);
+        await putProject(db, filename, bytes, handle);
         break;
       } catch (error) {
         const oldest = (await loadRecentProjects()).at(-1);

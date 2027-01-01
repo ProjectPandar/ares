@@ -35,3 +35,11 @@ export async function writeProjectFile(handle: FileSystemFileHandle, bytes: Uint
   await stream.write(bytes);
   await stream.close();
 }
+
+/** The file `handle` stands for, as it is on disk now; nothing when the user refuses to let the page read it. */
+export async function readHandle(handle: FileSystemFileHandle) {
+  if ((await handle.requestPermission({ mode: "read" })) !== "granted") return;
+  const file = await handle.getFile();
+  rememberHandle(file, handle);
+  return file;
+}

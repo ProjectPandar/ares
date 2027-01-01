@@ -94,7 +94,7 @@ async function saveProjectNamed(name?: string, handle: FileSystemFileHandle | nu
     useApp.setState({ projectFile: stem, projectHandle: handle, ...(name !== undefined ? { projectName: stem } : {}) });
     markProjectSaved(project.point);
     await dropBackup();
-    void addRecentProject(`${stem}.3mf`, project.bytes).catch(recentError);
+    void addRecentProject(`${stem}.3mf`, project.bytes, handle).catch(recentError);
     return true;
   } catch (error) {
     if (useApp.getState().file === file) useApp.setState({ saveError: (error as Error).message });

@@ -1,12 +1,12 @@
 /** `Plater::close_with_confirm` and `save_project_choise` (`Plater.cpp:19265-19305`). */
 import { importFile, newProject } from "./actions";
 import { dropBackup } from "./autoBackup";
-import { isThreeMfFile } from "./modelFiles";
 import { saveConfig, storedConfig } from "./persistence";
 import { isProjectUpToDate } from "./projectDirty";
 import { saveProject } from "./saveProject";
 import { readRecentProject, removeRecentProject, type RecentProject } from "./recentFiles";
 import { useApp } from "./store";
+import { readHandle } from "./projectHandle";
 import { confirmPresetChanges } from "./unsavedProject";
 
 /** The second question, called with whether the project was just saved (`:19300-19304`). */
@@ -75,20 +75,23 @@ export async function withUnsavedProjectConfirm(action: () => unknown) {
 }
 
 /** `open_recent_project` (`MainFrame.cpp:4590-4618`): missing copy reports the Error and leaves the list. */
+function forget(entry: RecentProject) {
+  void removeRecentProject(entry.id);
+  useApp.setState({ recentError: "The project is no longer available." });
+}
+
 export async function openRecentProject(entry: RecentProject) {
-  const bytes = await readRecentProject(entry.id);
-  if (!bytes) {
-    await removeRecentProject(entry.id);
-    useApp.setState({ recentError: "The project is no longer available." });
-    return;
+  let file: File | undefined;
+  try {
+    file = entry.handle ? await readHandle(entry.handle) : undefined;
+  } catch {
+    return forget(entry);
   }
-  await withUnsavedProjectConfirm(async () => {
-    const file = new File([new Uint8Array(bytes)], entry.filename, { type: "model/3mf" });
-    if (isThreeMfFile(entry.filename)) {
-      await importFile(file, 30);
-      return;
-    }
-    await newProject();
-    await (await import("./loadFiles")).importFiles([file], "import");
-  });
+  if (!file) {
+    const bytes = await readRecentProject(entry.id);
+    if (!bytes) return forget(entry);
+    file = new File([new Uint8Array(bytes)], entry.filename, { type: "model/3mf" });
+  }
+  const project = file;
+  await withUnsavedProjectConfirm(() => importFile(project, 30));
 }
