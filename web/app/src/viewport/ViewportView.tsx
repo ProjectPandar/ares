@@ -32,6 +32,7 @@ import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
 import { showToolError } from "../state/toolError";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
+import { nextSectionToken } from "./sectionToken";
 import { useViewMenu } from "./viewMenuState";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
@@ -417,7 +418,6 @@ export function ViewportView({
 
   const sectionRatio = useSectionView((state) => state.ratio);
   const sectionNormal = useSectionView((state) => state.normal);
-  const sectionToken = useRef(0);
   useEffect(() => {
     if (!viewport) return;
     viewport.section.setWheelHandler((delta) => setSectionRatio(useSectionView.getState().ratio + delta));
@@ -441,12 +441,12 @@ export function ViewportView({
       setSectionNormal(normal);
       return;
     }
-    const token = ++sectionToken.current;
+    const token = nextSectionToken();
     let cancelled = false;
     void (async () => {
       if (!plater) return;
       const output = await plater.sectionCaps(normal, sectionRatio, token);
-      if (cancelled || token !== sectionToken.current) return;
+      if (cancelled) return;
       if (!output || output.length === 0) {
         viewport.section.setPlane(null);
         viewport.section.setCaps(null);

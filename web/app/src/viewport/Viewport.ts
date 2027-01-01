@@ -968,8 +968,8 @@ export class Viewport {
     this.#renderer.localClippingEnabled = true;
     this.#modelMaterials.setClippingPlane(
       hideUpper
-        ? new THREE.Plane(new THREE.Vector3(-clip.normal[0], -clip.normal[1], -clip.normal[2]), clip.offset)
-        : new THREE.Plane(new THREE.Vector3(clip.normal[0], clip.normal[1], clip.normal[2]), -clip.offset),
+        ? new THREE.Plane(new THREE.Vector3(-clip.normal[0], -clip.normal[1], -clip.normal[2]), clip.offset + 0.01)
+        : new THREE.Plane(new THREE.Vector3(clip.normal[0], clip.normal[1], clip.normal[2]), -clip.offset + 0.01),
     );
   }
 

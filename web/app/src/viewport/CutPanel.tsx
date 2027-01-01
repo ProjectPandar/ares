@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useApp } from "../state/store";
 import type { Viewport } from "./Viewport";
 import { ConnectorPanel } from "./ConnectorPanel";
 import { CutPanelBody } from "./CutPanelBody";
 import { CutWarnings } from "./CutWarnings";
 import { cutPanelDerived, performCut, useCutGrooveState, useCutPlaneEditing, useCutSidesState } from "./cutPanelState";
+import { nextSectionToken } from "./sectionToken";
 import "./cutPanel.css";
 
 /** `GLGizmoCut3D`'s planar cut window (`GLGizmoCut.cpp:2906-3060`). */
@@ -26,14 +27,13 @@ export function CutPanel({
   const useInches = useApp((state) => state.useInches);
   const plater = useApp((state) => state.plater);
   const d = cutPanelDerived(ctx, groove, sides);
-  const sectionToken = useRef(0);
   const [fromBelow, setFromBelow] = useState(false);
   useEffect(() => {
     viewport?.setCutSideListener(setFromBelow);
     return () => viewport?.setCutSideListener(undefined);
   }, [viewport]);
   useEffect(() => {
-    const token = ++sectionToken.current;
+    const token = nextSectionToken();
     if (!viewport || !plater || !ctx.plane || groove.grooveMode) {
       viewport?.cutSection.set(null, false);
       return;
@@ -41,7 +41,7 @@ export function CutPanel({
     let cancelled = false;
     void (async () => {
       const out = await plater.cutSection(ctx.editingConnectors, fromBelow, token);
-      if (cancelled || token !== sectionToken.current) return;
+      if (cancelled) return;
       if (!out || out.length === 0) {
         viewport.cutSection.set(null, ctx.editingConnectors);
       } else {

@@ -179,6 +179,8 @@ fn from_below_half_height_ring_is_lifted_downwards() {
     let mut session = load(CUBE20);
     session.cut_plane_open(0, 0).unwrap();
     let section = session.cut_section(false, true).unwrap();
+    let area = contour_area(&section);
+    assert!((area - 32.64).abs() < 0.2, "below ring area {area}");
     for p in contour_points(&section) {
         assert!((p[2] - 9.997).abs() < 0.002, "below ring lift {p:?}");
     }
