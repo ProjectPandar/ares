@@ -2,7 +2,7 @@ import type { SceneObject } from "@ares-slicer/wasm";
 import { useId } from "react";
 import { enablePaintedFuzzySkin, eraseAllFuzzy, useFuzzyBrush } from "../state/fuzzyPainting";
 import { useApp } from "../state/store";
-import { tabValues } from "../state/typedSettings";
+import { editedProcessValue } from "../state/editedProcess";
 import { showToolError } from "../state/toolError";
 import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
@@ -17,12 +17,8 @@ const TOOLS: [name: string, tool: "circle" | "sphere" | "triangle" | "fill"][] =
 /** GLGizmoFuzzySkin's window (`GLGizmoFuzzySkin.cpp:56-89, 200-355`): tools, smart fill angle, warning link. */
 export function FuzzySkinPaintingPanel({ object, onClose }: { object: SceneObject; onClose: () => void }) {
   const slicing = useApp((state) => state.slice.status === "slicing");
-  const typed = useApp((state) => state.typedSettings);
-  const overrides = useApp((state) => state.processDraft);
-  const settings = useApp((state) => state.scene?.settings);
-  const values = typed && settings ? tabValues(settings, typed, "process") : null;
-  const effective = object.options?.fuzzy_skin ?? overrides.fuzzy_skin ?? values?.fuzzy_skin ?? "disabled_fuzzy";
-  const warning = String(effective) === "disabled_fuzzy";
+  const effective = useApp((state) => object.options?.fuzzy_skin ?? editedProcessValue(state, "fuzzy_skin"));
+  const warning = String(effective ?? "disabled_fuzzy") === "disabled_fuzzy";
   const titleId = useId();
   const brush = useFuzzyBrush();
   usePaintTool(object.id, "fuzzy", onClose);

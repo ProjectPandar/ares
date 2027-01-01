@@ -56,6 +56,20 @@ export function usePresetValues(selection: PresetSelection): { values: OptionMap
       stale = true;
     };
   }, [file, scene, blocked, selection, vendors, presetImports]);
+  const values =
+    !blocked &&
+    fetched?.file === file &&
+    fetched.selection === selection &&
+    fetched.vendors === vendors &&
+    fetched.presetImports === presetImports &&
+    "values" in fetched
+      ? fetched.values
+      : undefined;
+  const process = selection.process;
+  useEffect(() => {
+    if (!process || !values) return;
+    useApp.setState({ processBaseValues: { process, values } });
+  }, [process, values]);
   if (
     blocked ||
     fetched?.file !== file ||
