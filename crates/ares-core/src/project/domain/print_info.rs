@@ -220,14 +220,6 @@ fn open_edges_from_neighbors(neighbors: &[[i32; 3]]) -> usize {
         .count()
 }
 
-/// `TriangleMesh.cpp:1575-1583` open edges for `mesh_health`.
-pub(crate) fn open_edges(triangles: &[[u32; 3]], vertex_count: usize) -> usize {
-    open_edges_from_neighbors(&crate::mesh_slicer::opposite_face_neighbors(
-        triangles,
-        vertex_count,
-    ))
-}
-
 /// Patch components over the neighbor relation (`its_number_of_patches`).
 fn count_patches(neighbors: &[[i32; 3]]) -> usize {
     let mut visited = vec![false; neighbors.len()];
