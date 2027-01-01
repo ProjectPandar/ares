@@ -11,7 +11,7 @@ test.use({ firstRunConfig: false });
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/imex-modes-table/`;
 const source = `${root}tests/parity/imex-plate-routing/window-single-primary.3mf`;
-type Icon = { plate: number; action: string; x: number; y: number };
+type Icon = { plate: number; action: string; x: number; y: number; tooltip?: string };
 
 async function developerConfig(page: Page) {
   await page.addInitScript(

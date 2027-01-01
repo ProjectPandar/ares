@@ -27,7 +27,6 @@
   cursor: pointer;
 }
 .imex-add:disabled,
-.imex-tile:disabled,
 .imex-icon-button:disabled,
 .imex-remove:disabled,
 .imex-combo-arrow:disabled {
@@ -182,6 +181,10 @@
   line-height: 1;
   cursor: pointer;
 }
+.imex-tile:disabled {
+  opacity: 1;
+  cursor: default;
+}
 .imex-gcode {
   width: 100%;
   min-height: 54px;
@@ -272,6 +275,10 @@
   .imex-tool-grid {
     grid-area: tools;
     grid-template-columns: repeat(var(--imex-cols, 4), 44px) !important;
+  }
+  .imex-tile:disabled {
+    opacity: 1;
+    cursor: default;
   }
   .imex-gcode {
     grid-area: gcode;

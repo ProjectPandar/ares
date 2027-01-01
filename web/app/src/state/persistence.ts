@@ -82,6 +82,8 @@ export interface StoredConfig {
   showCenterOfMass?: boolean;
   /** `show_imex_toolhead_boxes` (MainFrame.cpp:3502-3523), default true. */
   showImexToolheadBoxes?: boolean;
+  /** `imex_pre_slice_warnings` (Tab.cpp:6221-6224), default true. */
+  imexPreSliceWarnings?: boolean;
   /** `primitive_size` per shape: space separated values (`GUI_ObjectList.cpp:2566-2582,2600-2601`). */
   primitiveSize?: Record<string, string>;
   /** `enable_primitive_size_dialog`, seeded true (`AppConfig.cpp:708-710`). */
@@ -111,6 +113,7 @@ const DEFAULTS: StoredConfig = {
   preferredFilamentMapMode: "Auto For Flush",
   useInches: false,
   showImexToolheadBoxes: true,
+  imexPreSliceWarnings: true,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -194,6 +197,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.useInches === undefined || typeof value.useInches === "boolean") &&
     (value.showCenterOfMass === undefined || typeof value.showCenterOfMass === "boolean") &&
     (value.showImexToolheadBoxes === undefined || typeof value.showImexToolheadBoxes === "boolean") &&
+    (value.imexPreSliceWarnings === undefined || typeof value.imexPreSliceWarnings === "boolean") &&
     (value.primitiveSize === undefined ||
       (isRecord(value.primitiveSize) &&
         Object.values(value.primitiveSize).every((item) => typeof item === "string"))) &&

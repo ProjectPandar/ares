@@ -7,6 +7,7 @@ import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
 import { ImexModesTable } from "./ImexModesTable";
+import { ImexPreSliceWarnings } from "./ImexPreSliceWarnings";
 import {
   ConfigRulesDialog,
   type FieldRulesState,
@@ -33,7 +34,7 @@ interface RowContext {
   supportReset?: boolean;
   /** Opens the printer bed shape dialog for the `printable_area` widget row. */
   onOpenBedShape?: () => void;
-  /** Removes plates whose stored IMEX mode was just deleted from the mode table. */
+  /** Resets plates whose stored IMEX mode was just deleted from the mode table to Primary. */
   onImexModesRemoved?: (modes: string[]) => void;
 }
 
@@ -141,7 +142,7 @@ function Row({
             <span className="option-label">{row.label}</span>
             <span className="option-line-fields">
               {key === "imex_pre_slice_warnings" ? (
-                <input type="checkbox" disabled defaultChecked readOnly aria-label={row.label} />
+                <ImexPreSliceWarnings label={row.label} />
               ) : (
                 <span>{row.label}</span>
               )}

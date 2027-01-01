@@ -348,6 +348,8 @@ export interface AppState {
   showCenterOfMass: boolean;
   /** `show_imex_toolhead_boxes` (MainFrame.cpp:3502-3523), default on. */
   showImexToolheadBoxes: boolean;
+  /** `imex_pre_slice_warnings` (Tab.cpp:6221-6224), default on. */
+  imexPreSliceWarnings: boolean;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
   cloud: CloudAccount | null;
 }
@@ -469,6 +471,7 @@ export const useApp = create<AppState>(() => ({
   useInches: storedConfig.useInches ?? false,
   showCenterOfMass: loadShowCenterOfMass(),
   showImexToolheadBoxes: storedConfig.showImexToolheadBoxes ?? true,
+  imexPreSliceWarnings: storedConfig.imexPreSliceWarnings ?? true,
   cloud:
     storedCloud?.session && Date.parse(storedCloud.session.expiresAt) > Date.now()
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }

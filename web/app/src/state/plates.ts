@@ -229,8 +229,8 @@ export function nextPlateImexMode(choices: readonly string[], stored: string): s
 }
 
 /**
- * `IMEXModesCtrl::on_mode_removed` (`Tab.cpp:6264-6301`): removes every plate whose stored mode is
- * one of the removed names, all under one `reset imex mode` snapshot (`PartPlate::reset_imex_mode`).
+ * `IMEXModesCtrl::on_mode_removed` (`Tab.cpp:6264-6301`): resets every plate whose stored mode is
+ * one of the removed names to Primary, all under one `reset imex mode` snapshot (`PartPlate::reset_imex_mode`).
  */
 export async function resetPlatesUsingImexModes(modes: readonly string[]) {
   const { plater, plateImex, currentPlate } = useApp.getState();
