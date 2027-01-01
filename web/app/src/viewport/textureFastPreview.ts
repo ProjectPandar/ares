@@ -7,6 +7,8 @@ export interface TextureFastHeight {
   data: Uint8Array;
   center?: [number, number, number];
   axis?: [number, number, number];
+  right?: [number, number, number];
+  up?: [number, number, number];
   color?: { width: number; height: number; data: Uint8Array } | null;
   palette?: { rgb: [number, number, number]; lab: [number, number, number]; a: number; b: number }[];
   pureOnly?: boolean;
@@ -43,6 +45,8 @@ uniform float uMirrored;
 uniform int uProjectionMode;
 uniform vec3 uPatchCenter;
 uniform vec3 uPatchAxis;
+uniform vec3 uViewRight;
+uniform vec3 uViewUp;
 uniform vec3 uAnchor;
 uniform sampler2D uColorTex;
 uniform float uHasColorTex;
@@ -119,6 +123,7 @@ vec2 projectionRaw(vec3 p, vec3 n) {
     vec3 dir = rel / radius;
     return vec2(atan(dir.y, dir.x), -asin(clamp(dir.z, -1.0, 1.0))) * radius;
   }
+  if (uProjectionMode == 4) return vec2(dot(p, uViewRight), -dot(p, uViewUp));
   vec3 an = abs(n);
   if (an.x >= an.y && an.x >= an.z) return vec2(boxFaceSign(n.x) * p.y, -p.z);
   if (an.y >= an.x && an.y >= an.z) return vec2(-boxFaceSign(n.y) * p.x, -p.z);
@@ -145,6 +150,13 @@ void projectionAxes(vec3 p, vec3 n, out vec3 t, out vec3 b, out vec2 unitsPerMm)
     t = (c > 1e-6) ? vec3(-dir.y, dir.x, 0.0) / c : vec3(1.0, 0.0, 0.0);
     b = -cross(dir, t);
     unitsPerMm = vec2(1.0 / max(c, 1e-3), 1.0);
+    return;
+  }
+  if (uProjectionMode == 4) {
+    vec3 rt = uViewRight - n * dot(n, uViewRight);
+    vec3 up = uViewUp - n * dot(n, uViewUp);
+    t = length(rt) > 1e-6 ? normalize(rt) : uViewRight;
+    b = length(up) > 1e-6 ? -normalize(up) : -uViewUp;
     return;
   }
   vec3 an = abs(n);
@@ -287,9 +299,18 @@ export function createTextureFastMaterial(fast: TextureFastLayer): TextureFastMa
     uMidlevel: { value: layer.midlevel },
     uTileEnabled: { value: layer.tile_enabled ? 1 : 0 },
     uMirrored: { value: 0 },
-    uProjectionMode: { value: layer.projection_method <= 2 ? layer.projection_method : 0 },
+    uProjectionMode: {
+      value:
+        layer.projection_method <= 2
+          ? layer.projection_method
+          : layer.projection_method === 4 && layer.view_project_projective !== true
+            ? 4
+            : 0,
+    },
     uPatchCenter: { value: new THREE.Vector3(...(height.center ?? [0, 0, 0])) },
     uPatchAxis: { value: new THREE.Vector3(...(height.axis ?? [0, 0, 1])) },
+    uViewRight: { value: new THREE.Vector3(...(height.right ?? [1, 0, 0])) },
+    uViewUp: { value: new THREE.Vector3(...(height.up ?? [0, 1, 0])) },
     uAnchor: { value: new THREE.Vector3() },
     uColorTex: { value: colorTexture ?? texture },
     uHasColorTex: { value: colorTexture ? 1 : 0 },

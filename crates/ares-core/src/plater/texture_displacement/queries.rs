@@ -28,16 +28,33 @@ impl PlaterSession {
         &self,
         object: u32,
         slot: i32,
-    ) -> Result<(i32, [f32; 3], [f32; 3]), SliceError> {
+    ) -> Result<(i32, [f32; 3], [f32; 3], [f32; 3], [f32; 3]), SliceError> {
         let (layers, _) = self.project.texture_layers_and_options(object)?;
         let Some(layer) = layers.iter().find(|layer| layer.slot == slot) else {
-            return Ok((0, [0.0; 3], [0.0, 0.0, 1.0]));
+            return Ok((0, [0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
         };
         let mode = match layer.projection_method {
             TextureProjectionMethod::Cylindrical => 1,
             TextureProjectionMethod::Spherical => 2,
-            _ => return Ok((0, [0.0; 3], [0.0, 0.0, 1.0])),
+            TextureProjectionMethod::ViewProjected if !layer.view_project_projective => 4,
+            _ => return Ok((0, [0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0])),
         };
+        if mode == 4 {
+            let owner = self.project.texture_object_parts(object)?[0];
+            let transform = self.texture_volume_to_world(object, owner)?;
+            let frame = texture_displacement_bake_frame(&transform, None);
+            let local = |v: [f32; 3]| {
+                let a = frame.transform_point(Point3d::new(0.0, 0.0, 0.0));
+                let p = frame.transform_point(Point3d::new(f64::from(v[0]), f64::from(v[1]), f64::from(v[2])));
+                let d = [p.x - a.x, p.y - a.y, p.z - a.z];
+                let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                if len > 1e-9 { [ (d[0] / len) as f32, (d[1] / len) as f32, (d[2] / len) as f32 ] } else if v[0] == 1.0 && v[1] == 0.0 && v[2] == 0.0 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }
+            };
+            let right = local(layer.view_project_right);
+            let up = local(layer.view_project_up);
+            let center = frame.transform_point(Point3d::new(0.0, 0.0, 0.0));
+            return Ok((4, [center.x as f32, center.y as f32, center.z as f32], [0.0, 0.0, 1.0], right, up));
+        }
         let owner = self.project.texture_object_parts(object)?[0];
         let painted = self.texture_painted_facets((object, owner), slot as u8)?;
         let start = painted.counts.first().copied().unwrap_or(0) as usize * 9;
@@ -82,7 +99,7 @@ impl PlaterSession {
         }
         let normals = texture_displacement_vertex_normals(&mesh);
         let (center, axis, _) = texture_displacement_patch_frame(&patch, &normals);
-        Ok((mode, center, axis))
+        Ok((mode, center, axis, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]))
     }
 
     pub fn texture_painted_parts(&self, object: u32) -> Result<Vec<u32>, SliceError> {

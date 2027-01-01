@@ -531,3 +531,12 @@
     width: min(280px, calc(100% - 8px));
   }
 }
+
+.popup.texture-displacement .texture-map-name {
+  color: var(--text-secondary);
+}
+
+.popup.texture-displacement .texture-capture-view {
+  padding: 2px 8px;
+  font-size: 12px;
+}

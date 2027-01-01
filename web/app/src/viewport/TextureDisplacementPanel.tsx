@@ -2,6 +2,7 @@ import type { SceneObject, TextureLayerJson, TextureOptionsJson } from "@ares-sl
 import { DragNumberField, LayerPicker } from "./texturePanelParts";
 import { LayerCard } from "./texture/LayerCard";
 import { TextureFooter } from "./texture/TextureFooter";
+import { activeViewportAxes } from "./viewportHandle";
 import { LayerRow } from "./texture/LayerRow";
 import { type DragEvent, useEffect, useId, useRef, useState } from "react";
 import {
@@ -18,6 +19,7 @@ import {
   stopTextureBake,
   updateTextureLayer,
   updateTextureOptions,
+  localViewProjection,
 } from "../state/textureDisplacement";
 import { useTextureBrush, useTexturePanel } from "../state/texturePanelState";
 import {
@@ -84,8 +86,7 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
       useTexturePanel.setState({ height: null });
       return;
     }
-    void options?.color_mix_enabled;
-    void options?.color_mix_count;
+    if (options?.color_mix_enabled && (options.color_mix_count ?? 0) <= 0) return;
     void refreshTextureHeight(object.id, activeSlot, activeLayer?.color_enabled === true).catch(showToolError);
   }, [
     view,
@@ -103,7 +104,15 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
   const run = (work: Promise<unknown>) => void work.catch(showToolError);
   const patch = (change: Partial<TextureLayerJson>) => {
     if (!layer) return;
-    const next = { ...layer, ...change };
+    let next = { ...layer, ...change };
+    if (change.projection_method === 4) {
+      const axes = activeViewportAxes();
+      const sceneObject = scene?.objects.find((candidate) => candidate.id === object.id);
+      if (axes && sceneObject) {
+        const local = localViewProjection(sceneObject, axes.right, axes.up);
+        next = { ...next, view_project_right: local.right, view_project_up: local.up, view_project_projective: false };
+      }
+    }
     if (useTexturePanel.getState().holdPreview) {
       useTexturePanel.setState(({ layers: currentLayers }) => ({
         layers: currentLayers.map((candidate) => (candidate.slot === next.slot ? next : candidate)),
@@ -205,11 +214,31 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               type="button"
               className="paint-tool"
               aria-label="Brush"
-              aria-pressed="true"
+              aria-pressed={brush.paintTool === "brush"}
               title="Brush - paint over the surface by dragging"
-              onClick={() => undefined}
+              onClick={() => useTextureBrush.setState({ paintTool: "brush" })}
             >
               <OrcaIcon name="texture_displacement_brush" size={16} />
+            </button>
+            <button
+              type="button"
+              className="paint-tool"
+              aria-label="Face"
+              aria-pressed={brush.paintTool === "face"}
+              title="Face - click individual triangles"
+              onClick={() => useTextureBrush.setState({ paintTool: "face" })}
+            >
+              <OrcaIcon name="texture_displacement_face" size={16} />
+            </button>
+            <button
+              type="button"
+              className="paint-tool"
+              aria-label="Connected area"
+              aria-pressed={brush.paintTool === "area"}
+              title="Connected area - flood-fill the region reachable without crossing an edge sharper than the angle threshold"
+              onClick={() => useTextureBrush.setState({ paintTool: "area" })}
+            >
+              <OrcaIcon name="texture_displacement_connected_area" size={16} />
             </button>
             <button
               type="button"
@@ -231,40 +260,58 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
             >
               <OrcaIcon name="texture_displacement_erase_all" size={16} />
             </button>
-            <DragNumberField
-              label="Brush size"
-              hideLabel
-              value={brush.radius}
-              min={0.1}
-              max={8}
-              step={0.1}
-              digits={2}
-              unit="mm"
-              title="Brush size"
-              onChange={(radius) => useTextureBrush.setState({ radius })}
-            />
-            <div className="paint-tools" role="group" aria-label="Brush type">
-              <button
-                type="button"
-                className="paint-tool"
-                aria-label="Circle"
-                aria-pressed={brush.tool === "circle"}
-                title="Circle - paints everything under the brush as seen from the camera"
-                onClick={() => useTextureBrush.setState({ tool: "circle" })}
-              >
-                <OrcaIcon name="circle_paint" size={16} themePair />
-              </button>
-              <button
-                type="button"
-                className="paint-tool"
-                aria-label="Sphere"
-                aria-pressed={brush.tool === "sphere"}
-                title="Sphere - paints only within a ball around the point under the cursor"
-                onClick={() => useTextureBrush.setState({ tool: "sphere" })}
-              >
-                <OrcaIcon name="menu_obj_sphere" size={16} />
-              </button>
-            </div>
+            {brush.paintTool === "brush" && (
+              <DragNumberField
+                label="Brush size"
+                hideLabel
+                value={brush.radius}
+                min={0.1}
+                max={8}
+                step={0.1}
+                digits={2}
+                unit="mm"
+                title="Brush size"
+                onChange={(radius) => useTextureBrush.setState({ radius })}
+              />
+            )}
+            {brush.paintTool === "area" && (
+              <DragNumberField
+                label="Angle threshold"
+                hideLabel
+                value={brush.angle}
+                min={1}
+                max={89}
+                step={1}
+                digits={0}
+                unit="°"
+                title="Angle threshold - the fill stops at edges sharper than this"
+                onChange={(angle) => useTextureBrush.setState({ angle })}
+              />
+            )}
+            {brush.paintTool === "brush" && (
+              <div className="paint-tools" role="group" aria-label="Brush type">
+                <button
+                  type="button"
+                  className="paint-tool"
+                  aria-label="Circle"
+                  aria-pressed={brush.tool === "circle"}
+                  title="Circle - paints everything under the brush as seen from the camera"
+                  onClick={() => useTextureBrush.setState({ tool: "circle" })}
+                >
+                  <OrcaIcon name="circle_paint" size={16} themePair />
+                </button>
+                <button
+                  type="button"
+                  className="paint-tool"
+                  aria-label="Sphere"
+                  aria-pressed={brush.tool === "sphere"}
+                  title="Sphere - paints only within a ball around the point under the cursor"
+                  onClick={() => useTextureBrush.setState({ tool: "sphere" })}
+                >
+                  <OrcaIcon name="menu_obj_sphere" size={16} />
+                </button>
+              </div>
+            )}
           </div>
           <div className="texture-row texture-row-view">
             <span className="paint-label">View</span>

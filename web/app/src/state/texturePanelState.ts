@@ -8,8 +8,10 @@ export type TextureBrushTool = "circle" | "sphere";
 export const useTextureBrush = create<{
   eraseMode: boolean;
   tool: TextureBrushTool;
+  paintTool: "brush" | "face" | "area";
+  angle: number;
   radius: number;
-}>(() => ({ eraseMode: false, tool: "circle", radius: 1 }));
+}>(() => ({ eraseMode: false, tool: "circle", paintTool: "brush", angle: 30, radius: 1 }));
 
 export type TextureView = "normal" | "fast";
 
@@ -19,6 +21,8 @@ export interface TextureFastHeight {
   data: Uint8Array;
   center?: [number, number, number];
   axis?: [number, number, number];
+  right?: [number, number, number];
+  up?: [number, number, number];
   color?: { width: number; height: number; data: Uint8Array } | null;
   palette?: { rgb: [number, number, number]; lab: [number, number, number]; a: number; b: number }[];
   pureOnly?: boolean;

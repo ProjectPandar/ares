@@ -1,4 +1,4 @@
-import type { TextureLayerJson, TextureLibraryAsset, TextureOptionsJson } from "@ares-slicer/wasm";
+import type { SceneObject, TextureLayerJson, TextureLibraryAsset, TextureOptionsJson } from "@ares-slicer/wasm";
 import type { PaintPressTarget } from "../viewport/paintedVolumes";
 import { DEFAULT_TEXTURE_PICTURE, texturePicturePath, texturePictureUrl } from "../viewport/texturePictures";
 import { applyLayout } from "./plates";
@@ -80,6 +80,8 @@ export async function refreshTextureHeight(object: number, slot: number, colorEn
       ...image,
       center: frame.center,
       axis: frame.axis,
+      right: frame.right,
+      up: frame.up,
       color: colorBytes ? parseTextureImage(colorBytes) : null,
       palette: fastPalette?.entries,
       pureOnly: fastPalette?.pureOnly ?? false,
@@ -182,6 +184,53 @@ export async function openTexturePanel(object: number) {
   }
 }
 
+/** Camera world axes brought into the volume's local frame (`capture_view_projection`, GLGizmoTextureDisplacement.cpp:3185-3207). */
+export function localViewProjection(
+  object: SceneObject,
+  right: [number, number, number],
+  up: [number, number, number],
+): { right: [number, number, number]; up: [number, number, number] } {
+  const volume = object.volumes.find((candidate) => candidate.type === "ModelPart");
+  const inverse = (m: readonly number[], v: [number, number, number]) => {
+    const a = m[0]!;
+    const b = m[4]!;
+    const c = m[8]!;
+    const d = m[1]!;
+    const e = m[5]!;
+    const f = m[9]!;
+    const g = m[2]!;
+    const h = m[6]!;
+    const i = m[10]!;
+    const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if (Math.abs(det) < 1e-12) return v;
+    const inv = 1 / det;
+    const x = v[0]!;
+    const y = v[1]!;
+    const z = v[2]!;
+    return [
+      ((e * i - f * h) * x + (c * h - b * i) * y + (b * f - c * e) * z) * inv,
+      ((f * g - d * i) * x + (a * i - c * g) * y + (c * d - a * f) * z) * inv,
+      ((d * h - e * g) * x + (b * g - a * h) * y + (a * e - b * d) * z) * inv,
+    ] as [number, number, number];
+  };
+  const normalize = (v: [number, number, number]): [number, number, number] => {
+    const len = Math.hypot(v[0], v[1], v[2]);
+    return len > 1e-9 ? [v[0] / len, v[1] / len, v[2] / len] : [1, 0, 0];
+  };
+  const instance = object.instances[0]?.matrix;
+  let r = right;
+  let u = up;
+  if (instance) {
+    r = inverse(instance, r);
+    u = inverse(instance, u);
+  }
+  if (volume) {
+    r = inverse(volume.matrix, r);
+    u = inverse(volume.matrix, u);
+  }
+  return { right: normalize(r), up: normalize(u) };
+}
+
 export async function setTexturePicture(object: number, slot: number, asset: TextureLibraryAsset, custom = false) {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
@@ -271,6 +320,8 @@ export async function paintTexturePress(target: PaintPressTarget) {
   cancelTexturePreview();
   const brush = useTextureBrush.getState();
   const slot = useTexturePanel.getState().activeSlot;
+  const face = brush.paintTool === "face";
+  const area = brush.paintTool === "area";
   return plater.paintFacets(
     target.object,
     target.volume,
@@ -278,19 +329,22 @@ export async function paintTexturePress(target: PaintPressTarget) {
     {
       triangle: target.triangle,
       hit: target.hit,
-      tool: brush.tool,
+      tool: face ? "triangle" : area ? "fill" : brush.tool,
       state: textureErasing(target) ? 0 : 1,
       instance: target.instance,
-      camera: target.camera,
-      radius: brush.radius,
-      smartFillAngle: 30,
+      camera: area ? undefined : target.camera,
+      radius: area || face ? undefined : brush.radius,
+      smartFillAngle: brush.angle,
       overhangThresholdDeg: 0,
       upDirection: [0, 0, 1],
-      samples: target.samples?.map((sample) => ({
-        volume: sample.volume,
-        triangle: sample.triangle,
-        hit: sample.hit,
-      })),
+      samples:
+        area || face
+          ? undefined
+          : target.samples?.map((sample) => ({
+              volume: sample.volume,
+              triangle: sample.triangle,
+              hit: sample.hit,
+            })),
     },
     slot,
   );

@@ -21,7 +21,7 @@ export function useTexturePainting(viewport: Viewport | null, scene: Scene | nul
   const activeSlot = useTexturePanel((state) => state.activeSlot);
   const hover = useRef<PaintPressTarget | null>(null);
   useEffect(() => {
-    if (!viewport || !active) {
+    if (!viewport || !active || brush.paintTool !== "brush") {
       viewport?.setPaintCursor(null, null, 1);
       return;
     }
@@ -41,7 +41,7 @@ export function useTexturePainting(viewport: Viewport | null, scene: Scene | nul
       offHover();
       viewport.setPaintCursor(null, null, 1);
     };
-  }, [viewport, active, brush.tool, brush.radius]);
+  }, [viewport, active, brush.tool, brush.radius, brush.paintTool]);
   useEffect(() => {
     if (!viewport || !plater || !scene || !active) return;
     let cancelled = false;

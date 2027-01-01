@@ -1,4 +1,5 @@
 import type { TextureLayerJson, TextureOptionsJson } from "@ares-slicer/wasm";
+import { useState } from "react";
 import { OrcaIcon } from "../../shell/icons";
 import { DragNumberField } from "../texturePanelParts";
 
@@ -41,6 +42,7 @@ export function LayerAdvanced({
     expanded: boolean;
     onToggle: () => void;
   }) {
+  const [projectVisible, setProjectVisible] = useState(false);
   return (
     <>
       {expanded && (
@@ -177,6 +179,89 @@ export function LayerAdvanced({
                 onBegin={onBegin}
                 onRelease={onRelease}
               />
+            </>
+          )}
+          <div className="texture-check-row texture-map-row">
+            <span className="texture-row-label">Mapping</span>
+            {layer.projection_method === 3 || layer.projection_method === 5 ? (
+              <span className="texture-map-name">{layer.projection_method === 3 ? "Unwrap (LSCM)" : "Model UV"}</span>
+            ) : (
+              <div className="paint-tools" role="group" aria-label="Mapping">
+                <button
+                  type="button"
+                  className="paint-tool"
+                  aria-label="Triplanar (blended)"
+                  aria-pressed={layer.projection_method === 0}
+                  title="Triplanar - projects the texture from all three axes at once and blends between them, so a patch wrapping around a sharp edge has no seam."
+                  disabled={baking}
+                  onClick={() => onChange({ projection_method: 0 })}
+                >
+                  <OrcaIcon name="menu_obj_cube" size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="paint-tool"
+                  aria-label="Cylindrical"
+                  aria-pressed={layer.projection_method === 1}
+                  title="Cylindrical - wraps the texture around the painted area's own center, for round shapes."
+                  disabled={baking}
+                  onClick={() => onChange({ projection_method: 1 })}
+                >
+                  <OrcaIcon name="menu_obj_cylinder" size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="paint-tool"
+                  aria-label="Spherical"
+                  aria-pressed={layer.projection_method === 2}
+                  title="Spherical - wraps the texture around the painted area's own center in both directions."
+                  disabled={baking}
+                  onClick={() => onChange({ projection_method: 2 })}
+                >
+                  <OrcaIcon name="menu_obj_sphere" size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="paint-tool"
+                  aria-label="From view"
+                  aria-pressed={layer.projection_method === 4}
+                  title="From view - projects straight onto the painted area from where you are looking, like a slide projector."
+                  disabled={baking}
+                  onClick={() => onChange({ projection_method: 4 })}
+                >
+                  <OrcaIcon name="texture_displacement_map_view" size={16} />
+                </button>
+              </div>
+            )}
+          </div>
+          {layer.projection_method === 4 && !layer.view_project_projective && (
+            <>
+              <div className="texture-check-row">
+                <button
+                  type="button"
+                  className="button texture-capture-view"
+                  title="Projects the texture onto the painted area from where you are looking now, like a slide projector. Faces turned away from you stretch, so line the view up with the surface you care about first."
+                  disabled={baking}
+                  onClick={() => onChange({ projection_method: 4 })}
+                >
+                  Capture current view
+                </button>
+              </div>
+              <div className="texture-check-row">
+                <label title="Paints only the faces you can actually see right now - facing you and not hidden behind anything - and projects onto those. Replaces what the layer had painted.">
+                  <input
+                    type="checkbox"
+                    aria-label="Project only on visible"
+                    checked={projectVisible}
+                    disabled={baking}
+                    onChange={(event) => {
+                      setProjectVisible(event.target.checked);
+                      if (event.target.checked) onChange({ projection_method: 4 });
+                    }}
+                  />
+                  Project only on visible
+                </label>
+              </div>
             </>
           )}
           <div className="texture-check-row">
