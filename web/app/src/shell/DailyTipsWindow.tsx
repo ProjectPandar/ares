@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DAILY_TIPS, nextTip, previousTip } from "../state/dailyTips";
 import { drawTip, showTip } from "../state/dailyTip";
 import { useApp } from "../state/store";
@@ -49,6 +49,7 @@ export function DailyTip() {
 /** `DailyTipsWindow` (DailyTips.cpp:574-651): in the middle of the 3D view, not modal, movable at its title. */
 export function DailyTipsWindow({ onClose }: { onClose: () => void }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const grip = useRef({ x: 0, y: 0 });
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -66,11 +67,13 @@ export function DailyTipsWindow({ onClose }: { onClose: () => void }) {
       <div
         className="daily-tips-title"
         onPointerDown={(event) => {
-          if (!(event.target as Element).closest("button")) event.currentTarget.setPointerCapture(event.pointerId);
+          if ((event.target as Element).closest("button")) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          grip.current = { x: event.clientX - offset.x, y: event.clientY - offset.y };
         }}
         onPointerMove={(event) => {
           if (event.currentTarget.hasPointerCapture(event.pointerId))
-            setOffset(({ x, y }) => ({ x: x + event.movementX, y: y + event.movementY }));
+            setOffset({ x: event.clientX - grip.current.x, y: event.clientY - grip.current.y });
         }}
       >
         <DialogHeader id="daily-tips-title" title="Daily Tips" close={onClose} />

@@ -161,5 +161,7 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
       clean[key] = [0, 1, 2].includes(value[key] as number)
         ? (value[key] as MouseDragAction)
         : DEFAULT_PREFERENCES[key];
+  if (Array.isArray(value.shownTips))
+    clean.shownTips = value.shownTips.filter((tip): tip is number => Number.isInteger(tip) && (tip as number) >= 0);
   return clean;
 }

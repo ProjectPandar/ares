@@ -256,6 +256,8 @@ export interface AppState {
   /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
   layerRangeSelection: LayerRangeSelection | null;
   /** The two sidebar layer hint planes (`Selection::render_sidebar_layers_hints`). */
+  /** HintDatabase::m_hint_id: the current daily tip, null before the first use. */
+  dailyTip: number | null;
   layerRangeHint: LayerRangeHint | null;
   /** What was copied last; Paste and its enabled state follow it, not the current selection. */
   clipboardKind: ClipboardKind;
@@ -416,6 +418,7 @@ export const useApp = create<AppState>(() => ({
   selectedInstance: null,
   filamentSelection: [],
   layerRangeSelection: null,
+  dailyTip: null,
   layerRangeHint: null,
   coordinates: "world",
   clipboardKind: "none",
