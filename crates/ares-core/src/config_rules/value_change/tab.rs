@@ -47,7 +47,7 @@ fn is_support(session: &Session<'_>, id: i64, strict_check: bool) -> bool {
     filament.filament_is_support
 }
 
-pub(super) fn run(session: &mut Session<'_>, opt_key: &str) {
+pub(crate) fn run(session: &mut Session<'_>, opt_key: &str) {
     match opt_key {
         "enable_prime_tower" => tower::enable_prime_tower(session),
         "enable_wrapping_detection" => tower::enable_wrapping_detection(session),

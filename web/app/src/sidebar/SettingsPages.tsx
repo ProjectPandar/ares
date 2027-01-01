@@ -14,6 +14,7 @@ import {
   useFieldRules,
 } from "./fieldRules";
 import { clearOptionJump, optionPage } from "../state/warningLinks";
+import { ExtruderCountRow } from "./ExtruderCountField";
 
 interface RowContext {
   values: OptionMap;
@@ -169,6 +170,17 @@ function Row({
     }
     default: {
       const def = defs.get(row.key);
+      if (!def && row.key === "extruders_count" && rules) {
+        return (
+          <ExtruderCountRow
+            values={values}
+            label={row.label ?? "Extruders"}
+            readOnly={readOnly}
+            rule={rules.fields.extruders_count}
+            onCommit={(next, count) => rules.editOption("extruders_count", next, count)}
+          />
+        );
+      }
       if (!def) {
         return (
           <div className="option-row" data-option={row.key} data-testid={`option-${row.key}`}>
@@ -339,13 +351,21 @@ export function SettingsPages({
       }
     : undefined;
   const modelTarget = ruleKind === "object" || ruleKind === "part" || ruleKind === "heightRange";
+  const activeRuleKind = ruleKind === "printer" && !current?.rulePage ? undefined : ruleKind;
+  const activeExtruder = current?.title?.startsWith("Extruder ")
+    ? Math.max(0, Number(current.title.slice("Extruder ".length)) - 1)
+    : 0;
+  const autoCalculateFlush = useApp((state) => state.preferences.autoCalculateFlush !== "disabled");
   const rules = useFieldRules(
-    ruleKind ?? "process",
-    ruleKind ? (context?.values ?? null) : null,
+    activeRuleKind ?? "process",
+    activeRuleKind ? (context?.values ?? null) : null,
     context?.overrides,
     context?.variantSlot,
     filamentPage,
     explicitRuleWriter ?? contextRuleWriter,
+    activeRuleKind === "printer" ? current?.rulePage : undefined,
+    activeRuleKind === "printer" ? activeExtruder : undefined,
+    activeRuleKind === "printer" ? autoCalculateFlush : undefined,
   );
   const appliedTitle = useRef<number | undefined>(undefined);
   const appliedFocus = useRef<number | undefined>(undefined);
@@ -416,16 +436,16 @@ export function SettingsPages({
             values={values}
             mode={mode}
             focusKey={focusKey}
-            rules={ruleKind ? rules : undefined}
+            rules={activeRuleKind ? rules : undefined}
             modelTarget={modelTarget}
           />
         ))}
-      {ruleKind && rules.error && (
+      {activeRuleKind && rules.error && (
         <p className="preset-error" role="alert" data-testid="config-rules-error">
           {rules.error}
         </p>
       )}
-      {ruleKind && <ConfigRulesDialog dialog={rules.dialog} />}
+      {activeRuleKind && <ConfigRulesDialog dialog={rules.dialog} />}
     </>
   );
 }
