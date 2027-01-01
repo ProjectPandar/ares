@@ -20,6 +20,8 @@ inputs:
       src/OrcaSlicer.cpp
       src/libvgcode
       src/slic3r/GUI/LibVGCode
+      resources/web/dialog/SpeedDial
+      resources/web/js
 runs:
   using: composite
   steps:
