@@ -10,6 +10,9 @@ import {
   geometry,
   hasTextureJson,
   modelFilesEqual,
+  modelMeshes,
+  paintTextureState,
+  previewProbe,
   openReady,
   openTextureTool,
   repositoryRoot,
@@ -146,6 +149,27 @@ test("the Standard panel has the window's Paint row, one tool row, layer heading
   expect(footer[2].y).toBeGreaterThanOrEqual(Math.max(footer[0].y + footer[0].height, footer[1].y + footer[1].height));
 });
 
+test("the View row offers Normal, Fast and Auto and Fast loads the active height image", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  const normal = panel.getByRole("button", { name: "Normal", exact: true });
+  const fast = panel.getByRole("button", { name: "Fast", exact: true });
+  const auto = panel.getByRole("checkbox", { name: "Auto", exact: true });
+  await expect(normal).toHaveAttribute("aria-pressed", "true");
+  await expect(fast).toHaveAttribute("aria-pressed", "false");
+  await expect(auto).toBeChecked();
+  await fast.click();
+  await expect(fast).toHaveAttribute("aria-pressed", "true");
+  await expect(normal).toHaveAttribute("aria-pressed", "false");
+  await expect(viewport(page).locator("..")).toHaveAttribute("data-texture-fast-ready", "", { timeout: 60_000 });
+  await auto.uncheck();
+  await expect(auto).not.toBeChecked();
+  await normal.click();
+  await expect(normal).toHaveAttribute("aria-pressed", "true");
+});
+
 test("a new cube takes a picture, depth, brush stroke, bakes, and undoes step by step", async ({ page }) => {
   test.setTimeout(600_000);
   page.setDefaultTimeout(30_000);
@@ -270,4 +294,112 @@ test("Stop during a bake leaves mesh, paint and undo stack unchanged and the too
   const baked = `${work}baked.3mf`;
   await saveProjectAs(page, baked);
   expectWindowBakedEqual(baked, `${repositoryRoot}${entry.window}`, entry.name);
+});
+
+async function paintTopStroke(page: Page, start: [number, number], end: [number, number]) {
+  const canvas = (await viewport(page).locator("canvas").boundingBox())!;
+  await page.mouse.move(canvas.x + start[0], canvas.y + start[1]);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x + end[0], canvas.y + end[1], { steps: 12 });
+  await page.mouse.up();
+}
+
+async function cubeTopCorners(page: Page) {
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-gizmo")) ?? "{}").mode)
+    .toBe("textureDisplacement");
+  const { corners } = JSON.parse((await viewport(page).getAttribute("data-gizmo"))!) as { corners: [number, number][] };
+  return corners.slice(4);
+}
+
+async function newGridCube(page: Page) {
+  const work = fresh("texture-displacement", "preview");
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].window}`);
+  await deleteAllObjects(page);
+  await addCube(page);
+  await openTextureTool(page, /Cube/);
+  const panel = texturePanel(page);
+  await expect(panel.getByRole("button", { name: "Bark", exact: true })).toBeVisible({ timeout: 60_000 });
+  await panel.getByRole("button", { name: "Bark", exact: true }).click();
+  const picker = panel.getByRole("dialog", { name: "Choose a texture", exact: true });
+  await picker.getByRole("button", { name: "Grid", exact: true }).click();
+  await expect(picker).toHaveCount(0);
+  await panel.getByRole("button", { name: "Edit Depth", exact: true }).click();
+  await panel.getByRole("textbox", { name: "Depth", exact: true }).fill("0.8");
+  await panel.getByRole("textbox", { name: "Depth", exact: true }).press("Enter");
+  await expect(panel.getByRole("textbox", { name: "Depth", exact: true })).toHaveValue("0.800 mm");
+  return { work, panel };
+}
+
+test("the Normal preview's triangles equal what Bake writes", async ({ page }) => {
+  test.setTimeout(600_000);
+  const { work, panel } = await newGridCube(page);
+  const top = await cubeTopCorners(page);
+  const centre: [number, number] = [
+    top.reduce((sum, point) => sum + point[0], 0) / top.length,
+    top.reduce((sum, point) => sum + point[1], 0) / top.length,
+  ];
+  const end: [number, number] = [centre[0] * 0.7 + top[3][0] * 0.3, centre[1] * 0.7 + top[3][1] * 0.3];
+  await paintTopStroke(page, centre, end);
+  const view = viewport(page).locator("..");
+  await expect(view).toHaveAttribute("data-texture-preview", /"parts":\[/, { timeout: 120_000 });
+  const preview = await previewProbe(page);
+  expect(preview).not.toBeNull();
+  expect(preview!.parts.length).toBeGreaterThan(0);
+  await panel.getByRole("button", { name: "Bake", exact: true }).click();
+  await expect(panel.locator(".texture-note")).not.toContainText("Model: 12 triangles", { timeout: 300_000 });
+  await expect(panel.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+  const baked = `${work}baked.3mf`;
+  await saveProjectAs(page, baked);
+  const meshes = modelMeshes(baked);
+  expect(meshes.length).toBe(1);
+  const mesh = meshes[0]!;
+  const part = preview!.parts[0]!;
+  expect(mesh.triangles.length).toBe(part.indices.length);
+  expect(mesh.vertices.length).toBe(part.vertices.length);
+  for (let i = 0; i < mesh.vertices.length; i += 1)
+    for (let axis = 0; axis < 3; axis += 1)
+      expect(Math.fround(mesh.vertices[i]![axis]!), `vertex ${i} axis ${axis}`).toBe(
+        Math.fround(part.vertices[i]![axis]!),
+      );
+  expect(mesh.triangles).toEqual(part.indices);
+});
+
+test("a new stroke during a running preview is not lost", async ({ page }) => {
+  test.setTimeout(600_000);
+  const { work, panel } = await newGridCube(page);
+  const top = await cubeTopCorners(page);
+  const centre: [number, number] = [
+    top.reduce((sum, point) => sum + point[0], 0) / top.length,
+    top.reduce((sum, point) => sum + point[1], 0) / top.length,
+  ];
+  const firstEnd: [number, number] = [centre[0] * 0.7 + top[3][0] * 0.3, centre[1] * 0.7 + top[3][1] * 0.3];
+  await paintTopStroke(page, centre, firstEnd);
+  const view = viewport(page).locator("..");
+  await expect(view).toHaveAttribute("data-texture-preview", /"parts":\[/, { timeout: 120_000 });
+  const before = `${work}before.3mf`;
+  await saveProjectAs(page, before);
+  const paintedBefore = paintTextureState(before);
+  expect(paintedBefore.length).toBeGreaterThan(0);
+  // Change Depth: updateTextureLayer starts a fresh Normal preview, then paint another corner immediately.
+  await panel.getByRole("button", { name: "Edit Depth", exact: true }).click();
+  await panel.getByRole("textbox", { name: "Depth", exact: true }).fill("0.9");
+  await panel.getByRole("textbox", { name: "Depth", exact: true }).press("Enter");
+  await expect(view).toHaveAttribute("data-texture-previewing", "", { timeout: 10_000 });
+  const other: [number, number] = [top[2][0] * 0.8 + centre[0] * 0.2, top[2][1] * 0.8 + centre[1] * 0.2];
+  const otherEnd: [number, number] = [top[1][0] * 0.8 + centre[0] * 0.2, top[1][1] * 0.8 + centre[1] * 0.2];
+  await paintTopStroke(page, other, otherEnd);
+  await expect(panel.getByRole("button", { name: "Erase whole model", exact: true })).toBeEnabled({ timeout: 30_000 });
+  const after = `${work}after.3mf`;
+  await expect
+    .poll(
+      async () => {
+        await saveProjectAs(page, after);
+        return paintTextureState(after) !== paintedBefore;
+      },
+      { timeout: 60_000, intervals: [300, 600, 1000] },
+    )
+    .toBe(true);
+  await expect(view).not.toHaveAttribute("data-texture-previewing", "");
+  expect(Number(await view.getAttribute("data-texture-paint-ms"))).toBeGreaterThan(0);
 });

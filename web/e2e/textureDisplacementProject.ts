@@ -161,3 +161,47 @@ export function modelFilesEqual(a: string, b: string) {
     names.every((name) => right[name] && Buffer.compare(Buffer.from(left[name]), Buffer.from(right[name])) === 0)
   );
 }
+
+/** The model meshes of a saved project: vertices and triangles in file order. */
+export function modelMeshes(path: string) {
+  const files = archive(path);
+  const out: { name: string; vertices: number[][]; triangles: number[][] }[] = [];
+  for (const [name, bytes] of Object.entries(files)) {
+    if (!name.startsWith("3D/Objects/") || !name.endsWith(".model")) continue;
+    const text = strFromU8(bytes);
+    out.push({
+      name,
+      vertices: [...text.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m) => [
+        Number(m[1]),
+        Number(m[2]),
+        Number(m[3]),
+      ]),
+      triangles: [...text.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g)].map((m) => [
+        Number(m[1]),
+        Number(m[2]),
+        Number(m[3]),
+      ]),
+    });
+  }
+  return out;
+}
+
+/** The Normal preview probe stored on the viewport element. */
+export async function previewProbe(page: Page): Promise<{
+  palette: [number, number, number][];
+  parts: { volume: number; vertices: number[][]; indices: number[][]; colors: number[] }[];
+} | null> {
+  const text = await page.locator(".viewport").first().getAttribute("data-texture-preview");
+  return text ? (JSON.parse(text) as never) : null;
+}
+
+/** The stored texture-displacement paint bitstreams of a saved project's model files. */
+export function paintTextureState(path: string): string {
+  const files = archive(path);
+  const parts: string[] = [];
+  for (const [name, bytes] of Object.entries(files)) {
+    if (!name.startsWith("3D/Objects/") || !name.endsWith(".model")) continue;
+    parts.push(...[...strFromU8(bytes).matchAll(/paint_texture_0="([^"]*)"/g)].map((match) => match[1]!));
+  }
+  return parts.join("|");
+}
