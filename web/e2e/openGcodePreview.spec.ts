@@ -167,3 +167,33 @@ test("opened G-code keeps preview-only mode guards and asks before Prepare", asy
   await expect(page.locator(".titlebar-title")).toHaveText("Ares");
   await expect(nav.getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
 });
+
+test("an opened two-filament G-code shows the window's Filament legend rows", async ({ page }) => {
+  test.setTimeout(180_000);
+  await ready(page);
+  await page.getByTestId("import-input").setInputFiles("../tests/parity/open-gcode-preview/x1c-two-filaments.gcode");
+  await expect(page).toHaveURL(/#\/preview$/);
+  await expect(page.getByTestId("view-type")).toHaveValue("ColorPrint");
+  const legend = page.getByTestId("filament-legend");
+  const rows = legend.locator("tbody tr");
+  const cells = (row: number) => rows.nth(row).locator("td");
+  await expect(cells(0)).toHaveText(["1", "0.35 m 1.05g", "0.27 m 0.81g", "0.61 m 1.86g"]);
+  await expect(cells(1)).toHaveText(["2", "0.29 m 0.86g", "0.32 m 0.96g", "0.60 m 1.82g"]);
+  await expect(cells(2)).toHaveText(["Total", "0.63 m 1.91g", "0.58 m 1.77g", "1.21 m 3.68g"]);
+  await expect(page.getByTestId("filament-changes")).toHaveText("Filament change times: 11");
+  await expect(page.getByTestId("tool-changes")).toHaveText("Tool changes: 0");
+  await expect(page.getByTestId("filament-cost")).toHaveText("Cost: 0.06");
+
+  await page.getByTestId("view-type").selectOption("FeatureType");
+  const estimation = page.getByTestId("legend-estimation");
+  await expect(estimation).toContainText("Total Filament:");
+  await expect(estimation).toContainText("1.21 m");
+  await expect(estimation).toContainText("3.68g");
+  await expect(estimation).toContainText("Model Filament:");
+  await expect(estimation).toContainText("0.63 m");
+  await expect(estimation).toContainText("1.91g");
+  await expect(estimation).toContainText("Cost: 0.06");
+  await expect(estimation).toContainText("Prepare time: 7m15s");
+  await expect(estimation).toContainText("Model printing time: 18m16s");
+  await expect(estimation).toContainText("Total time: 25m32s");
+});

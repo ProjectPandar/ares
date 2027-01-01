@@ -146,3 +146,18 @@ fn belt_tilt_is_in_the_answer() {
     let output = open_gcode_preview(&gcode, "belt.gcode").expect("foreign producer is previewed");
     assert_eq!(output.result.belt_tilt_angle, 12.5);
 }
+
+#[test]
+fn opened_two_filament_gcode_totals_match_the_window() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/parity/open-gcode-preview/x1c-two-filaments.gcode"
+    );
+    let gcode = std::fs::read_to_string(path).unwrap();
+    let output = open_gcode_preview(&gcode, "x1c-two-filaments.gcode").unwrap();
+    assert!((output.print_statistics.total_used_filament / 1000.0 - 1.21).abs() < 0.01);
+    assert!((output.print_statistics.total_weight - 3.68).abs() < 0.01);
+    assert!((output.print_statistics.total_cost - 0.06).abs() < 0.01);
+    assert_eq!(output.result.print_statistics.total_filament_changes, 11);
+    assert_eq!(output.result.print_statistics.total_extruder_changes, 0);
+}
