@@ -93,3 +93,30 @@ test("the group fields of the assembly view move only the assembly", async ({ pa
   expect(now!.build).toEqual(old!.build);
   for (const id of ["4", "6"]) expect(now!.assemble[id]![9]! - old!.assemble[id]![9]!).toBeCloseTo(10, 1);
 });
+
+test("the selected object corner lines are yellow in the assembly view", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openProject(page, TWO_GAP);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await tree(page).locator("[data-object-id]").first().click();
+  await expect(row(page, "Rotate (absolute)")).toBeVisible();
+  const count = (rgb: [number, number, number]) =>
+    host(page)
+      .locator("canvas")
+      .evaluate((node, want) => {
+        const source = node as HTMLCanvasElement;
+        const copy = document.createElement("canvas");
+        copy.width = source.width;
+        copy.height = source.height;
+        const context = copy.getContext("2d")!;
+        context.drawImage(source, 0, 0);
+        const data = context.getImageData(0, 0, source.width, source.height).data;
+        let total = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i] === want[0] && data[i + 1] === want[1] && data[i + 2] === want[2]) total++;
+        return total;
+      }, rgb);
+  await expect.poll(() => count([255, 255, 0])).toBeGreaterThan(0);
+  await expect.poll(() => count([255, 255, 255])).toBe(0);
+});
