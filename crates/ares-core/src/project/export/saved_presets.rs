@@ -215,60 +215,60 @@ impl<'a> CliUnsliced3mf<'a> {
             .iter()
             .filter(|file| !file.json.is_empty())
             .count();
-        let mut saved_load_events = Vec::new();
-        let saved_settings = if let Some((archive, mut loaded)) = self.saved.take() {
-            let is_bbl_family = loaded.is_bbl_family_3mf();
-            if uptodate && !is_bbl_family {
-                loaded.apply_unmarked_uptodate_fields(
-                    presets.settings.is_empty(),
-                    presets.filaments.is_empty(),
+        let (saved_settings, mut saved_load_events) =
+            if let Some((archive, mut loaded)) = self.saved.take() {
+                let is_bbl_family = loaded.is_bbl_family_3mf();
+                if uptodate && !is_bbl_family {
+                    loaded.apply_unmarked_uptodate_fields(
+                        presets.settings.is_empty(),
+                        presets.filaments.is_empty(),
+                    )?;
+                }
+                let recoloured = flush_matrix::recoloured(loaded.project(), overrides)?;
+                let regenerate_thumbnails = loaded.project().is_pre_1_5_9_project();
+                // OrcaSlicer.cpp:3512 refreshes a project without settings, too.
+                let no_presets = NativeRefreshPresets::default();
+                let refresh = refresh.or((uptodate
+                    && catalog.is_none()
+                    && loaded.is_bbl_family_3mf())
+                .then_some(&no_presets));
+                let retained = refresh.map(|presets| {
+                    ProjectPresetRefresh::native(presets, skip_modified_gcodes)
+                        .with_cli_uptodate(uptodate)
+                });
+                let first_input = self
+                    .many
+                    .as_ref()
+                    .and_then(|many| many.first())
+                    .map_or(self.input, |(bytes, _)| *bytes);
+                let (mut project, preparation) = crate::profiles::project_for_3mf_export(
+                    (first_input, &presets, overrides),
+                    loaded,
+                    retained,
+                    (catalog, uptodate, self.enable_timelapse),
                 )?;
-            }
-            let recoloured = flush_matrix::recoloured(loaded.project(), overrides)?;
-            let regenerate_thumbnails = loaded.project().is_pre_1_5_9_project();
-            // OrcaSlicer.cpp:3512 refreshes a project without settings, too.
-            let no_presets = NativeRefreshPresets::default();
-            let refresh = refresh.or(
-                (uptodate && catalog.is_none() && loaded.is_bbl_family_3mf())
-                    .then_some(&no_presets),
-            );
-            let retained = refresh.map(|presets| {
-                ProjectPresetRefresh::native(presets, skip_modified_gcodes)
-                    .with_cli_uptodate(uptodate)
-            });
-            let first_input = self
-                .many
-                .as_ref()
-                .and_then(|many| many.first())
-                .map_or(self.input, |(bytes, _)| *bytes);
-            let (mut project, preparation) = crate::profiles::project_for_3mf_export(
-                (first_input, &presets, overrides),
-                loaded,
-                retained,
-                (catalog, uptodate, self.enable_timelapse),
-            )?;
-            if self.many.is_none() {
-                return self.finish_single_saved(
-                    (archive, project, is_bbl_family),
+                if self.many.is_none() {
+                    return self.finish_single_saved(
+                        (archive, project, is_bbl_family),
+                        &preparation,
+                        (overrides, loaded_filament_count),
+                        (orient, arrange, recoloured, regenerate_thumbnails),
+                    );
+                }
+                // OrcaSlicer.cpp:1767-1896,3167-3200: a leading saved 3MF supplies
+                // the composed project settings and system-preset fills even when
+                // trailing STL/plain inputs follow.
+                let events = project.take_saved_project_load_events();
+                let raw = project_settings::saved_settings(
+                    &project,
                     &preparation,
-                    (overrides, loaded_filament_count),
-                    (orient, arrange, recoloured, regenerate_thumbnails),
-                );
-            }
-            // OrcaSlicer.cpp:1767-1896,3167-3200: a leading saved 3MF supplies
-            // the composed project settings and system-preset fills even when
-            // trailing STL/plain inputs follow.
-            saved_load_events = project.take_saved_project_load_events();
-            let raw = project_settings::saved_settings(
-                &project,
-                &preparation,
-                overrides,
-                loaded_filament_count,
-            )?;
-            Some(project_settings::write_raw(&raw)?)
-        } else {
-            None
-        };
+                    overrides,
+                    loaded_filament_count,
+                )?;
+                (Some(project_settings::write_raw(&raw)?), events)
+            } else {
+                (None, Vec::new())
+            };
         let options = geometry::PlainLoadOptions {
             allow_rotations: arrange.2,
             arrange_forced: arrange.0,
@@ -283,11 +283,12 @@ impl<'a> CliUnsliced3mf<'a> {
             clone_objects: &self.clone_objects,
             load_filament_ids: &self.load_filament_ids,
         };
-        let loaded = if let Some(many) = self.many.as_ref() {
+        let mut loaded = if let Some(many) = self.many.as_ref() {
             geometry::load_many_with_presets(many, options, &presets, overrides)?
         } else {
             geometry::load_with_presets(self.input, self.filename, options, &presets, overrides)?
         };
+        saved_load_events.extend(std::mem::take(&mut loaded.diagnostics));
         let (objects, project_presets, writer_members) = (
             loaded.objects,
             loaded.project_presets,

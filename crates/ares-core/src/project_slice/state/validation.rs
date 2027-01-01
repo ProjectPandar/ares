@@ -50,7 +50,10 @@ pub(in crate::project_slice) fn prepare_loaded_project_plate_with_validation(
             validation.placement_checks.then_some(&project),
         ),
         validation,
-        preparation,
+        super::PlatePreparation {
+            preparation,
+            saved_diagnostic,
+        },
         |project| {
             if let Some(report) = report {
                 super::report::fill_report_config(project, report);
