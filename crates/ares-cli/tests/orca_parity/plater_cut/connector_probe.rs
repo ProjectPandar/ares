@@ -95,9 +95,8 @@ fn compare_archives(native_bytes: &[u8], ares_bytes: &[u8]) {
 fn stored_connector_cut_matches_original_probe() {
     let probe = Probe::from_env().unwrap();
     let input = read(PRISM);
-    let cases: [(&str, Value, CutFrame, bool); 4] = [
+    let cases: [(Value, CutFrame, bool); 4] = [
         (
-            "plug-circle",
             connector([0.0, 0.0, -1.0], 1.5, 3.0, ["plug", "prism", "circle"]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
@@ -106,7 +105,6 @@ fn stored_connector_cut_matches_original_probe() {
             false,
         ),
         (
-            "dowel-circle",
             connector([1.0, 0.0, -1.0], 1.5, 2.5, ["dowel", "prism", "circle"]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
@@ -115,7 +113,6 @@ fn stored_connector_cut_matches_original_probe() {
             false,
         ),
         (
-            "snap-circle",
             connector([-1.0, 0.0, -1.0], 1.5, 2.5, ["snap", "prism", "circle"]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
@@ -124,7 +121,6 @@ fn stored_connector_cut_matches_original_probe() {
             false,
         ),
         (
-            "plug-square-frustum-tilted",
             connector([0.0, 0.0, -1.0], 1.5, 3.0, ["plug", "frustum", "square"]),
             CutFrame {
                 center: [135.5, 136.0, 5.0],
@@ -133,8 +129,7 @@ fn stored_connector_cut_matches_original_probe() {
             true,
         ),
     ];
-    for (name, connector, frame, keep_paint) in cases {
-        let _ = name;
+    for (connector, frame, keep_paint) in cases {
         let mut probe_request = request("plane", 5.0);
         probe_request["connectors"] = json!([connector.clone()]);
         probe_request["keep_paint"] = json!(keep_paint);
