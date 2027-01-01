@@ -1,7 +1,7 @@
 use super::common::*;
 use super::slice3_image::make_texture;
 use ares_core::texture_displacement::{
-    DecodedHeightTexture, LayerPoint, TextureAdjustments, TextureDisplacementLayer,
+    DecodedHeightTexture, LayerImage, LayerPoint, TextureAdjustments, TextureDisplacementLayer,
     TextureProjectionMethod, TextureTileMethod, UvTransform, decode_height_texture,
     sample_layer_color, sample_layer_height,
 };
@@ -201,7 +201,7 @@ fn slice3_layer_sampling_matches_probe() {
     all_queries[2].lscm = Some([1.2, -0.1]);
     for (index, (png, layer)) in configs.into_iter().enumerate() {
         let mut layer = layer;
-        layer.image_data = Some(png.clone());
+        layer.image_data = Some(LayerImage::new(png.clone()));
         let input = layer_input(&layer, &png, &all_queries);
         let expected = run_probe(&probe, &["s3_layer_sample".into()], &input);
         let tex = decode_height_texture(&layer);

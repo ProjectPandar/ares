@@ -366,7 +366,7 @@ pub fn push_matrix(out: &mut Vec<u8>, matrix: &Transform3d) {
 }
 
 pub fn write_layer(out: &mut Vec<u8>, layer: &TextureDisplacementLayer) {
-    let png = layer.image_data.as_ref().expect("layer image");
+    let png = layer.image_data.as_deref().expect("layer image").bytes();
     push_u32(out, png.len() as u32);
     out.extend_from_slice(png);
     push_i32(out, layer.slot);
