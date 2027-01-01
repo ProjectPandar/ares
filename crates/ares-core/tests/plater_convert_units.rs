@@ -283,3 +283,70 @@ fn convert_from_meters_asks_object_too_large_and_yes_fits_the_bed() {
         1.0 / ratio
     );
 }
+
+const CONVERT_MATRIX_TWO_PARTS: &[u8] =
+    include_bytes!("../../../tests/parity/object-menu-commands/convert-matrix-two-parts.3mf");
+
+fn assert_pure_translation(
+    session: &PlaterSession,
+    object: usize,
+    volume: usize,
+    expected: [f64; 3],
+) {
+    let matrix = session.project().objects()[object].volumes()[volume]
+        .transform()
+        .to_column_major();
+    let identity = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    for (index, &value) in identity.iter().enumerate() {
+        assert!(
+            (matrix[index] - value).abs() < 1e-5,
+            "matrix[{index}] = {} for {expected:?}",
+            matrix[index]
+        );
+    }
+    assert_close([matrix[12], matrix[13], matrix[14]], expected);
+}
+
+fn mesh_bounds(session: &PlaterSession, object: usize, volume: usize) -> ([f64; 3], [f64; 3]) {
+    let mesh = session.project().objects()[object].volumes()[volume].mesh();
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for vertex in mesh.vertices() {
+        let values = [vertex.x, vertex.y, vertex.z];
+        for axis in 0..3 {
+            min[axis] = min[axis].min(values[axis]);
+            max[axis] = max[axis].max(values[axis]);
+        }
+    }
+    (min, max)
+}
+
+/// Native window 2.5.5 on convert-matrix-two-parts.3mf (component transforms: part 1 rotated 30 deg
+/// about Z and scaled 1.5 in X, part 2 mirrored in X): `ModelObject::convert_units` builds new
+/// volumes with `add_volume(mesh)` (identity transform, centered mesh) and sets only the offset.
+/// Object conversion saved matrices: part 1 translation [254, 254, 127], part 2 [50.8, 76.2, 101.6].
+#[test]
+fn convert_units_replaces_every_volume_matrix_with_a_pure_translation() {
+    let mut session = PlaterSession::load(CONVERT_MATRIX_TWO_PARTS.to_vec()).unwrap();
+    assert!(
+        session
+            .convert_units(&[0], &[0], ConversionType::FromInches, &[])
+            .unwrap()
+    );
+    assert_pure_translation(&session, 0, 0, [254.0, 254.0, 127.0]);
+    assert_pure_translation(&session, 0, 1, [2.0, 3.0, 4.0]);
+    assert_close(mesh_bounds(&session, 0, 0).0, [-10.16, -10.16, -10.16]);
+    assert_close(mesh_bounds(&session, 0, 0).1, [10.16, 10.16, 10.16]);
+    assert_close(mesh_bounds(&session, 0, 1).0, [-0.4, -0.4, -0.4]);
+    assert_close(mesh_bounds(&session, 0, 1).1, [0.4, 0.4, 0.4]);
+
+    let mut session = PlaterSession::load(CONVERT_MATRIX_TWO_PARTS.to_vec()).unwrap();
+    assert!(
+        session
+            .convert_units(&[0], &[], ConversionType::FromInches, &[])
+            .unwrap()
+    );
+    assert_pure_translation(&session, 0, 0, [254.0, 254.0, 127.0]);
+    assert_pure_translation(&session, 0, 1, [50.8, 76.2, 101.6]);
+    assert_close(mesh_bounds(&session, 0, 1).1, [10.16, 10.16, 10.16]);
+}
