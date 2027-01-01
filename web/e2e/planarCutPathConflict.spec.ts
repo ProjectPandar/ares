@@ -140,7 +140,7 @@ async function sliceAndDownload(page: Page, project: string, info: TestInfo) {
         .split("/")
         .at(-1)!
         .replace(/\.3mf$/, "")
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_[A-Z]+_[\\d.]+g_\\d+m\\d+s\\.gcode$`,
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_PETG_[\\d.]+g_(?:<1s|\\d+[dhms])+\\.gcode$`,
     ),
   );
   const saved = info.outputPath("download.gcode");
