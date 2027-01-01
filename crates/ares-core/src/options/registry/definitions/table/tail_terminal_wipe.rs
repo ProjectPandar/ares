@@ -23,7 +23,7 @@ pub(super) const TAIL_TERMINAL_WIPE_OPTION_DEFINITIONS: &[OptionDefinition] = &[
         "70,70,70,70,70,70,70,70,70,70"; true, false, "70,70,70,70,70,70,70,70,70,70"),
     definition!("wrapping_detection_gcode", String, ""; true, false, ""),
     definition!("wrapping_detection_layers", Int, "20"; true, false, "20"),
-    definition!("wrapping_exclude_area", Points, "0x0"; true, false, ""),
+    definition!("wrapping_exclude_area", Points, ""; true, false, ""),
     definition!("xy_contour_compensation", Float, "0"; true, false, "0"),
     definition!("xy_hole_compensation", Float, "0"; true, false, "0"),
 ];

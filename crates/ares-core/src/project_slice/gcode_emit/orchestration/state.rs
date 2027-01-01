@@ -129,11 +129,7 @@ pub(super) fn build(inputs: EmitStateInputs<'_>) -> Result<motion::EmitState, Sl
         .transpose()?;
     let initial_nozzle_id = initial_filaments.initial_nozzle_id();
     let initial_hotend = initial_filaments.initial_hotend();
-    let nozzle_group_result_failed = schedule
-        .tool_ordering
-        .saved_diagnostics
-        .iter()
-        .any(|event| matches!(event, crate::SavedProjectDiagnostic::NozzleGroupBuildFailed));
+    let nozzle_group_result_failed = schedule.tool_ordering.nozzle_group_failed;
     let mut state = motion::EmitState {
         belt: motion::BeltWriter::new(
             &traversal.resolved.views.full.printer.remaining,

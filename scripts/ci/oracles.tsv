@@ -19,6 +19,7 @@ three-mf-import             one    three-mf-import                    ARES_ORCA_
 triangle-paint              one    triangle-paint                     ARES_TRIANGLE_PAINT_BIN
 cut-plane                   one    cut-plane                          ARES_ORCA_CUT_PLANE_BIN
 brim-ears                   one    brim-ears-probe                    ARES_ORCA_BRIM_EARS_BIN
+config-def                  one    config-def                         ARES_CONFIG_DEF_BIN
 config-rules                one    config-rules-actions               ARES_ORCA_CONFIG_RULES_BIN
 calibration                 one    calibration-probe                  ARES_CALIBRATION_BIN
 measure-probe               one    measure-probe                      ARES_ORCA_MEASURE_BIN
