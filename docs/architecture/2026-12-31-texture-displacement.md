@@ -498,3 +498,20 @@ The original itself needs 4.2-4.8 s on one CPU for the partial-paint (erased) st
 1.5 s browser goal; our browser core is 3.21 s for that state and 1.08 s for the whole-painted
 state. Per the Lead's stop rule the next lever for the partial-paint case is another engine
 (helper engines); stopped here before B3.
+
+## (l) P5 control table: Unwrap / UV editor, Model UV, projection frame
+
+Source: `GLGizmoTextureDisplacement.cpp` 2.5.5; core: `crates/ares-core/src/texture_displacement/`.
+
+| Control | Source lines | Effect on saved file | Effect on bake | Ares core today / page build-on |
+|---|---|---|---|---|
+| Mapping: Unwrap (LSCM) | 7990-8055 | `projection_method: 3`; LSCM seam edges, islands, island groups, UV overrides, seam angle and island padding in layer JSON | samples the layer's LSCM UVs; unwrap computed from painted patch and seam angle | core has layer fields and `sampling/layer.rs` LSCM branch; no CGAL/LSCM unwrap; page shows read-only name (P5) |
+| Mapping: Model UV | 7990-8055 | `projection_method: 5` | samples `ModelVolume::texture_uv`; Tile size ignored | core has enum/field and Tile size disable; no `texture_uv` storage/loader yet; page shows read-only name |
+| Open UV editor | 8057-8072 | none (opens pane) | none | no UV editor pane; page has Mapping row only |
+| Not unwrapped yet / N islands | 8075-8080 | none | reflects unwrap state | no unwrap cache; not shown yet |
+| Seam angle (LSCM) | 7990-8060 tooltip; layer `lscm_seam_angle_deg` | `lscm_seam_angle_deg` | cuts unwrap at edges sharper than angle | field exists (default 30), no unwrap consumer |
+| Island padding (LSCM) | layer `island_padding_mm` | `island_padding_mm` | packing gap, negative = auto | field exists (default -1), no packer |
+| Projection frame | 8110-8120 | `view_project_projective: true`, `view_project_matrix` (12 floats), sets `tile_enabled: true` on Clear | `project_uv_projective` uses matrix; behind-projector points sample 0 | core has `project_uv_projective` and sampling branch; page has no frame window/Apply; projective layers show "Placed by projection frame." + Clear (implemented) |
+| Opacity | 8120-8130 | none (UI only, 20-255, default 120) | none | no frame window yet |
+| Apply projection frame | 8130-8140 | stores projective matrix and paints visible faces inside frame; replaces layer paint | bake uses projective uv; frame clip applied in visible-face pass 1 (`uv_clip`) | core has projective matrix field and `uv_clip` clip test in `select_texture_visible_faces`? currently no uv_clip parameter; paint selector exists |
+| Placed by projection frame. / Clear | 8126-8136 | Clear: `view_project_projective: false`, `tile_enabled: true` | returns to axis projection (`view_project_right/up`) | core fields exist; page text + Clear implemented |
