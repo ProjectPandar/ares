@@ -1051,21 +1051,22 @@ export class Viewport {
     this.#zoom(target);
     this.render();
   }
-  /** GLCanvas3D.cpp:11268-11290: plate view direction, then bed or selected instance. */
+  /** GLCanvas3D.cpp:11268-11281: plate view, then the selection, all volumes (assemble view) or the bed. */
   zoomFit() {
     this.setView("plate");
-    const group = this.#selection.group();
-    if (group) {
-      const box = new THREE.Box3().setFromObject(group);
-      const center = zoomToBox(this.#camera, box, "objects");
-      if (center) {
-        this.#controls.target.copy(center);
-        this.#controls.update();
-      }
-      this.render();
+    const box = new THREE.Box3();
+    this.#models.updateMatrixWorld(true);
+    const keys =
+      this.#selectionTransform?.keys ?? selectionTransform(this.#loadedScene, this.#selectionTargets)?.keys ?? [];
+    for (const mesh of this.#selectionMeshes(keys)) box.expandByObject(mesh, true);
+    const center = box.isEmpty() ? null : zoomToBox(this.#camera, box, "objects");
+    if (!center) {
+      this.zoomTo(this.#assembleView ? "objects" : "bed");
       return;
     }
-    this.zoomTo("bed");
+    this.#controls.target.copy(center);
+    this.#controls.update();
+    this.render();
   }
 
   #zoom(target: camera.ZoomTarget) {
@@ -1200,6 +1201,30 @@ export class Viewport {
       this.#turn = turn;
       for (const listener of this.#turnListeners) listener();
     }
+    if (this.#assembleView && viewerProbesEnabled()) {
+      const rect = this.container.getBoundingClientRect();
+      const box = new THREE.Box3();
+      const center = new THREE.Vector3();
+      const points: { object: number; volume: number; x: number; y: number; selected: boolean }[] = [];
+      this.#models.traverse((mesh) => {
+        if (!(mesh instanceof THREE.Mesh) || !mesh.visible) return;
+        const object = mesh.userData.objectId as number | undefined;
+        const volume = mesh.userData.volumeId as number | undefined;
+        if (object === undefined || volume === undefined) return;
+        box.setFromObject(mesh).getCenter(center).project(this.#camera);
+        const selected = this.#selectionTargets.some(
+          (target) => target.object === object && (target.volume === undefined || target.volume === volume),
+        );
+        points.push({
+          object,
+          volume,
+          x: ((center.x + 1) / 2) * rect.width,
+          y: ((1 - center.y) / 2) * rect.height,
+          selected,
+        });
+      });
+      this.container.dataset.pickPoints = JSON.stringify(points);
+    } else delete this.container.dataset.pickPoints;
     for (const listener of this.#drawListeners) listener();
   }
 
