@@ -302,6 +302,40 @@ pub(super) fn refresh(
     for (key, value) in groups::project_options(raw).entries() {
         result.insert(key.clone(), value.clone());
     }
+    let cleaned: Vec<String> = result
+        .entries()
+        .filter_map(|(key, _)| {
+            let definition = option_definition(key)?;
+            let special = groups::PROJECT_OPTIONS.contains(&key.as_str())
+                || [
+                    "extruder_ams_count",
+                    "extruder_nozzle_stats",
+                    "different_settings_to_system",
+                    "inherits_group",
+                    "compatible_machine_expression_group",
+                    "compatible_process_expression_group",
+                    "print_compatible_printers",
+                    "filament_self_index",
+                    "filament_settings_id",
+                    "print_settings_id",
+                    "printer_settings_id",
+                    "filament_extruder_variant",
+                    "filament_ids",
+                ]
+                .contains(&key.as_str())
+                || [
+                    ProfileKind::Process,
+                    ProfileKind::Machine,
+                    ProfileKind::Filament,
+                ]
+                .into_iter()
+                .any(|kind| super::preset_owns_option(kind, key));
+            (!definition.full_config_default && !special).then(|| key.clone())
+        })
+        .collect();
+    for key in cleaned {
+        result.remove(&key);
+    }
     project_options::normalize_filament_options(
         raw,
         &mut result,
