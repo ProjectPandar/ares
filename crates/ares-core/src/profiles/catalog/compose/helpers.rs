@@ -1,6 +1,11 @@
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
 
 use crate::options::FilamentOptions;
+use crate::profiles::{
+    ProfileFragment, ProfileKind,
+    catalog::ProfileDocument,
+    fragment::{CliPresetOverlay, payload::ProfilePayload},
+};
 
 /// `OrcaSlicer.cpp:546` gcodes key set created on the machine config by
 /// `load_default_gcodes_to_config` (`:548-586`).
@@ -66,5 +71,56 @@ pub(super) fn insert_default_options(raw: &mut ProjectSettingsRaw, keys: &[&str]
                 RawConfigValue::Text(definition.default_value.to_owned()),
             );
         }
+    }
+}
+
+/// An unsaved edit lies on the loaded preset (`Preset.hpp:765`): `handle_legacy` already ran on the
+/// file's own names, and the parents stay in the chain.
+pub(super) fn apply_edit(document: &mut ProfileDocument, overrides: &crate::ConfigOverrides) {
+    if !document.legacy_normalized {
+        let mut own = ProjectSettingsRaw::default();
+        own.extend(std::mem::take(&mut document.fields));
+        own.handle_legacy();
+        document.fields = own.into_entries();
+        document.legacy_normalized = true;
+    }
+    for (key, value) in overrides.raw_entries() {
+        document.fields.insert(key.clone(), value.clone());
+    }
+    document.preserve_default_thumbnails &= !overrides.contains_key("thumbnails");
+    document.source_label.clear();
+}
+
+pub(super) fn filter_applied(kind: ProfileKind, authored: &mut ProjectSettingsRaw) {
+    let drop_keys: Vec<String> = authored
+        .entries()
+        .map(|(key, _)| key.clone())
+        .filter(|key| !super::super::raw::applies(kind, key))
+        .collect();
+    for key in drop_keys {
+        authored.remove(&key);
+    }
+}
+
+pub(super) fn apply_thumbnail_override(
+    layer: &ProfileDocument,
+    fragment: &ProfileFragment,
+    cli_overlay: Option<&CliPresetOverlay>,
+    authored: &mut ProjectSettingsRaw,
+) {
+    if !layer.fields.contains_key("thumbnails") {
+        return;
+    }
+    let thumbnails = match fragment.payload() {
+        ProfilePayload::Machine {
+            options: printer, ..
+        } => printer.present_thumbnails(),
+        _ => cli_overlay.and_then(|overlay| overlay.printer.present_thumbnails()),
+    };
+    if let Some(thumbnails) = thumbnails {
+        authored.insert(
+            "thumbnails".to_owned(),
+            RawConfigValue::Text(thumbnails.to_owned()),
+        );
     }
 }

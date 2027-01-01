@@ -27,7 +27,9 @@ pub(crate) use project_refresh::{
     loaded_filament_ordinary_values, preset_owns_option, select_imported_project_presets,
     set_filament_dev_options,
 };
-pub(crate) use project_selection::{FullFffGroups, project_embedded_presets};
+pub(crate) use project_selection::{
+    FullFffGroups, number_filament_columns, project_embedded_presets,
+};
 pub use project_selection::{
     NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetCollectionState,
     PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext,

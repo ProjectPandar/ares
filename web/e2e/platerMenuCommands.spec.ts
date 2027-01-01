@@ -32,6 +32,26 @@ async function editMenu(page: Page, name: string) {
   return menu.getByRole("menuitem", { name, exact: true });
 }
 
+// The list is a wxDataViewCtrl with wxDV_MULTIPLE (GUI_ObjectList.cpp:116).
+test("A plain click on a selected object row selects that object alone; Ctrl+click toggles it", async ({ page }) => {
+  await open(page);
+  const first = objectRows(page).nth(0);
+  const second = objectRows(page).nth(1);
+  await first.click();
+  await second.click({ modifiers: ["Control"] });
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await expect(second).toHaveAttribute("aria-selected", "true");
+
+  await first.click();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await expect(second).toHaveAttribute("aria-selected", "false");
+  await first.click();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+
+  await first.click({ modifiers: ["Control"] });
+  await expect(first).toHaveAttribute("aria-selected", "false");
+});
+
 test("Select All, Select All Plates and Deselect All follow the Edit menu, plate menu and keys", async ({ page }) => {
   test.setTimeout(180_000);
   await open(page);

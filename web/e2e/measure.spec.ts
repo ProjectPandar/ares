@@ -224,6 +224,9 @@ test("Measure resets on undo, position move and list delete; measures selected v
   await poll(() => selection(page, 0).textContent()).toBe("None");
   await expect(panel(page)).toBeVisible();
   await expect(objects(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await clickWorld(page, [127, 95, 0]); // the bed beside the objects
+  await expect(objects(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(panel(page)).toBeVisible();
 
   await clickWorld(page, D_TOP);
   await poll(() => selection(page, 0).textContent()).toBe("Plane");

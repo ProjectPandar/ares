@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use super::super::{
     MergedProfile, ProfileFragment, ProfileKind, ProfileSelection,
     composition::compose_resolved_profiles,
-    fragment::{CliPresetOverlay, payload::ProfilePayload},
+    fragment::CliPresetOverlay,
     inheritance::{
         MergedProfileParts, UnselectedKind, merge_direct_profile_fragment,
         merge_profile_fragments_parts, unselected_profile,
@@ -15,14 +15,13 @@ use super::super::{
 use super::invalid;
 use super::{Catalog, ComposedSelection, resolved_fields};
 use crate::{
-    SliceError,
-    options::ProjectRuntimeOptionsBuilder,
-    project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
+    SliceError, options::ProjectRuntimeOptionsBuilder, project::raw_settings::ProjectSettingsRaw,
 };
 
 mod helpers;
 use helpers::{
-    FILAMENT_GCODE_KEYS, PRINTER_GCODE_KEYS, insert_default_options, resize_empty_filament_gcodes,
+    FILAMENT_GCODE_KEYS, PRINTER_GCODE_KEYS, apply_edit, apply_thumbnail_override, filter_applied,
+    insert_default_options, resize_empty_filament_gcodes,
 };
 
 impl Catalog {
@@ -235,34 +234,28 @@ impl Catalog {
                 .inherits
                 .as_deref()
                 .is_some_and(|parent| !parent.is_empty());
-        let mut layers: Vec<Cow<'_, super::ProfileDocument>> = if self.records[position].direct {
-            vec![Cow::Borrowed(self.document(position))]
-        } else if user_inherited {
-            let mut resolved = self.document(position).clone();
-            resolved.fields = resolved_fields(self, position, kind)?.into_entries();
-            resolved.legacy_normalized = true;
-            resolved.preserve_default_thumbnails = kind == ProfileKind::Machine
-                && super::source_records::keeps_default_thumbnails(
-                    kind,
-                    &self.resolved_layers(position)?,
-                );
-            vec![Cow::Owned(resolved)]
-        } else {
-            self.resolved_layers(position)?
-        };
+        let scope = self.records[position].scope;
+        let mut layers: Vec<(super::Scope, Cow<'_, super::ProfileDocument>)> =
+            if self.records[position].direct {
+                vec![(scope, Cow::Borrowed(self.document(position)))]
+            } else if user_inherited {
+                let mut resolved = self.document(position).clone();
+                resolved.fields = resolved_fields(self, position, kind)?.into_entries();
+                resolved.legacy_normalized = true;
+                resolved.preserve_default_thumbnails = kind == ProfileKind::Machine
+                    && super::source_records::keeps_default_thumbnails(
+                        kind,
+                        &self.resolved_layers(position)?,
+                    );
+                vec![(scope, Cow::Owned(resolved))]
+            } else {
+                self.resolved_layers_with_scope(position)?
+            };
         if let Some(overrides) = edit {
-            let document = layers
+            let own = layers
                 .last_mut()
-                .expect("a resolved profile has at least its own layer")
-                .to_mut();
-            for (key, value) in overrides.raw_entries() {
-                document.fields.insert(key.clone(), value.clone());
-            }
-            document.inherits = None;
-            document.includes.clear();
-            document.legacy_normalized = true;
-            document.preserve_default_thumbnails = false;
-            document.source_label.clear();
+                .expect("a resolved profile has at least its own layer");
+            apply_edit(own.1.to_mut(), overrides);
         }
         // Preset.cpp:1925–1944 / PresetBundle.cpp:7827–7839 carry collection defaults
         // through resolved user and vendor presets.
@@ -286,61 +279,34 @@ impl Catalog {
                 Default::default()
             };
         let mut fragments = Vec::with_capacity(layers.len());
-        for layer in layers {
-            let (fragment, project) = ProfileFragment::from_catalog_values(
-                layer.values(),
-                std::mem::take(&mut defaults),
-                super::super::fragment::CatalogValuesOptions {
-                    preserve_default_thumbnails: layer.preserve_default_thumbnails,
-                    allow_empty_name: self.direct_imports && layer.name.is_empty(),
-                    legacy_normalized: layer.legacy_normalized,
-                },
-                cli_overlay.as_deref_mut(),
-                &layer.source_label,
-            )?;
-            runtime.overlay(project);
-            let mut authored = ProjectSettingsRaw::default();
-            authored.extend(
-                layer
-                    .fields
-                    .iter()
-                    .filter(|(key, _)| super::raw::applies(kind, key))
-                    .map(|(key, value)| (key.clone(), value.clone())),
-            );
-            // Config.cpp:600-615 normalizes each source once before PresetBundle.cpp:7839
-            // applies it over the parent/default config, not over a joined raw map.
-            if !layer.legacy_normalized {
-                authored.handle_legacy();
-            }
-            authored
-                .normalize_authored_preset_vectors()
-                .map_err(SliceError::InvalidInput)?;
-            super::raw::normalize_inherits_group(kind, &mut authored);
-            if completed_vendor {
-                super::super::preset_normalization::replace_nil_from_defaults(&mut authored, raw)?;
-            }
-            raw.extend_raw(&authored);
-            // Config.cpp:1147-1149 converts authored JSON before preset completion.
-            if layer.fields.contains_key("thumbnails")
-                && let Some(thumbnails) = match fragment.payload() {
-                    ProfilePayload::Machine {
-                        options: printer, ..
-                    } => printer.present_thumbnails(),
-                    _ => cli_overlay
-                        .as_deref()
-                        .and_then(|overlay| overlay.printer.present_thumbnails()),
-                }
-            {
-                raw.insert(
-                    "thumbnails".to_owned(),
-                    RawConfigValue::Text(thumbnails.to_owned()),
-                );
-            }
-            if completed_vendor {
-                super::super::preset_normalization::extend_default_config_length(raw)?;
-            }
-            fragments.push(fragment);
-        }
+        let mut hooks = super::VendorChainHooks {
+            before: |layer: &super::ProfileDocument, authored: &mut ProjectSettingsRaw| {
+                let (fragment, project) = ProfileFragment::from_catalog_values(
+                    layer.values(),
+                    std::mem::take(&mut defaults),
+                    super::super::fragment::CatalogValuesOptions {
+                        preserve_default_thumbnails: layer.preserve_default_thumbnails,
+                        allow_empty_name: self.direct_imports && layer.name.is_empty(),
+                        legacy_normalized: layer.legacy_normalized,
+                    },
+                    cli_overlay.as_deref_mut(),
+                    &layer.source_label,
+                )?;
+                runtime.overlay(project);
+                filter_applied(kind, authored);
+                apply_thumbnail_override(layer, &fragment, cli_overlay.as_deref(), authored);
+                fragments.push(fragment);
+                Ok(())
+            },
+            after: |_: &super::ProfileDocument,
+                    authored: &mut ProjectSettingsRaw,
+                    _: &ProjectSettingsRaw| {
+                super::raw::normalize_inherits_group(kind, authored);
+                Ok(())
+            },
+            complete_levels: completed_vendor,
+        };
+        super::resolve_vendor_chain(&layers, kind, raw, &mut hooks)?;
         let mut merged = if self.records[position].direct || user_inherited {
             merge_direct_profile_fragment(&fragments, kind, &self.document(position).name)?
         } else {
@@ -378,6 +344,11 @@ impl Catalog {
             merged.printer = printer;
             merged.process = process;
             runtime.overlay(project);
+        }
+        if completed_vendor && let MergedProfile::Filament { options, .. } = &mut merged.profile {
+            // PresetBundle.cpp:8200: an empty filament vector takes the option's default.
+            super::super::preset_normalization::normalize(raw, kind)?;
+            **options = super::super::preset_normalization::vendor_filament(raw)?;
         }
         if !self.is_user_scope(position) {
             let filament_id = fragments
