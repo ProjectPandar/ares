@@ -3,16 +3,11 @@ import { useApp } from "../state/store";
 import { saveConfig, storedConfig } from "../state/persistence";
 
 /** Shared with variable layer height (`no_warn_mixed_sublayer_variable_layer`). */
-export const MIXED_SUBLAYER_WARNING_KEY = "no_warn_mixed_sublayer_variable_layer";
-
 export function mixedSublayerWarningSuppressed() {
-  return (
-    localStorage.getItem(MIXED_SUBLAYER_WARNING_KEY) === "1" || storedConfig.noWarnMixedSublayerVariableLayer === true
-  );
+  return storedConfig.noWarnMixedSublayerVariableLayer === true;
 }
 
 export function suppressMixedSublayerWarning() {
-  localStorage.setItem(MIXED_SUBLAYER_WARNING_KEY, "1");
   saveConfig({ noWarnMixedSublayerVariableLayer: true });
 }
 

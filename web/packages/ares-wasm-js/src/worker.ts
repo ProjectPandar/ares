@@ -488,7 +488,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const { sessionId, object, edit, settings } = request;
       const active = session(sessionId);
       const json = JSON.stringify(edit);
-      const profile =
+      const result = (
         "overrides" in settings
           ? active.editLayerHeightProfile(object, json, settings.overrides)
           : active.editLayerHeightProfileWithProfiles(
@@ -496,10 +496,11 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
               json,
               catalogHandleFor(settings.catalog, catalogs),
               JSON.stringify([settings.selection, settings.options]),
-            );
+            )
+      ) as { profile: Float64Array<ArrayBuffer>; hasVariableLayer: boolean };
       if (edit.op === "adaptive" || edit.op === "smooth" || edit.op === "reset" || edit.op === "brushAccept")
         dropPlateViewers(sessionId);
-      return [profile, [profile.buffer]];
+      return [result, [result.profile.buffer]];
     }
     case "platerLayerHeightTexture": {
       const texture = session(request.sessionId).layerHeightBrushTexture(request.object);

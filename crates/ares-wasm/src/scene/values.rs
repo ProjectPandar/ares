@@ -48,6 +48,9 @@ pub(super) struct SceneObject<'a> {
     /// `ModelObject::layer_height_profile` has more than four values.
     #[serde(rename = "hasVariableLayer")]
     pub(super) has_variable_layer: bool,
+    /// `Plater::layers_height_allowed()` for this object (`max_z() > SINKING_Z_THRESHOLD`).
+    #[serde(rename = "layerHeightAllowed")]
+    pub(super) layer_height_allowed: bool,
     #[serde(flatten)]
     pub(super) health: SceneHealth,
 }

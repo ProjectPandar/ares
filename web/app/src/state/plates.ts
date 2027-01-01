@@ -75,7 +75,19 @@ function applyLayoutState(
       format: scene?.format ?? refreshed?.format ?? "3mf",
       settings: scene?.settings ?? null,
       objects: layout.objects.map(
-        ({ id, instances, filament, enableSupport, usedFilaments, painted, options, layerConfigRanges, volumes }) => {
+        ({
+          id,
+          instances,
+          filament,
+          enableSupport,
+          usedFilaments,
+          painted,
+          options,
+          layerConfigRanges,
+          hasVariableLayer,
+          layerHeightAllowed,
+          volumes,
+        }) => {
           const object = objects.find((candidate) => candidate.id === id)!;
           return {
             ...object,
@@ -86,6 +98,8 @@ function applyLayoutState(
             painted,
             options,
             layerConfigRanges: layerConfigRanges ?? [],
+            hasVariableLayer: hasVariableLayer ?? object.hasVariableLayer,
+            layerHeightAllowed: layerHeightAllowed ?? object.layerHeightAllowed,
             volumes: object.volumes.map((volume, index) => ({ ...volume, ...volumes[index] })),
           };
         },

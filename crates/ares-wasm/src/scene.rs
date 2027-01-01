@@ -214,6 +214,7 @@ pub(super) fn pack_project_scene(
                 painted: painted_channels(object),
                 is_cut: object.is_cut(),
                 has_variable_layer: object.has_variable_layer_height(),
+                layer_height_allowed: object.layer_height_allowed(),
                 health: SceneHealth::of(object.mesh_health()),
             })
         })
@@ -317,6 +318,7 @@ pub(super) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             painted: PaintedChannels::default(),
             is_cut: false,
             has_variable_layer: false,
+            layer_height_allowed: false,
             health: SceneHealth::none(),
         }],
         plates: Vec::new(),

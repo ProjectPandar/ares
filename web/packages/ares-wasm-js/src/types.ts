@@ -201,6 +201,8 @@ export interface SceneObject {
   isCut?: boolean;
   /** `ModelObject::layer_height_profile` has more than four values. */
   hasVariableLayer?: boolean;
+  /** `Plater::layers_height_allowed()`: the first instance's model parts reach above the bed. */
+  layerHeightAllowed?: boolean;
   /** Object-level `get_object_stl_stats` health (all volumes summed). */
   openEdges: number;
   repairedErrors: number;
@@ -238,7 +240,16 @@ export interface PlaterLayout {
    */
   objects: (Pick<
     SceneObject,
-    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options" | "layerConfigRanges"
+    | "id"
+    | "filament"
+    | "instances"
+    | "enableSupport"
+    | "usedFilaments"
+    | "painted"
+    | "options"
+    | "layerConfigRanges"
+    | "hasVariableLayer"
+    | "layerHeightAllowed"
   > & {
     volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "options">[];
   })[];
@@ -281,6 +292,11 @@ export type LayerHeightProfileEdit =
     }
   | { op: "brushAccept" }
   | { op: "brushDiscard" };
+
+export interface LayerHeightProfileEditResult {
+  profile: Float64Array<ArrayBuffer>;
+  hasVariableLayer: boolean;
+}
 
 export type LayerHeightProfileSettings =
   Record<string, string | string[]> | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions];

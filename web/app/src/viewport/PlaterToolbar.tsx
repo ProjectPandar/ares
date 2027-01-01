@@ -22,13 +22,7 @@ import { AssemblyTool } from "./measure/AssemblyTool";
 import { measureTargets } from "./measure/selection";
 import { SimplifyPanel } from "./SimplifyPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
-import {
-  closeLayerHeightTool,
-  layerHeightAllowed,
-  openLayerHeightTool,
-  toggleLayerHeightTool,
-  useLayerHeightTool,
-} from "../state/layerHeight";
+import { closeLayerHeightTool, openLayerHeightTool, useLayerHeightTool } from "../state/layerHeight";
 import type { GizmoMode } from "./gizmos";
 import type { Viewport } from "./Viewport";
 
@@ -156,7 +150,7 @@ export function PlaterToolbar({
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
   const canEditLayerHeight =
-    index >= 0 && !slicing && !layerHeightBlocked && layerHeightAllowed(scene ?? null, selected);
+    index >= 0 && !slicing && !layerHeightBlocked && scene?.objects[index].layerHeightAllowed === true;
   const layerHeightShown = layerHeightOpen && canEditLayerHeight;
   useEffect(() => {
     if (layerHeightOpen && !canEditLayerHeight) closeLayerHeightTool();
@@ -269,8 +263,7 @@ export function PlaterToolbar({
                 return;
               }
               onGizmo(null);
-              if (layerHeightOpen) toggleLayerHeightTool();
-              else openLayerHeightTool();
+              openLayerHeightTool();
             }}
           />
         </Bar>

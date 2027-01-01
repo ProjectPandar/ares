@@ -51,7 +51,7 @@ mod layer_ranges;
 mod paint;
 mod paint_stroke;
 mod volume_config;
-pub use layer_height::LayerHeightProfileEdit;
+pub use layer_height::{LayerHeightProfileEdit, LayerHeightProfileEditResult};
 pub use object_table::{
     ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit, ObjectTableOutcome,
     ObjectTablePasteCell, ObjectTablePasteInput, ObjectTablePastePlan, ObjectTableRequest,

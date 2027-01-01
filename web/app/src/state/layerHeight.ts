@@ -1,4 +1,4 @@
-import type { LayerHeightProfileEdit, PlaterSession, Scene, SceneObject } from "@ares-slicer/wasm";
+import type { LayerHeightProfileEdit, PlaterSession } from "@ares-slicer/wasm";
 import { create } from "zustand";
 import { mixedSublayerWarningSuppressed } from "../shell/MixedSublayerDialog";
 import { mixedSublayerEnabled } from "./layerRanges";
@@ -8,58 +8,18 @@ import { FROM_PROJECT } from "./projectPresets";
 import { invalidatedSlices, useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
-export const SINKING_Z_THRESHOLD = -0.001;
-
 interface LayerHeightToolState {
   open: boolean;
-  openTool: () => void;
-  closeTool: () => void;
-  toggleTool: () => void;
 }
 
-export const useLayerHeightTool = create<LayerHeightToolState>((set) => ({
+export const useLayerHeightTool = create<LayerHeightToolState>(() => ({
   open: false,
-  openTool: () => set({ open: true }),
-  closeTool: () => set({ open: false }),
-  toggleTool: () => set((state) => ({ open: !state.open })),
 }));
-
-function transform(matrix: readonly number[], [x, y, z]: [number, number, number]): [number, number, number] {
-  return [
-    matrix[0]! * x + matrix[4]! * y + matrix[8]! * z + matrix[12]!,
-    matrix[1]! * x + matrix[5]! * y + matrix[9]! * z + matrix[13]!,
-    matrix[2]! * x + matrix[6]! * y + matrix[10]! * z + matrix[14]!,
-  ];
-}
-
-function objectMaxZ(scene: Scene, object: SceneObject): number {
-  let maximum = Number.NEGATIVE_INFINITY;
-  for (const instance of object.instances) {
-    for (const volume of object.volumes) {
-      if (volume.type !== "ModelPart") continue;
-      for (let index = 0; index < volume.vertexCount; index += 1) {
-        const offset = (volume.vertexOffset + index) * 3;
-        const local = transform(volume.matrix, [
-          scene.positions[offset]!,
-          scene.positions[offset + 1]!,
-          scene.positions[offset + 2]!,
-        ]);
-        maximum = Math.max(maximum, transform(instance.matrix, local)[2]);
-      }
-    }
-  }
-  return maximum;
-}
-
-export function layerHeightAllowed(scene: Scene | null, objectId: number | null): boolean {
-  if (!scene || objectId === null) return false;
-  const object = scene.objects.find(({ id }) => id === objectId);
-  return object !== undefined && objectMaxZ(scene, object) > SINKING_Z_THRESHOLD;
-}
 
 export function openLayerHeightTool() {
   const { scene, selectedObject } = useApp.getState();
-  if (!layerHeightAllowed(scene, selectedObject)) return;
+  const object = scene?.objects.find(({ id }) => id === selectedObject);
+  if (object?.layerHeightAllowed !== true) return;
   if (mixedSublayerEnabled() && !mixedSublayerWarningSuppressed()) {
     useApp.setState({ mixedSublayerWarning: true });
   }
@@ -68,11 +28,6 @@ export function openLayerHeightTool() {
 
 export function closeLayerHeightTool() {
   useLayerHeightTool.setState({ open: false });
-}
-
-export function toggleLayerHeightTool() {
-  if (useLayerHeightTool.getState().open) closeLayerHeightTool();
-  else openLayerHeightTool();
 }
 
 const snapshotNames = {
@@ -123,30 +78,31 @@ function invalidate(plater: PlaterSession) {
   useApp.setState((state) => (state.plater === plater ? invalidatedSlices(state.slice) : {}));
 }
 
-async function refreshVariableLayerFlags(plater: PlaterSession) {
-  const refreshed = await plater.scene();
-  if (useApp.getState().plater !== plater) return;
-  const flags = new Map(refreshed.objects.map((object) => [object.id, object.hasVariableLayer === true]));
+function setVariableLayerFlag(plater: PlaterSession, objectId: number, hasVariableLayer: boolean) {
   useApp.setState((state) =>
     state.plater === plater && state.scene
       ? {
           scene: {
             ...state.scene,
-            objects: state.scene.objects.map((object) => ({
-              ...object,
-              hasVariableLayer: flags.get(object.id) ?? false,
-            })),
+            objects: state.scene.objects.map((object) =>
+              object.id === objectId ? { ...object, hasVariableLayer } : object,
+            ),
           },
         }
       : {},
   );
 }
 
-async function runProfileEdit(plater: PlaterSession, snapshot: string, run: () => Promise<unknown>) {
+async function runProfileEdit(
+  plater: PlaterSession,
+  snapshot: string,
+  objectId: number,
+  run: () => Promise<{ hasVariableLayer: boolean }>,
+) {
   takeSnapshot(snapshot);
   try {
-    await run();
-    await refreshVariableLayerFlags(plater);
+    const result = await run();
+    setVariableLayerFlag(plater, objectId, result.hasVariableLayer);
     invalidate(plater);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
@@ -157,15 +113,17 @@ async function runProfileEdit(plater: PlaterSession, snapshot: string, run: () =
 export async function editLayerHeightProfile(edit: LayerHeightDialogEdit) {
   const selected = await target();
   if (!selected) return;
-  const { plater, object, settings } = selected;
-  await runProfileEdit(plater, snapshotNames[edit.op], () => plater.editLayerHeightProfile(object, edit, settings));
+  const { plater, object, selectedObject, settings } = selected;
+  await runProfileEdit(plater, snapshotNames[edit.op], selectedObject, () =>
+    plater.editLayerHeightProfile(object, edit, settings),
+  );
 }
 
 export async function openLayerHeightBrush() {
   const selected = await target();
   if (!selected) return;
   const { plater, object, selectedObject, settings, isCurrent } = selected;
-  const view = await plater.editLayerHeightProfile(object, { op: "brushStart" }, settings);
+  const { profile: view } = await plater.editLayerHeightProfile(object, { op: "brushStart" }, settings);
   const [top, nominal, maximum, fixed] = view;
   return {
     object: selectedObject,
@@ -178,18 +136,18 @@ export async function openLayerHeightBrush() {
       fixed === 0
         ? async () => {
             if (!isCurrent()) return;
-            await runProfileEdit(plater, snapshotNames.reset, () =>
+            await runProfileEdit(plater, snapshotNames.reset, selectedObject, () =>
               plater.editLayerHeightProfile(object, { op: "reset" }, {}),
             );
           }
         : undefined,
-    stamp: (edit: LayerHeightBrushStamp) => plater.editLayerHeightProfile(object, edit, {}),
+    stamp: async (edit: LayerHeightBrushStamp) => (await plater.editLayerHeightProfile(object, edit, {})).profile,
     async accept() {
       if (!isCurrent()) {
         await this.discard();
         return;
       }
-      await runProfileEdit(plater, "Variable layer height - Manual edit", () =>
+      await runProfileEdit(plater, "Variable layer height - Manual edit", selectedObject, () =>
         plater.editLayerHeightProfile(object, { op: "brushAccept" }, {}),
       );
     },

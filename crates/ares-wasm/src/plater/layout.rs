@@ -61,6 +61,10 @@ struct LayoutObject {
     #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
     painted: scene::PaintedChannels,
+    #[serde(rename = "hasVariableLayer")]
+    has_variable_layer: bool,
+    #[serde(rename = "layerHeightAllowed")]
+    layer_height_allowed: bool,
 }
 
 #[derive(Serialize)]
@@ -186,6 +190,8 @@ impl PlaterSession {
                             .collect(),
                         used_filaments: scene::used_filaments(self.session.project(), object),
                         painted: scene::painted_channels(object),
+                        has_variable_layer: object.has_variable_layer_height(),
+                        layer_height_allowed: object.layer_height_allowed(),
                     })
                 })
                 .collect::<Result<Vec<_>, JsValue>>()?,

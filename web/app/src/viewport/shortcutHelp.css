@@ -46,8 +46,3 @@
 .shortcut-help-key {
   color: var(--accent-ink);
 }
-
-.shortcut-help-empty {
-  grid-column: 1 / -1;
-  color: var(--text-dim);
-}
