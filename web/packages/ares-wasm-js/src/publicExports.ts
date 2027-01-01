@@ -82,6 +82,7 @@ export type {
   CutConnector,
   CutConnectorValidation,
   CutGrooveMetrics,
+  CutHalf,
   CutConnectorShape,
   CutConnectorStyle,
   CutConnectorType,

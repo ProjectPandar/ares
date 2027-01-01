@@ -167,6 +167,16 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const section = session(request.sessionId).cutSection(request.fill, request.fromBelow);
       return [section, [section.buffer]];
     }
+    case "platerCutGroovePreview": {
+      const latest = sectionTokens.get(request.sessionId) ?? 0;
+      if (request.token < latest) return [null, []];
+      sectionTokens.set(request.sessionId, request.token);
+      const halves = session(request.sessionId).cutGroovePreview(
+        JSON.stringify(request.frame),
+        JSON.stringify(request.groove),
+      );
+      return [halves, [halves.buffer]];
+    }
     case "platerSectionCaps": {
       const latest = sectionTokens.get(request.sessionId) ?? 0;
       if (request.token < latest) return [null, []];

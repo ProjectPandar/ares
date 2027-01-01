@@ -174,6 +174,29 @@ impl PlaterSession {
         serde_json::to_string(&metrics).map_err(js_error)
     }
 
+    /// The halves of the open Dovetail cut: part count, per part `[upper, model part, triangles]`, then all positions.
+    #[wasm_bindgen(js_name = cutGroovePreview)]
+    pub fn cut_groove_preview(&self, frame: &str, groove: &str) -> Result<Vec<f32>, JsValue> {
+        let frame: CutFrame = serde_json::from_str(frame).map_err(js_error)?;
+        let groove: CutGroove = serde_json::from_str(groove).map_err(js_error)?;
+        let parts = self
+            .session
+            .cut_groove_preview(frame, groove)
+            .map_err(js_error)?;
+        let mut out = vec![parts.len() as f32];
+        for part in &parts {
+            out.extend([
+                f32::from(u8::from(part.upper)),
+                f32::from(u8::from(part.model_part)),
+                (part.positions.len() / 9) as f32,
+            ]);
+        }
+        for part in &parts {
+            out.extend_from_slice(&part.positions);
+        }
+        Ok(out)
+    }
+
     #[wasm_bindgen(js_name = cutPlaneValidation)]
     pub fn cut_plane_validation(&self) -> Result<String, JsValue> {
         let validation = self.session.cut_connector_validation().map_err(js_error)?;
