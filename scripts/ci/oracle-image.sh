@@ -32,6 +32,37 @@ image_ref() {
   fi
 }
 
+# Creates a container of the pinned image and prints its id. A new image takes
+# every program from it whose store path is still the same.
+pinned_container() {
+  local image="$ORACLE_IMAGE_REPO@$ORACLE_IMAGE_DIGEST"
+  docker pull --quiet "$image" >&2
+  docker create "$image" /nonexistent
+}
+
+# Prints the variants that the pinned image does not hold: a store path changes
+# with everything its program is built from.
+changed_variants() {
+  local cid held variant path
+  cid="$(pinned_container)"
+  held="$(docker cp "$cid:/opt/ares-oracles/manifest.json" - | tar -xO | jq -r '.variants[]')"
+  while IFS= read -r variant; do
+    path="$(bash "$repo/scripts/ci/build-oracle.sh" --out "$variant" </dev/null)"
+    grep -Fqx -- "$path" <<<"$held" || printf '%s\n' "$variant"
+  done < <(bash "$repo/scripts/ci/build-oracle.sh" --list)
+}
+
+unpack_pinned() {
+  local out_dir="${1:?missing directory}" cid
+  cid="$(pinned_container)"
+  mkdir -p "$out_dir"
+  docker export "$cid" | tar -xp -C "$out_dir" nix opt
+  docker rm "$cid" >/dev/null
+  docker rmi "$ORACLE_IMAGE_REPO@$ORACLE_IMAGE_DIGEST" >/dev/null
+}
+
+# Updates the unpacked pinned image in --out: --variants-json names the programs
+# built anew, all others stay.
 stage_rootfs() {
   local variants_json="" profiles_dir="" out_dir="" appdir="" moonraker_dir="" skip_closure="0"
   while [ "$#" -gt 0 ]; do
@@ -55,8 +86,11 @@ stage_rootfs() {
   done
   [ -n "$out_dir" ] || { echo "missing --out" >&2; exit 2; }
 
-  rm -rf "$out_dir"
-  mkdir -p "$out_dir/nix/store" "$out_dir/opt/ares-oracles/appdir" "$out_dir/opt/ares-oracles/moonraker"
+  local pinned_manifest
+  pinned_manifest="$(<"$out_dir/opt/ares-oracles/manifest.json")"
+  chmod -R u+w "$out_dir/opt"
+  rm -rf "$out_dir/opt"
+  mkdir -p "$out_dir/opt/ares-oracles/appdir" "$out_dir/opt/ares-oracles/moonraker"
   cp -a "$appdir/." "$out_dir/opt/ares-oracles/appdir/"
   chmod -R a+rX "$out_dir/opt/ares-oracles/appdir"
   cp -a "$moonraker_dir/." "$out_dir/opt/ares-oracles/moonraker/"
@@ -68,29 +102,47 @@ stage_rootfs() {
   chmod -R a-w "$out_dir/opt/ares-oracles/source-r3/native"
 
   # Copy deduplicated Nix runtime closure and hardlink identical share/OrcaSlicer files.
-  python3 - "$variants_json" "$out_dir" "$ORCA_REF" "$ORCA_NIXPKGS_REV" "$skip_closure" "$repo/scripts/ci/oracles.tsv" <<'PYEOF'
-import hashlib, json, os, shutil, subprocess, sys
+  PINNED_MANIFEST="$pinned_manifest" \
+    python3 - "$variants_json" "$out_dir" "$ORCA_REF" "$ORCA_NIXPKGS_REV" "$skip_closure" "$repo/scripts/ci/oracles.tsv" <<'PYEOF'
+import hashlib, json, os, shutil, stat, subprocess, sys
 from pathlib import Path
 
 variants_path, out_root, orca_ref, nixpkgs_rev, skip_closure, table = sys.argv[1:7]
 out_root = Path(out_root)
 spec = json.loads(Path(variants_path).read_text())
+pinned = json.loads(os.environ["PINNED_MANIFEST"])["variants"]
+
+programs = {}
+for line in Path(table).read_text().splitlines():
+    if not line or line.startswith("#"):
+        continue
+    name, lanes, program, _ = line.split()
+    for variant in (name, f"{name}-seeded") if lanes == "two" else (name,):
+        programs[variant] = program
 
 roots = [*spec["variants"].values(), *spec.get("official_libs", [])]
+spec["variants"] = {variant: pinned[variant] for variant in programs if variant not in spec["variants"]} | spec["variants"]
+for store_path in set(pinned.values()) - set(spec["variants"].values()):
+    stale = out_root / store_path.lstrip("/")
+    for dirpath, _, _ in os.walk(stale):
+        os.chmod(dirpath, stat.S_IRWXU)
+    shutil.rmtree(stale)
 
 if skip_closure == "1":
     closure = sorted(set(roots))
 else:
     closure = subprocess.check_output(["nix", "path-info", "-r", *sorted(set(roots))], text=True).splitlines()
 
+added = 0
 for store_path in closure:
     src = Path(store_path)
-    if not src.exists():
-        raise SystemExit(f"missing store path: {store_path}")
     rel = store_path.lstrip("/")
     dst = out_root / rel
     if dst.exists() or dst.is_symlink():
         continue
+    if not src.exists():
+        raise SystemExit(f"missing store path: {store_path}")
+    added += 1
     dst.parent.mkdir(parents=True, exist_ok=True)
     if src.is_symlink():
         os.symlink(os.readlink(src), dst)
@@ -101,6 +153,7 @@ for store_path in closure:
 
 # Every program carries the resources of OrcaSlicer (about 230 MB): hardlink the identical files.
 seen_resources = {}
+seen_inodes = set()
 dedup_bytes = 0
 for root in spec["variants"].values():
     share_dir = out_root / root.lstrip("/") / "share"
@@ -111,6 +164,10 @@ for root in spec["variants"].values():
             fpath = Path(dirpath) / fname
             if fpath.is_symlink() or not fpath.is_file():
                 continue
+            inode = fpath.stat().st_ino
+            if inode in seen_inodes:
+                continue
+            seen_inodes.add(inode)
             data = fpath.read_bytes()
             key_hash = (len(data), hashlib.sha256(data).hexdigest())
             prev = seen_resources.get(key_hash)
@@ -134,22 +191,18 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 checksums = {}
-for line in Path(table).read_text().splitlines():
-    if not line or line.startswith("#"):
-        continue
-    name, lanes, program, _ = line.split()
+for variant, program in programs.items():
     if program == "orca-slicer":
         continue
-    for variant in (name, f"{name}-seeded") if lanes == "two" else (name,):
-        store_path = spec["variants"][variant]
-        base = out_root / store_path.lstrip("/")
-        if not os.access(base / "bin" / program, os.X_OK):
-            raise SystemExit(f"{variant} has no program bin/{program}: {base}")
-        pins = list(base.glob("share/*/source-pin"))
-        if [pin.read_text().strip() for pin in pins] != [orca_ref]:
-            raise SystemExit(f"{variant} is not built from {orca_ref}: {base}")
-        for path in (base / "bin" / program, *pins):
-            checksums[f"/{path.relative_to(out_root)}"] = sha256_file(path)
+    store_path = spec["variants"][variant]
+    base = out_root / store_path.lstrip("/")
+    if not os.access(base / "bin" / program, os.X_OK):
+        raise SystemExit(f"{variant} has no program bin/{program}: {base}")
+    pins = list(base.glob("share/*/source-pin"))
+    if [pin.read_text().strip() for pin in pins] != [orca_ref]:
+        raise SystemExit(f"{variant} is not built from {orca_ref}: {base}")
+    for path in (base / "bin" / program, *pins):
+        checksums[f"/{path.relative_to(out_root)}"] = sha256_file(path)
 for store_path in spec["variants"].values():
     base = out_root / store_path.lstrip("/")
     for rel in ("bin/orca-slicer", "bin/.orca-slicer-wrapped", "bin/gdb", "bin/patchelf"):
@@ -199,11 +252,11 @@ manifest = {
         "pillow": "/opt/ares-oracles/moonraker/pillow",
     },
     "sha256": checksums,
-    "closure_paths": len(closure),
+    "closure_paths": len(os.listdir(out_root / "nix/store")),
     "hardlink_dedup_bytes": dedup_bytes,
 }
 (out_root / "opt/ares-oracles/manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-print(f"staged {len(closure)} store paths, deduped {dedup_bytes / 1048576:.1f} MiB, {len(checksums)} verified files")
+print(f"staged {added} new store paths, deduped {dedup_bytes / 1048576:.1f} MiB, {len(checksums)} verified files")
 PYEOF
 }
 
@@ -287,8 +340,10 @@ shift || true
 case "$cmd" in
   tag) compute_tag ;;
   ref) image_ref ;;
+  changed) changed_variants ;;
+  unpack) unpack_pinned "$@" ;;
   stage) stage_rootfs "$@" ;;
   build) build_image "$@" ;;
   prune) prune_ghcr "$@" ;;
-  *) echo "usage: oracle-image.sh <tag|ref|stage|build|prune> ..." >&2; exit 2 ;;
+  *) echo "usage: oracle-image.sh <tag|ref|changed|unpack|stage|build|prune> ..." >&2; exit 2 ;;
 esac
