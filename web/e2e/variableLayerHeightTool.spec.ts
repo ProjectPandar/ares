@@ -1,5 +1,7 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { seedFirstRun, test } from "./failureDiagnostics";
 
 const dome = fileURLToPath(new URL("../../tests/parity/object-layer-profiles/dome.3mf", import.meta.url));
@@ -110,4 +112,63 @@ test("the variable layer height panel and controls fit a 390 x 844 touch screen"
     expect(bounds.height, `height of control ${index}`).toBeGreaterThanOrEqual(44);
   }
   await context.close();
+});
+
+test("opening the tool with mixed color sublayer warns and selection loss closes it", async ({ page }, info) => {
+  test.setTimeout(420_000);
+  const members = unzipSync(readFileSync(dome));
+  const settings = JSON.parse(strFromU8(members["Metadata/project_settings.config"]!)) as Record<string, unknown>;
+  settings.enable_mixed_color_sublayer = "1";
+  members["Metadata/project_settings.config"] = strToU8(JSON.stringify(settings, null, 4));
+  const input = info.outputPath("mixed-sublayer-dome.3mf");
+  writeFileSync(input, zipSync(members));
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(input);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("object-list").getByText("fixed.stl", { exact: true }).click();
+  const toggle = page.getByRole("button", { name: "Variable layer height", exact: true });
+  await toggle.click();
+  const warning = page.getByRole("dialog", { name: "Warning", exact: true });
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText(
+    "Using variable layer height together with mixed color sublayer may result in poor color mixing quality.",
+  );
+  await warning.getByRole("checkbox", { name: "Don't show again", exact: true }).check();
+  await warning.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(warning).toHaveCount(0);
+  const panel = page.getByRole("dialog", { name: "Variable layer height", exact: true });
+  await expect(panel).toBeVisible();
+  await toggle.click();
+  await toggle.click();
+  await expect(warning).toHaveCount(0);
+  await expect(panel).toBeVisible();
+
+  // Losing the selection closes the tool, and selecting the object again does not reopen it.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Edit", exact: true })
+    .getByRole("menuitem", { name: "Deselect All", exact: true })
+    .click();
+  await expect(panel).toHaveCount(0);
+  await page.getByTestId("object-list").getByText("fixed.stl", { exact: true }).click();
+  await expect(panel).toHaveCount(0);
+
+  // Move and Measure stay open beside the tool; opening the tool closes Move.
+  await toggle.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("m");
+  const move = page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: /^Move/ });
+  await expect(move).toHaveAttribute("aria-pressed", "true");
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("u");
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole("region", { name: "Measure", exact: true })).toBeVisible();
+  await page.keyboard.press("m");
+  await expect(move).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(panel).toHaveCount(0);
+  await toggle.click();
+  await expect(panel).toBeVisible();
+  await expect(move).toHaveAttribute("aria-pressed", "false");
 });
