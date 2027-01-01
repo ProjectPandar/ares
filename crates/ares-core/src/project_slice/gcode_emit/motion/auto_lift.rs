@@ -25,6 +25,7 @@ fn overhang_geometry_error(error: ClipperError) -> SliceError {
 pub(in crate::project_slice) fn overhang_expolygons(
     traversal: &PreparedPostClassicTraversal,
     object_index: usize,
+    cancel: &CancelToken,
 ) -> Result<Vec<Vec<crate::geometry::ExPolygon>>, SliceError> {
     let scale = traversal.scale;
     let nozzle = traversal
@@ -54,12 +55,11 @@ pub(in crate::project_slice) fn overhang_expolygons(
         FloatOrPercent::Float(value) => value,
         FloatOrPercent::Percent(value) => value.0 * nozzle / 100.0,
     };
-    let cancel = CancelToken::new();
     detect::expolygons(
         slices,
         plan,
         (line_width, scale),
-        &cancel,
+        cancel,
         overhang_geometry_error,
     )
 }

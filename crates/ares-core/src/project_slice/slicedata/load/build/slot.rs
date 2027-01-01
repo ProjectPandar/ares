@@ -33,6 +33,7 @@ pub(in crate::project_slice) struct SlotBuildInput<'a> {
     pub(in crate::project_slice) normal_plan: &'a PlannedPrintObject,
     pub(in crate::project_slice) object: &'a ConvertedObject,
     pub(in crate::project_slice) scale: crate::geometry::CoordinateScale,
+    pub(in crate::project_slice) cancel: &'a crate::CancelToken,
 }
 
 pub(in crate::project_slice) fn build_slot(
@@ -46,6 +47,7 @@ pub(in crate::project_slice) fn build_slot(
         normal_plan,
         object,
         scale,
+        cancel,
     } = input;
     let source = &project.objects()[resolved_object.source_object_index];
     let mut plan = normal_plan.clone();
@@ -126,6 +128,7 @@ pub(in crate::project_slice) fn build_slot(
         initial_layer_width,
         nozzle_diameters,
         false,
+        cancel,
     )?;
     let input = crate::project_slice::perimeters::context::prepare_perimeter_contexts(
         vec![compensated],
@@ -137,6 +140,7 @@ pub(in crate::project_slice) fn build_slot(
             scale,
             &resolved.views.full.project.gcode.filament_map.0,
         ),
+        cancel,
     )?
     .into_iter()
     .next()

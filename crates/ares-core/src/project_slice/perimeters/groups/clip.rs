@@ -23,6 +23,7 @@ pub(in crate::project_slice::perimeters) fn apply(
     source: &PostPerimeterInputPrintObject,
     output: &mut PreparedLayerRegionPerimeterObject,
     scale: CoordinateScale,
+    cancel: &CancelToken,
 ) -> Result<(), SliceError> {
     let scaled_epsilon = scale.scaled_delta(EPSILON_MM);
     let mut areas: Vec<Option<Vec<Polygon>>> = vec![None; output.records.len()];
@@ -38,8 +39,7 @@ pub(in crate::project_slice::perimeters) fn apply(
         }
         areas[slot] = Some(area);
     }
-    let cancel = CancelToken::new();
-    par_for_each_mut_try(&mut output.records, &cancel, |slot, record| {
+    par_for_each_mut_try(&mut output.records, cancel, |slot, record| {
         let (Some(record), Some(area)) = (record, &areas[slot]) else {
             return Ok(());
         };
