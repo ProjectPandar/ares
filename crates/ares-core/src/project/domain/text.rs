@@ -19,7 +19,7 @@ pub(crate) struct TextVolumeData {
     pub(crate) text_configuration: TextConfiguration,
 }
 
-fn volume_order(volume_type: ProjectVolumeType) -> u8 {
+pub(crate) fn volume_order(volume_type: ProjectVolumeType) -> u8 {
     // `ModelVolumeType` order (`Model.hpp:355-362`): stable sort by type.
     match volume_type {
         ProjectVolumeType::ModelPart => 0,
@@ -273,17 +273,13 @@ impl Project {
                 object.config_edits.insert(entry.key, Some(entry.value));
             }
         }
-        let remaining = &mut object.volumes[0];
-        let transform = remaining.transform;
-        for instance in object
-            .instances
-            .iter_mut()
-            .chain(object.import_instances.iter_mut())
-        {
+        let transform = object.volumes[0].transform;
+        for instance in &mut object.instances {
             instance.transform = instance.transform.then(transform);
         }
-        remaining.transform = Transform3d::IDENTITY;
-        remaining.reset_live_mesh_preparation();
+        object.volumes[0].transform = Transform3d::IDENTITY;
+        object.volumes[0].reset_live_mesh_preparation();
+        object.import_instances = object.instances.clone();
         Ok(())
     }
 }

@@ -4,6 +4,7 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { activateEmboss } from "../state/embossText";
 import { embossController, flushEmbossText, setEmbossOpener } from "../state/embossController";
+import { setSvgOpener, svgController } from "../state/svgController";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys } from "../state/clipboard";
 import { autoOrient, deletePlate, layOnFaceInstance, lockPlate, movePlate, selectPlate } from "../state/plates";
@@ -14,6 +15,7 @@ import { openPlateSequences } from "../state/plateSequences";
 import type { PlateIconAction } from "./plateIcons";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
+import { showToolError } from "../state/toolError";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
@@ -39,7 +41,6 @@ import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
 import { useCutPlaneOverlay } from "./useCutPlaneOverlay";
-import { showToolError } from "../state/toolError";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
 import { useViewMenu } from "./viewMenuState";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
@@ -174,7 +175,8 @@ export function ViewportView({
       instance = new ViewportClass(host.current!, themeColors());
       if (editable) {
         instance.onPick = (hit) => {
-          const controller = gizmoRef.current === "emboss" ? embossController() : null;
+          const controller =
+            gizmoRef.current === "emboss" ? embossController() : gizmoRef.current === "svg" ? svgController() : null;
           if (controller) {
             void controller
               .pick(hit ? { objectId: hit.object, volumeId: hit.volume } : null)
@@ -187,10 +189,41 @@ export function ViewportView({
                   chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
                 }
               })
-              .catch(() => undefined);
+              .catch(showToolError);
             return;
           }
           if (!measureOpen.current) selectObject(hit?.object ?? null);
+        };
+        instance.onDoublePick = (hit) => {
+          if (!hit) return;
+          const current = gizmoRef.current;
+          if (
+            current !== null &&
+            current !== "move" &&
+            current !== "rotate" &&
+            current !== "scale" &&
+            current !== "emboss" &&
+            current !== "svg"
+          )
+            return;
+          const state = useApp.getState();
+          if (!state.plater || !state.scene) return;
+          const object = state.scene.objects.findIndex(({ id }) => id === hit.object);
+          const volume =
+            object >= 0 ? state.scene.objects[object].volumes.findIndex(({ id }) => id === hit.volume) : -1;
+          if (object < 0 || volume < 0) return;
+          const session = state.plater;
+          void (async () => {
+            if (await session.textVolumeSettings(object, volume)) {
+              chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
+              if (gizmoRef.current !== "emboss") await openGizmoRef.current("emboss");
+              return;
+            }
+            if (await session.svgVolumeSettings(object, volume)) {
+              chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
+              if (gizmoRef.current !== "svg") await openGizmoRef.current("svg");
+            }
+          })().catch(showToolError);
         };
         // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
         instance.onPickPlate = (plate) => {
@@ -234,6 +267,7 @@ export function ViewportView({
   const openGizmo = useCallback(async (mode: GizmoMode | null) => {
     const current = gizmoRef.current;
     if (mode === "emboss" && current !== "emboss") {
+      if (current === "svg") await flushEmbossText();
       const state = useApp.getState();
       if (!state.plater) return;
       try {
@@ -241,12 +275,12 @@ export function ViewportView({
         if (!target) return;
         gizmoRef.current = "emboss";
         setGizmo("emboss");
-      } catch {
-        // Nothing was created or left in a partial state.
+      } catch (failure) {
+        showToolError(failure);
       }
       return;
     }
-    if (current === "emboss" && mode !== "emboss") await flushEmbossText();
+    if ((current === "emboss" || current === "svg") && mode !== current) await flushEmbossText();
     gizmoRef.current = mode;
     setGizmo(mode);
   }, []);
@@ -257,7 +291,11 @@ export function ViewportView({
   useEffect(() => {
     if (!editable || !shown) return;
     setEmbossOpener(() => void openGizmoRef.current("emboss"));
-    return () => setEmbossOpener(null);
+    setSvgOpener(() => void openGizmoRef.current("svg"));
+    return () => {
+      setEmbossOpener(null);
+      setSvgOpener(null);
+    };
   }, [editable, shown]);
 
   useEffect(() => {
@@ -270,7 +308,7 @@ export function ViewportView({
     if (!viewport || !shown) return;
     const instance = viewport;
     const canGizmo = (mode: GizmoMode) => {
-      if (mode === "emboss") return true;
+      if (mode === "emboss" || mode === "svg") return true;
       const state = useApp.getState();
       if (mode === "measure") return measureTargets(state.scene, state.filamentSelection).length > 0;
       if (mode === "assemble") return measureTargets(state.scene, state.filamentSelection).length >= 2;
@@ -343,9 +381,10 @@ export function ViewportView({
     if (!shown || !gizmo || gizmo === "measure" || gizmo === "assemble") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (document.querySelector('[role="menu"]')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (gizmo === "emboss") void openGizmoRef.current(null);
+      if (gizmo === "emboss" || gizmo === "svg") void openGizmoRef.current(null);
       else setGizmo(null);
     };
     window.addEventListener("keydown", onKey, { capture: true });

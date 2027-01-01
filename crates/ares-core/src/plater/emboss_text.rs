@@ -2,17 +2,18 @@
 //! `GLGizmoEmboss.cpp:371-405,1438-1485`): object/part/negative/modifier, edit, empty close
 //! deletion, save/load and undo.
 
-use crate::emboss::EmbossFont;
+use crate::emboss::{EmbossFont, SurfacePart};
 use crate::geometry::{Point, Polygon};
 use crate::project::{ProjectMesh, ProjectVolumeType, TextVolumeData, Transform3d};
 use crate::{Point3d, SliceError};
 
-use super::{PlaterSession, selection};
+use super::{PlaterSession, emboss_surface, selection};
 
 #[path = "emboss_text/metadata.rs"]
 mod metadata;
 #[path = "emboss_text/model.rs"]
 mod model;
+mod surface;
 
 pub use metadata::TextFontMetadata;
 use model::{
@@ -47,6 +48,8 @@ impl PlaterSession {
         &mut self,
         settings: &TextVolumeSettings,
         volume_type: ProjectVolumeType,
+        parts: &[SurfacePart],
+        text_transform: Option<Transform3d>,
     ) -> Result<TextMesh, SliceError> {
         if is_text_empty(&settings.text) {
             return Err(SliceError::InvalidInput(
@@ -59,7 +62,7 @@ impl PlaterSession {
             .ok_or_else(|| {
                 SliceError::InvalidInput(format!("UnknownFont: {}", settings.style.path))
             })?;
-        mesh_from_text(font, settings, volume_type)
+        mesh_from_text(font, settings, volume_type, parts, text_transform)
     }
 
     /// Adds a new text object centered at `bed_position` (or the current plate centre).
@@ -69,7 +72,8 @@ impl PlaterSession {
         settings: &TextVolumeSettings,
         bed_position: Option<[f64; 2]>,
     ) -> Result<usize, SliceError> {
-        let text_mesh = self.text_font_and_mesh(settings, ProjectVolumeType::ModelPart)?;
+        let text_mesh =
+            self.text_font_and_mesh(settings, ProjectVolumeType::ModelPart, &[], None)?;
         let (min, max) = mesh_bounds(&text_mesh.mesh);
         let center = Point3d::new(
             (min.x + max.x) * 0.5,
@@ -156,7 +160,8 @@ impl PlaterSession {
                 "the object has no instance".into(),
             ));
         }
-        let text_mesh = self.text_font_and_mesh(settings, volume_type)?;
+        let parts = self.surface_parts(object, None);
+        let mut text_mesh = self.text_font_and_mesh(settings, volume_type, &[], None)?;
         let volume_transform = if let Some(transform) = transform {
             transform
         } else {
@@ -182,6 +187,10 @@ impl PlaterSession {
             ));
             no_offset.then(offset)
         };
+        if settings.style.prop.per_glyph && !parts.is_empty() {
+            text_mesh =
+                self.text_font_and_mesh(settings, volume_type, &parts, Some(volume_transform))?;
+        }
         let volume = self.project.add_text_volume(
             object,
             volume_type,
@@ -231,7 +240,16 @@ impl PlaterSession {
             return Ok(false);
         }
         let volume_type = existing.volume_type();
-        let text_mesh = self.text_font_and_mesh(settings, volume_type)?;
+        let mut text_transform = existing.transform();
+        if let Some(fix) = existing.emboss_shape().and_then(|shape| shape.fix_3mf_tr) {
+            let inverse = fix.try_inverse_affine().ok_or_else(|| {
+                SliceError::InvalidInput("emboss 3mf transform is not invertible".into())
+            })?;
+            text_transform = text_transform.then(inverse);
+        }
+        let parts = self.surface_parts(object, Some(volume));
+        let text_mesh =
+            self.text_font_and_mesh(settings, volume_type, &parts, Some(text_transform))?;
         self.project.update_text_volume(
             object,
             volume,
@@ -344,7 +362,7 @@ impl PlaterSession {
         object: usize,
         volume: usize,
     ) -> Result<Option<TextVolumeSettings>, SliceError> {
-        let volume = self
+        let target = self
             .project
             .objects()
             .get(object)
@@ -352,13 +370,14 @@ impl PlaterSession {
             .ok_or_else(|| {
                 SliceError::InvalidInput(format!("there is no volume {volume} of object {object}"))
             })?;
-        let (Some(shape), Some(text)) = (volume.emboss_shape(), volume.text_configuration()) else {
+        let (Some(shape), Some(text)) = (target.emboss_shape(), target.text_configuration()) else {
             return Ok(None);
         };
         Ok(Some(TextVolumeSettings {
             text: text.text.clone(),
             style: text.style.clone(),
             depth: shape.depth,
+            from_surface: emboss_surface::distance_to_surface(&self.project, object, volume),
         }))
     }
 }

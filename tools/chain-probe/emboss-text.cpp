@@ -11,6 +11,12 @@
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/TriangleMeshSlicer.hpp"
+#include "libslic3r/AABBTreeLines.hpp"
+#include "libslic3r/ExPolygonsIndex.hpp"
+#include "libslic3r/ClipperUtils.hpp"
+#include "libslic3r/Polygon.hpp"
+#include "libslic3r/Line.hpp"
 #include <nlohmann/json.hpp>
 #include <boost/nowide/convert.hpp>
 #include <cmath>
@@ -19,6 +25,7 @@
 #include <vector>
 
 using namespace Slic3r;
+using namespace Slic3r::Emboss;
 using Json = nlohmann::json;
 
 namespace Slic3r { namespace GUI {
@@ -176,12 +183,208 @@ std::vector<std::string> create_shape_warnings(const NSVGimage &image, const Emb
 
 } // namespace
 
+
+namespace {
+
+Transform3d parse_transform(const Json &values) {
+    Transform3d result = Transform3d::Identity();
+    for (int column = 0; column < 4; ++column)
+        for (int row = 0; row < 4; ++row)
+            result.matrix()(row, column) = values.at(column * 4 + row).get<double>();
+    return result;
+}
+
+struct ProbePart {
+    indexed_triangle_set its;
+    Transform3d transform;
+};
+
+TextLines select_closest_contour(const std::vector<Polygons> &line_contours) {
+    TextLines result;
+    result.reserve(line_contours.size());
+    Vec2d zero(0., 0.);
+    for (const Polygons &polygons : line_contours) {
+        if (polygons.empty()) {
+            result.emplace_back();
+            continue;
+        }
+        ExPolygons expolygons = union_ex(polygons);
+        std::vector<Linef> linesf = to_linesf(expolygons);
+        AABBTreeIndirect::Tree2d tree = AABBTreeLines::build_aabb_tree_over_indexed_lines(linesf);
+        size_t line_idx = 0;
+        Vec2d hit_point;
+        AABBTreeLines::squared_distance_to_indexed_lines(linesf, tree, zero, line_idx, hit_point);
+        ExPolygonsIndices cvt(expolygons);
+        ExPolygonsIndex index = cvt.cvt(static_cast<uint32_t>(line_idx));
+        const Polygon &polygon = index.is_contour() ? expolygons[index.expolygons_index].contour
+                                                    : expolygons[index.expolygons_index].holes[index.hole_index()];
+        Point hit_point_int = hit_point.cast<Point::coord_type>();
+        result.emplace_back(TextLine{polygon, PolygonPoint{index.point_index, hit_point_int}});
+    }
+    return result;
+}
+
+std::vector<BoundingBoxes> create_line_bounds(const ExPolygonsWithIds &shapes, size_t count_lines) {
+    std::vector<BoundingBoxes> result(count_lines);
+    size_t text_line_index = 0;
+    for (const ExPolygonsWithId &shape_id : shapes) {
+        BoundingBox bb;
+        if (!shape_id.expoly.empty()) bb = get_extents(shape_id.expoly);
+        result[text_line_index].push_back(bb);
+        if (shape_id.id == Emboss::ENTER_UNICODE) ++text_line_index;
+    }
+    return result;
+}
+
+Json text_lines_json(const TextLines &lines, const PolygonPoints &samples, const std::vector<double> &angles) {
+    Json result = Json::array();
+    for (size_t index = 0; index < lines.size(); ++index) {
+        const TextLine &line = lines[index];
+        Json polygon = Json::array();
+        for (const Point &point : line.polygon.points) polygon.push_back(point_json(point));
+        Json sample = samples.empty() ? Json(nullptr)
+            : Json{{"point", point_json(samples[index].point)}, {"index", samples[index].index}};
+        Json angle = angles.empty() ? Json(nullptr) : Json(angles[index]);
+        result.push_back(Json{{"polygon", polygon}, {"start_index", line.start.index},
+                              {"start_point", point_json(line.start.point)}, {"y", line.y},
+                              {"sample", sample}, {"angle", angle}});
+    }
+    return result;
+}
+
+Json per_glyph_request(const Json &request) {
+    const std::string text = request.at("text").get<std::string>();
+    const std::string font_path = request.at("font").get<std::string>();
+    FontProp prop(request.at("height").get<float>());
+    prop.per_glyph = true;
+    if (request.contains("char_gap") && !request["char_gap"].is_null()) prop.char_gap = request["char_gap"].get<int>();
+    if (request.contains("line_gap") && !request["line_gap"].is_null()) prop.line_gap = request["line_gap"].get<int>();
+    if (request.contains("boldness") && !request["boldness"].is_null()) prop.boldness = request["boldness"].get<float>();
+    if (request.contains("skew") && !request["skew"].is_null()) prop.skew = request["skew"].get<float>();
+    if (request.contains("collection") && !request["collection"].is_null()) prop.collection_number = request["collection"].get<unsigned int>();
+    const std::string horizontal = request.value("horizontal", "center");
+    const std::string vertical = request.value("vertical", "center");
+    if (horizontal == "left") prop.align.first = FontProp::HorizontalAlign::left;
+    else if (horizontal == "right") prop.align.first = FontProp::HorizontalAlign::right;
+    if (vertical == "top") prop.align.second = FontProp::VerticalAlign::top;
+    else if (vertical == "bottom") prop.align.second = FontProp::VerticalAlign::bottom;
+
+    auto font = Emboss::create_font_file(font_path.c_str());
+    if (!font) throw std::runtime_error("cannot load font");
+    Emboss::FontFileWithCache font_with_cache(std::move(font));
+    const Emboss::FontFile &ff = *font_with_cache.font_file;
+    const std::wstring wide = boost::nowide::widen(text);
+    ExPolygonsWithIds shapes = Emboss::text2vshapes(font_with_cache, wide, prop, []() { return false; });
+    const double scale = Emboss::get_text_shape_scale(prop, ff);
+    const double depth = request.at("depth").get<double>();
+    const bool is_outside = request.value("is_outside", true);
+    std::optional<float> from_surface;
+    if (request.contains("from_surface") && !request["from_surface"].is_null())
+        from_surface = request["from_surface"].get<float>();
+    const Transform3d text_tr = parse_transform(request.at("text_transform"));
+
+    std::vector<ProbePart> parts;
+    for (const Json &part : request.at("parts")) {
+        ProbePart probe;
+        for (const Json &v : part.at("vertices")) {
+            const auto &a = v;
+            probe.its.vertices.emplace_back(static_cast<float>(a[0].get<double>()),
+                                            static_cast<float>(a[1].get<double>()),
+                                            static_cast<float>(a[2].get<double>()));
+        }
+        for (const Json &t : part.at("triangles")) {
+            const auto &a = t;
+            probe.its.indices.emplace_back(static_cast<int>(a[0].get<int>()),
+                                           static_cast<int>(a[1].get<int>()),
+                                           static_cast<int>(a[2].get<int>()));
+        }
+        probe.transform = parse_transform(part.at("transform"));
+        parts.push_back(std::move(probe));
+    }
+
+    const unsigned count_lines = Emboss::get_count_lines(wide);
+    const double line_height_mm = Emboss::get_line_height(ff, prop) * scale;
+    const double line_offset = prop.size_in_mm * (1.0 / 3.0);
+    const double first_line_center = line_offset + Emboss::get_align_y_offset_in_mm(prop.align.second, count_lines, ff, prop);
+    std::vector<float> line_centers(count_lines);
+    for (unsigned i = 0; i < count_lines; ++i)
+        line_centers[i] = static_cast<float>(first_line_center - i * line_height_mm);
+
+    const Transform3d rotation = Transform3d(Eigen::AngleAxisd(-M_PI_2, Vec3d::UnitX()));
+    const Transform3d c_trafo = text_tr * rotation;
+    const Transform3d c_trafo_inv = c_trafo.inverse();
+    std::vector<Polygons> line_contours(count_lines);
+    for (const ProbePart &part : parts) {
+        MeshSlicingParams slicing_params;
+        slicing_params.trafo = c_trafo_inv * part.transform;
+        for (unsigned i = 0; i < count_lines; ++i) {
+            const Polygons polys = Slic3r::slice_mesh(part.its, line_centers[i], slicing_params);
+            if (polys.empty()) continue;
+            line_contours[i].insert(line_contours[i].end(), polys.begin(), polys.end());
+        }
+    }
+    for (Polygons &contours : line_contours) {
+        if (!contours.empty()) continue;
+        for (const ProbePart &part : parts) {
+            MeshSlicingParams slicing_params;
+            slicing_params.trafo = c_trafo_inv * part.transform;
+            const Polygons polys = Slic3r::slice_mesh(part.its, 0.f, slicing_params);
+            if (polys.empty()) continue;
+            contours.insert(contours.end(), polys.begin(), polys.end());
+        }
+    }
+    TextLines lines = select_closest_contour(line_contours);
+    for (unsigned i = 0; i < count_lines; ++i) lines[i].y = line_centers[i];
+
+    std::vector<BoundingBoxes> bbs = create_line_bounds(shapes, count_lines);
+    const int32_t em_2_polygon = static_cast<int32_t>(std::round(scale_(5.0)));
+    const double depth_lattice = depth / scale;
+    const auto scale_tr = Eigen::Scaling(scale);
+    indexed_triangle_set mesh;
+    Json lines_json = Json::array();
+    size_t s_i_offset = 0;
+    for (unsigned line_index = 0; line_index < lines.size(); ++line_index) {
+        const BoundingBoxes &line_bbs = bbs[line_index];
+        const TextLine &line = lines[line_index];
+        PolygonPoints samples = Emboss::sample_slice(line, line_bbs, scale);
+        std::vector<double> angles = Emboss::calculate_angles(em_2_polygon, samples, line.polygon);
+        lines_json.push_back(text_lines_json(TextLines{line}, samples, angles)[0]);
+        for (size_t i = 0; i < line_bbs.size(); ++i) {
+            const BoundingBox &letter_bb = line_bbs[i];
+            if (!letter_bb.defined) continue;
+            const Vec2d to_zero_vec = letter_bb.center().cast<double>() * scale;
+            float surface_offset = is_outside ? -0.015f : (static_cast<float>(-depth) + 0.015f);
+            if (from_surface.has_value()) surface_offset += *from_surface;
+            Eigen::Translation<double, 3> to_zero(-to_zero_vec.x(), 0., static_cast<double>(surface_offset));
+            const double angle = angles[i];
+            Eigen::AngleAxisd rotate(angle + M_PI_2, Vec3d::UnitY());
+            const PolygonPoint &sample = samples[i];
+            Vec2d offset_vec = unscale(sample.point);
+            Eigen::Translation<double, 3> offset_tr(offset_vec.x(), 0., -offset_vec.y());
+            Transform3d tr = offset_tr * rotate * to_zero * scale_tr;
+            const ExPolygons &letter_shape = shapes[s_i_offset + i].expoly;
+            auto project_z = std::make_unique<Emboss::ProjectZ>(depth_lattice);
+            Emboss::ProjectTransform project(std::move(project_z), tr);
+            indexed_triangle_set glyph_its = Emboss::polygons2model(letter_shape, project);
+            its_merge(mesh, std::move(glyph_its));
+        }
+        s_i_offset += line_bbs.size();
+    }
+    return Json{{"mesh", mesh_json(mesh)}, {"lines", lines_json}, {"scale", scale}};
+}
+
+} // namespace
+
 int main() {
     std::string line;
     while (std::getline(std::cin, line)) {
         if (line.empty()) continue;
         try {
             const Json request = Json::parse(line);
+            if (request.contains("per_glyph")) {
+                std::cout << per_glyph_request(request).dump() << std::endl;
+                continue;
+            }
             if (request.contains("svg")) {
                 const std::string data = request.at("svg").get<std::string>();
                 const double scale = request.value("scale", 1.0);

@@ -5,6 +5,7 @@
 mod font;
 mod heal;
 mod mesh;
+mod per_glyph;
 mod shape;
 pub mod svg;
 
@@ -12,6 +13,7 @@ pub use crate::geometry::{ExPolygon, Point, Polygon};
 
 pub use font::{EmbossFont, FontFaceMetadata};
 pub use mesh::EmbossMesh;
+pub use per_glyph::{SurfacePart, per_glyph_mesh};
 
 /// Errors while loading a font or producing an embossed shape.
 #[derive(Clone, Debug, PartialEq, Eq)]
