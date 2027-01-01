@@ -14,9 +14,16 @@ export const WASM_OPT_FEATURES = [
   "--enable-simd",
 ];
 
+// V8 optimizes each function in one piece. Without a bound, inlining of functions with one caller builds pieces of up
+// to 658 KB that take over a second and occupy every background thread of a 4-core machine: the page cannot draw then.
+const WASM_OPT_LEVEL = ["-O3", "--one-caller-inline-max-function-size=300"];
+
 export function runWasmOpt(wasmPath, cwd) {
   try {
-    execFileSync("wasm-opt", [...WASM_OPT_FEATURES, "-O3", wasmPath, "-o", wasmPath], { cwd, stdio: "inherit" });
+    execFileSync("wasm-opt", [...WASM_OPT_FEATURES, ...WASM_OPT_LEVEL, wasmPath, "-o", wasmPath], {
+      cwd,
+      stdio: "inherit",
+    });
   } catch (error) {
     if (error.code === "ENOENT") {
       throw new Error("wasm-opt not found; install the pinned binaryen wasm-opt (scripts/ci/toolchain-image.env)", {
