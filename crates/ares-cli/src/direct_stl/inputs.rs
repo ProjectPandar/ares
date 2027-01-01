@@ -327,7 +327,7 @@ pub(super) fn read_presets(
 fn load_obj_model(
     diagnostics: &mut crate::diagnostics::DiagnosticLog,
     (path, bytes, name): (&Path, &[u8], &str),
-    output: &Path,
+    _output: &Path,
 ) -> Result<ares_core::CliModel, CliFailure> {
     let model = {
         let log = std::cell::RefCell::new(&mut *diagnostics);
@@ -340,7 +340,7 @@ fn load_obj_model(
         CliFailure::invalid_model_input(
             path,
             #[cfg(target_os = "linux")]
-            output,
+            _output,
         )
         .with_stderr(format!("{}: {error}\n", path.display()))
     })?;

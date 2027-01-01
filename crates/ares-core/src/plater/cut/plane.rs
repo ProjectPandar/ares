@@ -5,6 +5,8 @@ use super::super::{PlaterSession, eigen, transformation};
 use crate::SliceError;
 use crate::project::{Point3d, ProjectVolumeType, Transform3d};
 
+type CutBounds = ([f64; 3], [f64; 3], Vec<[f64; 3]>);
+
 /// A plane center in bed millimetres and its column-major 3×3 rotation.
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -151,11 +153,7 @@ fn include_point(minimum: &mut [f64; 3], maximum: &mut [f64; 3], point: Point3d)
 }
 
 impl PlaterSession {
-    fn bounds(
-        &self,
-        object: usize,
-        instance: usize,
-    ) -> Result<([f64; 3], [f64; 3], Vec<[f64; 3]>), SliceError> {
+    fn bounds(&self, object: usize, instance: usize) -> Result<CutBounds, SliceError> {
         let item = self
             .project
             .objects()

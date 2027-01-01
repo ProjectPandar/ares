@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { importPresets } from "./importPresets";
 
 const repo = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 
@@ -93,7 +94,7 @@ test("Group user filament presets groups the user filament list", async ({ page 
   test.setTimeout(240_000);
   await ready(page);
   await installBambuLab(page);
-  await page.getByTestId("preset-import-input").setInputFiles(repo("tests/presets/My X1C 0.4 nozzle.orca_printer"));
+  await importPresets(page, repo("tests/presets/My X1C 0.4 nozzle.orca_printer"));
   await choose(page, "Printer preset", "My X1C 0.4 nozzle");
   const combo = page.getByRole("button", { name: "Filament 1 preset", exact: true });
   const userSubmenus = async () => {

@@ -141,27 +141,6 @@ pub(crate) fn project_scene_with_plates(
     )
 }
 
-pub(crate) fn project_scene_with_calibration(
-    project: &Project,
-    plates: Vec<ScenePlate>,
-    filament_slots: Option<ares_core::FilamentSlots>,
-    format: &'static str,
-    calibration_edits: Option<&ares_core::CalibrationPresetEdits>,
-    plate_rule_values: BTreeMap<String, String>,
-) -> Result<SceneData, SliceError> {
-    pack_project_scene(
-        project,
-        format,
-        plates,
-        SceneExtras {
-            filament_slots,
-            model_file: None,
-            plate_rule_values,
-            calibration_edits,
-        },
-    )
-}
-
 pub(super) fn pack_project_scene(
     project: &Project,
     format: &'static str,

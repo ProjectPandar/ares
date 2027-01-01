@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { systemSubmenus, vendorProfiles } from "./filamentOracle";
+import { importPresets } from "./importPresets";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/filament-groups/", import.meta.url));
@@ -52,9 +53,7 @@ test("filament combos group compatible installed presets like PlaterPresetComboB
   await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
   await wizard.getByRole("button", { name: "Confirm" }).click();
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
-  await page
-    .getByTestId("preset-import-input")
-    .setInputFiles(`${repositoryRoot}tests/presets/My X1C 0.4 nozzle.orca_printer`);
+  await importPresets(page, `${repositoryRoot}tests/presets/My X1C 0.4 nozzle.orca_printer`);
   // The imported printer inherits the X1C 0.4 nozzle; a user printer matches filaments through its
   // parent (Preset.cpp:799-806).
   await combo(page, "Printer preset").click();
