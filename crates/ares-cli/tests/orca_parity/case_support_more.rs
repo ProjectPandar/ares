@@ -116,6 +116,8 @@ mod cli_open_causes;
 mod cli_random_differences;
 #[path = "cli_second_differences.rs"]
 mod cli_second_differences;
+#[path = "cli_sequential_clearance_order.rs"]
+mod cli_sequential_clearance_order;
 #[path = "cli_slicing_error_warnings.rs"]
 mod cli_slicing_error_warnings;
 #[path = "timelapse_picker_hole_edge.rs"]
