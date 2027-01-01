@@ -960,6 +960,7 @@ def process_case(plan, row, mesh_data, options, outdir, keep_left, lock_state):
 
 
 def main():
+    base.check_ares_resources()
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=str(EVIDENCE))
     ap.add_argument('--limit', type=int, default=None)

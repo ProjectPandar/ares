@@ -370,7 +370,14 @@ def process(row, index, outdir):
         shutil.rmtree(work, ignore_errors=True)
 
 
+def check_ares_resources():
+    profiles = ARES.parent.parent / 'resources' / 'profiles'
+    if not profiles.is_dir():
+        sys.exit(f'{ARES} has no resources beside it: expected folder {profiles}')
+
+
 def main():
+    check_ares_resources()
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=str(EVIDENCE))
     ap.add_argument('--limit', type=int, default=None)
