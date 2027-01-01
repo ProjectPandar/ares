@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { shownTab } from "./shownTab";
 
 test.use({ firstRunConfig: false });
@@ -49,7 +50,7 @@ async function developerConfig(page: Page) {
       theme: "light",
       mode: "advanced",
       installedPrinters: {
-        BBL: { "Bambu Lab P1S": ["0.4"] },
+        BBL: { "Bambu Lab P1S": ["0.4"], "Bambu Lab X1 Carbon": ["0.4"] },
         Vivedino: { "Xplorer IDEX": ["0.4"], "Xplorer IQEX": ["0.4"] },
       },
       developerMode: true,
@@ -174,4 +175,59 @@ test("Slice all puts all warned plates in one question with Plate 1 and Plate 2"
   await expect(settings).toBeVisible();
   await settings.getByRole("tab", { name: "Multimaterial", exact: true }).click();
   await expect(settings.getByRole("checkbox", { name: "Pre-slice warnings", exact: true })).not.toBeChecked();
+});
+
+test("Slice plate and Ctrl+R open Preview while the slice reply is still held", async ({ page }) => {
+  test.setTimeout(300_000);
+  await developerConfig(page);
+  await page.addInitScript(installReplyHold, "platerSliceWithProfiles");
+  await openProject(page, source);
+  const nav = page.getByRole("navigation");
+  await holdReplies(page);
+  await nav.getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page).toHaveURL(/#\/preview$/);
+  await expect.poll(() => heldReplies(page)).toBeGreaterThan(0);
+  await expect(page.getByTestId("status")).toContainText("Slicing", { timeout: 30_000 });
+  await releaseReplies(page);
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+
+  await page.getByRole("link", { name: "Prepare", exact: true }).click();
+  await expect(page).toHaveURL(/#\/prepare$/);
+  await holdReplies(page);
+  await page.keyboard.press("Control+r");
+  await expect(page).toHaveURL(/#\/preview$/);
+  await expect.poll(() => heldReplies(page)).toBeGreaterThan(0);
+  await releaseReplies(page);
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+});
+
+test("an X1C slice asks no plateImexModes query when the page already knows it is not IDEX/IQEX", async ({ page }) => {
+  test.setTimeout(300_000);
+  await developerConfig(page);
+  await page.addInitScript(() => {
+    const state = { queries: 0 };
+    (window as unknown as { imexSliceCount: typeof state }).imexSliceCount = state;
+    const post = Worker.prototype.postMessage as (
+      this: Worker,
+      message: unknown,
+      options?: Transferable[] | StructuredSerializeOptions,
+    ) => void;
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      message: unknown,
+      options?: Transferable[] | StructuredSerializeOptions,
+    ) {
+      if ((message as { kind?: string } | null)?.kind === "platerPlateImexModes") state.queries += 1;
+      post.call(this, message, options);
+    } as typeof Worker.prototype.postMessage;
+  });
+  await openProject(page, `${root}tests/parity/mixed-filament-runtime/physical-control.3mf`);
+  const count = () =>
+    page.evaluate(() => (window as unknown as { imexSliceCount: { queries: number } }).imexSliceCount.queries);
+  await expect.poll(count).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  const before = await count();
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  expect(await count(), "plateImexModes requests during an X1C slice").toBe(before);
 });

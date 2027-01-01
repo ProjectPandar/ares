@@ -2,8 +2,8 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    OrcaBool, OrcaFloat, OrcaFloats, OrcaInt, OrcaInts, OrcaString, OrcaStrings, ProjectBedType,
-    ProjectSettings, collect_imex_warnings,
+    OrcaBool, OrcaBools, OrcaFloat, OrcaFloats, OrcaInt, OrcaInts, OrcaString, OrcaStrings,
+    ProjectBedType, ProjectSettings, collect_imex_warnings,
 };
 
 const BED_55_61: &str = "Bed temperature conflict: T1 (PLA) sets the bed to 55℃ — T2 (PLA) requires 61℃. The primary tool controls the bed; secondary tools print at whatever temperature it sets.";
@@ -113,4 +113,16 @@ fn primary_and_unknown_modes_are_not_parallel() {
     let s = settings(&["PLA", "ABS"], &[55, 90]);
     assert_eq!(warnings(&s, "primary", &[1, 2], &[]), Vec::<String>::new());
     assert_eq!(warnings(&s, "missing", &[1, 2], &[]), Vec::<String>::new());
+}
+
+#[test]
+fn support_filament_uses_its_displayed_type() {
+    let mut s = settings(&["PLA", "PLA"], &[55, 55]);
+    s.filament.gcode.filament_is_support = OrcaBools(vec![OrcaBool(false), OrcaBool(true)]);
+    assert_eq!(
+        warnings(&s, "copy", &[1, 2], &[]),
+        vec![
+            "Filament type mismatch: T1 uses PLA and T2 uses Sup.PLA. These materials have incompatible requirements and are not designed to print together.".to_owned()
+        ]
+    );
 }
