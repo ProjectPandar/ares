@@ -115,9 +115,7 @@ fn ratio_grid(n: usize) -> Vec<Vec<i32>> {
         for a in (20..=60).step_by(5) {
             for b in (20..=80 - a).step_by(5) {
                 let c = 100 - a - b;
-                if c >= 20 {
-                    out.push(vec![a, b, c]);
-                }
+                out.extend((c >= 20).then(|| vec![a, b, c]));
             }
         }
     }
@@ -125,10 +123,11 @@ fn ratio_grid(n: usize) -> Vec<Vec<i32>> {
 }
 
 fn blend_multi(hexes: &[String], ratios: &[i32]) -> String {
-    if hexes.len() >= 2 && hexes.len() == ratios.len() {
-        if let Some(measured) = measured::lookup_measured_blend_color(hexes, ratios) {
-            return measured;
-        }
+    if hexes.len() >= 2
+        && hexes.len() == ratios.len()
+        && let Some(measured) = measured::lookup_measured_blend_color(hexes, ratios)
+    {
+        return measured;
     }
     if hexes.is_empty() {
         return "#000000".to_owned();
@@ -161,9 +160,7 @@ fn blend_multi(hexes: &[String], ratios: &[i32]) -> String {
 
 fn evaluate_candidate(
     target: Rgb,
-    hexes: &[String],
-    ratios: &[i32],
-    indices: &[u32],
+    (hexes, ratios, indices): (&[String], &[i32], &[u32]),
     mode: Mode,
     best_score: &mut f64,
     best: &mut Result,
@@ -192,6 +189,24 @@ fn evaluate_candidate(
         .collect();
 }
 
+fn recommend_triple(
+    target: Rgb,
+    hexes: &[String],
+    indices: &[u32],
+    best_score: &mut f64,
+    best: &mut Result,
+) {
+    for ratios in ratio_grid(3) {
+        evaluate_candidate(
+            target,
+            (hexes, &ratios, indices),
+            Mode::MaterialList,
+            best_score,
+            best,
+        );
+    }
+}
+
 pub fn recommend_from_physical_filaments(
     target: Rgb,
     physical_filaments: &[PhysicalFilament],
@@ -209,20 +224,20 @@ pub fn recommend_from_physical_filaments(
         .collect();
     let target_hex = rgb_to_hex(target);
     for candidate in &candidates {
-        if let Some(rgb) = hex_to_rgb(&candidate.color_hex) {
-            if rgb_to_hex(rgb) == target_hex {
-                return Result {
-                    valid: true,
-                    mode: Mode::MaterialList,
-                    matched_color_hex: candidate.color_hex.clone(),
-                    components: vec![Component {
-                        color_hex: candidate.color_hex.clone(),
-                        base_color: String::new(),
-                        ratio: 100,
-                        filament_index: candidate.filament_index,
-                    }],
-                };
-            }
+        if let Some(rgb) = hex_to_rgb(&candidate.color_hex)
+            && rgb_to_hex(rgb) == target_hex
+        {
+            return Result {
+                valid: true,
+                mode: Mode::MaterialList,
+                matched_color_hex: candidate.color_hex.clone(),
+                components: vec![Component {
+                    color_hex: candidate.color_hex.clone(),
+                    base_color: String::new(),
+                    ratio: 100,
+                    filament_index: candidate.filament_index,
+                }],
+            };
         }
     }
     if candidates.len() < 2 {
@@ -250,9 +265,7 @@ pub fn recommend_from_physical_filaments(
             for ratios in ratio_grid(2) {
                 evaluate_candidate(
                     target,
-                    &hexes,
-                    &ratios,
-                    &indices,
+                    (&hexes, &ratios, &indices),
                     Mode::MaterialList,
                     &mut best_score,
                     &mut best,
@@ -269,17 +282,7 @@ pub fn recommend_from_physical_filaments(
                     candidates[j].filament_index,
                     candidates[k].filament_index,
                 ];
-                for ratios in ratio_grid(3) {
-                    evaluate_candidate(
-                        target,
-                        &hexes3,
-                        &ratios,
-                        &indices3,
-                        Mode::MaterialList,
-                        &mut best_score,
-                        &mut best,
-                    );
-                }
+                recommend_triple(target, &hexes3, &indices3, &mut best_score, &mut best);
             }
         }
     }
