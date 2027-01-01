@@ -255,13 +255,13 @@ impl FacetsAnnotation {
         states
     }
 
-    pub(crate) fn from_triangles<'a, const MAX_STATE: u8>(
-        triangles: impl Iterator<Item = &'a TriangleCodes<MAX_STATE>>,
-    ) -> Self {
+    pub(crate) fn from_sparse(entries: &[(u32, TriangleCodes)]) -> Self {
         let mut annotation = Self::default();
-        for (triangle, codes) in triangles.enumerate() {
+        for (triangle, codes) in entries {
             if !codes.0.is_empty() {
-                annotation.mapping.push((triangle, annotation.codes.len()));
+                annotation
+                    .mapping
+                    .push((*triangle as usize, annotation.codes.len()));
                 annotation.codes.extend_from_slice(&codes.0);
             }
         }

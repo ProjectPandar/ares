@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 
 use crate::SliceError;
 
-use super::model_xml::{Mesh, ModelDocument, stream};
+use super::model_xml::{Mesh, ModelDocument};
 
 mod attribute;
 mod element;
@@ -31,43 +31,38 @@ pub(super) fn deserialize_root_model(
     input: &[u8],
     backup_ids: &mut BTreeMap<u32, i32>,
 ) -> Result<ModelDocument, SliceError> {
-    let normalized = normalize_checked(input, XmlRole::Model, Some(backup_ids))?;
-    deserialize_model(&normalized, |doc, meshes| attach_meshes(doc, meshes))
+    let (normalized, meshes) = normalize_model_checked(input, XmlRole::Model, Some(backup_ids))?;
+    let mut document = deserialize_normalized::<ModelDocument>(&normalized, XmlRole::Model)?;
+    attach_meshes(&mut document, meshes)?;
+    Ok(document)
 }
 
 pub(super) fn deserialize_resource_model(
     input: &[u8],
 ) -> Result<ModelDocument<Option<serde::de::IgnoredAny>>, SliceError> {
-    let normalized = normalize_checked(input, XmlRole::Model, None)?;
-    deserialize_model(&normalized, |doc, meshes| attach_meshes(doc, meshes))
+    let (normalized, meshes) = normalize_model_checked(input, XmlRole::Model, None)?;
+    let mut document = deserialize_normalized::<ModelDocument<Option<serde::de::IgnoredAny>>>(
+        &normalized,
+        XmlRole::Model,
+    )?;
+    attach_meshes(&mut document, meshes)?;
+    Ok(document)
 }
 
-fn attach_meshes<B>(doc: &mut ModelDocument<B>, meshes: Vec<Mesh>) -> bool {
+fn attach_meshes<B>(doc: &mut ModelDocument<B>, meshes: Vec<Mesh>) -> Result<(), SliceError> {
     let mut meshes = meshes.into_iter();
     for object in &mut doc.resources.objects {
         let Some(mesh) = &mut object.mesh else {
             continue;
         };
-        let Some(flat) = meshes.next() else {
-            return false;
-        };
-        *mesh = flat;
+        *mesh = meshes
+            .next()
+            .ok_or_else(|| invalid_xml(XmlRole::Model, "mesh count mismatch"))?;
     }
-    meshes.next().is_none()
-}
-
-fn deserialize_model<T: DeserializeOwned>(
-    normalized: &[u8],
-    attach: impl FnOnce(&mut T, Vec<Mesh>) -> bool,
-) -> Result<T, SliceError> {
-    if let Some(extracted) = stream::extract(normalized) {
-        if let Ok(mut document) = deserialize_normalized::<T>(&extracted.skeleton, XmlRole::Model) {
-            if attach(&mut document, extracted.meshes) {
-                return Ok(document);
-            }
-        }
+    if meshes.next().is_some() {
+        return Err(invalid_xml(XmlRole::Model, "mesh count mismatch"));
     }
-    deserialize_normalized::<T>(normalized, XmlRole::Model)
+    Ok(())
 }
 
 fn normalize_checked<'a>(
@@ -82,6 +77,20 @@ fn normalize_checked<'a>(
         ));
     }
     expat::normalize(input, role, backup_ids).map_err(|error| invalid_xml(role, error))
+}
+
+fn normalize_model_checked<'a>(
+    input: &'a [u8],
+    role: XmlRole,
+    backup_ids: Option<&mut BTreeMap<u32, i32>>,
+) -> Result<(Cow<'a, [u8]>, Vec<Mesh>), SliceError> {
+    if role.uses_expat_buffer() && input.len() > EXPAT_BUFFER_LIMIT {
+        return Err(invalid_xml(
+            role,
+            format_args!("document exceeds {EXPAT_BUFFER_LIMIT} bytes"),
+        ));
+    }
+    expat::normalize_with_meshes(input, role, backup_ids).map_err(|error| invalid_xml(role, error))
 }
 
 fn deserialize_normalized<T: DeserializeOwned>(
