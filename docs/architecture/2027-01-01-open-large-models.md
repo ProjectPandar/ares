@@ -267,6 +267,34 @@ to 29 ms.
   `plater/lay_on_face.rs`, `project/domain/shared_mesh.rs`,
   `project/domain/split.rs`, and `project_slice/gcode_emit/footprint.rs`.
 
+## Repair 3 measured
+
+Branch `w25/todo806-mesh-stream-0101`: `490e2a02fb` streams the mesh payload in
+the normalizer; `f18852bcfd` keeps triangle indices and sparse paint/property
+buffers; `6bc8032101` adds the mesh-element behaviour test; `8db5554031`
+fixes the sink parents (f18852bcfd looked for `vertex`/`triangle` directly
+under `mesh`, so every mesh loaded empty) and moves the element state into
+`expat/mesh.rs`. `Triangles` no longer needs a hand-written `Deserialize`.
+Test: red on f18852bcfd (`volumes().len()` 0 vs 1), green on the fix; all
+2503 parity 3MF files load with identical debug output when hashed once per
+file.
+
+Native core `load_project` total, ms (CPUs 32-35, 3 runs):
+
+| file | runs | median | before repair 3 (load/scene) |
+|---|---|---:|---:|
+| `w25-1m.3mf` | 2035 / 2180 / 1874 | 2035 | 6123 / 6429 |
+| `sphere-1m.3mf` | 2544 / 2750 / 2854 | 2750 | 7951 / 8215 |
+
+Browser release, `?probes=0`, CPUs 32-35, time from file given to Ready status
+(3 runs; median). Before column is the same page total from the previous
+table:
+
+| file | runs (ms) | median | before |
+|---|---:|---:|---:|
+| `w25-1m.3mf` | 6287 / 5306 / 4824 | 5306 | 10328 |
+| `sphere-1m.3mf` | 6657 / 7493 / 6101 | 6657 | 11844 |
+
 ## Plan: streaming 3MF `<vertices>` and `<triangles>` (repair 3)
 
 The present reader stays for the document skeleton: relationships, metadata,
