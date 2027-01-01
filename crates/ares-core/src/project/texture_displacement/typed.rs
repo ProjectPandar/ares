@@ -48,11 +48,7 @@ impl TextureDisplacement {
             };
             let image = self.images.get(index).and_then(Option::clone);
             let image_crc32 = image.as_deref().map_or_else(
-                || {
-                    j.get("image_crc32")
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0) as u32
-                },
+                || j.get("image_crc32").and_then(Value::as_u64).unwrap_or(0) as u32,
                 |image| image.crc32(),
             );
             let mut layer = TextureDisplacementLayer {
