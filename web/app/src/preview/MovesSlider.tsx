@@ -196,14 +196,14 @@ export function MovesSlider({
           step={1}
           value={high}
           aria-valuemax={stops.gcodeIds.length - 1}
-          aria-valuetext={`G-code line ${stops.gcodeIds[high]}`}
+          aria-valuetext={`Move ${high}`}
           onChange={(event) => {
             const value = Number(event.currentTarget.value);
             held.current = { toolpaths: live.toolpaths, high: value };
             setSlider({ ...live, high: value });
           }}
         />
-        <span className="moves-slider-label">{stops.gcodeIds[high]}</span>
+        <span className="moves-slider-label">{high}</span>
       </div>
     </>
   );
