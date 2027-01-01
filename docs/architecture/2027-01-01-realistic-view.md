@@ -103,6 +103,26 @@ signature matches). The FPS overlay/timings are ImGui overlays on top of the sce
   overlay or benchmark input. Smooth normals affect the model vertices used by `thumbnail` after a
   reload.
 
+### Preview realistic view switches (S4)
+
+Source table for the Preview canvas; every row carries the 2.5.5 line where the behaviour is read,
+and rows not found in the source are marked instead of guessed.
+
+| Switch / behaviour | 2.5.5 Preview behaviour and source |
+| --- | --- |
+| `opengl_realistic_mode` | Umbrella switch, default `false` (`AppConfig.cpp:335-336`); `_is_realistic_view_enabled()` returns false when it is off (`GLCanvas3D.cpp:8640-8647`); View menu toggle `GLCanvas3D.cpp:11372-11378`. |
+| `opengl_realistic_preview` | "Enable in Preview", default `false` (`Preferences.cpp:2025-2032`, `AppConfig.cpp:341-342`); Preview requires both this and `opengl_realistic_mode` (`GLCanvas3D.cpp:8646`). |
+| `opengl_realistic_gloss` | "Glossy toolpaths", default `true` (`Preferences.cpp:2055-2061`, `AppConfig.cpp:250-251`); `set_gloss(realistic && realistic_gloss)` (`GLCanvas3D.cpp:10098`); viewer passes `gloss_strength = 0.6` or `0` (`ViewerImpl.cpp:2274`); fragment highlight (`ShadersES.hpp:438-455`). |
+| `opengl_phong_ssao` | "SSAO ambient occlusion", default `false` (`Preferences.cpp:2034-2039`, `AppConfig.cpp:354-355`); effective only while `_is_realistic_view_enabled()` (`GLCanvas3D.cpp:8649-8655`); Preview SSAO runs after the scene and before translucent toolpaths (`GLCanvas3D.cpp:2976-2984`). |
+| `opengl_realistic_shadows` | Off/Static/Orbit, default `off` with old `opengl_phong_basic_plate_shadows` migration (`Preferences.cpp:2047-2053`, `AppConfig.cpp:348-349`); parsed at `GLCanvas3D.cpp:8691-8695`; off returns from `_render_shadows` (`GLCanvas3D.cpp:9350-9352`); Preview calls `_render_shadows` after the bed/plates and before `_render_gcode` (`GLCanvas3D.cpp:2918-2934`). |
+| Preview gating | `_is_realistic_view_enabled()` is the umbrella gate for Preview shadows, SSAO, tone, light and gloss (`GLCanvas3D.cpp:8640-8655, 10094-10098`). With `opengl_realistic_preview` off, Preview uses no realistic shadows, SSAO or gloss; `_render_gcode` binds no shadow map and uses exposure `1.0`, saturation `1.15`, default eye-space light (`GLCanvas3D.cpp:10082-10098`). |
+| Exposure / saturation | `set_tone(lossy_passes ? 1.1 : 1.0, 1.15)` (`GLCanvas3D.cpp:10090-10096`): saturation is `1.15` in both modes; exposure `1.1` only when realistic view is effective and either shadows are not `off` or SSAO is on. Forwarded through `GCodeViewer::set_tone` (`GCodeViewer.cpp:2489-2492`) and `ViewerImpl::set_tone` (`ViewerImpl.cpp:1544-1547, 2265-2272`); fragment `c *= exposure; c = mix(vec3(dot(c, LUMA)), c, saturation)` (`ShadersES.hpp:432-433`). |
+| Light direction | `set_light_top_dir(_static_light_dir_eye().value_or(-0.4574957, 0.4574957, 0.7624929))` (`GLCanvas3D.cpp:10097`); `_static_light_dir_eye()` is present only for effective realistic view with Static shadows (`GLCanvas3D.cpp:8683-8689`); viewer uniform `ViewerImpl.cpp:2273`; shadow bias uses it in `ShadersES.hpp:367`. |
+| Toolpath casters | Preview with sliced G-code uses `toolpath_casters = m_canvas_type == CanvasPreview && m_gcode_viewer.has_data()` (`GLCanvas3D.cpp:9350-9353`); its AABB feeds the light frustum (`GLCanvas3D.cpp:9421`); `render_shadow_casters` (`GLCanvas3D.cpp:9550-9556`, `GCodeViewer.cpp:2466-2475`); "Only the extrusions and travels cast: the option markers are indicators, not material" (`ViewerImpl.cpp:1526-1533`); caster ribbon and Bayer translucent discard (`ShadersES.hpp:232-300`); Static cache key `GCodeViewer::shadow_casters_signature` (`GCodeViewer.cpp:2446-2464`). |
+| Toolpath receivers | `_render_gcode` binds the depth map on unit 4, sets `shadow_light_vp`, intensity `0.35`, texel `1/2048` when valid, else identity and intensity `0` (`GLCanvas3D.cpp:10082-10088`); opaque `render_scene` (`GCodeViewer.cpp:2185-2199`); viewer uniforms `ViewerImpl.cpp:2265-2274`; 5x5 PCF with slope bias `mix(0.0004, 0.004, 1-NdotL)` (`ShadersES.hpp:345-376`); opaque output `clamp(c + gloss)` (`ShadersES.hpp:449-452`). |
+| Translucent pass after AO | `_render_ssao_pass` runs at `GLCanvas3D.cpp:2976-2979`, then Preview `_render_gcode_translucent` at `2981-2984`; translucent pass binds the same shadow map (`GLCanvas3D.cpp:10104-10109`); viewer translucent render (`ViewerImpl.cpp:2568-2575`) and premultiplied output (`ShadersES.hpp:454-459`); `GCodeViewer::render_translucent_toolpaths` (`GCodeViewer.cpp:3232-3240`); centre-of-mass after AO (`GLCanvas3D.cpp:2986-2987`); FXAA last (`GLCanvas3D.cpp:2989-2991`). |
+| Layer-slider drag rule | **Not found in source.** The Preview path calls `_render_shadows` and `_render_gcode` unconditionally (`GLCanvas3D.cpp:2918-2935`) and SSAO/translucent/FXAA unconditionally (`2976-2991`); `_render_gcode_overlay` only updates layers z-range and posts `EVT_GLCANVAS_UPDATE` when the slider is dirty (`GLCanvas3D.cpp:10134-10140`), with no realistic-effect switch-off found. |
+
 ### Shadows: Static versus Orbit
 
 Both modes build the same orthographic light and the same map; only the light direction and cache
