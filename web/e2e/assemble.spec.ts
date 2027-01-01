@@ -12,7 +12,6 @@ import {
   viewport,
   panel as measurePanel,
   selection as measureSelection,
-  position,
   clickWorld,
   screenPoint,
   selectBoth,
@@ -28,6 +27,10 @@ const selection = (page: Parameters<typeof measureSelection>[0], index: 0 | 1) =
 async function saveProject(page: Parameters<typeof panel>[0], path: string) {
   await downloadProjectFile(page, path);
 }
+
+/** The moved cube's world position; with two objects selected the sidebar shows the group fields. */
+const cubeAt = async (page: Parameters<typeof panel>[0]) =>
+  (await uiProbe(page)).objects[1].instances[0].matrix.slice(12, 15).map((value) => value.toFixed(2));
 
 function savedCubeTransform(path: string): number[] {
   const model = strFromU8(unzipSync(readFileSync(path))["3D/3dmodel.model"]);
@@ -66,10 +69,7 @@ test("Assemble opens with Y, picks two faces, applies a face action, saves, undo
   const center = panel(page).getByRole("button", { name: "Center coincidence", exact: true });
   await expect(center).toBeEnabled();
   await center.click();
-  await expect.poll(async () => Number(await position(page, "X").inputValue())).toBeGreaterThan(111);
-  await expect(position(page, "X")).toHaveValue("112.92");
-  await expect(position(page, "Y")).toHaveValue("110.00");
-  await expect(position(page, "Z")).toHaveValue("5.00");
+  await poll(() => cubeAt(page)).toEqual(["112.92", "110.00", "5.00"]);
 
   const saved = testInfo.outputPath("assembled.3mf");
   await saveProject(page, saved);
@@ -79,9 +79,7 @@ test("Assemble opens with Y, picks two faces, applies a face action, saves, undo
   expect(moved[11]).toBeCloseTo(5, 5);
 
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(position(page, "X")).toHaveValue("140.00");
-  await expect(position(page, "Y")).toHaveValue("110.00");
-  await expect(position(page, "Z")).toHaveValue("5.00");
+  await poll(() => cubeAt(page)).toEqual(["140.00", "110.00", "5.00"]);
   const undone = testInfo.outputPath("undone.3mf");
   await saveProject(page, undone);
   const restored = savedCubeTransform(undone);
@@ -90,7 +88,7 @@ test("Assemble opens with Y, picks two faces, applies a face action, saves, undo
   expect(restored[11]).toBeCloseTo(5, 5);
 
   await page.keyboard.press("ControlOrMeta+y");
-  await expect(position(page, "X")).toHaveValue("112.92");
+  await poll(() => cubeAt(page)).toEqual(["112.92", "110.00", "5.00"]);
   await panel(page).getByRole("button", { name: "Done", exact: true }).click();
   await expect(panel(page)).toHaveCount(0);
 });
@@ -143,9 +141,7 @@ test("Assemble fields ignore an unchanged blur and X/Y/Z refresh after move and 
   await expect(parallel).toHaveValue("8.00");
   await parallel.focus();
   await page.keyboard.press("Tab");
-  await expect(position(page, "X")).toHaveValue("140.00");
-  await expect(position(page, "Y")).toHaveValue("110.00");
-  await expect(position(page, "Z")).toHaveValue("5.00");
+  await poll(() => cubeAt(page)).toEqual(["140.00", "110.00", "5.00"]);
 
   await panel(page).getByRole("combobox", { name: "Mode", exact: true }).selectOption("point");
   await shiftPoint(page, D_TOP);
@@ -157,13 +153,13 @@ test("Assemble fields ignore an unchanged blur and X/Y/Z refresh after move and 
   await expect(panel(page).getByRole("spinbutton", { name: "Distance Z", exact: true })).toBeDisabled();
   await x.focus();
   await page.keyboard.press("Tab");
-  await expect(position(page, "X")).toHaveValue("140.00");
+  await poll(() => cubeAt(page)).toEqual(["140.00", "110.00", "5.00"]);
   await x.fill("30");
   await x.press("Enter");
-  await expect(position(page, "X")).toHaveValue("142.00");
+  await poll(() => cubeAt(page)).toEqual(["142.00", "110.00", "5.00"]);
   await expect(x).toHaveValue("30.00");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(position(page, "X")).toHaveValue("140.00");
+  await poll(() => cubeAt(page)).toEqual(["140.00", "110.00", "5.00"]);
   await poll(() => selection(page, 0).textContent()).toBe("None");
   await shiftPoint(page, D_TOP);
   await poll(() => selection(page, 0).textContent()).toBe("Point on plane");

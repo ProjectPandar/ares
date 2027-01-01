@@ -409,7 +409,7 @@ test("Object coordinates move each selected copy along its own rotation", async 
   // moves along its own rotation (`Selection::translate`, `Selection.cpp:1283-1297`).
   await list.locator(".object-row:not(.plate-row)").first().click();
   await coordinates(page).selectOption("object");
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await gizmoButton(page, "Move").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "move", coordinates: "object" });
   const before = await matrices(page);
@@ -440,7 +440,7 @@ test("Object coordinates move a turned and a mirrored copy along their own axes 
   await setField(page, "Rotate (relative)", "Z", "45");
   await list.locator(".object-row:not(.plate-row)").first().click();
   await coordinates(page).selectOption("object");
-  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await gizmoButton(page, "Move").click();
   await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "move", coordinates: "object" });
   const box = (await canvas(page).boundingBox())!;
