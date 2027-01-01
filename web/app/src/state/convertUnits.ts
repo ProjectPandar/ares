@@ -110,7 +110,7 @@ export async function convertUnits(targets: readonly FilamentSelection[], conver
     } else {
       const selected = refreshed.objects.slice(-objects.length).map(({ id }) => ({ object: id }));
       useApp.setState({
-        selectedObject: selected[0]?.object ?? null,
+        selectedObject: selected.at(-1)?.object ?? null,
         selectedInstance: null,
         filamentSelection: selected,
       });

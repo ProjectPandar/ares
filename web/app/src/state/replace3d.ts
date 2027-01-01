@@ -71,44 +71,6 @@ export async function replace3dFile(object: number, volume: number, file: File) 
   }
 }
 
-/** `Plater::priv::replace_with_stl` (`Plater.cpp:11940-11985`, `:11829-11925`). */
-export async function replace3dFile(object: number, volume: number, file: File) {
-  const { plater, currentPlate } = useApp.getState();
-  if (!plater) return false;
-  let handle: { handleId: number } | null;
-  try {
-    handle = await readReplacement(file);
-  } catch (error) {
-    useApp.setState({ loadError: errorText(error) });
-    return false;
-  }
-  if (!handle) return false;
-  takeSnapshot("Replace with 3D file");
-  try {
-    const result = await plater.replaceVolumeWithModelFile(
-      object,
-      volume,
-      handle.handleId,
-      file.name,
-      keepPaintingAfterMeshChange(),
-    );
-    if (result.outcome === "tooManyVolumes") {
-      await discardSnapshot();
-      await showNotice("Error during replacement", "Unable to replace with more than one volume");
-      return false;
-    }
-    if (!(await applyRefreshed(plater, result.layout, currentPlate))) {
-      await discardSnapshot();
-      return false;
-    }
-    return true;
-  } catch (error) {
-    await discardSnapshot();
-    useApp.setState({ loadError: errorText(error) });
-    return false;
-  }
-}
-
 /** `Plater::priv::replace_all_with_stl` (`Plater.cpp:12050-12095`): every selected part is replaced by the chosen file with the name of its source file. */
 export async function replaceAll3dFiles(parts: readonly { object: number; volume: number }[], files: readonly File[]) {
   const lines: string[] = [];
