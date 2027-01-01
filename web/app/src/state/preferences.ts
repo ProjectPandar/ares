@@ -6,6 +6,8 @@ export type MouseDragAction = 0 | 1 | 2;
 export interface PreferencesConfig {
   /** `keep_painting` ("Keep painted feature after mesh change", Preferences.cpp:2376-2377). */
   keepPainting: boolean;
+  /** Indices of the tips already shown (hints.cereal). */
+  shownTips: number[];
   /** `auto_calculate_flush` (`AppConfig.cpp:536-538`). */
   autoCalculateFlush: AutoCalculateFlush;
   /** `auto_arrange` (`AppConfig.cpp:512-513`). */
@@ -49,6 +51,7 @@ export interface PreferencesConfig {
 /** `AppConfig::set_defaults` values (`AppConfig.cpp:512-538`). */
 export const DEFAULT_PREFERENCES: PreferencesConfig = {
   keepPainting: false,
+  shownTips: [],
   autoCalculateFlush: "all",
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
