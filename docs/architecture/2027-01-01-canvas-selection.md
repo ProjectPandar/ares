@@ -25,3 +25,9 @@ Ares today ignores mouse modifiers and the open tool in picking: any left click 
 ## Source and window
 
 No case differs between the cited source and the 2.5.5 window. The window confirms the source rules: Ctrl on a selected object removes it; a plain click on an already selected object leaves a multi-selection intact; Alt selects one part and only removes it when another part of the same copy is selected; switching from a modifier/part to a normal part resets to Instance mode; Ctrl is ignored while Rotate is open but works while Move is open; Shift and an open tool with Ctrl prevent empty-space deselection.
+
+## Open difference
+
+| open row | original | Ares today | source |
+| --- | --- | --- | --- |
+| selection moment | selects at mouse DOWN on a volume (`GLCanvas3D.cpp:5208-5267`) | selects at mouse UP without a drag (`picking.ts`, 4 px threshold) | `GLCanvas3D.cpp:5208-5267`, `web/app/src/viewport/picking.ts` |
