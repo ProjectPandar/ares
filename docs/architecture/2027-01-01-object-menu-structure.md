@@ -204,3 +204,16 @@ command:
 3. **S3 — Replace all with 3D files…** Core command plus the multi-selection/part entry; the original asks for a folder and matches by file name; in the browser several files are chosen.
 
 Entries deferred by source conditions (for example `Edit text`/`Edit SVG` only on text/SVG parts, `Fill bed with instances` only from the object menu's Instances submenu) remain source-gated when implemented.
+
+## TODO 828 selection table (before code)
+
+| Command | Selection kind | Original source | What the original changes | Existing Ares core |
+| --- | --- | --- | --- | --- |
+| Center | one part | `Plater.cpp:10965-10968` → `Selection.cpp:543-555`; `move_to_center` `:1250-1281` Volume branch | volume offset (volume transform translation) by `plate_center - selection bbox center`; instance untouched | none for parts (`center_object` / `center_objects` only shift instances) |
+| Center | several parts of one object | `Selection.cpp:543-555`, `:1250-1281` Volume branch over the selected volumes | each selected volume offset by the shared displacement of the union bbox | none for parts |
+| Center | several objects or copies | `Plater.cpp:10965-10968` → `Selection.cpp:543-555` Instance branch; `move_to_center` `:1250-1281` | instance offset for each fully selected instance (all instances of selected objects); volume offset only for partial-instance selection | `center_objects` (and `center_object` for one object) |
+| Mirror X/Y/Z | one part | `Plater.cpp:10975-10978` → `GLCanvas3D::mirror_selection` `:3216-3226` → `Selection.cpp:1716-1720` → `scale_and_translate` `:1635-1714` single-volume/modifier branch | volume matrix (mirror sign in volume scale and its translation), then `do_mirror` `GLCanvas3D.cpp:6142-6190` writes the volume transformation | none for parts (`mirror(object, instance, axis)` only mirrors the instance) |
+| Mirror X/Y/Z | several parts of one object | same path, `scale_and_translate` `:1635-1714` non-single-volume branch (`transform_volume_relative`, world) | each selected volume matrix scaled around the dragging center (world relative) | none for parts |
+| Mirror X/Y/Z | several objects or copies | `scale_and_translate` `:1635-1714` Instance branch; `do_mirror` `GLCanvas3D.cpp:6142-6190` | instance matrix (scale sign, offset) and assemble transform; all selected instances | `mirror` for one instance; multi-object loop absent |
+| Scale to build volume | one part / several parts | `Plater.cpp:11133-11153`; `can_scale_to_print_volume` `:14936-14945`; `Selection.cpp:1489-1588` | does nothing for Volume mode (`get_mode() != Volume` in the predicate) | none needed for parts |
+| Scale to build volume | several objects or copies | `Plater.cpp:11133-11153`; `Selection.cpp:1489-1588` `fit_rectangle` `:1511-1532`, `fit_circle` `:1534-1569` | one joint scale and translation on every selected instance (rectangle: largest `min(sx,sy,sz)`; circle: enclosing circle of the selection hull), then ground z | `scale_to_fit(object, instance)` only fits one full instance; no multi-object selection form |
