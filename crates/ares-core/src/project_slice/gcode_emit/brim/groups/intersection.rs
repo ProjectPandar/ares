@@ -38,10 +38,7 @@ pub(super) fn positive_volume(
             let bbox = geometry::BoundingBox::from_expolygons(&expanded);
             Ok((expanded, bbox))
         };
-        #[cfg(all(
-            feature = "parallel",
-            any(not(target_arch = "wasm32"), feature = "wasm-threads")
-        ))]
+        #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
         let processed: Vec<_> = if layers.len() > 1 {
             use rayon::prelude::*;
             layers
@@ -51,10 +48,7 @@ pub(super) fn positive_volume(
         } else {
             layers.iter().map(expand).collect::<Result<Vec<_>, _>>()?
         };
-        #[cfg(not(all(
-            feature = "parallel",
-            any(not(target_arch = "wasm32"), feature = "wasm-threads")
-        )))]
+        #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
         let processed: Vec<_> = layers.iter().map(expand).collect::<Result<Vec<_>, _>>()?;
         processed.into_iter().unzip()
     } else {

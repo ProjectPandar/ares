@@ -288,10 +288,7 @@ pub(super) fn append_areas(
         }))
     };
 
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     if ironing_areas.len() > 1 {
         use rayon::prelude::*;
         let results: Vec<Result<Option<FillExtrusionCollection>, SliceError>> =

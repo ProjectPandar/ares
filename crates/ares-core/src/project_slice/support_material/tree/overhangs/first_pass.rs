@@ -313,10 +313,7 @@ fn visit_polygons<T: Send>(
     check: impl Fn(usize) -> Result<T, SliceError> + Send + Sync,
     mut merge: impl FnMut(usize, T),
 ) -> Result<(), SliceError> {
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     if len >= 4 && rayon::current_thread_index().is_none() && rayon::current_num_threads() > 1 {
         for (index, result) in crate::parallel::par_range_map_ordered_try(len, cancel, check)?
             .into_iter()

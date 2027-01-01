@@ -136,20 +136,14 @@ pub(in crate::project_slice) fn estimate_object(
             scale,
         )
     };
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     let evaluated: Vec<Vec<EvaluatedSeg>> = if layers.len() > 1 {
         use rayon::prelude::*;
         (0..layers.len()).into_par_iter().map(eval_one).collect()
     } else {
         (0..layers.len()).map(eval_one).collect()
     };
-    #[cfg(not(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    )))]
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
     let evaluated: Vec<Vec<EvaluatedSeg>> = (0..layers.len()).map(eval_one).collect();
 
     // Stage 3: Sequential chained `curled_height` scalar recurrence.

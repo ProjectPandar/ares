@@ -80,18 +80,12 @@ pub(in crate::project_slice) fn prepare_current_layer_bridge_context(
         )?;
         Ok((deep, unsupported))
     };
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     let ((deep_res, total_res), exp_res) = rayon::join(
         || rayon::join(build_deep, || closing(total_fill_area, scaled_epsilon)),
         || closing(expansion_area, scaled_epsilon),
     );
-    #[cfg(not(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    )))]
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
     let ((deep_res, total_res), exp_res) = (
         (build_deep(), closing(total_fill_area, scaled_epsilon)),
         closing(expansion_area, scaled_epsilon),

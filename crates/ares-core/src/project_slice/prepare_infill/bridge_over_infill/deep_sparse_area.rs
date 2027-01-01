@@ -76,15 +76,9 @@ pub(in crate::project_slice) fn gather_deep_sparse_infill_area(
         let ns = union_expolygons(&non_sparse, &[])?;
         closing_ex(&ns, scaled_epsilon, JoinType::Miter, MITER_LIMIT)
     };
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     let (sparse_res, non_sparse_res) = rayon::join(build_sparse, build_non_sparse);
-    #[cfg(not(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    )))]
+    #[cfg(not(all(feature = "parallel", not(target_arch = "wasm32"))))]
     let (sparse_res, non_sparse_res) = (build_sparse(), build_non_sparse());
     let sparse = sparse_res?;
     if sparse.is_empty() {

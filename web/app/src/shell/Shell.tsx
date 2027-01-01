@@ -1,6 +1,5 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { useCallback } from "react";
-import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type DragEvent, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
 import { useAutoReslice } from "../state/autoReslice";
 import { cancelStepImport, resolveStepImport } from "../state/importSession";

@@ -96,10 +96,7 @@ pub(super) fn mark_boundary_segments_touching_infill(
             Ok(())
         };
 
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     {
         let total_points: usize = paths.iter().flatten().map(Vec::len).sum();
         if total_points >= 8_192 && paths.len() >= 16 {
@@ -123,10 +120,7 @@ pub(super) fn mark_boundary_segments_touching_infill(
     process_slice(paths, intersections)
 }
 
-#[cfg(all(
-    feature = "parallel",
-    any(not(target_arch = "wasm32"), feature = "wasm-threads")
-))]
+#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
 fn merge_intersections(dst: &mut [Intersection], src: &[Intersection]) {
     for (d, s) in dst.iter_mut().zip(src) {
         if s.consumed {

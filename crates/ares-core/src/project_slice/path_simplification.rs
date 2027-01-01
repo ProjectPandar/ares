@@ -82,10 +82,7 @@ pub(in crate::project_slice) fn simplify_support_layers(
         .iter_mut()
         .flat_map(|layers| layers.iter_mut())
         .collect::<Vec<_>>();
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     if all_layers.len() > 1 {
         use rayon::prelude::*;
         all_layers.into_par_iter().for_each(|layer| {

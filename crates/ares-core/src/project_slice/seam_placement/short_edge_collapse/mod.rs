@@ -126,10 +126,7 @@ fn accumulate_min_dot(face: [u32; 3], normal: Vec3, vertex_normals: &[Vec3], min
 }
 
 fn decimation_inputs(mesh: &IndexedMesh) -> (Vec<[i32; 3]>, Vec<f32>) {
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     if mesh.indices.len() >= 16_384 && rayon::current_num_threads() > 1 {
         return rayon::join(|| face_neighbors(mesh), || min_vertex_dot_products(mesh));
     }
@@ -143,10 +140,7 @@ fn min_vertex_dot_products(mesh: &IndexedMesh) -> Vec<f32> {
     // uses (b-a, c-b) and the result is normalized twice).
     let vertex_normals = nelson_max_normals(mesh);
     let mut min_vertex_dot_product = vec![1.0_f32; mesh.vertices.len()];
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     if mesh.indices.len() >= 16_384 && rayon::current_num_threads() > 1 {
         use rayon::prelude::*;
         let face_normals: Vec<Vec3> = mesh

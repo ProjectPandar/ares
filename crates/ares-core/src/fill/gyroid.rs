@@ -271,10 +271,7 @@ fn make_gyroid_waves(
             origin,
         )
     };
-    #[cfg(all(
-        feature = "parallel",
-        any(not(target_arch = "wasm32"), feature = "wasm-threads")
-    ))]
+    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
     if end_index - first_index >= 32 {
         use rayon::prelude::*;
         let results: Vec<Result<Polyline, ClipperError>> = (first_index..end_index)
