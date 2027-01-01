@@ -67,18 +67,20 @@ test("a slice result that reaches an open Preview leaves the main thread respons
   await expect(viewport.locator("canvas")).toBeVisible();
   // From the open Preview until the task that sets the toolpaths, which writes data-segment-sizes.
   const started = await page.evaluate(() => {
-    const beat = { last: performance.now(), maxGap: 0, beats: 0, done: false };
+    const beat = { last: performance.now(), maxGap: 0, beats: 0, done: false, long: [] as [number, string | null][] };
     (window as unknown as { beat: typeof beat }).beat = beat;
-    const timer = setInterval(() => {
-      const now = performance.now();
-      beat.maxGap = Math.max(beat.maxGap, now - beat.last);
-      beat.last = now;
+    const measure = () => {
+      const gap = performance.now() - beat.last;
+      beat.maxGap = Math.max(beat.maxGap, gap);
+      if (gap > 50) beat.long.push([Math.round(gap), document.querySelector("[data-testid=status]")!.textContent]);
+      beat.last += gap;
       beat.beats += 1;
-    }, 16);
+    };
+    const timer = setInterval(measure, 16);
     const view = document.querySelector(".tab-pane:not([hidden]) [data-testid=viewport]")!;
     new MutationObserver((_, observer) => {
       if (!view.hasAttribute("data-segment-sizes")) return;
-      beat.maxGap = Math.max(beat.maxGap, performance.now() - beat.last);
+      measure();
       beat.done = true;
       clearInterval(timer);
       observer.disconnect();
@@ -93,17 +95,18 @@ test("a slice result that reaches an open Preview leaves the main thread respons
   await expect(viewport).toHaveAttribute("data-segment-sizes", { timeout: 480_000 });
   await expect(status).toContainText("Slice complete");
   const beat = await page.evaluate(
-    () => (window as unknown as { beat: { maxGap: number; beats: number; done: boolean } }).beat,
+    () => (window as unknown as { beat: { maxGap: number; beats: number; done: boolean; long: unknown[] } }).beat,
   );
   const sizes = Number((await viewport.getAttribute("data-segment-sizes"))!.split(":")[0]);
   writeFileSync(
     `${artifacts}result.json`,
-    `${JSON.stringify({ project: info.project.name, maxGapMs: beat.maxGap, beats: beat.beats, segmentSizes: sizes }, null, 2)}\n`,
+    `${JSON.stringify({ project: info.project.name, maxGapMs: beat.maxGap, longGaps: beat.long, beats: beat.beats, segmentSizes: sizes }, null, 2)}\n`,
   );
 
   expect(beat.done).toBe(true);
-  expect(beat.maxGap, `no main-thread stall over ${MAX_GAP_MS} ms when the slice result reaches Preview`).toBeLessThan(
-    MAX_GAP_MS,
-  );
+  expect(
+    beat.maxGap,
+    `no main-thread stall over ${MAX_GAP_MS} ms until the slice result is shown; stalls and status: ${JSON.stringify(beat.long)}`,
+  ).toBeLessThan(MAX_GAP_MS);
   expect(errors).toEqual([]);
 });

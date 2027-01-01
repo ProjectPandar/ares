@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import { runWasmOpt } from "../packages/ares-wasm-js/scripts/wasm-opt.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const outDir = `${repositoryRoot}target/web-e2e/panic-probe`;
@@ -17,7 +18,17 @@ const run = (command, args, env = process.env) =>
 
 run(
   "cargo",
-  ["build", "-p", "ares-wasm", "--target", "wasm32-unknown-unknown", "--profile", "wasm-release", "--features", "panic-probe"],
+  [
+    "build",
+    "-p",
+    "ares-wasm",
+    "--target",
+    "wasm32-unknown-unknown",
+    "--profile",
+    "wasm-release",
+    "--features",
+    "panic-probe",
+  ],
   wasmEnv,
 );
 run("wasm-bindgen", [
@@ -43,6 +54,7 @@ run("wasm-bindgen", [
   outDir,
   "target/wasm32-unknown-unknown/wasm-release/ares_cad.wasm",
 ]);
+runWasmOpt(`${outDir}/ares_wasm_bg.wasm`, repositoryRoot);
 await build({
   configFile: false,
   publicDir: false,

@@ -18,12 +18,12 @@ TREE=3333333333333333333333333333333333333333
 # A complete suite reports more JSON than Linux accepts in one argument or
 # environment variable (128 KiB), so every check run carries a long summary.
 write_mocks() {
-  local dir="$1" parity_conclusion="$2"
+  local dir="$1" parity_conclusion="$2" cancelled="${3:-}"
   mkdir -p "$dir"
-  python3 - "$dir" "$parity_conclusion" "$BASE" "$HEAD" "$TREE" <<'PYEOF'
+  python3 - "$dir" "$parity_conclusion" "$BASE" "$HEAD" "$TREE" "$cancelled" <<'PYEOF'
 import json, sys
 
-out, parity_conclusion, base, head, tree = sys.argv[1:]
+out, parity_conclusion, base, head, tree, cancelled = sys.argv[1:]
 names = [
     "fast-checks", "rust-wasm-check", "rust-clippy", "rust-cli-nonlinux-check",
     "rust-nonparity", "tier1-gate", "build-parity", "web-build", "web-streaming",
@@ -40,6 +40,8 @@ runs = [
     }
     for i, name in enumerate(names)
 ]
+if cancelled:
+    runs.append({"id": len(runs), "name": cancelled, "status": "completed", "conclusion": "cancelled"})
 documents = {
     "pr": {
         "base": {"ref": "main", "sha": base},
@@ -69,5 +71,16 @@ reuse_reason=pr-full-suite-passed"
 
 write_mocks "$RUN/failed" failure
 expect_reuse "$RUN/failed" "reuse_pr_checks=true
+reuse_complete_suite=false
+reuse_reason=pr-checks-passed"
+
+# An earlier run of the pull request that was cancelled before its shards started.
+write_mocks "$RUN/unexpanded" success 'parity-official (${{ matrix.shard }}/8)'
+expect_reuse "$RUN/unexpanded" "reuse_pr_checks=true
+reuse_complete_suite=true
+reuse_reason=pr-full-suite-passed"
+
+write_mocks "$RUN/cancelled" success "parity-official (2/8)"
+expect_reuse "$RUN/cancelled" "reuse_pr_checks=true
 reuse_complete_suite=false
 reuse_reason=pr-checks-passed"

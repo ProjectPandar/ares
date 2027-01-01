@@ -72,8 +72,8 @@ export function buildToolpathMesh(toolpaths: Toolpaths, material: THREE.ShaderMa
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(new Uint8Array(VERTEX_DATA), 1));
   geometry.setIndex(INDEX_DATA);
-  // applyEnabled writes into this attribute: a copy keeps `Toolpaths.textures` for the next mesh of the same toolpaths.
-  geometry.setAttribute("aSegment", new THREE.InstancedBufferAttribute(segments.slice(), 1));
+  // applyEnabled writes the drawn segments into this attribute before the mesh shows.
+  geometry.setAttribute("aSegment", new THREE.InstancedBufferAttribute(new Uint32Array(segments.length), 1));
   geometry.instanceCount = segments.length;
   geometry.boundingBox = bounds;
   // The template "position" holds vertex ids, not coordinates; the renderer's
