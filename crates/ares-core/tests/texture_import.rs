@@ -9,6 +9,8 @@ use serde_json::Value;
 
 #[path = "texture_import/archive.rs"]
 mod archive;
+#[path = "texture_import/edge.rs"]
+mod edge;
 #[path = "texture_import/png_glb.rs"]
 mod png_glb;
 
