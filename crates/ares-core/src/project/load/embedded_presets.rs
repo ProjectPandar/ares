@@ -112,11 +112,7 @@ pub(super) fn load(
         let Some(name) = preset_name(&raw, kind)? else {
             continue;
         };
-        let from = raw
-            .get("from")
-            .and_then(RawConfigValue::token)
-            .unwrap_or_else(|| "project".to_owned());
-        let bytes = crate::project::export::write_preset_config(&raw, &name, &version, &from)?;
+        let bytes = crate::project::export::write_preset_config(&raw, &name, &version, "project")?;
         presets.push(ProjectPreset { kind, name, bytes });
     }
     Ok(presets)

@@ -257,10 +257,10 @@ fn append_project_documents(
                 &record.config.0,
                 &record.name,
                 &record.version,
-                if matches!(preset_origin, OpenedOrigin::External) {
-                    "User"
-                } else {
-                    "project"
+                match preset_origin {
+                    OpenedOrigin::External => "User",
+                    OpenedOrigin::ProjectEmbedded => "project",
+                    OpenedOrigin::System | OpenedOrigin::User => "project",
                 },
             )?,
         };

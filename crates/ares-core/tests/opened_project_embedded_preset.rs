@@ -1,6 +1,6 @@
 //! The page installs the project's own preset text (7 keys of P2 PLA), not the completed preset.
 
-use std::io::Read;
+use std::io::{Cursor, Read, Write};
 
 use ares_core::{
     ConfigOverrides, GuiProfileSliceRequest, LoadStrategy, Placement, PlaterSession,
@@ -144,10 +144,15 @@ async fn opening_a_project_replaces_the_former_projects_embedded_preset() {
         overrides: &overrides,
         placement: Placement::None,
     };
+    let imported = import_three_mf(
+        PROJECT,
+        LoadStrategy::LOAD_MODEL | LoadStrategy::LOAD_CONFIG | LoadStrategy::ADD_DEFAULT_INSTANCES,
+        request,
+    )
+    .await
+    .unwrap();
     let session =
-        PlaterSession::load_with_profiles(PROJECT.to_vec(), GuiProfileSliceRequest(request))
-            .await
-            .unwrap();
+        PlaterSession::from_import_with_presets(imported, "p2-list.3mf", &catalog, &[]).unwrap();
     let presets = session.opened_presets().unwrap();
     let document = presets
         .documents
@@ -156,4 +161,53 @@ async fn opening_a_project_replaces_the_former_projects_embedded_preset() {
         .unwrap();
     let saved: Value = serde_json::from_str(&document.document).unwrap();
     assert_eq!(saved["nozzle_temperature"], json!(["210"]));
+}
+
+#[tokio::test]
+async fn an_embedded_preset_text_saying_user_stays_project_embedded() {
+    let mut source = zip::ZipArchive::new(Cursor::new(PROJECT)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..source.len() {
+        let mut entry = source.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        if entry.name() == "Metadata/filament_settings_1.config" {
+            let mut value: Value = serde_json::from_slice(&bytes).unwrap();
+            value["from"] = json!("User");
+            bytes = serde_json::to_vec(&value).unwrap();
+        }
+        output
+            .start_file(entry.name(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    let project = output.finish().unwrap().into_inner();
+    let catalog = catalog();
+    let overrides = ConfigOverrides::default();
+    let request = ProfileSliceRequest {
+        filename: "p2-list.3mf",
+        catalog_json: &catalog,
+        selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::None,
+    };
+    let imported = import_three_mf(
+        &project,
+        LoadStrategy::LOAD_MODEL | LoadStrategy::LOAD_CONFIG | LoadStrategy::ADD_DEFAULT_INSTANCES,
+        request,
+    )
+    .await
+    .unwrap();
+    let session =
+        PlaterSession::from_import_with_presets(imported, "p2-list.3mf", &catalog, &[]).unwrap();
+    let presets = session.opened_presets().unwrap();
+    let document = presets
+        .documents
+        .iter()
+        .find(|document| document.name == "P2 PLA")
+        .unwrap();
+    assert_eq!(document.origin, ares_core::OpenedOrigin::ProjectEmbedded);
+    let saved: Value = serde_json::from_str(&document.document).unwrap();
+    assert_eq!(saved["from"], json!("project"));
 }
