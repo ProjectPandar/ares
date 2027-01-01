@@ -120,3 +120,21 @@ test("the selected object corner lines are yellow in the assembly view", async (
   await expect.poll(() => count([255, 255, 0])).toBeGreaterThan(0);
   await expect.poll(() => count([255, 255, 255])).toBe(0);
 });
+
+test("the assembly View menu disables Prepare-only rows and restores them after Return", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openProject(page, TWO_GAP);
+  const open = () =>
+    page.getByRole("toolbar", { name: "Canvas toolbar" }).getByRole("button", { name: "View menu" }).click();
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await open();
+  const menu = page.getByRole("menu", { name: "View menu" });
+  for (const name of ["3D Navigator", "Axes", "Gridlines", "Overhangs", "Labels", "Focus mode", "Center of mass"])
+    await expect(menu.getByRole("menuitemcheckbox", { name, exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  await open();
+  for (const name of ["3D Navigator", "Axes", "Gridlines", "Overhangs", "Labels", "Focus mode", "Center of mass"])
+    await expect(menu.getByRole("menuitemcheckbox", { name, exact: true })).toBeEnabled();
+});
