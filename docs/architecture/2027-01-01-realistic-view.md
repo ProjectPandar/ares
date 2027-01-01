@@ -228,24 +228,24 @@ is in a separate program (`web/app/src/viewport/gouraudOutline.ts:8-41`).
 | 14-18 | Top light: normalized dir `(-0.4574957,0.4574957,0.7624929)`, diffuse `0.85*0.6=0.51`, specular `0.35*0.6=0.21`, shininess `32.0` | `gouraud.ts:8-11,24-27`: diffuse `0.8*0.6=0.48`, specular `0.125*0.6=0.075`, shininess `20.0`; vertex spec uses `reflect` with eye position, not Blinn half-vector. |
 | 20-24 | Front light: normalized dir `(0.6985074,0.1397015,0.6985074)`, diffuse `.35*.6=.21`, specular `.12*.6=.072`, shininess `16` | `gouraud.ts:12-13,28-29`: diffuse `.3*.6=.18`, no front specular at all. |
 | 26-27 | `INTENSITY_AMBIENT=0.25`, `WINDOW_REFLECTION_INTENSITY=0.30` (constant is defined; actual reflection expression at 252 uses `0.15+0.15*fresnel` clamped to `0.25`) | Ambient is `.3`; no window reflection. |
-| 29-48 | `PrintVolumeDetection` (rectangle/circle xy and z data) and `SlopeDetection` structs | Present Ares has equivalent print-volume and slope support in `gouraud.ts:43-48,59-85` (and `models.ts:100-133`), but flat alpha 1.0 vs original slope alpha `.8`; also per-extruder printable heights. |
+| 29-48 | `PrintVolumeDetection` (rectangle/circle xy and z data) and `SlopeDetection` structs | Present Ares has equivalent print-volume and slope support in `gouraud.ts:43-48,59-85` (and `models.ts:100-133`), plus per-extruder printable heights. |
 | 50-60 | Uniforms: colour, colour-clip planes, slope, `is_outline`, `translucent_filament`, `translucent_gloss`, depth sampler / `msaa_samples`, `screen_size` | Main Ares material has colour/slope/print volume, no colour-clip plane logic, no translucent filament/gloss, no outline path in same program (separate `gouraudOutline.ts`). |
 | 62-75 | Environment map (if `ENABLE_ENVIRONMENT_MAP`), print volume | No environment map in present Ares. |
 | 77-95 | `z_far`, `z_near`, `enable_ssao` (dead uniform), `lighting_model`/`world_up_eye` (Design studio), shadow map uniforms, `use_static_light`/`static_light_dir`, `top_light_dir()` chooses static or eye default | None of shadow/static/studio/SSAO exists; `gouraud.ts` always uses constant top light. |
 | 97-103 | Varyings: clipping dots, colour clip dot, `world_pos`, `world_normal_z`, `eye_normal`, `eye_position` | Ares Gouraud passes `vWorldPos`, `vWorldNormalZ`, `vIntensity`; no fragment normal or eye-position varyings. |
 | 105-113 | `translucent_filament_color`: `a = 1 - (1-alpha)^(2*0.9/0.4/max(cos_view,0.25))`, returns premultiplied `(diffuse*a + highlight, a)` | Absent. Present Ares writes coloured fragments with normal alpha blending (`models.ts:167-173`); 2.5.5 object pass uses `GL_ONE, ONE_MINUS_SRC_ALPHA` for translucent filaments (`3DScene.cpp:1245-1250,1352-1355,1399-1402`). |
 | 115-118 | `getBackfaceColor`: luminance `0.2126/0.7152/0.0722`; above `.75` -> dark blue-grey, else white for silhouette backfaces | Ported in outline shader (`gouraudOutline.ts:122-124`); same formula. |
-| 120-202 | Silhouette detection: tolerance from `z_far/z_near`, 4 depth taps per direction (`x0..x3`, `r0/r1` second-difference), max of horizontal/vertical, `INFLATE=1` makes thicker, per-sample average using multisample depth or single sample | `gouraudOutline.ts:63-124` uses same 4-tap second difference and `INFLATE=1`, but non-MSAA single sample and tolerance `k=0.5` (`gouraudOutline.ts:83`) instead of `phong.fs:162`'s `k=0.04`; separate outline depth FBO is `FloatType` depth in `outlinePass.ts:27-34`. |
+| 120-202 | Silhouette detection: tolerance from `z_far/z_near`, 4 depth taps per direction (`x0..x3`, `r0/r1` second-difference), max of horizontal/vertical, `INFLATE=1` makes thicker, per-sample average using multisample depth or single sample | Ares uses the file's single-sample `sampler2D` branch (`n=1`) with a float depth target (`outlinePass.ts:27-34`) and its fixed `0.5..20000` frustum; `prepare-gouraud-shading.md` records the view-space `0.04` tolerance and float32 depth-quantization floor for that fixed frustum. This is the intended W25 port, not a parity mismatch to repair here. |
 | 204-216 | `compute_ssao_factor` using `dFdx/dFdy` normals/depth — **never called**; `enable_ssao` never read | Not present; do not port. SSAO is the post-process `ssao.fs`. |
 | 218-222 | `soft_circle(p,center,radius,blur)` = `1-smoothstep(radius-blur,radius,dist)` | Absent; needed only by window reflection. |
 | 224-256 | `compute_window_reflection`: reflect top light off normal, project `reflect.xy/(1+max(reflect.z,0.3))*2.2`; blur `0.12 + fwidth(uv).x*1.5`; one circular porthole radius `.5`; Fresnel `pow(1-dot(n,v),1.2)`; facing `smoothstep(-0.4,0.6,reflect.z)`; intensity `window_light*(0.15+0.15*fresnel)*facing`, clamped to `[0,0.25]` | Completely absent; the largest visible Phong difference besides shadows. |
 | 258-285 | `shadow_shade()`: 5x5 PCF on `shadow_map` at `world_pos * shadow_light_vp`; slope bias `mix(0.0004,0.004)`; returns `1 - intensity * occluded/25`; `intensity <=0` returns 1; `proj.z>1` returns 1 | Absent. |
 | 287-306 | `studio_shade`: Design-tab only (`lighting_model==1`): world-hemisphere ambient, key/fill diffuse, 48/24 shininess specular, rim darkening + sheen | Absent; original only uses it when `m_studio_lighting` is set by CAD `DesignCanvas.cpp:91`, not in Prepare/Preview/Assemble. Out of scope for this slice. |
 | 308-319 | Main clipping discard, colour clip plane selection, colour alpha | Ares uses Three clipping planes/colour; no colour-clip-plane branch in `gouraud.ts`; apply parity when touching material only if required by the existing gizmo path. |
-| 321-332 | Slope highlight: `abs(world_pos.z)<0.1` -> LightBlue alpha `.8`; below `slope.normal_z-EPSILON` -> half mix with LightRed alpha `.8` | Present `gouraud.ts:59-66` matches colour but sets alpha `1.0`; parity mismatch adjacent to this work. |
+| 321-332 | Slope highlight: `abs(world_pos.z)<0.1` -> LightBlue alpha `.8`; below `slope.normal_z-EPSILON` -> half mix with LightRed alpha `.8` | Present Ares matches the colour and deliberately writes alpha `1.0`: the original's opaque pass ignores the `0.8`, and the premultiplied WebGL canvas would darken the colour if `0.8` were written (`docs/architecture/prepare-gouraud-shading.md`, last paragraph of "Silhouette, outside-bed darkening and overhang highlight"). |
 | 334-345 | Print-volume outside darkening `mix(color,0,0.3333)` for rect/circle | Present `gouraud.ts:68-79` matches; extruder height darkening lives in `gouraud.fs` (`282-290`), not here. |
 | 347-365 | Fragment lighting: normalize eye normal/view dir; top diffuse `0.25 + NdotL*.51`; Blinn half-vector top spec `.21 * pow(NdotH,32)`; front diffuse `NdotL*.21`; front half-vector spec `.072 * pow(NdotH,16)`; window reflection; SSAO applied in post; `shade=shadow_shade()`; `lit = specular + window_reflection + color.rgb*diffuse` (×`PHONG_BRIGHTNESS`) | Present is vertex Gouraud: top diffuse `.3 + NdotL*.48`; one top spec using `reflect` shininess 20; front diffuse `.18`; no front spec, no window reflection, no shadow, no normal/view per fragment. |
-| 367-376 | Outline branch: apply shade to lit colour, silhouette response `s`, discard if `s<0.01`, mix with backface colour, optional premultiply translucent | Present outline separate pass lacks shade/translucency and uses `k=0.5`. |
+| 367-376 | Outline branch: apply shade to lit colour, silhouette response `s`, discard if `s<0.01`, mix with backface colour, optional premultiply translucent | Present outline separate pass lacks shade/translucency and uses the W25 single-sample tolerance; no outline-tolerance repair is needed for this slice (see `prepare-gouraud-shading.md`). |
 | 377-380 | Environment-map branch if compiled | Absent. |
 | 381-384 | Translucent-filament branch: diffuse `color*diffuse*shade`, optional highlight `(specular+window_reflection)*shade` only when `translucent_gloss`, opacity factor `abs(dot(normal,view_dir))` | Absent; `translucent_gloss` is set from Realistic View (`GLCanvas3D.cpp:9800`), not from `Glossy toolpaths`. |
 | 386 | Opaque output `clamp(lit*shade, 0,1)` with `color.a` | Present `gouraud.ts:86` writes `spec + color*diffuse` without clamp; same for opaque default lighting but no shade. |
@@ -254,6 +254,34 @@ is in a separate program (`web/app/src/viewport/gouraudOutline.ts:8-41`).
 uses `top_light_dir()` and outputs `eye_normal`; `gouraud.fs:72-83` declares shadow uniforms and
 `top_light_dir`, 202-229 implements the same `shadow_shade()`, 291-311 applies shade and
 translucent-filament colour/gloss. The present Ares `gouraud.ts` has none of these.
+
+### Camera distance and eye-space position
+
+`phong.fs` computes `view_dir = normalize(-eye_position)` and both half vectors from it, so the
+result depends on the eye-to-point vector, not only the view direction: a distant camera makes
+`view_dir` nearly constant over the object, while a nearer camera changes the highlight with the
+pixel's position. The original keeps `m_distance = DefaultDistance = 1000.0` (`Camera.hpp:68`,
+`Camera.cpp:31`). `zoom_to_box` changes only `m_zoom` and `target = box.center()` (`Camera.cpp:363-372`);
+wheel/keyboard zoom changes `m_zoom` (`Camera.hpp:105`, `Camera.cpp:108-116`); `select_view` places
+the eye at `target +/- m_distance * direction` (`Camera.cpp:126-154`). Perspective and orthographic
+projection share that same view matrix: in orthographic mode the projection ignores the distance,
+but the camera position is still 1000 mm from the target, so the shader's `eye_position` is the
+point in a view space whose origin is 1000 mm from the target. The only distance change is the
+near-plane pushback in `calc_tight_frustrum_zs_around` when `near_z < FrustrumMinNearZ = 100`
+(`Camera.cpp:543-545`); a normal 256 mm bed at `m_distance = 1000` keeps the eye at 1000 mm.
+
+Ares today has one `THREE.PerspectiveCamera(35, aspect, 0.5, 20000)` (`Viewport.ts:73`) used for
+both the plate view and the axis views; `use_perspective_camera` is stored but no
+`OrthographicCamera` is constructed yet. `zoomToBox` places the camera at
+`center + forward * -1000` and sets `camera.zoom = 1000 / fittedDistance` (`camera.ts:67-69`);
+wheel zoom changes `camera.zoom` and rotation/pan preserve the camera-to-target distance, so Ares'
+eye is 1000 mm from the box center in both its perspective plate view and its perspective axis
+views. `phong.vs` passes `eye_position = (modelViewMatrix * vec4(position, 1.0)).xyz` and the
+fragment uses that varying for `view_dir`, the half vectors, Fresnel and the translucent
+`cos_view`. Thus Ares' shader gets the original's eye-space position (distance 1000 mm, target at
+the box center) for both projections in the original's normal range; the difference between Ares'
+perspective zoom and the original's orthographic projection affects screen projection, not this
+eye-space lighting input, and the near-plane pushback below 100 mm is the only distance edge case.
 
 ## d. Three.js, WebGL2 limits, and what stays as today
 
@@ -379,9 +407,9 @@ translucent-filament colour/gloss. The present Ares `gouraud.ts` has none of the
   outside WebGL and do not trigger scene redraws. Keep this model; do not add an idle loop just to
   make those options non-no-ops. The original's scene cache only exists because wxWidgets/ImGui
   redraws on idle for hover overlays; Ares' DOM overlays and task coalescing do not have that cost.
-- Existing outline implementation stays the single-sample `OutlinePass` until a separate outline
-  parity slice (the tolerance `k=0.5` vs `0.04` difference in table c is real but independent of
-  Realistic View; do not fold it into these slices).
+- Existing outline implementation stays the single-sample `OutlinePass`; its tolerance is the W25
+  single-sample float-depth fixed-frustum port described in `prepare-gouraud-shading.md`, not a
+  mismatch to repair in these slices.
 - Thumbnails stay on their existing `thumbnail` shader and plate-picture path; realistic view,
   shadows, SSAO and FXAA are not applied to them.
 
