@@ -14,8 +14,8 @@ fn replace_all_matches_by_source_filename_and_reports_missing_files() {
     let volumes = session.project().objects()[0].volumes();
     assert_eq!(volumes[0].source_file(), "base-box.stl");
     assert_eq!(volumes[1].source_file(), "overlay-box.stl");
-    let base = read_model_file_geometry(TETRA, "base-box.stl").unwrap();
-    let overlay = read_model_file_geometry(TETRA, "overlay-box.stl").unwrap();
+    let base = read_model_file_geometry("base-box.stl", TETRA).unwrap();
+    let overlay = read_model_file_geometry("overlay-box.stl", TETRA).unwrap();
     let files = [
         ("base-box.stl".to_owned(), base),
         ("overlay-box.stl".to_owned(), overlay),
@@ -35,7 +35,7 @@ fn replace_all_matches_by_source_filename_and_reports_missing_files() {
     let mut missing = PlaterSession::load(PAINTED.to_vec()).unwrap();
     let only_base = [(
         "base-box.stl".to_owned(),
-        read_model_file_geometry(TETRA, "base-box.stl").unwrap(),
+        read_model_file_geometry("base-box.stl", TETRA).unwrap(),
     )];
     let statuses = missing
         .replace_all_with_model_files(&[(0, 0), (0, 1)], &only_base, false)
