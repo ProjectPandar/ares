@@ -343,6 +343,16 @@ Largest parts:
    the edge count (and packing the key) is a pure calculation change;
    expected saving 100–200 ms native and 0.3–0.5 s browser.
 
+### Part C step carried out
+
+Branch `w25/todo806-stl-0101`: `768967fd2d` checks the ASCII `endloop` and
+`endfacet` markers in place (no per-facet `Vec` allocation);
+`b48281be86` reserves `facets * 3` entries for the exact edge map instead of
+`facets * 3 / 2`. Both are pure calculation changes: all **89** STL files in
+`tests/parity` save byte-identical project archives before and after
+(`stl-old-hashes.tsv` vs `stl-new-hashes.tsv`). Core tests: 675 passed,
+1 skipped; `clippy4.sh` all five checks exit 0.
+
 ## Plan: streaming 3MF `<vertices>` and `<triangles>` (repair 3)
 
 The present reader stays for the document skeleton: relationships, metadata,
