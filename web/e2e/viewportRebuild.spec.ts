@@ -126,3 +126,29 @@ test("a preset change that opens a new plater session for an STL keeps the shade
 
   expect(results["process preset"].links, "programs linked by the new plater session").toBe(0);
 });
+
+test("an undo with no tool open draws the scene once", async ({ page }) => {
+  await page.addInitScript(countGl);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(PROJECT);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const object = page.getByTestId("object-list").getByRole("treeitem").nth(1);
+  await object.click();
+  await page.keyboard.press("+");
+  await expect(object).toContainText("×2");
+  await quiet(page);
+  await shownTab(page)
+    .getByTestId("viewport")
+    .evaluate((viewport) => {
+      const view = window as unknown as { draws: number };
+      view.draws = 0;
+      new MutationObserver(() => {
+        if (viewport.hasAttribute("data-drawing")) view.draws += 1;
+      }).observe(viewport, { attributes: true, attributeFilter: ["data-drawing"] });
+    });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(object).not.toContainText("×2");
+  await quiet(page);
+  expect(await page.evaluate(() => (window as unknown as { draws: number }).draws)).toBe(1);
+});
