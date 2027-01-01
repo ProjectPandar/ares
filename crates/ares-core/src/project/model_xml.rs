@@ -10,6 +10,7 @@ use build_transform::BuildTransform;
 
 pub(super) mod build_transform;
 mod document;
+pub(crate) mod stream;
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct ModelDocument<B = Build> {
