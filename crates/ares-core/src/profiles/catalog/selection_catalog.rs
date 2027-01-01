@@ -31,22 +31,18 @@ impl Catalog {
     fn selection_catalog_json(&self, selection: &SelectionInput) -> Result<String, SliceError> {
         let mut selected = BTreeSet::new();
         let mut selected_filaments = Vec::new();
-        for name in [&selection.machine] {
-            self.select_for_catalog(
-                ProfileKind::Machine,
-                name,
-                &mut selected,
-                &mut selected_filaments,
-            )?;
-        }
-        for name in [&selection.process] {
-            self.select_for_catalog(
-                ProfileKind::Process,
-                name,
-                &mut selected,
-                &mut selected_filaments,
-            )?;
-        }
+        self.select_for_catalog(
+            ProfileKind::Machine,
+            &selection.machine,
+            &mut selected,
+            &mut selected_filaments,
+        )?;
+        self.select_for_catalog(
+            ProfileKind::Process,
+            &selection.process,
+            &mut selected,
+            &mut selected_filaments,
+        )?;
         for name in &selection.filaments {
             self.select_for_catalog(
                 ProfileKind::Filament,
