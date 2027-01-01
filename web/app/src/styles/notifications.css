@@ -9,6 +9,9 @@
   max-width: min(420px, calc(100% - 24px));
   pointer-events: none;
 }
+.notifications.layer-height-open {
+  right: 84px;
+}
 .notification {
   display: flex;
   gap: 8px;
