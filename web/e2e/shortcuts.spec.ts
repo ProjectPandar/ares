@@ -203,7 +203,5 @@ test("Lay on Face opens by key on one clicked copy", async ({ page }) => {
   await instance.click();
   await expect(lay).toBeEnabled();
   await page.keyboard.press("f");
-  await expect
-    .poll(async () => JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-gizmo"))!).mode)
-    .toBe("flatten");
+  await expect(lay).toHaveAttribute("aria-pressed", "true");
 });

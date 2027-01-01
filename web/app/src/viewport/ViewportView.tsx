@@ -1,7 +1,7 @@
 import type { MovesView, Scene, Toolpaths, ViewColors } from "@ares-slicer/wasm";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ToolpathFilter } from "./toolpathMesh";
-import { cutAvailability } from "../state/cutOps";
+import { gizmoActivable } from "../state/gizmoAvailability";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys } from "../state/clipboard";
 import { layOnFaceInstance, selectPlate } from "../state/plates";
@@ -25,7 +25,6 @@ import { useColorPainting } from "./useColorPainting";
 import { useSupportPainting } from "./useSupportPainting";
 import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
-import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
@@ -170,21 +169,7 @@ export function ViewportView({
   useEffect(() => {
     if (!viewport || !shown) return;
     const instance = viewport;
-    const canGizmo = (mode: GizmoMode) => {
-      const state = useApp.getState();
-      if (mode === "measure") return measureTargets(state.scene, state.filamentSelection).length > 0;
-      if (mode === "assemble") return measureTargets(state.scene, state.filamentSelection).length >= 2;
-      const object = state.scene?.objects.find(({ id }) => id === state.selectedObject);
-      return (
-        state.selectedObject !== null &&
-        (mode !== "cut" || !!cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
-        (mode !== "brimEars" ||
-          (object !== undefined &&
-            (state.selectedInstance === null
-              ? object.instances.length === 1
-              : state.selectedInstance >= 0 && state.selectedInstance < object.instances.length)))
-      );
-    };
+    const canGizmo = (mode: GizmoMode) => gizmoActivable(useApp.getState(), mode);
     return registerShortcutHost({
       zoomBy: (delta) => instance.zoomBy(delta),
       cameraAxes: () => instance.cameraAxes(),
