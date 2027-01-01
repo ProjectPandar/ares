@@ -210,7 +210,9 @@ impl Catalog {
     ) -> Result<(), SliceError> {
         let kind = ProfileKind::parse(&document.kind)?;
         let key = (kind, document.name.clone());
-        self.insert_with_document(Scope::User, key, document, (None, stored_document))
+        self.insert_with_document(Scope::User, key, document, (None, stored_document))?;
+        self.catalog_changed();
+        Ok(())
     }
 
     pub(in crate::profiles) fn push_import_with_identity(
