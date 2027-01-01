@@ -9,6 +9,7 @@ export const slicer = new AresSlicer({
   worker: new AresWorker(),
   wasmUrl,
   stepWasmUrl,
+  createWorker: () => new AresWorker(),
   onCrash: (message) => useApp.setState({ engine: "error", engineCrash: message }),
 });
 

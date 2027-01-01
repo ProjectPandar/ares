@@ -2,7 +2,13 @@ import { PlaterSession } from "./platerSession.js";
 import { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody } from "./protocol.js";
 import { ProjectSliceSession } from "./projectSliceSession.js";
-import type { AllPlatesInput, AllPlatesStats, SliceResult, ValidationOutcome } from "./toolpaths.js";
+import type {
+  AllPlatesInput,
+  AllPlatesStats,
+  SliceResult,
+  ValidationOutcome,
+  ViewerTextureOptions,
+} from "./toolpaths.js";
 import type {
   AresSlicerOptions,
   CadImportOptions,
@@ -47,6 +53,7 @@ export * from "./publicExports.js";
 export class AresSlicer extends ConfigMethods {
   readonly #client: WorkerClient;
   readonly #options: AresSlicerOptions;
+  #viewerTextures: { maxTextureSize: number; options?: ViewerTextureOptions } | undefined;
   #nextCatalogId = 0;
   #nextSessionId = 0;
   #nextModelFileId = 0;
@@ -59,6 +66,11 @@ export class AresSlicer extends ConfigMethods {
     super(client);
     this.#client = client;
     this.#options = options;
+  }
+
+  override async prepareViewerTextures(maxTextureSize: number, options?: ViewerTextureOptions): Promise<void> {
+    this.#viewerTextures = { maxTextureSize, options };
+    await super.prepareViewerTextures(maxTextureSize, options);
   }
 
   /** Resolves once the WebAssembly module is instantiated in the worker. */
@@ -708,13 +720,25 @@ export class AresSlicer extends ConfigMethods {
   #newHelperClient(onCrash?: (message: string) => void): WorkerClient | undefined {
     const createWorker = this.#options.createWorker;
     if (!createWorker) return undefined;
-    return new WorkerClient({
+    const client = new WorkerClient({
       worker: createWorker(),
       wasmUrl: this.#options.helperWasmUrl ?? this.#options.wasmUrl,
       stepWasmUrl: this.#options.stepWasmUrl,
       jsRunnerUrl: this.#options.jsRunnerUrl,
       onCrash,
     });
+    if (this.#viewerTextures) {
+      const { maxTextureSize, options } = this.#viewerTextures;
+      void client
+        .send({
+          kind: "prepareViewerTextures",
+          maxTextureSize,
+          probes: options?.probes,
+          includeRawArrays: options?.includeRawArrays,
+        })
+        .catch(() => undefined);
+    }
+    return client;
   }
 
   async #openSession(create: (sessionId: number) => RequestBody): Promise<PlaterSession> {

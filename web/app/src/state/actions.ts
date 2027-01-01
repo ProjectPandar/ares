@@ -1,5 +1,5 @@
-import { SliceFailureError } from "@ares-slicer/wasm";
-import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
+import { sliceAll, SliceFailureError } from "@ares-slicer/wasm";
+import type { PlaterSession, SliceAllRequest, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { loadArrangeSettings, readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
@@ -24,7 +24,7 @@ import {
   updateCompatible,
 } from "./presets";
 import { saveProjectSelection, withoutProject } from "./presetPersistence";
-import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
+import { overrideTokens, presetEdits, profileSliceRequest, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import { beginSessionImport, cancelSessionImports, handOffPreviousSession } from "./importSession";
@@ -36,10 +36,11 @@ import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { flushEmbossText } from "./embossController";
-import { setSliceResult } from "./gcodeExport";
 import { showNotice } from "./unsavedChanges";
-import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
-import { type SlicedPlate, useApp } from "./store";
+import { liveValidationHasError } from "./liveValidation";
+import { sliceEngines } from "./sliceEngines";
+import { applySliceOutcome } from "./sliceOutcome";
+import { useApp } from "./store";
 import { firstString, stringList } from "../sidebar/options";
 export { setMode, setTheme, showFieldError } from "./appearance";
 
@@ -292,6 +293,12 @@ export async function openAllPlatesStats() {
   useApp.setState({ allPlatesStats: true });
   await sliceAllPlates();
 }
+const isTouchDevice = () => navigator.maxTouchPoints > 0 || window.matchMedia("(pointer: coarse)").matches;
+const deviceMemoryGb = () => {
+  const value = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  return typeof value === "number" ? value : undefined;
+};
+
 async function slicePlates(indices: number[]) {
   await flushEmbossText();
   const initial = useApp.getState();
@@ -304,6 +311,11 @@ async function slicePlates(indices: number[]) {
   )
     return;
   if (initial.presetSelection && presetSliceBlocker(initial.presetSelection, initial.scene)) return;
+  const engines = sliceEngines(indices.length, {
+    cores: navigator.hardwareConcurrency,
+    memoryGb: deviceMemoryGb(),
+    touch: isTouchDevice(),
+  });
   const firstStartedAt = performance.now();
   useApp.setState({
     currentPlate: indices[0],
@@ -325,11 +337,136 @@ async function slicePlates(indices: number[]) {
     const current = useApp.getState();
     return (
       current.file !== file ||
+      current.scene !== scene ||
       current.overrides !== overrides ||
+      current.engineCrash !== undefined ||
       stlSessionOpened() !== opened ||
       (presetSelection && (current.presetSelection !== presetSelection || current.processDraft !== processDraft))
     );
   };
+  if (indices.length > 1 && engines > 1 && plater) {
+    const sorted = [...indices].sort((left, right) => left - right);
+    const plateIds = sorted.map((index) => scene.plates[index]?.id ?? index + 1);
+    const indexByPlate = new Map(plateIds.map((plate, position) => [plate, sorted[position]!]));
+    const allowMixTemp = currentPreferences().enableHighLowTempMixedPrinting;
+    const projectEdits = async () => {
+      const edits = await presetEdits();
+      return {
+        overrides: await overrideTokens(overrides),
+        ...(edits.length ? { preset_edits: edits } : {}),
+      };
+    };
+    let request: SliceAllRequest;
+    if (presetSelection) {
+      const { profiles, request: options } = await profileSliceRequest(
+        scene,
+        presetSelection,
+        processDraft,
+        plateIds[0],
+      );
+      request = {
+        kind: "profiles",
+        catalog: await presetCatalog(),
+        selection: profiles,
+        options: { ...options, render_thumbnails: true },
+      };
+    } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
+      request = { kind: "project", overrides: await overrideTokens(overrides), allowMixTemp };
+    } else {
+      const scoped = await projectEdits();
+      request = {
+        kind: "profiles",
+        catalog: await presetCatalog(),
+        selection: FROM_PROJECT,
+        options: {
+          seed: 0,
+          placement: "none",
+          ...scoped,
+          render_thumbnails: true,
+          allow_mix_temp: allowMixTemp,
+        },
+      };
+    }
+    if (superseded()) {
+      useApp.setState({ slice: { status: "idle" } });
+      return;
+    }
+    const active = new Set(sorted);
+    let shown = sorted[0]!;
+    const plateStartedAt = new Map<number, number>();
+    const controller = new AbortController();
+    const unsubscribe = useApp.subscribe(() => {
+      if (superseded()) controller.abort();
+    });
+    const onStatus = (plate: number, progress: SlicingStatus) => {
+      const index = indexByPlate.get(plate);
+      if (index === undefined) return;
+      if (!plateStartedAt.has(index)) plateStartedAt.set(index, performance.now());
+      if (index !== shown) return;
+      useApp.setState(({ slice: running }) =>
+        running.status === "slicing" && running.startedAt === firstStartedAt && !superseded()
+          ? { slice: { ...running, progress } }
+          : {},
+      );
+    };
+    const onPlate = (plate: number, answer: SliceResult | Error) => {
+      const index = indexByPlate.get(plate);
+      if (index === undefined || controller.signal.aborted || superseded()) return;
+      const startedAt = plateStartedAt.get(index) ?? firstStartedAt;
+      applySliceOutcome(index, answer, performance.now() - startedAt, false);
+      active.delete(index);
+      if (active.size === 0) return;
+      const next = sorted.find((candidate) => active.has(candidate))!;
+      if (next !== shown) {
+        shown = next;
+        useApp.setState({ currentPlate: next, slice: { status: "slicing", startedAt: firstStartedAt } });
+      }
+    };
+    try {
+      await sliceAll(plater, plateIds, {
+        engines,
+        request,
+        signal: controller.signal,
+        onStatus,
+        onPlate,
+      });
+      if (superseded()) {
+        useApp.setState({ slice: { status: "idle" } });
+        return;
+      }
+      const last = sorted[sorted.length - 1]!;
+      useApp.setState({ currentPlate: last });
+      const state = useApp.getState();
+      const lastSlice = state.plateSlices[last];
+      const lastError = state.plateErrors[last];
+      if (lastError) {
+        useApp.setState({ slice: lastError });
+      } else if (lastSlice) {
+        if (lastSlice.toolpaths) await plater.preview(scene.plates[last]?.id ?? last + 1);
+        if (useApp.getState().file !== file) return;
+        if (superseded()) {
+          useApp.setState({ slice: { status: "idle" } });
+          return;
+        }
+        applySliceOutcome(last, lastSlice, lastSlice.elapsedMs, true);
+      }
+    } catch (error) {
+      if (controller.signal.aborted || superseded()) {
+        useApp.setState(({ slice: running }) =>
+          running.status === "slicing" && running.startedAt === firstStartedAt ? { slice: { status: "idle" } } : {},
+        );
+        return;
+      }
+      if (useApp.getState().file === file) {
+        useApp.setState({
+          slice: { status: "error", error: error instanceof Error ? error.message : String(error), warnings: [] },
+        });
+      }
+    } finally {
+      unsubscribe();
+    }
+    return;
+  }
   for (const [pos, index] of indices.entries()) {
     const startedAt = pos === 0 ? firstStartedAt : performance.now();
     useApp.setState(({ plateErrors }) => {
@@ -389,42 +526,26 @@ async function slicePlates(indices: number[]) {
         useApp.setState({ slice: { status: "idle" } });
         return;
       }
-      setSliceResult(result, performance.now() - startedAt);
-      useApp.setState(({ plateSlices, slice: done }) => ({
-        plateSlices: { ...plateSlices, [index]: done as SlicedPlate },
-        liveValidation: liveValidationFromSlice({ plate: index, warnings: result.warnings }),
-      }));
+      applySliceOutcome(index, result, performance.now() - startedAt, true);
     } catch (error) {
       if (useApp.getState().file === file) {
         if (superseded()) {
           useApp.setState({ slice: { status: "idle" } });
           return;
         }
-        const failure = error instanceof SliceFailureError ? error : undefined;
-        const failed = {
-          status: "error" as const,
-          error: (error as Error).message,
-          warnings: failure?.warnings ?? [],
-          ...(failure?.target === undefined ? {} : { target: failure.target }),
-          ...(failure?.validation ? { validation: true } : {}),
-        };
-        useApp.setState(({ plateErrors }) => {
-          const next = liveValidationFromSlice({
-            plate: index,
-            warnings: failure?.warnings ?? [],
-            ...(failure === undefined ? {} : { failure }),
-          });
-          return {
-            slice: failed,
-            plateErrors: { ...plateErrors, [index]: failed },
-            ...(next === undefined ? {} : { liveValidation: next }),
-          };
-        });
+        applySliceOutcome(
+          index,
+          error instanceof Error ? error : new Error(String(error)),
+          performance.now() - startedAt,
+          true,
+        );
+        if (error instanceof SliceFailureError) continue;
       }
       return;
     }
   }
 }
+
 export { download, exportAllGcode, exportGcode, setSliceResult } from "./gcodeExport";
 
 export {

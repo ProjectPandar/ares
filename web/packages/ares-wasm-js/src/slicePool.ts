@@ -2,7 +2,7 @@ import type { PlaterSession } from "./platerSession.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { SliceHandOver } from "./sliceHandover.js";
 import { SliceFailureError, type SliceResult } from "./toolpaths.js";
-import type { ProfileSelection, ProfileSliceOptions, ProjectPresetSelection } from "./types.js";
+import type { ProfileSelection, ProfileSliceOptions, ProjectPresetSelection, SlicingStatus } from "./types.js";
 import type { WorkerClient } from "./workerClient.js";
 import * as worker from "./workerClient.js";
 
@@ -23,6 +23,8 @@ export interface SliceAllOptions {
   engines: number;
   request: SliceAllRequest;
   signal?: AbortSignal;
+  /** Receives each status of the plate being sliced, from the main engine or a helper. */
+  onStatus?: (plate: number, status: SlicingStatus) => void;
   /** Receives each plate's slice answer, or its slice error, after the main engine accepted a helper result. */
   onPlate: (plate: number, answer: SliceAllAnswer) => void | Promise<void>;
 }
@@ -39,17 +41,22 @@ function abortError(signal: AbortSignal): Error {
   return new DOMException("The slice run was aborted", "AbortError");
 }
 
-async function sliceMain(session: PlaterSession, request: SliceAllRequest, plate: number): Promise<SliceResult> {
+async function sliceMain(
+  session: PlaterSession,
+  request: SliceAllRequest,
+  plate: number,
+  onStatus?: (status: SlicingStatus) => void,
+): Promise<SliceResult> {
   return request.kind === "profiles"
-    ? session.sliceWithProfiles(request.catalog, request.selection, { ...request.options, plate })
-    : session.slice(plate, request.overrides ?? {}, undefined, { allowMixTemp: request.allowMixTemp });
+    ? session.sliceWithProfiles(request.catalog, request.selection, { ...request.options, plate }, onStatus)
+    : session.slice(plate, request.overrides ?? {}, onStatus, { allowMixTemp: request.allowMixTemp });
 }
 
 /** Slices `plates` on the main engine and up to `engines - 1` helper engines, handing every helper result to the main engine. */
 export async function sliceAll(
   session: PlaterSession,
   plates: readonly number[],
-  { engines, request, signal, onPlate }: SliceAllOptions,
+  { engines, request, signal, onStatus, onPlate }: SliceAllOptions,
 ): Promise<void> {
   if (!Number.isInteger(engines) || engines < 1) throw new RangeError("sliceAll engines must be a positive integer");
   if (signal?.aborted) throw abortError(signal);
@@ -61,7 +68,7 @@ export async function sliceAll(
       if (signal?.aborted) throw abortError(signal);
       let answer: SliceAllAnswer;
       try {
-        answer = await sliceMain(session, request, plate);
+        answer = await sliceMain(session, request, plate, (status) => onStatus?.(plate, status));
       } catch (error) {
         if (signal?.aborted) throw abortError(signal);
         if (!(error instanceof SliceFailureError)) throw error;
@@ -165,7 +172,7 @@ export async function sliceAll(
       }
       let answer: SliceAllAnswer;
       try {
-        answer = await sliceMain(session, request, plate);
+        answer = await sliceMain(session, request, plate, (status) => onStatus?.(plate, status));
       } catch (error) {
         if (aborted) return;
         if (!(error instanceof SliceFailureError)) {
@@ -200,6 +207,7 @@ export async function sliceAll(
       await slot.client.call({ kind: "platerEnableSliceHandOver", sessionId: 0 });
       while (plate !== undefined) {
         if (aborted) return;
+        const currentPlate = plate;
         let answer: SliceResult;
         let handover: SliceHandOver;
         try {
@@ -207,9 +215,16 @@ export async function sliceAll(
             request.kind === "profiles"
               ? worker.profileSliceRequest("platerSliceWithProfilesHandOver", 0, catalog!, request.selection, {
                   ...request.options,
-                  plate,
+                  plate: currentPlate,
                 })
-              : worker.sliceRequest("platerSliceHandOver", 0, plate, request.overrides ?? {}, request.allowMixTemp),
+              : worker.sliceRequest(
+                  "platerSliceHandOver",
+                  0,
+                  currentPlate,
+                  request.overrides ?? {},
+                  request.allowMixTemp,
+                ),
+            (status) => onStatus?.(currentPlate, status),
           );
           answer = response.answer;
           handover = response.handover;
