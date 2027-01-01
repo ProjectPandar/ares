@@ -3,7 +3,9 @@ import { DragNumberField, LayerPicker } from "./texturePanelParts";
 import { useEffect, useId, useState } from "react";
 import {
   bakeTextureDisplacement,
+  beginTextureFieldEdit,
   eraseWholeTexture,
+  kickTexturePreview,
   openTexturePanel,
   refreshTextureHeight,
   refreshTextureState,
@@ -25,7 +27,7 @@ import "./textureDisplacement.css";
 /** GLGizmoTextureDisplacement's Standard panel, first vertical slice. */
 export function TextureDisplacementPanel({ object, onClose }: { object: SceneObject; onClose: () => void }) {
   const titleId = useId();
-  const { layers, activeSlot, pictureUrl, loading, baking, progress, view, auto } = useTexturePanel();
+  const { layers, activeSlot, pictureUrl, loading, baking, progress, view, auto, previewKick } = useTexturePanel();
   const brush = useTextureBrush();
   const slicing = useApp((state) => state.slice.status === "slicing");
   const scene = useApp((state) => state.scene);
@@ -36,18 +38,44 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
     return () => releaseTexturePanel();
   }, [object.id]);
   useEffect(() => {
-    if (!scene) return;
-    if (useTexturePanel.getState().object === object.id && !useTexturePanel.getState().loading)
-      void refreshTextureState(object.id)
-        .then(() => refreshTextureHeight(object.id, useTexturePanel.getState().activeSlot))
-        .then(() => requestTexturePreview(object.id, true))
-        .catch(showToolError);
-  }, [scene, object.id]);
+    if (!scene || loading || useTexturePanel.getState().object !== object.id) return;
+    let cancelled = false;
+    const run = async () => {
+      await refreshTextureState(object.id);
+      if (cancelled) return;
+      const state = useTexturePanel.getState();
+      if (!state.auto && state.holdPreview) return;
+      await requestTexturePreview(object.id);
+    };
+    void run().catch(showToolError);
+    return () => {
+      cancelled = true;
+    };
+  }, [scene, object.id, activeSlot, loading, previewKick]);
+  useEffect(() => {
+    if (view !== "fast") return;
+    void refreshTextureHeight(object.id, activeSlot).catch(showToolError);
+  }, [view, object.id, activeSlot, pictureUrl]);
   const layer = layers.find((candidate) => candidate.slot === activeSlot) ?? layers[0];
   const painted = object.texturePainted?.[activeSlot] ?? false;
   const run = (work: Promise<unknown>) => void work.catch(showToolError);
   const patch = (change: Partial<TextureLayerJson>) => {
-    if (layer) run(updateTextureLayer(object.id, { ...layer, ...change }));
+    if (!layer) return;
+    const next = { ...layer, ...change };
+    if (useTexturePanel.getState().holdPreview) {
+      useTexturePanel.setState(({ layers }) => ({
+        layers: layers.map((candidate) => (candidate.slot === next.slot ? next : candidate)),
+      }));
+      return;
+    }
+    run(updateTextureLayer(object.id, next));
+  };
+  const releaseField = () => {
+    const state = useTexturePanel.getState();
+    if (!state.holdPreview) return;
+    useTexturePanel.setState({ holdPreview: false });
+    const current = state.layers.find((candidate) => candidate.slot === state.activeSlot) ?? state.layers[0];
+    if (current) run(updateTextureLayer(object.id, current));
   };
   const baseFacets = object.volumes
     .filter((volume) => volume.type === "ModelPart")
@@ -183,10 +211,7 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               aria-label="Fast"
               aria-pressed={view === "fast"}
               title="Fast - the relief is only shaded on, not built, and only for the layer you are editing. Updates instantly while you paint"
-              onClick={() => {
-                useTexturePanel.setState({ view: "fast" });
-                void refreshTextureHeight(object.id, activeSlot).catch(showToolError);
-              }}
+              onClick={() => useTexturePanel.setState({ view: "fast" })}
             >
               <OrcaIcon name="texture_displacement_fast_preview" size={16} />
             </button>
@@ -202,7 +227,7 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               onChange={(event) => {
                 const next = event.target.checked;
                 useTexturePanel.setState({ auto: next });
-                if (next) run(requestTexturePreview(object.id));
+                if (next) kickTexturePreview();
               }}
             />
             Auto
@@ -248,7 +273,8 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               title="Height of the relief: how far white in the texture lifts the surface, in millimetres. Black does not move it at all, unless Midlevel says otherwise."
               disabled={baking}
               onChange={(depth_mm) => patch({ depth_mm })}
-              onRelease={() => run(requestTexturePreview(object.id, true))}
+              onBegin={beginTextureFieldEdit}
+              onRelease={releaseField}
             />
             <DragNumberField
               label="Tile size"
@@ -261,7 +287,8 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               title="How wide one copy of the texture is on the model. Smaller repeats the pattern more often and makes its detail finer; with Tile off, this is the size of the single copy."
               disabled={baking || layer.projection_method === 5}
               onChange={(tiling_scale) => patch({ tiling_scale })}
-              onRelease={() => run(requestTexturePreview(object.id, true))}
+              onBegin={beginTextureFieldEdit}
+              onRelease={releaseField}
             />
             <DragNumberField
               label="Rotation"
@@ -274,7 +301,8 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               title="Turns the texture on the surface, in degrees - for lining a pattern up with an edge of the model."
               disabled={baking}
               onChange={(rotation_deg) => patch({ rotation_deg })}
-              onRelease={() => run(requestTexturePreview(object.id, true))}
+              onBegin={beginTextureFieldEdit}
+              onRelease={releaseField}
             />
           </div>
         )}

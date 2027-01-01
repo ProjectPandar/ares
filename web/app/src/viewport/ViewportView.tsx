@@ -244,8 +244,6 @@ export function ViewportView({
   const textureLayers = useTexturePanel((state) => state.layers);
   const textureHeight = useTexturePanel((state) => state.height);
   const texturePreviewing = useTexturePanel((state) => state.previewing);
-  const texturePreviewMs = useTexturePanel((state) => state.previewMs);
-  const texturePaintWaitMs = useTexturePanel((state) => state.paintWaitMs);
   const textureLayer = textureLayers.find((layer) => layer.slot === textureActiveSlot) ?? null;
   useEffect(() => {
     viewport?.setTexturePreview(
@@ -413,7 +411,13 @@ export function ViewportView({
   const textureProbe = useMemo(
     () =>
       viewerProbesEnabled() && texturePreview
-        ? JSON.stringify({ palette: texturePreview.palette, parts: texturePreview.parts })
+        ? JSON.stringify({
+            palette: Array.from(texturePreview.palette),
+            parts: texturePreview.parts.map((part) => ({
+              volume: part.volume,
+              triangles: part.indices.length / 3,
+            })),
+          })
         : undefined,
     [texturePreview],
   );
@@ -424,10 +428,6 @@ export function ViewportView({
       data-instances={instances}
       data-texture-preview={textureProbe}
       data-texture-previewing={texturePreviewing ? "" : undefined}
-      data-texture-preview-ms={
-        viewerProbesEnabled() && texturePreviewMs !== null ? texturePreviewMs.toFixed(1) : undefined
-      }
-      data-texture-paint-ms={viewerProbesEnabled() ? texturePaintWaitMs.toFixed(1) : undefined}
       data-texture-fast-ready={textureHeight ? "" : undefined}
     >
       <div className="viewport-canvas" ref={host} data-testid="viewport" />

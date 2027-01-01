@@ -18,6 +18,7 @@ export function DragNumberField({
   disabled,
   hideLabel,
   onChange,
+  onBegin,
   onRelease,
 }: {
   label: string;
@@ -31,6 +32,7 @@ export function DragNumberField({
   disabled?: boolean;
   hideLabel?: boolean;
   onChange: (value: number) => void;
+  onBegin?: () => void;
   onRelease?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -45,6 +47,7 @@ export function DragNumberField({
   const rounded = (next: number) => Number((Math.round(next / step) * step).toFixed(digits));
   const startEdit = () => {
     if (disabled) return;
+    onBegin?.();
     setDraft(value.toFixed(digits));
     setEditing(true);
   };
@@ -70,6 +73,7 @@ export function DragNumberField({
         disabled={disabled}
         onPointerDown={(event) => {
           if (disabled || editing) return;
+          onBegin?.();
           event.currentTarget.setPointerCapture(event.pointerId);
           drag.current = { x: event.clientX, value };
         }}
@@ -92,7 +96,10 @@ export function DragNumberField({
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === "Enter") commit();
-          if (event.key === "Escape") setEditing(false);
+          if (event.key === "Escape") {
+            setEditing(false);
+            onRelease?.();
+          }
         }}
       />
       <button

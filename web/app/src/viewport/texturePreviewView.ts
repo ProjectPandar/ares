@@ -9,7 +9,7 @@ export class TexturePreviewView {
   #view: "normal" | "fast" = "normal";
   #object: number | null = null;
   #fastMaterial: TextureFastMaterial | null = null;
-  #previewMaterial: THREE.MeshStandardMaterial | null = null;
+  #previewMaterials: THREE.Material[] = [];
   #meshes: THREE.Mesh[] = [];
   #hidden: THREE.Object3D[] = [];
 
@@ -56,8 +56,26 @@ export class TexturePreviewView {
     this.#meshes = [];
     for (const hidden of this.#hidden) hidden.visible = true;
     this.#hidden = [];
-    this.#previewMaterial?.dispose();
-    this.#previewMaterial = null;
+    for (const material of this.#previewMaterials) material.dispose();
+    this.#previewMaterials = [];
+  }
+
+  #normalMaterials(preview: TexturePreview): THREE.Material[] {
+    const count = preview.palette.length / 3;
+    const materials: THREE.Material[] = [];
+    for (let entry = 0; entry <= count; entry += 1) {
+      const rgb = entry === 0 ? [0.8, 0.8, 0.8] : Array.from(preview.palette.subarray((entry - 1) * 3, entry * 3));
+      const material = new THREE.MeshStandardMaterial({
+        color: new THREE.Color().setRGB(rgb[0]!, rgb[1]!, rgb[2]!, THREE.SRGBColorSpace),
+        roughness: 0.75,
+        metalness: 0.05,
+        flatShading: true,
+        side: THREE.DoubleSide,
+      });
+      materials.push(material);
+    }
+    this.#previewMaterials = materials;
+    return materials;
   }
 
   #apply() {
@@ -66,15 +84,7 @@ export class TexturePreviewView {
     if (objectId === null) return;
     if (this.#view === "normal" && this.#preview && this.#preview.parts.length > 0) {
       const preview = this.#preview;
-      const material = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        roughness: 0.75,
-        metalness: 0.05,
-        flatShading: true,
-        side: THREE.DoubleSide,
-      });
-      this.#previewMaterial = material;
+      const materials = this.#normalMaterials(preview);
       for (const group of this.models.children) {
         if (group.userData.objectId !== objectId) continue;
         for (const part of preview.parts) {
@@ -85,28 +95,14 @@ export class TexturePreviewView {
               child.userData.volumeId === part.volume,
           );
           if (!base) continue;
-          const positions = new Float32Array(part.indices.length * 9);
-          const colors = new Float32Array(part.indices.length * 9);
-          for (let index = 0; index < part.indices.length; index += 1) {
-            const entry = part.colors[index] ?? 0;
-            const rgb = entry > 0 && entry <= preview.palette.length ? preview.palette[entry - 1]! : [0.8, 0.8, 0.8];
-            const linear = new THREE.Color().setRGB(rgb[0], rgb[1], rgb[2], THREE.SRGBColorSpace);
-            const triangle = part.indices[index]!;
-            for (let corner = 0; corner < 3; corner += 1) {
-              const vertex = part.vertices[triangle[corner]!]!;
-              const offset = index * 9 + corner * 3;
-              positions[offset] = vertex[0];
-              positions[offset + 1] = vertex[1];
-              positions[offset + 2] = vertex[2];
-              colors[offset] = linear.r;
-              colors[offset + 1] = linear.g;
-              colors[offset + 2] = linear.b;
-            }
-          }
           const geometry = new THREE.BufferGeometry();
-          geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-          geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-          const mesh = new THREE.Mesh(geometry, material);
+          geometry.setAttribute("position", new THREE.BufferAttribute(part.vertices, 3));
+          geometry.setIndex(new THREE.BufferAttribute(part.indices, 1));
+          for (let run = 0; run < part.runs.length; run += 3) {
+            const entry = part.runs[run]!;
+            geometry.addGroup(part.runs[run + 1]! * 3, part.runs[run + 2]! * 3, entry);
+          }
+          const mesh = new THREE.Mesh(geometry, part.runs.length > 0 ? materials : materials[0]!);
           mesh.name = "texture-preview";
           mesh.matrixAutoUpdate = false;
           mesh.matrix.copy(base.matrix);
