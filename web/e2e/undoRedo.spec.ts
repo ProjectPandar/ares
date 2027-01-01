@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { chooseProjectDrop } from "./projectDrop";
 import { test } from "./failureDiagnostics";
+import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -216,4 +217,38 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
       2,
     )}\n`,
   );
+});
+
+test("A number being typed stays when the reply of an earlier edit arrives", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(installReplyHold, "platerEdit");
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${FIXTURE}`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("treeitem").nth(1).click();
+  const field = (axis: "X" | "Y") => page.getByRole("textbox", { name: `Position ${axis}`, exact: true });
+  for (const [axis, value] of [
+    ["X", "130"],
+    ["Y", "120"],
+  ] as const) {
+    await field(axis).fill(value);
+    await field(axis).press("Enter");
+    await expect(field(axis)).toHaveValue(`${value}.00`);
+  }
+
+  await tree.getByRole("treeitem").nth(1).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await expect(menu).toBeVisible();
+  await holdReplies(page);
+  await menu.getByRole("menuitem", { name: "Center", exact: true }).click();
+  await expect.poll(() => heldReplies(page)).toBe(1);
+  await field("X").fill("140");
+  await releaseReplies(page);
+  await expect(field("Y")).toHaveValue("110.00");
+
+  await expect(field("X")).toHaveValue("140");
+  await field("X").press("Enter");
+  await expect(field("X")).toHaveValue("140.00");
 });
