@@ -41,7 +41,7 @@ const misfits = (dialog: Locator) =>
         faults.push(`small: ${name(target)} ${Math.round(width)} x ${Math.round(height)}`);
     }
     for (const label of element.querySelectorAll("label")) {
-      const control = label.querySelector("input, select, textarea");
+      const control = label.querySelector("input:not([type=file]), select, textarea");
       if (!control) continue;
       const box = control.getBoundingClientRect();
       const texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
