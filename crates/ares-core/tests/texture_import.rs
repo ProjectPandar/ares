@@ -9,6 +9,8 @@ use serde_json::Value;
 
 #[path = "texture_import/archive.rs"]
 mod archive;
+#[path = "texture_import/png_glb.rs"]
+mod png_glb;
 
 use archive::{archive_facets, archive_geometry};
 
@@ -18,7 +20,13 @@ const ROOT: &str = concat!(
 );
 
 fn probe(name: &str) -> Value {
-    let bytes = std::fs::read(format!("{ROOT}probe/{name}.json")).unwrap();
+    let json_path = format!("{ROOT}probe/{name}.json");
+    let bytes = if std::path::Path::new(&json_path).exists() {
+        std::fs::read(json_path).unwrap()
+    } else {
+        let compressed = std::fs::read(format!("{ROOT}probe/{name}.json.z")).unwrap();
+        miniz_oxide::inflate::decompress_to_vec_zlib(&compressed).unwrap()
+    };
     serde_json::from_slice(&bytes).unwrap()
 }
 
@@ -266,4 +274,64 @@ fn auto_match_keeps_a_close_existing_filament_and_creates_new_ones_when_merge_is
             .collect::<Vec<_>>(),
         vec![(0, Some(1)), (1, Some(2))]
     );
+}
+
+#[test]
+fn mtl_colour_obj_paints_like_the_probe() {
+    let obj = std::fs::read(format!("{ROOT}test_two_color_sphere.obj")).unwrap();
+    let mtl = std::fs::read(format!("{ROOT}test_two_color_sphere.mtl")).unwrap();
+    let files = [("test_two_color_sphere.mtl", mtl.as_slice())];
+    let mesh = load_obj_textured_mesh(&obj, "test_two_color_sphere.obj", &resolver(&files))
+        .unwrap()
+        .unwrap();
+    for (count, smooth, name) in [
+        (0usize, 0u32, "test_two_color_sphere-paint-c0-s0"),
+        (0, 5, "test_two_color_sphere-paint-c0-s5"),
+        (0, 10, "test_two_color_sphere-paint-c0-s10"),
+        (8, 5, "test_two_color_sphere-paint-c8-s5"),
+    ] {
+        let painted = face_colors_to_painting(
+            &mesh,
+            &TexturePaintingSettings {
+                target_colors_num: count,
+                smooth_weight: f64::from(smooth) / 10.0,
+                ..settings()
+            },
+        )
+        .unwrap();
+        let probe = probe(name);
+        let expected = &probe["painted"];
+        assert_eq!(
+            colors(&expected["cluster_colors"]),
+            painted.cluster_colors,
+            "{name}"
+        );
+        assert_eq!(
+            colors(&expected["face_colors"]),
+            painted.face_colors,
+            "{name}"
+        );
+        assert_eq!(
+            painted.vertices.len(),
+            expected["vertices"].as_array().unwrap().len(),
+            "{name}"
+        );
+        for (index, vertex) in painted.vertices.iter().enumerate() {
+            let expected_vertex = [
+                expected["vertices"][index][0].as_f64().unwrap() as f32,
+                expected["vertices"][index][1].as_f64().unwrap() as f32,
+                expected["vertices"][index][2].as_f64().unwrap() as f32,
+            ];
+            assert_eq!(*vertex, expected_vertex, "{name}: vertex {index}");
+        }
+        for (index, face) in painted.indices.iter().enumerate() {
+            for corner in 0..3 {
+                assert_eq!(
+                    face[corner],
+                    expected["indices"][index][corner].as_u64().unwrap() as u32,
+                    "{name}"
+                );
+            }
+        }
+    }
 }
