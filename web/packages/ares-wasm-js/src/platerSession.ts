@@ -502,11 +502,12 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     plate?: number,
     overrides: Record<string, string | string[]> = {},
     onStatus?: (status: SlicingStatus) => void,
-    options?: { allowMixTemp?: boolean },
+    options?: { allowMixTemp?: boolean; signal?: AbortSignal },
   ): Promise<SliceResult> {
     return this.request(
       worker.sliceRequest("platerSlice", this.sessionId, plate, overrides, options?.allowMixTemp),
       onStatus,
+      options?.signal,
     ) as Promise<SliceResult>;
   }
 
@@ -544,7 +545,7 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     onStatus?: (status: SlicingStatus) => void,
   ): Promise<SliceResult> {
     const request = worker.profileSliceRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
-    return this.request(request, onStatus) as Promise<SliceResult>;
+    return this.request(request, onStatus, options.signal) as Promise<SliceResult>;
   }
 
   layerHeightBrushTexture(object: number): Promise<Uint8Array<ArrayBuffer>> {

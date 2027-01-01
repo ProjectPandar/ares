@@ -294,6 +294,7 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "platerSlice";
+      cancel?: SharedArrayBuffer;
       sessionId: number;
       plate: number | undefined;
       overrides: string;
@@ -302,6 +303,7 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "platerSliceWithProfiles";
+      cancel?: SharedArrayBuffer;
       sessionId: number;
       plate: number | undefined;
       catalog: string | number;
@@ -327,6 +329,7 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "platerSliceHandOver";
+      cancel?: SharedArrayBuffer;
       sessionId: number;
       plate: number | undefined;
       overrides: string;
@@ -335,6 +338,7 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "platerSliceWithProfilesHandOver";
+      cancel?: SharedArrayBuffer;
       sessionId: number;
       plate: number | undefined;
       catalog: string | number;

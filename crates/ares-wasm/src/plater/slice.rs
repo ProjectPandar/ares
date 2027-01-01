@@ -20,6 +20,7 @@ impl PlaterSession {
         overrides_json: Option<String>,
         allow_mix_temp: bool,
         on_status: Option<js_sys::Function>,
+        cancel: Option<js_sys::SharedArrayBuffer>,
     ) -> Result<SliceOutput, JsValue> {
         let overrides = crate::parse_overrides(overrides_json.as_deref()).map_err(js_error)?;
         let mut report = on_status.as_ref().map(crate::status::report_to);
@@ -33,7 +34,7 @@ impl PlaterSession {
                 validate_print: true,
             },
             GenerationMetadata::default(),
-            crate::status::context(0, report.as_mut())
+            crate::status::with_cancel(crate::status::context(0, report.as_mut()), cancel)
                 .with_gui_path_conflict_check()
                 .with_allow_mix_temp(allow_mix_temp)
                 .with_validation_warning(&mut collect)
@@ -108,6 +109,7 @@ impl PlaterSession {
         selection_json: String,
         options_json: String,
         on_status: Option<js_sys::Function>,
+        cancel: Option<js_sys::SharedArrayBuffer>,
     ) -> Result<SliceOutput, JsValue> {
         #[cfg(feature = "panic-probe")]
         crate::panic_probe::panic_probe();
@@ -131,12 +133,15 @@ impl PlaterSession {
             request,
             true,
             GenerationMetadata::default(),
-            crate::status::context(options.seed, report.as_mut())
-                .with_gui_path_conflict_check()
-                .with_render_thumbnails(options.render_thumbnails)
-                .with_allow_mix_temp(options.allow_mix_temp)
-                .with_validation_warning(&mut collect)
-                .with_source_filename(self.filename.clone()),
+            crate::status::with_cancel(
+                crate::status::context(options.seed, report.as_mut()),
+                cancel,
+            )
+            .with_gui_path_conflict_check()
+            .with_render_thumbnails(options.render_thumbnails)
+            .with_allow_mix_temp(options.allow_mix_temp)
+            .with_validation_warning(&mut collect)
+            .with_source_filename(self.filename.clone()),
         )
         .await
         .map_err(|error| collected.failure(error).js_value())?;

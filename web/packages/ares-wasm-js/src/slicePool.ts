@@ -46,10 +46,11 @@ async function sliceMain(
   request: SliceAllRequest,
   plate: number,
   onStatus?: (status: SlicingStatus) => void,
+  signal?: AbortSignal,
 ): Promise<SliceResult> {
   return request.kind === "profiles"
-    ? session.sliceWithProfiles(request.catalog, request.selection, { ...request.options, plate }, onStatus)
-    : session.slice(plate, request.overrides ?? {}, onStatus, { allowMixTemp: request.allowMixTemp });
+    ? session.sliceWithProfiles(request.catalog, request.selection, { ...request.options, plate, signal }, onStatus)
+    : session.slice(plate, request.overrides ?? {}, onStatus, { allowMixTemp: request.allowMixTemp, signal });
 }
 
 /** Slices `plates` on the main engine and up to `engines - 1` helper engines, handing every helper result to the main engine. */
@@ -68,7 +69,7 @@ export async function sliceAll(
       if (signal?.aborted) throw abortError(signal);
       let answer: SliceAllAnswer;
       try {
-        answer = await sliceMain(session, request, plate, (status) => onStatus?.(plate, status));
+        answer = await sliceMain(session, request, plate, (status) => onStatus?.(plate, status), signal);
       } catch (error) {
         if (signal?.aborted) throw abortError(signal);
         if (!(error instanceof SliceFailureError)) throw error;
@@ -172,7 +173,7 @@ export async function sliceAll(
       }
       let answer: SliceAllAnswer;
       try {
-        answer = await sliceMain(session, request, plate, (status) => onStatus?.(plate, status));
+        answer = await sliceMain(session, request, plate, (status) => onStatus?.(plate, status), signal);
       } catch (error) {
         if (aborted) return;
         if (!(error instanceof SliceFailureError)) {
@@ -225,6 +226,8 @@ export async function sliceAll(
                   request.allowMixTemp,
                 ),
             (status) => onStatus?.(currentPlate, status),
+            undefined,
+            { signal },
           );
           answer = response.answer;
           handover = response.handover;

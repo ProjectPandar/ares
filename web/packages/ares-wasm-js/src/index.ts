@@ -365,15 +365,20 @@ export class AresSlicer extends ConfigMethods {
     options?: DirectProjectSliceOptions,
   ): Promise<SliceResult> {
     const plugin = options?.gcodePlugin;
-    return this.#client.call({
-      kind: "sliceProject",
-      input: input.slice(),
-      plate,
-      overrides: JSON.stringify(overrides),
-      catalog: options?.catalogJson,
-      plugin: plugin && { wasm: plugin.wasm.slice(), declarationJson: plugin.declarationJson },
-      jsPlugin: options?.jsGCodePlugin,
-    });
+    return this.#client.call(
+      {
+        kind: "sliceProject",
+        input: input.slice(),
+        plate,
+        overrides: JSON.stringify(overrides),
+        catalog: options?.catalogJson,
+        plugin: plugin && { wasm: plugin.wasm.slice(), declarationJson: plugin.declarationJson },
+        jsPlugin: options?.jsGCodePlugin,
+      },
+      undefined,
+      undefined,
+      { signal: options?.signal },
+    );
   }
 
   /** Opens a resident direct-project session for one project, plate and catalog snapshot. */
@@ -390,7 +395,11 @@ export class AresSlicer extends ConfigMethods {
       plate,
       catalogJson: options?.catalogJson,
     });
-    return new ProjectSliceSession(<T>(body: RequestBody) => this.#client.call<T>(body), sessionId);
+    return new ProjectSliceSession(
+      <T>(body: RequestBody, _onStatus?: undefined, signal?: AbortSignal) =>
+        this.#client.call<T>(body, undefined, undefined, { signal }),
+      sessionId,
+    );
   }
 
   /**
@@ -421,10 +430,15 @@ export class AresSlicer extends ConfigMethods {
     selection: ProfileSelection,
     options: ProfileSliceOptions,
   ): Promise<SliceResult> {
-    return this.#client.call({
-      kind: "sliceWithProfiles",
-      ...profilePayload(input, filename, catalogJson, selection, options),
-    });
+    return this.#client.call(
+      {
+        kind: "sliceWithProfiles",
+        ...profilePayload(input, filename, catalogJson, selection, options),
+      },
+      undefined,
+      undefined,
+      { signal: options.signal },
+    );
   }
 
   /**
@@ -710,7 +724,7 @@ export class AresSlicer extends ConfigMethods {
 
   #newSession(sessionId: number): PlaterSession {
     return new PlaterSession(
-      (body, onStatus) => this.#client.send(body, onStatus),
+      (body, onStatus, signal) => this.#client.send(body, onStatus, undefined, { signal }),
       sessionId,
       this.readGlobalProcessOverrides,
       (onCrash) => this.#newHelperClient(onCrash),

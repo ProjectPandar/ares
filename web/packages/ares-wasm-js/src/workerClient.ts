@@ -19,6 +19,11 @@ import { SliceFailureError } from "./toolpaths.js";
 
 export type { InstanceQuery };
 
+function abortReason(signal: AbortSignal): Error {
+  if (signal.reason instanceof Error) return signal.reason;
+  return new DOMException("The slice was aborted", "AbortError");
+}
+
 type Pending = {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
@@ -109,19 +114,25 @@ export class WorkerClient {
     body: RequestBody,
     onStatus?: (status: SlicingStatus) => void,
     onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+    options?: { signal?: AbortSignal },
   ): Promise<T> {
     await this.#ready;
-    return this.send<T>(body, onStatus, onChunk);
+    return this.send<T>(body, onStatus, onChunk, options);
   }
 
   send<T = unknown>(
     body: RequestBody,
     onStatus?: (status: SlicingStatus) => void,
     onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+    options?: { signal?: AbortSignal },
   ): Promise<T> {
     if (this.#crash !== undefined) return Promise.reject(new Error(this.#crash));
+    const signal = options?.signal;
+    if (signal?.aborted) return Promise.reject(abortReason(signal));
+    const cancel = signal ? new SharedArrayBuffer(4) : undefined;
+    const flag = cancel ? new Int32Array(cancel) : undefined;
     const id = this.#nextId++;
-    const request = { ...body, id } as WorkerRequest | ObjectTableWorkerRequest;
+    const request = { ...body, id, ...(cancel ? { cancel } : {}) } as WorkerRequest | ObjectTableWorkerRequest;
     const transfer: Transferable[] =
       "inputs" in request
         ? request.inputs.map((input) => input.buffer)
@@ -149,12 +160,40 @@ export class WorkerClient {
       transfer.push(...request.bedFiles.map((file) => file.bytes.buffer));
     }
     return new Promise<T>((resolve, reject) => {
-      this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus, onChunk });
+      let settled = false;
+      const onAbort = () => {
+        if (flag) Atomics.store(flag, 0, 1);
+      };
+      const cleanup = () => {
+        signal?.removeEventListener("abort", onAbort);
+      };
+      const pending = {
+        resolve: (value: unknown) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          if (signal?.aborted) reject(abortReason(signal));
+          else resolve(value as T);
+        },
+        reject: (error: Error) => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(signal?.aborted ? abortReason(signal) : error);
+        },
+        onStatus,
+        onChunk,
+      };
+      this.#pending.set(id, pending);
+      if (signal) {
+        signal.addEventListener("abort", onAbort, { once: true });
+        if (signal.aborted) onAbort();
+      }
       try {
         this.#worker.postMessage(request, transfer);
       } catch (error) {
         this.#pending.delete(id);
-        reject(error instanceof Error ? error : new Error(String(error)));
+        pending.reject(error instanceof Error ? error : new Error(String(error)));
         this.#notifyIdle();
       }
     });
@@ -205,7 +244,8 @@ export function profileSettingsPayload<Catalog extends string | number>(
   selection: ProfileSelection | ProjectPresetSelection,
   options: ProfileSliceOptions,
 ) {
-  return { catalog, selection: JSON.stringify(selection), options: JSON.stringify(options) };
+  const { signal: _signal, ...request } = options;
+  return { catalog, selection: JSON.stringify(selection), options: JSON.stringify(request) };
 }
 
 /** A catalog as a request names it: the worker's catalog id, or the catalog JSON. */

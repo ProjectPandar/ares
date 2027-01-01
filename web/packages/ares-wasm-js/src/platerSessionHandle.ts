@@ -4,7 +4,11 @@ import type { PlaterEdit, RequestBody } from "./protocol.js";
 import type { PlaterLayout, SlicingStatus } from "./types.js";
 import type { WorkerClient } from "./workerClient.js";
 
-type PlaterSessionCall = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
+type PlaterSessionCall = (
+  body: RequestBody,
+  onStatus?: (status: SlicingStatus) => void,
+  signal?: AbortSignal,
+) => Promise<unknown>;
 
 /** The plater instance query kinds the session handle can issue (`workerClient.ts` transport). */
 export type InstanceQuery = "platerLayOnFacePlanes" | "platerBoundingSphere" | "platerAbsoluteRotation";
@@ -39,8 +43,12 @@ export class PlaterSessionHandle {
     return this.#sessionId;
   }
 
-  protected request(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<unknown> {
-    return this.#call(body, onStatus);
+  protected request(
+    body: RequestBody,
+    onStatus?: (status: SlicingStatus) => void,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    return this.#call(body, onStatus, signal);
   }
 
   protected instanceQuery<T>(kind: InstanceQuery, object: number, instance: number): Promise<T> {

@@ -252,8 +252,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
               request.plate,
               request.overrides,
               catalogHandleFor(request.catalog, catalogs),
+              request.cancel,
             )
-          : await sliceProjectPlateProcessedWithCatalog(request.input, request.plate, request.overrides, undefined);
+          : await sliceProjectPlateProcessedWithCatalog(
+              request.input,
+              request.plate,
+              request.overrides,
+              undefined,
+              request.cancel,
+            );
       return processedResult(output);
     }
     case "projectSessionOpen":
@@ -262,9 +269,9 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "projectSessionClose":
       return handleProjectSession(request);
     case "sliceWithProfiles": {
-      const { input, filename, catalog, selection, options } = request;
+      const { input, filename, catalog, selection, options, cancel } = request;
       return processedResult(
-        sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
+        sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options, cancel),
       );
     }
     case "validateWithProfiles": {
@@ -465,6 +472,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
           request.overrides,
           request.allowMixTemp ?? false,
           reportStatus(request.id),
+          request.cancel,
         ),
       );
       keepPlateViewer(request.sessionId, request.plate);
@@ -496,13 +504,14 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       ];
     }
     case "platerSliceWithProfiles": {
-      const { sessionId, plate, catalog, selection, options } = request;
+      const { sessionId, plate, catalog, selection, options, cancel } = request;
       const result = processedResult(
         await session(sessionId).sliceWithProfilesProcessed(
           catalogHandleFor(catalog, catalogs),
           selection,
           options,
           reportStatus(request.id),
+          cancel,
         ),
       );
       keepPlateViewer(sessionId, plate);
@@ -527,16 +536,18 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         overrides,
         allowMixTemp ?? false,
         reportStatus(request.id),
+        request.cancel,
       );
       return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
     }
     case "platerSliceWithProfilesHandOver": {
-      const { sessionId, plate, catalog, selection, options } = request;
+      const { sessionId, plate, catalog, selection, options, cancel } = request;
       const output = await session(sessionId).sliceWithProfilesProcessed(
         catalogHandleFor(catalog, catalogs),
         selection,
         options,
         reportStatus(request.id),
+        cancel,
       );
       return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
     }

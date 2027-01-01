@@ -1,6 +1,7 @@
 mod actual_speed_profile;
 mod all_plates_stats;
 mod bed_shape;
+mod cancel;
 mod center_of_mass;
 mod colors;
 mod config_rules;

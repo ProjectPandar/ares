@@ -1,5 +1,7 @@
 /** Direct BBL/Orca projects require the installed system preset bundle. */
 export interface DirectProjectSliceOptions {
+  /** Aborts this slice; the call rejects with the signal's reason. */
+  signal?: AbortSignal;
   /** Same `{vendors, imports}` JSON transport as `sliceWithProfiles`. */
   catalogJson?: string;
   /** Binary final G-code guest and its CLI-compatible JSON declaration. */
