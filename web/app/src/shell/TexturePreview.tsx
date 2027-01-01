@@ -54,7 +54,6 @@ function makeTexture(texture: NonNullable<TextureImportPreview["textures"]>[numb
 }
 
 const packed = (color: readonly number[]) => (color[0] << 16) | (color[1] << 8) | color[2];
-
 function filamentMap(state: TexturedMatchState | null) {
   const map = new Map<number, [number, number, number]>();
   if (!state) return map;
@@ -175,7 +174,6 @@ function buildGeometry(preview: TextureImportPreview, state: TexturedMatchState 
   }
   return { meshes, colorGroups };
 }
-
 function disposeMeshes(meshes: THREE.Mesh[]) {
   for (const mesh of meshes) {
     mesh.geometry.dispose();
