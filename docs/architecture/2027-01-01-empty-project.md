@@ -59,6 +59,9 @@ and renders the Prepare canvas without a project (`web/app/src/prepare/PreparePa
 | `web/app/src/state/actions.ts:255-280` | Slice/All stats return without `scene`. | Yes for no objects; the empty session still returns without slicing. |
 | `web/app/src/shell/Shell.tsx:167-170` (engine not ready/loading), `usePlacedScene.ts:26-44` (no file) | Engine loading and STL placement. | Still meaningful: engine not ready and loading a file remain separate from "empty project"; `usePlacedScene` only needs to open an STL session when a model file is present. |
 
+`Show Labels` is not in this batch: W25's `viewMenuState.labels` (stored as `showLabels`) and W39's
+`objectLabels.ts` bring it, and the free-area menu row then uses that state.
+
 ## Design: the empty session
 
 Create one empty `PlaterSession` with `platerCreateEmptyWithProfiles` once the engine and
