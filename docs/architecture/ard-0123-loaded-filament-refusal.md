@@ -30,10 +30,12 @@ Native 2.5.5 evidence for the boundary (same `--load-filaments` file repeated,
 `--export-3mf` and `--slice 0`): one embedded filament with 2 files exits 0 and
 writes `filament_settings_id`/`filament_ids` with two entries (the second slot
 takes the loaded value; `filament_colour` stays length 1); one embedded with 3
-files crashes with SIGSEGV; two embedded with 2 or 3 files exits 0 (lengths 2/3
-and 2/3 respectively); four embedded with 2 or 3 files exits 0 (lengths 4);
-projects with `N` embedded and `1..=N` loaded files keep parity. The extra slot
-is written by `ConfigOptionVector::set_at` resizing (`Config.hpp:451-459`).
+files crashes with SIGSEGV; two embedded with 2 files exits 0 (lengths 2/2);
+two embedded with 3 files sizes an array from a value read behind its filament
+vector, grew to 70 GB and was killed by earlyoom, so it is not a reference;
+four embedded with 2 or 3 files exits 0 (lengths 4); projects with `N` embedded
+and `1..=N` loaded files keep parity. The extra slot is written by
+`ConfigOptionVector::set_at` resizing (`Config.hpp:451-459`).
 
 ## Decision
 
@@ -54,8 +56,9 @@ loaded files keep Native parity (including the extra slot written by the
 overlay); `N+2` or more keeps the typed refusal instead of Native's UB crash.
 For the `N+1` case Native's per-variant arrays and `filament_self_index` read
 past `old_start_indice`/`old_variant_counts` (e.g. 1 embedded + 2 files writes
-21841-entry variant arrays; 2 embedded + 3 files writes 4-entry variant arrays),
-the slice G-code header keeps the embedded `filament_self_index` and Native
+21841-entry variant arrays; 2 embedded + 3 files instead grows to 70 GB before
+earlyoom kills it and is not a reference), the slice G-code header keeps the
+embedded `filament_self_index` and Native
 logs `get_config_index, Line 5218` for the extra filament; Ares writes the
 deterministic extra slot (`filament_settings_id`, `filament_ids`,
 `filament_diameter`) without the UB arrays.
