@@ -150,10 +150,7 @@ impl PlaterSession {
             .session
             .texture_layers_and_options(object)
             .map_err(js_error)?;
-        let has_color = layers
-            .iter()
-            .map(|layer| height_texture_has_color(layer))
-            .collect();
+        let has_color = layers.iter().map(height_texture_has_color).collect();
         let image_crc32 = layers
             .iter()
             .map(|layer| layer.image_data.as_ref().map_or(0, |image| image.crc32()))
