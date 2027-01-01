@@ -204,9 +204,10 @@ test("Add Handy models adds a second model onto an existing plate", async ({ pag
   const submenu = await openHandySubmenu(page, await openDefaultMenu(page));
   await submenu.getByRole("menuitem", { name: "Cali Cat", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  const probe = await uiProbe(page);
-  expect(probe.objects.map(({ name }) => name).sort()).toEqual(["calicat.drc", "cube10.stl"]);
-  expect(probe.plates[0].instances).toHaveLength(2);
+  await expect
+    .poll(async () => (await uiProbe(page)).objects.map(({ name }) => name).sort())
+    .toEqual(["calicat.drc", "cube10.stl"]);
+  expect((await uiProbe(page)).plates[0].instances).toHaveLength(2);
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(async () => (await uiProbe(page)).objects.map(({ name }) => name)).toEqual(["cube10.stl"]);
 });
