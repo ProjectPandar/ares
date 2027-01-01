@@ -64,3 +64,20 @@ The reasons beside the numbers:
   engines only on 8+ core machines. The measurements show diminishing returns
   beyond two engines on six plates (3 engines 61.4 s, 4 engines 59.1 s), which
   is why the engine count is capped at 4 and by device memory.
+
+## Small selection catalog
+
+The helpers now receive only the selection catalog (about 67 KB for the
+six-plate project) instead of the installed catalog, so helper start-to-open
+drops from 29.5 s to about 82 ms. Repeating the six-plate `sliceAll` wall time
+with that catalog:
+
+| CPUs | 1 engine | 3 engines | change |
+| --- | ---: | ---: | ---: |
+| 48-51 (4 CPUs) | 109.8 s | 68.1 s | -37.9 % |
+| 56-63 (8 CPUs) | 58.7 s | 40.8 s | -30.5 % |
+
+The 4-CPU run started with 48-51 82-90 % idle and ended while W36 native jobs
+shared those CPUs; the 8-CPU run used CPUs 56-63, where 60 and 61 were partly
+busy. Both runs still show the three-engine gain above 30 %, so the page
+multi-engine path is kept.
