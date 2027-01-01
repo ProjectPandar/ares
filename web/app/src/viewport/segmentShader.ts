@@ -4,24 +4,25 @@ import { KIND_OPTION } from "@ares-slicer/wasm";
 // FIX_TWISTING): instance `n` is the enabled segment `id_a = aSegment[n]` to
 // `id_b = id_a + 1` (`segment_index_tex`, `ShadersES.hpp:94-97`), whose ends are
 // fetched from the per-vertex textures. The `w` of the position texel holds the
-// vertex layer and that of the heights/widths/angles texel the role or option kind,
-// for the layer and visibility filter. The template vertex id arrives as
-// `position.x`. A plate's moves are in its own coordinates; the mesh translation, the plate
-// origin, moves them into world space (`GCodeProcessor::set_xy_offset`) like `cameraPosition`
-// and `viewMatrix`; the model matrix is otherwise identity (`ViewerImpl.cpp:1300-1302`).
+// vertex layer plus 0.5 at a joint, and that of the heights/widths/angles texel
+// the role or option kind, for the layer and visibility filter. The template
+// vertex id arrives as `position.x`. A plate's moves are in its own coordinates;
+// the mesh translation, the plate origin, moves them into world space
+// (`GCodeProcessor::set_xy_offset`) like `cameraPosition` and `viewMatrix`; the
+// model matrix is otherwise identity (`ViewerImpl.cpp:1300-1302`).
 export const vertexShader = /* glsl */ `
 #define POINTY_CAPS
 #define FIX_TWISTING
-uniform bool uRealistic;
 uniform vec3 light_top_dir;
 uniform float gloss_strength;
 const float light_top_diffuse = 0.6 * 0.8;
-const float light_top_specular = 0.6 * 0.125;
+const float light_top_specular = 0.6 * 0.25;
 const float light_top_shininess = 20.0;
 const vec3  light_front_dir = vec3(0.6985074, 0.1397015, 0.6985074);
 const float light_front_diffuse = 0.6 * 0.3;
 const float ambient = 0.3;
 const float emission = 0.15;
+const float REFERENCE_THICKNESS = 0.4;
 const vec3 UP = vec3(0, 0, 1);
 uniform sampler2D position_tex;
 uniform sampler2D height_width_angle_tex;
@@ -37,17 +38,10 @@ out vec3 shadow_normal;
 flat out int segment_id;
 flat out float alpha;
 
-float lighting(vec3 eye_position, vec3 eye_normal) {
+float direct_lighting(vec3 eye_position, vec3 eye_normal) {
   float top_diffuse = light_top_diffuse * max(dot(eye_normal, light_top_dir), 0.0);
   float front_diffuse = light_front_diffuse * max(dot(eye_normal, light_front_dir), 0.0);
   float top_specular = light_top_specular * pow(max(dot(-normalize(eye_position), reflect(-light_top_dir, eye_normal)), 0.0), light_top_shininess);
-  return ambient + top_diffuse + front_diffuse + top_specular + emission;
-}
-
-float direct_lighting_real(vec3 eye_position, vec3 eye_normal) {
-  float top_diffuse = light_top_diffuse * max(dot(eye_normal, light_top_dir), 0.0);
-  float front_diffuse = light_front_diffuse * max(dot(eye_normal, light_front_dir), 0.0);
-  float top_specular = 0.6 * 0.25 * pow(max(dot(-normalize(eye_position), reflect(-light_top_dir, eye_normal)), 0.0), light_top_shininess);
   return top_diffuse + front_diffuse + top_specular;
 }
 
@@ -60,7 +54,12 @@ ivec2 tex_coord(sampler2D sampler, int id) {
   return (tex_size.y == 1) ? ivec2(id, 0) : ivec2(id % tex_size.x, id / tex_size.x);
 }
 
-bool hidden(float layer, int kind) {
+vec4 fetch(sampler2D sampler, int id) {
+  return texelFetch(sampler, tex_coord(sampler, id), 0);
+}
+
+bool hidden(float layer_with_joint, int kind) {
+  float layer = floor(layer_with_joint);
   if (layer < uLayers.x || layer > uLayers.y) return true;
   if (kind >= ${KIND_OPTION}) return ((uOptions >> (kind - ${KIND_OPTION})) & 1) == 0;
   return ((uHiddenRoles >> kind) & 1) == 1;
@@ -69,16 +68,18 @@ bool hidden(float layer, int kind) {
 void main() {
   int id_a = int(aSegment);
   int id_b = id_a + 1;
-  vec4 position_layer_b = texelFetch(position_tex, tex_coord(position_tex, id_b), 0);
-  vec4 height_width_angle_kind_b = texelFetch(height_width_angle_tex, tex_coord(height_width_angle_tex, id_b), 0);
+  vec4 position_layer_b = fetch(position_tex, id_b);
+  vec4 height_width_angle_kind_b = fetch(height_width_angle_tex, id_b);
   if (hidden(position_layer_b.w, int(height_width_angle_kind_b.w))) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
   int vertex_id = int(position.x);
   vec3 origin = modelMatrix[3].xyz;
-  vec3 pos_a = texelFetch(position_tex, tex_coord(position_tex, id_a), 0).xyz + origin;
-  vec3 pos_b = position_layer_b.xyz + origin;
+  vec3 local_a = fetch(position_tex, id_a).xyz;
+  vec3 local_b = position_layer_b.xyz;
+  vec3 pos_a = local_a + origin;
+  vec3 pos_b = local_b + origin;
   vec3 line = pos_b - pos_a;
   // directions of the line box in world space
   float line_len = length(line);
@@ -96,6 +97,31 @@ void main() {
   else
     line_right_dir = normalize(cross(line_dir, UP));
   vec3 line_up_dir = normalize(cross(line_right_dir, line_dir));
+  // the direction of the path across each joint, for the caps below; the fragment shader cuts the
+  // segment at its joints. The w of a position carries 0.5 at a joint, see extract_pos_and_or_hwa().
+  float raw_alpha = fetch(color_tex, id_a).a;
+  vec3 joint_prev = vec3(0.0);
+  vec3 joint_next = vec3(0.0);
+  int tex_count = textureSize(position_tex, 0).x * textureSize(position_tex, 0).y;
+  if (raw_alpha < 1.0 || gloss_strength > 0.0) {
+    if (id_a > 0 && fract(fetch(position_tex, id_a).w) > 0.25) {
+      vec3 prev = local_a - fetch(position_tex, id_a - 1).xyz;
+      // past the vertex repeated in place that starts a split path
+      if (dot(prev, prev) < 1e-4 && id_a > 1)
+        prev = local_a - fetch(position_tex, id_a - 2).xyz;
+      vec3 n = dot(prev, prev) > 1e-8 ? normalize(prev) + line_dir : vec3(0.0);
+      if (dot(n, n) > 1e-4)
+        joint_prev = prev;
+    }
+    if (id_b + 1 < tex_count && fract(fetch(position_tex, id_b).w) > 0.25) {
+      vec3 next = fetch(position_tex, id_b + 1).xyz - local_b;
+      if (dot(next, next) < 1e-4 && id_b + 2 < tex_count)
+        next = fetch(position_tex, id_b + 2).xyz - local_b;
+      vec3 n = dot(next, next) > 1e-8 ? line_dir + normalize(next) : vec3(0.0);
+      if (dot(n, n) > 1e-4)
+        joint_next = next;
+    }
+  }
   const vec2 horizontal_vertical_view_signs_array[16] = vec2[](
     //horizontal view (from right)
     vec2(1.0, 0.0),
@@ -116,10 +142,18 @@ void main() {
     vec2(-1.0, 0.0),
     vec2(0.0, 0.0)
     );
-  vec3 hwa_a = texelFetch(height_width_angle_tex, tex_coord(height_width_angle_tex, id_a), 0).xyz;
-  vec3 hwa_b = height_width_angle_kind_b.xyz;
   vec3 endpoint_pos = vertex_id < 4 ? pos_a : pos_b;
+  vec3 hwa_a = fetch(height_width_angle_tex, id_a).xyz;
+  vec3 hwa_b = height_width_angle_kind_b.xyz;
   vec3 height_width_angle = vertex_id < 4 ? hwa_a : hwa_b;
+  // across the vertex repeated in place that starts a split path, a cut joint keeps no angle. The
+  // caps take it from the joint, to fill the outside of the turn as at any other joint.
+  vec3 joint_other = vertex_id < 4 ? joint_prev : joint_next;
+  if (height_width_angle.z == 0.0 && dot(joint_other, joint_other) > 0.0) {
+    vec3 into = vertex_id < 4 ? joint_other : line;
+    vec3 onto = vertex_id < 4 ? line : joint_other;
+    height_width_angle.z = atan(into.x * onto.y - into.y * onto.x, dot(into, onto));
+  }
 #ifdef FIX_TWISTING
   bool closer_a = dot(cameraPosition - pos_a, cameraPosition - pos_a) < dot(cameraPosition - pos_b, cameraPosition - pos_b);
   vec3 closer_pos = closer_a ? pos_a : pos_b;
@@ -130,6 +164,13 @@ void main() {
   vec3 camera_view_dir = normalize(endpoint_pos - cameraPosition);
   vec3 diagonal_dir_border = normalize(height_width_angle.x * line_up_dir + height_width_angle.y * line_right_dir);
 #endif
+  // a filament's opacity is that of REFERENCE_THICKNESS mm of it, here the path of the view ray through the extrusion
+  float alpha_out = raw_alpha;
+  if (alpha_out < 1.0) {
+    vec2 hw = fetch(height_width_angle_tex, id_a).xy;
+    float path = 1.0 / max(abs(dot(camera_view_dir, line_up_dir)) / hw.x + abs(dot(camera_view_dir, line_right_dir)) / hw.y, 1e-3);
+    alpha_out = min(1.0 - pow(1.0 - alpha_out, min(path / REFERENCE_THICKNESS, 16.0)), 0.999);
+  }
   bool is_vertical_view = abs(dot(camera_view_dir, line_up_dir)) / abs(dot(diagonal_dir_border, line_up_dir)) >
     abs(dot(camera_view_dir, line_right_dir)) / abs(dot(diagonal_dir_border, line_right_dir));
   vec2 signs = horizontal_vertical_view_signs_array[vertex_id + 8 * int(is_vertical_view)];
@@ -162,34 +203,21 @@ void main() {
   vec3 eye_position = (viewMatrix * vec4(pos, 1.0)).xyz;
   vec3 eye_normal = (viewMatrix * vec4(normalize(pos - endpoint_pos), 0.0)).xyz;
   int color_id = vertex_id < 4 ? id_a : id_b;
-  vec3 color_base = texelFetch(color_tex, tex_coord(color_tex, color_id), 0).rgb;
-  float raw_alpha = texelFetch(color_tex, tex_coord(color_tex, id_a), 0).a;
+  vec3 color_base = fetch(color_tex, color_id).rgb;
+  color = color_base * (ambient + emission);
+  color_direct = color_base * ((alpha_out < 1.0 || gloss_strength > 0.0) ? diffuse_lighting(eye_normal) : direct_lighting(eye_position, eye_normal));
   world_position = pos;
   shadow_normal = eye_normal;
   segment_id = id_a;
-  if (!uRealistic) {
-    color = color_base * lighting(eye_position, eye_normal);
-    color_direct = vec3(0.0);
-    alpha = raw_alpha;
-  } else {
-    if (raw_alpha < 1.0) {
-      vec2 hw = texelFetch(height_width_angle_tex, tex_coord(height_width_angle_tex, id_a), 0).xy;
-      float path = 1.0 / max(abs(dot(camera_view_dir, line_up_dir)) / hw.x + abs(dot(camera_view_dir, line_right_dir)) / hw.y, 1e-3);
-      alpha = min(1.0 - pow(1.0 - raw_alpha, min(path / 0.4, 16.0)), 0.999);
-    } else alpha = raw_alpha;
-    color = color_base * (ambient + emission);
-    color_direct = color_base * ((alpha < 1.0 || gloss_strength > 0.0) ? diffuse_lighting(eye_normal) : direct_lighting_real(eye_position, eye_normal));
-  }
+  alpha = alpha_out;
   gl_Position = projectionMatrix * vec4(eye_position, 1.0);
 }
 `;
 
-// libvgcode `Segments_Fragment_Shader_ES` (`ShadersES.hpp:303-460`): the legacy
-// path is the old fragment output; realistic adds shadows, tone, gloss and
-// premultiplied translucency.
+// libvgcode `Segments_Fragment_Shader_ES` (`ShadersES.hpp:303-460`): one path for
+// both modes; the caller's uniforms (tone, shadow, gloss) only change its input.
 export const fragmentShader = /* glsl */ `
 precision highp sampler2D;
-uniform bool uRealistic;
 uniform int uPass;
 uniform vec3 light_top_dir;
 uniform float gloss_strength;
@@ -203,6 +231,7 @@ uniform sampler2D position_tex;
 uniform sampler2D height_width_angle_tex;
 const vec3 UP = vec3(0, 0, 1);
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+const float GLOSS_SHININESS = 80.0;
 in vec3 color;
 in vec3 color_direct;
 in vec3 world_position;
@@ -236,13 +265,27 @@ vec4 fetch(sampler2D sampler, int id) {
   return texelFetch(sampler, (tex_size.y == 1) ? ivec2(id, 0) : ivec2(id % tex_size.x, id / tex_size.x), 0);
 }
 
+bool beyond_joint(int id, vec3 pos, vec3 line_dir, int step) {
+  int size = textureSize(position_tex, 0).x * textureSize(position_tex, 0).y;
+  if (id + step < 0 || id + step >= size || fract(fetch(position_tex, id).w) <= 0.25)
+    return false;
+  vec3 dir = float(step) * (fetch(position_tex, id + step).xyz - pos);
+  if (dot(dir, dir) < 1e-4 && id + 2 * step >= 0 && id + 2 * step < size)
+    dir = float(step) * (fetch(position_tex, id + 2 * step).xyz - pos);
+  vec3 n = dot(dir, dir) > 1e-8 ? normalize(dir) + line_dir : vec3(0.0);
+  return dot(n, n) > 1e-4 && float(step) * dot(normalize(n), world_position - pos) > 0.02;
+}
+
 void main() {
-  if (!uRealistic) {
-    fragment_color = vec4(color, alpha);
-    return;
-  }
   if (uPass == 1 && alpha < 1.0) discard;
   if (uPass == 2 && alpha >= 1.0) discard;
+  if (alpha < 1.0 || gloss_strength > 0.0) {
+    vec3 pos_a = fetch(position_tex, segment_id).xyz;
+    vec3 pos_b = fetch(position_tex, segment_id + 1).xyz;
+    vec3 line_dir = normalize(pos_b - pos_a);
+    if (beyond_joint(segment_id, pos_a, line_dir, -1) || beyond_joint(segment_id + 1, pos_b, line_dir, 1))
+      discard;
+  }
   float shade = shadow_shade(world_position, shadow_normal);
   vec3 c = color + color_direct * shade;
   c *= exposure;
@@ -261,8 +304,8 @@ void main() {
       n = dot(n, n) > 1e-12 ? normalize(n) : UP;
       across = mat3(viewMatrix) * (n - dot(n, line) / length_sq * line);
     }
-    vec3 v = -normalize((viewMatrix * vec4(world_position, 1.0)).xyz);
-    gloss = dot(across, across) > 1e-8 ? gloss_strength * dot(across, across) * pow(max(dot(v, reflect(-light_top_dir, normalize(across))), 0.0), 80.0) * shade : 0.0;
+    vec3 v = isOrthographic ? vec3(0.0, 0.0, 1.0) : -normalize((viewMatrix * vec4(world_position, 1.0)).xyz);
+    gloss = dot(across, across) > 1e-8 ? gloss_strength * dot(across, across) * pow(max(dot(v, reflect(-light_top_dir, normalize(across))), 0.0), GLOSS_SHININESS) * shade : 0.0;
   }
   if (alpha == 1.0) {
     fragment_color = vec4(clamp(c + gloss, 0.0, 1.0), 1.0);

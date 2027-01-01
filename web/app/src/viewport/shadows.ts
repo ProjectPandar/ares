@@ -105,8 +105,7 @@ function toolpathSignature(
   if (source.uniforms?.uHiddenRoles) parts.push(source.uniforms.uHiddenRoles.value as number);
   if (source.uniforms?.uOptions) parts.push(source.uniforms.uOptions.value as number);
   const segments = geometry.getAttribute("aSegment") as THREE.InstancedBufferAttribute | undefined;
-  if (segments)
-    for (let index = 0; index < geometry.instanceCount; index++) parts.push(segments.array[index] as number);
+  if (segments) parts.push(segments.version);
   return parts.join(",");
 }
 

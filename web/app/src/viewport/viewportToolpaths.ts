@@ -4,6 +4,7 @@ import { disposeTree } from "./dispose";
 import { buildOptionMarkers } from "./optionMarkers";
 import type { SharedGl } from "./sharedGl";
 import { buildToolMarker, placeToolMarker } from "./toolMarker";
+import { CASTER_FRAGMENT, CASTER_VERTEX } from "./casterShader";
 import {
   applyEnabled,
   applyPreviewView,
@@ -13,17 +14,24 @@ import {
   type ToolpathFilter,
 } from "./toolpathMesh";
 
+const EXTRUDE = 10;
+const TRAVEL = 8;
+
 /** Toolpath mesh, option markers, tool marker, and shader precompilation for a `Viewport`. */
 export class ViewportToolpaths {
   readonly #gl: SharedGl;
   readonly #scene: THREE.Scene;
   readonly #container: HTMLElement;
   #mesh: THREE.Mesh | null = null;
+  #casterGeometry: THREE.InstancedBufferGeometry | null = null;
+  #casterMesh: THREE.Mesh | null = null;
   #casterMaterial: THREE.ShaderMaterial | null = null;
   readonly #toolMarker = buildToolMarker();
   readonly #translucentScene = new THREE.Scene();
   #enabled: Uint32Array | null = null;
   #colors: Uint8Array | null = null;
+  #tags: Uint8Array | null = null;
+  #translucent = false;
   #previewView: ToolpathFilter | null = null;
 
   constructor(gl: SharedGl, scene: THREE.Scene, container: HTMLElement) {
@@ -31,6 +39,7 @@ export class ViewportToolpaths {
     this.#scene = scene;
     this.#container = container;
     scene.add(this.#toolMarker);
+    this.setPass(1);
   }
 
   /**
@@ -64,6 +73,12 @@ export class ViewportToolpaths {
     }
     this.#mesh = null;
     this.#enabled = null;
+    this.#colors = null;
+    this.#tags = null;
+    this.#translucent = false;
+    this.#casterGeometry?.dispose();
+    this.#casterGeometry = null;
+    this.#casterMesh = null;
     this.#casterMaterial?.dispose();
     this.#casterMaterial = null;
     this.#toolMarker.visible = false;
@@ -74,6 +89,7 @@ export class ViewportToolpaths {
     if (toolpaths) {
       this.#mesh = buildToolpathMesh(toolpaths, this.#gl.toolpaths);
       this.#colors = toolpaths.colors;
+      this.#tags = toolpaths.tags;
       const markers = buildOptionMarkers(toolpaths, this.#gl.optionMarkers);
       this.#mesh.add(markers.mesh);
       this.#scene.add(this.#mesh);
@@ -94,6 +110,7 @@ export class ViewportToolpaths {
     if (!this.#mesh || colors === this.#colors) return false;
     this.#colors = colors;
     applyVertexColors(this.#mesh, colors);
+    this.#updateTranslucent();
     if (probe !== undefined) this.#container.dataset.segmentColors = probe;
     else delete this.#container.dataset.segmentColors;
     return true;
@@ -104,23 +121,32 @@ export class ViewportToolpaths {
     if (!this.#mesh) return false;
     this.#enabled = segments;
     applyEnabled(this.#mesh, segments, options, vertexCount);
+    this.#updateTranslucent();
+    this.#updateCaster();
     return true;
+  }
+
+  #updateTranslucent() {
+    this.#translucent = false;
+    if (!this.#enabled || !this.#colors) return;
+    for (const id of this.#enabled) {
+      if (this.#colors[4 * id + 3] < 255) {
+        this.#translucent = true;
+        return;
+      }
+    }
   }
 
   /** True when any enabled segment belongs to a translucent filament (alpha below 255). */
   hasTranslucentSegments(): boolean {
-    if (!this.#enabled || !this.#colors) return false;
-    for (const id of this.#enabled) {
-      if (this.#colors[4 * id + 3] < 255) return true;
-    }
-    return false;
+    return this.#translucent;
   }
 
-  setPass(pass: 0 | 1 | 2) {
+  setPass(pass: 1 | 2) {
     this.#gl.toolpaths.uniforms.uPass.value = pass;
     const material = this.#gl.toolpaths;
-    material.transparent = pass !== 1;
-    material.blending = pass === 2 ? THREE.CustomBlending : pass === 1 ? THREE.NoBlending : THREE.NormalBlending;
+    material.transparent = pass === 2;
+    material.blending = pass === 2 ? THREE.CustomBlending : THREE.NoBlending;
     material.blendSrc = THREE.OneFactor;
     material.blendDst = THREE.OneMinusSrcAlphaFactor;
     material.blendEquation = THREE.AddEquation;
@@ -156,9 +182,8 @@ export class ViewportToolpaths {
     if (this.#mesh) applyPreviewView(this.#mesh, view);
   }
 
-  /** Realistic Preview uniforms (`GLCanvas3D.cpp:10082-10098`, `ViewerImpl.cpp:2265-2274`). */
+  /** Preview uniforms (`GLCanvas3D.cpp:10082-10098`, `ViewerImpl.cpp:2265-2274`). */
   setRealistic(options: {
-    realistic: boolean;
     gloss: number;
     shadowMap: THREE.Texture | null;
     shadowLightVP: THREE.Matrix4;
@@ -168,8 +193,6 @@ export class ViewportToolpaths {
     saturation: number;
   }) {
     const material = this.#gl.toolpaths;
-    material.uniforms.uRealistic.value = options.realistic;
-    material.uniforms.uPass.value = options.realistic ? 1 : 0;
     material.uniforms.gloss_strength.value = options.gloss;
     material.uniforms.shadow_map.value = options.shadowMap;
     material.uniforms.shadow_light_vp.value.copy(options.shadowLightVP);
@@ -177,21 +200,16 @@ export class ViewportToolpaths {
     material.uniforms.light_top_dir.value.copy(options.lightTopDir);
     material.uniforms.exposure.value = options.exposure;
     material.uniforms.saturation.value = options.saturation;
-    this.setPass(options.realistic ? 1 : 0);
+    this.setPass(1);
   }
 
-  /** The toolpath depth caster for the Preview shadow map; extrusions and travels only (`ViewerImpl.cpp:1526-1533`). */
-  shadowCaster(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } | null {
-    const mesh = this.#mesh;
-    if (!mesh || !mesh.visible || !(mesh.material as THREE.Material).visible) return null;
-    const geometry = mesh.geometry as THREE.InstancedBufferGeometry;
-    if (geometry.instanceCount === 0) return null;
+  #ensureCasterMaterial() {
     if (!this.#casterMaterial) {
       this.#casterMaterial = new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3,
-        vertexShader: (mesh.material as THREE.ShaderMaterial).vertexShader,
-        fragmentShader: "out vec4 fragment_color; void main() { fragment_color = vec4(0.0); }",
-        uniforms: { ...this.#gl.toolpaths.uniforms },
+        vertexShader: CASTER_VERTEX,
+        fragmentShader: CASTER_FRAGMENT,
+        uniforms: { ...this.#gl.toolpaths.uniforms, clipping_plane: { value: new THREE.Vector4() } },
         colorWrite: false,
         depthWrite: true,
         depthTest: true,
@@ -204,7 +222,62 @@ export class ViewportToolpaths {
         blending: THREE.NoBlending,
       });
     }
-    return { mesh, material: this.#casterMaterial };
+    return this.#casterMaterial;
+  }
+
+  #ensureCaster() {
+    if (this.#casterGeometry || !this.#mesh) return;
+    const source = this.#mesh.geometry as THREE.InstancedBufferGeometry;
+    const capacity = (source.getAttribute("aSegment") as THREE.InstancedBufferAttribute).array.length;
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 1, 2, 3, 4, 5]), 1));
+    geometry.setAttribute("aSegment", new THREE.InstancedBufferAttribute(new Uint32Array(capacity), 1));
+    geometry.instanceCount = 0;
+    geometry.boundingBox = source.boundingBox?.clone() ?? null;
+    geometry.boundingSphere = source.boundingSphere?.clone() ?? new THREE.Sphere();
+    const mesh = new THREE.Mesh(geometry, this.#ensureCasterMaterial());
+    mesh.matrixAutoUpdate = false;
+    mesh.matrixWorldAutoUpdate = false;
+    mesh.frustumCulled = false;
+    this.#casterGeometry = geometry;
+    this.#casterMesh = mesh;
+    this.#updateCaster();
+  }
+
+  #updateCaster() {
+    const geometry = this.#casterGeometry;
+    if (!geometry) return;
+    const attribute = geometry.getAttribute("aSegment") as THREE.InstancedBufferAttribute;
+    const array = attribute.array as Uint32Array;
+    const enabled = this.#enabled;
+    const tags = this.#tags;
+    let count = 0;
+    if (enabled && tags) {
+      for (const id of enabled) {
+        const type = tags[4 * (id + 1) + 1];
+        if (type === EXTRUDE || type === TRAVEL) array[count++] = id;
+      }
+    }
+    geometry.instanceCount = count;
+    if (count > 0) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, count);
+      attribute.needsUpdate = true;
+    }
+  }
+
+  /** The toolpath depth caster for the Preview shadow map; extrusions and travels only (`ViewerImpl.cpp:1526-1533`). */
+  shadowCaster(): { mesh: THREE.Mesh; material: THREE.ShaderMaterial } | null {
+    const mesh = this.#mesh;
+    if (!mesh || !mesh.visible || !(mesh.material as THREE.Material).visible) return null;
+    this.#ensureCaster();
+    const geometry = this.#casterGeometry;
+    if (!geometry || geometry.instanceCount === 0) return null;
+    mesh.updateMatrixWorld(true);
+    const casterMesh = this.#casterMesh!;
+    casterMesh.matrix.copy(mesh.matrix);
+    casterMesh.matrixWorld.copy(mesh.matrixWorld);
+    return { mesh: casterMesh, material: this.#ensureCasterMaterial() };
   }
 
   boundingBox(): THREE.Box3 | null {
@@ -214,6 +287,9 @@ export class ViewportToolpaths {
   dispose() {
     disposeTree(this.#toolMarker);
     if (this.#mesh) releaseToolpathMesh(this.#mesh);
+    this.#casterGeometry?.dispose();
+    this.#casterGeometry = null;
+    this.#casterMesh = null;
     this.#casterMaterial?.dispose();
     this.#casterMaterial = null;
   }

@@ -1178,14 +1178,13 @@ export class Viewport {
       const lightTopDir =
         shadowMode === "static" ? staticLightDirEye(this.#camera) : new THREE.Vector3(-0.4574957, 0.4574957, 0.7624929);
       this.#toolpaths.setRealistic({
-        realistic,
         gloss: realistic && this.#preferences.realisticGloss ? 0.6 : 0,
         shadowMap: shadowValid ? this.#shadowMap.depthTexture : null,
         shadowLightVP: shadowValid ? this.#shadowMap.lightViewProjection : new THREE.Matrix4(),
         shadowIntensity: shadowValid ? 0.35 : 0,
         lightTopDir,
         exposure: lossy ? 1.1 : 1.0,
-        saturation: realistic ? 1.15 : 1.0,
+        saturation: 1.15,
       });
     }
     this.#postProcess.release(ssao, fxaa);
@@ -1204,7 +1203,7 @@ export class Viewport {
         height,
       );
     if (target) this.#postProcess.ssao(this.#renderer, this.#camera, width, height);
-    if (this.#preview && this.#realistic() && this.#toolpaths.hasTranslucentSegments())
+    if (this.#preview && this.#toolpaths.hasTranslucentSegments())
       this.#toolpaths.renderTranslucent(this.#renderer, this.#camera);
     if (target) {
       this.#centerOfMass.setSceneHidden(false);
