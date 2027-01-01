@@ -9,6 +9,7 @@ mod cli_transform;
 mod clipboard_object;
 mod clone_object;
 mod cut;
+pub(crate) use cut::connector_unit_bounds;
 mod import_slice;
 mod pressure_advance_calibration;
 pub(crate) use archive_import::finish_bambu_import;
@@ -325,6 +326,8 @@ pub struct ProjectVolume {
     mesh_preparation: shared_mesh::MeshPreparation,
     /// Simplify replaced this volume's mesh; its 3MF `mesh_stat` follows the current mesh.
     mesh_stat_reset: bool,
+    /// Mesh centre used only to remap cut paintings onto the centred mesh.
+    pub(in crate::project) paint_origin: Option<Point3d>,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
     /// Known options that `region_overrides` has no field for, as loaded.
@@ -360,6 +363,7 @@ impl ProjectVolume {
             id,
             mesh_preparation: shared_mesh::MeshPreparation::new(&mesh, transform, id as i32),
             mesh_stat_reset: false,
+            paint_origin: None,
             stl_conversion: None,
             mesh,
             transform,

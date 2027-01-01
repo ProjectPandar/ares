@@ -335,6 +335,7 @@ fn plater_align_parts_follow_upstream_gates() {
             height_tolerance: 0.2,
             z_angle: 0.0,
         },
+        false,
     )
     .unwrap();
     for error in [

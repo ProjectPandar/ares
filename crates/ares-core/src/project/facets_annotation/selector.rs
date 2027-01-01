@@ -16,7 +16,7 @@ mod strict;
 
 pub(crate) use brush::{BrushCursor, BrushKind};
 pub(crate) use height_range::HeightRangeCursor;
-pub(crate) use remap::{closest_facet, remap_painting};
+pub(crate) use remap::{closest_facet, remap_painting, remap_painting_onto};
 
 pub(crate) type Vector = [f32; 3];
 

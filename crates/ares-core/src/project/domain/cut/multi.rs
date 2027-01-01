@@ -23,7 +23,6 @@ struct CutState {
     from_cut: Transform3d,
     instance_linear: Transform3d,
     instance_to_cut: Transform3d,
-    has_frame: bool,
     placements: Option<[Option<CutPlacementChoice>; 2]>,
     next_id: u32,
     upper: Vec<ProjectVolume>,
@@ -32,14 +31,9 @@ struct CutState {
 
 impl CutState {
     fn to_cut(&self, volume: &ProjectVolume) -> Transform3d {
-        if self.has_frame {
-            self.instance_to_cut
-                .then(self.instance_linear)
-                .then(volume.transform)
-        } else {
-            self.instance_to_cut
-                .then(self.instance_linear.then(volume.transform))
-        }
+        self.instance_to_cut
+            .then(self.instance_linear)
+            .then(volume.transform)
     }
 
     fn next_part(
@@ -158,7 +152,7 @@ fn modifier_volume(volume: &ProjectVolume, id: u32, transform: Transform3d) -> P
     );
     copy.cut_connector = volume.cut_connector;
     copy.precise_seam = volume.precise_seam;
-    // CutUtils.cpp:347-358 / Model.cpp:2147-2165: default keep_painting=false resets
+    // `CutUtils.cpp:347-358` / `Model.cpp:2147-2165`: default keep_painting=false resets
     // every volume's facet annotations before the cut, modifier copies included.
     copy.mesh.clear_painted_facets();
     copy
@@ -185,7 +179,6 @@ impl ProjectObject {
             from_cut,
             instance_linear: instance_matrix.without_translation(),
             instance_to_cut,
-            has_frame: plane.has_frame(),
             placements,
             next_id: volume_id,
             upper: Vec::new(),
@@ -292,7 +285,6 @@ impl ProjectObject {
             id: object_id,
             backup_id: None,
             cut_identity: None,
-            multi_groove: false,
             volumes,
             import_instances,
             instances,

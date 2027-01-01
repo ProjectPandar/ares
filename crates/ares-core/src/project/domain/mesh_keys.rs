@@ -1,7 +1,7 @@
 use super::{Project, ProjectObject, ProjectVolume};
 
 impl Project {
-    pub(in crate::project) fn objects_mut(&mut self) -> &mut [ProjectObject] {
+    pub(crate) fn objects_mut(&mut self) -> &mut [ProjectObject] {
         &mut self.objects
     }
 }
