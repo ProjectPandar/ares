@@ -25,6 +25,15 @@ fn hash_instance(hash: &mut u64, instance: &crate::project::ProjectInstance) {
     for value in instance.transform().to_column_major() {
         real(hash, value);
     }
+    match instance.assemble() {
+        Some((transform, _)) => {
+            num(hash, 1);
+            for value in transform.to_column_major() {
+                real(hash, value);
+            }
+        }
+        None => num(hash, 0),
+    }
     num(hash, u64::from(instance.printable()));
     num(hash, u64::from(instance.auto_drop()));
 }
@@ -64,8 +73,12 @@ fn hash_volume(hash: &mut u64, volume: &crate::project::ProjectVolume) {
     hash_mesh(hash, volume.mesh());
 }
 
-pub(super) fn project_fingerprint(project: &Project) -> u64 {
+pub(super) fn project_fingerprint(project: &Project, frame: crate::plater::SelectionFrame) -> u64 {
     let mut hash = 0xcbf29ce484222325_u64;
+    num(
+        &mut hash,
+        matches!(frame, crate::plater::SelectionFrame::Assemble) as u64,
+    );
     num(&mut hash, project.objects().len() as u64);
     for object in project.objects() {
         num(&mut hash, u64::from(object.id()));

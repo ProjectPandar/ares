@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use crate::measure::{Measuring, SurfaceFeature, Vec3};
 use crate::{Point3d, SliceError, Transform3d};
 
-use crate::plater::SelectionMode;
+use crate::plater::selection::{SelectionKey, instance_frame};
+use crate::plater::{SelectionFrame, SelectionMode};
 
 use super::PlaterSession;
 
@@ -52,6 +53,7 @@ pub(super) struct PlaneOverlay {
 
 #[derive(Default)]
 pub(crate) struct MeasureState {
+    pub(super) frame: SelectionFrame,
     pub(super) caches: BTreeMap<VolumeKey, VolumeCache>,
     pub(super) selected: [Option<Selection>; 2],
     pub(super) use_inches: bool,
@@ -92,7 +94,7 @@ impl MeasureState {
     }
 
     fn sync(&mut self, project: &crate::Project) {
-        let fingerprint = fingerprint::project_fingerprint(project);
+        let fingerprint = fingerprint::project_fingerprint(project, self.frame);
         if fingerprint != self.fingerprint {
             self.clear_all();
             self.fingerprint = fingerprint;
@@ -134,9 +136,23 @@ impl PlaterSession {
         view::snapshot(&self.measure)
     }
 
+    /// The instance matrix of the view the tool is opened in (`GLVolume::world_matrix`, `Selection.cpp:1283-1343`).
+    pub(super) fn measured_instance(&self, object: usize, instance: usize) -> Transform3d {
+        instance_frame(
+            &self.project,
+            SelectionKey {
+                object,
+                volume: 0,
+                instance,
+            },
+            self.measure.frame,
+        )
+    }
+
     fn measure_cache(&mut self, key: VolumeKey) -> Result<&mut VolumeCache, SliceError> {
         if !self.measure.caches.contains_key(&key) {
-            let cache = build_cache(&self.project, key)?;
+            let frame = self.measure.frame;
+            let cache = build_cache(&self.project, key, frame)?;
             self.measure.caches.insert(key, cache);
         }
         Ok(self.measure.caches.get_mut(&key).unwrap())
@@ -155,14 +171,25 @@ impl PlaterSession {
         use_inches: bool,
         mode: SelectionMode,
     ) -> Result<String, SliceError> {
+        self.measure_open_in(selected, use_inches, mode, SelectionFrame::Prepare)
+    }
+
+    pub fn measure_open_in(
+        &mut self,
+        selected: &[u32],
+        use_inches: bool,
+        mode: SelectionMode,
+        frame: SelectionFrame,
+    ) -> Result<String, SliceError> {
         let allowed = parse_selection(&self.project, selected)?;
         self.measure.clear_all();
         self.measure.allowed = Some(allowed);
         self.measure.use_inches = use_inches;
         self.measure.selection_mode = mode;
+        self.measure.frame = frame;
         self.measure.mode = MeasureMode::OnlyMeasure;
         self.measure.assembly_mode = AssemblyMode::FaceFace;
-        self.measure.fingerprint = fingerprint::project_fingerprint(&self.project);
+        self.measure.fingerprint = fingerprint::project_fingerprint(&self.project, frame);
         Ok(self.measure_snapshot().to_string())
     }
 
@@ -184,14 +211,25 @@ impl PlaterSession {
         use_inches: bool,
         mode: SelectionMode,
     ) -> Result<String, SliceError> {
+        self.assemble_open_in(selected, use_inches, mode, SelectionFrame::Prepare)
+    }
+
+    pub fn assemble_open_in(
+        &mut self,
+        selected: &[u32],
+        use_inches: bool,
+        mode: SelectionMode,
+        frame: SelectionFrame,
+    ) -> Result<String, SliceError> {
         let allowed = parse_selection(&self.project, selected)?;
         self.measure.clear_all();
         self.measure.allowed = Some(allowed);
         self.measure.use_inches = use_inches;
         self.measure.selection_mode = mode;
+        self.measure.frame = frame;
         self.measure.mode = MeasureMode::OnlyAssembly;
         self.measure.assembly_mode = AssemblyMode::FaceFace;
-        self.measure.fingerprint = fingerprint::project_fingerprint(&self.project);
+        self.measure.fingerprint = fingerprint::project_fingerprint(&self.project, frame);
         Ok(self.measure_snapshot().to_string())
     }
 
@@ -217,6 +255,7 @@ impl PlaterSession {
     pub fn measure_close(&mut self) {
         self.measure.clear_all();
         self.measure.allowed = None;
+        self.measure.frame = SelectionFrame::Prepare;
         self.measure.reset_tip = false;
     }
 

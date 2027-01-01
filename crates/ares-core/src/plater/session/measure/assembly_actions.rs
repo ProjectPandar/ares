@@ -53,10 +53,8 @@ impl PlaterSession {
         keys.into_iter()
             .filter_map(|key| {
                 let object = self.project.objects().get(key.0)?;
-                let world = object
-                    .instances()
-                    .get(key.1)?
-                    .transform()
+                let world = self
+                    .measured_instance(key.0, key.1)
                     .then(object.volumes().get(key.2)?.transform());
                 Some((key, world))
             })
@@ -86,7 +84,7 @@ impl PlaterSession {
             self.project
                 .translate_volume(target.0, target.1, target.2, displacement)?;
         } else {
-            let old = self.project.objects()[target.0].instances()[target.1].transform();
+            let old = self.measured_instance(target.0, target.1);
             self.project.set_instance_transform(
                 target.0,
                 target.1,
@@ -103,11 +101,11 @@ impl PlaterSession {
         displacement: [f64; 3],
     ) -> Result<(), SliceError> {
         let world = if same_object {
-            let inst = self.project.objects()[target.0].instances()[target.1].transform();
+            let inst = self.measured_instance(target.0, target.1);
             let volume = self.project.objects()[target.0].volumes()[target.2].transform();
             inst.then(volume)
         } else {
-            self.project.objects()[target.0].instances()[target.1].transform()
+            self.measured_instance(target.0, target.1)
         };
         let inverse = world
             .without_translation()
@@ -124,7 +122,7 @@ impl PlaterSession {
             self.project
                 .set_volume_transform(target.0, target.2, volume.then(shift));
         } else {
-            let old = self.project.objects()[target.0].instances()[target.1].transform();
+            let old = self.measured_instance(target.0, target.1);
             self.project
                 .set_instance_transform(target.0, target.1, old.then(shift));
         }
@@ -138,7 +136,7 @@ impl PlaterSession {
         matrix: [[f64; 3]; 3],
         min_zs: Vec<((usize, usize), f64)>,
     ) -> Result<(), SliceError> {
-        let inst = self.project.objects()[target.0].instances()[target.1].transform();
+        let inst = self.measured_instance(target.0, target.1);
         if same_object {
             let volume = self.project.objects()[target.0].volumes()[target.2].transform();
             let world = inst.then(volume);
@@ -238,7 +236,7 @@ impl PlaterSession {
         let before = self.worlds();
         let min_zs = self.min_zs();
         let angle = (std::f64::consts::PI as f32) as f64;
-        let inst = self.project.objects()[target.0].instances()[target.1].transform();
+        let inst = self.measured_instance(target.0, target.1);
         if same {
             let volume = self.project.objects()[target.0].volumes()[target.2].transform();
             let out = mat_around_a_point_rotate(inst.then(volume), center.0, axis.0, angle);
@@ -272,7 +270,7 @@ impl PlaterSession {
         let target = Self::target_key(&second)?;
         let before = self.worlds();
         let min_zs = self.min_zs();
-        let inst = self.project.objects()[target.0].instances()[target.1].transform();
+        let inst = self.measured_instance(target.0, target.1);
         if same {
             let volume = self.project.objects()[target.0].volumes()[target.2].transform();
             let out = mat_around_a_point_rotate(inst.then(volume), center.0, normal.0, angle);
@@ -338,7 +336,8 @@ impl PlaterSession {
                 _ => {}
             }
         }
-        self.measure.fingerprint = super::fingerprint::project_fingerprint(&self.project);
+        self.measure.fingerprint =
+            super::fingerprint::project_fingerprint(&self.project, self.measure.frame);
         Ok(self.measure_snapshot().to_string())
     }
 

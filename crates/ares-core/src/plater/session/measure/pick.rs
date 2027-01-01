@@ -2,22 +2,36 @@
 
 use super::*;
 use crate::measure::{SurfaceFeature, SurfaceFeatureType, Vec3};
+use crate::plater::selection::{SelectionKey, instance_frame};
 
 pub(super) fn build_cache(
     project: &crate::Project,
     key: VolumeKey,
+    frame: SelectionFrame,
 ) -> Result<VolumeCache, SliceError> {
     let object = project
         .objects()
         .get(key.0)
         .ok_or_else(|| SliceError::InvalidInput(format!("no object {}", key.0)))?;
-    let instance = object.instances().get(key.1).ok_or_else(|| {
-        SliceError::InvalidInput(format!("no instance {} of object {}", key.1, key.0))
-    })?;
+    if key.1 >= object.instances().len() {
+        return Err(SliceError::InvalidInput(format!(
+            "no instance {} of object {}",
+            key.1, key.0
+        )));
+    }
     let volume = object.volumes().get(key.2).ok_or_else(|| {
         SliceError::InvalidInput(format!("no volume {} of object {}", key.2, key.0))
     })?;
-    let world = instance.transform().then(volume.transform());
+    let world = instance_frame(
+        project,
+        SelectionKey {
+            object: key.0,
+            volume: key.2,
+            instance: key.1,
+        },
+        frame,
+    )
+    .then(volume.transform());
     let base = world.without_translation();
     let determinant = world.linear_determinant();
     let mesh = volume.mesh();

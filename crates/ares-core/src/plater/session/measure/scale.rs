@@ -90,8 +90,8 @@ impl PlaterSession {
                 let (_, old_world) = before.iter().find(|(k, _)| *k == key)?;
                 let object = &self.project.objects()[key.0];
                 let volume = &object.volumes()[key.2];
-                let new_world = object.instances()[key.1]
-                    .transform()
+                let new_world = self
+                    .measured_instance(key.0, key.1)
                     .then(volume.transform());
                 Some(new_world.then(old_world.try_inverse_affine()?))
             });
@@ -120,10 +120,8 @@ impl PlaterSession {
             .iter()
             .filter_map(|&key| {
                 let volume = self.project.objects().get(key.0)?.volumes().get(key.2)?;
-                let world = self.project.objects()[key.0]
-                    .instances()
-                    .get(key.1)?
-                    .transform()
+                let world = self
+                    .measured_instance(key.0, key.1)
                     .then(volume.transform());
                 Some((key, world))
             })
@@ -152,7 +150,7 @@ impl PlaterSession {
             self.measure.selection_mode,
             &selection_keys,
             [ratio; 3],
-            crate::plater::SelectionFrame::Prepare,
+            self.measure.frame,
         )?;
         let objects: BTreeSet<usize> = keys.iter().map(|&(object, _, _)| object).collect();
         if self.measure.selection_mode == crate::plater::SelectionMode::Volume {
@@ -176,7 +174,7 @@ impl PlaterSession {
             }
         }
         self.measure.caches.clear();
-        self.measure.fingerprint = project_fingerprint(&self.project);
+        self.measure.fingerprint = project_fingerprint(&self.project, self.measure.frame);
         Ok(self.measure_snapshot().to_string())
     }
 }

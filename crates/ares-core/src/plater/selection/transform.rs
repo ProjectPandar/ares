@@ -14,6 +14,7 @@ mod info;
 mod scale;
 mod volume;
 pub(in crate::plater) use scale::scale_relative;
+pub(in crate::plater) use volume::instance_frame;
 
 pub(crate) use info::selection_keys_of_instances;
 use info::{SelectionInfo, instance_keys, selected_instances, selected_objects, selection_info};
