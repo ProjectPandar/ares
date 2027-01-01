@@ -82,7 +82,6 @@ test("the tools read the process another printer brings while the object's setti
     },
     { name: "painted-printer.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(printer)) },
   ]);
-  await choose(page, "mouse", "Process preset", "User presets", "painted-process");
   await page.getByTestId("import-input").setInputFiles(cube);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await cubeRow(page).click();
