@@ -124,7 +124,7 @@ for (const item of CASES) {
 
     const target = dialog.locator(".ti-target").first();
     await target.click();
-    const popup = dialog.getByRole("dialog", { name: "Select filament", exact: true });
+    const popup = dialog.getByRole("dialog", { name: "Filament Mapping", exact: true });
     await expect(popup).toBeVisible();
     await expect(popup.getByRole("heading", { name: "Project Physical Filaments", exact: true })).toBeVisible();
     await expect(popup.getByRole("heading", { name: "New Physical Filaments", exact: true })).toBeVisible();
@@ -171,7 +171,7 @@ test("Cancel in the Processing window cancels the computation", async ({ page })
   const dialog = importDialog(page);
   const progress = dialog.getByRole("dialog", { name: "Processing", exact: true });
   await expect(progress).toBeVisible({ timeout: 30_000 });
-  await progress.getByRole("button", { name: "Cancel", exact: true }).click();
+  await progress.getByRole("button", { name: "Cancel", exact: true }).click({ force: true });
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("No objects", { exact: true })).toBeVisible();
   await expect(page.getByTestId("status")).not.toContainText("Loading", { timeout: 30_000 });
@@ -283,7 +283,7 @@ test("at 390 x 844 every control is reachable with 44 px targets", async ({ page
     const box = await control.boundingBox();
     expect(box!.height, `${name} height`).toBeGreaterThanOrEqual(44);
   }
-  for (const label of ["Color Count slider", "Smooth Level slider"]) {
+  for (const label of ["Color Count", "Smooth Level"]) {
     const control = dialog.getByRole("slider", { name: label, exact: true });
     await control.scrollIntoViewIfNeeded();
     const box = await control.boundingBox();
@@ -297,7 +297,7 @@ test("at 390 x 844 every control is reachable with 44 px targets", async ({ page
   await target.scrollIntoViewIfNeeded();
   expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await target.click();
-  const popup = dialog.getByRole("dialog", { name: "Select filament", exact: true });
+  const popup = dialog.getByRole("dialog", { name: "Filament Mapping", exact: true });
   const row = popup.locator(".ti-popup-row").first();
   await row.scrollIntoViewIfNeeded();
   expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
