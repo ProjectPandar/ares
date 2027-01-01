@@ -8,6 +8,7 @@
 mod bed_assets;
 #[path = "orca_parity/bed_shape.rs"]
 mod bed_shape;
+#[cfg(unix)]
 #[path = "orca_parity/catalog_default_selection.rs"]
 mod catalog_default_selection;
 #[path = "orca_parity/chamber_used_extruder.rs"]
