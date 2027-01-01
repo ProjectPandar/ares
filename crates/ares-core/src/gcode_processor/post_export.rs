@@ -43,7 +43,8 @@ pub(crate) fn finalize(
             Some(belt) => (belt.last_layer_z, belt.contained, belt.transform),
             None => {
                 let (_, z) = layers::viewer_layers(&result.moves, None);
-                let contained = crate::project_slice::PrintVolume::new(project)?
+                // The recorded moves are relative to their plate.
+                let contained = crate::project_slice::PrintVolume::at(project, (0.0, 0.0))?
                     .all_paths_inside(&result.moves);
                 (z, contained, None)
             }
