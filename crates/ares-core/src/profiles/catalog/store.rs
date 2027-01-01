@@ -50,12 +50,12 @@ impl Catalog {
             record.kind == kind
                 && record.source_identity.as_ref() == Some(source_identity)
                 && (matches!(record.scope, Scope::Vendor(_))
-                    == (document
+                    || document
                         .fields
                         .get("from")
                         .and_then(|value| value.token())
                         .as_deref()
-                        == Some("system")))
+                        != Some("system"))
         });
         let Some(admitted) = matches.next() else {
             let reason = if self.manifest_sources.contains(source_identity) {
@@ -79,6 +79,11 @@ impl Catalog {
         // PresetBundle.cpp:581–605 replaces the config, not the CLI's type.
         let mut resolved = admitted.record.document.clone();
         resolved.kind = kind_name(kind).to_owned();
+        if matches!(admitted.record.scope, Scope::Vendor(_)) {
+            // PresetBundle.cpp:8769 keeps a vendor preset's parent out of its config:
+            // the CLI reads an empty name there (`OrcaSlicer.cpp:2339`).
+            resolved.inherits = None;
+        }
         Ok((resolved, admitted.parent.as_ref()))
     }
 

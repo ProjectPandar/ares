@@ -67,9 +67,7 @@ function ObjectNode({
         data-object-id={object.id}
         aria-expanded={hasChildren ? open : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
-        onClick={(event) =>
-          chooseFilamentTarget({ object: object.id }, cmdDown(event) || objectSelected ? "toggle" : "select")
-        }
+        onClick={(event) => chooseFilamentTarget({ object: object.id }, cmdDown(event) ? "toggle" : "select")}
         onContextMenu={(event) => {
           // ObjectList's right click selects the item, then shows its menu.
           event.preventDefault();

@@ -28,6 +28,8 @@ mod source_records;
 mod store;
 pub use source_records::LoadedPresetSources;
 pub(in crate::profiles) use source_records::{generic_library_name, resolved_fields};
+pub(in crate::profiles) use vendor_chain::{VendorChainHooks, resolve_vendor_chain};
+mod vendor_chain;
 mod vendor_install;
 mod vendor_models;
 

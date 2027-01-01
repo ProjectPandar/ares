@@ -73,11 +73,18 @@ terminate called after throwing an instance of 'Slic3r::ConfigurationError'
 
 Ares 现有 `profile_input/overlay.rs::filament_slot` 已返回同一消息的
 `SliceError::InvalidInput`。在 main `5fed632db` 重跑既有
-`crates/ares-core/tests/cubicon_empty_filament_colour_loads_empty_vector.rs`，三个真实 vendor
+`cubicon_empty_filament_colour_loads_empty_vector.rs`，三个真实 vendor
 preset-chain 用例 **3/3 PASS**；它们验证同一合并拒绝语义，不冒充重建
 Native 输入的逐字节公共 API 重放。既有检测无缺口，按裁定不新增
 带 key 的类型化错误。通用 CLI 错误路径保持不变；原生 abort 与 Ares
 结构化拒绝不能宣称 CLI stdout/stderr/退出状态逐字节相等。
+
+**2.5.5 更新（2026-12-31）**：上述拒绝只属于 2.5.0。2.5.5 的命令行与窗口都从预设包取补全后的厂商预设，
+而 `Preset::normalize`（`PresetBundle.cpp:8200`、`Preset.cpp:555-599`）会给空的耗材向量填上选项默认值，
+因此 `default_filament_colour: ""`（Cubicon）与 `filament_notes: ""`（Overture ABS Basic）可以正常切片；
+Ares 同样如此，用例现为 `crates/ares-core/tests/cubicon_empty_filament_colour.rs`。
+不在预设包里的独立耗材文件写了空向量时，原版仍然拒绝
+（`load_settings_cli/non_variant_filament_set_at.rs::non_variant_empty_source_vector_is_rejected`）。
 
 重建 preset/model SHA、原命令与新参数、每例 gdb 栈与日志均保存在仓库外；
 有效重建运行产生 3 个 ORCA_ERROR，保留 sweep exit100，

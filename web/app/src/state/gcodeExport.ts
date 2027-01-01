@@ -1,7 +1,15 @@
 import type { SliceResult } from "@ares-slicer/wasm";
 import { defaultPreviewView } from "../preview/viewTypes";
+import { projectStem } from "./fileNames";
 import { currentPreferences } from "./preferenceActions";
 import { DEFAULT_PREVIEW, useApp } from "./store";
+
+/** `<project>_plate_<n>.gcode` of plate `index`, the current plate by default. */
+export function gcodeFileName(index = useApp.getState().currentPlate): string {
+  const { file, scene } = useApp.getState();
+  const stem = projectStem(file?.name, "plate");
+  return `${stem}_plate_${scene?.plates[index]?.id ?? 1}.gcode`;
+}
 
 export function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -16,35 +24,15 @@ export function download(bytes: Uint8Array<ArrayBuffer>, name: string, type = "t
   downloadBlob(new Blob([bytes], { type }), name);
 }
 
-function exported(name: string) {
-  useApp.setState({ exportFinishedNotice: `Exported successfully\n${name}` });
-}
-
 export function exportGcode() {
   const { slice } = useApp.getState();
-  if (slice.status !== "done") return;
-  if (slice.filenameError) {
-    useApp.setState({ exportNotices: [slice.filenameError] });
-    return;
-  }
-  useApp.setState({ exportNotices: undefined });
-  download(slice.gcode, slice.filename);
-  exported(slice.filename);
+  if (slice.status === "done") download(slice.gcode, gcodeFileName());
 }
 
 /** Saves every sliced plate's G-code, one file per plate. */
 export function exportAllGcode() {
-  const slices = Object.values(useApp.getState().plateSlices);
-  const errors = slices.flatMap((sliced) => (sliced.filenameError ? [sliced.filenameError] : []));
-  if (errors.length > 0) {
-    useApp.setState({ exportNotices: errors });
-    return;
-  }
-  useApp.setState({ exportNotices: undefined });
-  for (const sliced of slices) {
-    download(sliced.gcode, sliced.filename);
-    exported(sliced.filename);
-  }
+  for (const [index, { gcode }] of Object.entries(useApp.getState().plateSlices))
+    download(gcode, gcodeFileName(Number(index)));
 }
 
 let appliedDefaultViewTypeKey = "";

@@ -75,51 +75,27 @@ pub(super) fn binding_document(
 ) -> Result<ProfileDocument, SliceError> {
     let record = &catalog.records[position];
     let mut document = record.document.clone();
-    let layers = catalog.resolved_layers(position)?;
-    document.preserve_default_thumbnails = keeps_default_thumbnails(record.kind, &layers);
     let mut raw = ProjectSettingsRaw::default();
     raw.extend(super::super::super::project_refresh::default_preset_fields(
         record.kind,
     )?);
-    // PresetBundle.cpp:8424–8435 deserializes each vendor file before overlay.
-    for layer in layers {
-        let mut authored = ProjectSettingsRaw::default();
-        authored.extend(layer.fields.clone());
-        authored.handle_legacy();
-        if record.kind == ProfileKind::Machine {
-            // Each vendor JSON layer is loaded through DynamicPrintConfig::load_from_json
-            // (`Config.cpp:1153`), whose handle_legacy_composite (`PrintConfig.cpp:10046-10069`)
-            // reformats authored thumbnails. The default preset fields are not authored layers.
-            super::super::super::project_refresh::preset::normalize_authored_thumbnails(
-                &mut authored,
-            )?;
-        }
-        if record.kind == ProfileKind::Filament {
-            // PresetBundle.cpp:7839–7865: each authored filament layer replaces
-            // nil vectors and extends defaults before the completed preset normalizes.
-            super::super::super::preset_normalization::replace_nil_from_defaults(
-                &mut authored,
-                &raw,
-            )?;
-        }
-        raw.extend_raw(&authored);
-        if record.kind == ProfileKind::Filament {
-            super::super::super::preset_normalization::extend_default_config_length(&mut raw)?;
-        }
-    }
-    match record.kind {
-        ProfileKind::Machine => {
-            // PresetBundle.cpp:7839–7865 extends defaults, then normalizes the instantiated preset.
-            super::super::super::preset_normalization::extend_default_config_length(&mut raw)?;
-            super::super::super::preset_normalization::normalize_machine(&mut raw)?;
-        }
-        ProfileKind::Process => {
-            super::super::super::preset_normalization::extend_default_config_length(&mut raw)?;
-        }
-        ProfileKind::Filament => {
-            super::super::super::preset_normalization::normalize(&mut raw, ProfileKind::Filament)?;
-        }
-    }
+    let mut hooks = super::super::VendorChainHooks {
+        before: |_: &ProfileDocument, _: &mut ProjectSettingsRaw| Ok(()),
+        after: |_: &ProfileDocument, authored: &mut ProjectSettingsRaw, _: &ProjectSettingsRaw| {
+            if record.kind == ProfileKind::Machine {
+                super::super::super::project_refresh::preset::normalize_authored_thumbnails(
+                    authored,
+                )?;
+            }
+            Ok(())
+        },
+        complete_levels: true,
+    };
+    let layers = catalog.resolved_layers_with_scope(position)?;
+    super::super::resolve_vendor_chain(&layers, record.kind, &mut raw, &mut hooks)?;
+    let layer_docs: Vec<std::borrow::Cow<'_, ProfileDocument>> =
+        layers.into_iter().map(|(_, layer)| layer).collect();
+    document.preserve_default_thumbnails = keeps_default_thumbnails(record.kind, &layer_docs);
     document.fields = raw.into_entries();
     document.legacy_normalized = true;
     Ok(document)
