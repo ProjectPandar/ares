@@ -11,7 +11,7 @@ struct EdgeHasher(u64);
 
 impl Hasher for EdgeHasher {
     fn finish(&self) -> u64 {
-        self.0
+        self.0.rotate_left(26)
     }
 
     fn write(&mut self, bytes: &[u8]) {
@@ -31,13 +31,23 @@ fn edge_key(source: u32, target: u32) -> u64 {
     (u64::from(source) << 32) | u64::from(target)
 }
 
+fn take_pending(pending: &mut PendingQueues, next: &[u32], key: u64) -> Option<u32> {
+    let Entry::Occupied(mut entry) = pending.entry(key) else {
+        return None;
+    };
+    let (head, tail) = *entry.get();
+    if head == tail {
+        entry.remove();
+    } else {
+        entry.get_mut().0 = next[head as usize];
+    }
+    Some(head)
+}
+
 /// Opposite-direction face neighbours per edge slot in `(v0,v1),(v1,v2),(v2,v0)`
 /// order; `-1` is an open or ambiguous edge. Each pair is assigned once, to the
 /// lower face index, in the order `create_face_neighbors_index` scans candidates.
-pub(crate) fn opposite_face_neighbors(
-    triangles: &[[u32; 3]],
-    _vertex_count: usize,
-) -> Vec<[i32; 3]> {
+pub(crate) fn opposite_face_neighbors(triangles: &[[u32; 3]]) -> Vec<[i32; 3]> {
     if triangles.is_empty() {
         return Vec::new();
     }
@@ -61,18 +71,7 @@ pub(crate) fn opposite_face_neighbors(
             let source = triangle[edge_index];
             let target = triangle[(edge_index + 1) % 3];
             let reverse = edge_key(target, source);
-            let head = match pending.entry(reverse) {
-                Entry::Occupied(mut entry) => {
-                    let (head, tail) = *entry.get();
-                    if head == tail {
-                        entry.remove();
-                    } else {
-                        entry.get_mut().0 = next[head as usize];
-                    }
-                    Some(head)
-                }
-                Entry::Vacant(_) => None,
-            };
+            let head = take_pending(&mut pending, &next, reverse);
             if let Some(slot) = head {
                 let peer_face = (slot / 3) as usize;
                 let peer_edge = (slot % 3) as usize;
@@ -128,11 +127,11 @@ pub(crate) fn has_second_patch_from_neighbors(neighbors: &[[i32; 3]]) -> bool {
     visited.contains(&false)
 }
 
-pub(crate) fn has_second_patch(triangles: &[[u32; 3]], vertex_count: usize) -> bool {
+pub(crate) fn has_second_patch(triangles: &[[u32; 3]]) -> bool {
     if triangles.len() <= 1 {
         return false;
     }
-    let neighbors = opposite_face_neighbors(triangles, vertex_count);
+    let neighbors = opposite_face_neighbors(triangles);
     has_second_patch_from_neighbors(&neighbors)
 }
 
@@ -158,21 +157,21 @@ mod tests {
     impl<'a> RefVertexFaceIndex<'a> {
         fn new(vertex_count: usize, triangles: &'a [[u32; 3]]) -> Self {
             let mut start = vec![0usize; vertex_count + 1];
-            for triangle in triangles {
-                for &vertex in triangle {
-                    start[vertex as usize + 1] += 1;
-                }
+            for &vertex in triangles.iter().flatten() {
+                start[vertex as usize + 1] += 1;
             }
             for index in 2..start.len() {
                 start[index] += start[index - 1];
             }
             let mut faces = vec![0usize; start[vertex_count]];
-            for (face, triangle) in triangles.iter().enumerate() {
-                for &vertex in triangle {
-                    let slot = &mut start[vertex as usize];
-                    faces[*slot] = face;
-                    *slot += 1;
-                }
+            for (face, vertex) in triangles
+                .iter()
+                .enumerate()
+                .flat_map(|(face, triangle)| triangle.iter().map(move |&vertex| (face, vertex)))
+            {
+                let slot = &mut start[vertex as usize];
+                faces[*slot] = face;
+                *slot += 1;
             }
             for index in (1..start.len()).rev() {
                 start[index] = start[index - 1];
@@ -201,13 +200,22 @@ mod tests {
         let index = RefVertexFaceIndex::new(vertex_count, triangles);
         let mut neighbors = vec![[-1i32; 3]; triangles.len()];
         for (face, triangle) in triangles.iter().enumerate() {
-            for edge_index in 0..3 {
-                if neighbors[face][edge_index] < 0 {
-                    reference_pair_edge(&index, &mut neighbors, face, *triangle, edge_index);
-                }
-            }
+            reference_face(&index, &mut neighbors, face, *triangle);
         }
         neighbors
+    }
+
+    fn reference_face(
+        index: &RefVertexFaceIndex<'_>,
+        neighbors: &mut [[i32; 3]],
+        face: usize,
+        triangle: [u32; 3],
+    ) {
+        for edge_index in 0..3 {
+            if neighbors[face][edge_index] < 0 {
+                reference_pair_edge(index, neighbors, face, triangle, edge_index);
+            }
+        }
     }
 
     fn reference_pair_edge(
@@ -276,7 +284,7 @@ mod tests {
                 triangles.push(reversed);
             }
             let expected = reference_opposite_face_neighbors(&triangles, vertex_count);
-            let actual = opposite_face_neighbors(&triangles, vertex_count);
+            let actual = opposite_face_neighbors(&triangles);
             assert_eq!(actual, expected, "random mesh case {case}: {triangles:?}");
         }
     }
@@ -313,7 +321,7 @@ mod tests {
         const SEGMENTS: usize = 250_000;
         let triangles = cylinder_triangles(SEGMENTS, shuffled);
         let start = Instant::now();
-        let neighbors = opposite_face_neighbors(&triangles, 2 * SEGMENTS + 2);
+        let neighbors = opposite_face_neighbors(&triangles);
         let elapsed = start.elapsed();
         assert!(
             elapsed < Duration::from_secs(10),
