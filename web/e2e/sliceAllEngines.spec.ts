@@ -105,8 +105,8 @@ test("one and four engines give the same G-code, statistics, previews and all-pl
   test.setTimeout(1_500_000);
   mkdirSync(artifacts, { recursive: true });
   await setCores(page, 2);
-  let workers = watchWorkers(page);
   await openProject(page, fixture);
+  let workers = watchWorkers(page);
   console.log("ONE start");
   const oneStarted = Date.now();
   await sliceAllFromPreview(page);
@@ -118,8 +118,8 @@ test("one and four engines give the same G-code, statistics, previews and all-pl
   const one = await collectAllPlates(page);
 
   await setCores(page, 8);
-  workers = watchWorkers(page);
   await openProject(page, fixture);
+  workers = watchWorkers(page);
   console.log("FOUR start");
   const fourStarted = Date.now();
   await sliceAllFromPreview(page);
