@@ -5,12 +5,26 @@ use super::{Project, ProjectVolumeType};
 use crate::Point3d;
 use crate::SliceError;
 use crate::geometry::ray_triangle::{cross3, dot3, sub3};
-use crate::project::facets_annotation::tree::{any_ray_hit, build_tree};
+use crate::project::facets_annotation::tree::{RayHitQuery, any_ray_hit, build_tree};
 use crate::texture_displacement::{
     FacetsAnnotation, Transform3d, texture_displacement_volume_to_world,
 };
 
 const EPSILON: f64 = 1e-4;
+
+#[derive(Clone, Copy, Debug)]
+pub struct TextureView {
+    pub eye: [f64; 3],
+    pub forward: [f64; 3],
+    pub ortho: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct TextureTarget {
+    pub object: u32,
+    pub instance: usize,
+    pub slot: u8,
+}
 
 fn linear(m: &Transform3d) -> [[f64; 3]; 3] {
     let c = m.to_column_major();
@@ -83,23 +97,86 @@ struct Part {
     eps: f64,
 }
 
+impl Part {
+    fn obscures(&self, centroid: [f64; 3]) -> bool {
+        let origin =
+            self.inverse
+                .transform_point(Point3d::new(centroid[0], centroid[1], centroid[2]));
+        let dir = self.direction_to_camera_mesh;
+        let start = [
+            origin.x + dir[0] * EPSILON,
+            origin.y + dir[1] * EPSILON,
+            origin.z + dir[2] * EPSILON,
+        ];
+        let query = RayHitQuery {
+            vertices: &self.vertices,
+            indices: &self.indices,
+            nodes: &self.tree,
+            eps: self.eps,
+        };
+        any_ray_hit(&query, start, dir)
+    }
+
+    fn front_facing(&self, view: TextureView) -> Vec<(u32, [f64; 3])> {
+        let normals = normal_matrix(linear(&self.to_world));
+        let mut out = Vec::new();
+        for (facet, tri) in self.indices.iter().enumerate() {
+            let a = self.vertices[tri[0] as usize].map(f64::from);
+            let b = self.vertices[tri[1] as usize].map(f64::from);
+            let c = self.vertices[tri[2] as usize].map(f64::from);
+            let n_world = mul3(normals, cross3(sub3(b, a), sub3(c, a)));
+            if dot3(n_world, n_world) < 1e-20 {
+                continue;
+            }
+            let centroid = [
+                (a[0] + b[0] + c[0]) / 3.0,
+                (a[1] + b[1] + c[1]) / 3.0,
+                (a[2] + b[2] + c[2]) / 3.0,
+            ];
+            let p =
+                self.to_world
+                    .transform_point(Point3d::new(centroid[0], centroid[1], centroid[2]));
+            let centroid_world = [p.x, p.y, p.z];
+            let view_dir = if view.ortho {
+                view.forward
+            } else {
+                sub3(centroid_world, view.eye)
+            };
+            if dot3(n_world, view_dir) >= 0.0 {
+                continue;
+            }
+            let rounded = [
+                f64::from(centroid_world[0] as f32),
+                f64::from(centroid_world[1] as f32),
+                f64::from(centroid_world[2] as f32),
+            ];
+            out.push((facet as u32, rounded));
+        }
+        out
+    }
+}
+
+fn visible_facets(parts: &[Part], p: usize, view: TextureView) -> Vec<u32> {
+    let mut out = Vec::new();
+    for (facet, centroid) in parts[p].front_facing(view) {
+        if parts[p].obscures(centroid) {
+            continue;
+        }
+        if (0..parts.len()).any(|q| q != p && parts[q].obscures(centroid)) {
+            continue;
+        }
+        out.push(facet);
+    }
+    out
+}
+
 impl Project {
-    /// Selects the front-facing, unoccluded triangles of the layer on every part, replacing its
-    /// paint; returns how many are visible. 0 leaves the masks untouched.
-    pub fn select_texture_visible_faces(
-        &mut self,
+    fn visible_parts(
+        &self,
         object_id: u32,
         instance_index: usize,
-        slot: u8,
-        eye: [f64; 3],
-        forward: [f64; 3],
-        ortho: bool,
-    ) -> Result<usize, SliceError> {
-        if slot >= 8 {
-            return Err(SliceError::InvalidInput(
-                "Texture slot is out of range".into(),
-            ));
-        }
+        direction_to_camera: [f64; 3],
+    ) -> Result<Vec<Part>, SliceError> {
         let object = self
             .objects
             .iter()
@@ -109,7 +186,6 @@ impl Project {
             .instances()
             .get(instance_index)
             .ok_or_else(|| SliceError::InvalidInput("No such instance".into()))?;
-        let direction_to_camera = [-forward[0], -forward[1], -forward[2]];
         let mut parts = Vec::new();
         for volume in object
             .volumes()
@@ -120,8 +196,8 @@ impl Project {
                 &volume.transform(),
                 Some(&instance.transform()),
             );
-            let lin = linear(&to_world);
-            let (rotation, scaling_matrix) = crate::geometry::compute_rotation_scaling(lin);
+            let (rotation, scaling_matrix) =
+                crate::geometry::compute_rotation_scaling(linear(&to_world));
             let scaling = [
                 scaling_matrix[0][0].abs(),
                 scaling_matrix[1][1].abs(),
@@ -167,78 +243,26 @@ impl Project {
                 eps,
             });
         }
-        let mut candidates: Vec<(usize, u32, [f32; 3])> = Vec::new();
-        for (p, part) in parts.iter().enumerate() {
-            let normals = normal_matrix(linear(&part.to_world));
-            for (facet, tri) in part.indices.iter().enumerate() {
-                let a = part.vertices[tri[0] as usize].map(f64::from);
-                let b = part.vertices[tri[1] as usize].map(f64::from);
-                let c = part.vertices[tri[2] as usize].map(f64::from);
-                let n_local = cross3(sub3(b, a), sub3(c, a));
-                let n_world = mul3(normals, n_local);
-                if dot3(n_world, n_world) < 1e-20 {
-                    continue;
-                }
-                let centroid_local = [
-                    (a[0] + b[0] + c[0]) / 3.0,
-                    (a[1] + b[1] + c[1]) / 3.0,
-                    (a[2] + b[2] + c[2]) / 3.0,
-                ];
-                let p_world = part.to_world.transform_point(Point3d::new(
-                    centroid_local[0],
-                    centroid_local[1],
-                    centroid_local[2],
-                ));
-                let centroid_world = [p_world.x, p_world.y, p_world.z];
-                let view_dir = if ortho {
-                    forward
-                } else {
-                    sub3(centroid_world, eye)
-                };
-                if dot3(n_world, view_dir) >= 0.0 {
-                    continue;
-                }
-                let centroid_f32 = [
-                    centroid_world[0] as f32,
-                    centroid_world[1] as f32,
-                    centroid_world[2] as f32,
-                ];
-                candidates.push((p, facet as u32, centroid_f32));
-            }
+        Ok(parts)
+    }
+
+    /// Selects the front-facing, unoccluded triangles of the layer on every part, replacing its
+    /// paint; returns how many are visible. 0 leaves the masks untouched.
+    pub fn select_texture_visible_faces(
+        &mut self,
+        target: TextureTarget,
+        view: TextureView,
+    ) -> Result<usize, SliceError> {
+        if target.slot >= 8 {
+            return Err(SliceError::InvalidInput(
+                "Texture slot is out of range".into(),
+            ));
         }
-        let mut visible: Vec<Vec<u32>> = vec![Vec::new(); parts.len()];
-        for &(p, facet, centroid) in &candidates {
-            let centroid = centroid.map(f64::from);
-            let obscured_by = |q: usize| {
-                let target = &parts[q];
-                let origin = target.inverse.transform_point(Point3d::new(
-                    centroid[0],
-                    centroid[1],
-                    centroid[2],
-                ));
-                let dir = target.direction_to_camera_mesh;
-                let start = [
-                    origin.x + dir[0] * EPSILON,
-                    origin.y + dir[1] * EPSILON,
-                    origin.z + dir[2] * EPSILON,
-                ];
-                any_ray_hit(
-                    &target.vertices,
-                    &target.indices,
-                    &target.tree,
-                    start,
-                    dir,
-                    target.eps,
-                )
-            };
-            if obscured_by(p) {
-                continue;
-            }
-            if (0..parts.len()).any(|q| q != p && obscured_by(q)) {
-                continue;
-            }
-            visible[p].push(facet);
-        }
+        let direction = [-view.forward[0], -view.forward[1], -view.forward[2]];
+        let parts = self.visible_parts(target.object, target.instance, direction)?;
+        let visible: Vec<Vec<u32>> = (0..parts.len())
+            .map(|p| visible_facets(&parts, p, view))
+            .collect();
         let visible_total: usize = visible.iter().map(Vec::len).sum();
         if visible_total == 0 {
             return Ok(0);
@@ -247,7 +271,7 @@ impl Project {
             let volume = self
                 .objects
                 .iter_mut()
-                .find(|object| object.id() == object_id)
+                .find(|object| object.id() == target.object)
                 .and_then(|object| {
                     object
                         .volumes_mut()
@@ -255,12 +279,11 @@ impl Project {
                         .find(|volume| volume.id() == part.id)
                 })
                 .expect("part exists");
-            let count = volume.mesh().triangles().len();
-            let mut states = vec![0u8; count];
+            let mut states = vec![0u8; volume.mesh().triangles().len()];
             for &facet in &visible[p] {
                 states[facet as usize] = 1;
             }
-            volume.mesh_mut().texture_displacement_facets[slot as usize] =
+            volume.mesh_mut().texture_displacement_facets[target.slot as usize] =
                 FacetsAnnotation::from_states(&states);
         }
         Ok(visible_total)

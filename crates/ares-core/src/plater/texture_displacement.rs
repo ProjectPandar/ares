@@ -64,35 +64,21 @@ impl PlaterSession {
 
     pub fn capture_texture_view_projection(
         &mut self,
-        object: u32,
-        instance: usize,
-        slot: i32,
+        target: crate::TextureTarget,
         world_right: [f32; 3],
         world_up: [f32; 3],
         set_method: bool,
     ) -> Result<(), SliceError> {
-        self.project.capture_texture_view_projection(
-            object,
-            instance,
-            slot,
-            world_right,
-            world_up,
-            set_method,
-        )
+        self.project
+            .capture_texture_view_projection(target, world_right, world_up, set_method)
     }
 
     pub fn select_texture_visible_faces(
         &mut self,
-        object: u32,
-        instance: usize,
-        slot: u8,
-        eye: [f64; 3],
-        forward: [f64; 3],
-        ortho: bool,
+        target: crate::TextureTarget,
+        view: crate::TextureView,
     ) -> Result<(), SliceError> {
-        let visible = self
-            .project
-            .select_texture_visible_faces(object, instance, slot, eye, forward, ortho)?;
+        let visible = self.project.select_texture_visible_faces(target, view)?;
         if visible == 0 {
             return Err(SliceError::InvalidInput(
                 "Nothing is visible from this angle - turn the model to face the part you want to project onto.".into(),

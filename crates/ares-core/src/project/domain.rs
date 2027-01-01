@@ -72,6 +72,7 @@ mod texture_paint;
 mod texture_session;
 mod texture_visible;
 pub use precise_seam::PreciseSeamType;
+pub use texture_visible::{TextureTarget, TextureView};
 mod preset_refresh;
 mod primitive_object;
 mod print_info;

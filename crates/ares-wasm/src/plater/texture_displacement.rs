@@ -8,16 +8,20 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
 #[derive(Deserialize)]
-struct ViewPose {
-    eye: [f64; 3],
-    forward: [f64; 3],
-    ortho: bool,
+#[serde(rename_all = "camelCase")]
+struct CaptureRequest {
+    instance: usize,
+    right: [f32; 3],
+    up: [f32; 3],
+    set_method: bool,
 }
 
 #[derive(Deserialize)]
-struct ViewAxes {
-    right: [f32; 3],
-    up: [f32; 3],
+struct VisibleRequest {
+    instance: usize,
+    eye: [f64; 3],
+    forward: [f64; 3],
+    ortho: bool,
 }
 
 #[derive(Deserialize)]
@@ -289,12 +293,16 @@ impl PlaterSession {
         &mut self,
         object: u32,
         slot: i32,
-        axes_json: &str,
-        set_method: bool,
+        request_json: &str,
     ) -> Result<(), JsValue> {
-        let axes: ViewAxes = serde_json::from_str(axes_json).map_err(js_error)?;
+        let request: CaptureRequest = serde_json::from_str(request_json).map_err(js_error)?;
+        let target = ares_core::TextureTarget {
+            object,
+            instance: request.instance,
+            slot: slot.try_into().map_err(js_error)?,
+        };
         self.session
-            .capture_texture_view_projection(object, slot, axes.right, axes.up, set_method)
+            .capture_texture_view_projection(target, request.right, request.up, request.set_method)
             .map_err(js_error)
     }
 
@@ -302,20 +310,22 @@ impl PlaterSession {
     pub fn select_texture_visible_faces(
         &mut self,
         object: u32,
-        instance: usize,
         slot: u8,
-        pose_json: &str,
+        request_json: &str,
     ) -> Result<(), JsValue> {
-        let pose: ViewPose = serde_json::from_str(pose_json).map_err(js_error)?;
+        let request: VisibleRequest = serde_json::from_str(request_json).map_err(js_error)?;
+        let target = ares_core::TextureTarget {
+            object,
+            instance: request.instance,
+            slot,
+        };
+        let view = ares_core::TextureView {
+            eye: request.eye,
+            forward: request.forward,
+            ortho: request.ortho,
+        };
         self.session
-            .select_texture_visible_faces(
-                object,
-                instance,
-                slot,
-                pose.eye,
-                pose.forward,
-                pose.ortho,
-            )
+            .select_texture_visible_faces(target, view)
             .map_err(js_error)
     }
 

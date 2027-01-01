@@ -378,15 +378,21 @@ fn ray_intersects_bounds(origin: [f64; 3], direction: [f64; 3], bounds: &Aabb) -
     tmax >= 0.0
 }
 
+pub(crate) struct RayHitQuery<'a> {
+    pub vertices: &'a [Vector],
+    pub indices: &'a [[u32; 3]],
+    pub nodes: &'a [Node],
+    pub eps: f64,
+}
+
 /// `AABBMesh::query_ray_hits` any-hit test over the existing tree (`MeshUtils.cpp:506-551`).
-pub(crate) fn any_ray_hit(
-    vertices: &[Vector],
-    indices: &[[u32; 3]],
-    nodes: &[Node],
-    origin: [f64; 3],
-    direction: [f64; 3],
-    eps: f64,
-) -> bool {
+pub(crate) fn any_ray_hit(query: &RayHitQuery<'_>, origin: [f64; 3], direction: [f64; 3]) -> bool {
+    let RayHitQuery {
+        vertices,
+        indices,
+        nodes,
+        eps,
+    } = *query;
     if nodes.is_empty() {
         return false;
     }

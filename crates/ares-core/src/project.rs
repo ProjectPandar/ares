@@ -73,8 +73,8 @@ pub(crate) use domain::stl_units::PlainInstance;
 pub use domain::{
     CliModel, CliModelLoad, CliTransformTarget, ImportedStl, MeshHealth, PaintChannel,
     PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance, ProjectMesh, ProjectModel,
-    ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit, apply_cli_transforms,
-    pad_wipe_tower_positions,
+    ProjectObject, ProjectVolume, ProjectVolumeType, StlUnit, TextureTarget, TextureView,
+    apply_cli_transforms, pad_wipe_tower_positions,
 };
 pub(crate) use domain::{
     CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,

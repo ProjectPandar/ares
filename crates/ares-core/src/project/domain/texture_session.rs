@@ -354,17 +354,16 @@ fn clear_texture_slot(volumes: &mut [ProjectVolume], slot: usize) {
 impl crate::project::Project {
     pub(crate) fn capture_texture_view_projection(
         &mut self,
-        object_id: u32,
-        instance_index: usize,
-        slot: i32,
+        target: crate::TextureTarget,
         world_right: [f32; 3],
         world_up: [f32; 3],
         set_method: bool,
     ) -> Result<(), SliceError> {
+        let object_id = target.object;
         let (mut layers, options) = self.texture_layers_and_options(object_id)?;
         let layer = layers
             .iter_mut()
-            .find(|layer| layer.slot == slot)
+            .find(|layer| layer.slot == i32::from(target.slot))
             .ok_or_else(|| SliceError::InvalidInput("No such texture displacement layer".into()))?;
         let owner = self.texture_object_parts(object_id)?[0];
         let entry = self.texture_object(object_id)?;
@@ -375,7 +374,7 @@ impl crate::project::Project {
             .ok_or_else(|| SliceError::InvalidInput("No such model part".into()))?;
         let instance = entry
             .instances()
-            .get(instance_index)
+            .get(target.instance)
             .ok_or_else(|| SliceError::InvalidInput("No such instance".into()))?;
         let transform = crate::texture_displacement::texture_displacement_volume_to_world(
             &volume.transform(),
