@@ -1,4 +1,7 @@
-use ares_core::{CutSection, PlaterSession, StlFile, StlImportOptions};
+use ares_core::{
+    CutFrame, CutGroove, CutGrooveCut, CutPlacement, CutSection, PlaterSession, StlFile,
+    StlImportOptions,
+};
 
 const CUBE20: &[u8] =
     include_bytes!("../../../tests/parity/stl-loaded-filament-ids-tower/cube20.stl");
@@ -238,4 +241,84 @@ fn sunk_cube_tilted_from_below_has_no_fill_below_the_bed() {
             assert!(p[2] >= -0.01, "fill below bed at {degrees:?}: {p:?}");
         }
     }
+}
+
+fn mesh_volume(positions: &[f32]) -> f64 {
+    let mut total = 0.0;
+    for tri in positions.as_chunks::<9>().0 {
+        let a = [f64::from(tri[0]), f64::from(tri[1]), f64::from(tri[2])];
+        let b = [f64::from(tri[3]), f64::from(tri[4]), f64::from(tri[5])];
+        let c = [f64::from(tri[6]), f64::from(tri[7]), f64::from(tri[8])];
+        total += a[0] * (b[1] * c[2] - b[2] * c[1])
+            + a[1] * (b[2] * c[0] - b[0] * c[2])
+            + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    }
+    (total / 6.0).abs()
+}
+
+fn object_volume(session: &PlaterSession) -> f64 {
+    let mut total = 0.0;
+    for object in session.project().objects() {
+        for volume in object.volumes() {
+            let world = object.instances()[0].transform().then(volume.transform());
+            let mut positions = Vec::new();
+            for tri in volume.mesh().triangles() {
+                for &index in tri {
+                    let p = world.transform_point(volume.mesh().vertices()[index as usize]);
+                    positions.extend_from_slice(&[p.x as f32, p.y as f32, p.z as f32]);
+                }
+            }
+            total += mesh_volume(&positions);
+        }
+    }
+    total
+}
+
+#[test]
+fn dovetail_preview_matches_perform_and_leaves_the_session_alone() {
+    let mut session = load(CUBE20);
+    session.delete_object(1).unwrap();
+    session.scale_instance(0, 0, [3.0, 2.0, 1.5]).unwrap();
+    let state = session.cut_plane_open(0, 0).unwrap();
+    let frame = CutFrame {
+        center: state.center,
+        rotation: state.rotation,
+    };
+    let groove = CutGroove {
+        depth: 3.0,
+        width: 6.0,
+        flap_angle_degrees: 60.0,
+        groove_angle_degrees: 0.0,
+        depth_tolerance: 0.1,
+        width_tolerance: 0.1,
+        count: 1,
+        gap: 10.0,
+    };
+    let before = session.project().objects().len();
+    let name = session.project().objects()[0].name().to_owned();
+    let parts = session.cut_groove_preview(frame, groove).unwrap();
+    assert_eq!(parts.len(), 2);
+    assert!(parts[0].upper && !parts[1].upper);
+    assert!(parts.iter().all(|part| part.model_part));
+    assert_eq!(session.project().objects().len(), before);
+    assert_eq!(session.project().objects()[0].name(), name);
+    assert!(session.cut_plane_state().is_some());
+    let preview_volume: f64 = parts.iter().map(|part| mesh_volume(&part.positions)).sum();
+    session
+        .cut_with_groove(
+            (0, 0),
+            frame,
+            CutGrooveCut {
+                groove,
+                keep: [true, true],
+                placement: CutPlacement::default(),
+            },
+            false,
+        )
+        .unwrap();
+    let performed_volume = object_volume(&session);
+    assert!(
+        (preview_volume - performed_volume).abs() < 0.01,
+        "preview {preview_volume} performed {performed_volume}"
+    );
 }
