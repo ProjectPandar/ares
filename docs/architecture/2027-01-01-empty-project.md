@@ -61,6 +61,8 @@ and renders the Prepare canvas without a project (`web/app/src/prepare/PreparePa
 
 `Show Labels` is not in this batch: W25's `viewMenuState.labels` (stored as `showLabels`) and W39's
 `objectLabels.ts` bring it, and the free-area menu row then uses that state.
+`projectPresetSelection` and `storedPrinterSelection` are only needed while an opened project has
+`presetSelection = null`; both functions are deleted when 754 is merged.
 
 ## Design: the empty session
 

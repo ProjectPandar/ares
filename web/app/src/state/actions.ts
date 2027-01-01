@@ -221,6 +221,10 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
   }
 }
 
+function printerInstalled(model: string, variant: string): boolean {
+  return Object.values(useApp.getState().installedPrinters).some((models) => models[model]?.includes(variant));
+}
+
 /** The project's embedded preset names, kept when New Project starts from a project-preset selection. */
 function projectPresetSelection(settings: ProjectSettings | null): PresetSelection | null {
   const printer =
@@ -229,10 +233,10 @@ function projectPresetSelection(settings: ProjectSettings | null): PresetSelecti
     firstString(settings?.process, "print_settings_id") ?? firstString(settings?.project, "print_settings_id");
   const filaments = filamentNames(settings);
   if (!printer || !process || filaments.length === 0 || filaments.some((filament) => !filament)) return null;
-  const { systemPrinters, installedPrinters } = useApp.getState();
-  const installed = (model: string, variant: string) =>
-    Object.values(installedPrinters).some((models) => models[model]?.includes(variant));
-  if (!systemPrinters.some((item) => item.name === printer && installed(item.printer_model, item.printer_variant)))
+  const { systemPrinters } = useApp.getState();
+  if (
+    !systemPrinters.some((item) => item.name === printer && printerInstalled(item.printer_model, item.printer_variant))
+  )
     return null;
   return { printer, process, filaments };
 }
