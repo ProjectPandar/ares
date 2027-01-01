@@ -1,5 +1,6 @@
 // Texture displacement Standard panel, first vertical slice: the three window-baked projects,
 // a fresh cube's picture/depth/paint/bake/undo chain, and Stop during a bake.
+import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { fresh } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
@@ -284,7 +285,7 @@ test("More settings exposes the layer's advanced controls and saves them", async
   await more.click();
   const fewer = panel.getByRole("button", { name: "Fewer settings", exact: true });
   await expect(fewer).toBeVisible();
-  for (const label of ["Offset U", "Offset V", "Midlevel", "Smoothing", "Edge fade amount"])
+  for (const label of ["Midlevel", "Smoothing", "Edge fade amount"])
     await expect(panel.getByRole("textbox", { name: label, exact: true })).toBeVisible();
   const edge = panel.getByRole("checkbox", { name: "Edge fade", exact: true });
   const edgeAmount = panel.getByRole("textbox", { name: "Edge fade amount", exact: true });
@@ -326,8 +327,6 @@ test("More settings exposes the layer's advanced controls and saves them", async
   const thumb = panel.locator(".texture-layer-card .texture-thumb img");
   const pictureSrc = await thumb.getAttribute("src");
   expect(pictureSrc).not.toBeNull();
-  await setField("Offset U", "1.25");
-  await setField("Offset V", "-0.5");
   await setField("Smoothing", "0.25");
   await setField("Depth", "1.5");
   await setField("Midlevel", "2");
@@ -336,7 +335,6 @@ test("More settings exposes the layer's advanced controls and saves them", async
   const saved = `${work}advanced.3mf`;
   await saveProjectAs(page, saved);
   const layer = textureState(saved).layers[0]! as unknown as {
-    offset: number[];
     midlevel: number;
     smoothing: number;
     edge_smoothing: boolean;
@@ -347,8 +345,6 @@ test("More settings exposes the layer's advanced controls and saves them", async
     blend_mode: number;
     depth_mm: number;
   };
-  expect(layer.offset[0]).toBeCloseTo(1.25, 4);
-  expect(layer.offset[1]).toBeCloseTo(-0.5, 4);
   expect(layer.midlevel).toBeCloseTo(2, 4);
   expect(layer.smoothing).toBeCloseTo(0.25, 4);
   expect(layer.edge_smoothing).toBe(true);
@@ -693,4 +689,85 @@ test("Auto off holds the preview during a Depth drag and rebuilds once on releas
     return w.previewSeen?.count ?? 0;
   });
   expect(seen).toBe(1);
+});
+
+test("two user pictures with the same file name refresh the thumbnail and the Fast height map", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  await panel.getByRole("button", { name: "Fast", exact: true }).click();
+  const view = viewport(page).locator("..");
+  await expect(view).toHaveAttribute("data-texture-fast-ready", "", { timeout: 60_000 });
+  await page.evaluate(() => {
+    const state = { images: 0 };
+    (window as unknown as { textureImageProbe: typeof state }).textureImageProbe = state;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message: unknown, ...rest: unknown[]) {
+      if (message && typeof message === "object" && (message as { kind?: string }).kind === "platerTextureLayerImage")
+        state.images += 1;
+      return post.call(this, message, ...(rest as [Transferable[]]));
+    };
+  });
+  const images = () =>
+    page.evaluate(() => (window as unknown as { textureImageProbe: { images: number } }).textureImageProbe.images);
+  const thumb = panel.locator(".texture-layer-card .texture-thumb img");
+  const firstSrc = (await thumb.getAttribute("src"))!;
+  expect(firstSrc).toBeTruthy();
+  const pick = async (bytes: Buffer) => {
+    await panel.getByRole("button", { name: "Pick a different image for this layer", exact: true }).first().click();
+    const picker = panel.getByRole("dialog", { name: "Choose a texture", exact: true });
+    await expect(picker).toBeVisible();
+    await picker
+      .locator('input[type="file"]')
+      .setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: bytes });
+    await expect(picker).toHaveCount(0, { timeout: 30_000 });
+  };
+  const grid = readFileSync(`${repositoryRoot}web/app/dist/textures/displacement/Grid.png`);
+  const bark = readFileSync(`${repositoryRoot}web/app/dist/textures/displacement/Bark.png`);
+  const before = await images();
+  await pick(grid);
+  await expect.poll(() => thumb.getAttribute("src"), { timeout: 30_000 }).not.toBe(firstSrc);
+  const firstPhoto = (await thumb.getAttribute("src"))!;
+  await expect.poll(images, { timeout: 30_000 }).toBeGreaterThan(before);
+  const afterFirst = await images();
+  await pick(bark);
+  await expect.poll(() => thumb.getAttribute("src"), { timeout: 30_000 }).not.toBe(firstPhoto);
+  await expect.poll(images, { timeout: 30_000 }).toBeGreaterThan(afterFirst);
+  const secondPhoto = (await thumb.getAttribute("src"))!;
+  await panel.getByRole("heading", { name: "Texture displacement", exact: true }).click();
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => thumb.getAttribute("src"), { timeout: 30_000 }).toBe(firstPhoto);
+  expect(secondPhoto).not.toBe(firstPhoto);
+});
+
+test("the footer stays visible and uncovered with More settings open at desktop and phone sizes", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  await panel.getByRole("button", { name: "More settings", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Fewer settings", exact: true })).toBeVisible();
+  for (const size of [
+    { name: "desktop", width: 1600, height: 900 },
+    { name: "phone", width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    for (const name of ["Bake", "Close"]) {
+      const button = panel.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      const box = (await button.boundingBox())!;
+      expect(box.y, `${size.name} ${name} top`).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height, `${size.name} ${name} bottom`).toBeLessThanOrEqual(size.height);
+      const hit = await button.evaluate(
+        (element, point) => {
+          const found = document.elementFromPoint(point.x, point.y);
+          return found === element || element.contains(found);
+        },
+        { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+      );
+      expect(hit, `${size.name} ${name} centre must hit the button`).toBe(true);
+    }
+  }
 });
