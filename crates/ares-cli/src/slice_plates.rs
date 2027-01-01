@@ -287,9 +287,11 @@ pub(super) fn run(
         let root = args.export_slicedata;
         let call = (root, plate, &*result_path, report, debug_level >= 4);
         let mut silent = crate::diagnostics::DiagnosticLog::silent();
-        let mut log_slot = diagnostics.borrow_mut();
-        let log = log_slot.as_deref_mut().unwrap_or(&mut silent);
-        crate::slice_cache::export_plate(call, &mut publish_failure, log)?;
+        {
+            let mut log_slot = diagnostics.borrow_mut();
+            let log = log_slot.as_deref_mut().unwrap_or(&mut silent);
+            crate::slice_cache::export_plate(call, &mut publish_failure, log)?;
+        }
         pipe.plate_finished();
         completed.push((plate, report.clone()));
         time_limit::publish(time_limit::PublishState {
