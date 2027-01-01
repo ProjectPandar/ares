@@ -104,7 +104,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);
     const [publishedOpen, opened] = await publishedProject.readPublishedOpen(plater);
     const published = Boolean(publishedOpen && opened);
-    const openedProject = Boolean(opened && imported?.info.effective_strategy === "project");
+    const openedProject = Boolean(opened && !published && imported?.info.effective_strategy === "project");
     const loadWarning =
       [
         publishedProject.publishedNotice(publishedOpen),
