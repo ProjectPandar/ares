@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
-import { openProject, saveProject, slicePlate, status } from "./mixedFilamentProject";
+import { installBambu, openFile, openProject, saveProject, slicePlate, status } from "./mixedFilamentProject";
 import { expectNative } from "./presetDraftNative";
 import { choose } from "./presetSliceHelpers";
 
@@ -44,7 +44,8 @@ async function groups(page: Page, name: string) {
 }
 
 test("a) opened project boxes and stars follow the original window", async ({ page }) => {
-  await openProject(page, P1);
+  await installBambu(page);
+  await openFile(page, P1);
   await expectBoxes(page, [
     "Bambu Lab X1 Carbon",
     "0.20mm Standard @BBL X1C",
@@ -52,7 +53,7 @@ test("a) opened project boxes and stars follow the original window", async ({ pa
     "Bambu PLA Basic @BBL X1C",
     "Bambu PLA Basic @BBL X1C",
   ]);
-  await openProject(page, P2);
+  await openFile(page, P2);
   await expectBoxes(page, [
     "Bambu Lab X1 Carbon",
     "0.20mm Standard @BBL X1C",
@@ -60,7 +61,7 @@ test("a) opened project boxes and stars follow the original window", async ({ pa
     "Bambu PLA Basic @BBL X1C",
     "Bambu PLA Basic @BBL X1C",
   ]);
-  await openProject(page, P2_LIST);
+  await openFile(page, P2_LIST);
   await expectBoxes(page, [
     "Bambu Lab X1 Carbon",
     "* 0.20mm Standard @BBL X1C",
@@ -68,7 +69,7 @@ test("a) opened project boxes and stars follow the original window", async ({ pa
     "Bambu PLA Basic @BBL X1C",
     "Bambu PLA Basic @BBL X1C",
   ]);
-  await openProject(page, OWN);
+  await openFile(page, OWN);
   await expectBoxes(page, [
     "My X1C",
     "0.20mm Standard @BBL X1C",

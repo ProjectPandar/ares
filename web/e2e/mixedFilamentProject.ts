@@ -42,7 +42,7 @@ export function project(path: string, edit: (config: Config) => void) {
   return path;
 }
 
-export async function openProject(page: Page, path: string) {
+export async function installBambu(page: Page) {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
@@ -51,8 +51,25 @@ export async function openProject(page: Page, path: string) {
   await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
   await wizard.getByRole("button", { name: "Confirm" }).click();
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+}
+
+export async function openFile(page: Page, path: string) {
   await page.getByTestId("import-input").setInputFiles(path);
+  const save = page.getByRole("alertdialog", { name: "Ares - Save" });
+  await expect
+    .poll(async () => (await save.isVisible()) || (await status(page).textContent()) === "Ready to slice", {
+      timeout: 60_000,
+    })
+    .toBe(true);
+  if (await save.isVisible()) {
+    await save.getByRole("button", { name: "No", exact: true }).click();
+  }
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
+}
+
+export async function openProject(page: Page, path: string) {
+  await installBambu(page);
+  await openFile(page, path);
 }
 
 export interface MixedChoice {
