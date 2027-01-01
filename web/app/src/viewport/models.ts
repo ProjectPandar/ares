@@ -209,6 +209,7 @@ export function buildInstances(
       group.matrixAutoUpdate = false;
       group.matrix.fromArray(instance.matrix);
       group.userData.objectId = object.id;
+      group.userData.printable = instance.printable;
       group.userData.ref = { object: objectIndex, instance: instanceIndex } satisfies InstanceRef;
       for (const { volume, volumeIndex, geometry } of geometries) {
         const mesh = new THREE.Mesh(geometry, materials.get(volume.type, false, volume.effectiveFilament));
@@ -235,9 +236,12 @@ export function buildInstances(
 /** Plater edits: updates instance matrices and effective filaments when mesh buffers are unchanged. */
 export function updateInstances(models: THREE.Group, scene: Scene): boolean {
   const groups = models.children;
-  const matrices = scene.objects.flatMap((object) => object.instances.map((instance) => instance.matrix));
-  if (groups.length !== matrices.length) return false;
-  groups.forEach((group, index) => group.matrix.fromArray(matrices[index]));
+  const instances = scene.objects.flatMap((object) => object.instances);
+  if (groups.length !== instances.length) return false;
+  groups.forEach((group, index) => {
+    group.matrix.fromArray(instances[index].matrix);
+    group.userData.printable = instances[index].printable;
+  });
   models.updateMatrixWorld(true);
   const objects = new Map(scene.objects.map((object) => [object.id, object]));
   models.traverse((node) => {

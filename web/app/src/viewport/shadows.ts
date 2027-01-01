@@ -239,7 +239,6 @@ export class ShadowMap {
     this.#camera.projectionMatrix.copy(light.lightProjection);
     this.#camera.projectionMatrixInverse.copy(light.lightProjection).invert();
     this.#camera.position.copy(light.eye);
-    this.#depthScene.clear();
     for (const caster of casters) {
       const proxy = new THREE.Mesh(caster.geometry, material);
       proxy.matrixAutoUpdate = false;
@@ -258,6 +257,7 @@ export class ShadowMap {
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = true;
     renderer.render(this.#depthScene, this.#camera);
+    this.#depthScene.clear();
     renderer.setRenderTarget(previousTarget);
     renderer.setClearColor(previousColor, previousAlpha);
     renderer.autoClear = previousAutoClear;
@@ -269,14 +269,14 @@ export class ShadowMap {
     camera: THREE.Camera,
     mode: ShadowMode,
     casters: readonly THREE.Mesh[],
-    plateBox: THREE.Box3,
+    plateBox: THREE.Box3 | null,
     platePolygon: readonly (readonly [number, number])[],
     plateOrigin: readonly [number, number],
     clippingPlanes: readonly THREE.Plane[],
   ) {
-    const staticDirEye = staticLightDirEye(camera);
+    const staticDirEye = mode === "static" ? staticLightDirEye(camera) : null;
     this.#shadow.useStaticLight.value = mode === "static";
-    this.#shadow.staticLightDir.value.copy(staticDirEye);
+    if (staticDirEye) this.#shadow.staticLightDir.value.copy(staticDirEye);
     this.#shadow.shadowIntensity.value = 0;
     this.#shadow.shadowMap.value = null;
     this.#shadow.shadowLightVP.value.identity();
@@ -284,7 +284,7 @@ export class ShadowMap {
     this.#casters = casters.length;
     this.#valid = false;
     this.#lightDirection = [0, 0, 0];
-    if (mode === "off" || casters.length === 0) {
+    if (mode === "off" || casters.length === 0 || !plateBox) {
       if (this.#plateMesh) this.#plateMesh.visible = false;
       return;
     }
@@ -307,7 +307,6 @@ export class ShadowMap {
     this.#shadow.shadowLightVP.value.copy(light.lightVP);
     this.#shadow.shadowMapTexel.value = 1 / MAP_SIZE;
     this.#shadow.shadowIntensity.value = SHADOW_INTENSITY;
-    this.#ensureTarget();
     this.#updatePlate(platePolygon, plateOrigin);
     const plate = this.#plateMesh!;
     (plate.material as THREE.ShaderMaterial).uniforms.shadowBounds.value.copy(light.plateBounds);

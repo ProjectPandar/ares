@@ -42,6 +42,7 @@ import {
 import { OutlinePass } from "./outlinePass";
 import { shadowUniforms, type ShadowUniforms } from "./objectShader";
 import { ShadowMap } from "./shadows";
+import type { ShadowMode } from "./shadowLight";
 import { ObjectLabels } from "./objectLabels";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
@@ -454,10 +455,18 @@ export class Viewport {
     this.#syncShading();
   }
 
+  #realistic() {
+    return this.#realisticView && (!this.#preview || this.#preferences.realisticPreview);
+  }
+
+  #shadowMode(): ShadowMode {
+    return this.#realistic() && !this.#preview ? this.#preferences.shadows : "off";
+  }
+
   #syncShading() {
-    const realistic = this.#realisticView && (!this.#preview || this.#preferences.realisticPreview);
+    const realistic = this.#realistic();
     const phong = realistic && this.#preferences.phongShading;
-    const shadows = realistic && !this.#preview && this.#preferences.shadows !== "off";
+    const shadows = this.#shadowMode() !== "off";
     const shadingChanged = this.#modelMaterials.setShading(phong, realistic);
     const shadowsChanged = this.#modelMaterials.setShadows(shadows);
     this.#outline.setShadows(shadows);
@@ -1109,21 +1118,29 @@ export class Viewport {
       setBedView(this.#bed, this.#plateMaterials, lookingDown);
       this.#bedView = { lookingDown, colors: this.#plateMaterials.colors };
     }
-    this.#models.updateMatrixWorld(true);
-    const realistic = this.#realisticView && (!this.#preview || this.#preferences.realisticPreview);
-    const shadowMode = realistic && !this.#preview ? this.#preferences.shadows : "off";
+    const shadowMode = this.#shadowMode();
     const casters: THREE.Mesh[] = [];
-    this.#models.traverseVisible((node) => {
-      if (node instanceof THREE.Mesh && node.name !== "paint-overlay" && node.userData.volumeType === "ModelPart")
-        casters.push(node);
-    });
+    let plateBox: THREE.Box3 | null = null;
+    if (shadowMode !== "off") {
+      this.#models.updateMatrixWorld(true);
+      this.#models.traverseVisible((node) => {
+        if (
+          node instanceof THREE.Mesh &&
+          node.name !== "paint-overlay" &&
+          node.userData.volumeType === "ModelPart" &&
+          node.parent?.userData.printable === true
+        )
+          casters.push(node);
+      });
+      plateBox = this.#plateBox(this.#origin);
+    }
     const origin = this.#origin;
     this.#shadowMap.render(
       this.#renderer,
       this.#camera,
       shadowMode,
       casters,
-      this.#plateBox(origin),
+      plateBox,
       this.#bedShape.polygon,
       origin,
       this.#modelMaterials.clippingPlanes,
