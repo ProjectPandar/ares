@@ -80,8 +80,6 @@ export async function refreshTextureHeight(object: number, slot: number, colorEn
       ...image,
       center: frame.center,
       axis: frame.axis,
-      right: frame.right,
-      up: frame.up,
       color: colorBytes ? parseTextureImage(colorBytes) : null,
       palette: fastPalette?.entries,
       pureOnly: fastPalette?.pureOnly ?? false,

@@ -7,8 +7,6 @@ export interface TextureFastHeight {
   data: Uint8Array;
   center?: [number, number, number];
   axis?: [number, number, number];
-  right?: [number, number, number];
-  up?: [number, number, number];
   color?: { width: number; height: number; data: Uint8Array } | null;
   palette?: { rgb: [number, number, number]; lab: [number, number, number]; a: number; b: number }[];
   pureOnly?: boolean;
@@ -309,8 +307,8 @@ export function createTextureFastMaterial(fast: TextureFastLayer): TextureFastMa
     },
     uPatchCenter: { value: new THREE.Vector3(...(height.center ?? [0, 0, 0])) },
     uPatchAxis: { value: new THREE.Vector3(...(height.axis ?? [0, 0, 1])) },
-    uViewRight: { value: new THREE.Vector3(...(height.right ?? [1, 0, 0])) },
-    uViewUp: { value: new THREE.Vector3(...(height.up ?? [0, 1, 0])) },
+    uViewRight: { value: new THREE.Vector3(...layer.view_project_right) },
+    uViewUp: { value: new THREE.Vector3(...layer.view_project_up) },
     uAnchor: { value: new THREE.Vector3() },
     uColorTex: { value: colorTexture ?? texture },
     uHasColorTex: { value: colorTexture ? 1 : 0 },

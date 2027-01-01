@@ -121,25 +121,13 @@ export class PlaterTextureDisplacementMethods extends PlaterPaintMethods {
   async textureLayerFrame(
     object: number,
     slot: number,
-  ): Promise<{
-    mode: number;
-    center: [number, number, number];
-    axis: [number, number, number];
-    right: [number, number, number];
-    up: [number, number, number];
-  }> {
+  ): Promise<{ mode: number; center: [number, number, number]; axis: [number, number, number] }> {
     return (await this.request({
       kind: "platerTextureLayerFrame",
       sessionId: this.sessionId,
       object,
       slot,
-    })) as {
-      mode: number;
-      center: [number, number, number];
-      axis: [number, number, number];
-      right: [number, number, number];
-      up: [number, number, number];
-    };
+    })) as { mode: number; center: [number, number, number]; axis: [number, number, number] };
   }
 
   /** Bakes every painted part, reporting progress statuses and stopping when `cancel[0]` becomes nonzero. */

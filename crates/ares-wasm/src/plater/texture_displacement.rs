@@ -374,18 +374,11 @@ impl PlaterSession {
     /// JSON `{mode, center, axis}`.
     #[wasm_bindgen(js_name = textureLayerFrame)]
     pub fn texture_layer_frame(&self, object: u32, slot: i32) -> Result<String, JsValue> {
-        let (mode, center, axis, right, up) = self
+        let (mode, center, axis) = self
             .session
             .texture_layer_projection_frame(object, slot)
             .map_err(js_error)?;
-        Ok(serde_json::json!({
-            "mode": mode,
-            "center": center,
-            "axis": axis,
-            "right": right,
-            "up": up,
-        })
-        .to_string())
+        Ok(serde_json::json!({ "mode": mode, "center": center, "axis": axis }).to_string())
     }
 
     /// Bakes every painted part of `object`; `cancel` is an `Int32Array` over a shared buffer
