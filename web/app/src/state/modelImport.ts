@@ -81,6 +81,8 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       handleId = null;
     }
     if (!isCurrent()) return;
+    const selected = plater ? await plater.selectPlate(0) : null;
+    if (!isCurrent()) return;
     const scene: Scene = { ...finished, settings: null };
     const loadWarning =
       [
@@ -90,8 +92,6 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
         .filter(Boolean)
         .join("\n\n") || undefined;
     const arrange = plater ? await readArrangeSettings(plater) : null;
-    if (!isCurrent()) return;
-    const selected = plater ? await plater.selectPlate(0) : null;
     if (!isCurrent()) return;
     const previous = useApp.getState().plater;
     const modelFile: ModelFile = { kind: "model", name: file.name, bytes, decisions };
