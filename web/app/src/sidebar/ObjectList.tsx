@@ -59,6 +59,10 @@ function ObjectNode({
   const instances = object.instances.length > 1 ? object.instances : [];
   const hasChildren = parts.length > 0 || instances.length > 0 || ranges.length > 0;
   const open = expanded || layerSelection?.object === object.id;
+  const partInstance = () => {
+    const active = useApp.getState().selectedInstance;
+    return active !== null && active < object.instances.length ? active : 0;
+  };
   return (
     <>
       <div
@@ -123,8 +127,6 @@ function ObjectNode({
       {open &&
         parts.map((volume, volumeIndex) => {
           const partSelected = selection.some((item) => item.object === object.id && item.volume === volume.id);
-          const active = useApp.getState().selectedInstance;
-          const instance = active !== null && active < object.instances.length ? active : 0;
           return (
             <div
               key={volume.id}
@@ -137,26 +139,19 @@ function ObjectNode({
               onDoubleClick={(event) => {
                 event.stopPropagation();
                 useApp.setState({
-                  renameDialog: {
-                    object: index,
-                    volume: volume.id,
-                    name: volume.name,
-                  },
+                  renameDialog: { object: index, volume: volume.id, name: volume.name },
                 });
               }}
               onClick={(event) =>
                 chooseFilamentTarget(
-                  { object: object.id, volume: volume.id, instance },
+                  { object: object.id, volume: volume.id, instance: partInstance() },
                   cmdDown(event) ? "toggle" : "select",
                 )
               }
               onContextMenu={(event) => {
                 event.preventDefault();
-                chooseFilamentTarget({ object: object.id, volume: volume.id, instance }, "context");
-                setMenu({
-                  at: [event.clientX, event.clientY],
-                  volume: volume.id,
-                });
+                chooseFilamentTarget({ object: object.id, volume: volume.id, instance: partInstance() }, "context");
+                setMenu({ at: [event.clientX, event.clientY], volume: volume.id });
               }}
             >
               <OrcaIcon name={VOLUME_ICON[volume.type]} />
