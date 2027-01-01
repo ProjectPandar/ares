@@ -381,7 +381,7 @@ export function ViewportView({
     if (!shown || !gizmo || gizmo === "measure" || gizmo === "assemble") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
-      if (document.querySelector('[role="menu"]')) return;
+      if (document.querySelector('[role="menu"]:popover-open, [role="menu"]:not([popover])')) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       if (gizmo === "emboss" || gizmo === "svg") void openGizmoRef.current(null);

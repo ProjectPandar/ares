@@ -165,11 +165,7 @@ export class Viewport {
     this.#controls = new OrbitControls(this.#camera);
     this.#controls.enableDamping = false;
     // Mouse/wheel navigation is GLCanvas3D's in cameraNavigation.ts; OrbitControls stays for touch.
-    this.#controls.mouseButtons = {
-      LEFT: undefined,
-      MIDDLE: undefined,
-      RIGHT: undefined,
-    };
+    this.#controls.mouseButtons = { LEFT: undefined, MIDDLE: undefined, RIGHT: undefined };
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
@@ -289,9 +285,7 @@ export class Viewport {
             useColorBrush.setState({ radius: Math.round(radius * 100) / 100 });
           } else if (brush.tool === "fill" && brush.edgeDetection) {
             event.preventDefault();
-            useColorBrush.setState({
-              smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)),
-            });
+            useColorBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
           } else if (brush.tool === "heightRange") {
             event.preventDefault();
             const height = Math.min(8, Math.max(0.1, brush.height + step * 0.2));
@@ -302,14 +296,10 @@ export class Viewport {
           if (brush.tool === "circle" || brush.tool === "sphere") {
             event.preventDefault();
             const radius = Math.min(8, Math.max(0.4, brush.radius + step * 0.2));
-            useSupportBrush.setState({
-              radius: Math.round(radius * 100) / 100,
-            });
+            useSupportBrush.setState({ radius: Math.round(radius * 100) / 100 });
           } else if (brush.tool === "fill") {
             event.preventDefault();
-            useSupportBrush.setState({
-              smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)),
-            });
+            useSupportBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
           }
         } else if (this.painted.active === "seam") {
           event.preventDefault();
@@ -323,9 +313,7 @@ export class Viewport {
             useFuzzyBrush.setState({ radius: Math.round(radius * 100) / 100 });
           } else if (brush.tool === "fill") {
             event.preventDefault();
-            useFuzzyBrush.setState({
-              smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)),
-            });
+            useFuzzyBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
           }
         }
       },

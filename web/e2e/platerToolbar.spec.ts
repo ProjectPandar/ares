@@ -49,7 +49,7 @@ const UNSELECTED: Item[] = [
   ["Seam painting", "Seam painting [P]", "toolbar_seam", false, false],
   ["Paint-on fuzzy skin", "Paint-on fuzzy skin [H]", "toolbar_fuzzy_skin_paint", false, false],
   ["Texture displacement", "Texture displacement [D]", "toolbar_texture_displacement", false, false],
-  ["Emboss", "Emboss [T]", "toolbar_text", false, false],
+  ["Emboss", "Emboss [T]", "toolbar_text", true, false],
   ["Measure", "Measure:\nPlease select at least one object. [U]", "toolbar_measure", false, false],
   ["Assemble", "Assemble:\nPlease select at least two volumes. [Y]", "toolbar_assembly", false, false],
   ["Brim Ears", "Brim Ears:\nPlease select single object. [E]", "toolbar_brimears", false, false],
