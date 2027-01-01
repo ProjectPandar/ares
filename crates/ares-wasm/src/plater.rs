@@ -12,6 +12,7 @@ use crate::scene::{self, ScenePlate};
 
 mod assemble;
 mod brim_ears;
+mod calibration;
 mod center_of_mass;
 mod clipboard;
 mod config_rules;
@@ -57,6 +58,7 @@ mod step;
 mod stl_files;
 mod transform;
 mod volume_config;
+pub use calibration::create_temperature_calibration_session;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
 
 pub use model_files::{
@@ -78,6 +80,7 @@ pub struct PlaterSession {
     session: ares_core::PlaterSession,
     /// The loaded file's name, for preset slicing (`ProfileSliceRequest::filename`).
     filename: String,
+    calibration_edits: Option<ares_core::CalibrationPresetEdits>,
 }
 
 /// Loads a model with selected presets into a plater session: an STL lands on the bed centre
@@ -103,7 +106,11 @@ pub fn create_plater_session_with_profiles(
     let session = crate::poll_ready(ares_core::PlaterSession::load_with_profiles(input, request))
         .map_err(js_error)?
         .map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: None,
+    })
 }
 
 #[wasm_bindgen]
@@ -150,6 +157,15 @@ impl PlaterSession {
             placement: options.placement(),
         });
         self.session.apply_config_change(request).map_err(js_error)
+    }
+
+    /// The calibration preset edits of the prepared session, handed out once.
+    #[wasm_bindgen(js_name = takeCalibrationEdits)]
+    pub fn take_calibration_edits(&mut self) -> Result<String, JsValue> {
+        let Some(edits) = self.calibration_edits.take() else {
+            return Ok("null".to_owned());
+        };
+        serde_json::to_string(&edits).map_err(js_error)
     }
 
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.
@@ -285,7 +301,11 @@ impl PlaterSession {
 
 impl PlaterSession {
     pub(crate) fn from_core(session: ares_core::PlaterSession, filename: String) -> Self {
-        Self { session, filename }
+        Self {
+            session,
+            filename,
+            calibration_edits: None,
+        }
     }
 
     /// Native-testable counterpart of `PlaterSession::new`, preserving `filename` for STEP.
@@ -302,7 +322,11 @@ impl PlaterSession {
                 _ => ares_core::PlaterSession::load(input)?,
             }
         };
-        Ok(Self { session, filename })
+        Ok(Self {
+            session,
+            filename,
+            calibration_edits: None,
+        })
     }
 
     /// The custom G-codes of plate `plate` (1-based; the first when omitted), which

@@ -126,6 +126,13 @@ Remaining gaps keep the future-milestone gate: spec first with the named upstrea
 - **Ares destination:** `crates/ares-core/src/project/model_xml.rs` and `crates/ares-core/src/project/export/geometry/`.
 - **Exit criteria:** match Native `--info` and slicing behavior for non-finite component transforms and add a public parity test; keep valid component imports unchanged.
 
+### Calibration menu: temperature tower and remaining calibration prints
+- **Goal:** port the Calibration menu's preparation and active-session G-code behaviour so the browser can run calibration prints and match OrcaSlicer's prepared project and complete G-code.
+- **Upstream boundary:** `src/libslic3r/calib.hpp`, `calib.cpp`, `Print.hpp/Print.cpp` (`set_calib_params`), the calibration hooks in `GCode.cpp`, and the exact preparation routines and dialog texts in `src/slic3r/GUI/Plater.cpp`, `CalibUtils.cpp`, `calib_dlg.cpp` and `MainFrame.cpp`; each slice records its exact lines in its architecture record.
+- **Ares destination:** `crates/ares-core/src/calibration/`, `crates/ares-core/src/project_slice/gcode_emit/calibration/`, `crates/ares-core/src/plater/calibration.rs`, `crates/ares-wasm/src/plater/calibration.rs`, the web menu/dialogs and lazily loaded model files, and `tools/chain-probe/calibration.nix`.
+- **Order:** shared state/probe + temperature tower (upright, then belt sectioned/overhang) → pressure advance tower → pattern → line → flow ratio → max volumetric speed → retraction → VFA → input shaping frequency and damping → cornering. Device/`Auto_PA_Line` workflows are deferred.
+- **Exit criteria:** each slice has an architecture record, prepared settings/placement compared with original-derived values, complete-G-code parity in official and seeded lanes, browser e2e for its menu/dialog, no output change without calibration, and all Tier-1 checks pass.
+
 ### Global acceptance exit
 - **Upstream boundary:** all source-owned domains across OrcaSlicer v2.5.0 (`40ecc66f7`).
 - **Ares destination:** the complete `orca_parity` official and seeded CI lanes plus the stock/Option inventory audits.

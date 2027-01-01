@@ -20,6 +20,7 @@ triangle-paint              one    triangle-paint                     ARES_TRIAN
 cut-groove                  one    cut-groove                         ARES_ORCA_CUT_GROOVE_BIN
 brim-ears                   one    brim-ears-probe                    ARES_ORCA_BRIM_EARS_BIN
 config-rules                one    config-rules-actions               ARES_ORCA_CONFIG_RULES_BIN
+calibration                 one    calibration-probe                  ARES_CALIBRATION_BIN
 measure-probe               one    measure-probe                      ARES_ORCA_MEASURE_BIN
 model-file                  one    model-file-actions                 ARES_ORCA_MODEL_FILE_BIN
 primitives                  one    primitives-probe                   ARES_PRIMITIVES_BIN
