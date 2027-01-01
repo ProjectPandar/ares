@@ -146,6 +146,7 @@ export class Viewport {
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
   #overlays = { axes: true, grid: true };
+  #bedOptions: BedBuildOptions = {};
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -567,15 +568,26 @@ export class Viewport {
     this.#bedShape = shape;
     this.#plateOrigins = origins;
     this.#currentPlate = current;
-    this.#scene.remove(this.#bed);
-    disposeGeometries(this.#bed);
-    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials, { ...options, texts: this.#plateTexts });
-    this.#scene.add(this.#bed);
+    this.#bedOptions = options;
     this.#bedScene.place(shape, origins, current);
-    this.#bedView = undefined;
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
     this.#toolpaths.place(this.#origin);
+    this.#buildBed();
+  }
+
+  /** The bed at every plate; the View menu's switches belong to every build. */
+  #buildBed() {
+    this.#scene.remove(this.#bed);
+    disposeGeometries(this.#bed);
+    this.#bed = buildPlates(this.#bedShape, this.#plateOrigins, this.#currentPlate, this.#plateMaterials, {
+      ...this.#bedOptions,
+      showAxes: this.#overlays.axes,
+      showGrid: this.#overlays.grid,
+      texts: this.#plateTexts,
+    });
+    this.#scene.add(this.#bed);
+    this.#bedView = undefined;
     this.render();
   }
 
@@ -1009,16 +1021,7 @@ export class Viewport {
   setViewEffects(state: { axes: boolean; gridlines: boolean }) {
     if (state.axes === this.#overlays.axes && state.gridlines === this.#overlays.grid) return;
     this.#overlays = { axes: state.axes, grid: state.gridlines };
-    this.#scene.remove(this.#bed);
-    disposeGeometries(this.#bed);
-    this.#bed = buildPlates(this.#bedShape, this.#plateOrigins, this.#currentPlate, this.#plateMaterials, {
-      showAxes: state.axes,
-      showGrid: state.gridlines,
-      texts: this.#plateTexts,
-    });
-    this.#scene.add(this.#bed);
-    this.#bedView = undefined;
-    this.render();
+    this.#buildBed();
   }
 
   #draw() {
