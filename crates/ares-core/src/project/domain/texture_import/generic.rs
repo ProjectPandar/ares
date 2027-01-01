@@ -1,10 +1,10 @@
 //! The generic repair/cluster/smooth route shared by MTL face colours and
 //! texture sampling (`TextureToColor.cpp:587-797,969-1055`).
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 
 use super::{
-    MeshRepairDecision, PaintedMesh, TexturePaintingSettings,
+    PaintedMesh, TexturePaintingSettings,
     color::{
         calc_nearest_color_id, calc_rgb_color_difference_by_ciede2000, cluster_adaptive_with,
         cluster_k_means,
@@ -20,14 +20,6 @@ pub(super) fn repair_cluster_smooth(
 ) -> Option<Vec<[u8; 3]>> {
     if vertices.is_empty() || faces.is_empty() || face_colors.len() != faces.len() {
         return None;
-    }
-    let open = super::super::print_info::open_edges(faces, vertices.len());
-    if open != 0 {
-        match settings.mesh_repair_decision {
-            MeshRepairDecision::Ask => return None,
-            MeshRepairDecision::RepairAndImport => return None,
-            MeshRepairDecision::ImportWithoutRepair => {}
-        }
     }
     if !is_mesh_halfedge_compatible(vertices.len(), faces) {
         return None;
@@ -166,11 +158,11 @@ fn ensure_all_cluster_centers_used(
 }
 
 pub(super) fn is_mesh_halfedge_compatible(vertex_count: usize, faces: &[[u32; 3]]) -> bool {
-    let mut adjacent_faces: Vec<HashSet<usize>> = vec![HashSet::new(); vertex_count];
-    let mut edge_to_faces: Vec<HashSet<usize>> = Vec::new();
-    let mut prev_vertices: Vec<HashSet<u32>> = vec![HashSet::new(); vertex_count];
-    let mut next_vertices: Vec<HashSet<u32>> = vec![HashSet::new(); vertex_count];
-    let mut vertex_edges: Vec<HashMap<u32, usize>> = vec![HashMap::new(); vertex_count];
+    let mut adjacent_faces: Vec<Vec<usize>> = vec![Vec::new(); vertex_count];
+    let mut edge_to_faces: Vec<Vec<usize>> = Vec::new();
+    let mut prev_vertices: Vec<Vec<u32>> = vec![Vec::new(); vertex_count];
+    let mut next_vertices: Vec<Vec<u32>> = vec![Vec::new(); vertex_count];
+    let mut vertex_edges: Vec<Vec<(u32, usize)>> = vec![Vec::new(); vertex_count];
     for (fid, face) in faces.iter().enumerate() {
         if face[0] == face[1] || face[1] == face[2] || face[2] == face[0] {
             return false;
@@ -180,26 +172,31 @@ pub(super) fn is_mesh_halfedge_compatible(vertex_count: usize, faces: &[[u32; 3]
             if vertex >= vertex_count {
                 return false;
             }
-            adjacent_faces[vertex].insert(fid);
+            adjacent_faces[vertex].push(fid);
             let prev = face[(corner + 2) % 3];
             let next = face[(corner + 1) % 3];
-            if !prev_vertices[vertex].insert(prev) || !next_vertices[vertex].insert(next) {
+            if prev_vertices[vertex].contains(&prev) || next_vertices[vertex].contains(&next) {
                 return false;
             }
+            prev_vertices[vertex].push(prev);
+            next_vertices[vertex].push(next);
         }
         for edge in 0..3 {
             let a = face[edge];
             let b = face[(edge + 1) % 3];
-            let edge_id = if let Some(&id) = vertex_edges[a as usize].get(&b) {
+            let edge_id = if let Some(&(_, id)) = vertex_edges[a as usize]
+                .iter()
+                .find(|&&(neighbor, _)| neighbor == b)
+            {
                 id
             } else {
                 let id = edge_to_faces.len();
-                vertex_edges[a as usize].insert(b, id);
-                vertex_edges[b as usize].insert(a, id);
-                edge_to_faces.push(HashSet::new());
+                vertex_edges[a as usize].push((b, id));
+                vertex_edges[b as usize].push((a, id));
+                edge_to_faces.push(Vec::new());
                 id
             };
-            edge_to_faces[edge_id].insert(fid);
+            edge_to_faces[edge_id].push(fid);
         }
     }
     for (vertex, adjacent) in adjacent_faces.iter().enumerate() {
@@ -221,13 +218,13 @@ pub(super) fn is_mesh_halfedge_compatible(vertex_count: usize, faces: &[[u32; 3]
 
 fn vertex_faces_connected(
     vertex: usize,
-    adjacent: &HashSet<usize>,
+    adjacent: &[usize],
     faces: &[[u32; 3]],
-    vertex_edges: &HashMap<u32, usize>,
-    edge_to_faces: &[HashSet<usize>],
+    vertex_edges: &[(u32, usize)],
+    edge_to_faces: &[Vec<usize>],
 ) -> bool {
-    let start = *adjacent.iter().next().unwrap();
-    let mut visited = HashSet::from([start]);
+    let start = adjacent[0];
+    let mut visited = vec![start];
     let mut queue = VecDeque::from([start]);
     while let Some(fid) = queue.pop_front() {
         let face = faces[fid];
@@ -235,7 +232,11 @@ fn vertex_faces_connected(
             continue;
         };
         for neighbor in [face[(corner + 1) % 3], face[(corner + 2) % 3]] {
-            let edge_id = vertex_edges[&neighbor];
+            let edge_id = vertex_edges
+                .iter()
+                .find(|&&(candidate, _)| candidate == neighbor)
+                .map(|&(_, id)| id)
+                .unwrap();
             enqueue_adjacent(&edge_to_faces[edge_id], adjacent, &mut visited, &mut queue);
         }
     }
@@ -243,13 +244,14 @@ fn vertex_faces_connected(
 }
 
 fn enqueue_adjacent(
-    edge_faces: &HashSet<usize>,
-    adjacent: &HashSet<usize>,
-    visited: &mut HashSet<usize>,
+    edge_faces: &[usize],
+    adjacent: &[usize],
+    visited: &mut Vec<usize>,
     queue: &mut VecDeque<usize>,
 ) {
     for &adjacent_fid in edge_faces {
-        if adjacent.contains(&adjacent_fid) && visited.insert(adjacent_fid) {
+        if adjacent.contains(&adjacent_fid) && !visited.contains(&adjacent_fid) {
+            visited.push(adjacent_fid);
             queue.push_back(adjacent_fid);
         }
     }

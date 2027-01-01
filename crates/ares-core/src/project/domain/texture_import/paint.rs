@@ -4,10 +4,24 @@
 use std::collections::HashMap;
 
 use super::{
-    PaintedMesh, TexturePaintingSettings, TexturedMesh,
+    PaintedMesh, TextureComputeOutcome, TexturePaintingSettings, TexturedMesh,
     color::{calc_nearest_color_id, cluster_adaptive_with, cluster_k_means},
 };
 use crate::SliceError;
+
+fn check_cancelled(cancelled: &dyn Fn() -> bool) -> Result<(), SliceError> {
+    if cancelled() {
+        Err(SliceError::Canceled)
+    } else {
+        Ok(())
+    }
+}
+
+fn open_mesh(faces: &[[u32; 3]]) -> bool {
+    crate::mesh_slicer::open_edges_from_neighbors(&crate::mesh_slicer::opposite_face_neighbors(
+        faces,
+    )) != 0
+}
 
 type VertexClusterSplit = (Vec<[f32; 3]>, Vec<[u32; 3]>, Vec<[u8; 3]>);
 
@@ -191,6 +205,20 @@ pub fn face_colors_to_painting(
     mesh: &TexturedMesh,
     settings: &TexturePaintingSettings,
 ) -> Result<PaintedMesh, SliceError> {
+    match face_colors_to_painting_with_cancel(mesh, settings, &|| false)? {
+        TextureComputeOutcome::Painted(painted) => Ok(painted),
+        TextureComputeOutcome::NeedsRepair => {
+            Err(SliceError::InvalidInput("Mesh repair is required.".into()))
+        }
+    }
+}
+
+pub(super) fn face_colors_to_painting_with_cancel(
+    mesh: &TexturedMesh,
+    settings: &TexturePaintingSettings,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<TextureComputeOutcome, SliceError> {
+    check_cancelled(cancelled)?;
     if mesh.vertices.is_empty()
         || mesh.indices.is_empty()
         || mesh.precomputed_face_colors.is_empty()
@@ -224,19 +252,32 @@ pub fn face_colors_to_painting(
                 "Adaptive vertex-color split failed.".into(),
             ));
         };
-        return Ok(PaintedMesh {
+        return Ok(TextureComputeOutcome::Painted(PaintedMesh {
             vertices,
             indices,
             face_colors: colors,
             cluster_colors: centers,
-        });
+        }));
     }
+    if open_mesh(&mesh.indices) {
+        match settings.mesh_repair_decision {
+            super::MeshRepairDecision::Ask => return Ok(TextureComputeOutcome::NeedsRepair),
+            super::MeshRepairDecision::RepairAndImport => {
+                return Err(SliceError::InvalidInput(
+                    "Mesh repair is not available yet.".into(),
+                ));
+            }
+            super::MeshRepairDecision::ImportWithoutRepair => {}
+        }
+    }
+    check_cancelled(cancelled)?;
     let mut vertices = mesh.vertices.clone();
     let faces = mesh.indices.clone();
     let colors =
         super::generic::repair_cluster_smooth(&mut vertices, &faces, &mut face_colors, settings)
             .ok_or_else(|| SliceError::InvalidInput("Texture color clustering failed.".into()))?;
-    Ok(super::generic::extract_painted_mesh(
-        vertices, faces, colors,
+    check_cancelled(cancelled)?;
+    Ok(TextureComputeOutcome::Painted(
+        super::generic::extract_painted_mesh(vertices, faces, colors),
     ))
 }

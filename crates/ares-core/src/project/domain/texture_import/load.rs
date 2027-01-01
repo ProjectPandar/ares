@@ -164,3 +164,28 @@ fn textured_mesh_from_loaded(loaded: LoadedObj) -> Option<TexturedMesh> {
     }
     Some(textured)
 }
+
+/// `Model.cpp:357-457`: the texture mesh the import dialog computes on, when
+/// the model file carries vertex/material colours, a `map_Kd` texture or is
+/// a GLB.
+pub fn load_model_texture(
+    input: &[u8],
+    filename: &str,
+    resolve_mtl: &dyn Fn(&str, &str) -> MtlLookup,
+    resolve_texture: &dyn Fn(&str, &str) -> Option<Vec<u8>>,
+) -> Result<Option<TexturedMesh>, SliceError> {
+    let lower = filename.to_ascii_lowercase();
+    let mesh = if lower.ends_with(".glb") {
+        super::load_glb_textured_mesh(input)?
+    } else if lower.ends_with(".obj") {
+        let Some(mesh) =
+            load_obj_textured_mesh_with_resources(input, filename, resolve_mtl, resolve_texture)?
+        else {
+            return Ok(None);
+        };
+        mesh
+    } else {
+        return Ok(None);
+    };
+    Ok(mesh.has_importable_texture().then_some(mesh))
+}

@@ -275,7 +275,7 @@ fn parse_corner(line: &[u8], pos: &mut usize) -> Option<(i64, i64)> {
     if !matches!(line.get(cursor), None | Some(b' ' | b'\t' | b'/')) {
         return None;
     }
-    let mut uv = -1;
+    let mut uv = 0;
     if line.get(cursor) == Some(&b'/') {
         cursor += 1;
         if line.get(cursor) != Some(&b'/') {

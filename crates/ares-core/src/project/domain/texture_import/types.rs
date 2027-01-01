@@ -1,6 +1,8 @@
 //! Data carried between the model loader, the painting worker and apply
 //! (`TexturePainting.hpp`, `TextureToColor/TextureToColor.hpp`).
 
+use serde::{Deserialize, Serialize};
+
 /// Raw encoded texture bytes, or decoded pixel data when width/height are set.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TextureImage {
@@ -40,7 +42,8 @@ impl TexturedMesh {
 }
 
 /// The painted mesh returned by the colour worker (`TexturePainting.hpp:58-63`).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PaintedMesh {
     pub vertices: Vec<[f32; 3]>,
     pub indices: Vec<[u32; 3]>,
@@ -84,7 +87,8 @@ impl Default for TexturePaintingSettings {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FilamentMatch {
     pub cluster_index: usize,
     pub filament_index: Option<usize>,
@@ -95,7 +99,8 @@ pub struct FilamentMatch {
 
 /// An existing project filament as the dialog sees it: RGBA colour and the
 /// palette string written by the project (`TextureImportDialog.cpp:1755-1774`).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ExistingFilament {
     pub color: [f32; 4],
     pub hex: String,
@@ -103,7 +108,8 @@ pub struct ExistingFilament {
 
 /// The dialog's baseline mapping after `do_auto_match`, virtual compaction and
 /// the filament-index row sort (`TextureImportDialog.cpp:2479-2487,3468-3612`).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TexturedMatchState {
     pub existing_count: usize,
     pub colors: Vec<[f32; 4]>,
@@ -118,4 +124,10 @@ pub(crate) struct ImageColorscale {
     pub rows: usize,
     pub bytes_per_pixel: i32,
     pub buf: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum TextureComputeOutcome {
+    Painted(PaintedMesh),
+    NeedsRepair,
 }

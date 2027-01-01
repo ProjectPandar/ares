@@ -16,6 +16,7 @@ pub enum ModelFileFormat {
     Stl,
     Oltp,
     Obj,
+    Glb,
     Amf,
     Drc,
     ThreeMf,
@@ -32,6 +33,8 @@ impl ModelFileFormat {
             Some(Self::Oltp)
         } else if lower.ends_with(".obj") {
             Some(Self::Obj)
+        } else if lower.ends_with(".glb") {
+            Some(Self::Glb)
         } else if lower.ends_with(".amf") {
             Some(Self::Amf)
         } else if lower.ends_with(".drc") {
@@ -46,6 +49,7 @@ impl ModelFileFormat {
         match self {
             Self::Stl | Self::Oltp => "stl",
             Self::Obj => "obj",
+            Self::Glb => "glb",
             Self::Amf => "amf",
             Self::Drc => "drc",
             Self::ThreeMf => "3mf",

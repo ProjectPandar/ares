@@ -7,18 +7,22 @@ use serde_json::Value;
 pub(super) fn load_materials(
     doc: &Value,
     bin: &[u8],
+    default_key: usize,
+    used: &[usize],
     out: &mut TexturedMesh,
 ) -> Result<(), SliceError> {
-    for material in array(doc, "materials") {
+    let materials = array(doc, "materials");
+    for &key in used {
+        if key == default_key {
+            out.material_colors.push([1.0_f32, 1.0, 1.0, 1.0]);
+            out.material_texture_map.push(-1);
+            continue;
+        }
+        let material = &materials[key];
         let pbr = material.get("pbrMetallicRoughness");
         out.material_colors.push(material_color(pbr));
         let texture_map = material_texture(doc, bin, pbr, out);
         out.material_texture_map.push(texture_map);
-    }
-    // Assimp's glTF scene carries a trailing default material.
-    if !out.material_colors.is_empty() {
-        out.material_colors.push([1.0, 1.0, 1.0, 1.0]);
-        out.material_texture_map.push(-1);
     }
     Ok(())
 }

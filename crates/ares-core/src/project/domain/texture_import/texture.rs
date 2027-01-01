@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use super::{
-    PaintedMesh, TextureImage, TexturePaintingSettings, TexturedMesh,
+    PaintedMesh, TextureComputeOutcome, TextureImage, TexturePaintingSettings, TexturedMesh,
     generic::{extract_painted_mesh, repair_cluster_smooth},
     png::{decode_colored_png, is_png},
 };
@@ -141,14 +141,51 @@ fn edge_key(a: usize, b: usize) -> u64 {
     }
 }
 
+fn weld_vertices(
+    vertices: &mut Vec<[f32; 3]>,
+    faces: &mut Vec<[u32; 3]>,
+    uvs: &mut Vec<[[f32; 2]; 3]>,
+) {
+    let mut unique: Vec<[f32; 3]> = Vec::new();
+    let mut remap = vec![usize::MAX; vertices.len()];
+    for (index, vertex) in vertices.iter().enumerate() {
+        remap[index] = match unique.iter().position(|candidate| candidate == vertex) {
+            Some(position) => position,
+            None => {
+                unique.push(*vertex);
+                unique.len() - 1
+            }
+        };
+    }
+    let mut welded_faces = Vec::with_capacity(faces.len());
+    let mut welded_uvs = Vec::with_capacity(uvs.len());
+    for (index, face) in faces.iter().enumerate() {
+        let mapped = [
+            remap[face[0] as usize] as u32,
+            remap[face[1] as usize] as u32,
+            remap[face[2] as usize] as u32,
+        ];
+        if mapped[0] == mapped[1] || mapped[1] == mapped[2] || mapped[2] == mapped[0] {
+            continue;
+        }
+        welded_faces.push(mapped);
+        if let Some(face_uv) = uvs.get(index) {
+            welded_uvs.push(*face_uv);
+        }
+    }
+    *vertices = unique;
+    *faces = welded_faces;
+    *uvs = welded_uvs;
+}
+
 fn linear_subdivision(
     vertices: &mut Vec<[f32; 3]>,
     faces: &mut Vec<[u32; 3]>,
     uvs: &mut Vec<[[f32; 2]; 3]>,
 ) {
-    let original_vertices = vertices.clone();
-    let original_faces = faces.clone();
-    let original_uvs = uvs.clone();
+    let original_vertices = std::mem::take(vertices);
+    let original_faces = std::mem::take(faces);
+    let original_uvs = std::mem::take(uvs);
     let mut sub_vertices = original_vertices.clone();
     sub_vertices.reserve(original_vertices.len() + original_faces.len() * 3);
     let mut edge_to_vertex: HashMap<u64, usize> =
@@ -225,18 +262,54 @@ pub fn texture_to_painting(
     mesh: &TexturedMesh,
     settings: &TexturePaintingSettings,
 ) -> Result<PaintedMesh, SliceError> {
+    match texture_to_painting_with_cancel(mesh, settings, &|| false)? {
+        TextureComputeOutcome::Painted(painted) => Ok(painted),
+        TextureComputeOutcome::NeedsRepair => {
+            Err(SliceError::InvalidInput("Mesh repair is required.".into()))
+        }
+    }
+}
+
+pub(super) fn texture_to_painting_with_cancel(
+    mesh: &TexturedMesh,
+    settings: &TexturePaintingSettings,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<TextureComputeOutcome, SliceError> {
+    if cancelled() {
+        return Err(SliceError::Canceled);
+    }
     if mesh.vertices.is_empty() || mesh.indices.is_empty() || mesh.textures.is_empty() {
         return Err(SliceError::InvalidInput(
             "Texture import has no texture.".into(),
         ));
     }
-    let texture = decode_texture_image(&mesh.textures[0])
-        .ok_or_else(|| SliceError::InvalidInput("The texture could not be decoded.".into()))?;
     let mut vertices = mesh.vertices.clone();
     let mut faces = mesh.indices.clone();
     let mut uvs = face_uvs(mesh);
+    if settings.mesh_repair_decision == super::MeshRepairDecision::RepairAndImport {
+        weld_vertices(&mut vertices, &mut faces, &mut uvs);
+    }
+    if crate::mesh_slicer::open_edges_from_neighbors(&crate::mesh_slicer::opposite_face_neighbors(
+        &faces,
+    )) != 0
+    {
+        match settings.mesh_repair_decision {
+            super::MeshRepairDecision::Ask => return Ok(TextureComputeOutcome::NeedsRepair),
+            super::MeshRepairDecision::RepairAndImport => {
+                return Err(SliceError::InvalidInput(
+                    "Mesh repair is not available yet.".into(),
+                ));
+            }
+            super::MeshRepairDecision::ImportWithoutRepair => {}
+        }
+    }
+    let texture = decode_texture_image(&mesh.textures[0])
+        .ok_or_else(|| SliceError::InvalidInput("The texture could not be decoded.".into()))?;
     if settings.oversampling_iters > 0 {
         for _ in 0..settings.oversampling_iters {
+            if cancelled() {
+                return Err(SliceError::Canceled);
+            }
             if (faces.len() * 4) as f64 >= settings.oversampling_max_face_count as f64 {
                 break;
             }
@@ -244,14 +317,62 @@ pub fn texture_to_painting(
         }
     } else {
         while faces.len() < settings.oversampling_min_face_count {
+            if cancelled() {
+                return Err(SliceError::Canceled);
+            }
             linear_subdivision(&mut vertices, &mut faces, &mut uvs);
         }
     }
-    let mut face_colors: Vec<[u8; 3]> = uvs
-        .iter()
-        .map(|face_uv| sample_face_color(face_uv, &texture))
-        .collect();
+    let mut face_colors: Vec<[u8; 3]> = Vec::with_capacity(uvs.len());
+    for (index, face_uv) in uvs.iter().enumerate() {
+        if index % 256 == 0 && cancelled() {
+            return Err(SliceError::Canceled);
+        }
+        face_colors.push(sample_face_color(face_uv, &texture));
+    }
+    if cancelled() {
+        return Err(SliceError::Canceled);
+    }
     let colors = repair_cluster_smooth(&mut vertices, &faces, &mut face_colors, settings)
         .ok_or_else(|| SliceError::InvalidInput("Texture color clustering failed.".into()))?;
-    Ok(extract_painted_mesh(vertices, faces, colors))
+    if cancelled() {
+        return Err(SliceError::Canceled);
+    }
+    Ok(TextureComputeOutcome::Painted(extract_painted_mesh(
+        vertices, faces, colors,
+    )))
+}
+
+/// Original face colours for the `Original` preview tab
+/// (`TextureImportDialog.cpp:1790-1865`: precomputed colours or sampled textures).
+pub fn original_face_colors(mesh: &TexturedMesh) -> Option<Vec<[u8; 3]>> {
+    if !mesh.precomputed_face_colors.is_empty() {
+        return Some(mesh.precomputed_face_colors.clone());
+    }
+    let uvs = face_uvs(mesh);
+    let mut textures: HashMap<usize, Option<DecodedTexture>> = HashMap::new();
+    let mut colors = Vec::with_capacity(mesh.indices.len());
+    for (face_index, face_uv) in uvs.iter().enumerate() {
+        let material = mesh.material_ids.get(face_index).copied().unwrap_or(0);
+        let texture_index = usize::try_from(
+            mesh.material_texture_map
+                .get(material.max(0) as usize)
+                .copied()
+                .unwrap_or(-1),
+        )
+        .ok()
+        .filter(|&index| index < mesh.textures.len());
+        let Some(texture_index) = texture_index else {
+            colors.push([255, 255, 255]);
+            continue;
+        };
+        let texture = textures
+            .entry(texture_index)
+            .or_insert_with(|| decode_texture_image(&mesh.textures[texture_index]));
+        let color = texture.as_ref().map_or([255, 255, 255], |decoded| {
+            sample_face_color(face_uv, decoded)
+        });
+        colors.push(color);
+    }
+    Some(colors)
 }

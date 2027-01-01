@@ -21,7 +21,7 @@ pub(super) fn smooth_region(
         .iter()
         .map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])])
         .collect();
-    let neighbors = face_neighbors(faces, vertices.len());
+    let neighbors = face_neighbors(faces);
     if smooth_weight >= TOPO_SMOOTH_WEIGHT_THRESHOLD {
         smooth_region_topo_boundary(&neighbors, labels);
     }
@@ -38,7 +38,7 @@ pub(super) fn smooth_region(
 /// Edge-adjacent faces in the CGAL `faces_around_face` order. For face
 /// `[a, b, c]` Surface_mesh's face halfedge runs `c->a`, so the opposite faces
 /// are ordered across `(c, a)`, `(a, b)`, `(b, c)`.
-fn face_neighbors(faces: &[[u32; 3]], vertex_count: usize) -> Vec<[Option<usize>; 3]> {
+fn face_neighbors(faces: &[[u32; 3]]) -> Vec<[Option<usize>; 3]> {
     let mut edge_faces: HashMap<(u32, u32), [Option<usize>; 2]> = HashMap::new();
     for (index, face) in faces.iter().enumerate() {
         for edge in 0..3 {
@@ -61,7 +61,6 @@ fn face_neighbors(faces: &[[u32; 3]], vertex_count: usize) -> Vec<[Option<usize>
             neighbors[index][slot] = neighbor_slot(&edge_faces, &key, index);
         }
     }
-    let _ = vertex_count;
     neighbors
 }
 
@@ -91,7 +90,8 @@ fn smooth_region_topo_boundary(neighbors: &[[Option<usize>; 3]], labels: &mut [u
 fn flip_face(adjacent: [Option<usize>; 3], labels: &mut [usize], face: usize) -> bool {
     let label = labels[face];
     let mut same_label_count = 0usize;
-    let mut counts: HashMap<usize, usize> = HashMap::new();
+    let mut counts = [(0usize, 0usize); 3];
+    let mut count_len = 0usize;
     let mut max_adj_cnt = 0usize;
     let mut max_adj_label = label;
     for adj in adjacent.into_iter().flatten() {
@@ -100,10 +100,18 @@ fn flip_face(adjacent: [Option<usize>; 3], labels: &mut [usize], face: usize) ->
             same_label_count += 1;
             continue;
         }
-        let count = counts.entry(adj_label).or_insert(0);
-        *count += 1;
-        if *count > max_adj_cnt {
-            max_adj_cnt = *count;
+        let slot = counts[..count_len]
+            .iter()
+            .position(|&(candidate, _)| candidate == adj_label)
+            .unwrap_or_else(|| {
+                let slot = count_len;
+                counts[count_len] = (adj_label, 0);
+                count_len += 1;
+                slot
+            });
+        counts[slot].1 += 1;
+        if counts[slot].1 > max_adj_cnt {
+            max_adj_cnt = counts[slot].1;
             max_adj_label = adj_label;
         }
     }

@@ -12,7 +12,8 @@ use crate::{
     },
 };
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TexturedImportApplied {
     /// Final 0-based project filament indices for every painted cluster.
     pub filament_matches: Vec<FilamentMatch>,

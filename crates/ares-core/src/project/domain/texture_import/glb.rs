@@ -3,10 +3,15 @@
 //! `Triangulate | GenNormals | PreTransformVertices | SortByPType`, with the
 //! glTF vertex first-use ordering and flat-normal vertex duplication.
 use super::TexturedMesh;
-mod material;
 use crate::SliceError;
-use material::load_materials;
 use serde_json::Value;
+
+mod material;
+mod transform;
+
+use material::load_materials;
+use transform::{Matrix, determinant, multiply, node_matrix, transform};
+
 fn invalid(message: &str) -> SliceError {
     SliceError::InvalidInput(message.to_owned())
 }
@@ -19,23 +24,21 @@ fn array<'a>(value: &'a Value, key: &str) -> &'a [Value] {
 fn index(value: &Value, key: &str) -> Option<usize> {
     value.get(key).and_then(Value::as_u64).map(|v| v as usize)
 }
+
 fn read_accessor(
     doc: &Value,
     bin: &[u8],
     accessor_index: usize,
 ) -> Result<(Vec<f64>, usize, usize), SliceError> {
-    let accessors = array(doc, "accessors");
-    let accessor = accessors
+    let accessor = array(doc, "accessors")
         .get(accessor_index)
         .ok_or_else(|| invalid("bad accessor"))?;
-    let views = array(doc, "bufferViews");
-    let view = views
+    let view = array(doc, "bufferViews")
         .get(index(accessor, "bufferView").ok_or_else(|| invalid("bad bufferView"))?)
         .ok_or_else(|| invalid("bad bufferView"))?;
     let count = index(accessor, "count").ok_or_else(|| invalid("bad accessor count"))?;
     let component = index(accessor, "componentType").ok_or_else(|| invalid("bad componentType"))?;
-    let kind = accessor.get("type").and_then(Value::as_str).unwrap_or("");
-    let components = match kind {
+    let components = match accessor.get("type").and_then(Value::as_str).unwrap_or("") {
         "SCALAR" => 1,
         "VEC2" => 2,
         "VEC3" => 3,
@@ -48,15 +51,39 @@ fn read_accessor(
         5125 | 5126 => 4,
         _ => return Err(invalid("unsupported component type")),
     };
-    let stride = index(view, "byteStride").unwrap_or(size * components);
-    let start = index(view, "byteOffset").unwrap_or(0) + index(accessor, "byteOffset").unwrap_or(0);
+    let element = size * components;
+    let stride = index(view, "byteStride").unwrap_or(element);
+    if stride < element {
+        return Err(invalid("bad accessor stride"));
+    }
+    let view_start = index(view, "byteOffset").unwrap_or(0);
+    let view_length = index(view, "byteLength").ok_or_else(|| invalid("bad bufferView"))?;
+    let view_end = view_start
+        .checked_add(view_length)
+        .ok_or_else(|| invalid("bad bufferView"))?;
+    if view_end > bin.len() {
+        return Err(invalid("truncated bufferView"));
+    }
+    let start = view_start
+        .checked_add(index(accessor, "byteOffset").unwrap_or(0))
+        .ok_or_else(|| invalid("bad accessor offset"))?;
+    let needed = count
+        .checked_mul(stride)
+        .ok_or_else(|| invalid("accessor count too large"))?;
+    let end = start
+        .checked_add(needed)
+        .ok_or_else(|| invalid("accessor count too large"))?;
+    if count == 0 || end > view_end || end > bin.len() {
+        return Err(invalid("truncated accessor"));
+    }
+    if accessor.get("sparse").is_some() {
+        return Err(invalid("unsupported sparse accessor"));
+    }
     let mut values = Vec::with_capacity(count * components);
-    for element in 0..count {
+    for element_index in 0..count {
         for component_index in 0..components {
-            let offset = start + element * stride + component_index * size;
-            let bytes = bin
-                .get(offset..offset + size)
-                .ok_or_else(|| invalid("truncated accessor"))?;
+            let offset = start + element_index * stride + component_index * size;
+            let bytes = &bin[offset..offset + size];
             let value = match component {
                 5120 => f64::from(bytes[0] as i8),
                 5121 => f64::from(bytes[0]),
@@ -70,120 +97,42 @@ fn read_accessor(
     }
     Ok((values, components, component))
 }
-fn node_matrix(node: &Value) -> [f64; 16] {
-    if let Some(matrix) = node.get("matrix").and_then(Value::as_array) {
-        let values: Vec<f64> = matrix.iter().filter_map(Value::as_f64).collect();
-        if values.len() == 16 {
-            return values.try_into().unwrap();
-        }
-    }
-    let t = node.get("translation").and_then(Value::as_array);
-    let r = node.get("rotation").and_then(Value::as_array);
-    let s = node.get("scale").and_then(Value::as_array);
-    let tx = t
-        .and_then(|v| v.first())
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    let ty = t
-        .and_then(|v| v.get(1))
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    let tz = t
-        .and_then(|v| v.get(2))
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    let (qx, qy, qz, qw) = r.map_or((0.0, 0.0, 0.0, 1.0), |v| {
-        (
-            v.first().and_then(Value::as_f64).unwrap_or(0.0),
-            v.get(1).and_then(Value::as_f64).unwrap_or(0.0),
-            v.get(2).and_then(Value::as_f64).unwrap_or(0.0),
-            v.get(3).and_then(Value::as_f64).unwrap_or(1.0),
-        )
-    });
-    let (sx, sy, sz) = s.map_or((1.0, 1.0, 1.0), |v| {
-        (
-            v.first().and_then(Value::as_f64).unwrap_or(1.0),
-            v.get(1).and_then(Value::as_f64).unwrap_or(1.0),
-            v.get(2).and_then(Value::as_f64).unwrap_or(1.0),
-        )
-    });
-    let xx = 1.0 - 2.0 * (qy * qy + qz * qz);
-    let xy = 2.0 * (qx * qy - qz * qw);
-    let xz = 2.0 * (qx * qz + qy * qw);
-    let yx = 2.0 * (qx * qy + qz * qw);
-    let yy = 1.0 - 2.0 * (qx * qx + qz * qz);
-    let yz = 2.0 * (qy * qz - qx * qw);
-    let zx = 2.0 * (qx * qz - qy * qw);
-    let zy = 2.0 * (qy * qz + qx * qw);
-    let zz = 1.0 - 2.0 * (qx * qx + qy * qy);
-    [
-        xx * sx,
-        xy * sy,
-        xz * sz,
-        0.0,
-        yx * sx,
-        yy * sy,
-        yz * sz,
-        0.0,
-        zx * sx,
-        zy * sy,
-        zz * sz,
-        0.0,
-        tx,
-        ty,
-        tz,
-        1.0,
-    ]
-}
-fn multiply(a: [f64; 16], b: [f64; 16]) -> [f64; 16] {
-    let mut out = [0.0; 16];
-    for column in 0..4 {
-        for row in 0..4 {
-            out[column * 4 + row] = (0..4).map(|k| a[k * 4 + row] * b[column * 4 + k]).sum();
-        }
-    }
-    out
-}
-fn transform(matrix: [f64; 16], point: [f64; 3]) -> [f64; 3] {
-    [
-        (matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12]) as f32
-            as f64,
-        (matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13]) as f32
-            as f64,
-        (matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14]) as f32
-            as f64,
-    ]
-}
+
 fn collect_primitives(
     doc: &Value,
     node_index: usize,
-    parent: [f64; 16],
-    primitives: &mut Vec<(usize, usize, [f64; 16], usize)>,
-) {
-    let nodes = array(doc, "nodes");
-    let Some(node) = nodes.get(node_index) else {
-        return;
-    };
+    parent: Matrix,
+    visiting: &mut [bool],
+    primitives: &mut Vec<(usize, usize, Matrix, Option<usize>)>,
+) -> Result<(), SliceError> {
+    let node = array(doc, "nodes")
+        .get(node_index)
+        .ok_or_else(|| invalid("bad glTF node"))?;
+    if visiting[node_index] {
+        return Err(invalid("glTF node graph contains a cycle"));
+    }
+    visiting[node_index] = true;
     let world = multiply(parent, node_matrix(node));
     if let Some(mesh_index) = index(node, "mesh") {
-        push_primitives(doc, mesh_index, world, primitives);
+        push_primitives(doc, mesh_index, world, primitives)?;
     }
     for child in array(node, "children") {
-        if let Some(child) = child.as_u64() {
-            collect_primitives(doc, child as usize, world, primitives);
-        }
+        let child = child.as_u64().ok_or_else(|| invalid("bad glTF child"))? as usize;
+        collect_primitives(doc, child, world, visiting, primitives)?;
     }
+    visiting[node_index] = false;
+    Ok(())
 }
 
 fn push_primitives(
     doc: &Value,
     mesh_index: usize,
-    world: [f64; 16],
-    primitives: &mut Vec<(usize, usize, [f64; 16], usize)>,
-) {
-    let Some(mesh) = array(doc, "meshes").get(mesh_index) else {
-        return;
-    };
+    world: Matrix,
+    primitives: &mut Vec<(usize, usize, Matrix, Option<usize>)>,
+) -> Result<(), SliceError> {
+    let mesh = array(doc, "meshes")
+        .get(mesh_index)
+        .ok_or_else(|| invalid("bad glTF mesh"))?;
     for (primitive_index, primitive) in array(mesh, "primitives").iter().enumerate() {
         if index(primitive, "mode").unwrap_or(4) != 4 {
             continue;
@@ -191,10 +140,67 @@ fn push_primitives(
         let material = primitive
             .get("material")
             .and_then(Value::as_u64)
-            .unwrap_or(0) as usize;
+            .map(|v| v as usize);
         primitives.push((mesh_index, primitive_index, world, material));
     }
+    Ok(())
 }
+
+type SplitFlat = (Vec<[f32; 3]>, Vec<[f32; 2]>, Vec<[usize; 3]>);
+
+fn build_triangles(
+    indices: &[f64],
+    position_len: usize,
+) -> Result<(Vec<usize>, Vec<[usize; 3]>), SliceError> {
+    let mut order: Vec<usize> = Vec::new();
+    let mut remap = vec![usize::MAX; position_len / 3];
+    let mut triangles = Vec::with_capacity(indices.len() / 3);
+    for chunk in indices.as_chunks::<3>().0 {
+        let mut face = [0usize; 3];
+        for corner in 0..3 {
+            let raw = chunk[corner] as usize;
+            if raw >= position_len / 3 {
+                return Err(invalid("glTF index out of range"));
+            }
+            if remap[raw] == usize::MAX {
+                remap[raw] = order.len();
+                order.push(raw);
+            }
+            face[corner] = remap[raw];
+        }
+        triangles.push(face);
+    }
+    Ok((order, triangles))
+}
+
+fn split_flat_vertices(
+    base_positions: &[[f32; 3]],
+    base_uvs: &[[f32; 2]],
+    triangles: Vec<[usize; 3]>,
+) -> SplitFlat {
+    let mut used = vec![false; base_positions.len()];
+    let mut positions = base_positions.to_vec();
+    let mut uvs = base_uvs.to_vec();
+    let mut faces = Vec::with_capacity(triangles.len());
+    for face in triangles {
+        let mut out_face = [0usize; 3];
+        for corner in 0..3 {
+            let vertex = face[corner];
+            if !used[vertex] {
+                used[vertex] = true;
+                out_face[corner] = vertex;
+                continue;
+            }
+            let index = positions.len();
+            positions.push(base_positions[vertex]);
+            uvs.push(base_uvs[vertex]);
+            out_face[corner] = index;
+        }
+        faces.push(out_face);
+    }
+    (positions, uvs, faces)
+}
+
 pub fn load_glb_textured_mesh(input: &[u8]) -> Result<TexturedMesh, SliceError> {
     if input.len() < 12 || &input[..4] != b"glTF" {
         return Err(invalid("not a GLB file"));
@@ -224,34 +230,69 @@ pub fn load_glb_textured_mesh(input: &[u8]) -> Result<TexturedMesh, SliceError> 
         offset = end;
     }
     let doc = doc.ok_or_else(|| invalid("missing glTF JSON"))?;
+    if let Some(required) = doc.get("extensionsRequired").and_then(Value::as_array)
+        && let Some(extension) = required.first()
+    {
+        return Err(invalid(&format!(
+            "unsupported required glTF extension: {}",
+            extension.as_str().unwrap_or("unknown")
+        )));
+    }
+    let nodes = array(&doc, "nodes");
     let mut primitives = Vec::new();
     let scenes = array(&doc, "scenes");
     let scene_index = index(&doc, "scene").unwrap_or(0);
+    let mut visiting = vec![false; nodes.len()];
     if let Some(scene) = scenes.get(scene_index) {
         for node in array(scene, "nodes") {
-            if let Some(node) = node.as_u64() {
-                collect_primitives(
-                    &doc,
-                    node as usize,
-                    [
-                        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
-                        1.0,
-                    ],
-                    &mut primitives,
-                );
-            }
+            let node = node
+                .as_u64()
+                .ok_or_else(|| invalid("bad glTF scene node"))? as usize;
+            collect_primitives(
+                &doc,
+                node,
+                [
+                    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                ],
+                &mut visiting,
+                &mut primitives,
+            )?;
         }
     }
     if primitives.is_empty() {
         return Err(invalid("glTF scene has no triangle primitives"));
     }
+    let material_count = array(&doc, "materials").len();
+    let default_key = material_count;
+    let mut used_materials: Vec<usize> = Vec::new();
+    let mut material_ids = Vec::with_capacity(primitives.len());
+    for &(_, _, _, material) in &primitives {
+        let key = match material {
+            Some(index) if index < material_count => index,
+            Some(_) => return Err(invalid("glTF material index out of range")),
+            None => default_key,
+        };
+        let output = match used_materials.iter().position(|&used| used == key) {
+            Some(position) => position,
+            None => {
+                used_materials.push(key);
+                used_materials.len() - 1
+            }
+        };
+        material_ids.push(output);
+    }
+    if !used_materials.contains(&default_key) {
+        used_materials.push(default_key);
+    }
     let meshes = array(&doc, "meshes");
     let mut out = TexturedMesh::default();
     let mut vertex_offset = 0usize;
-    for (mesh_index, primitive_index, matrix, material) in primitives {
+    for (primitive_index, (mesh_index, primitive_in_mesh, matrix, _)) in
+        primitives.into_iter().enumerate()
+    {
         let mesh = &meshes[mesh_index];
         let primitive = array(mesh, "primitives")
-            .get(primitive_index)
+            .get(primitive_in_mesh)
             .ok_or_else(|| invalid("missing primitive"))?;
         let attributes = primitive
             .get("attributes")
@@ -259,6 +300,9 @@ pub fn load_glb_textured_mesh(input: &[u8]) -> Result<TexturedMesh, SliceError> 
         let position_index =
             index(attributes, "POSITION").ok_or_else(|| invalid("missing POSITION"))?;
         let (positions, _, _) = read_accessor(&doc, bin, position_index)?;
+        if positions.len() % 3 != 0 {
+            return Err(invalid("bad POSITION accessor"));
+        }
         let (uvs, _, _) = match index(attributes, "TEXCOORD_0") {
             Some(index) => read_accessor(&doc, bin, index)?,
             None => (Vec::new(), 0, 0),
@@ -268,20 +312,25 @@ pub fn load_glb_textured_mesh(input: &[u8]) -> Result<TexturedMesh, SliceError> 
             None => ((0..positions.len() / 3).map(|v| v as f64).collect(), 0, 0),
         };
         let has_normals = attributes.get("NORMAL").is_some();
-        let (order, triangles) = build_triangles(&indices, positions.len())?;
+        let (order, mut triangles) = build_triangles(&indices, positions.len())?;
+        let mirror = determinant(matrix) < 0.0;
+        if mirror {
+            for face in &mut triangles {
+                face.swap(0, 2);
+            }
+        }
         let base_positions: Vec<[f32; 3]> = order
             .iter()
             .map(|&raw| {
                 transform(
                     matrix,
                     [
-                        positions[raw * 3],
-                        positions[raw * 3 + 1],
-                        positions[raw * 3 + 2],
+                        positions[raw * 3] as f32,
+                        positions[raw * 3 + 1] as f32,
+                        positions[raw * 3 + 2] as f32,
                     ],
                 )
             })
-            .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
             .collect();
         let base_uvs: Vec<[f32; 2]> = order
             .iter()
@@ -309,65 +358,12 @@ pub fn load_glb_textured_mesh(input: &[u8]) -> Result<TexturedMesh, SliceError> 
                 face[2] as u32 + vertex_offset as u32,
             ]
         }));
-        out.material_ids
-            .extend(std::iter::repeat_n(material as i32, face_count));
+        out.material_ids.extend(std::iter::repeat_n(
+            material_ids[primitive_index] as i32,
+            face_count,
+        ));
         vertex_offset += count;
     }
-    load_materials(&doc, bin, &mut out)?;
+    load_materials(&doc, bin, default_key, &used_materials, &mut out)?;
     Ok(out)
-}
-
-fn build_triangles(
-    indices: &[f64],
-    position_len: usize,
-) -> Result<(Vec<usize>, Vec<[usize; 3]>), SliceError> {
-    let mut order: Vec<usize> = Vec::new();
-    let mut remap = vec![usize::MAX; position_len / 3];
-    let mut triangles = Vec::with_capacity(indices.len() / 3);
-    for chunk in indices.as_chunks::<3>().0 {
-        let mut face = [0usize; 3];
-        for corner in 0..3 {
-            let raw = chunk[corner] as usize;
-            if raw * 3 + 2 >= position_len {
-                return Err(invalid("glTF index out of range"));
-            }
-            if remap[raw] == usize::MAX {
-                remap[raw] = order.len();
-                order.push(raw);
-            }
-            face[corner] = remap[raw];
-        }
-        triangles.push(face);
-    }
-    Ok((order, triangles))
-}
-
-type SplitFlat = (Vec<[f32; 3]>, Vec<[f32; 2]>, Vec<[usize; 3]>);
-
-fn split_flat_vertices(
-    base_positions: &[[f32; 3]],
-    base_uvs: &[[f32; 2]],
-    triangles: Vec<[usize; 3]>,
-) -> SplitFlat {
-    let mut used = vec![false; base_positions.len()];
-    let mut positions = base_positions.to_vec();
-    let mut uvs = base_uvs.to_vec();
-    let mut faces = Vec::with_capacity(triangles.len());
-    for face in triangles {
-        let mut out_face = [0usize; 3];
-        for corner in 0..3 {
-            let vertex = face[corner];
-            if !used[vertex] {
-                used[vertex] = true;
-                out_face[corner] = vertex;
-                continue;
-            }
-            let index = positions.len();
-            positions.push(base_positions[vertex]);
-            uvs.push(base_uvs[vertex]);
-            out_face[corner] = index;
-        }
-        faces.push(out_face);
-    }
-    (positions, uvs, faces)
 }
