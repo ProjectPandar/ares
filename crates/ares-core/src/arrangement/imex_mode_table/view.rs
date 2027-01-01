@@ -207,16 +207,32 @@ fn row_tools(
     tools
 }
 
-pub(super) fn build_table(
-    names: Vec<String>,
-    active_tools: Vec<String>,
-    gcodes: Vec<String>,
-    built_names: Vec<String>,
-    saved: (Vec<String>, Vec<String>, Vec<String>),
-    topology: (i32, i32, String),
-) -> ImexModeTable {
-    let (gantry_count, tools_per_gantry, tool_layout) = topology;
-    let (saved_names, saved_active_tools, saved_gcodes) = saved;
+pub(super) struct TableSource {
+    pub names: Vec<String>,
+    pub active_tools: Vec<String>,
+    pub gcodes: Vec<String>,
+    pub built_names: Vec<String>,
+    pub saved_names: Vec<String>,
+    pub saved_active_tools: Vec<String>,
+    pub saved_gcodes: Vec<String>,
+    pub gantry_count: i32,
+    pub tools_per_gantry: i32,
+    pub tool_layout: String,
+}
+
+pub(super) fn build_table(source: TableSource) -> ImexModeTable {
+    let TableSource {
+        names,
+        active_tools,
+        gcodes,
+        built_names,
+        saved_names,
+        saved_active_tools,
+        saved_gcodes,
+        gantry_count,
+        tools_per_gantry,
+        tool_layout,
+    } = source;
     let shape = grid_shape(gantry_count, tools_per_gantry, &tool_layout);
     let rows = names
         .iter()
@@ -337,20 +353,16 @@ pub(super) fn normalize_input(input: ImexModeTableInput) -> ImexModeTable {
             (names, tools, gcodes, built)
         },
     );
-    build_table(
+    build_table(TableSource {
         names,
         active_tools,
         gcodes,
         built_names,
-        (
-            input.saved_names,
-            input.saved_active_tools,
-            input.saved_gcodes,
-        ),
-        (
-            input.gantry_count,
-            input.tools_per_gantry,
-            input.tool_layout,
-        ),
-    )
+        saved_names: input.saved_names,
+        saved_active_tools: input.saved_active_tools,
+        saved_gcodes: input.saved_gcodes,
+        gantry_count: input.gantry_count,
+        tools_per_gantry: input.tools_per_gantry,
+        tool_layout: input.tool_layout,
+    })
 }

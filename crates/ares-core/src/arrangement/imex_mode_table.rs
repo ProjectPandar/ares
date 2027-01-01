@@ -10,7 +10,7 @@ use crate::SliceError;
 use crate::arrangement::imex_zones::{
     IMEX_PRIMARY_MODE, ImexRole, imex_primary_tool_for_mode, parse_imex_active_tools,
 };
-use view::{build_table, grid_shape, next_tile_role};
+use view::{TableSource, build_table, grid_shape, next_tile_role};
 
 pub use view::{
     ImexModeTable, ImexModeTableAction, ImexModeTableInput, ImexModeTableRow, ImexModeTableUpdate,
@@ -290,22 +290,18 @@ pub fn apply_imex_mode_action(
             );
         }
     }
-    let next = build_table(
+    let next = build_table(TableSource {
         names,
         active_tools,
         gcodes,
         built_names,
-        (
-            table.saved_names.clone(),
-            table.saved_active_tools.clone(),
-            table.saved_gcodes.clone(),
-        ),
-        (
-            table.gantry_count,
-            table.tools_per_gantry,
-            table.tool_layout.clone(),
-        ),
-    );
+        saved_names: table.saved_names.clone(),
+        saved_active_tools: table.saved_active_tools.clone(),
+        saved_gcodes: table.saved_gcodes.clone(),
+        gantry_count: table.gantry_count,
+        tools_per_gantry: table.tools_per_gantry,
+        tool_layout: table.tool_layout.clone(),
+    });
     Ok(ImexModeTableUpdate {
         table: next,
         removed_modes,
