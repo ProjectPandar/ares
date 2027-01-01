@@ -39,10 +39,10 @@ vec4 objectSurfaceColor(vec3 worldPos, float worldNormalZ) {
   if (slopeActive) {
     if (worldPos.z < 0.1 && worldPos.z > -0.1) {
       color.rgb = LightBlue;
-      color.a = 1.0;
+      color.a = 0.8;
     } else if (worldNormalZ < slopeNormalZ - EPSILON) {
       color.rgb = color.rgb * 0.5 + LightRed * 0.5;
-      color.a = 1.0;
+      color.a = 0.8;
     }
   }
   vec3 pvCheckMin = vec3(0.0);
