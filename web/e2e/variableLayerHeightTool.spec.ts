@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
-import { test } from "./failureDiagnostics";
+import { seedFirstRun, test } from "./failureDiagnostics";
 
 const dome = fileURLToPath(new URL("../../tests/parity/object-layer-profiles/dome.3mf", import.meta.url));
 
@@ -80,4 +80,34 @@ test("the variable layer height panel and right bar follow the original window",
   await expect(panel.getByRole("button", { name: "Done", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Done", exact: true }).click();
   await expect(panel).toHaveCount(0);
+});
+
+test("the variable layer height panel and controls fit a 390 x 844 touch screen", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await seedFirstRun(page);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(dome);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Settings panel", exact: true }).click();
+  await page.getByTestId("object-list").getByText("fixed.stl", { exact: true }).click();
+  await page.getByRole("button", { name: "Settings panel", exact: true }).click();
+  await page.getByRole("button", { name: "Variable layer height", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Variable layer height", exact: true });
+  await expect(panel).toBeVisible();
+  const box = (await panel.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  const controls = panel.locator("button, input[type='number'], input[type='range'], label.check");
+  for (let index = 0; index < (await controls.count()); index += 1) {
+    const control = controls.nth(index);
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.width, `width of control ${index}`).toBeGreaterThanOrEqual(44);
+    expect(bounds.height, `height of control ${index}`).toBeGreaterThanOrEqual(44);
+  }
+  await context.close();
 });
