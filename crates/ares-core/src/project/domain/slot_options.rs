@@ -137,6 +137,7 @@ impl Project {
                 raw.remove(key);
             }
         }
+        crate::options::clamp_raw_filament_selectors(&mut raw, count);
         self.refresh_slot_settings(&raw)?;
         // No auto_calc_flushing_volumes runs for a mixed slot (`Plater.cpp:5042-5139`).
         if let SlotChange::Insert {
