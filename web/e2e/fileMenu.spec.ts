@@ -309,9 +309,9 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await discard.getByRole("button", { name: "No", exact: true }).click();
   await expect(discard).toHaveCount(0);
   await expect(page).toHaveURL(/#\/prepare$/);
-  await expect(page.locator(".titlebar-title")).toHaveText("Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares");
   await expect(status).toHaveText("Import a 3MF project or STL model to begin");
-  await expect(page.getByText("No objects", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate 1/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Export G-code file", exact: true })).toBeDisabled();
   await expect(printer).toHaveText(USER_PRINTER);
 
@@ -331,7 +331,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
 
   // Import 3MF/STL… opens the import input.
   await pick(["New Project"]);
-  await expect(page.getByText("No objects", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate 1/ })).toBeVisible();
   const imported = await chooser(["Import", "Import 3MF/STL…"]);
   expect(await imported.element().getAttribute("data-testid")).toBe("import-input");
   expect(imported.isMultiple()).toBe(true);

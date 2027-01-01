@@ -198,3 +198,30 @@ test("Add Primitive from the empty plate menu adds the first object", async ({ p
   await expect(page.getByTestId("object-count")).toHaveText("1");
   await expect(page.getByTestId("object-list")).toContainText("Cube");
 });
+
+test("the free-area menu adds a handy model to the empty project", async ({ page }) => {
+  test.setTimeout(300_000);
+  await ready(page);
+  const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2, { button: "right" });
+  const menu = page.getByRole("menu", { name: "Default menu", exact: true });
+  await expect(menu.getByRole("menuitem", { name: "Add Primitive", exact: true })).toBeEnabled();
+  await expect(menu.getByRole("menuitem", { name: "Add Models", exact: true })).toBeEnabled();
+  await menu.getByRole("menuitem", { name: "Add Handy models", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Add Handy models", exact: true })
+    .getByRole("menuitem", { name: "3DBenchy", exact: true })
+    .click();
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
+  await expect(page.getByTestId("object-list")).toContainText("3DBenchy.drc");
+});
+
+test("Add plate stops at 36 plates", async ({ page }) => {
+  test.setTimeout(180_000);
+  await ready(page);
+  const main = page.getByRole("toolbar", { name: "Main toolbar", exact: true });
+  const add = main.getByRole("button", { name: "Add plate", exact: true });
+  for (let index = 1; index < 36; index += 1) await add.click();
+  await expect(plateTree(page)).toHaveCount(36);
+  await expect(add).toBeDisabled();
+});

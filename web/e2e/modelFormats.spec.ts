@@ -300,14 +300,14 @@ test("damaged, empty and unknown files report the original errors and leave the 
     .getByTestId("import-input")
     .setInputFiles({ name: "damaged.amf", mimeType: "model/amf", buffer: Buffer.from("not amf") });
   await expect(status).toHaveText("Import failed: Loading of a model file failed.", { timeout: 60_000 });
-  await expect(page.getByText("No objects", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate 1/ })).toBeVisible();
 
   const empty = amfXml("millimeter", []);
   await page.getByTestId("import-input").setInputFiles({ name: "empty.amf", mimeType: "model/amf", buffer: empty });
   await expect(status).toHaveText("Import failed: The supplied file couldn't be read because it's empty.", {
     timeout: 60_000,
   });
-  await expect(page.getByText("No objects", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate 1/ })).toBeVisible();
 
   await page
     .getByTestId("import-input")
@@ -316,7 +316,7 @@ test("damaged, empty and unknown files report the original errors and leave the 
     "Import failed: Unknown file format: input file must have .stl, .obj, or .amf(.xml) extension.",
     { timeout: 60_000 },
   );
-  await expect(page.getByText("No objects", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate 1/ })).toBeVisible();
 });
 
 /** Known cross-package diffs: the bed-temperature formula and pressure-advance comment spacing. */
