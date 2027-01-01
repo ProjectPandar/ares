@@ -11,6 +11,7 @@ inputs:
     default: |
       resources/profiles
       resources/calib
+      resources/images
       resources/printers
       resources/handy_models
       resources/fonts

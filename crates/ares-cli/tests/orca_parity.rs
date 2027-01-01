@@ -4,6 +4,10 @@
 //!
 //! Environment-gated: runs only when `ARES_ORCA_BIN` (or the repository
 //! wrapper `scripts/orca-parity.sh`) names a working OrcaSlicer CLI.
+#[path = "orca_parity/bed_assets.rs"]
+mod bed_assets;
+#[path = "orca_parity/bed_shape.rs"]
+mod bed_shape;
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
 #[path = "orca_parity/emboss_svg.rs"]

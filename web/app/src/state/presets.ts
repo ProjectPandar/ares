@@ -39,6 +39,7 @@ import {
 import { slicer } from "./slicer";
 import { invalidatedSlices, type PresetSelection, useApp } from "./store";
 import { canonical } from "./canonical";
+import { storeImportedBedFiles } from "./bedFiles";
 import { currentFilamentDraft } from "./unsavedChanges";
 import type { ConfigOverrides } from "@ares-slicer/wasm";
 
@@ -186,6 +187,7 @@ export async function importPresetFiles(files: File[]) {
     const collision = collidingSavedProcess(parsed);
     if (collision !== undefined) throw new Error(`Import conflicts with saved Process preset "${collision}".`);
     const keys = await saveImports(files.map((file, index) => ({ filename: file.name, bytes: inputs[index] })));
+    for (const bundle of parsed) await storeImportedBedFiles(bundle);
     addImportFiles(
       files.map((file, index) => ({
         input: inputs[index],

@@ -70,6 +70,7 @@ pub use settings_export::{
 };
 pub(crate) use settings_export::{
     export_loaded_project_settings, export_loaded_settings, export_prepared_settings, write_flush,
+    write_preset_document,
 };
 mod transform;
 mod upward_machine;
@@ -94,7 +95,9 @@ pub(crate) use domain::{
     CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,
     uses_plate_name,
 };
-pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
+pub(crate) use domain::{
+    compute_colum_count, plate_dimensions, plate_origin_at, raw_stl_mesh_vertices,
+};
 pub use export::{
     AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject,
     CliUnsliced3mf, SavedExportOptions, SavedSlicedReplacement, WindowStlExport, WindowStlFile,

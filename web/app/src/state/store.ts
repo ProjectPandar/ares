@@ -174,6 +174,7 @@ export interface AppState {
   closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
   /** The open Save As name prompt; null cancels. */
   saveAsPrompt: ((name: string | null) => void) | null;
+  presetExportOpen: boolean;
   /** Recent project copies (metadata; bytes live in IndexedDB). */
   recentFiles: { id: number; filename: string; savedAt: number }[];
   /** Missing recent copy error (`The project is no longer available.`). */
@@ -382,6 +383,7 @@ export const useApp = create<AppState>(() => ({
   undoModified: false,
   closeProjectPrompt: null,
   saveAsPrompt: null,
+  presetExportOpen: false,
   recentFiles: [],
   recentError: null,
   scene: null,

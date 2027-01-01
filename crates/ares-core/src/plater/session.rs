@@ -111,6 +111,8 @@ pub struct PlaterPlate {
     pub instances: Vec<(usize, usize)>,
     /// The loaded plate (0-based) this plate is, `None` for an added plate.
     pub source: Option<usize>,
+    /// The plate's own `bed_type` metadata, else None (project bed type).
+    pub bed_type: Option<String>,
     /// The grouping its dialog set, over the source plate's keys.
     pub grouping: Option<super::PlateGrouping>,
     /// The filament sequences its dialog set, over the source plate's keys.
