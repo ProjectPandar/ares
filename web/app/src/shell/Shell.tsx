@@ -25,6 +25,8 @@ import { NoticeDialog } from "./NoticeDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
+import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
+import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { ExportNotice } from "./ExportNotice";
 import { NotificationHost } from "./NotificationHost";
@@ -62,6 +64,7 @@ export function Shell() {
   const renameMessage = useApp((state) => state.renameMessage);
   const recentError = useApp((state) => state.recentError);
   const plateGroupingDialog = useApp((state) => state.plateGroupingDialog);
+  const calibrationDialog = useApp((state) => state.calibrationDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
@@ -224,6 +227,8 @@ export function Shell() {
       <UnsavedChangesDialog />
       <NoticeDialog />
       <SpiralVaseDialog />
+      {calibrationDialog === "temperature" && <TemperatureCalibrationDialog />}
+      {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}
       <MixedSublayerDialog />
       <ObjectTableDialog />
       {plateGroupingDialog && (

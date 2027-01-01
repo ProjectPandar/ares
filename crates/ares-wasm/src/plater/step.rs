@@ -40,7 +40,11 @@ impl PlaterSession {
         options: CadImportOptions,
     ) -> Result<Self, SliceError> {
         let session = ares_core::PlaterSession::load_step(input, &filename, options)?;
-        Ok(Self { session, filename })
+        Ok(Self {
+            session,
+            filename,
+            calibration_edits: None,
+        })
     }
 
     /// Native-testable STEP loader accepting the `StepMeshDialog` camelCase JSON payload.
@@ -68,7 +72,11 @@ pub fn create_plater_session_from_step(
         crate::step_data::step_meshes(&names_json, &points, &triangle_counts).map_err(js_error)?;
     let session =
         ares_core::PlaterSession::load_step_meshes(meshes, &filename).map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: None,
+    })
 }
 
 #[derive(Deserialize)]
@@ -114,5 +122,9 @@ pub fn create_plater_session_from_step_with_profiles(
     ))
     .map_err(js_error)?
     .map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: None,
+    })
 }

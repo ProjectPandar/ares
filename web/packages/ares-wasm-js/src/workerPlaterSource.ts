@@ -10,6 +10,8 @@ import {
   createPlaterSessionEmptyWithProfiles,
   createPlaterSessionFromModelFiles,
   createPlaterSessionFromModelFilesWithProfiles,
+  createPressureAdvanceCalibrationSession,
+  createTemperatureCalibrationSession,
 } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
 import { freeSnapshots, sessionFor } from "./platerEdit.js";
@@ -36,6 +38,8 @@ type Request = Extract<
       | "platerCreateEmptyWithProfiles"
       | "platerCreateFromModelFiles"
       | "platerCreateFromModelFilesWithProfiles"
+      | "platerCreateTemperatureCalibration"
+      | "platerCreatePressureAdvanceCalibration"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
       | "platerProfileSettings";
@@ -97,6 +101,47 @@ export function handlePlaterSource(
           catalogHandleFor(catalog, catalogs),
           selection,
           options,
+        ),
+      );
+      return;
+    }
+    case "platerCreateTemperatureCalibration": {
+      const { sessionId, input, filename, catalog, selection, options, start, end, resize, testModel } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createTemperatureCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            start,
+            end,
+            resize,
+            test_model: testModel,
+          }),
+        ),
+      );
+      return;
+    }
+    case "platerCreatePressureAdvanceCalibration": {
+      const { sessionId, input, filename, catalog, selection, options, start, end, step } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createPressureAdvanceCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            start,
+            end,
+            step,
+          }),
         ),
       );
       return;

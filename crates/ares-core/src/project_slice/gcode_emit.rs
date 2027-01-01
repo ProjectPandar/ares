@@ -4,6 +4,7 @@ use crate::{GenerationMetadata, SliceError};
 pub(crate) mod adaptive_pa;
 mod archive;
 mod brim;
+mod calibration;
 pub(in crate::project_slice) use brim::{first_layer_groups, first_layer_groups_for_volumes};
 mod chamber;
 mod close_fan;

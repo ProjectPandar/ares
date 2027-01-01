@@ -19,10 +19,26 @@ export interface PrinterPanel {
   info: PrinterModelInfo;
   /** `PresetBundle::is_bbl_vendor` (PresetBundle.hpp:260, PresetBundle.cpp:612-640). */
   bbl: boolean;
+  /** `belt_printer`: the Calibration menu shows the Test model picker only on belts. */
+  beltPrinter: boolean;
   /** The selected printer's rule/panel key values; undefined for the project's own printer. */
   options?: OptionMap;
 }
 
+/** Keys of a printer preset `printerPanel` reads. */
+export const PANEL_KEYS = [
+  "printer_model",
+  "printer_variant",
+  "nozzle_diameter",
+  "support_multi_bed_types",
+  "support_fast_purge_mode",
+  "extruder_max_nozzle_count",
+  "default_bed_type",
+  "belt_printer",
+  "extruder_type",
+  "extruder_variant_list",
+  "default_nozzle_volume_type",
+];
 export function printerPanel(
   values: OptionMap,
   info: PrinterModelInfo,
@@ -43,6 +59,7 @@ export function printerPanel(
     defaultNozzleVolumeTypes: stringList(values, "default_nozzle_volume_type"),
     info,
     bbl,
+    beltPrinter: ["1", "true"].includes(firstString(values, "belt_printer") ?? ""),
   };
 }
 

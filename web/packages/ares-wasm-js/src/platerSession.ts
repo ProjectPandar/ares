@@ -12,6 +12,7 @@ import type {
   ArrangeSettings,
   CoordinateType,
   ArrangeSettingsModel,
+  CalibrationPresetEdits,
   FilamentTarget,
   InstanceKey,
   FlushingVolumes,
@@ -73,6 +74,14 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** The edited project as `loadScene` returns it, with every plate's `origin`. */
   async scene(): Promise<Scene> {
     return (await this.request({ kind: "platerScene", sessionId: this.sessionId })) as Scene;
+  }
+
+  /** The calibration preset edits of the prepared session, handed out once. */
+  async takeCalibrationEdits(): Promise<CalibrationPresetEdits | null> {
+    return (await this.request({
+      kind: "platerTakeCalibrationEdits",
+      sessionId: this.sessionId,
+    })) as CalibrationPresetEdits | null;
   }
 
   /** Object/instance selection Fix Model (`GUI_ObjectList.cpp:6439-6444`). */

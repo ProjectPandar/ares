@@ -18,6 +18,7 @@ export type { TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 import type { GeometryFileReadRequest, ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.js";
 import type { PaintPress } from "./platerPaint.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
+import type { PressureAdvanceCalibrationRequest, TemperatureCalibrationRequest } from "./calibrationProtocol.js";
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
@@ -32,6 +33,8 @@ export type { PlaterEdit } from "./protocolEdits.js";
 
 export type WorkerRequest =
   | WorkerRequestHead
+  | TemperatureCalibrationRequest
+  | PressureAdvanceCalibrationRequest
   | {
       id: number;
       kind: "importThreeMf";
@@ -139,6 +142,7 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerSelectionGeometry"; sessionId: number; keys: number[] }
+  | { id: number; kind: "platerTakeCalibrationEdits"; sessionId: number }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
   | SetPartTypeRequest
   | ModelFileRequest

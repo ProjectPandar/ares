@@ -15,6 +15,7 @@ use types::{ClassicTraversalRecord as Record, RouteFlows};
 pub(super) fn finish(
     prepared: PreparedPostClassicHierarchy,
     cancel: &crate::CancelToken,
+    calibration: Option<crate::CalibParams>,
 ) -> Result<PreparedPostClassicTraversal, crate::SliceError> {
     let objects = prepared
         .objects
@@ -53,6 +54,7 @@ pub(super) fn finish(
         adaptive_octrees: crate::fill::adaptive::AdaptiveOctreeCache::new(),
         placeholder_cache:
             crate::project_slice::gcode_emit::placeholders::PlaceholderCache::default(),
+        calibration,
         objects: predecessors
             .into_iter()
             .zip(objects)

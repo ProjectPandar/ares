@@ -1,0 +1,28 @@
+export interface TemperatureCalibrationRequest {
+  id: number;
+  kind: "platerCreateTemperatureCalibration";
+  sessionId: number;
+  input: Uint8Array;
+  filename: string;
+  catalog: string | number;
+  selection: string;
+  options: string;
+  start: number;
+  end: number;
+  resize: boolean;
+  testModel: number;
+}
+
+export interface PressureAdvanceCalibrationRequest {
+  id: number;
+  kind: "platerCreatePressureAdvanceCalibration";
+  sessionId: number;
+  input: Uint8Array;
+  filename: string;
+  catalog: string | number;
+  selection: string;
+  options: string;
+  start: number;
+  end: number;
+  step: number;
+}

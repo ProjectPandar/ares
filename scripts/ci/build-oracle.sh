@@ -54,6 +54,9 @@ esac
 
 recipe="${variant%-seeded}"
 export ORCA_PROCGCODE_NIXPKGS="$nixpkgs"
+if [ "$recipe" = "calibration" ]; then
+  export ORCA_CALIBRATION_BASE_RECIPE="$repo/tools/chain-probe/merged-oracle.nix"
+fi
 if [ "$variant" != "$recipe" ]; then
   export "ORCA_$(tr 'a-z-' 'A-Z_' <<<"$recipe")_SEEDED=1" ORCA_REPLAY_SEED=0
 fi
