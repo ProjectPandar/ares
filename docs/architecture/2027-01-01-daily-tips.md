@@ -5,11 +5,11 @@
 | Item | Source | Behaviour |
 |---|---|---|
 | Database read | `HintNotification.cpp:334-500` | `resources/data/hints.ini`; each `[hint:Name]` yields text, weight, tags, hypertext, link, image |
-| Order and weights | `HintNotification.cpp:338-348, 382-435`; `HintNotification.hpp:78-81` | weighted random order, `get_random_next()` avoids repeating the shown hint; recursion counter -1 retrieves the same hint |
-| Tags | `HintNotification.cpp:220-310, 437-441` | `enabled_tags`: every tag must match; `disabled_tags`: any match rejects the hint |
-| Tag data in 2.5.5 | `resources/data/hints.ini` | only 2 tips use `enabled_tags`, 1 uses `disabled_tags`; no other tag vocabulary is defined by the file |
-| "Already displayed" | `HintNotification.cpp:377-435`; `DailyTips.cpp:348-363` | `was_displayed` is kept with the loaded hint data; shown hints are marked and skipped by the random chooser |
-| Previous / Next | `DailyTips.cpp:348-363, 459-520`; `NotificationManager.cpp:2887` | Previous/Next ask the database for the neighbouring hint; a new start asks for a random hint |
+| Order and weights | `HintNotification.cpp:338-348, 538-587`; `HintNotification.hpp:78-81` | all weights equal in 2.5.5; `get_next_hint_id()`/`get_prev_hint_id()` wrap around the loaded list (`:538-545`); `get_random_next()` chooses among not-displayed eligible hints and marks the chosen one |
+| Tags | `HintNotification.cpp:220-310, 437-441` | tag logic exists but 0 tips use `enabled_tags` or `disabled_tags` (`grep -v '^#' hints.ini`) |
+| Tag data in 2.5.5 | `resources/data/hints.ini` | none: 0 `enabled_tags`, 0 `disabled_tags`, 0 `weight`, 0 `image`, 0 `hypertext_type` (comment lines excluded) |
+| "Already displayed" | `HintNotification.cpp:64-119, 377-435, 548-587`; `DailyTips.cpp:348-363` | used IDs are saved in `user/hints.cereal`; when every eligible hint was shown, `clear_used()` resets `was_displayed` so the set starts again |
+| Previous / Next | `HintNotification.cpp:524-545`; `DailyTips.cpp:348-363`; `NotificationManager.cpp:2887` | Previous/Next wrap around the loaded list (`get_prev_hint_id`/`get_next_hint_id`); a new start asks for a random not-shown hint |
 
 ## b. The three places
 
@@ -21,55 +21,56 @@
 
 ## c. The 37 tips
 
-| Tip | Documentation link | hypertext_type | Image |
-|---|---|---|---|
-| hint:Precise wall | yes | none | no |
-| hint:Sandwich mode | no | none | no |
-| hint:Chamber temperature | yes | none | no |
-| hint:Calibration | yes | none | no |
-| hint:Auxiliary fan | yes | none | no |
-| hint:Air filtration | yes | none | no |
-| hint:G-code window | no | none | no |
-| hint:Switch workspaces | no | none | no |
-| hint:How to use keyboard shortcuts | no | none | no |
-| hint:Reverse on even | no | none | no |
-| hint:Cut Tool | no | none | no |
-| hint:Fix Model | no | none | no |
-| hint:Timelapse | no | none | no |
-| hint:Auto-Arrange | no | none | no |
-| hint:Auto-Orient | no | none | no |
-| hint:Lay on Face | no | none | no |
-| hint:Object List | no | none | no |
-| hint:Search Functionality | no | none | no |
-| hint:Simplify Model | no | none | no |
-| hint:Slicing Parameter Table | no | none | no |
-| hint:Split to Objects/Parts | no | none | no |
-| hint:Subtract a Part | no | none | no |
-| hint:STEP | no | none | no |
-| hint:Z seam location | no | none | no |
-| hint:Fine-tuning for flow rate | no | none | no |
-| hint:Split your prints into plates | no | none | no |
-| hint:Speed up your print with Adaptive Layer Height | no | none | no |
-| hint:Support painting | no | none | no |
-| hint:Different types of supports | no | none | no |
-| hint:Printing Silk Filament | no | none | no |
-| hint:Brim for better adhesion | no | none | no |
-| hint:Set parameters for multiple objects | no | none | no |
-| hint:Stack objects | no | none | no |
-| hint:Flush into support/objects/infill | no | none | no |
-| hint:Improve strength | no | none | no |
-| hint:When do you need to print with the printer door opened | no | none | no |
-| hint:Avoid warping | no | none | no |
+Only two columns in 2.5.5: no hypertext types, no tags, no weights, no images; 5 tips have a documentation link.
+
+| Tip | Documentation link |
+|---|---|
+| hint:Precise wall | yes |
+| hint:Sandwich mode | no |
+| hint:Chamber temperature | yes |
+| hint:Calibration | yes |
+| hint:Auxiliary fan | yes |
+| hint:Air filtration | yes |
+| hint:G-code window | no |
+| hint:Switch workspaces | no |
+| hint:How to use keyboard shortcuts | no |
+| hint:Reverse on even | no |
+| hint:Cut Tool | no |
+| hint:Fix Model | no |
+| hint:Timelapse | no |
+| hint:Auto-Arrange | no |
+| hint:Auto-Orient | no |
+| hint:Lay on Face | no |
+| hint:Object List | no |
+| hint:Search Functionality | no |
+| hint:Simplify Model | no |
+| hint:Slicing Parameter Table | no |
+| hint:Split to Objects/Parts | no |
+| hint:Subtract a Part | no |
+| hint:STEP | no |
+| hint:Z seam location | no |
+| hint:Fine-tuning for flow rate | no |
+| hint:Split your prints into plates | no |
+| hint:Speed up your print with Adaptive Layer Height | no |
+| hint:Support painting | no |
+| hint:Different types of supports | no |
+| hint:Printing Silk Filament | no |
+| hint:Brim for better adhesion | no |
+| hint:Set parameters for multiple objects | no |
+| hint:Stack objects | no |
+| hint:Flush into support/objects/infill | no |
+| hint:Improve strength | no |
+| hint:When do you need to print with the printer door opened | no |
+| hint:Avoid warping | no |
 
 ## d. Where it goes in Ares
 
 | Piece | Ares destination | Notes |
 |---|---|---|
-| Hint data and chooser | `web/app/src/state/dailyTips.ts` (new) | Parse the same `[hint:...]` entries; weighted random, previous/next, tags only if the data uses them (2 enabled / 1 disabled) |
+| Hint data and chooser | `web/app/src/state/dailyTips.ts` (new) | Parse the same `[hint:...]` entries; random not-shown sequence, previous/next wrap; no tags/weights needed |
 | Help → Show Tip of the Day | `web/app/src/shell/HelpMenu.tsx` / `HelpMenu` owner, panel in `web/app/src/preview/` or `viewport/` | Same rendered tip, Previous/Next, Open Documentation, hypertext actions |
 | Slicing progress panel | `web/app/src/notifications/` progress/job source + `shell/StatusBar.tsx` | Fold state in `preferences.ts` as `showHints` / stored `show_hints`; visible only while slicing |
 | “Did you know” after start | `web/app/src/notifications/sources.tsx`; preference default false | Only when stored `show_hints` is true |
-| Hypertext actions | `state/settingsSearch.ts`, settings/gizmo navigation, `state/preferenceActions.ts` | `settings` opens the settings search/option, `preferences` opens Preferences; `link` opens browser |
 | `hints.ini` resource | `web/app` build data import | Other `OrcaSlicer/resources` files are copied by `web/scripts`/build from `OrcaSlicer/resources`; add `resources/data` to the sparse checkout inputs and import/bundle `data/hints.ini` like the existing resources |
 
-Open points for step 2: Ares has no daily-tip host yet, no `show_hints` preference key, and `hints.ini` is not yet copied into the web bundle; the 37 tips have 6 hypertext types (`settings`, `preferences`, `link`; `grep -c hypertext_type` = 6), 5 documentation links and no pictures.
+Open points for step 2: Ares has no daily-tip host yet, no `show_hints` preference key, and `hints.ini` is not yet copied into the web bundle; 37 tips, 5 documentation links, no hypertext links, no tags, no weights, no pictures.
