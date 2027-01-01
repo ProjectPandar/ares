@@ -38,22 +38,16 @@ struct Case {
 }
 
 fn probe_args(case: &Case, base: &str) -> (Vec<String>, String) {
-    let packed = if case.damping {
-        format!(
-            "{};{};{};{}",
-            case.freq_start_x, case.freq_start_y, case.test_model, case.shaper_type
-        )
-    } else {
-        format!(
-            "{};{};{};{};{};{}",
-            case.freq_start_x,
-            case.freq_end_x,
-            case.freq_start_y,
-            case.freq_end_y,
-            case.test_model,
-            case.shaper_type
-        )
-    };
+    let packed = format!(
+        "{};{};{};{};{};{};{}",
+        i32::from(case.damping),
+        case.freq_start_x,
+        case.freq_end_x,
+        case.freq_start_y,
+        case.freq_end_y,
+        case.test_model,
+        case.shaper_type
+    );
     let args = vec![
         case.start.to_string(),
         case.end.to_string(),
@@ -210,11 +204,7 @@ fn run_case(probe: &Path, case: Case) {
     let base_text = base.to_str().unwrap().to_owned();
     let overrides_json =
         combined_overrides(&case.printer, &case.process, &case.filament, &case.project);
-    let mode = if case.damping {
-        "input_shaping_damp_prepare"
-    } else {
-        "input_shaping_freq_prepare"
-    };
+    let mode = "input_shaping_prepare";
     let (args, packed) = probe_args(&case, &base_text);
     let belt_prepare_only = case.label == "belt-ringing-flip";
     let legacy_error = case.label == "marlin-legacy-error";
