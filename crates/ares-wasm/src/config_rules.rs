@@ -8,7 +8,8 @@ use ares_core::config_rules::{
     ConfigRuleOutcome, DialogAnswer, DialogButtons, DialogMessage, PRINTER_RULE_KEYS, RuleRun,
     ValueChangeResult, ValueChangeState, change_print_fff_config, config_from_option_map,
     fields_print_fff_config, filament_change, filament_toggle_options, filament_update,
-    open_print_fff_config, plate_filament_selector_defaults, printer_toggle_options,
+    open_print_fff_config, plate_filament_selector_defaults, printer_change,
+    printer_toggle_options, printer_update,
 };
 use serde_json::{Map, Value, json};
 use wasm_bindgen::prelude::*;
@@ -279,6 +280,33 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
             filament_change(&mut config, &facts, opt_key, &answers, &request.checkboxes).into()
         }
         "printer_toggle" => printer_toggle_options(&mut config, &facts).into(),
+        "printer_update" => printer_update(
+            &mut config,
+            RuleRun {
+                facts: &facts,
+                state: &mut state,
+                answers: &answers,
+                checkboxes: &request.checkboxes,
+            },
+        )
+        .into(),
+        "printer_change" => {
+            let opt_key = request
+                .opt_key
+                .as_deref()
+                .ok_or_else(|| "printer change evaluation requires optKey".to_owned())?;
+            printer_change(
+                &mut config,
+                RuleRun {
+                    facts: &facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes: &request.checkboxes,
+                },
+                opt_key,
+            )
+            .into()
+        }
         other => return Err(format!("unknown config rules call {other}")),
     };
     Ok(value_outcome(output, &state).to_string())

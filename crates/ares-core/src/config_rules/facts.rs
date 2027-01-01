@@ -68,6 +68,18 @@ pub enum FilamentRulePage {
     Multimaterial,
 }
 
+/// Printer settings page whose value-change rules are evaluated.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PrinterRulePage {
+    #[default]
+    BasicInformation,
+    MachineGcode,
+    Multimaterial,
+    Extruder,
+    MotionAbility,
+    Other,
+}
+
 /// Page whose process settings are being evaluated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigRulePage {
@@ -123,6 +135,7 @@ pub struct ConfigRuleFacts {
     pub printer: PrinterRuleFacts,
     pub page: ConfigRulePage,
     pub filament_page: FilamentRulePage,
+    pub printer_page: PrinterRulePage,
     pub project_bed_type: Option<ProjectBedType>,
     pub mode: OptionMode,
     pub variant_index: i32,

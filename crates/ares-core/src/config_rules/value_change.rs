@@ -1,6 +1,7 @@
 //! Upstream `ConfigManipulation` value-change dialogs and corrections.
 
 mod layer_height;
+mod printer;
 mod session;
 mod spiral;
 mod tab;
@@ -9,11 +10,12 @@ mod update;
 use crate::DynamicPrintConfig;
 use crate::config_rules::{ConfigRuleChange, ConfigRuleFacts, ConfigRuleOutcome, print_fff_rules};
 
+pub use printer::{printer_change, printer_update};
 pub use session::{AppConfigWrite, DialogAnswer, DialogButtons, DialogChoice, DialogMessage};
 
 /// Mutable page/process state of the upstream `ConfigManipulation` object. Callers own it and
 /// pass it through every call so the latches and remembered values persist.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ValueChangeState {
     /// `ConfigManipulation::m_support_material_overhangs_queried` (`:607-622`).
     pub support_material_overhangs_queried: bool,
@@ -21,6 +23,10 @@ pub struct ValueChangeState {
     pub mixed_sublayer_warned: bool,
     /// `Tab::m_last_sparse_infill_rotate_template_value` (`:2507-2537`).
     pub last_sparse_infill_rotate_template_value: String,
+    /// `TabPrinter::m_was_belt_printer`, `m_belt_synced_tilt_{x,y}` (`Tab.cpp:737-739`).
+    pub printer_was_belt: bool,
+    pub printer_belt_synced_tilt_x: f64,
+    pub printer_belt_synced_tilt_y: f64,
 }
 
 /// One rule invocation's inputs: typed facts, caller-owned state and the dialog answers.
@@ -50,7 +56,7 @@ pub struct ValueChangeOutcome {
     pub result: ValueChangeResult,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum ValueChangeResult {
     #[default]
     None,

@@ -9,8 +9,6 @@ pub(super) fn run(t: &mut Toggle<'_>) {
     let use_firmware_retraction = t.boolean("use_firmware_retraction");
     let have_retract_length = t.float_at("retraction_length", variant) > 0.0;
     let retraction = have_retract_length || use_firmware_retraction;
-    let z_hop = t.float_at("z_hop", variant);
-    let wipe = retraction && t.bool_at("wipe", variant);
     let geometry_reason =
         "The extruder printable area and height are fixed by the printer profile.";
     let dual_reason = "This setting is shown for printers with exactly two extruders.";
@@ -34,7 +32,7 @@ pub(super) fn run(t: &mut Toggle<'_>) {
         0,
         dual_reason,
     );
-    retraction_options(t, variant, retraction, use_firmware_retraction, z_hop, wipe);
+    retraction_options(t, variant, retraction, use_firmware_retraction);
     material_change(t, variant, use_firmware_retraction);
     travel_slope(t, variant);
 }
@@ -44,9 +42,9 @@ fn retraction_options(
     variant: i32,
     retraction: bool,
     use_firmware_retraction: bool,
-    z_hop: f64,
-    wipe: bool,
 ) {
+    let z_hop = t.float_at("z_hop", variant);
+    let wipe = retraction && t.bool_at("wipe", variant);
     let retraction_reason =
         "Set retraction length above zero or enable firmware retraction to use this setting.";
     t.field(

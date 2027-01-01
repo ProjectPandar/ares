@@ -8,8 +8,8 @@ mod value_change;
 
 pub use facts::{
     ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, FilamentRulePage,
-    PLATE_FILAMENT_SELECTOR_KEYS, PRINTER_RULE_KEYS, PrinterRuleFacts, config_from_option_map,
-    plate_filament_selector_defaults,
+    PLATE_FILAMENT_SELECTOR_KEYS, PRINTER_RULE_KEYS, PrinterRuleFacts, PrinterRulePage,
+    config_from_option_map, plate_filament_selector_defaults,
 };
 pub use filament::{filament_change, filament_toggle_options, filament_update};
 pub use print_toggle::{ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleOutcome};
@@ -17,8 +17,8 @@ pub use printer::printer_toggle_options;
 pub use value_change::{
     AppConfigWrite, ConfigChangeOutcome, DialogAnswer, DialogButtons, DialogChoice, DialogMessage,
     RuleRun, ValueChangeOutcome, ValueChangeResult, ValueChangeState, change_print_fff_config,
-    check_layer_height, fields_print_fff_config, open_print_fff_config,
-    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
+    check_layer_height, fields_print_fff_config, open_print_fff_config, printer_change,
+    printer_update, show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
 };
 
 use crate::DynamicPrintConfig;

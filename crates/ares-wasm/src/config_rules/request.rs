@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use ares_core::OptionMode;
 use ares_core::config_rules::{
     ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, FilamentRulePage, PRINTER_RULE_KEYS,
-    PrinterRuleFacts, ValueChangeState, config_from_option_map,
+    PrinterRuleFacts, PrinterRulePage, ValueChangeState, config_from_option_map,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -22,6 +22,7 @@ pub(super) struct RawFacts {
     printer: BTreeMap<String, Value>,
     page: Option<String>,
     filament_page: Option<String>,
+    printer_page: Option<String>,
     bed_type: Option<String>,
     mode: Option<String>,
     variant_index: Option<i32>,
@@ -70,6 +71,15 @@ impl RawFacts {
                 "multimaterial" => FilamentRulePage::Multimaterial,
                 other => return Err(format!("unknown filament page {other}")),
             },
+            printer_page: match self.printer_page.as_deref().unwrap_or("basic") {
+                "basic" => PrinterRulePage::BasicInformation,
+                "machineGcode" | "machine_gcode" => PrinterRulePage::MachineGcode,
+                "multimaterial" => PrinterRulePage::Multimaterial,
+                "extruder" => PrinterRulePage::Extruder,
+                "motionAbility" | "motion_ability" => PrinterRulePage::MotionAbility,
+                "other" => PrinterRulePage::Other,
+                other => return Err(format!("unknown printer page {other}")),
+            },
             project_bed_type: self
                 .bed_type
                 .as_deref()
@@ -117,6 +127,12 @@ pub(super) struct RawState {
     mixed_sublayer_warned: bool,
     #[serde(default)]
     last_sparse_infill_rotate_template_value: String,
+    #[serde(default)]
+    printer_was_belt: bool,
+    #[serde(default)]
+    printer_belt_synced_tilt_x: f64,
+    #[serde(default)]
+    printer_belt_synced_tilt_y: f64,
 }
 
 impl RawState {
@@ -125,6 +141,9 @@ impl RawState {
             support_material_overhangs_queried: self.support_material_overhangs_queried,
             mixed_sublayer_warned: self.mixed_sublayer_warned,
             last_sparse_infill_rotate_template_value: self.last_sparse_infill_rotate_template_value,
+            printer_was_belt: self.printer_was_belt,
+            printer_belt_synced_tilt_x: self.printer_belt_synced_tilt_x,
+            printer_belt_synced_tilt_y: self.printer_belt_synced_tilt_y,
         }
     }
 
@@ -135,6 +154,9 @@ impl RawState {
             last_sparse_infill_rotate_template_value: state
                 .last_sparse_infill_rotate_template_value
                 .clone(),
+            printer_was_belt: state.printer_was_belt,
+            printer_belt_synced_tilt_x: state.printer_belt_synced_tilt_x,
+            printer_belt_synced_tilt_y: state.printer_belt_synced_tilt_y,
         }
     }
 }

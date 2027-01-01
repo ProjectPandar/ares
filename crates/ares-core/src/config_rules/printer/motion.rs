@@ -31,31 +31,13 @@ pub(super) fn run(t: &mut Toggle<'_>) {
     let input_shaping_emit = t.boolean("input_shaping_emit");
     let input_shaping_enabled =
         input_shaping_compatible && emit_machine_limits && input_shaping_emit;
-    let shaper_values = crate::input_shaper_type_names(flavor, true);
-    let current_shaper = t.token("input_shaping_type").to_owned();
-    if !shaper_values.contains(&current_shaper)
-        && let Some(first) = shaper_values.first()
-        && let Ok(value) = crate::encode_config_value_by_key(
-            "input_shaping_type",
-            &serde_json::to_string(first).expect("shaper type JSON"),
-        )
-    {
-        t.set_if_changed(
-            "input_shaping_type",
-            &value,
-            crate::project_slice::gcode_emit::wipe_tower_estimate::config::ConfigValue::Enum(
-                first.clone(),
-            ),
-        );
-    }
     limits(t, flavor, enable_jerk, emittable, resonance);
     input_shaping(
         t,
+        flavor,
         input_shaping_compatible,
         input_shaping_enabled,
         emit_machine_limits,
-        reprap_firmware,
-        shaper_values,
     );
 }
 
@@ -107,12 +89,13 @@ fn limits(
 
 fn input_shaping(
     t: &mut Toggle<'_>,
+    flavor: GCodeFlavor,
     compatible: bool,
     enabled: bool,
     emit_machine_limits: bool,
-    reprap_firmware: bool,
-    shaper_values: Vec<String>,
 ) {
+    let reprap_firmware = flavor == GCodeFlavor::RepRapFirmware;
+    let shaper_values = crate::input_shaper_type_names(flavor, true);
     let visible_reason =
         "This input shaping setting requires the Marlin or RepRapFirmware G-code flavor.";
     for key in [

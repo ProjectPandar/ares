@@ -14,7 +14,8 @@ mod model;
 
 pub(crate) use api::get_bed_excluded_area_at;
 pub use api::{
-    active_bed_exclude_volume_mode, has_bed_exclude_volumes, is_valid_bed_exclude_volumes_string,
+    active_bed_exclude_volume_mode, append_bed_exclude_volumes, has_bed_exclude_volumes,
+    is_bed_exclusion_volume_syntax, is_valid_bed_exclude_volumes_string,
 };
 pub(crate) use filament_map::is_auto_filament_map_mode;
 pub use filament_map::{ExclusionFilamentMap, bed_exclusion_extruder_for_filament};

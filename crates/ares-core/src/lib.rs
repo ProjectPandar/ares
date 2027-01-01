@@ -53,8 +53,9 @@ pub use calibration::{
 };
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
-    ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, RuleRun, ValueChangeState,
-    change_print_fff_config, open_print_fff_config, print_fff_rules,
+    ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, PrinterRulePage, RuleRun,
+    ValueChangeState, change_print_fff_config, open_print_fff_config, print_fff_rules,
+    printer_change, printer_update,
 };
 pub use step::{StepImportOptions, load_step_model, load_step_project, step_triangle_count};
 
