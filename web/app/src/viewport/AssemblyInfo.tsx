@@ -3,7 +3,7 @@ export function AssemblyInfo({ size }: { size: [number, number, number] | null }
   if (!size) return null;
   const [x, y, z] = size;
   return (
-    <section className="popup assembly-info" aria-label="Assembly Info">
+    <section className="assembly-info" aria-label="Assembly Info">
       <header>Assembly Info</header>
       <dl>
         <dt>Volume:</dt>
