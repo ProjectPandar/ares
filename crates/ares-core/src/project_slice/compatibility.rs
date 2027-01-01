@@ -112,6 +112,12 @@ pub(crate) fn reject_incompatible_load_settings(
     bbl_family_3mf: bool,
     upward_printers: &[String],
 ) -> Result<(), SliceError> {
+    let raw_upward = text_list(raw, "upward_compatible_machine");
+    let upward_printers: &[String] = if upward_printers.is_empty() {
+        raw_upward.as_deref().unwrap_or(&[])
+    } else {
+        upward_printers
+    };
     let Some(machine) = &names.machine else {
         if let Some(process) = &names.process {
             let printer = if bbl_family_3mf {
