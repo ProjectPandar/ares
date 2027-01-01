@@ -22,6 +22,7 @@ import type {
   FlushingVolumes,
   FlushingVolumesRoute,
   LayerHeightProfileEdit,
+  LayerHeightProfileEditResult,
   LayOnFacePlane,
   LayerHeightProfileSettings,
   OptionMap,
@@ -660,9 +661,9 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     object: number,
     edit: LayerHeightProfileEdit,
     settings: LayerHeightProfileSettings,
-  ): Promise<Float64Array<ArrayBuffer>> {
+  ): Promise<LayerHeightProfileEditResult> {
     const request = worker.layerHeightProfileRequest(this.sessionId, object, edit, settings);
-    return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
+    return this.request(request) as Promise<LayerHeightProfileEditResult>;
   }
 
   /**

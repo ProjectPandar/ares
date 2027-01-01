@@ -67,6 +67,7 @@ pub(crate) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             has_cut_connectors: false,
             simplify_suggestion: model.simplify_suggestion(),
             has_variable_layer: false,
+            layer_height_allowed: false,
             health: SceneHealth::none(),
         }],
         plates: Vec::new(),

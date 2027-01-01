@@ -223,6 +223,7 @@ pub(super) fn pack_project_scene(
                 has_cut_connectors: object.has_connectors(),
                 simplify_suggestion: object.simplify_suggestion(),
                 has_variable_layer: object.has_variable_layer_height(),
+                layer_height_allowed: object.layer_height_allowed(),
                 health: SceneHealth::of(object.mesh_health()),
             })
         })

@@ -91,19 +91,19 @@ impl Project {
                 let (new_volume, shift) =
                     split_volume_geometry(volume, component, volume_id, false, false);
                 let mut instances = shifted_instances(&source.instances, shift, object_id)?;
-                let mut import_instances = instances.clone();
-                let mut result = source.clone();
-                result.id = object_id;
-                result.name = name;
-                result.brim_points.clear();
-                result.origin_translation = Point3d::new(0.0, 0.0, 0.0);
-                result.volumes = vec![new_volume];
                 set_split_auto_drop(&mut instances, true);
-                set_split_auto_drop(&mut import_instances, true);
-                result.instances = instances;
-                result.import_instances = import_instances;
-                result.cut_identity = None;
-                result.config_edits.clear();
+                let mut result = ProjectObject::new(
+                    source.source_model_path.clone(),
+                    object_id,
+                    (
+                        name,
+                        String::new(),
+                        source.object_overrides.clone(),
+                        source.region_overrides.clone(),
+                    ),
+                    vec![new_volume],
+                    instances,
+                );
                 apply_split_metadata(&mut result, &source_metadata, &volume_overrides)?;
                 results.push(result);
             }

@@ -78,3 +78,7 @@ path = "tests/center_of_mass_markers.rs"
 [[test]]
 name = "bed_shape"
 path = "tests/bed_shape.rs"
+
+[[test]]
+name = "layer_height_flags"
+path = "tests/layer_height_flags.rs"

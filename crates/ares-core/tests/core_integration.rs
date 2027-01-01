@@ -78,6 +78,8 @@ mod instance_bounds_cache;
 mod k2_legacy_alias;
 #[path = "lay_on_face.rs"]
 mod lay_on_face;
+#[path = "layer_height_allowed.rs"]
+mod layer_height_allowed;
 #[path = "layer_height_brush.rs"]
 mod layer_height_brush;
 #[path = "layer_height_reset.rs"]
@@ -272,6 +274,8 @@ mod plater_split_auto_drop;
 
 #[path = "plater_split_flat.rs"]
 mod plater_split_flat;
+#[path = "plater_split_new_objects.rs"]
+mod plater_split_new_objects;
 
 #[path = "nlohmann_json_stream.rs"]
 mod nlohmann_json_stream;

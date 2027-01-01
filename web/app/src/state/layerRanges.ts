@@ -74,7 +74,7 @@ export function clearLayerRangeHint() {
 }
 
 /** Object menu Add -> Height Range Modifier (`ObjectList::layers_editing`). */
-function mixedSublayerEnabled() {
+export function mixedSublayerEnabled() {
   const { scene, typedSettings, overrides, processDraft } = useApp.getState();
   const settings = scene?.settings;
   if (!settings) return false;

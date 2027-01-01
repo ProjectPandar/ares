@@ -11,6 +11,7 @@ import { objectInstanceKeys } from "../state/clipboard";
 import { requestZoomToSelection } from "../viewport/zoomSelection";
 import { useApp } from "../state/store";
 import { rowKey } from "../state/listSelection";
+import { openLayerHeightTool } from "../state/layerHeight";
 
 /** MenuFactory::get_volume_bitmaps, indexed by ModelVolumeType. */
 const VOLUME_ICON: Record<VolumeType, string> = {
@@ -81,6 +82,21 @@ export function ObjectNode({
         <CubeSmallIcon />
         <ObjectWarning objectIndex={index} health={object} />
         <span className="object-name">{name}</span>
+        {object.hasVariableLayer && (
+          <button
+            type="button"
+            className="object-variable-height"
+            aria-label={`Variable layer height for ${name}`}
+            title="Variable layer height"
+            onClick={(event) => {
+              event.stopPropagation();
+              chooseFilamentTarget({ object: object.id }, "select");
+              openLayerHeightTool();
+            }}
+          >
+            <OrcaIcon name="obj_variable_layer_height" size={16} />
+          </button>
+        )}
         <FilamentCell name={name} target={{ object: object.id }} slot={object.filament ?? 1} />
         {object.instances.length > 1 && (
           <span className="object-count" title="Instances">
