@@ -17,6 +17,7 @@ mod center_of_mass;
 mod clipboard;
 mod config_rules;
 mod custom_gcodes;
+mod emboss_svg;
 mod emboss_text;
 mod filament;
 mod flushing_volumes;

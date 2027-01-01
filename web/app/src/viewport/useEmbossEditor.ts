@@ -5,13 +5,13 @@ import {
   defaultEmbossSettings,
   deleteEmptyEmbossVolume,
   isEmbossTextEmpty,
+  resolveEmbossTarget,
+  setEmbossFromSurface,
   updateEmbossVolume,
   withFontStyle,
   type EmbossTarget,
 } from "../state/embossText";
 import {
-  DEFAULT_EMBOSS_FONT,
-  addUserEmbossFont,
   ensureEmbossFont,
   listEmbossFonts,
   missingGlyphs,
@@ -20,7 +20,10 @@ import {
 } from "../state/embossFonts";
 import { setEmbossController } from "../state/embossController";
 import { useApp } from "../state/store";
+import { showToolError } from "../state/toolError";
 import { OPERATIONS, findInitialTarget, messageOf, type Operation } from "./embossEditorHelpers";
+import { useEmbossFonts } from "./useEmbossFonts";
+import { useEmbossSceneReload, type SceneReloadResult } from "./useEmbossSceneReload";
 
 /** State and edits of the open Emboss window, serialized behind one pending update. */
 export function useEmbossEditor(onClose: () => void) {
@@ -105,6 +108,36 @@ export function useEmbossEditor(onClose: () => void) {
     flushRef.current = flush;
   }, [flush]);
 
+  const applyStored = useCallback(
+    async (stored: TextVolumeSettings) => {
+      if (!plater) return;
+      const resolved = await ensureEmbossFont(plater, stored.style);
+      if (resolved) {
+        const normalized = withFontStyle(stored, resolved);
+        putSettings(normalized);
+        appliedRef.current = JSON.stringify(normalized);
+        putMetadata(resolved.metadata);
+        pendingRef.current = resolved;
+        setPendingPath(resolved.path);
+        unknownRef.current = null;
+        setUnknownMissing(null);
+      } else {
+        const missing = stored.style.path || stored.style.prop.faceName || "";
+        putSettings(stored);
+        appliedRef.current = JSON.stringify(stored);
+        unknownRef.current = missing;
+        setUnknownMissing(missing);
+        const similar = await ensureEmbossFont(plater, defaultEmbossSettings().style);
+        if (similar) {
+          pendingRef.current = similar;
+          setPendingPath(similar.path);
+          putMetadata(similar.metadata);
+        }
+      }
+    },
+    [plater, putSettings, putMetadata],
+  );
+
   useEffect(() => {
     if (started.current || !plater || !scene) return;
     started.current = true;
@@ -113,35 +146,18 @@ export function useEmbossEditor(onClose: () => void) {
         setFonts(await listEmbossFonts());
         const start = targetRef.current;
         if (!start) throw new Error("Select a text volume to edit.");
-        const stored = await plater.textVolumeSettings(start.object, start.volume);
+        const indices = resolveEmbossTarget(start);
+        if (!indices) throw new Error("Select a text volume to edit.");
+        const stored = await plater.textVolumeSettings(indices.object, indices.volume);
         if (!stored) throw new Error("Select a text volume to edit.");
-        putSettings(stored);
-        const resolved = await ensureEmbossFont(plater, stored.style);
-        if (resolved) {
-          const normalized = withFontStyle(stored, resolved);
-          putSettings(normalized);
-          appliedRef.current = JSON.stringify(normalized);
-          putMetadata(resolved.metadata);
-          pendingRef.current = resolved;
-          setPendingPath(resolved.path);
-        } else {
-          const missing = stored.style.path || stored.style.prop.faceName || "";
-          unknownRef.current = missing;
-          setUnknownMissing(missing);
-          const similar = await ensureEmbossFont(plater, defaultEmbossSettings().style);
-          if (similar) {
-            pendingRef.current = similar;
-            setPendingPath(similar.path);
-            putMetadata(similar.metadata);
-          }
-        }
+        await applyStored(stored);
         setReady(true);
       } catch (failure) {
         setError(messageOf(failure));
         setReady(true);
       }
     })();
-  }, [plater, scene, putSettings, putMetadata]);
+  }, [plater, scene, applyStored]);
 
   useEffect(() => {
     if (!ready || !settings || unknownMissing) return;
@@ -157,6 +173,33 @@ export function useEmbossEditor(onClose: () => void) {
     return () => window.clearTimeout(timerRef.current);
   }, [ready, settings, unknownMissing, drain]);
 
+  const canReload = () =>
+    !runningRef.current && targetRef.current !== null && JSON.stringify(settingsRef.current) === appliedRef.current;
+
+  const reloadFromScene = async (active: EmbossTarget): Promise<SceneReloadResult> => {
+    if (!plater || !canReload()) return "skipped";
+    const indices = resolveEmbossTarget(active);
+    if (!indices) return "missing";
+    const stored = await plater.textVolumeSettings(indices.object, indices.volume);
+    if (!stored) return "missing";
+    if (!canReload()) return "skipped";
+    await applyStored(stored);
+    setError(null);
+    return "loaded";
+  };
+
+  useEmbossSceneReload({
+    scene,
+    ready,
+    targetRef,
+    canReload,
+    reload: reloadFromScene,
+    onMissing: () => {
+      putTarget(null);
+      onClose();
+    },
+  });
+
   useEffect(() => {
     const active = target;
     if (!ready || !active) return;
@@ -164,7 +207,13 @@ export function useEmbossEditor(onClose: () => void) {
       volumeId: active.volumeId,
       objectId: active.objectId,
       getSettings: () => settingsRef.current,
-      flush: () => flushRef.current(),
+      flush: async () => {
+        try {
+          await flushRef.current();
+        } catch (failure) {
+          showToolError(failure);
+        }
+      },
       pick: async (hit) => {
         const state = useApp.getState();
         const current = settingsRef.current;
@@ -199,107 +248,6 @@ export function useEmbossEditor(onClose: () => void) {
     };
   }, [plater, settings, unknownMissing]);
 
-  const applyFont = (resolved: ResolvedEmbossFont, base = settingsRef.current) => {
-    if (!base) return;
-    putSettings(withFontStyle(base, resolved));
-    putMetadata(resolved.metadata);
-    pendingRef.current = resolved;
-    setPendingPath(resolved.path);
-    setError(null);
-  };
-
-  const resolvePath = async (path: string) => {
-    if (!plater || !settingsRef.current) return null;
-    return ensureEmbossFont(plater, { ...settingsRef.current.style, path });
-  };
-
-  const selectFont = async (path: string) => {
-    const resolved = await resolvePath(path);
-    if (!resolved) {
-      setError(`UnknownFont: ${path}`);
-      return;
-    }
-    if (unknownMissing) {
-      pendingRef.current = resolved;
-      setPendingPath(resolved.path);
-      putMetadata(resolved.metadata);
-    } else {
-      applyFont(resolved);
-    }
-  };
-
-  const addFont = async (file: File) => {
-    if (!plater) return;
-    try {
-      const resolved = await addUserEmbossFont(plater, file);
-      setFonts(await listEmbossFonts());
-      if (unknownMissing) {
-        pendingRef.current = resolved;
-        setPendingPath(resolved.path);
-        putMetadata(resolved.metadata);
-      } else {
-        applyFont(resolved);
-      }
-      setError(null);
-    } catch (failure) {
-      setError(messageOf(failure));
-    }
-  };
-
-  const applyPending = () => {
-    const pending = pendingRef.current;
-    if (!unknownMissing || !pending) return;
-    unknownRef.current = null;
-    setUnknownMissing(null);
-    applyFont(pending);
-  };
-
-  const familyEntries = (current: TextFontMetadata | null) =>
-    fonts.filter(
-      (entry) => current && entry.metadata && entry.metadata.faceName.toLowerCase() === current.faceName.toLowerCase(),
-    );
-
-  const toggleFaces = async (
-    choose: (entry: EmbossFontEntry, current: TextFontMetadata) => boolean,
-    fallback: Partial<TextFontProp>,
-  ) => {
-    const current = metadataRef.current;
-    const base = settingsRef.current;
-    if (!plater || !current || !base) return;
-    const entry = familyEntries(current).find((candidate) => choose(candidate, current));
-    if (entry) {
-      const resolved = await resolvePath(entry.path);
-      if (resolved)
-        applyFont(resolved, { ...base, style: { ...base.style, prop: { ...base.style.prop, ...fallback } } });
-      return;
-    }
-    putSettings({ ...base, style: { ...base.style, prop: { ...base.style.prop, ...fallback } } });
-  };
-
-  const toggleBold = async () => {
-    const current = metadataRef.current;
-    const base = settingsRef.current;
-    if (!current || !base) return;
-    const active = base.style.prop.boldness !== null || current.bold;
-    if (active) {
-      await toggleFaces((entry, cur) => entry.metadata?.bold === false && cur.bold, { boldness: null });
-    } else {
-      await toggleFaces((entry) => entry.metadata?.bold === true, { boldness: 20 });
-    }
-  };
-
-  const toggleItalic = async () => {
-    const current = metadataRef.current;
-    const base = settingsRef.current;
-    if (!current || !base) return;
-    const active = base.style.prop.skew !== null || current.italic;
-    if (active) {
-      await toggleFaces((entry, cur) => entry.metadata?.italic === false && cur.italic, { skew: null });
-    } else {
-      await toggleFaces((entry) => entry.metadata?.italic === true, { skew: 0.2 });
-    }
-  };
-
   const done = async () => {
     try {
       await flush();
@@ -307,14 +255,6 @@ export function useEmbossEditor(onClose: () => void) {
     } catch (failure) {
       setError(messageOf(failure));
     }
-  };
-
-  const reset = async () => {
-    if (!plater || !settings) return;
-    const defaults = defaultEmbossSettings(DEFAULT_EMBOSS_FONT);
-    const resolved = await ensureEmbossFont(plater, defaults.style);
-    if (!resolved) return;
-    applyFont(resolved, { ...settings, depth: defaults.depth, style: defaults.style });
   };
 
   const changeType = async (nextType: Operation) => {
@@ -334,21 +274,55 @@ export function useEmbossEditor(onClose: () => void) {
     }
   };
 
+  const { selectFont, addFont, applyPending, toggleBold, toggleItalic, reset } = useEmbossFonts({
+    plater,
+    fonts,
+    setFonts,
+    settings,
+    settingsRef,
+    metadataRef,
+    pendingRef,
+    unknownRef,
+    unknownMissing,
+    setUnknownMissing,
+    setPendingPath,
+    putSettings,
+    putMetadata,
+    setError,
+  });
+
   const prop = settings?.style.prop;
   const unknown = unknownMissing !== null;
   const disabled = !ready || unknown;
+  const targetIndices = target ? resolveEmbossTarget(target, scene) : null;
   const sceneType: Operation =
-    target && scene?.objects[target.object]?.volumes[target.volume]?.type
-      ? (scene.objects[target.object].volumes[target.volume].type as Operation)
+    targetIndices && scene?.objects[targetIndices.object]?.volumes[targetIndices.volume]?.type
+      ? (scene.objects[targetIndices.object].volumes[targetIndices.volume].type as Operation)
       : "ModelPart";
   const currentType = pendingType ?? sceneType;
   const modelParts =
-    target && scene?.objects[target.object]
-      ? scene.objects[target.object].volumes.filter(({ type }) => type === "ModelPart").length
+    targetIndices && scene?.objects[targetIndices.object]
+      ? scene.objects[targetIndices.object].volumes.filter(({ type }) => type === "ModelPart").length
       : 0;
   const onlyPart = sceneType === "ModelPart" && modelParts <= 1;
   const operations = mode === "simple" ? OPERATIONS.slice(0, 2) : OPERATIONS;
   const multiline = (settings?.text.match(/\n/g)?.length ?? 0) > 0;
+  const setFromSurface = async (value: number | null) => {
+    const base = settingsRef.current;
+    if (!plater || !targetRef.current || !base) return;
+    const previous = base.fromSurface ?? null;
+    const next = { ...base, fromSurface: value };
+    appliedRef.current = JSON.stringify(next);
+    putSettings(next);
+    try {
+      await setEmbossFromSurface(targetRef.current, value, previous);
+      setError(null);
+    } catch (failure) {
+      appliedRef.current = JSON.stringify(base);
+      putSettings(base);
+      setError(messageOf(failure));
+    }
+  };
   const update = (change: Partial<TextVolumeSettings>) => {
     if (settings) putSettings({ ...settings, ...change });
   };
@@ -368,6 +342,8 @@ export function useEmbossEditor(onClose: () => void) {
     error,
     changingType,
     prop,
+    bold: (prop?.boldness ?? null) !== null || metadata?.bold === true,
+    italic: (prop?.skew ?? null) !== null || metadata?.italic === true,
     unknown,
     disabled,
     currentType,
@@ -376,6 +352,7 @@ export function useEmbossEditor(onClose: () => void) {
     multiline,
     update,
     updateProp,
+    setFromSurface,
     selectFont,
     addFont,
     applyPending,

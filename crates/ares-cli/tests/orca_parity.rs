@@ -10,6 +10,8 @@ mod bed_assets;
 mod bed_shape;
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
+#[path = "orca_parity/emboss_per_glyph.rs"]
+mod emboss_per_glyph;
 #[path = "orca_parity/emboss_svg.rs"]
 mod emboss_svg;
 #[path = "orca_parity/emboss_text.rs"]

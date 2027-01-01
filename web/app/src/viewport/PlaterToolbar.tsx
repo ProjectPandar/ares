@@ -22,6 +22,7 @@ import { AssemblyTool } from "./measure/AssemblyTool";
 import { measureTargets } from "./measure/selection";
 import { SimplifyPanel } from "./SimplifyPanel";
 import { EmbossPanel } from "./EmbossPanel";
+import { SvgPanel } from "./SvgPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
 import type { Viewport } from "./Viewport";
@@ -295,7 +296,7 @@ export function PlaterToolbar({
                 icon={file}
                 themePair={themePair}
                 enabled={enabled}
-                pressed={gizmo === mode && !!mode}
+                pressed={(gizmo === mode || (gizmo === "svg" && mode === "emboss")) && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
               />
             );
@@ -312,6 +313,7 @@ export function PlaterToolbar({
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} onClose={closeGizmo} />
       )}
       {gizmo === "emboss" && <EmbossPanel key={embossKey} onClose={closeGizmo} />}
+      {gizmo === "svg" && <SvgPanel key={embossKey} onClose={closeGizmo} />}
       {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={closeGizmo} />}
       {gizmo === "supportPainting" && index >= 0 && (
         <SupportPaintingPanel object={scene!.objects[index]} onClose={closeGizmo} />

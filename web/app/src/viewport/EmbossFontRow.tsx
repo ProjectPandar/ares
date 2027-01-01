@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import type { TextFontMetadata } from "@ares-slicer/wasm";
 import type { EmbossFontEntry } from "../state/embossFonts";
 
 /** The Font row: face list, Add font…, bold/italic or Apply when a project font is missing. */
@@ -8,7 +7,8 @@ export function EmbossFontRow({
   path,
   unknown,
   pendingPath,
-  metadata,
+  bold,
+  italic,
   disabled,
   onSelect,
   onAdd,
@@ -20,7 +20,8 @@ export function EmbossFontRow({
   path: string;
   unknown: boolean;
   pendingPath: string;
-  metadata: TextFontMetadata | null;
+  bold: boolean;
+  italic: boolean;
   disabled: boolean;
   onSelect: (path: string) => void;
   onAdd: (file: File) => void;
@@ -29,8 +30,6 @@ export function EmbossFontRow({
   onItalic: () => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
-  const bold = metadata?.bold || false;
-  const italic = metadata?.italic || false;
   return (
     <div className="emboss-font-row">
       <label className="emboss-field emboss-font-field">
