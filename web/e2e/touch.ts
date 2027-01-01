@@ -62,6 +62,41 @@ export async function gesture(page: Page, frames: Frame[]) {
   return "synthetic-pointer";
 }
 
+/** One finger that rests on a point for `ms` and then leaves. */
+export async function hold(page: Page, { x, y }: Point, ms: number) {
+  if (page.context().browser()!.browserType().name() === "chromium") {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 0 }] });
+    await page.waitForTimeout(ms);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+    return;
+  }
+  const fire = (type: string, buttons: number) =>
+    page.evaluate(
+      ([kind, pressed, left, top]) => {
+        const init = {
+          pointerId: 100,
+          pointerType: "touch",
+          isPrimary: true,
+          button: 0,
+          buttons: pressed as number,
+          clientX: left as number,
+          clientY: top as number,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        };
+        document.elementFromPoint(left as number, top as number)!.dispatchEvent(new PointerEvent(kind as string, init));
+      },
+      [type, buttons, x, y] as const,
+    );
+  await fire("pointerdown", 1);
+  await page.waitForTimeout(ms);
+  await fire("pointerup", 0);
+  await fire("click", 0);
+}
+
 const steps = (count: number) => Array.from({ length: count + 1 }, (_, index) => index / count);
 
 /** One finger from `from` to `to`. */
