@@ -42,7 +42,7 @@ const plateTree = (page: Page) => page.getByTestId("object-list").getByRole("tre
 
 test("an empty project shows its toolbar, plate number, icons and plate row", async ({ page }) => {
   await ready(page);
-  await expect(page.locator(".titlebar-title")).toContainText("Untitled");
+  await expect(page.locator(".titlebar-title")).toHaveText("Untitled - Ares");
   await expect(page.getByTestId("status")).toHaveText("Import a 3MF project or STL model to begin");
   await expect(page.locator(".canvas-hint-title")).toHaveText("Drag a 3MF project or STL model here");
   await expect(plateTree(page)).toHaveCount(1);
@@ -215,14 +215,6 @@ test("the free-area menu adds a handy model to the empty project", async ({ page
   const menu = page.getByRole("menu", { name: "Default menu", exact: true });
   await expect(menu.getByRole("menuitem", { name: "Add Primitive", exact: true })).toBeEnabled();
   await expect(menu.getByRole("menuitem", { name: "Add Models", exact: true })).toBeEnabled();
-  const labels = menu.getByRole("menuitemcheckbox", { name: "Show Labels", exact: true });
-  await expect(labels).toHaveAttribute("aria-checked", "false");
-  await labels.click();
-  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2, { button: "right" });
-  await expect(menu.getByRole("menuitemcheckbox", { name: "Show Labels", exact: true })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
   await menu.getByRole("menuitem", { name: "Add Handy models", exact: true }).click();
   await page
     .getByRole("menu", { name: "Add Handy models", exact: true })
@@ -264,6 +256,119 @@ test("right-click on the plate opens the plate menu with its empty enabled state
     await expect(menu.getByRole("menuitem", { name, exact: true })).toBeDisabled();
   for (const name of ["Edit Plate Name", "Lock", "Add Primitive", "Add Handy models", "Add Models"])
     await expect(menu.getByRole("menuitem", { name, exact: true })).toBeEnabled();
-  for (const name of ["Reload All", "Replace all with 3D files..."])
-    await expect(menu.getByRole("menuitem", { name, exact: true })).toBeDisabled();
+});
+
+test("an empty project saves as a 3MF, reopens clean and keeps its plates", async ({ page }, info) => {
+  test.setTimeout(300_000);
+  await ready(page);
+  const fileButton = page.getByRole("button", { name: "File", exact: true });
+  const fileMenu = page.getByRole("menu", { name: "File", exact: true });
+  await fileButton.click();
+  await expect(fileMenu.getByRole("menuitem", { name: "Save Project", exact: true })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(fileMenu.getByRole("menuitem", { name: "Save Project as…", exact: true })).toBeEnabled();
+  await fileMenu.getByRole("menuitem", { name: "Export", exact: true }).hover();
+  const exportMenu = page.getByRole("menu", { name: "Export", exact: true });
+  for (const name of [
+    "Export all objects as one STL...",
+    "Export all objects as STLs...",
+    "Export all objects as one DRC…",
+    "Export all objects as DRCs…",
+    "Export Generic 3MF...",
+    "Export plate sliced file...",
+    "Export all plate sliced file...",
+    "Export G-code...",
+    "Export toolpaths as OBJ…",
+  ])
+    await expect(exportMenu.getByRole("menuitem", { name, exact: true })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  const main = page.getByRole("toolbar", { name: "Main toolbar", exact: true });
+  await main.getByRole("button", { name: "Add plate", exact: true }).click();
+  await expect(plateTree(page)).toHaveCount(2);
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares");
+  await fileButton.click();
+  await expect(fileMenu.getByRole("menuitem", { name: "Save Project", exact: true })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await fileMenu.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+  const saveAs = page.getByRole("dialog", { name: "Save file as" });
+  await expect(saveAs).toBeVisible();
+  await saveAs.getByRole("textbox", { name: "Project name" }).fill("Empty Project");
+  const [first] = await Promise.all([
+    page.waitForEvent("download"),
+    saveAs.getByRole("button", { name: "Save", exact: true }).click(),
+  ]);
+  expect(first.suggestedFilename()).toBe("Empty Project.3mf");
+  const saved = info.outputPath("Empty Project.3mf");
+  await first.saveAs(saved);
+  await expect(page.locator(".titlebar-title")).toHaveText("Empty Project - Ares");
+
+  await main.getByRole("button", { name: "Add plate", exact: true }).click();
+  await expect(plateTree(page)).toHaveCount(3);
+  await expect(page.locator(".titlebar-title")).toHaveText("*Empty Project - Ares");
+  await fileButton.click();
+  const [second] = await Promise.all([
+    page.waitForEvent("download"),
+    fileMenu.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
+  ]);
+  expect(second.suggestedFilename()).toBe("Empty Project.3mf");
+  await expect(page.locator(".titlebar-title")).toHaveText("Empty Project - Ares");
+
+  await page.getByTestId("import-input").setInputFiles(saved);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.locator(".titlebar-title")).toHaveText("Empty Project.3mf - Ares");
+  await expect(plateTree(page)).toHaveCount(2);
+  const plates = JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-plates"))!) as {
+    origins: unknown[];
+    current: number;
+  };
+  expect(plates.origins).toHaveLength(2);
+  expect(plates.current).toBe(0);
+});
+
+test("the Edit menu duplicates the empty current plate and keeps object rows disabled", async ({ page }) => {
+  await ready(page);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("menu", { name: "Edit", exact: true });
+  for (const name of [
+    "Undo",
+    "Redo",
+    "Cut",
+    "Copy",
+    "Paste",
+    "Delete Selected",
+    "Delete All",
+    "Clone Selected",
+    "Select All",
+    "Deselect All",
+  ])
+    await expect(edit.getByRole("menuitem", { name, exact: true })).toBeDisabled();
+  await expect(edit.getByRole("menuitem", { name: "Duplicate Current Plate", exact: true })).toBeEnabled();
+  await edit.getByRole("menuitem", { name: "Duplicate Current Plate", exact: true }).click();
+  await expect(plateTree(page)).toHaveCount(2);
+  const plates = JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-plates"))!) as {
+    origins: unknown[];
+    current: number;
+  };
+  expect(plates.current).toBe(0);
+});
+
+test("the empty Preview shows the plate strip and disabled slice and export", async ({ page }) => {
+  await ready(page);
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  const strip = page.getByRole("navigation", { name: "Plates" });
+  await expect(strip).toBeVisible();
+  const thumb = strip.getByRole("button", { name: "Plate 1", exact: true });
+  await expect(thumb).toHaveAttribute("aria-current", "true");
+  await expect(thumb).toContainText("Not sliced");
+  const summary = page.getByTestId("slice-summary");
+  await expect(summary).toContainText("Plate not sliced.");
+  await expect(summary.getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
+  await expect(page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Export G-code file", exact: true })).toBeDisabled();
 });

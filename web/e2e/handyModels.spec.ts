@@ -100,7 +100,7 @@ test("Add Handy models lists all ten entries in both menus and fetches only the 
   await deleteAll(page);
   expect(requested).toEqual([]);
   const menu = await openDefaultMenu(page);
-  expect(await menuNames(menu)).toEqual(["Add Primitive", "Add Handy models", "Add Models", "Text", "Show Labels"]);
+  expect(await menuNames(menu)).toEqual(["Add Primitive", "Add Handy models", "Add Models", "Text"]);
   const submenu = await openHandySubmenu(page, menu);
   await expect(submenu.getByRole("menuitem")).toHaveText(labels);
   expect(requested).toEqual([]);
@@ -116,13 +116,7 @@ test("Add Handy models lists all ten entries in both menus and fetches only the 
     .getByRole("treeitem", { name: /^Plate 1\b/ })
     .click({ button: "right" });
   const plate = page.getByRole("menu", { name: "Plate menu", exact: true });
-  expect((await menuNames(plate)).slice(-5)).toEqual([
-    "Add Primitive",
-    "Add Handy models",
-    "Add Models",
-    "Reload All",
-    "Replace all with 3D files...",
-  ]);
+  expect((await menuNames(plate)).slice(-3)).toEqual(["Add Primitive", "Add Handy models", "Add Models"]);
   const plateSubmenu = await openHandySubmenu(page, plate);
   await expect(plateSubmenu.getByRole("menuitem")).toHaveText(labels);
 });
