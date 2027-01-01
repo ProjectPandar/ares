@@ -304,3 +304,25 @@ of silently importing a grey model. `flatShading` and `normals` are gone from th
 protocol, geometry arrays are allocated once at their known length and retargeting only rewrites
 the `aColor` attribute. The preview decodes textures to RGBA in core and disposes its renderer
 with `forceContextLoss()` on unmount.
+
+## Step 5: mesh repair
+
+`TextureToColor.cpp:614-650` and `TextureImportDialog.cpp:2320-2360` are wired:
+`texture_import/repair.rs` calls the existing `MeshRepair.cpp::repair_its` port
+(`project/export_stl/repair.rs`) and resamples face colours from the nearest original face
+with `AABBTreeIndirect::squared_distance_to_indexed_triangle_set` (`closest_facet`).
+The face-colour route repairs open meshes (`open_mesh.obj` now matches
+`open_mesh-paint-repair.json`: 8 vertices, 12 faces, one red face). The texture route welds
+coincident positions before the open-edge check, as the probe's `two_color_png.glb` repair
+result shows (8194 unique vertices, 16384 faces, same two cluster colours); a mesh that is
+still open after welding goes through the same `repair_volume` path.
+
+## Step 6: colour decomposition table
+
+`filament_mixer/decompose.rs` ports `ColorDecomposeRecipe.cpp` over the bundled
+`standard_color_recipes.json`: `lookup_standard_recipe` (CMYW/RYBW) and
+`recommend_from_physical_filaments`, with the generalised measured-blend lookup for two and
+three components (`measured.rs`). `ares-wasm` exposes `colorDecomposeRecipe` and
+`colorDecomposeRecommend`. The Import Model window controls that consume these recipes
+(auto-mix buttons, reset arrow, Decompose Color, + Add Material, New Mixed Filaments) are
+not wired into the dialog yet; the state currently carries only physical virtual entries.
