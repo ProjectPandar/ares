@@ -64,6 +64,7 @@ fn reference_report(
                     volume: Some(volume),
                 }),
             },
+            false,
         )
     } else {
         let mut face_count = 0;
@@ -105,6 +106,7 @@ fn reference_report(
                     volume: None,
                 }),
             },
+            false,
         )
     }
 }

@@ -61,13 +61,24 @@ jobs:
             fi
           fi
           echo "already_published=$already_published" >> "$GITHUB_OUTPUT"
+      - uses: NixOS/nix-installer-action@main
+        if: steps.tag.outputs.already_published != 'true'
+      # Only the programs that the pinned image does not hold are built; the new image takes the others from it.
       - id: variants
-        run: echo "variants=$(bash scripts/ci/build-oracle.sh --list | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+        if: steps.tag.outputs.already_published != 'true'
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin >/dev/null
+          variants="$(bash scripts/ci/oracle-image.sh changed | jq -Rnc '[inputs]')"
+          echo "$variants"
+          echo "variants=$variants" >> "$GITHUB_OUTPUT"
 
   build-variant:
     name: build-${{ matrix.variant }}
     needs: plan
-    if: needs.plan.outputs.already_published != 'true'
+    if: needs.plan.outputs.already_published != 'true' && needs.plan.outputs.variants != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -119,7 +130,7 @@ jobs:
 
   package-image:
     needs: [plan, build-variant]
-    if: needs.plan.outputs.already_published != 'true'
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.already_published != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -152,11 +163,20 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: ${{ runner.temp }}/imports
+      - name: Unpack the pinned oracle image
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin >/dev/null
+          bash scripts/ci/oracle-image.sh unpack "$RUNNER_TEMP/oci-staging"
       - name: Import custom oracles, substitute nixpkgs deps, and stage OCI rootfs
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          mkdir -p "$RUNNER_TEMP/imports"
           # 1. Realise upstream cache.nixos.org runtime deps first so nix-store --import validates references.
-          sort -u "$RUNNER_TEMP"/imports/*/upstream-paths.txt | xargs -r nix-store --realise >/dev/null
+          cat /dev/null "$RUNNER_TEMP"/imports/*/upstream-paths.txt | sort -u | xargs -r nix-store --realise >/dev/null
           # 2. Import the custom oracle derivations and their custom dependencies.
           for export in "$RUNNER_TEMP"/imports/*/custom.nar.zst; do
             zstd -d -c "$export" | nix-store --import >/dev/null
