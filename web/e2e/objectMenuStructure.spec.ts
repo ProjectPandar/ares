@@ -42,6 +42,7 @@ const OBJECT = [
 const PART = [
   "Rename",
   "Drop",
+  "Transform",
   "Align/Distribute",
   "Modify",
   "-",
@@ -154,7 +155,20 @@ test("Instances, Transform, Modify and More open as submenus with the original r
         "Set as Individual Objects",
       ],
     ],
-    ["Transform", ["Mirror:", "Along X Axis", "Along Y Axis", "Along Z Axis", "-", "Scale to build volume"]],
+    [
+      "Transform",
+      [
+        "Mirror:",
+        "Along X Axis",
+        "Along Y Axis",
+        "Along Z Axis",
+        "-",
+        "Scale to build volume",
+        "-",
+        "Convert from Inches",
+        "Convert from Meters",
+      ],
+    ],
     [
       "Modify",
       ["Split:", "To Objects", "To Parts", "-", "Simplify Model", "Subdivision mesh (Lost color)", "-", "Fix Model"],
@@ -228,6 +242,7 @@ test("several parts put Auto Drop after Change Type and keep Split and Fix Model
   const menu = page.getByRole("menu", { name: "Object menu", exact: true });
   expect(await rows(menu)).toEqual([
     "Drop",
+    "Transform",
     "Align/Distribute",
     "Modify",
     "-",

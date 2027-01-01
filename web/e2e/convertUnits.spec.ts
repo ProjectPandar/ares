@@ -34,3 +34,29 @@ test("Transform Convert units scales the object, grounds it and toggles Restore"
   await expect.poll(async () => (await uiProbe(page)).objects[0]!.instances[0]!.matrix[14]).toBeCloseTo(0.4, 4);
   await expect.poll(async () => (await uiProbe(page)).objects[0]!.volumes[0]!.sourceInInches).toBeFalsy();
 });
+
+test("part and several-part Transform submenus offer Convert units", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(
+    page,
+    "painted-split-beam-on.3mf",
+    new Uint8Array(readFileSync(`${root}tests/parity/painted-beam/painted-split-beam-on.3mf`)),
+  );
+  const row = list(page).locator(".object-row[data-object-id]").first();
+  if ((await list(page).locator(".object-row.object-part").count()) === 0)
+    await row.getByRole("button", { name: "Toggle parts" }).click();
+  const parts = list(page)
+    .locator(".object-row.object-part")
+    .filter({ hasText: /base-box\.stl|overlay-box\.stl/ });
+  await expect(parts).toHaveCount(2);
+  await parts.nth(0).click({ button: "right" });
+  await objectMenu(page).getByRole("menuitem", { name: "Transform", exact: true }).click();
+  await expect(transform(page).getByRole("menuitem")).toHaveText(["Convert from Inches", "Convert from Meters"]);
+  await page.keyboard.press("Escape");
+  await parts.nth(0).click();
+  await parts.nth(1).click({ modifiers: ["Control"] });
+  await parts.nth(1).click({ button: "right" });
+  await objectMenu(page).getByRole("menuitem", { name: "Transform", exact: true }).click();
+  await expect(transform(page).getByRole("menuitem")).toHaveText(["Convert from Inches", "Convert from Meters"]);
+});
