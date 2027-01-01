@@ -130,6 +130,7 @@ mesh/session 2.2 %, other 8.3 %. `sphere-1m.stl` self-time is `connectivity::exa
 |---|---|---|---:|
 | `sphere-1m.stl` | `load_files: normal_paths` 07:23:36.458145 | `finished load_model_objects` 07:23:39.864441 | 3406 |
 | `sphere-1m.3mf` | `load_files: normal_paths` 07:24:37.168657 | `update_slice_print_status` 07:24:43.831657 | 6663 |
+| `w25-1m.3mf` | `load_files: normal_paths` 09:17:24.944076 | `update_slice_print_status` 09:20:03.161760 | 158218 |
 
 ## Stages above 1 s, causes and proposed repairs (largest gain first)
 
@@ -197,8 +198,10 @@ mesh/session 2.2 %, other 8.3 %. `sphere-1m.stl` self-time is `connectivity::exa
    Ares' 3,789 ms total (page) / 1,129 ms native `load_scene`; for `sphere-1m.3mf` the
    original takes 6,663 ms versus Ares' 11,821 ms total (9,899 ms core import + 1,442 ms
    box/hull + 1,194 ms page). The largest gaps are therefore the XML parser and the
-   object-info hull; the quadratic neighbor scan makes `w25-1m.3mf` 282.8 s versus the
-   original's 6.7 s class.
+   object-info hull. For `w25-1m.3mf` the original takes 158,218 ms, of which
+   `_generate_volumes_new` spends 152.6 s (`09:17:30.394` → `09:20:02.978`); Ares' 282.8 s
+   is still 1.8× slower, and the quadratic neighbor scan (item 1) plus object-info hull
+   (item 2) account for 273.6 s of that difference.
 
 ## Notes
 
