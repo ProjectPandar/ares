@@ -80,7 +80,9 @@ const SELECTION = [
 
 async function rows(menu: Locator) {
   return menu
-    .locator(":scope > [role=menuitem], :scope > [role=menuitemcheckbox], :scope > [role=separator]")
+    .locator(
+      ":scope > [role=menuitem], :scope > [role=menuitemcheckbox], :scope > [role=none] > [role=menuitem], :scope > [role=none] > [role=menuitemcheckbox], :scope > [role=separator]",
+    )
     .evaluateAll((nodes) =>
       nodes.map((node) =>
         node.getAttribute("role") === "separator"
