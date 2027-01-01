@@ -15,7 +15,6 @@ uniform sampler2D colorTexture;
 uniform sampler2D depthTexture;
 uniform vec2 invTexSize;
 uniform float zFar;
-uniform bool isOutline;
 uniform mat4 invProjectionMatrix;
 uniform vec3 upView;
 varying vec2 vUv;
@@ -37,10 +36,6 @@ vec3 viewNormal(ivec2 pixel, vec3 p) {
 }
 
 void main() {
-  if (isOutline) {
-    gl_FragColor = vec4(texture2D(colorTexture, vUv).rgb, 1.0);
-    return;
-  }
   ivec2 pixel = ivec2(gl_FragCoord.xy);
   vec3 color = texture2D(colorTexture, vUv).rgb;
   if (texelFetch(depthTexture, pixel, 0).r >= 0.9999) {
@@ -90,7 +85,6 @@ export function ssaoMaterial() {
       depthTexture: { value: null },
       invTexSize: { value: new THREE.Vector2(1, 1) },
       zFar: { value: 20000 },
-      isOutline: { value: false },
       invProjectionMatrix: { value: new THREE.Matrix4() },
       upView: { value: new THREE.Vector3(0, 0, 1) },
     },
