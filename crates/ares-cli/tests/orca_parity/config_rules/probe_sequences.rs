@@ -141,16 +141,18 @@ pub(super) fn step_outcome(
             let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
             Ok(Outcome::Change(printer_change(
                 config,
-                &step.facts,
-                state,
+                RuleRun {
+                    facts: &step.facts,
+                    state,
+                    answers: &answers,
+                    checkboxes,
+                },
                 PrinterRuleInput {
                     page,
                     auto_calculate_flush: *auto_calculate_flush,
                     active_extruder: *active_extruder,
                 },
                 opt_key,
-                &answers,
-                checkboxes,
             )))
         }
         CaseCall::PrinterExtruderCount(count) => {
@@ -163,16 +165,18 @@ pub(super) fn step_outcome(
                 .collect::<Vec<_>>();
             Ok(Outcome::Change(printer_extruder_count(
                 config,
-                &step.facts,
-                state,
+                RuleRun {
+                    facts: &step.facts,
+                    state,
+                    answers: &answers,
+                    checkboxes: &count.checkboxes,
+                },
                 PrinterRuleInput {
                     page,
                     auto_calculate_flush: count.auto_calculate_flush,
                     active_extruder: count.active_extruder,
                 },
                 count.count,
-                &answers,
-                &count.checkboxes,
             )))
         }
         CaseCall::PrinterUpdate(update) => {
@@ -188,16 +192,18 @@ pub(super) fn step_outcome(
             state.belt_synced_tilt_y = update.belt_synced_tilt_y;
             Ok(Outcome::Change(printer_update(
                 config,
-                &step.facts,
-                state,
+                RuleRun {
+                    facts: &step.facts,
+                    state,
+                    answers: &answers,
+                    checkboxes: &update.checkboxes,
+                },
                 PrinterRuleInput {
                     page,
                     auto_calculate_flush: update.auto_calculate_flush,
                     active_extruder: update.active_extruder,
                 },
                 update.preset_loaded,
-                &answers,
-                &update.checkboxes,
             )))
         }
         CaseCall::Change {

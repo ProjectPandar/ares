@@ -1,7 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::OptionValueKind;
-use crate::config_rules::{ConfigRuleCall, ConfigRuleChange, ConfigRuleFacts, PrinterRuleInput};
+use crate::config_rules::{
+    ConfigRuleCall, ConfigRuleChange, ConfigRuleFacts, PrinterRuleInput, RuleRun,
+};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::ConfigValue;
 use crate::{DynamicPrintConfig, OptionDefinition, option_definition};
 
@@ -128,12 +130,14 @@ impl<'a> Session<'a> {
     pub(crate) fn run_printer_update(&mut self, input: PrinterRuleInput) {
         let run = crate::config_rules::printer::update_fff_and_toggle(
             self.config,
-            self.facts,
-            self.state,
+            RuleRun {
+                facts: self.facts,
+                state: self.state,
+                answers: self.answers.get(self.answer_pos..).unwrap_or(&[]),
+                checkboxes: self.checkboxes.get(self.checkbox_pos..).unwrap_or(&[]),
+            },
             &mut self.messages,
             input,
-            self.answers.get(self.answer_pos..).unwrap_or(&[]),
-            self.checkboxes.get(self.checkbox_pos..).unwrap_or(&[]),
         );
         self.answer_pos += run.answers_used;
         self.checkbox_pos += run.checkboxes_used;

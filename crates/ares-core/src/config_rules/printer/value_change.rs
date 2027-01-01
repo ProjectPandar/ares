@@ -2,7 +2,7 @@ use crate::config_rules::value_change::session::{
     DialogAnswer, DialogButtons, DialogSpec, Session,
 };
 use crate::config_rules::value_change::tab;
-use crate::config_rules::{ConfigChangeOutcome, ConfigRuleFacts, ValueChangeState};
+use crate::config_rules::{ConfigChangeOutcome, RuleRun};
 
 use super::toggle::update_input_shaper_for_flavor;
 use super::{PrinterRuleInput, extruder_page_data_index, value};
@@ -128,13 +128,16 @@ fn propagate_layer_height(
 /// `Tab::on_value_change` (`2113-2665`), sharing the process value-change session.
 pub fn printer_change(
     config: &mut crate::DynamicPrintConfig,
-    facts: &ConfigRuleFacts,
-    state: &mut ValueChangeState,
+    run: RuleRun,
     input: PrinterRuleInput,
     opt_key: &str,
-    answers: &[DialogAnswer],
-    checkboxes: &[bool],
 ) -> ConfigChangeOutcome {
+    let RuleRun {
+        facts,
+        state,
+        answers,
+        checkboxes,
+    } = run;
     let initial = config.clone();
     let pos = opt_key.find('#').filter(|&pos| pos > 0);
     let data_idx = pos.and_then(|_| extruder_page_data_index(opt_key, facts, input));

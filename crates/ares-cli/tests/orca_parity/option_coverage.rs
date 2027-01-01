@@ -363,13 +363,13 @@ use std::path::PathBuf;
 
 #[path = "option_coverage/bridge_flow_coverage.rs"]
 mod bridge_flow_coverage;
+#[cfg(target_os = "linux")]
 #[path = "option_coverage/clearance.rs"]
 mod clearance;
 #[path = "option_coverage/filament_flow_coverage.rs"]
 mod filament_flow_coverage;
 #[derive(Clone, Debug)]
 pub(in crate::option_coverage) struct OptionCase {
-    pub(in crate::option_coverage) label: String,
     pub(in crate::option_coverage) value: Option<Value>,
 }
 
@@ -377,6 +377,7 @@ pub(in crate::option_coverage) struct OptionCase {
 mod bounds;
 #[path = "option_coverage/outcome.rs"]
 mod outcome;
+#[cfg(target_os = "linux")]
 #[path = "option_coverage/printable_height.rs"]
 mod printable_height;
 #[path = "option_coverage/wrapping_exclude_coverage.rs"]

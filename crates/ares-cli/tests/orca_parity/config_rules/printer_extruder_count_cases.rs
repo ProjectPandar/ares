@@ -48,7 +48,7 @@ fn count_case(label: &str, count: usize, entries: &[(&'static str, &'static str)
     }
 }
 
-const ONE_EXTRUDER: &[(&'static str, &'static str)] = &[
+const ONE_EXTRUDER: &[(&str, &str)] = &[
     ("extruder_variant_list", "Direct Drive Standard"),
     ("printer_extruder_id", "1"),
     ("printer_extruder_variant", "Direct Drive Standard"),

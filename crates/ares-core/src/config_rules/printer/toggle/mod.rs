@@ -3,7 +3,7 @@ use crate::DynamicPrintConfig;
 use crate::OptionMode;
 use crate::config_rules::{
     ConfigRuleCall, ConfigRuleCallKind, ConfigRuleFacts, DialogAnswer, DialogButtons,
-    DialogMessage, ValueChangeState,
+    DialogMessage, RuleRun, ValueChangeState,
 };
 
 mod basic;
@@ -35,13 +35,16 @@ pub(super) struct Toggle<'a> {
 impl<'a> Toggle<'a> {
     pub(crate) fn new(
         config: &'a mut DynamicPrintConfig,
-        facts: &'a ConfigRuleFacts,
-        state: &'a mut ValueChangeState,
+        run: RuleRun<'a>,
         messages: &'a mut Vec<DialogMessage>,
         input: PrinterRuleInput,
-        answers: &'a [DialogAnswer],
-        checkboxes: &'a [bool],
     ) -> Self {
+        let RuleRun {
+            facts,
+            state,
+            answers,
+            checkboxes,
+        } = run;
         Self {
             config,
             facts,
@@ -66,17 +69,16 @@ impl<'a> Toggle<'a> {
         }
     }
 
-    fn push(
+    pub(super) fn field(
         &mut self,
         key: &'static str,
-        kind: ConfigRuleCallKind,
         enabled: bool,
         index: i32,
         reason: &'static str,
     ) {
         self.calls.push(ConfigRuleCall {
             key,
-            kind,
+            kind: ConfigRuleCallKind::Field,
             enabled: Some(enabled),
             index,
             reason,
@@ -86,16 +88,6 @@ impl<'a> Toggle<'a> {
         });
     }
 
-    pub(super) fn field(
-        &mut self,
-        key: &'static str,
-        enabled: bool,
-        index: i32,
-        reason: &'static str,
-    ) {
-        self.push(key, ConfigRuleCallKind::Field, enabled, index, reason);
-    }
-
     pub(super) fn line(
         &mut self,
         key: &'static str,
@@ -103,7 +95,16 @@ impl<'a> Toggle<'a> {
         index: i32,
         reason: &'static str,
     ) {
-        self.push(key, ConfigRuleCallKind::Line, enabled, index, reason);
+        self.calls.push(ConfigRuleCall {
+            key,
+            kind: ConfigRuleCallKind::Line,
+            enabled: Some(enabled),
+            index,
+            reason,
+            label: "",
+            checked: false,
+            page: self.page.token(),
+        });
     }
 
     pub(super) fn bool(&self, key: &str, index: usize) -> bool {

@@ -42,32 +42,9 @@ fn toggle(
     }
 }
 
-fn change(
-    label: &str,
-    page: &'static str,
-    opt_key: &'static str,
-    value: &'static str,
-    entries: &[(&'static str, &'static str)],
-    mut base: ConfigRuleFacts,
-    auto_calculate_flush: bool,
-    answers: &[&'static str],
-) -> Case {
-    base.printer.nozzle_diameter = vec![0.4];
-    Case {
-        label: label.to_owned(),
-        config: config(entries),
-        facts: base,
-        call: CaseCall::PrinterChange {
-            page,
-            opt_key,
-            value,
-            auto_calculate_flush,
-            active_extruder: 0,
-            answers: answers.to_vec(),
-            checkboxes: Vec::new(),
-        },
-    }
-}
+#[path = "printer_cases/change_case.rs"]
+mod change_case;
+use change_case::change;
 
 pub fn toggle_cases() -> Vec<Case> {
     let mut cases = Vec::new();
@@ -268,63 +245,70 @@ pub fn toggle_cases() -> Vec<Case> {
 pub fn change_cases() -> Vec<Case> {
     let mut cases = Vec::new();
     cases.push(change(
-        "change retract after wipe sum clamp",
-        "extruder",
-        "retract_after_wipe#0",
-        "70",
+        (
+            "change retract after wipe sum clamp",
+            "extruder",
+            "retract_after_wipe#0",
+            "70",
+        ),
         &[("retract_before_wipe", "50"), ("retract_after_wipe", "70")],
         facts(),
-        false,
-        &[],
+        (false, &[]),
     ));
     cases.push(change(
-        "change retract after wipe keeps out of range before",
-        "extruder",
-        "retract_after_wipe#0",
-        "40",
+        (
+            "change retract after wipe keeps out of range before",
+            "extruder",
+            "retract_after_wipe#0",
+            "40",
+        ),
         &[("retract_before_wipe", "-5"), ("retract_after_wipe", "40")],
         facts(),
-        false,
-        &[],
+        (false, &[]),
     ));
     cases.push(change(
-        "change retract before wipe clamp",
-        "extruder",
-        "retract_before_wipe#0",
-        "150",
+        (
+            "change retract before wipe clamp",
+            "extruder",
+            "retract_before_wipe#0",
+            "150",
+        ),
         &[("retract_before_wipe", "50"), ("retract_after_wipe", "90")],
         facts(),
-        false,
-        &[],
+        (false, &[]),
     ));
     cases.push(change(
-        "change long retractions warning",
-        "extruder",
-        "long_retractions_when_cut#0",
-        "1",
+        (
+            "change long retractions warning",
+            "extruder",
+            "long_retractions_when_cut#0",
+            "1",
+        ),
         &[("long_retractions_when_cut", "1")],
         facts(),
-        true,
-        &["ok"],
+        (true, &["ok"]),
     ));
     cases.push(change(
-        "change semm false purges reset",
-        "multimaterial",
-        "single_extruder_multi_material",
-        "0",
+        (
+            "change semm false purges reset",
+            "multimaterial",
+            "single_extruder_multi_material",
+            "0",
+        ),
         &[
             ("single_extruder_multi_material", "0"),
             ("purge_in_prime_tower", "1"),
         ],
         facts(),
-        false,
-        &[],
+        (false, &[]),
     ));
     cases.push(change(
-        "change bbl min layer height propagates",
-        "extruder",
-        "min_layer_height#0",
-        "0.15",
+        (
+            "change bbl min layer height propagates",
+            "extruder",
+            "min_layer_height#0",
+            "0.15",
+        ),
         &[
             ("min_layer_height", "0.1,0.2"),
             ("nozzle_diameter", "0.4,0.4"),
@@ -334,24 +318,26 @@ pub fn change_cases() -> Vec<Case> {
             f.is_bbl_printer = true;
             f
         },
-        false,
-        &[],
+        (false, &[]),
     ));
     cases.push(change(
-        "change gcode flavor resets shaper",
-        "motion_ability",
-        "gcode_flavor",
-        "klipper",
+        (
+            "change gcode flavor resets shaper",
+            "motion_ability",
+            "gcode_flavor",
+            "klipper",
+        ),
         &[("gcode_flavor", "klipper"), ("input_shaping_type", "ZVDD")],
         facts(),
-        false,
-        &[],
+        (false, &[]),
     ));
     cases.push(change(
-        "change per extruder shared copy",
-        "basic_information",
-        "bed_exclude_volume_mode",
-        "per_extruder",
+        (
+            "change per extruder shared copy",
+            "basic_information",
+            "bed_exclude_volume_mode",
+            "per_extruder",
+        ),
         &[
             ("bed_exclude_volume_mode", "per_extruder"),
             ("bed_exclude_volumes", "10x20"),
@@ -359,42 +345,44 @@ pub fn change_cases() -> Vec<Case> {
             ("nozzle_diameter", "0.4,0.4"),
         ],
         facts(),
-        false,
-        &[],
+        (false, &[]),
     ));
     cases.push(change(
-        "change pellet diameter conversion",
-        "basic_information",
-        "pellet_flow_coefficient",
-        "0.5",
+        (
+            "change pellet diameter conversion",
+            "basic_information",
+            "pellet_flow_coefficient",
+            "0.5",
+        ),
         &[("pellet_flow_coefficient", "0.5")],
         facts(),
-        false,
-        &[],
+        (false, &[]),
     ));
     cases.push(change(
-        "change filament diameter conversion",
-        "basic_information",
-        "filament_diameter",
-        "1.75",
+        (
+            "change filament diameter conversion",
+            "basic_information",
+            "filament_diameter",
+            "1.75",
+        ),
         &[("filament_diameter", "1.75")],
         facts(),
-        false,
-        &[],
+        (false, &[]),
     ));
     cases.push(change(
-        "change shared prime tower disable",
-        "extruder",
-        "enable_prime_tower",
-        "0",
+        (
+            "change shared prime tower disable",
+            "extruder",
+            "enable_prime_tower",
+            "0",
+        ),
         &[
             ("enable_prime_tower", "0"),
             ("timelapse_type", "1"),
             ("enable_wrapping_detection", "0"),
         ],
         facts(),
-        false,
-        &[],
+        (false, &[]),
     ));
     cases
 }

@@ -306,12 +306,14 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
             )?;
             printer_change(
                 &mut config,
-                &facts,
-                &mut state,
+                RuleRun {
+                    facts: &facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes: &request.checkboxes,
+                },
                 input,
                 opt_key,
-                &answers,
-                &request.checkboxes,
             )
             .into()
         }
@@ -326,12 +328,14 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
             )?;
             printer_extruder_count(
                 &mut config,
-                &facts,
-                &mut state,
+                RuleRun {
+                    facts: &facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes: &request.checkboxes,
+                },
                 input,
                 count,
-                &answers,
-                &request.checkboxes,
             )
             .into()
         }
@@ -343,12 +347,14 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
             )?;
             printer_update(
                 &mut config,
-                &facts,
-                &mut state,
+                RuleRun {
+                    facts: &facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes: &request.checkboxes,
+                },
                 input,
                 request.preset_loaded.unwrap_or(false),
-                &answers,
-                &request.checkboxes,
             )
             .into()
         }
