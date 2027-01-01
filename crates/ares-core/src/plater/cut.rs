@@ -13,6 +13,7 @@ mod groove;
 mod one_sided;
 mod plane;
 mod plane_tools;
+mod section;
 mod stored_cut;
 pub use connector_validation::CutConnectorValidation;
 pub use contour::CutContourOptions;
@@ -25,6 +26,7 @@ pub use one_sided::{CutConnectorEntry, CutPlug, CutPlugShape, CutPlugStyle, CutS
 pub(crate) use plane::CutPlaneEdit;
 pub use plane::{CutFrame, CutPlaneState};
 pub use plane_tools::{CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate};
+pub use section::CutSection;
 
 #[derive(Clone, Copy, Debug)]
 pub enum CutOrientedConnector {

@@ -293,6 +293,7 @@ impl PlaterSession {
                 SectionCutOptions {
                     limiting_plane: Some(limiting),
                     fill: true,
+                    contour_width: 0.0,
                 },
             )?;
             let mut positions = Vec::new();

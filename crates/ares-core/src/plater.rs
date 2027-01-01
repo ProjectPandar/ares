@@ -37,7 +37,8 @@ pub use cut::{
     CutConnectorEntry, CutConnectorValidation, CutContourOptions, CutDowel, CutDowelShape,
     CutFrame, CutGroove, CutGrooveCut, CutGrooveMetrics, CutOneSidedConnector,
     CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneCutLine, CutPlaneDragMove,
-    CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle, CutSeparate, CutSnap,
+    CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle, CutSection,
+    CutSeparate, CutSnap,
 };
 pub(crate) use cut::{CutConnectors, CutOutput, CutPlane, CutPlaneEdit};
 mod delete_object;

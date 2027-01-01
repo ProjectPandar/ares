@@ -41,7 +41,13 @@ fn tri_area(tri: &[[f32; 3]; 3]) -> f64 {
 
 fn contour_points(session: &PlaterSession) -> Vec<[f32; 3]> {
     let mut out = Vec::new();
-    for tri in session.cut_section(false).unwrap().contour.chunks_exact(9) {
+    for tri in session
+        .cut_section(false)
+        .unwrap()
+        .contour
+        .as_chunks::<9>()
+        .0
+    {
         out.push([tri[0], tri[1], tri[2]]);
         out.push([tri[3], tri[4], tri[5]]);
         out.push([tri[6], tri[7], tri[8]]);
@@ -52,7 +58,9 @@ fn contour_points(session: &PlaterSession) -> Vec<[f32; 3]> {
 fn contour_area(section: &ares_core::CutSection) -> f64 {
     section
         .contour
-        .chunks_exact(9)
+        .as_chunks::<9>()
+        .0
+        .iter()
         .map(|c| tri_area(&[[c[0], c[1], c[2]], [c[3], c[4], c[5]], [c[6], c[7], c[8]]]))
         .sum()
 }
@@ -103,7 +111,9 @@ fn object_sunk_below_the_bed_has_no_ring_below_z_zero() {
     let section = session.cut_section(false).unwrap();
     for p in section
         .contour
-        .chunks_exact(9)
+        .as_chunks::<9>()
+        .0
+        .iter()
         .flat_map(|c| [[c[0], c[1], c[2]], [c[3], c[4], c[5]], [c[6], c[7], c[8]]])
     {
         assert!(p[2] >= -0.001, "ring below bed at {p:?}");
