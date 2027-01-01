@@ -52,3 +52,23 @@ and `raw_intersections` passes it to every volume slice
 (`PrintObjectSlice.cpp:124`, `:160`, `:253`, `:264`). The new checks are in the
 prelude loops that run before those status marks and in the later G-code emit
 loops that still used a fresh token.
+
+## Project reload inside the slice
+
+Ares slices a saved project from its bytes and reloads the archive during the
+slice preparation (`ProjectInput::load`), while the original has the project
+already loaded. The reload is therefore wrapped with the session token
+(`project::with_load_cancel` in `slice_plate_to_sink`) and the XML event loop
+checks it every 1024 events (`project/xml/expat.rs::run`); archive phases check
+it before and after `graph::load` and `assemble::project_domain`
+(`project/load.rs`), returning `SliceError::Canceled`. This is the phase that
+the 1,000,000-triangle reload spends its time in.
+
+## Browser result
+
+Browser, wasm release, CPUs 48-51: `sphere-1m.3mf`, cancel 3 s after the
+slice call: promise rejected 4.85 ms after the cancel; main worker free for the
+next request 13.1 ms after the cancel. Before the prelude/load checks the same
+abort was answered after 28.8 s. The one-and-four-engine equality test still
+passes on the new wasm (SLICE_ALL_SECONDS one 6.4 s, four 4.95 s; G-code,
+statistics and previews byte-equal).

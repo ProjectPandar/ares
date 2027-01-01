@@ -131,9 +131,9 @@ pub fn is_bbl_family_3mf_input(input: &[u8]) -> bool {
 
 pub use load::{ConfigSubstitution, load_project, load_project_with, project_config_substitutions};
 pub(crate) use load::{
-    LoadedProfileProject, load_project_for_profiles, load_project_with_preparation,
+    LoadedProfileProject, load_canceled, load_project_for_profiles, load_project_with_preparation,
     read_embedded_project_settings, reject_empty_crash_slicing_vectors,
-    reject_empty_slicing_vectors,
+    reject_empty_slicing_vectors, with_load_cancel,
 };
 pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};
 pub use plate_custom_gcodes::{CustomGCodeInfo, CustomGCodeMode};
