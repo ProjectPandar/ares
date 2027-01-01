@@ -92,20 +92,9 @@ pub(in crate::plater) fn scale_relative(
             );
         }
         SelectionMode::Volume => {
-            let single = keys.len() == 1;
-            let pivot = if single {
-                [0.0; 3]
-            } else {
-                selection_box_center(project, keys, frame)
-            };
-            let updates = volume_transforms(
-                project,
-                keys,
-                scale_transform(relative),
-                pivot,
-                |_| single,
-                frame,
-            )?;
+            let pivot = (keys.len() > 1).then(|| selection_box_center(project, keys, frame));
+            let updates =
+                volume_transforms(project, keys, scale_transform(relative), pivot, frame)?;
             super::volume::apply_volume_transforms(project, updates);
         }
     }
@@ -165,7 +154,6 @@ pub(super) fn scale_volume_object(
     relative: [f64; 3],
     frame: SelectionFrame,
 ) -> Result<(), SliceError> {
-    let single = keys.len() == 1;
     let center = (keys.len() > 1).then(|| selection_box_center(project, keys, frame));
     let transform = scale_transform(relative);
     let mut updates = Vec::with_capacity(keys.len());
@@ -173,10 +161,7 @@ pub(super) fn scale_volume_object(
         let object = &project.objects()[key.object];
         let old_instance = instance_frame(project, key, frame);
         let old_volume = object.volumes()[key.volume].transform();
-        let pivot = if single {
-            get_offset(old_volume)
-        } else {
-            let center = center.expect("several volumes");
+        let pivot = if let Some(center) = center {
             let Some(inverse) = old_instance.try_inverse_affine() else {
                 return Err(SliceError::InvalidInput(
                     "singular instance transform".into(),
@@ -184,6 +169,8 @@ pub(super) fn scale_volume_object(
             };
             let point = inverse.transform_point(Point3d::new(center[0], center[1], center[2]));
             [point.x, point.y, point.z]
+        } else {
+            get_offset(old_volume)
         };
         let trafo = translation_transform(pivot)
             .then(transform)
