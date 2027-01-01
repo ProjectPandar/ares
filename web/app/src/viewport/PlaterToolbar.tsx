@@ -22,6 +22,13 @@ import { AssemblyTool } from "./measure/AssemblyTool";
 import { measureTargets } from "./measure/selection";
 import { SimplifyPanel } from "./SimplifyPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
+import {
+  closeLayerHeightTool,
+  layerHeightAllowed,
+  openLayerHeightTool,
+  toggleLayerHeightTool,
+  useLayerHeightTool,
+} from "../state/layerHeight";
 import type { GizmoMode } from "./gizmos";
 import type { Viewport } from "./Viewport";
 
@@ -142,14 +149,19 @@ export function PlaterToolbar({
   const layerHeightBlocked = useApp(
     ({ plater, loadingFile, arranging, orienting }) => !plater || loadingFile || arranging || orienting,
   );
-  const [popup, setPopup] = useState<"arrange" | "layerHeight" | null>(null);
+  const [popup, setPopup] = useState<"arrange" | null>(null);
+  const layerHeightOpen = useLayerHeightTool((state) => state.open);
   const closeGizmo = useCallback(() => onGizmo(null), [onGizmo]);
   const selectedInstance = useApp((state) => state.selectedInstance);
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
-  const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
-  const layerHeightOpen = popup === "layerHeight" && canEditLayerHeight;
-  useEffect(() => onLayerHeightOpenChange?.(layerHeightOpen), [layerHeightOpen, onLayerHeightOpenChange]);
+  const canEditLayerHeight =
+    index >= 0 && !slicing && !layerHeightBlocked && layerHeightAllowed(scene ?? null, selected);
+  const layerHeightShown = layerHeightOpen && canEditLayerHeight;
+  useEffect(() => {
+    if (layerHeightOpen && !canEditLayerHeight) closeLayerHeightTool();
+  }, [layerHeightOpen, canEditLayerHeight]);
+  useEffect(() => onLayerHeightOpenChange?.(layerHeightShown), [layerHeightShown, onLayerHeightOpenChange]);
   const canFlatten = index >= 0 && scene!.objects[index].instances.length === 1;
   const selectedObject = index >= 0 ? scene!.objects[index] : undefined;
   const splitTargets =
@@ -250,8 +262,16 @@ export function PlaterToolbar({
             icon="toolbar_variable_layer_height"
             themePair
             enabled={canEditLayerHeight}
-            pressed={canEditLayerHeight && popup === "layerHeight"}
-            onClick={() => setPopup(popup === "layerHeight" ? null : "layerHeight")}
+            pressed={layerHeightShown}
+            onClick={() => {
+              if (layerHeightShown) {
+                closeLayerHeightTool();
+                return;
+              }
+              onGizmo(null);
+              if (layerHeightOpen) toggleLayerHeightTool();
+              else openLayerHeightTool();
+            }}
           />
         </Bar>
         <span className="toolbar-separator" />
@@ -326,8 +346,8 @@ export function PlaterToolbar({
           onClose={closeGizmo}
         />
       )}
-      {popup === "layerHeight" && canEditLayerHeight && (
-        <LayerHeightPopup onClose={() => setPopup(null)} brushWidth={brushWidth} controls={layerHeightControls} />
+      {layerHeightShown && (
+        <LayerHeightPopup onClose={closeLayerHeightTool} brushWidth={brushWidth} controls={layerHeightControls} />
       )}
     </>
   );
