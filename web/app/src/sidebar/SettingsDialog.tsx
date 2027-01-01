@@ -101,7 +101,10 @@ export function SettingsDialog({
         ? { ...settings?.project, ...typed?.project, ...edited.values, ...overrides }
         : null
       : settings && typed
-        ? { ...tabValues(settings, typed, printer ? "printer" : "filament"), ...(printer ? {} : overrides) }
+        ? {
+            ...tabValues(settings, typed, printer ? "printer" : "filament"),
+            ...(printer ? printerDraft : overrides),
+          }
         : null;
   const title = printer ? "Printer settings" : "Filament settings";
   const presetKey = printer ? "printer_settings_id" : "filament_settings_id";
@@ -273,7 +276,10 @@ export function SettingsDialog({
                       ...(printer ? { onOpenBedShape: () => setBedShape(bedShapeValues(values, draft)) } : {}),
                     }
                   : printer
-                    ? {}
+                    ? {
+                        onWrite: (key: string, value: OptionValue | undefined) =>
+                          setPrinterOverride(key, value, values[key]),
+                      }
                     : {
                         onWrite: (key: string, value: OptionValue | undefined) =>
                           setRuleEdits((previous) => {
