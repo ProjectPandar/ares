@@ -57,7 +57,7 @@ fn collect_half_edges(tri: &[[i32; 3]]) -> Vec<HalfEdge> {
             }
         }
     }
-    half.sort_by(|x, y| {
+    half.sort_unstable_by(|x, y| {
         if x.key != y.key {
             x.key.cmp(&y.key)
         } else {
@@ -197,18 +197,20 @@ impl FlipState<'_> {
         })
     }
 
-    fn edges(&self) -> Vec<(u32, u32)> {
+    fn candidates(&self, sample: &impl Fn(Vec3f, Vec3f, Vec3f) -> f32) -> Vec<Candidate> {
         let half = collect_half_edges(&self.tri);
-        let mut edges = Vec::with_capacity(half.len() / 2);
+        let mut chosen = Vec::with_capacity(half.len() / 2);
         let mut i = 0usize;
         while i < half.len() {
             let j = half_run_end(&half, i);
-            if let Some(edge) = self.edge_from_pair(&half, i, j) {
-                edges.push(edge);
+            if let Some((c1, c2)) = self.edge_from_pair(&half, i, j)
+                && let Some(cand) = self.candidate(c1, c2, sample)
+            {
+                chosen.push(cand);
             }
             i = j;
         }
-        edges
+        chosen
     }
 
     fn edge_from_pair(&self, half: &[HalfEdge], i: usize, j: usize) -> Option<(u32, u32)> {
@@ -247,13 +249,8 @@ impl FlipState<'_> {
     }
 }
 
-fn sort_candidates(cands: &mut [(Candidate, bool)]) -> Vec<Candidate> {
-    let mut chosen: Vec<Candidate> = cands
-        .iter()
-        .filter(|(_, valid)| *valid)
-        .map(|(cand, _)| *cand)
-        .collect();
-    chosen.sort_by(|x, y| {
+fn sort_candidates(chosen: &mut [Candidate]) {
+    chosen.sort_unstable_by(|x, y| {
         if x.gain != y.gain {
             y.gain.partial_cmp(&x.gain).unwrap()
         } else if x.t1 != y.t1 {
@@ -262,7 +259,6 @@ fn sort_candidates(cands: &mut [(Candidate, bool)]) -> Vec<Candidate> {
             x.t2.cmp(&y.t2)
         }
     });
-    chosen
 }
 
 pub fn flip_edges_to_height(
@@ -342,25 +338,8 @@ pub fn flip_edges_to_height(
     state.min_gain = settings.min_gain_fraction as f32 * range;
 
     for _pass in 0..settings.passes {
-        let edges = state.edges();
-        let mut cands: Vec<(Candidate, bool)> = edges
-            .into_iter()
-            .map(|(c1, c2)| {
-                let cand = state.candidate(c1, c2, &sample);
-                let valid = cand.is_some();
-                (
-                    cand.unwrap_or(Candidate {
-                        t1: 0,
-                        t2: 0,
-                        k1: 0,
-                        k2: 0,
-                        gain: 0.0,
-                    }),
-                    valid,
-                )
-            })
-            .collect();
-        let chosen = sort_candidates(&mut cands);
+        let mut chosen = state.candidates(&sample);
+        sort_candidates(&mut chosen);
         let applied = state.apply(&chosen);
         result.flipped += applied;
         if applied == 0 {

@@ -8,11 +8,17 @@ use crate::texture_bake::IndexedTriangleSet;
 use super::super::frame::{texture_displacement_patch_frame, texture_displacement_vertex_normals};
 
 use super::super::{
-    DecodedHeightTexture, LayerPoint, TextureDisplacementLayer, analyze_texture_detail,
-    decode_height_texture, sample_layer_color, sample_layer_height,
+    DecodedHeightTexture, LayerPoint, TextureDisplacementLayer, TextureProjectionMethod,
+    UvTransform, analyze_texture_detail, box_plane_xy, box_plane_xz, box_plane_yz,
+    decode_height_texture, project_cylindrical, project_spherical, project_uv_projective,
+    sample_layer_color, triplanar_weights,
 };
 
 pub(super) type Vec3f = [f32; 3];
+
+fn dot(a: Vec3f, b: Vec3f) -> f32 {
+    (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
+}
 
 pub(super) fn sub3(a: Vec3f, b: Vec3f) -> Vec3f {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -158,6 +164,7 @@ pub(super) struct PreparedLayer {
     pub(super) layer: TextureDisplacementLayer,
     pub(super) center: Vec3f,
     pub(super) axis: Vec3f,
+    pub(super) transform: UvTransform,
     pub(super) region: Option<Region>,
     pub(super) pure: bool,
 }
@@ -203,11 +210,18 @@ pub(super) fn prepare_layers(
         let region =
             (area_3d(&slot.patch) < 0.9999f32 * mesh_area).then(|| Region::new(&slot.patch));
         let pure = need_color && quantize_pure_present && analyze_texture_detail(layer).flat_colors;
+        let aspect = if tex.height > 0 {
+            tex.width as f32 / tex.height as f32
+        } else {
+            1.0
+        };
+        let transform = UvTransform::new(layer, aspect, false);
         prepared.push(PreparedLayer {
             tex,
             layer: layer.clone(),
             center,
             axis,
+            transform,
             region,
             pure,
         });
@@ -242,12 +256,44 @@ pub(super) fn sample_color_at(
 }
 
 pub(super) fn sample_height(prep: &PreparedLayer, position: Vec3f, normal: Vec3f) -> f32 {
-    let point = LayerPoint {
-        position,
-        normal,
-        patch_center: prep.center,
-        patch_axis: prep.axis,
-        lscm_uv: None,
-    };
-    sample_layer_height(&prep.tex, &prep.layer, &point)
+    let texture = &prep.tex;
+    if texture.empty() {
+        return 0.0;
+    }
+    let layer = &prep.layer;
+    let xf = &prep.transform;
+    let sample_at =
+        |planar: [f32; 2]| texture.sample(xf.apply(planar), layer.tile_enabled, layer.tile_method);
+    match layer.projection_method {
+        TextureProjectionMethod::Cylindrical => {
+            return sample_at(project_cylindrical(position, prep.center, prep.axis));
+        }
+        TextureProjectionMethod::Spherical => {
+            return sample_at(project_spherical(position, prep.center));
+        }
+        TextureProjectionMethod::ViewProjected => {
+            if layer.view_project_projective {
+                let Some(uv) = project_uv_projective(&layer.view_project_matrix, position) else {
+                    return 0.0;
+                };
+                return texture.sample(uv, layer.tile_enabled, layer.tile_method);
+            }
+            return sample_at([
+                dot(position, layer.view_project_right),
+                -dot(position, layer.view_project_up),
+            ]);
+        }
+        TextureProjectionMethod::Lscm
+        | TextureProjectionMethod::ModelUv
+        | TextureProjectionMethod::Triplanar => {}
+    }
+    let mut w = triplanar_weights(normal);
+    let w_sum = w[0] + w[1] + w[2];
+    if w_sum < 1e-8 {
+        return sample_at(box_plane_xy(position, normal[2]));
+    }
+    w = [w[0] / w_sum, w[1] / w_sum, w[2] / w_sum];
+    w[0] * sample_at(box_plane_yz(position, normal[0]))
+        + w[1] * sample_at(box_plane_xz(position, normal[1]))
+        + w[2] * sample_at(box_plane_xy(position, normal[2]))
 }

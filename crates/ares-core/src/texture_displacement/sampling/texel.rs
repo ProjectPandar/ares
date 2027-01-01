@@ -1,6 +1,18 @@
 use super::super::{DecodedHeightTexture, TextureTileMethod};
 use super::project::{Vec2f, Vec3f, add, scale};
 
+const fn byte_lut() -> [f32; 256] {
+    let mut table = [0.0f32; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        table[i] = i as f32 / 255.0;
+        i += 1;
+    }
+    table
+}
+
+static BYTE_TO_F32: [f32; 256] = byte_lut();
+
 #[inline]
 fn repeat01(mut x: f32) -> f32 {
     x %= 1.0;
@@ -39,14 +51,22 @@ impl DecodedHeightTexture {
         let (u, v) = if !tile_enabled {
             (uv[0], uv[1])
         } else if tile_method == TextureTileMethod::MirroredRepeat {
-            (mirrored_repeat01(uv[0]), mirrored_repeat01(uv[1]))
+            if uv[0] >= 0.0 && uv[0] < 1.0 && uv[1] >= 0.0 && uv[1] < 1.0 {
+                (uv[0], uv[1])
+            } else {
+                (mirrored_repeat01(uv[0]), mirrored_repeat01(uv[1]))
+            }
+        } else if uv[0] >= 0.0 && uv[0] < 1.0 && uv[1] >= 0.0 && uv[1] < 1.0 {
+            (uv[0], uv[1])
         } else {
             (repeat01(uv[0]), repeat01(uv[1]))
         };
         let fx = u * self.width as f32;
         let fy = v * self.height as f32;
-        let x0 = (fx.floor() as i32).clamp(0, self.width - 1);
-        let y0 = (fy.floor() as i32).clamp(0, self.height - 1);
+        let fx_floor = fx.floor();
+        let fy_floor = fy.floor();
+        let x0 = (fx_floor as i32).clamp(0, self.width - 1);
+        let y0 = (fy_floor as i32).clamp(0, self.height - 1);
         let x1 = if tile_enabled {
             (x0 + 1) % self.width
         } else {
@@ -62,8 +82,8 @@ impl DecodedHeightTexture {
             y0,
             x1,
             y1,
-            tx: fx - fx.floor(),
-            ty: fy - fy.floor(),
+            tx: fx - fx_floor,
+            ty: fy - fy_floor,
         })
     }
 
@@ -72,7 +92,7 @@ impl DecodedHeightTexture {
             return 0.0;
         };
         let at = |x: i32, y: i32| -> f32 {
-            f32::from(self.pixels[y as usize * self.width as usize + x as usize]) / 255.0
+            BYTE_TO_F32[self.pixels[y as usize * self.width as usize + x as usize] as usize]
         };
         let top = at(tap.x0, tap.y0) * (1.0 - tap.tx) + at(tap.x1, tap.y0) * tap.tx;
         let bottom = at(tap.x0, tap.y1) * (1.0 - tap.tx) + at(tap.x1, tap.y1) * tap.tx;
@@ -94,9 +114,9 @@ impl DecodedHeightTexture {
         let at = |x: i32, y: i32| -> Vec3f {
             let i = (y as usize * self.width as usize + x as usize) * 3;
             [
-                f32::from(self.rgb[i]) / 255.0,
-                f32::from(self.rgb[i + 1]) / 255.0,
-                f32::from(self.rgb[i + 2]) / 255.0,
+                BYTE_TO_F32[self.rgb[i] as usize],
+                BYTE_TO_F32[self.rgb[i + 1] as usize],
+                BYTE_TO_F32[self.rgb[i + 2] as usize],
             ]
         };
         let top = add(

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use crate::Transform3d;
 use crate::project::facets_annotation::tree::{
-    Node, any_triangle_in_radius_f32, build_tree, closest_facet_f32,
+    Node, any_triangle_in_radius_f32, build_tree, closest_facet_f32, within_distance_f32,
 };
 use crate::texture_bake::{
     ColorSampleFn, DisplaceBounds, FACE_UNPAINTED, IndexedTriangleSet, PipelineMode,
@@ -219,7 +219,13 @@ fn in_place_v2(
     if pieces_area < included_area * (1.0 - 1e-4) {
         let painted = Arc::clone(&data);
         settings.painted = Some(Box::new(move |point: Vec3f| {
-            painted_closest(&painted, point, None, None) < 0.05f32 * 0.05
+            within_distance_f32(
+                &painted.vertices,
+                &painted.indices,
+                &painted.tree,
+                point,
+                0.05f32 * 0.05,
+            )
         }));
     }
     let all_painted = excluded.iter().all(|&e| e == 0);

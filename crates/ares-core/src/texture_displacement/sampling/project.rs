@@ -147,17 +147,17 @@ fn box_face_sign(n: f32) -> f32 {
 }
 
 #[inline]
-pub(super) fn box_plane_yz(p: Vec3f, nx: f32) -> Vec2f {
+pub fn box_plane_yz(p: Vec3f, nx: f32) -> Vec2f {
     [box_face_sign(nx) * p[1], -p[2]]
 }
 
 #[inline]
-pub(super) fn box_plane_xz(p: Vec3f, ny: f32) -> Vec2f {
+pub fn box_plane_xz(p: Vec3f, ny: f32) -> Vec2f {
     [-box_face_sign(ny) * p[0], -p[2]]
 }
 
 #[inline]
-pub(super) fn box_plane_xy(p: Vec3f, nz: f32) -> Vec2f {
+pub fn box_plane_xy(p: Vec3f, nz: f32) -> Vec2f {
     [box_face_sign(nz) * p[0], -p[1]]
 }
 
