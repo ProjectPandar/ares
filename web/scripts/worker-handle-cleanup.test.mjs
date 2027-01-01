@@ -138,6 +138,13 @@ describe("WASM handle cleanup on overwrite and exception unwind", () => {
     let vertsFreed = 0;
     expect(() =>
       processedResult({
+        filamentMap: [],
+        filamentChangeStats:
+          '{"single":{"filament_flush_weight":0,"flush_filament_change_count":0,"filament_change_count":0},"best":{"filament_flush_weight":0,"flush_filament_change_count":0,"filament_change_count":0},"curr":{"filament_flush_weight":0,"flush_filament_change_count":0,"filament_change_count":0}}',
+        settingsIds: '{"printer":"","print":"","filament":[]}',
+        bedType: "",
+        beltTiltAngle: 0,
+        onlyGcode: false,
         takeGcode: () => new Uint8Array(0),
         takeVertices: () => ({
           free() {

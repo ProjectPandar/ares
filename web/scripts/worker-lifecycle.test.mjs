@@ -259,6 +259,13 @@ describe("Worker handle lifecycle, self-inherit guards, and FIFO serialization",
       },
     };
     const fakeOutput = {
+      filamentMap: [],
+      filamentChangeStats:
+        '{"single":{"filament_flush_weight":0,"flush_filament_change_count":0,"filament_change_count":0},"best":{"filament_flush_weight":0,"flush_filament_change_count":0,"filament_change_count":0},"curr":{"filament_flush_weight":0,"flush_filament_change_count":0,"filament_change_count":0}}',
+      settingsIds: '{"printer":"","print":"","filament":[]}',
+      bedType: "",
+      beltTiltAngle: 0,
+      onlyGcode: false,
       estimation: "{}",
       pathConflict: undefined,
       gcodeCheckResult: "{}",
