@@ -79,7 +79,18 @@ export const test = base.extend<{ failureDiagnostics: void; firstRunConfig: bool
   ],
   failureDiagnostics: [
     async ({ page }, use, info) => {
+      const shaderErrors: string[] = [];
+      page.on("console", (message) => {
+        if (
+          (message.type() === "warning" || message.type() === "error") &&
+          message.text().includes("WebGL: INVALID_OPERATION: useProgram: program not valid")
+        )
+          shaderErrors.push(message.text());
+      });
       await use();
+      if (info.status === info.expectedStatus && shaderErrors.length > 0) {
+        throw new Error(`WebGL shader program error: ${shaderErrors[0]}`);
+      }
       if (info.status === info.expectedStatus) return;
       try {
         const browser = await page.evaluate(async () => {
