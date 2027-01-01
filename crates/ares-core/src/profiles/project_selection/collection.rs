@@ -317,11 +317,7 @@ impl Collection {
             } else {
                 format!("-{suffix}")
             };
-            let name = if basename.is_empty() {
-                format!("{prefix}{number}")
-            } else {
-                format!("{prefix}{number}({basename})")
-            };
+            let name = format!("{prefix}{number}({basename})");
             let found = self.exact(&name);
             if let Some(index) = found
                 && self.records[index].config.same(&config)?
