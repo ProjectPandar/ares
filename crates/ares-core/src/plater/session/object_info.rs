@@ -290,3 +290,6 @@ fn size_from(min: [f64; 3], max: [f64; 3]) -> [f64; 3] {
         [0.0; 3]
     }
 }
+
+#[cfg(test)]
+mod tests;
