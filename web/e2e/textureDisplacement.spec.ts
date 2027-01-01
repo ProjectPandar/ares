@@ -18,6 +18,7 @@ import {
   saveProjectAs,
   selectObject,
   texturePanel,
+  textureState,
   viewport,
 } from "./textureDisplacementProject";
 
@@ -167,6 +168,82 @@ test("the View row offers Normal, Fast and Auto and Fast loads the active height
   await expect(auto).not.toBeChecked();
   await normal.click();
   await expect(normal).toHaveAttribute("aria-pressed", "true");
+});
+
+test("several layers: add, select, move, remove, drag reorder and undo names", async ({ page }) => {
+  test.setTimeout(300_000);
+  const work = fresh("texture-displacement", "layers");
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  const count = panel.locator(".texture-layer-count");
+  await expect(count).toHaveText("1 / 8", { timeout: 60_000 });
+  const add = panel.getByRole("button", { name: "Add layer", exact: true });
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(count).toHaveText("2 / 8", { timeout: 30_000 });
+  const active = panel.locator(".texture-layer-card");
+  const rows = panel.locator(".texture-layer-row");
+  await expect(active.locator(".texture-layer-name")).toHaveText("Bark");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Grid");
+  await expect(active.getByRole("button", { name: "Move up", exact: true })).toBeEnabled();
+  await expect(active.getByRole("button", { name: "Move down", exact: true })).toBeDisabled();
+  await active.getByRole("button", { name: "Move up", exact: true }).click();
+  await expect(active.getByRole("button", { name: "Move up", exact: true })).toBeDisabled({ timeout: 30_000 });
+  await expect(active.getByRole("button", { name: "Move down", exact: true })).toBeEnabled();
+  const moved = `${work}moved.3mf`;
+  await saveProjectAs(page, moved);
+  const movedState = textureState(moved);
+  expect(movedState.layers.sort((a, b) => a.slot - b.slot).map((layer) => layer.name)).toEqual(["Bark", "Grid"]);
+  expect(movedState.options.active_slot).toBe(0);
+  // Select the collapsed Grid row: it becomes the active card and active_slot follows it.
+  await rows.first().click();
+  await expect(active.locator(".texture-layer-name")).toHaveText("Grid", { timeout: 30_000 });
+  const selected = `${work}selected.3mf`;
+  await saveProjectAs(page, selected);
+  expect(textureState(selected).options.active_slot).toBe(1);
+  // Remove, then undo the remove ("Remove texture displacement layer").
+  await active.getByRole("button", { name: "Remove this layer", exact: true }).click();
+  await expect(count).toHaveText("1 / 8", { timeout: 30_000 });
+  await panel.getByRole("heading", { name: "Texture displacement", exact: true }).click();
+  await page.keyboard.press("Control+z");
+  await expect(count).toHaveText("2 / 8", { timeout: 30_000 });
+  await expect(panel.locator(".texture-layer-card .texture-layer-name")).toHaveText("Grid");
+  // Drag the active layer onto the other row to reorder it back; undo name is the reorder one.
+  const target = panel.locator(".texture-layer-row");
+  await expect(target).toHaveCount(1);
+  await active.locator(".texture-grip").dragTo(target.first());
+  await expect(panel.locator(".texture-layer-card .texture-layer-name")).toHaveText("Grid");
+  const orderAfterDrag = `${work}dragged.3mf`;
+  await saveProjectAs(page, orderAfterDrag);
+  expect(
+    textureState(orderAfterDrag)
+      .layers.sort((a, b) => a.slot - b.slot)
+      .map((layer) => layer.name),
+  ).toEqual(["Grid", "Bark"]);
+  await panel.getByRole("heading", { name: "Texture displacement", exact: true }).click();
+  await page.keyboard.press("Control+z");
+  await expect
+    .poll(
+      async () => {
+        const path = `${work}undo-drag.3mf`;
+        await saveProjectAs(page, path);
+        return textureState(path)
+          .layers.sort((a, b) => a.slot - b.slot)
+          .map((layer) => layer.name)
+          .join(",");
+      },
+      { timeout: 30_000 },
+    )
+    .toBe("Bark,Grid");
+  // Fill to eight layers: the button disables with the limit message.
+  for (let layers = 2; layers < 8; layers += 1) {
+    await add.click();
+    await expect(count).toHaveText(`${layers + 1} / 8`, { timeout: 30_000 });
+  }
+  await expect(add).toBeDisabled();
+  await expect(add).toHaveAttribute("title", "Maximum number of texture displacement layers reached.");
 });
 
 test("a new cube takes a picture, depth, brush stroke, bakes, and undoes step by step", async ({ page }) => {

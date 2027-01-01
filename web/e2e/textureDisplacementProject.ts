@@ -205,3 +205,15 @@ export function paintTextureState(path: string): string {
   }
   return parts.join("|");
 }
+
+/** The saved texture-displacement layers/options JSON of a project. */
+export function textureState(path: string): {
+  options: { active_slot: number; panel_mode: number };
+  layers: { slot: number; name: string; depth_mm: number }[];
+} {
+  const files = archive(path);
+  const name = Object.keys(files).find(
+    (candidate) => candidate.startsWith("Metadata/texture_displacement/") && candidate.endsWith(".json"),
+  )!;
+  return JSON.parse(strFromU8(files[name]!));
+}
