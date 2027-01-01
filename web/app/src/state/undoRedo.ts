@@ -294,8 +294,8 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
     applyLayout(layout, currentPlate, scene.objects, scene);
     restoredGizmo = undefined;
     if (restoreGizmo?.(gizmo)) restoredGizmo = gizmo;
-    changed();
     await refreshCutPlane();
+    changed();
   } finally {
     if (useApp.getState().plater === plater) restoring = false;
   }

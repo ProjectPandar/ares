@@ -15,12 +15,16 @@ export class SinkingContours extends THREE.Group {
   readonly #meshes = new Map<string, THREE.Mesh>();
   #hovered: HoverTarget | null = null;
   #hoveredSelected = false;
+  #signature: string | null = null;
 
   get size() {
     return this.#meshes.size;
   }
 
   set(entries: readonly SinkingContourEntry[] | null) {
+    const signature = signatureOf(entries);
+    if (signature === this.#signature) return false;
+    this.#signature = signature;
     for (const mesh of this.#meshes.values()) {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
@@ -38,6 +42,7 @@ export class SinkingContours extends THREE.Group {
       this.add(mesh);
     }
     this.#applyDepth();
+    return true;
   }
 
   /** Instances that own a contour, so hover picking only tests those. */
@@ -118,4 +123,10 @@ export class SinkingContours extends THREE.Group {
       mesh.visible = true;
     }
   }
+}
+
+function signatureOf(entries: readonly SinkingContourEntry[] | null): string {
+  return (entries ?? [])
+    .map((entry) => `${entry.object}:${entry.volume}:${entry.instance}:${Array.from(entry.vertices).join(",")}`)
+    .join("|");
 }

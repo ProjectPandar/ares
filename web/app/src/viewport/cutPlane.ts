@@ -127,7 +127,7 @@ export class CutPlaneOverlay {
     const rect = this.container.getBoundingClientRect();
     const distance = this.camera.position.distanceTo(new THREE.Vector3(cx, cy, cz));
     const worldPerPixel =
-      (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2)) * distance) / Math.max(rect.height, 1);
+      (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * distance) / Math.max(rect.height, 1);
     const half = Math.max(32 * worldPerPixel * 0.35, 0.05);
     const connection = state.connectionLength;
     if (!editing) {

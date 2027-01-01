@@ -33,7 +33,10 @@ export class CutSectionView {
       if (positions.length < 9) return;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthTest }));
+      const mesh = new THREE.Mesh(
+        geometry,
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthTest, transparent: true }),
+      );
       mesh.matrixAutoUpdate = false;
       mesh.renderOrder = order;
       return mesh;
