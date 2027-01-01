@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HOME = Path.home()
 EVIDENCE = HOME / 'ares-evidence/w43/todo841'
+CASES = EVIDENCE / 'cases'
 CONFIG_ROOT = HOME / 'ares-evidence/w43/todo809/window-case-i-final4'
 PROFILES = HOME / 'ares-coord/orca-source-255/resources/profiles'
 HANDY = HOME / 'ares-coord/orca-source-255/resources/handy_models'
@@ -901,7 +902,7 @@ def build_case_project(plan, row, mesh_data, options, cpu):
         shutil.rmtree(work, ignore_errors=True)
 
 
-def process_case(plan, row, mesh_data, options, outdir, keep_left, lock_state):
+def process_case(plan, row, mesh_data, options, outdir, keep_left, lock_state, save_cases=frozenset()):
     work = TMP / f'case-{plan["index"]:04d}-{threading.get_ident()}'
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -911,12 +912,22 @@ def process_case(plan, row, mesh_data, options, outdir, keep_left, lock_state):
               'options': plan['options'], 'config': plan['config']}
     try:
         project, applied, scale, final_cfg = build_case_project(plan, row, mesh_data, options, cpu)
+        save = plan['index'] in save_cases
+        if save:
+            CASES.mkdir(parents=True, exist_ok=True)
+            (CASES / f'{plan["index"]}.3mf').write_bytes(project)
         result['changed'] = list(applied)
         result['changed_values'] = {k: applied[k] for k in applied}
         result['scale'] = round(scale, 6)
         copy_project(project, work)
         native = run_side(SEEDED, work, cpu, True)
         ares = run_side(ARES, work, cpu, False)
+        if save:
+            for side, side_result in (('native', native), ('ares', ares)):
+                gcodes = side_result['gcodes']
+                if gcodes:
+                    name = sorted(gcodes)[0]
+                    (CASES / f'{plan["index"]}-{side}.gcode').write_bytes(gcodes[name])
         result['native_seconds'] = native['seconds']
         result['ares_seconds'] = ares['seconds']
         if memory_failure(native) and ares['rc'] == 0 and ares['gcodes']:
@@ -969,7 +980,9 @@ def main():
     ap.add_argument('--filter', default=None)
     ap.add_argument('--fresh', action='store_true')
     ap.add_argument('--keep-gcode', type=int, default=0)
+    ap.add_argument('--save-cases', default='')
     args = ap.parse_args()
+    save_cases = {int(x) for x in args.save_cases.split(',') if x.strip()}
     outdir = Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
     TMP.mkdir(parents=True, exist_ok=True)
@@ -994,6 +1007,8 @@ def main():
                 except Exception:
                     pass
     todo = [p for p in plans if p['index'] not in done]
+    if save_cases:
+        todo = [p for p in todo if p['index'] in save_cases]
     if args.filter:
         todo = [p for p in todo if args.filter in f"{p['vendor']}/{p['machine']}"]
     if args.limit is not None:
@@ -1004,7 +1019,8 @@ def main():
     lock_state = {'lock': lock, 'kept': 0}
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
         futs = {ex.submit(process_case, plan, row_by_key[(plan['vendor'], plan['machine'])],
-                          models[plan['model']], options, outdir, args.keep_gcode, lock_state): plan
+                          models[plan['model']], options, outdir, args.keep_gcode, lock_state,
+                          save_cases): plan
                 for plan in todo}
         for n, fut in enumerate(concurrent.futures.as_completed(futs), 1):
             plan = futs[fut]
