@@ -43,7 +43,7 @@ pub(super) fn selection_box(
         let Some(object) = project.objects().get(key.object) else {
             continue;
         };
-        let (Some(instance), Some(volume)) = (
+        let (Some(_), Some(volume)) = (
             object.instances().get(key.instance),
             object.volumes().get(key.volume),
         ) else {
@@ -78,7 +78,7 @@ pub(super) fn selection_sphere(
         let Some(object) = project.objects().get(key.object) else {
             continue;
         };
-        let (Some(instance), Some(volume)) = (
+        let (Some(_), Some(volume)) = (
             object.instances().get(key.instance),
             object.volumes().get(key.volume),
         ) else {

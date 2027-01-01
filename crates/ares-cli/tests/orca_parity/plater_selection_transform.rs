@@ -7,7 +7,7 @@
 use std::f64::consts::PI;
 
 use ares_core::{
-    ConfigOverrides, CoordinateType, PlaterSession, SelectionKey, SelectionMode,
+    ConfigOverrides, CoordinateType, PlaterSession, SelectionFrame, SelectionKey, SelectionMode,
     SelectionOperation, Transform3d,
 };
 use ares_wasm::PlaterSession as WasmSession;
