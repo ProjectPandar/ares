@@ -199,3 +199,30 @@ test("a new project does not write the file of the one before", async ({ page })
   // The dialog came a second time: the first project's file was not written silently.
   expect(await suggested(page)).toEqual(["cube10.3mf", "cube10.3mf"]);
 });
+
+test("Save writes a dropped project's file", async ({ page }) => {
+  await start(page);
+  await page.evaluate(
+    async (bytes) => {
+      const folder = await navigator.storage.getDirectory();
+      const handle = await folder.getFileHandle("dropped.3mf", { create: true });
+      const stream = await handle.createWritable();
+      await stream.write(new Uint8Array(bytes));
+      await stream.close();
+      DataTransferItem.prototype.getAsFileSystemHandle = async () => handle;
+      const data = new DataTransfer();
+      data.items.add(await handle.getFile());
+      const target = document.querySelector("[data-testid=viewport]")!;
+      for (const type of ["dragenter", "dragover", "drop"])
+        target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data }));
+    },
+    [...PROJECT],
+  );
+  await expect(title(page)).toHaveText("dropped.3mf - Ares", { timeout: 60_000 });
+  await ready(page);
+  await move(page, 130);
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("dropped.3mf - Ares");
+  expect(await positions(page, "dropped.3mf")).toContain(130);
+  expect(await suggested(page)).toEqual([]);
+});
