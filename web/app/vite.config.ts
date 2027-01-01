@@ -41,6 +41,30 @@ function openScadLibraries(): Plugin {
   };
 }
 
+function handyAssets(): Plugin {
+  const source = new URL("../../OrcaSlicer/resources/handy_models/", import.meta.url);
+  const target = new URL("./dist/handy_models/", import.meta.url);
+  return {
+    name: "ares-handy-assets",
+    buildStart() {
+      if (!existsSync(source)) throw new Error(`Missing resources folder: ${fileURLToPath(source)}`);
+    },
+    configureServer(server) {
+      server.middlewares.use("/handy_models", (request, response, next) => {
+        const relative = decodeURIComponent((request.url ?? "").split("?")[0]).replace(/^\/+/, "");
+        const file = new URL(relative, source);
+        if (!file.pathname.startsWith(source.pathname) || !existsSync(file)) return next();
+        response.setHeader("Content-Type", "application/octet-stream");
+        response.end(readFileSync(file));
+      });
+    },
+    closeBundle() {
+      if (!existsSync(source)) throw new Error(`Missing resources folder: ${fileURLToPath(source)}`);
+      cpSync(source, target, { recursive: true });
+    },
+  };
+}
+
 function embossFonts(): Plugin {
   return {
     name: "ares-emboss-fonts",
@@ -72,7 +96,7 @@ function bedAssets(): Plugin {
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), openScadLibraries(), embossFonts(), calibrationAssets(), bedAssets()],
+  plugins: [react(), openScadLibraries(), embossFonts(), calibrationAssets(), handyAssets(), bedAssets()],
   define: { ARES_VERSION: JSON.stringify(version) },
   worker: { format: "es" },
   // The lazily loaded Three.js viewport chunk is ~590 kB; the slicer itself ships as .wasm.
