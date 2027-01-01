@@ -222,6 +222,11 @@ fn read_archive(
         // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
         ThreeMfImportDecision::Project => {
             let mut raw = loaded_raw;
+            config_substitutions.extend(profiles::number_filament_columns(
+                &mut raw,
+                request.catalog_json,
+                &project_presets,
+            )?);
             if profiles::entry::uses_project_selection(request.selection_json)? {
                 // Plain project slices do not run the plater's preset selection.
                 profiles::apply_retained_preset_defaults(&mut raw, None, (false, false))?;

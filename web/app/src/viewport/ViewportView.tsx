@@ -227,6 +227,8 @@ export function ViewportView({
         };
         // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
         instance.onPickPlate = (plate) => {
+          // GLGizmoMeasure.cpp:421-423: a click beside the model stays inside the open tool.
+          if (measureOpen.current) return;
           selectObject(null);
           void selectPlate(plate);
         };

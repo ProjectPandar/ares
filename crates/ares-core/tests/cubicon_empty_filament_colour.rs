@@ -1,14 +1,12 @@
-//! O8: Cubicon xCeler presets carry `default_filament_colour: ""` — a bare
-//! empty string for a coStrings vector. Upstream's preset and 3MF loaders
-//! both deserialize that into an EMPTY vector
-//! (`ConfigOptionStrings::deserialize`, Config.hpp:1153-1159 →
-//! `unescape_strings_cstyle` Config.cpp:146-149), and the per-filament
-//! merge then throws `ConfigOptionVector::set_at(): Assigning from an empty
-//! vector` (OrcaSlicer.cpp:3301, Config.hpp:432-441); the native CLI aborts
-//! uncaught (matrix SIGABRT 134). Ares returns the same message as
-//! `InvalidInput` (accepted deviation).
+//! Cubicon xCeler filaments carry `default_filament_colour: ""`, a bare empty string for a coStrings vector, which
+//! `ConfigOptionStrings::deserialize` reads as an EMPTY vector (Config.cpp:146-149). The loader normalizes every
+//! completed vendor preset (`PresetBundle.cpp:8200`): `Preset::normalize` (Preset.cpp:555-599) gives an empty filament
+//! vector the option's default, so the per-filament merge finds a value and the presets slice.
 
-use ares_core::{Placement, ProfileSliceRequest, SlicerContext, slice_with_profiles};
+use ares_core::{
+    ConfigOverrides, GenerationMetadata, GuiProfileSliceRequest, Placement, PlaterSession,
+    ProfileSliceRequest, SlicerContext, slice_plater_with_profiles, slice_with_profiles,
+};
 use serde_json::{Value, json};
 
 const CONTENT_TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -67,7 +65,7 @@ const EMBEDDED_SETTINGS: &str = r#"{
 
 /// The real Cubicon vendor files (machine/process/filament chains for all
 /// three xCeler printers); the filament @base carries the bare empty
-/// `default_filament_colour` that upstream deserializes to an empty vector.
+/// `default_filament_colour`.
 fn cubicon_catalog() -> String {
     let dir = format!(
         "{}/../../tests/parity/validation/empty-filament-colour-cubicon",
@@ -180,60 +178,80 @@ fn project_3mf() -> Vec<u8> {
     buffer.into_inner()
 }
 
-/// One xCeler printer's full real chain selects its machine, process, and
-/// Cubicon PLA filament; the filament @base's bare empty
-/// `default_filament_colour` must surface as the upstream set_at rejection.
-async fn slice_xceler(printer: &str, filament_printer: &str) -> Result<Vec<u8>, String> {
+/// One xCeler printer's full real chain selects its machine, process, and two of its Cubicon PLA filaments, in the
+/// command line's composition of a project and in the window's of a model.
+async fn assert_slices(printer: &str) {
     let catalog = cubicon_catalog();
-    let selection = json!({
-        "machine": format!("Cubicon xCeler-{printer} 0.4 nozzle"),
-        "process": format!("cubicon default @Cubicon xCeler-{printer} 0.4 nozzle"),
-        "filaments": [format!("Cubicon PLA @Cubicon xCeler-{filament_printer} 0.4 nozzle")]
-    })
-    .to_string();
-    slice_with_profiles(
+    let filament = format!("Cubicon PLA @Cubicon xCeler-{printer} 0.4 nozzle");
+    let overrides = ConfigOverrides::default();
+    let context = || SlicerContext::new(0);
+    let selection = |filaments: &[&str]| {
+        json!({
+            "machine": format!("Cubicon xCeler-{printer} 0.4 nozzle"),
+            "process": format!("cubicon default @Cubicon xCeler-{printer} 0.4 nozzle"),
+            "filaments": filaments
+        })
+        .to_string()
+    };
+    let (one, two) = (selection(&[&filament]), selection(&[&filament, &filament]));
+    let request = |selection_json| ProfileSliceRequest {
+        filename: "cube10.stl",
+        catalog_json: &catalog,
+        selection_json,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::Center,
+    };
+
+    let project = slice_with_profiles(
         project_3mf(),
-        ProfileSliceRequest {
-            filename: "cube.stl",
-            catalog_json: &catalog,
-            selection_json: &selection,
-            plate: None,
-            overrides: &ares_core::ConfigOverrides::default(),
-            placement: Placement::Center,
-        },
-        ares_core::GenerationMetadata::default(),
-        SlicerContext::new(0),
+        request(&one),
+        GenerationMetadata::default(),
+        context(),
     )
     .await
-    .map_err(|error| error.to_string())
+    .unwrap();
+    assert_eq!(colours(&project), "\"\"");
+
+    let model = PlaterSession::load_model_file(
+        include_bytes!("../../../tests/parity/cube10.stl"),
+        "cube10.stl",
+    )
+    .unwrap();
+    let window = slice_plater_with_profiles(
+        &model,
+        GuiProfileSliceRequest(request(&two)),
+        false,
+        GenerationMetadata::default(),
+        context(),
+    )
+    .await
+    .unwrap()
+    .gcode;
+    // Config.cpp:76-110 quotes an empty string only when it is the only one.
+    assert_eq!(colours(&window), ";");
+}
+
+/// The value the G-code's config block gives `default_filament_colour`.
+fn colours(gcode: &[u8]) -> &str {
+    std::str::from_utf8(gcode)
+        .unwrap()
+        .lines()
+        .find_map(|line| line.strip_prefix("; default_filament_colour = "))
+        .unwrap()
 }
 
 #[tokio::test]
-async fn xceler_i_empty_filament_vector_rejected() {
-    let error = slice_xceler("I", "I").await.unwrap_err();
-    assert_eq!(
-        error.trim(),
-        "ConfigOptionVector::set_at(): Assigning from an empty vector",
-        "{error}"
-    );
+async fn xceler_i_filaments_slice() {
+    assert_slices("I").await;
 }
 
 #[tokio::test]
-async fn xceler_mini_empty_filament_vector_rejected() {
-    let error = slice_xceler("Mini", "Mini").await.unwrap_err();
-    assert_eq!(
-        error.trim(),
-        "ConfigOptionVector::set_at(): Assigning from an empty vector",
-        "{error}"
-    );
+async fn xceler_mini_filaments_slice() {
+    assert_slices("Mini").await;
 }
 
 #[tokio::test]
-async fn xceler_plus_empty_filament_vector_rejected() {
-    let error = slice_xceler("Plus", "Plus").await.unwrap_err();
-    assert_eq!(
-        error.trim(),
-        "ConfigOptionVector::set_at(): Assigning from an empty vector",
-        "{error}"
-    );
+async fn xceler_plus_filaments_slice() {
+    assert_slices("Plus").await;
 }
