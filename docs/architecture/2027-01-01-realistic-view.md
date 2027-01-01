@@ -151,6 +151,25 @@ decision differ (`GLCanvas3D.cpp:9356-9516`):
   texel `1/2048`; `_bind_gcode_shadow_map` binds only when `m_shadow_map_valid` and map exists
   (`GLCanvas3D.cpp:10080-10109`). Translucent toolpath pass binds the same map.
 
+### Shadow constants (S2)
+
+The table records the 2.5.5 shadow map inputs before the Ares implementation; line numbers are the
+2.5.5 source. Ares implements the Prepare path first; Preview toolpaths and Assemble stay deferred.
+
+| Item | 2.5.5 value / behaviour | Source |
+| --- | --- | --- |
+| Map target | `2048 x 2048`, `GL_DEPTH_COMPONENT24`, FBO with `glDrawBuffer(GL_NONE)` and `glReadBuffer(GL_NONE)`; nearest min/mag filter; `GL_CLAMP_TO_BORDER` with border depth `1.0` | `GLCanvas3D.cpp:9487-9506, 9523-9532` |
+| Map pass state | Depth-only `flat_clip` pass: viewport `2048 x 2048`, colour mask off, depth test `GL_LESS`, depth mask on, depth clear, `GL_POLYGON_OFFSET_FILL` with `(4, 4)`, cull disabled; state restored afterwards | `GLCanvas3D.cpp:9523-9565` |
+| Static light | `STATIC_LIGHT_DIR = normalize(-0.4, -0.6, 1.0)` in world space; the object shader receives `static_light_dir = normalize(view_rot * STATIC_LIGHT_DIR)` (world to eye) and `use_static_light = true` | `GLCanvas3D.cpp:8681-8689, 9366-9370, 9820-9825` |
+| Orbit light | Eye-space `LIGHT_TOP_DIR = normalize(-0.4574957, 0.4574957, 0.7624929)` converted to world by `normalize(view_rot.transpose() * light_dir_eye)`; the shader keeps the eye-space default and `use_static_light = false` | `GLCanvas3D.cpp:9366-9370, 9820-9825` |
+| Light basis and frustum | `up = +Y` if `abs(dir.z) > 0.99` else `+Z`; `x = normalize(up x z)`, `y = normalize(z x x)`; enclose caster AABB corners and their `z = 0` shadow points clamped to the plate; `halfx/y = max(0.5 * extent, 1) * 1.02`; `margin = max(1, 0.05 * range)`, `near = 0.5 * margin`, `far = range + 1.5 * margin`; light eye is past the near extent by `margin` | `GLCanvas3D.cpp:9403-9480` |
+| Plate bounds | `reach_margin = 3 * 2 * max(halfx, halfy) / 2048 / max(0.1, abs(dir.z))`; `shadow_bounds = (reach_min - margin, reach_max + margin)` | `GLCanvas3D.cpp:9484-9489` |
+| Casters | Prepare/Assemble-style object casters are active, printable, non-modifier, non-wipe-tower volumes drawn with `flat_clip` and the same clipping plane and z range as the object pass; plate and bed are never casters; Preview with sliced G-code uses toolpath casters instead (deferred) | `GLCanvas3D.cpp:9350-9365, 9550-9565` |
+| Object receivers | Opaque object and self shadows: object shaders sample the map on unit 4, 5x5 PCF (25 taps), slope bias `mix(0.0004, 0.004, clamp(1 - NdotL, 0, 1))`, NDC to `[0, 1]`, `proj.z > 1` unshadowed, `shadow_intensity = 0.35`; no valid map sets intensity `0` and returns `1` | `phong.fs:258-285`, `gouraud.fs:202-229`, `GLCanvas3D.cpp:9806-9815` |
+| Plate receiver | `printbed_shadow.fs`: plate mask quad/64-segment circle at `z = 0`, 5x5 PCF at constant bias `0.0004`, black alpha `0.35 * occlusion`, depth test `LEQUAL`, depth write off, polygon offset `(-1, -1)`, blend `SRC_ALPHA, ONE_MINUS_SRC_ALPHA`; mask cached by build-volume type and bounds | `printbed_shadow.fs:12-54`, `GLCanvas3D.cpp:9592-9695` |
+| Redraw rule | `m_shadow_map_valid = false` at the start of `_render_scene`; Static hashes `_shadow_casters_signature` (clipping plane, z range, active printable caster pointer, vertex/index counts, model bounding box and world matrix) with the 16 `shadow_light_vp` values and reuses the map when the key matches; Orbit sets `cache_key = 0` and redraws on every `_render_shadows` call; Assemble never calls `_render_shadows`; overlay-only scene-cache frames do no scene draw | `GLCanvas3D.cpp:2851-2853, 8706-8731, 9508-9585, 2937-2952` |
+| Off | `_render_shadows` returns before creating the texture/FBO when Realistic View is off or mode is `off`; object shaders get `shadow_intensity = 0`; no extra draw call and no shadow texture | `GLCanvas3D.cpp:8640-8654, 9350-9352, 9815-9819` |
+
 ### SSAO
 
 Upstream is a single full-resolution post-process pass, not the unused `compute_ssao_factor` in
