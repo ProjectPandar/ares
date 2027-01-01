@@ -421,3 +421,17 @@
   justify-content: space-between;
   padding: 4px 0;
 }
+
+@media (max-width: 640px) {
+  /* A tool's window stays at the bottom edge, so that the finger reaches the model above it. */
+  .popup.color-painting,
+  .popup.cut-panel,
+  .popup.simplify-panel,
+  .popup.brim-ears-panel,
+  .popup.measure-panel {
+    top: auto;
+    bottom: 10px;
+    max-height: 44%;
+    overflow-y: auto;
+  }
+}
