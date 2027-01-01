@@ -41,26 +41,21 @@ impl PlaterSession {
         selected.sort_unstable();
         selected.dedup();
         let old_count = self.project.objects().len();
-        let mapping: Vec<usize> = {
-            let kept = (0..old_count)
-                .filter(|index| selected.binary_search(index).is_err())
-                .count();
-            let mut kept_index = 0;
-            let mut moved_index = kept;
-            (0..old_count)
-                .map(|index| {
-                    if selected.binary_search(&index).is_ok() {
-                        let value = moved_index;
-                        moved_index += 1;
-                        value
-                    } else {
-                        let value = kept_index;
-                        kept_index += 1;
-                        value
-                    }
-                })
-                .collect()
-        };
+        let kept_count = (0..old_count)
+            .filter(|index| selected.binary_search(index).is_err())
+            .count();
+        let mut mapping = vec![0; old_count];
+        let mut kept_index = 0;
+        let mut moved_index = kept_count;
+        for (index, slot) in mapping.iter_mut().enumerate() {
+            if selected.binary_search(&index).is_ok() {
+                *slot = moved_index;
+                moved_index += 1;
+            } else {
+                *slot = kept_index;
+                kept_index += 1;
+            }
+        }
         let new_indices = self.project.convert_units(&selected, volumes, conversion)?;
         if new_indices.is_empty() {
             return Ok(false);

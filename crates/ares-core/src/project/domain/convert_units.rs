@@ -5,7 +5,7 @@ use serde::Deserialize;
 use crate::SliceError;
 
 use super::shared_mesh::scale_volume_for_conversion;
-use super::{Project, ProjectVolume};
+use super::{Project, ProjectObject, ProjectVolume};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,24 +61,13 @@ impl Project {
                 return Err(SliceError::InvalidInput("no model volume".to_owned()));
             }
         }
-        let factor = conversion.factor();
         for (position, &object_index) in selected.iter().enumerate() {
-            let volume_count = self.objects[object_index].volumes.len();
-            let selected_volumes = |index: usize| volumes.is_empty() || volumes.contains(&index);
-            for volume_index in 0..volume_count {
-                let volume = &mut self.objects[object_index].volumes[volume_index];
-                if volume.mesh.triangles().is_empty() {
-                    continue;
-                }
-                // `Plater::convert_unit` reverses obj_idxs before ModelObject::convert_units
-                // fills new_objects and reverses them back.
-                volume.source_provenance.object_index = (selected.len() - 1 - position) as i32;
-                volume.source_provenance.volume_index = volume_index as i32;
-                if selected_volumes(volume_index) {
-                    scale_volume_for_conversion(volume, factor);
-                    conversion.apply_provenance(volume);
-                }
-            }
+            self.convert_object_volumes(
+                object_index,
+                selected.len() - 1 - position,
+                volumes,
+                conversion,
+            );
             self.objects[object_index].brim_points.clear();
         }
         let selected_objects = selected.clone();
@@ -86,21 +75,9 @@ impl Project {
         let mut kept = Vec::with_capacity(old_count);
         let mut moved = Vec::with_capacity(selected.len());
         let mut replaced_ids = Vec::with_capacity(selected.len());
-        for (index, mut object) in std::mem::take(&mut self.objects).into_iter().enumerate() {
+        for (index, object) in std::mem::take(&mut self.objects).into_iter().enumerate() {
             if selected_objects.binary_search(&index).is_ok() {
-                let old_id = object.id;
-                let new_id = self.allocate_object_id();
-                let first_volume = self.allocate_volume_ids(object.volumes.len());
-                for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
-                    volume.id = first_volume.saturating_add(volume_index as u32);
-                }
-                object.id = new_id;
-                for instance in &mut object.instances {
-                    instance.object_id = new_id;
-                }
-                for instance in &mut object.import_instances {
-                    instance.object_id = new_id;
-                }
+                let (old_id, new_id, object) = self.renew_object_ids(object);
                 replaced_ids.push((old_id, new_id));
                 moved.push(object);
             } else {
@@ -117,5 +94,46 @@ impl Project {
             }
         }
         Ok(new_indices)
+    }
+
+    fn convert_object_volumes(
+        &mut self,
+        object_index: usize,
+        reverse_position: usize,
+        volumes: &[usize],
+        conversion: ConversionType,
+    ) {
+        let factor = conversion.factor();
+        let selected_volumes = |index: usize| volumes.is_empty() || volumes.contains(&index);
+        for (volume_index, volume) in self.objects[object_index].volumes.iter_mut().enumerate() {
+            if volume.mesh.triangles().is_empty() {
+                continue;
+            }
+            // `Plater::convert_unit` reverses obj_idxs before ModelObject::convert_units
+            // fills new_objects and reverses them back.
+            volume.source_provenance.object_index = reverse_position as i32;
+            volume.source_provenance.volume_index = volume_index as i32;
+            if selected_volumes(volume_index) {
+                scale_volume_for_conversion(volume, factor);
+                conversion.apply_provenance(volume);
+            }
+        }
+    }
+
+    fn renew_object_ids(&mut self, mut object: ProjectObject) -> (u32, u32, ProjectObject) {
+        let old_id = object.id;
+        let new_id = self.allocate_object_id();
+        let first_volume = self.allocate_volume_ids(object.volumes.len());
+        for (index, volume) in object.volumes.iter_mut().enumerate() {
+            volume.id = first_volume.saturating_add(index as u32);
+        }
+        object.id = new_id;
+        for instance in &mut object.instances {
+            instance.object_id = new_id;
+        }
+        for instance in &mut object.import_instances {
+            instance.object_id = new_id;
+        }
+        (old_id, new_id, object)
     }
 }
