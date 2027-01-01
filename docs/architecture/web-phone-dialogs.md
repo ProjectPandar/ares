@@ -43,7 +43,7 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Print host | Print host menu | shell/PrintHostDialogs.tsx | no |
 | Spiral vase | object menu → Spiral vase | shell/SpiralVaseDialog.tsx | no |
 | Split auto drop / split message | object menu → Split | shell/SplitAutoDropDialog.tsx, SplitMessageDialog.tsx | no |
-| Arrange | toolbar Arrange | viewport/ArrangeMenu.tsx | no |
+| Arrange | toolbar Arrange | viewport/ArrangeMenu.tsx | yes |
 | Layer height | toolbar layer slider | viewport/LayerHeightPopup.tsx | no |
 | Cut | object toolbar Cut | viewport/CutPanel.tsx | yes |
 | Simplify | object toolbar Simplify | viewport/SimplifyPanel.tsx | no |
