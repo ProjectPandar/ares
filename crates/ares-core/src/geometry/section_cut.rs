@@ -283,16 +283,8 @@ fn contour_triangles(
     width: f64,
     params: &ContourParams<'_>,
 ) -> Result<Vec<[[f32; 3]; 3]>, SliceError> {
-    let sx = if params.scale_x > 0.0 && params.scale_x.is_finite() {
-        params.scale_x
-    } else {
-        1.0
-    };
-    let sy = if params.scale_y > 0.0 && params.scale_y.is_finite() {
-        params.scale_y
-    } else {
-        1.0
-    };
+    let sx = params.scale_x;
+    let sy = params.scale_y;
     let exp_copy = scaled_expolygon(exp, sx, sy);
     let delta = (width / SCALE.factor()) as f32;
     let expanded = offset_expolygons(std::slice::from_ref(&exp_copy), delta, JoinType::Miter, 3.0)
@@ -391,8 +383,7 @@ fn limit_expolys(
         let dot = normal_old[0] * cut_normal[0]
             + normal_old[1] * cut_normal[1]
             + normal_old[2] * cut_normal[2];
-        let _ = (offset, height_mesh);
-        if dot * plane.offset() > limiting.offset() {
+        if dot < 0.0 && offset < height_mesh {
             expolys.clear();
         }
         return Ok(expolys);
