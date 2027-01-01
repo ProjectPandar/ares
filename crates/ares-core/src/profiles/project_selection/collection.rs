@@ -1,4 +1,5 @@
 mod embedded;
+pub(in crate::profiles) use embedded::embedded_config;
 mod helpers;
 mod record;
 mod selection;

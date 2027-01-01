@@ -18,12 +18,13 @@ fn catalog() -> String {
             "machine_model_list": [{"name": "Bambu Lab X1 Carbon", "sub_path": "model.json"}],
             "machine_list": [{"sub_path": "printer.json"}],
             "process_list": [{"sub_path": "process.json"}],
-            "filament_list": [{"sub_path": "filament.json"}]
+            "filament_list": [{"sub_path": "filament.json"}, {"sub_path": "p2.json"}]
         },
         "files": {
             "model.json": {"name": "Bambu Lab X1 Carbon", "nozzle_diameter": "0.4"},
             "printer.json": {"type": "machine", "name": "Bambu Lab X1 Carbon 0.4 nozzle", "from": "system", "instantiation": "true", "printer_model": "Bambu Lab X1 Carbon", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "256x0", "256x256", "0x256"]},
             "process.json": {"type": "process", "name": "0.20mm Standard @BBL X1C", "from": "system", "instantiation": "true", "layer_height": "0.2"},
+            "p2.json": {"type": "filament", "name": "P2 PLA", "from": "project", "inherits": "Bambu PLA Basic @BBL X1C", "filament_settings_id": ["P2 PLA"], "filament_type": ["PLA"], "nozzle_temperature": ["210"], "version": "2.5.5.0"},
             "filament.json": {"type": "filament", "name": "Bambu PLA Basic @BBL X1C", "from": "system", "instantiation": "true", "filament_type": ["PLA"], "filament_extruder_variant": ["Direct Drive Standard", "Direct Drive High Flow"], "nozzle_temperature": ["220", "220"], "compatible_printers": ["Bambu Lab X1 Carbon 0.4 nozzle"]}
         }
     }], "imports": []}).to_string()
@@ -92,10 +93,15 @@ async fn opened_project_saves_its_embedded_filament_as_a_difference() {
         overrides: &overrides,
         placement: Placement::None,
     };
+    let imported = import_three_mf(
+        PROJECT,
+        LoadStrategy::LOAD_MODEL | LoadStrategy::LOAD_CONFIG | LoadStrategy::ADD_DEFAULT_INSTANCES,
+        request(),
+    )
+    .await
+    .unwrap();
     let session =
-        PlaterSession::load_with_profiles(PROJECT.to_vec(), GuiProfileSliceRequest(request()))
-            .await
-            .unwrap();
+        PlaterSession::from_import_with_presets(imported, "p2-list.3mf", &catalog, &[]).unwrap();
     let saved = session
         .save_project_with_profiles(GuiProfileSliceRequest(request()))
         .unwrap();

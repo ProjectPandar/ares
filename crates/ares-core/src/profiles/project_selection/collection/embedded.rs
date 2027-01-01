@@ -53,12 +53,7 @@ impl Collection {
             .or_else(|| self.find(&generic_library_name(&inherits)?))
             .map(|index| &self.records[index]);
         let mut config = match parent {
-            Some(parent) => {
-                let mut config = parent.config.clone();
-                merge_inherited_preset(&mut config.0, &raw, self.kind)?;
-                config.set_string("inherits", parent.name.clone());
-                config
-            }
+            Some(parent) => embedded_config(&parent.config, &parent.name, &raw, self.kind)?,
             // Only a published filament with its own variant layout may lack a parent.
             None if inherits.is_empty()
                 && self.kind == ProfileKind::Filament
@@ -90,4 +85,22 @@ impl Collection {
             config,
         }))
     }
+}
+
+/// `Preset.cpp:2369-2375, 2395`: an embedded preset over its parent.
+pub(in crate::profiles) fn embedded_config(
+    parent: &PresetConfig,
+    parent_name: &str,
+    raw: &ProjectSettingsRaw,
+    kind: ProfileKind,
+) -> Result<PresetConfig, SliceError> {
+    let mut config = parent.clone();
+    merge_inherited_preset(&mut config.0, raw, kind)?;
+    config.set_string("inherits", parent_name.to_owned());
+    config
+        .0
+        .normalize_wire_vector_shapes()
+        .map_err(SliceError::InvalidInput)?;
+    preset_normalization::normalize(&mut config.0, kind)?;
+    Ok(config)
 }

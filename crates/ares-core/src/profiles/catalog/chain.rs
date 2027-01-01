@@ -380,17 +380,22 @@ impl Catalog {
             } else {
                 None
             };
-            if let Some((_, parent_config)) = parent.as_ref() {
-                let mut completed = parent_config.clone();
-                for (key, value) in record.document.fields.iter() {
-                    if completed.0.contains_key(key) {
-                        completed.0.insert(key.clone(), value.clone());
-                    }
-                }
-                completed.set_string(&preset_spec.id, record.document.name.clone());
-                crate::profiles::preset_normalization::extend_default_config_length(
-                    &mut completed.0,
+            if let Some((parent_name, parent_config)) = parent.as_ref() {
+                let mut raw = crate::project::raw_settings::ProjectSettingsRaw::default();
+                raw.extend(
+                    record
+                        .document
+                        .fields
+                        .iter()
+                        .map(|(key, value)| (key.clone(), value.clone())),
+                );
+                let mut completed = crate::profiles::project_selection::embedded_config(
+                    parent_config,
+                    parent_name,
+                    &raw,
+                    record.kind,
                 )?;
+                completed.set_string(&preset_spec.id, record.document.name.clone());
                 config_for_save = completed;
             }
             let version = record

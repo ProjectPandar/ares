@@ -1,4 +1,5 @@
 mod collection;
+pub(in crate::profiles) use collection::embedded_config;
 mod config;
 mod explicit;
 mod external;
