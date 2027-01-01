@@ -44,7 +44,7 @@ export const DEFAULT_RULE_STATE: RuleState = {
 };
 
 export interface ConfigRulesRequest {
-  call: "fields" | "open" | "change" | "filament_toggle" | "filament_update" | "filament_change";
+  call: "fields" | "open" | "change" | "filament_toggle" | "filament_update" | "filament_change" | "printer_toggle";
   /** Effective process values: serialized tokens or typed values as `OptionMap` holds them. */
   config: Record<string, unknown>;
   facts: RuleFacts;
@@ -74,6 +74,7 @@ export interface RuleFieldState {
   visible?: boolean;
   label?: string;
   reason?: string;
+  values?: string[];
 }
 
 export interface RuleCall {
@@ -84,6 +85,7 @@ export interface RuleCall {
   index: number;
   reason: string;
   label: string;
+  values?: string[];
 }
 
 export interface RuleChange {

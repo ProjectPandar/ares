@@ -217,9 +217,14 @@ export class RuleRunner {
     this.#openToken = token;
     const values = this.#latest.values;
     if (!values) return;
-    const config = { ...values, ...this.#currentDraft() };
+    const config = { ...values, ...this.#currentDraft(this.#latest.writer) };
     void this.#evaluate(token, {
-      call: this.#latest.kind === "filament" ? "filament_update" : "open",
+      call:
+        this.#latest.kind === "filament"
+          ? "filament_update"
+          : this.#latest.kind === "printer"
+            ? "printer_toggle"
+            : "open",
       config,
       baseValues: values,
       writer: this.#latest.writer,
@@ -245,7 +250,7 @@ export class RuleRunner {
     this.#openToken = token;
     const values = this.#latest.values;
     if (!values) return;
-    const config = { ...values, ...this.#currentDraft() };
+    const config = { ...values, ...this.#currentDraft(this.#latest.writer) };
     void this.#evaluate(token, {
       call: "fields",
       config,
@@ -300,7 +305,7 @@ export class RuleRunner {
         const outcome =
           values &&
           (await this.#evaluate(token, {
-            call: kind === "filament" ? "filament_change" : "change",
+            call: kind === "filament" ? "filament_change" : kind === "printer" ? "printer_toggle" : "change",
             config: this.#configWith(values, edit, writer),
             optKey: key,
             baseValues: values,

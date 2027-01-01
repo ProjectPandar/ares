@@ -81,11 +81,6 @@ export class AresSlicer extends ConfigMethods {
     >;
   }
 
-  /** Shaper values allowed for the printer's G-code flavor (`Tab.cpp:6649-6684`). */
-  inputShapingTypeValues(flavor: string, includeDisable: boolean): Promise<string[]> {
-    return this.#client.call({ kind: "inputShapingTypeValues", flavor, includeDisable }) as Promise<string[]>;
-  }
-
   /** `Input_Shaping_*_Test_Dlg::on_start` validation message, or null when accepted. */
   validateInputShaping(
     request: import("./calibrationProtocol.js").InputShapingValidationRequest,

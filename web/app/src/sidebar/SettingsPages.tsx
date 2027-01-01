@@ -6,7 +6,6 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField, type FieldProps } from "./OptionField";
-import { slicer } from "../state/slicer";
 import {
   ConfigRulesDialog,
   type FieldRulesState,
@@ -93,29 +92,6 @@ function slotValue({ values, slot }: RowContext, def: ConfigOptionDef, index?: n
 
 function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): boolean {
   return isFilamentSelectorKey(def.key) && !filamentOptionEditable(def.key, values);
-}
-
-function filterInputShapingDef(def: ConfigOptionDef, allowed: string[]): ConfigOptionDef {
-  const values = allowed.filter((value) => def.enum_values.includes(value));
-  const labels = values.map((value) => {
-    const index = def.enum_values.indexOf(value);
-    return def.enum_labels[index] ?? value;
-  });
-  return { ...def, enum_values: values, enum_labels: labels };
-}
-
-function InputShapingTypeField({ flavor, ...field }: FieldProps & { full?: boolean; flavor: string }) {
-  const [allowed, setAllowed] = useState<string[] | null>(null);
-  useEffect(() => {
-    let current = true;
-    void slicer.inputShapingTypeValues(flavor, true).then((values) => {
-      if (current) setAllowed(values);
-    });
-    return () => {
-      current = false;
-    };
-  }, [flavor]);
-  return <OptionField {...field} def={allowed ? filterInputShapingDef(field.def, allowed) : field.def} />;
 }
 
 type RuleEditor = Pick<FieldRulesState, "fields" | "editOption">;
@@ -208,8 +184,20 @@ function Row({
           </div>
         );
       }
+      const ruleValues = rules?.fields[def.key]?.values;
+      const shownDef =
+        ruleValues && ruleValues.length
+          ? {
+              ...def,
+              enum_values: ruleValues,
+              enum_labels: ruleValues.map((value) => {
+                const at = def.enum_values.indexOf(value);
+                return (at >= 0 && def.enum_labels[at]) || value;
+              }),
+            }
+          : def;
       const field: FieldProps & { full?: boolean } = {
-        def,
+        def: shownDef,
         ...bound(context, def, row.index, modelTarget),
         label: rules?.fields[row.key]?.label ?? row.label ?? def.label ?? "",
         readOnly: readOnly || row.kind === "widget",
@@ -223,9 +211,6 @@ function Row({
         supportReset: context.supportReset,
         modelTarget,
       };
-      if (def.key === "input_shaping_type" && context.overrides) {
-        return <InputShapingTypeField {...field} flavor={String(values.gcode_flavor ?? "")} />;
-      }
       return <OptionField {...field} />;
     }
   }
@@ -353,11 +338,13 @@ export function SettingsPages({
       }
     : undefined;
   const modelTarget = ruleKind === "object" || ruleKind === "part" || ruleKind === "heightRange";
+  const extruderPage = ruleKind === "printer" ? /^Extruder(?: (\d+))?$/.exec(current?.title ?? "") : null;
+  const activeExtruder = extruderPage ? (extruderPage[1] ? Number(extruderPage[1]) - 1 : 0) : undefined;
   const rules = useFieldRules(
     ruleKind ?? "process",
     ruleKind ? (context?.values ?? null) : null,
     context?.overrides,
-    context?.variantSlot,
+    ruleKind === "printer" ? activeExtruder : context?.variantSlot,
     filamentPage,
     explicitRuleWriter ?? contextRuleWriter,
   );

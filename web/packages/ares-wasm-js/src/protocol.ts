@@ -58,7 +58,6 @@ export type WorkerRequest =
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
   | { id: number; kind: "inputShapingDialogInfo"; flavor: string; damping: boolean }
-  | { id: number; kind: "inputShapingTypeValues"; flavor: string; includeDisable: boolean }
   | { id: number; kind: "corneringDialogInfo"; flavor: string; maxJunctionDeviation: number }
   | {
       id: number;
