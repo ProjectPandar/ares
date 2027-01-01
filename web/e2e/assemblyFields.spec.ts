@@ -210,3 +210,36 @@ test("the assembly tool row keeps Color Painting and the bar, and stays beside t
     expect(box.x + box.width).toBeLessThanOrEqual(stripBox.x + stripBox.width + 0.5);
   }
 });
+
+test("Measure and Assembly require explosion ratio 1 in the assembly view", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openProject(page, TWO_GAP);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await tree(page).locator("[data-object-id]").first().click();
+  const gizmos = page.getByRole("toolbar", { name: "Gizmos" });
+  const measure = gizmos.getByRole("button", { name: "Measure", exact: true });
+  const assembly = gizmos.getByRole("button", { name: "Assembly", exact: true });
+  await expect(measure).toBeEnabled();
+  await expect(assembly).toBeEnabled();
+  const ratio = page.getByRole("spinbutton", { name: "Explosion Ratio", exact: true });
+  await ratio.fill("2");
+  await ratio.press("Enter");
+  await expect(measure).toBeDisabled();
+  await expect(assembly).toBeDisabled();
+  await page.keyboard.press("u");
+  await page.keyboard.press("y");
+  await expect(host(page)).not.toHaveAttribute("data-gizmo");
+  await ratio.fill("1");
+  await ratio.press("Enter");
+  await expect(measure).toBeEnabled();
+  await measure.click();
+  await expect(host(page)).toHaveAttribute("data-gizmo", /measure/);
+  await ratio.fill("2");
+  await ratio.press("Enter");
+  await expect(host(page)).not.toHaveAttribute("data-gizmo");
+  await expect(measure).toBeDisabled();
+  await ratio.fill("1");
+  await ratio.press("Enter");
+  await expect(measure).toBeEnabled();
+});
