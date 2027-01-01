@@ -95,6 +95,7 @@ test("Add plate, plate names, locks and a printer change stay in the empty proje
   await ready(page);
   const main = page.getByRole("toolbar", { name: "Main toolbar", exact: true });
   await main.getByRole("button", { name: "Add plate", exact: true }).click();
+  await expect(plateTree(page)).toHaveCount(2);
   await main.getByRole("button", { name: "Add plate", exact: true }).click();
   await expect(plateTree(page)).toHaveCount(3);
   await plateTree(page).nth(1).click({ button: "right" });
@@ -236,7 +237,10 @@ test("Add plate stops at 36 plates", async ({ page }) => {
   await ready(page);
   const main = page.getByRole("toolbar", { name: "Main toolbar", exact: true });
   const add = main.getByRole("button", { name: "Add plate", exact: true });
-  for (let index = 1; index < 36; index += 1) await add.click();
+  for (let index = 1; index < 36; index += 1) {
+    await add.click();
+    await expect(plateTree(page)).toHaveCount(index + 1);
+  }
   await expect(plateTree(page)).toHaveCount(36);
   await expect(add).toBeDisabled();
 });
