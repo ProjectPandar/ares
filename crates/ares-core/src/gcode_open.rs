@@ -18,7 +18,7 @@ enum Producer {
 pub fn open_gcode_preview(gcode: &str, name: &str) -> Result<ProcessedGCode, SliceError> {
     let settings = match producer(gcode) {
         Producer::OrcaSlicer => parse_config_block(gcode)?,
-        Producer::Other => ProjectSettings::default(),
+        Producer::Other => foreign_settings(),
     };
     let bbl = crate::print::validate::is_bbl_printer(
         &settings.printer.remaining.printer_model.0,
@@ -38,6 +38,35 @@ pub fn open_gcode_preview(gcode: &str, name: &str) -> Result<ProcessedGCode, Sli
     }
     processed.print_statistics.total_cost = preview_cost(&processed.result);
     Ok(processed)
+}
+
+/// An unknown producer never calls `apply_config` (`GCodeProcessor.cpp:3968-3995`),
+/// so its machine limits stay the empty `MachineEnvelopeConfig` of
+/// `TimeProcessor::reset` (`GCodeProcessor.cpp:797-810`) and the time machines have
+/// zero acceleration and jerk (`:376-401`). Default print settings carry machine limits,
+/// which would add acceleration ramps to every move.
+fn foreign_settings() -> ProjectSettings {
+    let mut settings = ProjectSettings::default();
+    let machine = &mut settings.printer.machine;
+    machine.machine_max_acceleration_x.0.clear();
+    machine.machine_max_acceleration_y.0.clear();
+    machine.machine_max_acceleration_z.0.clear();
+    machine.machine_max_acceleration_e.0.clear();
+    machine.machine_max_acceleration_extruding.0.clear();
+    machine.machine_max_acceleration_retracting.0.clear();
+    machine.machine_max_acceleration_travel.0.clear();
+    machine.machine_max_speed_x.0.clear();
+    machine.machine_max_speed_y.0.clear();
+    machine.machine_max_speed_z.0.clear();
+    machine.machine_max_speed_e.0.clear();
+    machine.machine_max_jerk_x.0.clear();
+    machine.machine_max_jerk_y.0.clear();
+    machine.machine_max_jerk_z.0.clear();
+    machine.machine_max_jerk_e.0.clear();
+    machine.machine_max_junction_deviation.0.clear();
+    machine.machine_min_travel_rate.0.clear();
+    machine.machine_min_extruding_rate.0.clear();
+    settings
 }
 
 fn producer(gcode: &str) -> Producer {
