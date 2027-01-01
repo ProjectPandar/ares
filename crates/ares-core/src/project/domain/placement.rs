@@ -162,7 +162,17 @@ impl Project {
     pub(crate) fn ensure_objects_on_bed(&mut self, objects: &[usize]) {
         for &object in objects {
             if let Some(object) = self.objects.get_mut(object) {
-                ground_object(object);
+                object.ensure_on_bed();
+            }
+        }
+    }
+
+    /// `Plater::changed_object` (`Plater.cpp:22371-22378`) FFF grounding:
+    /// `ModelObject::ensure_on_bed(true)` (`Model.cpp:1909-1932`).
+    pub(crate) fn ensure_objects_on_bed_allow_negative_z(&mut self, objects: &[usize]) {
+        for &object in objects {
+            if let Some(object) = self.objects.get_mut(object) {
+                object.ensure_on_bed_allow_negative_z();
             }
         }
     }
@@ -221,25 +231,25 @@ impl super::ProjectObject {
         let Some(first) = self.instances.first() else {
             return;
         };
-        let mut min_z = f64::MAX;
-        let mut max_z = f64::MIN;
+        let mut min_z = f64::INFINITY;
+        let mut max_z = f64::NEG_INFINITY;
+        let mut parts = 0usize;
         for volume in self
             .volumes
             .iter()
             .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
         {
-            let matrix = first.transform.then(volume.transform);
+            parts += 1;
+            let matrix = first.transform.then(volume.transform());
             for vertex in volume.mesh().vertices() {
                 let z = matrix.transform_point(*vertex).z;
                 min_z = min_z.min(z);
                 max_z = max_z.max(z);
             }
         }
-        let parts = self
-            .volumes
-            .iter()
-            .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
-            .count();
+        if parts == 0 {
+            return;
+        }
         let z_offset = if parts == 1 {
             if min_z >= SINKING_Z_THRESHOLD || max_z < 0.0 {
                 -min_z
@@ -251,12 +261,17 @@ impl super::ProjectObject {
         } else {
             0.0
         };
-        if z_offset != 0.0 {
-            for instance in self.instances.iter_mut().chain(&mut self.import_instances) {
-                instance.transform = instance
-                    .transform
-                    .pretranslated(Point3d::new(0.0, 0.0, z_offset));
-            }
+        if z_offset == 0.0 {
+            return;
+        }
+        for instance in self
+            .instances
+            .iter_mut()
+            .chain(self.import_instances.iter_mut())
+        {
+            instance.transform = instance
+                .transform
+                .pretranslated(Point3d::new(0.0, 0.0, z_offset));
         }
     }
 }

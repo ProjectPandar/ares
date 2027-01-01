@@ -3,6 +3,7 @@ pub(crate) mod arc_welder;
 mod bbox_clip;
 mod bounding_box;
 mod bridge_direction;
+pub(crate) mod cdt;
 mod chain_points;
 mod clipper;
 mod clipper2;

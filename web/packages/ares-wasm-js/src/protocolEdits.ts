@@ -17,6 +17,7 @@ import type { PlaterAlignEdit } from "./alignProtocol.js";
 import type { MeasureEdit } from "./measureProtocol.js";
 import type { PrimitiveEdit } from "./primitiveProtocol.js";
 import type { LayerRangesEdit } from "./layerRangesProtocol.js";
+import type { TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 
 type Vec3 = [number, number, number];
 
@@ -174,4 +175,16 @@ export type PlaterEdit =
   | { op: "deleteAllObjects" }
   | { op: "deletePlateObjects" }
   | { op: "setNumberOfCopies"; object: number; num: number }
-  | { op: "arrange"; plate: number | undefined; settings: ArrangeSettings };
+  | { op: "arrange"; plate: number | undefined; settings: ArrangeSettings }
+  | { op: "registerTextFont"; path: string; data: Uint8Array }
+  | { op: "addTextObject"; settings: TextVolumeSettings; bed?: readonly [number, number] }
+  | {
+      op: "addTextVolume";
+      object: number;
+      volumeType: TextVolumeType;
+      settings: TextVolumeSettings;
+      transform?: string;
+    }
+  | { op: "updateTextVolume"; object: number; volume: number; settings: TextVolumeSettings }
+  | { op: "setTextVolumeType"; object: number; volume: number; volumeType: TextVolumeType }
+  | { op: "closeTextVolume"; object: number; volume: number; text: string };

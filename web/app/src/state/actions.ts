@@ -41,6 +41,7 @@ import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
+import { flushEmbossText } from "./embossController";
 import { setSliceResult } from "./gcodeExport";
 import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
 import { type SlicedPlate, useApp } from "./store";
@@ -286,6 +287,7 @@ export async function openAllPlatesStats() {
   await sliceAllPlates();
 }
 async function slicePlates(indices: number[]) {
+  await flushEmbossText();
   const initial = useApp.getState();
   if (
     !initial.file ||

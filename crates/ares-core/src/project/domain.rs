@@ -42,6 +42,7 @@ mod slot_options;
 mod slot_references;
 mod slot_view;
 pub(crate) mod split;
+pub(crate) mod text;
 pub use mesh::ProjectMesh;
 pub(crate) use shared_mesh::{center_vertices, materialize_meshes};
 mod import_scope;
@@ -435,6 +436,8 @@ impl ProjectVolume {
     /// Rebinds `mesh_preparation` to this volume's already-normalized live frame and unique id
     /// while preserving `source_shift` (`ModelVolume::Source::mesh_offset`, `Model.cpp:649-670`).
     pub(crate) fn reset_live_mesh_preparation(&mut self) {
+        self.mesh_preparation
+            .set_geometry(self.mesh.geometry.clone());
         self.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
         self.mesh_preparation.component = self.transform;
         self.mesh_preparation

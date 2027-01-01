@@ -95,7 +95,7 @@ export class Viewport {
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
   readonly #paintOverlay: PaintOverlay;
-  onPick?: (objectId: number | null) => void;
+  onPick?: (target: { object: number; volume: number } | null) => void;
   onPickPlate?: (plate: number) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
@@ -313,7 +313,7 @@ export class Viewport {
       this.#models,
       () => (this.onPickPlate ? this.#bed : null),
       {
-        onPick: (objectId) => this.onPick?.(objectId),
+        onPick: (target) => this.onPick?.(target),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
         layerEditing: () => this.#layerEditing,

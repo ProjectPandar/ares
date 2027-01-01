@@ -1,5 +1,6 @@
 import { arrange } from "../state/arrange";
 import { slicePlate } from "../state/actions";
+import { flushEmbossText } from "../state/embossController";
 import { canExportSlicedFile, exportSlicedFile } from "../state/exports";
 import {
   canCopySelection,
@@ -51,6 +52,7 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
   GizmoScale: "scale",
   GizmoFlatten: "flatten",
   GizmoCut: "cut",
+  GizmoEmboss: "emboss",
   GizmoFdmSupports: "supportPainting",
   GizmoSeam: "seamPainting",
   GizmoFuzzySkin: "fuzzyPainting",
@@ -61,6 +63,7 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
 };
 
 function gizmoAvailable(mode: GizmoMode) {
+  if (mode === "emboss") return true;
   const current = state();
   const object = current.scene?.objects.find(({ id }) => id === current.selectedObject);
   return (
@@ -212,8 +215,10 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
       );
     },
     run: () => {
-      void slicePlate();
-      host().navigate!("/preview");
+      void flushEmbossText().then(() => {
+        void slicePlate();
+        host().navigate!("/preview");
+      });
     },
   }),
   ExportSlicedFile: action({
@@ -353,6 +358,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   GizmoScale: gizmo("GizmoScale"),
   GizmoFlatten: gizmo("GizmoFlatten"),
   GizmoCut: gizmo("GizmoCut"),
+  GizmoEmboss: gizmo("GizmoEmboss"),
   GizmoFdmSupports: gizmo("GizmoFdmSupports"),
   GizmoSeam: gizmo("GizmoSeam"),
   GizmoFuzzySkin: gizmo("GizmoFuzzySkin"),
@@ -373,7 +379,10 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   SwitchView: action({
     available: (event) =>
       event.target === document.body && !event.shiftKey && (path() === "/prepare" || path() === "/preview"),
-    run: () => host().navigate!(path() === "/preview" ? "/prepare" : "/preview"),
+    run: () => {
+      const target = path() === "/preview" ? "/prepare" : "/preview";
+      void flushEmbossText().then(() => host().navigate!(target));
+    },
   }),
   DeleteSelected: action({
     available: () =>

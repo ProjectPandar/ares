@@ -39,6 +39,7 @@ export const IMPLEMENTED_SHORTCUTS = [
   "GizmoScale",
   "GizmoFlatten",
   "GizmoCut",
+  "GizmoEmboss",
   "GizmoFdmSupports",
   "GizmoSeam",
   "GizmoFuzzySkin",

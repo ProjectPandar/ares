@@ -1,7 +1,7 @@
 //! Constraint insertion and hole retriangulation
 //! (`Constrained_triangulation_2.h:798-884,902-995,1412-1446,1581-1682`).
 
-use super::super::cdt2::orient_sign;
+use super::predicates::orient_sign;
 use super::{CCW, CW, Cdt, Edge, FaceEdge, INF, Point, key, sides};
 
 type CrossedFaces = (Vec<usize>, Vec<FaceEdge>, Vec<FaceEdge>, usize);

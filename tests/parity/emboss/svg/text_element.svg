@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm" viewBox="0 0 100 100">
+  <text x="10" y="20" font-size="12">Ignored text</text>
+  <path d="M20 20 H80 V80 H20 Z" fill="#000"/>
+  <text x="20" y="90">More ignored text</text>
+</svg>
