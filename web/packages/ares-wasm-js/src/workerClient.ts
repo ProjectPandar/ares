@@ -125,7 +125,9 @@ export class WorkerClient {
       "inputs" in request
         ? request.inputs.map((input) => input.buffer)
         : "input" in request
-          ? [request.input.buffer]
+          ? request.input instanceof Uint8Array
+            ? [request.input.buffer]
+            : []
           : [];
     if ((request.kind === "sliceProject" || request.kind === "projectSessionReplace") && request.plugin) {
       transfer.push(request.plugin.wasm.buffer);

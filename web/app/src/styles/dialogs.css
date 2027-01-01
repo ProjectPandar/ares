@@ -381,3 +381,29 @@
     flex: 1;
   }
 }
+
+.question-box .question-text,
+.success-text {
+  white-space: pre-line;
+}
+.success-title {
+  font-weight: 600;
+}
+.guide-tabs {
+  display: flex;
+  gap: 8px;
+}
+.guide-custom-header {
+  display: flex;
+  justify-content: flex-end;
+}
+.guide-custom-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.guide-custom-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+}
