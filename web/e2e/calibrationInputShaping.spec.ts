@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 
@@ -133,4 +134,34 @@ test("Calibration > Input shaping damping dialog matches Input_Shaping_Damp_Test
   await filament.locator("button.close").first().click();
   await expect(filament).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("Calibration > Input shaping reads the edited printer's G-code flavor", async ({ page }) => {
+  test.setTimeout(180_000);
+  const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
+  await installCreality(page);
+  await page.getByTestId("import-input").setInputFiles(cube);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" }).press("End");
+  await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
+  const printer = page.getByRole("dialog", { name: "Printer settings", exact: true });
+  await expect(printer).toBeVisible();
+  await printer.getByRole("tab", { name: "Basic information", exact: true }).click();
+  await printer.getByRole("combobox", { name: "gcode_flavor", exact: true }).selectOption("klipper");
+  await printer.locator("header button.close").first().click();
+  await expect(printer).toHaveCount(0);
+
+  await openInputShaping(page, "Input Shaping Frequency");
+  const dialog = page.getByRole("dialog", { name: "Input shaping Frequency test" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "Input shaper type" }).locator("label")).toHaveText([
+    "Default",
+    "ZV",
+    "MZV",
+    "ZVD",
+    "EI",
+    "2HUMP_EI",
+    "3HUMP_EI",
+  ]);
+  await expect(dialog.getByText("Klipper version => 0.9.0")).toBeVisible();
 });
