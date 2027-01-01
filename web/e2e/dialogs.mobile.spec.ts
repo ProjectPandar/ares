@@ -9,7 +9,7 @@ const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.
 const STEP = fileURLToPath(new URL("../../tests/parity/export-stl-direct/cube.step", import.meta.url));
 const DIR = fileURLToPath(new URL("../../target/web-e2e/phone-dialogs/", import.meta.url));
 
-/** What a finger cannot use in `dialog`: parts off the screen, sideways scrolling, covered buttons, controls below 44 x 44. */
+/** What a finger cannot use in `dialog`: parts off the screen, sideways scrolling, covered buttons, controls below 44 x 44, text touching its control. */
 const misfits = (dialog: Locator) =>
   dialog.evaluate((element) => {
     const faults: string[] = [];
@@ -39,6 +39,22 @@ const misfits = (dialog: Locator) =>
       const { width, height } = target.getBoundingClientRect();
       if (width && height && getComputedStyle(target).visibility === "visible" && (width < 44 || height < 44))
         faults.push(`small: ${name(target)} ${Math.round(width)} x ${Math.round(height)}`);
+    }
+    for (const label of element.querySelectorAll("label")) {
+      const control = label.querySelector("input, select, textarea");
+      if (!control) continue;
+      const box = control.getBoundingClientRect();
+      const texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        if (!texts.currentNode.textContent!.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        for (const line of range.getClientRects()) {
+          const gap = Math.max(line.left - box.right, box.left - line.right);
+          if (line.bottom > box.top + 4 && line.top < box.bottom - 4 && gap < 4)
+            faults.push(`touching: ${name(label)} ${Math.round(gap)}`);
+        }
+      }
     }
     return faults;
   });
