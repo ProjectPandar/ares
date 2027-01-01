@@ -201,3 +201,23 @@ test("Static shadows use the fixed world light, darken the plate and cache the m
   await page.mouse.up();
   await expect.poll(async () => (await shadowProbe(page)).passes).toBeGreaterThan(1);
 });
+
+test("Orbit shadows follow the camera light and redraw on camera moves", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openApp(page);
+  await importAppFixture(page, "shapes.3mf", fixture("shapes.3mf"));
+  await setView(page, "Top");
+  await toggleRealistic(page);
+  await setShadows(page, "orbit");
+  await expectPixel(page, PLANE, [203, 105, 74], "orbit light plane");
+  await expectPixel(page, ORBIT_PLATE_SHADOW, SHADOWED_BED, "orbit plate shadow");
+  await expectPixel(page, STATIC_PLATE_SHADOW, BED, "orbit lit plate");
+  const first = await shadowProbe(page);
+  expect(first.mode).toBe("orbit");
+  expect(first.passes).toBe(1);
+  await setIso(page);
+  await expectPixel(page, PLANE, [197, 96, 64], "orbit iso plane");
+  await expect.poll(async () => (await shadowProbe(page)).passes).toBe(2);
+  await setView(page, "Top");
+  await expect.poll(async () => (await shadowProbe(page)).passes).toBe(3);
+});
