@@ -11,6 +11,8 @@ mod preset_delete_replacement;
 pub(in crate::profiles) mod preset_editor;
 mod preset_name;
 mod preset_save;
+pub(in crate::profiles) use preset_editor::spec;
+pub(in crate::profiles) use preset_save::preset_document;
 mod preset_temperature;
 mod preset_transfer;
 mod project_options;

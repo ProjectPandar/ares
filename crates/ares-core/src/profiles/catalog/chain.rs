@@ -343,12 +343,9 @@ impl Catalog {
     pub(in crate::profiles) fn project_embedded_presets(
         &self,
     ) -> Result<Vec<crate::project::ProjectPreset>, SliceError> {
-        use crate::project::{
-            ProjectPreset, ProjectPresetKind,
-            raw_settings::{ProjectSettingsRaw, RawConfigValue},
-        };
+        use crate::project::{ProjectPreset, ProjectPresetKind};
         let mut result = Vec::new();
-        for record in self.records.iter() {
+        for (position, record) in self.records.iter().enumerate() {
             let from = super::document_text(&record.document, "from");
             if !from.eq_ignore_ascii_case("project") {
                 continue;
@@ -358,17 +355,31 @@ impl Catalog {
                 ProfileKind::Filament => ProjectPresetKind::Filament,
                 ProfileKind::Machine => ProjectPresetKind::Printer,
             };
-            let mut raw = ProjectSettingsRaw::default();
-            raw.extend(
-                record
-                    .document
-                    .fields
-                    .iter()
-                    .map(|(key, value)| (key.clone(), value.clone())),
-            );
-            if let Some(parent) = &record.document.inherits {
-                raw.extend([("inherits".to_owned(), RawConfigValue::Text(parent.clone()))]);
-            }
+            let kind_name = match record.kind {
+                ProfileKind::Process => "process",
+                ProfileKind::Filament => "filament",
+                ProfileKind::Machine => "machine",
+            };
+            let preset_spec = crate::profiles::project_selection::spec(kind_name)?;
+            let (config, filament_id) =
+                crate::profiles::project_selection::load_config(self, record.kind, position)?;
+            let parent = if record.document.inherits.is_some() {
+                let chain = self.chain_positions(position)?;
+                if chain.len() >= 2 {
+                    Some(
+                        crate::profiles::project_selection::load_config(
+                            self,
+                            record.kind,
+                            chain[chain.len() - 2],
+                        )?
+                        .0,
+                    )
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
             let version = record
                 .document
                 .fields
@@ -376,8 +387,15 @@ impl Catalog {
                 .and_then(|value| value.token())
                 .filter(|version| !version.is_empty())
                 .unwrap_or_else(|| crate::ORCA_SLICER_COMPATIBILITY_VERSION.to_owned());
-            let bytes =
-                crate::project::export::write_preset_config(&raw, &record.document.name, &version)?;
+            let bytes = crate::profiles::project_selection::preset_document(
+                &preset_spec,
+                &config,
+                parent.as_ref(),
+                &filament_id,
+                &record.document.name,
+                &from,
+                &version,
+            )?;
             result.push(ProjectPreset {
                 kind,
                 name: record.document.name.clone(),

@@ -3,10 +3,11 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
+    PresetConfig,
     collection::load_config,
     config::{scalar, typed},
     loaded::loaded_catalog,
-    preset_editor::{PresetRef, draft, invalid, selected, spec},
+    preset_editor::{PresetRef, Spec, draft, invalid, selected, spec},
     preset_name::require_valid_name,
 };
 use crate::{ConfigOverrides, ProfileKind, SliceError, project::raw_settings::RawConfigValue};
@@ -230,37 +231,6 @@ pub fn preset_save_as_with_options(
     };
     edited.set_string("inherits", parent_name.clone());
     edited.set_string(spec.id, name.to_owned());
-    let mut document = BTreeMap::new();
-    if let Some(parent) = parent.as_ref() {
-        let mut keys = edited.diff(parent)?;
-        for key in [spec.id, "inherits"]
-            .into_iter()
-            .chain(spec.variant_keys.iter().copied())
-        {
-            if !keys.iter().any(|entry| entry == key) {
-                keys.push(key.to_owned());
-            }
-        }
-        for key in keys {
-            let Some(value) = edited.0.get(&key) else {
-                continue;
-            };
-            document.insert(
-                key.clone(),
-                saved_value(spec.kind, &key, value, parent.0.get(&key))?,
-            );
-        }
-    } else {
-        for (key, value) in edited.0.entries() {
-            document.insert(key.clone(), document_value(key, value)?);
-        }
-        if spec.kind == ProfileKind::Filament && !selected.filament_id.is_empty() {
-            document.insert(
-                "filament_id".to_owned(),
-                RawConfigValue::Text(selected.filament_id.clone()),
-            );
-        }
-    }
     let version = loaded
         .catalog
         .selectable_position(spec.kind, &selected.name)
@@ -268,14 +238,15 @@ pub fn preset_save_as_with_options(
         .filter(|version| !version.is_empty())
         .and_then(crate::project::preset_version::parse)
         .unwrap_or_else(|| selected.version.clone());
-    for (key, value) in [
-        ("name", name),
-        ("from", if save_to_project { "project" } else { "User" }),
-        ("version", &version),
-    ] {
-        document.insert(key.to_owned(), RawConfigValue::Text(value.to_owned()));
-    }
-    serde_json::to_vec(&document).map_err(|error| invalid(error.to_string()))
+    preset_document(
+        &spec,
+        &edited,
+        parent.as_ref(),
+        &selected.filament_id,
+        name,
+        if save_to_project { "project" } else { "User" },
+        &version,
+    )
 }
 
 pub fn preset_save_as(
@@ -320,4 +291,51 @@ pub fn process_save_as_with_options(
         overrides,
         options,
     )
+}
+
+/// Writes a preset document: differences against the parent, or the whole config when there is none.
+pub(in crate::profiles) fn preset_document(
+    spec: &Spec,
+    config: &PresetConfig,
+    parent: Option<&PresetConfig>,
+    filament_id: &str,
+    name: &str,
+    from: &str,
+    version: &str,
+) -> Result<Vec<u8>, SliceError> {
+    let mut document = BTreeMap::new();
+    if let Some(parent) = parent {
+        let mut keys = config.diff(parent)?;
+        for key in [spec.id, "inherits"]
+            .into_iter()
+            .chain(spec.variant_keys.iter().copied())
+        {
+            if !keys.iter().any(|entry| entry == key) {
+                keys.push(key.to_owned());
+            }
+        }
+        for key in keys {
+            let Some(value) = config.0.get(&key) else {
+                continue;
+            };
+            document.insert(
+                key.clone(),
+                saved_value(spec.kind, &key, value, parent.0.get(&key))?,
+            );
+        }
+    } else {
+        for (key, value) in config.0.entries() {
+            document.insert(key.clone(), document_value(key, value)?);
+        }
+        if spec.kind == ProfileKind::Filament && !filament_id.is_empty() {
+            document.insert(
+                "filament_id".to_owned(),
+                RawConfigValue::Text(filament_id.to_owned()),
+            );
+        }
+    }
+    for (key, value) in [("name", name), ("from", from), ("version", version)] {
+        document.insert(key.to_owned(), RawConfigValue::Text(value.to_owned()));
+    }
+    serde_json::to_vec(&document).map_err(|error| invalid(error.to_string()))
 }
