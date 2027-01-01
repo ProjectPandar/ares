@@ -47,6 +47,7 @@ export const FIRST_RUN_CONFIG = {
   preferredFilamentMapMode: "Auto For Flush",
   developerMode: false,
   useInches: false,
+  preferences: { noWarnWhenModifiedGcodes: true },
 };
 
 /**
@@ -65,7 +66,11 @@ export const seedFirstRun = (target: Page | BrowserContext) =>
     if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", record);
   }, JSON.stringify(FIRST_RUN_CONFIG));
 
-export const test = base.extend<{ failureDiagnostics: void; firstRunConfig: boolean; firstRunSeed: void }>({
+export const test = base.extend<{
+  failureDiagnostics: void;
+  firstRunConfig: boolean;
+  firstRunSeed: void;
+}>({
   /** Whether a page without an app config starts with `FIRST_RUN_CONFIG` instead of the setup wizard. */
   firstRunConfig: [true, { option: true }],
   firstRunSeed: [

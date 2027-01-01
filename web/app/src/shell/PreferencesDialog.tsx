@@ -179,6 +179,14 @@ export function PreferencesDialog({
                 <label className="check">
                   <input
                     type="checkbox"
+                    checked={preferences.noWarnWhenModifiedGcodes}
+                    onChange={(event) => setPreference({ noWarnWhenModifiedGcodes: event.target.checked })}
+                  />
+                  <span>Don't warn when loading 3MF with modified G-code</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
                     checked={preferences.enableStepMeshSetting}
                     onChange={(event) => setPreference({ enableStepMeshSetting: event.target.checked })}
                   />
