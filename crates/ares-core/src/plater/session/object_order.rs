@@ -28,6 +28,27 @@ impl PlaterSession {
         self.plate_of_object(to) == Some(from_plate)
     }
 
+    /// The rows that accept a dragged row (`ObjectList::can_drop`): object indices, or with `volume`
+    /// (the visible source index) the visible part rows of `object`.
+    pub fn list_drop_targets(&self, object: usize, volume: Option<usize>) -> Vec<u32> {
+        match volume {
+            None => (0..self.project.objects().len())
+                .filter(|&to| self.can_move_object(object, to))
+                .map(|to| to as u32)
+                .collect(),
+            Some(from) => {
+                let Some(item) = self.project.objects().get(object) else {
+                    return Vec::new();
+                };
+                let count = Self::visible_volumes(item).len();
+                (0..count)
+                    .filter(|&to| self.can_move_volume(object, from, to))
+                    .map(|to| to as u32)
+                    .collect()
+            }
+        }
+    }
+
     /// `ObjectList::OnDrop` for an object (`GUI_ObjectList.cpp:2098-2124`): a chain of adjacent
     /// swaps from `from` to `to`, then the plate keys follow the new indices and the moved object
     /// is the selection. Returns `None` when the drop is refused.

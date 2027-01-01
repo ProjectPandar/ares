@@ -346,6 +346,25 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "orderObjects", order, allPlates });
   }
 
+  moveObject(from: number, to: number): Promise<PlaterLayout> {
+    return this.edit({ op: "moveObject", from, to });
+  }
+
+  moveVolume(object: number, from: number, to: number): Promise<PlaterLayout> {
+    return this.edit({ op: "moveVolume", object, from, to });
+  }
+
+  /** The rows that take a dragged object/part row (`PlaterSession::list_drop_targets`). */
+  async listDropTargets(object: number, volume?: number): Promise<number[]> {
+    const targets = (await this.request({
+      kind: "platerListDropTargets",
+      sessionId: this.sessionId,
+      object,
+      volume,
+    })) as Uint32Array;
+    return Array.from(targets);
+  }
+
   splitInstances = (object: number, instances: readonly number[]): Promise<PlaterLayout> =>
     this.edit({ op: "splitInstances", object, instances });
 

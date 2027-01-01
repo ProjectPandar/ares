@@ -10,6 +10,7 @@ type QueryRequest = Extract<
     kind:
       | "platerScene"
       | "platerLayOnFacePlanes"
+      | "platerListDropTargets"
       | "platerInvalidValues"
       | "platerPlateTicks"
       | "platerArrangeSettings"
@@ -44,6 +45,8 @@ export function handlePlaterQueries(
       return sceneResult(active.scene());
     case "platerLayOnFacePlanes":
       return [JSON.parse(active.layOnFacePlanes(request.object, request.instance)), []];
+    case "platerListDropTargets":
+      return [Uint32Array.from(active.listDropTargets(request.object, request.volume)), []];
     case "platerInvalidValues":
       return [JSON.parse(active.invalidValues()), []];
     case "platerPlateTicks":
