@@ -18,7 +18,7 @@ import { bedFromSettings } from "./bedShape";
 import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
-import { PlaterToolbar } from "./PlaterToolbar";
+import { AssemblyGizmoBar, PlaterToolbar } from "./PlaterToolbar";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { AssemblyControl, clampRatio } from "./AssemblyControl";
 import { AssemblyFilaments } from "./AssemblyFilaments";
@@ -117,7 +117,12 @@ export function ViewportView({
   }
   // GLCanvas3D::deselect_all closes the open gizmo (GLCanvas3D.cpp:3063-3071), and so does switching
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
-  if (gizmo && ((assembleView && gizmo !== "mmuSegmentation") || (selected === null && gizmo !== "measure") || !shown))
+  if (
+    gizmo &&
+    ((assembleView && !["move", "rotate", "mmuSegmentation"].includes(gizmo)) ||
+      (selected === null && gizmo !== "measure") ||
+      !shown)
+  )
     setGizmo(null);
   // A new scene or slice result resets the camera to the plate view; plater edits keep the
   // session's settings and the camera.
@@ -586,6 +591,7 @@ export function ViewportView({
           canFitObjects={scene !== null}
         />
       )}
+      {editable && assembleView && <AssemblyGizmoBar gizmo={gizmo} onGizmo={setGizmo} />}
       <CanvasToolbar viewport={viewport} canvas={editable ? (assembleView ? "assembly" : "prepare") : "preview"} />
       {editable && assembleView && <AssemblyFilaments />}
       {editable && assembleView && <AssemblyInfo key={viewport ? "ready" : "pending"} viewport={viewport} />}

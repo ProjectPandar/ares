@@ -100,6 +100,43 @@ function Bar({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
+/** The assembly view's top-right tool row: Move, Rotate and Color Painting (GLGizmosManager.cpp:91-102). */
+export function AssemblyGizmoBar({
+  gizmo,
+  onGizmo,
+}: {
+  gizmo: GizmoMode | null;
+  onGizmo: (mode: GizmoMode | null) => void;
+}) {
+  const scene = useApp((state) => state.scene);
+  const selected = useApp((state) => state.selectedObject);
+  const names =
+    filamentNames(scene?.settings ?? null).length > 1 ? ["Move", "Rotate", "Color Painting"] : ["Move", "Rotate"];
+  return (
+    <div className="assembly-tools">
+      <Bar name="Gizmos">
+        {names.map((name) => {
+          const entry = GIZMOS.find(([label]) => label === name)!;
+          const [, key, file] = entry;
+          const mode = MODES[name];
+          return (
+            <Item
+              key={name}
+              name={name}
+              title={`${name} [${key}]`}
+              icon={file}
+              themePair
+              enabled={selected !== null}
+              pressed={gizmo === mode}
+              onClick={() => onGizmo(gizmo === mode ? null : mode)}
+            />
+          );
+        })}
+      </Bar>
+    </div>
+  );
+}
+
 /**
  * The Prepare canvas's overlay toolbars side by side at its top centre (`_render_overlay_toolbars`,
  * GLCanvas3D.cpp:10150-10165): the main toolbar (`_init_main_toolbar`, :7491-7664), the gizmo
