@@ -226,3 +226,77 @@ test("Save writes a dropped project's file", async ({ page }) => {
   expect(await positions(page, "dropped.3mf")).toContain(130);
   expect(await suggested(page)).toEqual([]);
 });
+
+const write = (page: Page, name: string, bytes: Buffer) =>
+  page.evaluate(
+    async ({ path, data }) => {
+      const handle = await (await navigator.storage.getDirectory()).getFileHandle(path, { create: true });
+      const stream = await handle.createWritable();
+      await stream.write(new Uint8Array(data));
+      await stream.close();
+    },
+    { path: name, data: [...bytes] },
+  );
+const recent = (page: Page) => page.getByRole("menu", { name: "Recent files", exact: true });
+async function openRecent(page: Page, name: string) {
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Recent files", exact: true }).hover();
+  await recent(page).getByRole("menuitem", { name, exact: true }).click();
+}
+async function saved(page: Page) {
+  await file(page, "Save Project");
+  await expect(title(page)).toHaveText("opened.3mf - Ares");
+}
+const permission = (page: Page, answer: PermissionState) =>
+  page.evaluate((state) => {
+    FileSystemHandle.prototype.requestPermission = async () => state;
+  }, answer);
+
+test("a recent project opens the file as it is on disk, and Save writes it", async ({ page }) => {
+  await start(page);
+  await open(page);
+  await move(page, 130);
+  await saved(page);
+  const earlier = await read(page, "opened.3mf");
+  await move(page, 140);
+  await saved(page);
+  await file(page, "New Project");
+  await expect(title(page)).toHaveText("Ares");
+  await write(page, "opened.3mf", earlier);
+  await openRecent(page, "opened.3mf");
+  await expect(title(page)).toHaveText("opened.3mf - Ares", { timeout: 60_000 });
+  await ready(page);
+  await page
+    .getByTestId("object-list")
+    .getByRole("treeitem", { name: /cube10\.stl/ })
+    .first()
+    .click();
+  await expect(page.getByRole("textbox", { name: "Position X", exact: true })).toHaveValue("130.00");
+  await move(page, 120);
+  await saved(page);
+  expect(await positions(page, "opened.3mf")).toContain(120);
+  expect(await suggested(page)).toEqual([]);
+});
+test("a recent project whose file is gone leaves the list", async ({ page }) => {
+  await start(page);
+  await open(page);
+  await file(page, "New Project");
+  await expect(title(page)).toHaveText("Ares");
+  await page.evaluate(async () => (await navigator.storage.getDirectory()).removeEntry("opened.3mf"));
+  await openRecent(page, "opened.3mf");
+  await expect(page.getByText("The project is no longer available.")).toBeVisible();
+});
+test("a recent project opens from the stored copy when the file may not be read", async ({ page }) => {
+  await start(page);
+  await open(page);
+  await file(page, "New Project");
+  await expect(title(page)).toHaveText("Ares");
+  await permission(page, "denied");
+  await openRecent(page, "opened.3mf");
+  await expect(title(page)).toHaveText("opened.3mf - Ares", { timeout: 60_000 });
+  await ready(page);
+  await permission(page, "granted");
+  await move(page, 130);
+  await file(page, "Save Project");
+  await expect.poll(() => suggested(page)).toHaveLength(1);
+});
