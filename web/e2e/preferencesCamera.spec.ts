@@ -183,6 +183,14 @@ test("mouse drag actions, orbit multiplier and free camera steer the camera", as
   expect((await camera(page)).target).not.toEqual(rightPanBefore.target);
 });
 
+/** One wheel step over the canvas; the camera has changed when it returns. */
+async function wheel(page: Page, point: { x: number; y: number }, before: Camera) {
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(async () => (await camera(page)).distance).not.toBe(before.distance);
+  return camera(page);
+}
+
 test("wheel zoom follows reverse zoom and zoom to mouse position", async ({ page }) => {
   test.setTimeout(180_000);
   await loadCube(page);
@@ -191,9 +199,7 @@ test("wheel zoom follows reverse zoom and zoom to mouse position", async ({ page
   await page.mouse.move(point.x, point.y);
   await resetView(page);
   const initial = await camera(page);
-  await page.mouse.wheel(0, -100);
-  await settled(page);
-  const zoomed = await camera(page);
+  const zoomed = await wheel(page, point, initial);
   expect(zoomed.distance / initial.distance).toBeCloseTo(0.9, 1);
   expect(zoomed.target).toEqual(initial.target);
 
@@ -202,9 +208,7 @@ test("wheel zoom follows reverse zoom and zoom to mouse position", async ({ page
   });
   await resetView(page);
   const reverseBefore = await camera(page);
-  await page.mouse.wheel(0, -100);
-  await settled(page);
-  const reversed = await camera(page);
+  const reversed = await wheel(page, point, reverseBefore);
   expect(reversed.distance / reverseBefore.distance).toBeCloseTo(1.1, 1);
   expect(reversed.target).toEqual(reverseBefore.target);
 
@@ -217,9 +221,8 @@ test("wheel zoom follows reverse zoom and zoom to mouse position", async ({ page
   await page.mouse.move(point.x, point.y);
   const top = await camera(page);
   await page.mouse.wheel(0, -100);
-  await settled(page);
+  await expect.poll(async () => (await camera(page)).distance / top.distance).toBeCloseTo(0.9, 1);
   const toward = await camera(page);
-  expect(toward.distance / top.distance).toBeCloseTo(0.9, 1);
   expect(toward.target[0]).toBeGreaterThan(top.target[0]);
   expect(toward.target[1]).toBeLessThan(top.target[1]);
 });
