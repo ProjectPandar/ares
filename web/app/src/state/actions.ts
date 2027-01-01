@@ -42,6 +42,7 @@ import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { setSliceResult } from "./gcodeExport";
 import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
+import { previewOnly } from "./previewOnly";
 import { type SlicedPlate, useApp } from "./store";
 import { firstString, stringList } from "../sidebar/options";
 export { setMode, setTheme, showFieldError } from "./appearance";
@@ -149,6 +150,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
         ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
         : {}),
       file: { kind: "single", name: file.name, bytes },
+      previewOnly: null,
       scene,
       sessionSettings: scene.settings ?? null,
       plater,
@@ -228,6 +230,7 @@ export async function newProject() {
     ...(selection ? { presetSelection: withoutProject(selection) } : { compatible: null, printerPanel: null }),
     file: null,
     scene: null,
+    previewOnly: null,
     sessionSettings: null,
     plater: null,
     loadingFile: false,
@@ -265,6 +268,7 @@ export function selectObject(id: number | null) {
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {
   const { currentPlate, liveValidation } = useApp.getState();
+  if (previewOnly(useApp.getState())) return;
   if (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result)) return;
   await slicePlates([currentPlate]);
 }
@@ -273,6 +277,7 @@ export async function slicePlate() {
  * each plate in turn, ending on the last; plates without instances have nothing to slice.
  */
 export async function sliceAllPlates() {
+  if (previewOnly(useApp.getState())) return;
   const { scene } = useApp.getState();
   const nonempty = scene?.plates.flatMap(({ instances }, index) => (instances.length ? [index] : [])) ?? [];
   if (nonempty.length > 1) useApp.setState({ allPlatesStats: true });
@@ -281,6 +286,7 @@ export async function sliceAllPlates() {
 
 /** The plate toolbar's all-plates statistics item: select it and run Slice All (`GLCanvas3D.cpp:10780-10790`). */
 export async function openAllPlatesStats() {
+  if (previewOnly(useApp.getState())) return;
   const { scene, plateSlices, plateErrors, allPlatesStats, slice } = useApp.getState();
   if (!scene || slice.status === "slicing") return;
   const state = allPlatesState({

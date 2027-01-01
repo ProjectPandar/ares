@@ -10,6 +10,8 @@ import { openGcodeFile } from "./gcodeOpen";
 import { addGeometryBatch, errorText, loadJobs, type GeometryInput, type LoadOptions } from "./loadGeometry";
 import { savedStepImportOptions } from "./stepImport";
 import { currentPreferences, threeMfLoadAction } from "./preferenceActions";
+import { PREVIEW_ONLY_IMPORT_MESSAGE, previewOnly } from "./previewOnly";
+import { showNotice } from "./unsavedChanges";
 import { withUnsavedProjectConfirm } from "./projectClose";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -120,8 +122,15 @@ export async function addModels(files: File[]) {
 }
 
 /** The input wrapper with lazy OpenSCAD ZIP/folder resolution and the ZIP archive dialog. */
+async function refusePreviewOnlyImport() {
+  if (!previewOnly(useApp.getState())) return false;
+  await showNotice("Add Models", PREVIEW_ONLY_IMPORT_MESSAGE);
+  return true;
+}
+
 export async function importPathFiles(items: readonly PathFile[], origin: "import" | "drop" = "import") {
   if (!items.length) return;
+  if (!items.every(({ file }) => isGcodeFile(file.name)) && (await refusePreviewOnlyImport())) return;
   const zipPath = (item: PathFile) => item.path || item.file.name;
   const zips = items.filter((item) => isZip(zipPath(item)));
   const others = items.filter((item) => !isZip(zipPath(item)));
@@ -151,6 +160,7 @@ const loadLabel = (files: readonly File[]) =>
 
 /** `Plater::load_files(wxArrayString)` with ZIP archives among the files (`Plater.cpp:18806-18973`). */
 export async function importZipFiles(chosen: readonly File[], origin: "import" | "drop") {
+  if (await refusePreviewOnlyImport()) return;
   const files = chosen.filter(({ name }) => SUPPORTED.test(name));
   const step: UndoStep = { label: loadLabel(files) };
   files.sort(compareBytes);

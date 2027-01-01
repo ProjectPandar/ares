@@ -208,6 +208,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
         !s.loadingFile &&
         !s.printerSelectionPending &&
         s.slice.status !== "slicing" &&
+        !s.previewOnly &&
         !!host().navigate
       );
     },
@@ -442,8 +443,14 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   }),
   PrintPlate: action({
     available: () => {
-      const slice = state().slice;
-      return slice.status === "done" && sliceReadyForPrint(slice.gcodeCheckResult) && !!host().sendToPrinter;
+      const current = state();
+      const slice = current.slice;
+      return (
+        !current.previewOnly &&
+        slice.status === "done" &&
+        sliceReadyForPrint(slice.gcodeCheckResult) &&
+        !!host().sendToPrinter
+      );
     },
     run: () => host().sendToPrinter!(),
   }),

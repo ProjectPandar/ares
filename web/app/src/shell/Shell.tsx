@@ -122,7 +122,11 @@ export function Shell() {
         },
         openProjectDialog: () => projectInput.current?.click(),
         openImportDialog: () => importInput.current?.click(),
-        sendToPrinter: () => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send"),
+        sendToPrinter: () => {
+          const state = useApp.getState();
+          if (state.previewOnly) return;
+          setCloudDialog(state.cloud ? "send" : "sign-in-to-send");
+        },
         navigate: (target) => void router.navigate({ to: target }),
       }),
     [router],

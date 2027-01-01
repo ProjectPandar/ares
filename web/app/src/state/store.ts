@@ -167,6 +167,8 @@ export interface AppState {
   projectName: string | null;
   /** The project's 3MF file stem (`get_project_filename`): null for a new project. */
   projectFile: string | null;
+  /** An opened `.gcode` preview project (`Plater::m_only_gcode`): its file name, or null. */
+  previewOnly: { file: string } | null;
   /** ProjectDirtyStateManager's current dirty flag, for the title `*` and Save enablement. */
   projectDirty: boolean;
   /** The undo stack differs from its saved position (`isUndoStackModified`). */
@@ -379,6 +381,7 @@ export const useApp = create<AppState>(() => ({
   file: null,
   projectName: null,
   projectFile: null,
+  previewOnly: null,
   projectDirty: false,
   undoModified: false,
   closeProjectPrompt: null,

@@ -213,6 +213,7 @@ export async function addGeometryBatch(
       };
       useApp.setState({
         plater: opened,
+        previewOnly: null,
         scene: { ...scene, format: sceneFormat(inputs), settings: null },
         sessionSettings: scene.settings ?? null,
         currentPlate: 0,
@@ -271,7 +272,7 @@ export async function addGeometryBatch(
     }
     const created = refreshed.objects.filter(({ id }) => !previous.has(id));
     useApp.setState({
-      ...(candidateFile ? { file: candidateFile } : {}),
+      ...(candidateFile ? { file: candidateFile, previewOnly: null } : {}),
       selectedObject: candidateFile ? null : (created[0]?.id ?? null),
       selectedInstance: null,
       filamentSelection: candidateFile ? [] : created.map(({ id }) => ({ object: id })),

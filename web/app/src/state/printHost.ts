@@ -6,6 +6,7 @@
 import { gcodeFileName } from "./actions";
 import { type HubPrinter, tenantRequest } from "./cloud";
 import { sliceReadyForPrint } from "./sliceCheck";
+import { previewOnly } from "./previewOnly";
 import { projectBytes } from "./saveProject";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -23,6 +24,7 @@ export interface PrintOptions {
 
 /** Why the current plate cannot be sent to `printer`, if it cannot. */
 export function sendBlocker(printer: HubPrinter): string | undefined {
+  if (previewOnly(useApp.getState())) return "Unavailable in preview mode.";
   const { slice, scene } = useApp.getState();
   if (slice.status !== "done") return "Slice the plate first.";
   if (!sliceReadyForPrint(slice.gcodeCheckResult))
@@ -34,6 +36,7 @@ export function sendBlocker(printer: HubPrinter): string | undefined {
 
 /** Uploads the current plate to `printer` as a Hub print job. */
 export async function sendPlate(printer: HubPrinter, options: PrintOptions) {
+  if (previewOnly(useApp.getState())) throw new Error("Unavailable in preview mode.");
   const { slice, scene, currentPlate } = useApp.getState();
   if (slice.status !== "done") throw new Error("Slice the plate first.");
   if (!sliceReadyForPrint(slice.gcodeCheckResult))

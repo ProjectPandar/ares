@@ -95,6 +95,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
     useApp.setState({
       presetSelection: nextSelection,
       file: modelFile,
+      previewOnly: null,
       scene,
       sessionSettings: finished.settings ?? null,
       plater,

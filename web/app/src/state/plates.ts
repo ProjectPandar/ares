@@ -9,6 +9,7 @@ import type {
 } from "@ares-slicer/wasm";
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
+import { previewOnly } from "./previewOnly";
 import { invalidatedSlices, useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 import { mergeWipeTowerNotices } from "./platesNotices";
@@ -21,8 +22,9 @@ export const MAX_PLATES = 36;
  * shows its latest slice (`update_slicing_context_to_current_plate`, Plater.cpp:18185-18189).
  */
 export async function selectPlate(index: number) {
-  const { plater, plateSlices, slice } = useApp.getState();
-  if (!plater || slice.status === "slicing") return;
+  const state = useApp.getState();
+  const { plater, plateSlices, slice } = state;
+  if (!plater || slice.status === "slicing" || previewOnly(state)) return;
   const sliced = plateSlices[index];
   // Send the worker switch before any preview request and publish the plate at once,
   // so a menu action opened by the same click targets the new current plate.

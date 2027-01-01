@@ -6,6 +6,7 @@ import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
+import { previewOnly } from "./previewOnly";
 import { sliceReadyForPrint } from "./sliceCheck";
 import { useApp } from "./store";
 
@@ -61,6 +62,7 @@ export async function exportStl(
   const selectedFile = useApp.getState().file;
   await opening;
   const state = useApp.getState();
+  if (previewOnly(state)) return;
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   const plater = state.plater;
   useApp.setState({ exportNotices: [] });
@@ -87,6 +89,7 @@ export async function exportGeneric3mf() {
   const selectedFile = useApp.getState().file;
   await opening;
   const state = useApp.getState();
+  if (previewOnly(state)) return;
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   const { file, plater } = state;
   useApp.setState({ exportNotices: [] });
@@ -130,7 +133,7 @@ type WindowExportState = ReturnType<typeof useApp.getState>;
 /** `can_export_gcode` / `can_export_all_gcode` (`MainFrame.cpp:2062-2096` at v2.5.5). */
 export function canExportSlicedFile(state: WindowExportState, all: boolean): boolean {
   const { plater, scene, slice, plateSlices, currentPlate } = state;
-  if (!plater || !scene?.objects.length || slice.status === "slicing") return false;
+  if (previewOnly(state) || !plater || !scene?.objects.length || slice.status === "slicing") return false;
   const plateReady = (sliced: (typeof plateSlices)[number] | undefined) =>
     sliced !== undefined &&
     sliced.gcode.length > 0 &&
@@ -165,6 +168,7 @@ export async function exportSlicedFile(all: boolean) {
   const selectedFile = useApp.getState().file;
   await opening;
   const state = useApp.getState();
+  if (previewOnly(state)) return;
   if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
   if (!canExportSlicedFile(state, all)) return;
   const plater = state.plater;

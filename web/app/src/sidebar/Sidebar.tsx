@@ -21,6 +21,7 @@ export function Sidebar() {
   const scene = useApp((state) => state.scene);
   const sessionSettings = useApp((state) => state.sessionSettings);
   const selection = useApp((state) => state.presetSelection);
+  const previewOnly = useApp((state) => state.previewOnly);
   const settings = scene?.settings ?? (selection ? sessionSettings : null);
   const [tab, setTab] = useState<SettingsTab | null>(null);
   const optionJump = useApp((state) => state.optionJump);
@@ -59,6 +60,7 @@ export function Sidebar() {
     }
     setTab(next);
   };
+  if (previewOnly) return null;
   return (
     <>
       <button

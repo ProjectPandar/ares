@@ -64,7 +64,7 @@ export function FileMenu({
   const saveReason = saveProjectBlocker(state);
   const save = saveReason || !projectDirty ? undefined : () => void saveProject();
   const saveAs = saveReason ? undefined : () => void promptSaveProjectAs();
-  const canExportModel = !!state.plater && !!state.scene?.objects.length;
+  const canExportModel = !state.previewOnly && !!state.plater && !!state.scene?.objects.length;
   const canExportSliced = canExportSlicedFile(state, false);
   const canExportAllSliced = canExportSlicedFile(state, true);
 
@@ -167,11 +167,13 @@ export function FileMenu({
         {
           label: "Export toolpaths as OBJ…",
           run:
-            previewShown && slice.status === "done" && toolpathsExportable
+            !state.previewOnly && previewShown && slice.status === "done" && toolpathsExportable
               ? () => void exportToolpathsObj()
               : undefined,
           reason:
-            previewShown && slice.status === "done" && toolpathsExportable ? undefined : "No toolpaths in the preview.",
+            !state.previewOnly && previewShown && slice.status === "done" && toolpathsExportable
+              ? undefined
+              : "No toolpaths in the preview.",
         },
         { label: "Export Preset Bundle…", reason: "Preset bundle export is not available yet." },
       ],

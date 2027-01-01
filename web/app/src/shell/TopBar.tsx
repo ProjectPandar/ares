@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { exportAllGcode, exportGcode, setTheme, sliceAllPlates, slicePlate } from "../state/actions";
+import { exportAllGcode, exportGcode, newProject, setTheme, sliceAllPlates, slicePlate } from "../state/actions";
 import { importFiles, importZipFiles, openProjectFile } from "../state/loadFiles";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { liveValidationHasError } from "../state/liveValidation";
@@ -13,6 +13,7 @@ import { FileMenu } from "./FileMenu";
 import { MoonIcon, OrcaIcon, SunIcon } from "./icons";
 import { SplitAction, type ToolbarAction } from "./SplitAction";
 import { MainMenu } from "./MainMenu";
+import { PreviewOnlyPrepareDialog } from "./PreviewOnlyPrepareDialog";
 import { shortcutDisplay } from "../shortcuts/labels";
 
 /** BBLTopbar: the File and Cloud menus and the project title. */
@@ -33,7 +34,8 @@ export function TitleBar({
   onSignIn: () => void;
   onPreferences: () => void;
 }) {
-  const { theme, file, projectName, projectDirty } = useApp();
+  const { theme, file, projectName, projectDirty, previewOnly } = useApp();
+  const title = previewOnly ? previewOnly.file.replace(/\.gcode$/i, "") : (projectName ?? file?.name);
   const presetInput = useRef<HTMLInputElement>(null);
   return (
     <header className="titlebar">
@@ -100,7 +102,7 @@ export function TitleBar({
         />
       </div>
       <span className="titlebar-title">
-        {(projectName ?? file?.name) ? `${projectDirty ? "*" : ""}${projectName ?? file!.name} - Ares` : "Ares"}
+        {title ? `${projectDirty && !previewOnly ? "*" : ""}${title} - Ares` : "Ares"}
       </span>
       <div className="titlebar-right">
         <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} onPreferences={onPreferences} />
@@ -188,7 +190,9 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
     printerSelectionPending,
     liveValidation,
     currentPlate,
+    previewOnly,
   } = useApp();
+  const [prepareFile, setPrepareFile] = useState<string | null>(null);
   const slicing = slice.status === "slicing";
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
   const multiPlate = (scene?.plates.length ?? 0) > 1;
@@ -198,32 +202,42 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
     void start();
     void navigate({ to: "/preview" });
   };
-  const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
+  const sliceDisabled =
+    !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null || previewOnly !== null;
   const slicePlateDisabled =
     sliceDisabled || (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result));
   const outputActions: [ToolbarAction, ...ToolbarAction[]] = [
     {
       label: "Export G-code file",
       run: exportGcode,
-      disabled: slice.status !== "done",
+      disabled: slice.status !== "done" || previewOnly !== null,
     },
     {
       label: "Print plate",
       run: onPrint,
-      disabled: slice.status !== "done" || !sliceReadyForPrint(slice.gcodeCheckResult),
+      disabled: slice.status !== "done" || !sliceReadyForPrint(slice.gcodeCheckResult) || previewOnly !== null,
     },
   ];
   if (multiPlate) {
     outputActions.push({
       label: "Export all",
       run: exportAllGcode,
-      disabled: slicing || Object.keys(plateSlices).length === 0,
+      disabled: slicing || Object.keys(plateSlices).length === 0 || previewOnly !== null,
     });
   }
   return (
     <nav className="tabbar">
       <div className="tabbar-tabs">
-        <Link to="/prepare" className="tab" activeProps={{ className: "tab active" }}>
+        <Link
+          to="/prepare"
+          className="tab"
+          activeProps={{ className: "tab active" }}
+          onClick={(event) => {
+            if (!previewOnly) return;
+            event.preventDefault();
+            setPrepareFile(previewOnly.file);
+          }}
+        >
           <OrcaIcon name="tab_3d_active" size={20} /> Prepare
         </Link>
         <Link to="/preview" className="tab" activeProps={{ className: "tab active" }}>
@@ -269,6 +283,16 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
         )}
         <SplitAction label="Output" actions={outputActions} />
       </div>
+      {prepareFile && (
+        <PreviewOnlyPrepareDialog
+          file={prepareFile}
+          onNo={() => setPrepareFile(null)}
+          onYes={() => {
+            setPrepareFile(null);
+            void newProject().then(() => navigate({ to: "/prepare" }));
+          }}
+        />
+      )}
     </nav>
   );
 }

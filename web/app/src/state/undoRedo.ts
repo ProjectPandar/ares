@@ -11,6 +11,7 @@ import type { FilamentSelection } from "./filamentAssignment";
 import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 import { currentSelectionMode, setSelectionMode, type SelectionMode } from "./selectionMode";
 import { applyLayout } from "./plates";
+import { previewOnly } from "./previewOnly";
 import { useApp } from "./store";
 
 interface Snapshot {
@@ -193,8 +194,9 @@ export async function leaveGizmo() {
 
 /** Undo and redo wait for a running arrange (`undo_redo_blocked_by_job`), restore, and slice. */
 function blocked() {
-  const { plater, arranging, slice } = useApp.getState();
-  return !plater || restoring || arranging || slice.status === "slicing";
+  const state = useApp.getState();
+  const { plater, arranging, slice } = state;
+  return !plater || restoring || arranging || slice.status === "slicing" || previewOnly(state);
 }
 
 const before = (index: number) => {
