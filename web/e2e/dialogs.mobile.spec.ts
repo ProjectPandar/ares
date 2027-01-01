@@ -4,60 +4,11 @@ import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
+import { misfits } from "./touch";
 
 const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
 const STEP = fileURLToPath(new URL("../../tests/parity/export-stl-direct/cube.step", import.meta.url));
 const DIR = fileURLToPath(new URL("../../target/web-e2e/phone-dialogs/", import.meta.url));
-
-/** What a finger cannot use in `dialog`: parts off the screen, sideways scrolling, covered buttons, controls below 44 x 44, text touching its control. */
-const misfits = (dialog: Locator) =>
-  dialog.evaluate((element) => {
-    const faults: string[] = [];
-    const name = (part: Element) =>
-      part.getAttribute("aria-label") ?? part.textContent?.trim().slice(0, 30) ?? part.tagName;
-    const { left, top, right, bottom } = element.getBoundingClientRect();
-    if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight)
-      faults.push(`box ${[left, top, right, bottom].map(Math.round)} on ${innerWidth} x ${innerHeight}`);
-    for (const part of [element, ...element.querySelectorAll<HTMLElement>("*")])
-      if (
-        !part.classList.contains("object-table-grid") &&
-        part.scrollWidth > part.clientWidth + 1 &&
-        /auto|scroll/.test(getComputedStyle(part).overflowX)
-      )
-        faults.push(`sideways: ${part.className} ${part.scrollWidth} in ${part.clientWidth}`);
-    for (const button of element.querySelectorAll<HTMLElement>(".dialog-header button, .dialog-footer button")) {
-      const box = button.getBoundingClientRect();
-      if (!button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)))
-        faults.push(`covered: ${name(button)}`);
-    }
-    const controls =
-      "button, a[href], input:not([type=hidden], [type=file]), select, textarea, [role=slider], [role=tab]";
-    for (const control of element.querySelectorAll<HTMLElement>(controls)) {
-      const target = control.matches("input[type=checkbox], input[type=radio]")
-        ? (control.closest("label") ?? control)
-        : control;
-      const { width, height } = target.getBoundingClientRect();
-      if (width && height && getComputedStyle(target).visibility === "visible" && (width < 44 || height < 44))
-        faults.push(`small: ${name(target)} ${Math.round(width)} x ${Math.round(height)}`);
-    }
-    for (const label of element.querySelectorAll("label")) {
-      const control = label.querySelector("input:not([type=file]), select, textarea");
-      if (!control) continue;
-      const box = control.getBoundingClientRect();
-      const texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
-      while (texts.nextNode()) {
-        if (!texts.currentNode.textContent!.trim()) continue;
-        const range = document.createRange();
-        range.selectNodeContents(texts.currentNode);
-        for (const line of range.getClientRects()) {
-          const gap = Math.max(line.left - box.right, box.left - line.right);
-          if (line.bottom > box.top + 4 && line.top < box.bottom - 4 && gap < 4)
-            faults.push(`touching: ${name(label)} ${Math.round(gap)}`);
-        }
-      }
-    }
-    return faults;
-  });
 
 async function sidebar(page: Page) {
   const panel = page.getByTestId("sidebar");

@@ -14,7 +14,7 @@ type Frame = Point[];
  * are not active browser pointers, so `setPointerCapture` would throw
  * NotFoundError; capture calls for them are no-ops while the frames play.
  */
-export async function gesture(page: Page, frames: Frame[]) {
+export async function gesture(page: Page, frames: Frame[], rest = 0) {
   const browser = page.context().browser()!.browserType().name();
   if (browser === "chromium") {
     const cdp = await page.context().newCDPSession(page);
@@ -23,79 +23,62 @@ export async function gesture(page: Page, frames: Frame[]) {
     for (const frame of frames.slice(1)) {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(frame) });
     }
+    await page.waitForTimeout(rest);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await cdp.detach();
     return "cdp-touch";
   }
-  await page.evaluate((played) => {
-    const target = document.elementFromPoint(played[0][0].x, played[0][0].y)!;
-    const { setPointerCapture, releasePointerCapture } = Element.prototype;
-    const synthetic = (id: number) => id >= 100 && id < 100 + played[0].length;
-    Element.prototype.setPointerCapture = function (id) {
-      if (!synthetic(id)) setPointerCapture.call(this, id);
-    };
-    Element.prototype.releasePointerCapture = function (id) {
-      if (!synthetic(id)) releasePointerCapture.call(this, id);
-    };
-    const fire = (type: string, frame: Point[]) =>
-      frame.forEach(({ x, y }, index) =>
+  await page.evaluate(
+    async ([played, ms]) => {
+      const target = document.elementFromPoint(played[0][0].x, played[0][0].y)!;
+      const { setPointerCapture, releasePointerCapture } = Element.prototype;
+      const synthetic = (id: number) => id >= 100 && id < 100 + played[0].length;
+      Element.prototype.setPointerCapture = function (id) {
+        if (!synthetic(id)) setPointerCapture.call(this, id);
+      };
+      Element.prototype.releasePointerCapture = function (id) {
+        if (!synthetic(id)) releasePointerCapture.call(this, id);
+      };
+      const fire = (type: string, frame: Point[]) =>
+        frame.forEach(({ x, y }, index) =>
+          target.dispatchEvent(
+            new PointerEvent(type, {
+              pointerId: 100 + index,
+              pointerType: "touch",
+              isPrimary: index === 0,
+              clientX: x,
+              clientY: y,
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              buttons: type === "pointerup" ? 0 : 1,
+              button: 0,
+            }),
+          ),
+        );
+      fire("pointerdown", played[0]);
+      for (const frame of played.slice(1)) fire("pointermove", frame);
+      await new Promise((done) => setTimeout(done, ms));
+      fire("pointerup", played.at(-1)!);
+      // The click that follows one finger that did not move.
+      if (ms > 0 && played.length === 1 && played[0].length === 1)
         target.dispatchEvent(
-          new PointerEvent(type, {
-            pointerId: 100 + index,
-            pointerType: "touch",
-            isPrimary: index === 0,
-            clientX: x,
-            clientY: y,
+          new MouseEvent("click", {
             bubbles: true,
             cancelable: true,
-            composed: true,
-            buttons: type === "pointerup" ? 0 : 1,
-            button: 0,
+            clientX: played[0][0].x,
+            clientY: played[0][0].y,
           }),
-        ),
-      );
-    fire("pointerdown", played[0]);
-    for (const frame of played.slice(1)) fire("pointermove", frame);
-    fire("pointerup", played.at(-1)!);
-    Object.assign(Element.prototype, { setPointerCapture, releasePointerCapture });
-  }, frames);
+        );
+      Object.assign(Element.prototype, { setPointerCapture, releasePointerCapture });
+    },
+    [frames, rest] as const,
+  );
   return "synthetic-pointer";
 }
 
-/** One finger that rests on a point for `ms` and then leaves. */
-export async function hold(page: Page, { x, y }: Point, ms: number) {
-  if (page.context().browser()!.browserType().name() === "chromium") {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 0 }] });
-    await page.waitForTimeout(ms);
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await cdp.detach();
-    return;
-  }
-  const fire = (type: string, buttons: number) =>
-    page.evaluate(
-      ([kind, pressed, left, top]) => {
-        const init = {
-          pointerId: 100,
-          pointerType: "touch",
-          isPrimary: true,
-          button: 0,
-          buttons: pressed as number,
-          clientX: left as number,
-          clientY: top as number,
-          bubbles: true,
-          cancelable: true,
-          composed: true,
-        };
-        document.elementFromPoint(left as number, top as number)!.dispatchEvent(new PointerEvent(kind as string, init));
-      },
-      [type, buttons, x, y] as const,
-    );
-  await fire("pointerdown", 1);
-  await page.waitForTimeout(ms);
-  await fire("pointerup", 0);
-  await fire("click", 0);
-}
+/** One finger that rests on a point for ms and then leaves. */
+export const hold = (page: Page, point: Point, ms: number) => gesture(page, [[point]], ms);
 
 const steps = (count: number) => Array.from({ length: count + 1 }, (_, index) => index / count);
 
@@ -225,3 +208,53 @@ export async function expectNoOverlap(page: Page, allowed: string[]) {
   expect.soft(centre, "nothing covers the 3D view centre").toBe("CANVAS");
   return boxes.map(({ id }) => id);
 }
+
+/** What a finger cannot use in `dialog`: parts off the screen, sideways scrolling, covered buttons, controls below 44 x 44, text touching its control. */
+export const misfits = (dialog: Locator) =>
+  dialog.evaluate((element) => {
+    const faults: string[] = [];
+    const name = (part: Element) =>
+      part.getAttribute("aria-label") ?? part.textContent?.trim().slice(0, 30) ?? part.tagName;
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight)
+      faults.push(`box ${[left, top, right, bottom].map(Math.round)} on ${innerWidth} x ${innerHeight}`);
+    for (const part of [element, ...element.querySelectorAll<HTMLElement>("*")])
+      if (
+        !part.classList.contains("object-table-grid") &&
+        part.scrollWidth > part.clientWidth + 1 &&
+        /auto|scroll/.test(getComputedStyle(part).overflowX)
+      )
+        faults.push(`sideways: ${part.className} ${part.scrollWidth} in ${part.clientWidth}`);
+    for (const button of element.querySelectorAll<HTMLElement>(".dialog-header button, .dialog-footer button")) {
+      const box = button.getBoundingClientRect();
+      if (!button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)))
+        faults.push(`covered: ${name(button)}`);
+    }
+    const controls =
+      "button, a[href], input:not([type=hidden], [type=file]), select, textarea, [role=slider], [role=tab]";
+    for (const control of element.querySelectorAll<HTMLElement>(controls)) {
+      const target = control.matches("input[type=checkbox], input[type=radio]")
+        ? (control.closest("label") ?? control)
+        : control;
+      const { width, height } = target.getBoundingClientRect();
+      if (width && height && getComputedStyle(target).visibility === "visible" && (width < 44 || height < 44))
+        faults.push(`small: ${name(target)} ${Math.round(width)} x ${Math.round(height)}`);
+    }
+    for (const label of element.querySelectorAll("label")) {
+      const control = label.querySelector("input:not([type=file]), select, textarea");
+      if (!control) continue;
+      const box = control.getBoundingClientRect();
+      const texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        if (!texts.currentNode.textContent!.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        for (const line of range.getClientRects()) {
+          const gap = Math.max(line.left - box.right, box.left - line.right);
+          if (line.bottom > box.top + 4 && line.top < box.bottom - 4 && gap < 4)
+            faults.push(`touching: ${name(label)} ${Math.round(gap)}`);
+        }
+      }
+    }
+    return faults;
+  });
