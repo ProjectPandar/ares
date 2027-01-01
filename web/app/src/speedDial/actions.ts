@@ -8,7 +8,7 @@ export interface SpeedDialAction extends SearchableAction {
   group: string;
   icon: string;
   source: string;
-  run: () => void | Promise<void>;
+  run: (param?: string) => void | Promise<void>;
 }
 
 export function speedDialPool(): SpeedDialAction[] {

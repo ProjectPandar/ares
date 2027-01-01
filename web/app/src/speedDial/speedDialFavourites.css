@@ -175,3 +175,7 @@
     min-height: 44px;
   }
 }
+
+.sd-tab-tile img {
+  filter: brightness(0) invert(0.58);
+}

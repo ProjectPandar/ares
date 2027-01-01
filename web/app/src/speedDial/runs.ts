@@ -24,6 +24,7 @@ import { addPrimitive } from "../state/primitiveSize";
 import { promptSaveProjectAs, saveProject } from "../state/saveProject";
 import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
+import { moveLayerThumb } from "../state/previewActions";
 import { exportToolpathsObj } from "../state/toolpathExport";
 import type { SpeedDialCommandId } from "./catalog";
 
@@ -58,7 +59,31 @@ function splitReady(current: AppState) {
   );
 }
 
-export const runs: Record<SpeedDialCommandId, () => void | Promise<void>> = {
+function goToLayer(param = "") {
+  const pct = Number.parseFloat(param);
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) return;
+  shortcutHost().navigate!("/preview");
+  const current = state();
+  const toolpaths = current.slice.status === "done" ? current.slice.toolpaths : null;
+  if (!toolpaths || toolpaths.layerZs.length === 0) return;
+  const max = toolpaths.layerZs.length - 1;
+  moveLayerThumb(1, Math.round((pct / 100) * max));
+}
+
+function goToTab(id = "") {
+  if (id === "prepare") shortcutHost().navigate!("/prepare");
+  else if (id === "preview") shortcutHost().navigate!("/preview");
+}
+
+function mirror(axis: 0 | 1 | 2) {
+  const current = state();
+  const index = selectedObjectIndex(current);
+  if (index !== null) void mirrorInstance({ object: index, instance: selectedInstance(current) }, axis);
+}
+
+export const runs: Record<SpeedDialCommandId, (param?: string) => void | Promise<void>> = {
+  go_to_layer: goToLayer,
+  go_to_tab: goToTab,
   slice_and_preview: () => {
     void slicePlate();
     shortcutHost().navigate!("/preview");
@@ -86,21 +111,9 @@ export const runs: Record<SpeedDialCommandId, () => void | Promise<void>> = {
   view_fit_bed: () => shortcutHost().fitBed!(),
   obj_delete: () => void deleteSelection(),
   obj_delete_all: () => void deleteAllObjects(),
-  obj_mirror_x: () => {
-    const current = state();
-    const index = selectedObjectIndex(current);
-    if (index !== null) void mirrorInstance({ object: index, instance: selectedInstance(current) }, 0);
-  },
-  obj_mirror_y: () => {
-    const current = state();
-    const index = selectedObjectIndex(current);
-    if (index !== null) void mirrorInstance({ object: index, instance: selectedInstance(current) }, 1);
-  },
-  obj_mirror_z: () => {
-    const current = state();
-    const index = selectedObjectIndex(current);
-    if (index !== null) void mirrorInstance({ object: index, instance: selectedInstance(current) }, 2);
-  },
+  obj_mirror_x: () => mirror(0),
+  obj_mirror_y: () => mirror(1),
+  obj_mirror_z: () => mirror(2),
   obj_split_objects: () => {
     const current = state();
     const split = splitReady(current) ? splitAvailability(current.scene, splitTargets(current)) : null;

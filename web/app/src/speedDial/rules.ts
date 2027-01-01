@@ -1,4 +1,5 @@
 import { K_FAV_LIMIT, ROW_H, SECTION_H, type SearchableAction } from "./types";
+import { fuzzyRanges } from "./fuzzy";
 import { searchActions } from "./search";
 
 export * from "./types";
@@ -153,4 +154,50 @@ export function revealTarget(total: number, fromIndex: number, size: number): nu
 
 export function spacerHeight(total: number, rendered: number, totalSections: number, renderedSections: number): number {
   return Math.max(0, total - rendered) * ROW_H + Math.max(0, totalSections - renderedSections) * SECTION_H;
+}
+
+export interface TabOption {
+  id: string;
+  title?: string;
+  icon?: string;
+}
+
+export function tabTitle(tab: TabOption): string {
+  const title = tab.title ? tab.title.trim() : "";
+  return title || prettySource(tab.id);
+}
+
+export function filterTabs<T extends TabOption>(tabs: readonly T[], query: string): T[] {
+  const q = query.trim();
+  if (!q) return [...tabs];
+  return tabs.filter((tab) => !!(fuzzyRanges(tabTitle(tab), q, false) || fuzzyRanges(tab.id, q, false)));
+}
+
+const PHASE_CLICK_GRACE_MS = 500;
+
+export function phaseClickIgnored(now: number, enteredAt: number): boolean {
+  return enteredAt > 0 && now - enteredAt < PHASE_CLICK_GRACE_MS;
+}
+
+export function clampIndex(index: number, length: number): number {
+  return Math.max(0, Math.min(index, Math.max(0, length - 1)));
+}
+
+export function phasePlaceholder(phase: string): string {
+  return phase === "percent" ? "Go to layer % (0-100)" : phase === "tab" ? "Go to tab" : "Search actions";
+}
+
+export function phaseCount(
+  phase: string,
+  query: string,
+  tabCount: number,
+  poolCount: number,
+  shown: number,
+): string | null {
+  if (phase === "tab") {
+    if (!tabCount) return null;
+    return query.trim() ? `Matching tabs: ${tabCount}` : `Tabs: ${tabCount}`;
+  }
+  if (phase === "commands" && query.trim() && shown) return resultCountText(poolCount, shown, query);
+  return null;
 }

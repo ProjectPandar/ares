@@ -1,42 +1,43 @@
-import { Fragment, type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { speedDialPool, type SpeedDialAction } from "./actions";
 import { recentActions, sortByFrecency } from "./config";
+import { aresTabs } from "./dynamic";
 import {
-  actionEyebrow,
+  clampIndex,
   commandList,
   commandSections,
   completionFor,
   favDigitFromEvent,
   favIndexForDigit,
+  filterTabs,
   K_FAV_LIMIT,
   K_ROWS,
   nextSel,
-  resultCountText,
+  phaseClickIgnored,
+  phaseCount,
+  phasePlaceholder,
   revealTarget,
   ROW_H,
   searchActions,
   shouldRenderActionList,
   spacerHeight,
   visibleFavourites,
+  type TabOption,
 } from "./rules";
 import { readSpeedDialConfig, recordActionRun, updateSpeedDialConfig } from "./storage";
-import { ActionRow, DetailFooter, FavMenu, FavTile, SearchHead } from "./SpeedDialParts";
+import { ALT_PREFIX, CTRL_PREFIX, DetailFooter, FavMenu, FavTile, SearchHead } from "./SpeedDialParts";
+import { SpeedDialList, type SpeedDialPhase } from "./SpeedDialList";
 import "./speedDial.css";
 import "./speedDialFavourites.css";
-
-function clampIndex(index: number, length: number) {
-  return Math.max(0, Math.min(index, Math.max(0, length - 1)));
-}
-
-const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
-const altPrefix = isMac ? "⌥+" : "Alt+";
-const ctrlPrefix = isMac ? "⌘+" : "Ctrl+";
 
 /** SpeedDialWebDialog's HTML page (`resources/web/dialog/SpeedDial`): a centred 540 px launcher. */
 export function SpeedDial({ onClose }: { onClose: () => void }) {
   const basePool = useMemo(() => speedDialPool(), []);
   const [openedAt] = useState(() => Math.floor(Date.now() / 1000));
   const [config, setConfig] = useState(readSpeedDialConfig);
+  const [phase, setPhase] = useState<SpeedDialPhase>("commands");
+  const [tabs, setTabs] = useState<TabOption[]>([]);
+  const phaseEnteredAt = useRef(0);
   const [query, setQuery] = useState("");
   const [selection, setSelection] = useState({ zone: "list", i: 0 });
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -56,26 +57,36 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
     () => recentActions(pool, config.stats, config.recentCount),
     [pool, config.stats, config.recentCount],
   );
-
-  const typed = shouldRenderActionList(query);
-  const search = useMemo(() => searchActions(pool, query), [pool, query]);
+  const typed = phase === "commands" && shouldRenderActionList(query);
+  const search = useMemo(() => searchActions(pool, phase === "commands" ? query : ""), [pool, phase, query]);
   const list = useMemo(
-    () => (typed ? search.list : commandList(pool, recents, query)),
-    [typed, search, pool, query, recents],
+    () => (phase === "commands" ? (typed ? search.list : commandList(pool, recents, query)) : []),
+    [phase, typed, search, pool, query, recents],
   );
-  const matchIndex = typed ? search.matchIndex : {};
-  const sections = typed ? null : commandSections(list, recents.length, query);
+  const tabList = useMemo(() => (phase === "tab" ? filterTabs(tabs, query) : []), [phase, tabs, query]);
+  const matchIndex = phase === "commands" && typed ? search.matchIndex : {};
+  const sections = phase === "commands" && !typed ? commandSections(list, recents.length, query) : null;
   const sectionCount = sections ? Object.keys(sections).length : 0;
-  const listIndex = selection.zone === "list" ? clampIndex(selection.i, list.length) : 0;
+  const listIndex = clampIndex(selection.i, list.length);
+  const tabIndex = clampIndex(selection.i, tabList.length);
   const favIndex = selection.zone === "fav" ? clampIndex(selection.i, favourites.length) : 0;
   const visibleEnd = Math.min(list.length, renderEnd);
   const renderedSections = sections ? Object.keys(sections).filter((key) => Number(key) < visibleEnd).length : 0;
-  const completion = typed && query && caretAtEnd && !/\s$/.test(query) ? completionFor(query, list) : null;
-  const selectedAction = selection.zone === "fav" ? byId.get(favourites[favIndex] ?? "") : list[listIndex];
+  const completion =
+    phase === "commands" && typed && query && caretAtEnd && !/\s$/.test(query) ? completionFor(query, list) : null;
+  const selectedAction =
+    phase !== "commands"
+      ? undefined
+      : selection.zone === "fav"
+        ? byId.get(favourites[favIndex] ?? "")
+        : list[listIndex];
   const hoveredAction = hoverId ? byId.get(hoverId) : undefined;
-  const detailAction = hoveredAction ?? (hoverId ? undefined : selectedAction);
-  const noMatches = !list.length;
-
+  const detailAction = phase === "commands" ? (hoveredAction ?? (hoverId ? undefined : selectedAction)) : undefined;
+  const spacer = spacerHeight(list.length, visibleEnd, sectionCount, renderedSections);
+  const favAction = selection.zone === "fav" ? selectedAction : undefined;
+  const menuIndex = favMenu ? favourites.indexOf(favMenu.id) : -1;
+  const placeholder = phasePlaceholder(phase);
+  const count = phaseCount(phase, query, tabList.length, pool.length, list.length);
   useEffect(() => {
     input.current?.focus();
   }, []);
@@ -100,10 +111,47 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
     input.current?.focus();
   };
 
-  const run = (action: SpeedDialAction) => {
+  const enterPhase = (next: "percent" | "tab") => {
+    setPhase(next);
+    setTabs(next === "tab" ? aresTabs() : []);
+    phaseEnteredAt.current = next === "tab" ? Date.now() : 0;
+    resetQuery("");
+    setCaretAtEnd(true);
+    input.current?.focus();
+  };
+
+  const exitPhase = () => {
+    setPhase("commands");
+    setTabs([]);
+    phaseEnteredAt.current = 0;
+    resetQuery("");
+    input.current?.focus();
+  };
+
+  const run = (action: SpeedDialAction, param?: string) => {
     setConfig(recordActionRun(action.id));
     onClose();
-    void action.run();
+    void action.run(param);
+  };
+
+  const activate = (action: SpeedDialAction) => {
+    if (action.input === "percent") enterPhase("percent");
+    else if (action.input === "tab") enterPhase("tab");
+    else run(action);
+  };
+
+  const runJumpToLayer = () => {
+    const text = query.trim();
+    if (!text) return;
+    const pct = Number.parseFloat(text);
+    if (!Number.isFinite(pct) || pct < 0 || pct > 100) return;
+    const action = pool.find((candidate) => candidate.input === "percent");
+    if (action) run(action, String(pct));
+  };
+
+  const jumpToTab = (tab: TabOption) => {
+    const action = pool.find((candidate) => candidate.input === "tab");
+    if (action) run(action, tab.id);
   };
 
   const toggleFavourite = (id: string) => {
@@ -155,41 +203,59 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (query) clear();
+      if (phase !== "commands") exitPhase();
+      else if (query) clear();
       else onClose();
       return;
     }
-    if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && completion) {
+    if (
+      event.key === "Tab" &&
+      phase === "commands" &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      completion
+    ) {
       event.preventDefault();
       event.stopPropagation();
       acceptCompletion();
       return;
     }
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b") {
+    if (
+      phase === "commands" &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === "b"
+    ) {
       event.preventDefault();
       event.stopPropagation();
       if (selectedAction) toggleFavourite(selectedAction.id);
       return;
     }
-    if (event.altKey && !event.ctrlKey && !event.metaKey) {
+    if (phase === "commands" && event.altKey && !event.ctrlKey && !event.metaKey) {
       const slot = favIndexForDigit(favDigitFromEvent(event));
       if (slot >= 0 && slot < favourites.length) {
         event.preventDefault();
         event.stopPropagation();
         const action = byId.get(favourites[slot]!);
-        if (action) run(action);
+        if (action) activate(action);
         return;
       }
     }
     const leftRight = event.key === "ArrowLeft" || event.key === "ArrowRight";
     if (event.key === "ArrowDown" || event.key === "ArrowUp" || (leftRight && selection.zone === "fav")) {
+      if (phase === "percent") return;
       event.preventDefault();
       event.stopPropagation();
+      const length = phase === "tab" ? tabList.length : list.length;
+      const currentIndex = phase === "tab" ? tabIndex : listIndex;
       const next = nextSel(
-        { zone: selection.zone, i: selection.zone === "fav" ? favIndex : listIndex },
+        { zone: selection.zone, i: selection.zone === "fav" ? favIndex : currentIndex },
         event.key,
-        list.length,
-        favourites.length,
+        length,
+        phase === "commands" ? favourites.length : 0,
       );
       setSelection(next);
       setHoverId(null);
@@ -200,7 +266,11 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
     if (event.key === "Enter") {
       event.preventDefault();
       event.stopPropagation();
-      if (selectedAction) run(selectedAction);
+      if (phase === "percent") runJumpToLayer();
+      else if (phase === "tab") {
+        const tab = tabList[tabIndex];
+        if (tab) jumpToTab(tab);
+      } else if (selectedAction) activate(selectedAction);
     }
   };
 
@@ -217,11 +287,6 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
     if (target > renderEnd) setRenderEnd(target);
   };
 
-  const visibleRows = list.slice(0, visibleEnd);
-  const spacer = spacerHeight(list.length, visibleEnd, sectionCount, renderedSections);
-  const favAction = selection.zone === "fav" ? selectedAction : undefined;
-  const menuIndex = favMenu ? favourites.indexOf(favMenu.id) : -1;
-
   return (
     <div
       className="speed-dial-layer"
@@ -237,8 +302,8 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
             {flash}
           </div>
         )}
-        {favAction && <div className="sd-fav-eyebrow">{favAction.title}</div>}
-        {favourites.length > 0 && (
+        {phase === "commands" && favAction && <div className="sd-fav-eyebrow">{favAction.title}</div>}
+        {phase === "commands" && favourites.length > 0 && (
           <div className="sd-fav-bar" data-testid="speed-dial-favourites">
             {favourites.map((id, index) => {
               const action = byId.get(id);
@@ -250,10 +315,10 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
                   index={index}
                   selected={selection.zone === "fav" && favIndex === index}
                   pool={pool}
-                  altPrefix={altPrefix}
+                  altPrefix={ALT_PREFIX}
                   onRun={(chosen, tileIndex) => {
                     setSelection({ zone: "fav", i: tileIndex });
-                    run(chosen);
+                    activate(chosen);
                   }}
                   onHover={setHoverId}
                   onContext={(favId, tileIndex, x, y) => {
@@ -273,61 +338,41 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
           query={query}
           completion={completion}
           inputRef={input}
-          count={typed && !noMatches ? resultCountText(pool.length, list.length, query) : null}
+          count={count}
+          placeholder={placeholder}
           onInput={onInput}
           onClear={clear}
           onCaret={setCaretAtEnd}
         />
-        <div
-          ref={listEl}
-          className={noMatches ? "sd-list sd-list-empty" : "sd-list"}
-          data-testid="speed-dial-list"
-          role="listbox"
-          aria-label="Actions"
+        <SpeedDialList
+          listRef={listEl}
+          phase={phase}
+          query={query}
+          pool={pool}
+          actions={list}
+          tabs={tabList}
+          matchIndex={matchIndex}
+          sections={sections}
+          selectedListIndex={listIndex}
+          selectedTabIndex={tabIndex}
+          favourites={favourites}
+          ctrlPrefix={CTRL_PREFIX}
+          visibleEnd={visibleEnd}
+          spacer={!list.length ? 0 : spacer}
           onScroll={onScroll}
-          onMouseLeave={() => setHoverId(null)}
-        >
-          {noMatches ? (
-            <div className="sd-empty" data-testid="speed-dial-empty">
-              {typed ? `No actions match (Total: ${pool.length})` : "No actions yet"}
-            </div>
-          ) : (
-            visibleRows.map((action, rowIndex) => {
-              const entry = matchIndex[action.id];
-              const eyebrow = actionEyebrow(action);
-              const eyebrowRange = entry ? (entry.useEyebrowGroup ? entry.group : entry.source) : null;
-              const selected = rowIndex === listIndex;
-              const pinned = favourites.includes(action.id);
-              return (
-                <Fragment key={action.id}>
-                  {sections?.[rowIndex] !== undefined && (
-                    <div className="sd-section" role="presentation">
-                      {sections[rowIndex]}
-                    </div>
-                  )}
-                  <ActionRow
-                    action={action}
-                    rowIndex={rowIndex}
-                    selected={selected}
-                    pinned={pinned}
-                    eyebrow={eyebrow}
-                    eyebrowRange={eyebrowRange}
-                    titleRange={entry ? entry.title : null}
-                    pool={pool}
-                    ctrlPrefix={ctrlPrefix}
-                    onRun={(chosen, chosenIndex) => {
-                      setSelection({ zone: "list", i: chosenIndex });
-                      run(chosen);
-                    }}
-                    onHover={setHoverId}
-                    onTogglePin={toggleFavourite}
-                  />
-                </Fragment>
-              );
-            })
-          )}
-          {spacer > 0 && !noMatches && <div className="sd-spacer" style={{ height: spacer }} />}
-        </div>
+          onLeave={() => setHoverId(null)}
+          onRunAction={(action, index) => {
+            setSelection({ zone: "list", i: index });
+            activate(action);
+          }}
+          onHover={setHoverId}
+          onTogglePin={toggleFavourite}
+          onRunTab={(tab, index) => {
+            if (phaseClickIgnored(Date.now(), phaseEnteredAt.current)) return;
+            setSelection({ zone: "list", i: index });
+            jumpToTab(tab);
+          }}
+        />
         {detailAction && (
           <DetailFooter
             action={detailAction}

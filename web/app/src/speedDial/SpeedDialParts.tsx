@@ -1,7 +1,7 @@
 import type { ReactNode, RefObject } from "react";
 import { OrcaIcon } from "../shell/icons";
 import type { SpeedDialAction } from "./actions";
-import { actionLabel, favSlotForIndex, tileIcon, type Range } from "./rules";
+import { actionLabel, favSlotForIndex, tabTitle, tileIcon, type Range, type TabOption } from "./rules";
 
 function marked(text: string, ranges: Range[] | null | undefined): ReactNode {
   if (!ranges || !ranges.length) return text;
@@ -15,6 +15,10 @@ function marked(text: string, ranges: Range[] | null | undefined): ReactNode {
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
 }
+
+const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
+export const ALT_PREFIX = isMac ? "⌥+" : "Alt+";
+export const CTRL_PREFIX = isMac ? "⌘+" : "Ctrl+";
 
 function PinIcon({ on }: { on: boolean }) {
   return (
@@ -237,6 +241,7 @@ export function SearchHead({
   completion,
   inputRef,
   count,
+  placeholder,
   onInput,
   onClear,
   onCaret,
@@ -245,6 +250,7 @@ export function SearchHead({
   completion: { suffix: string } | null;
   inputRef: RefObject<HTMLInputElement | null>;
   count: string | null;
+  placeholder: string;
   onInput: (value: string, atEnd: boolean) => void;
   onClear: () => void;
   onCaret: (atEnd: boolean) => void;
@@ -269,7 +275,7 @@ export function SearchHead({
             ref={inputRef}
             className="sd-input"
             type="text"
-            placeholder="Search actions"
+            placeholder={placeholder}
             spellCheck={false}
             autoComplete="off"
             aria-label="Search actions"
@@ -320,6 +326,40 @@ export function SearchHead({
           {count}
         </div>
       )}
+    </div>
+  );
+}
+
+export function TabRow({
+  tab,
+  index,
+  selected,
+  onRun,
+}: {
+  tab: TabOption;
+  index: number;
+  selected: boolean;
+  onRun: (tab: TabOption, index: number) => void;
+}) {
+  const label = tabTitle(tab);
+  return (
+    <div
+      className={selected ? "sd-row sd-selected" : "sd-row"}
+      role="option"
+      aria-selected={selected}
+      aria-label={label}
+      data-testid="speed-dial-row"
+      data-id={tab.id}
+      onClick={() => onRun(tab, index)}
+    >
+      <span className="sd-tile sd-tab-tile" aria-hidden="true">
+        <OrcaIcon name={tab.icon || "action_default"} size={16} />
+      </span>
+      <span className="sd-row-left">
+        <span className="sd-row-line">
+          <span className="sd-name">{label}</span>
+        </span>
+      </span>
     </div>
   );
 }

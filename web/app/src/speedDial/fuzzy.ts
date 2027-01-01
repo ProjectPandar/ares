@@ -52,3 +52,26 @@ export function fuzzyRangesNorm(haystackNorm: string, needleNorm: string): Range
   }
   return best ? best.ranges : null;
 }
+
+function normChar(ch: string, caseSensitive: boolean): string {
+  const folded = foldChar(ch);
+  return caseSensitive ? folded : folded.toLowerCase();
+}
+
+export function fuzzyRanges(text: string | undefined, query: string | undefined, caseSensitive: boolean) {
+  const t = text || "";
+  const needle = Array.from(query || "")
+    .map((ch) => normChar(ch, caseSensitive))
+    .join("");
+  if (!needle) return null;
+  const ranges: Range[] = [];
+  let qi = 0;
+  for (let i = 0; i < t.length && qi < needle.length; i++) {
+    if (normChar(t[i]!, caseSensitive) !== needle[qi]) continue;
+    const last = ranges[ranges.length - 1];
+    if (last && last[1] === i) last[1] = i + 1;
+    else ranges.push([i, i + 1]);
+    qi++;
+  }
+  return qi === needle.length ? ranges : null;
+}
