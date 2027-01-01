@@ -323,3 +323,97 @@ fn dovetail_preview_matches_perform_and_leaves_the_session_alone() {
         "preview {preview_volume} performed {performed_volume}"
     );
 }
+
+fn default_groove() -> CutGroove {
+    CutGroove {
+        depth: 3.0,
+        width: 6.0,
+        flap_angle_degrees: 60.0,
+        groove_angle_degrees: 0.0,
+        depth_tolerance: 0.1,
+        width_tolerance: 0.1,
+        count: 1,
+        gap: 10.0,
+    }
+}
+
+#[test]
+fn dovetail_preview_refuses_several_copies_like_perform_cut() {
+    let mut session = load(CUBE20);
+    session.delete_object(1).unwrap();
+    session.increase_instances(0, 1).unwrap();
+    let state = session.cut_plane_open(0, 1).unwrap();
+    let frame = CutFrame {
+        center: state.center,
+        rotation: state.rotation,
+    };
+    let preview = session
+        .cut_groove_preview(frame, default_groove())
+        .unwrap_err();
+    let perform = session
+        .cut_with_groove(
+            (0, 1),
+            frame,
+            CutGrooveCut {
+                groove: default_groove(),
+                keep: [true, true],
+                placement: CutPlacement::default(),
+            },
+            false,
+        )
+        .unwrap_err();
+    assert_eq!(preview.to_string(), perform.to_string());
+    assert!(
+        preview
+            .to_string()
+            .contains("one solid volume and one instance")
+    );
+}
+
+#[test]
+fn dovetail_preview_refuses_several_parts_like_perform_cut() {
+    let bytes = tube20();
+    let mut multi = PlaterSession::load_stl_files(
+        &[
+            StlFile {
+                name: "cube.stl",
+                bytes: CUBE20,
+            },
+            StlFile {
+                name: "tube.stl",
+                bytes: &bytes,
+            },
+        ],
+        StlImportOptions {
+            as_multipart: true,
+            auto_drop: false,
+        },
+    )
+    .unwrap();
+    let state = multi.cut_plane_open(0, 0).unwrap();
+    let frame = CutFrame {
+        center: state.center,
+        rotation: state.rotation,
+    };
+    let preview = multi
+        .cut_groove_preview(frame, default_groove())
+        .unwrap_err();
+    let perform = multi
+        .cut_with_groove(
+            (0, 0),
+            frame,
+            CutGrooveCut {
+                groove: default_groove(),
+                keep: [true, true],
+                placement: CutPlacement::default(),
+            },
+            false,
+        )
+        .unwrap_err();
+    assert_eq!(preview.to_string(), perform.to_string());
+    assert!(
+        preview
+            .to_string()
+            .contains("one solid volume and one instance")
+    );
+}
