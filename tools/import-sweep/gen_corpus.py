@@ -123,6 +123,7 @@ def mesh_obj(oid, tris, name='cube', otype='model', extra=''):
 
 
 def write_3mf(path, model, app='OrcaSlicer-2.5.5', extra=None, relationships=None, second_model=None):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     ct = ('<?xml version="1.0" encoding="UTF-8"?>\n'
           '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
           '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -359,8 +360,29 @@ def gen(root):
     print('files', len(manifest))
 
 
+def face_property_fixture(path):
+    # Small 3MF for the export parity test: one valid property with area,
+    # eNormal 0, and the invalid word "normal" (both left out by upstream).
+    values = ['1 12.5', '0', 'normal']
+    verts = [(0.0, 0.0, 0.0), (10.0, 0.0, 0.0), (0.0, 10.0, 0.0), (0.0, 0.0, 10.0)]
+    faces = [(0, 2, 1), (0, 1, 3), (1, 2, 3)]
+    vs = ''.join(f'<vertex x="{x}" y="{y}" z="{z}"/>' for x, y, z in verts)
+    ts = ''.join(f'<triangle v1="{a}" v2="{b}" v3="{c}" face_property="{prop}"/>' for (a, b, c), prop in zip(faces, values))
+    model = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+             '<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+             f'<resources><object id="1" name="face-property" type="model"><mesh><vertices>{vs}</vertices><triangles>{ts}</triangles></mesh></object></resources>'
+             '<build><item objectid="1"/></build></model>\n').encode()
+    write_3mf(path, model)
+    return path
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=str(Path.home() / 'ares-evidence/w43/todo821'))
+    ap.add_argument('--face-fixture', default=None)
     args = ap.parse_args()
-    gen(Path(args.out))
+    if args.face_fixture:
+        p = face_property_fixture(Path(args.face_fixture))
+        print('fixture', p)
+    else:
+        gen(Path(args.out))

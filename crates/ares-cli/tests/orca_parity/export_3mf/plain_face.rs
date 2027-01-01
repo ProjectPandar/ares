@@ -1,5 +1,5 @@
 use crate::runner::native_command::Command;
-use std::{fmt::Write as _, fs, path::Path};
+use std::{fmt::Write as _, fs, io::Read, path::Path};
 
 use super::{OrcaRunner, archive_members, compare_archive_members, geometry_3mf};
 
@@ -94,4 +94,72 @@ fn unsliced_plain_face_property_matches_native() {
         &sorted_object_block(archive_members(&path)),
         &path,
     );
+}
+
+#[test]
+fn unsliced_plain_face_property_values_match_native() {
+    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+        return;
+    };
+    let dir = runner.work_dir();
+    let fixture =
+        crate::runner::repo_root().join("tests/parity/export-3mf-face-property/face-property.3mf");
+    fs::copy(&fixture, dir.join("model.3mf")).unwrap();
+    let path = dir.join("export.3mf");
+    let invoke = |bin: &Path| {
+        Command::new(bin)
+            .current_dir(dir)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args(["--export-3mf", "export.3mf", "model.3mf"])
+            .output()
+            .unwrap()
+    };
+    let native = invoke(runner.bin());
+    assert!(
+        native.status.success(),
+        "Native export failed in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&native.stderr)
+    );
+    let expected = sorted_object_block(archive_members(&path));
+    fs::remove_file(&path).unwrap();
+    let ares = invoke(Path::new(env!("CARGO_BIN_EXE_ares")));
+    assert!(
+        ares.status.success(),
+        "export failed in {}: {}",
+        dir.display(),
+        String::from_utf8_lossy(&ares.stderr)
+    );
+    compare_archive_members(
+        &expected,
+        &sorted_object_block(archive_members(&path)),
+        &path,
+    );
+}
+
+#[test]
+fn window_save_writes_face_property_values() {
+    let fixture = fs::read(
+        crate::runner::repo_root().join("tests/parity/export-3mf-face-property/face-property.3mf"),
+    )
+    .unwrap();
+    let session = ares_core::PlaterSession::load(fixture).unwrap();
+    let saved = session
+        .save_project(&ares_core::ConfigOverrides::default())
+        .unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(saved)).unwrap();
+    let mut found = false;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        if !entry.name().ends_with(".model") {
+            continue;
+        }
+        let mut text = String::new();
+        entry.read_to_string(&mut text).unwrap();
+        assert!(!text.contains("face_property=\"0\""));
+        assert!(!text.contains("face_property=\"normal\""));
+        found |= text.contains("face_property=\"1 12.500000\"");
+    }
+    assert!(found, "window save must write the valid face_property");
 }
