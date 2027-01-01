@@ -37,7 +37,10 @@ let snapshots: Snapshot[] = [];
 let active = 0;
 /** The saved stack position (`UndoRedo::Stack::m_saved_snapshot_time`); null = unknown/modified. */
 let savedIndex: number | null = 0;
-let restoring = false;
+/** Target of the last snapshot load requested, while its reply (or a later one) is on the way. */
+let pendingTarget: number | null = null;
+/** Increases with every undo/redo load request; only the latest reply is applied. */
+let loadToken = 0;
 /** Index of the first GizmoAction snapshot since the tool opened, or null. */
 let gizmoFloor: number | null = null;
 let currentGizmo: GizmoId = null;
@@ -69,7 +72,8 @@ useApp.subscribe(({ plater }, previous) => {
   active = 0;
   // A new plater from load_project becomes clean explicitly; imports stay changed.
   savedIndex = plater ? null : 0;
-  restoring = false;
+  pendingTarget = null;
+  loadToken += 1;
   gizmoFloor = null;
   currentGizmo = null;
   previousGizmo = undefined;
@@ -77,7 +81,7 @@ useApp.subscribe(({ plater }, previous) => {
   changed();
 });
 
-function capture(name?: string, gizmoAction = false): Snapshot {
+function capture(name?: string, gizmoAction = false, pending?: Snapshot): Snapshot {
   const {
     plater,
     scene,
@@ -88,25 +92,26 @@ function capture(name?: string, gizmoAction = false): Snapshot {
     layerRangeSelection,
     layerRangeHint,
   } = useApp.getState();
+  const from = pending ?? (pendingTarget !== null ? snapshots[pendingTarget] : undefined);
   return {
     id: plater!.takeSnapshot(),
     name,
-    currentPlate,
-    selectedObject,
-    selectedInstance,
-    filamentSelection,
-    selectionMode: currentSelectionMode(),
-    layerRangeSelection,
-    layerRangeHint,
-    scene: scene!,
+    currentPlate: from ? from.currentPlate : currentPlate,
+    selectedObject: from ? from.selectedObject : selectedObject,
+    selectedInstance: from ? from.selectedInstance : selectedInstance,
+    filamentSelection: from ? from.filamentSelection : filamentSelection,
+    selectionMode: from ? from.selectionMode : currentSelectionMode(),
+    layerRangeSelection: from ? from.layerRangeSelection : layerRangeSelection,
+    layerRangeHint: from ? from.layerRangeHint : layerRangeHint,
+    scene: from ? from.scene : scene!,
     gizmoAction,
-    gizmo: currentGizmo,
+    gizmo: from ? from.gizmo : currentGizmo,
   };
 }
 
-function captureEntering(name?: string): Snapshot {
-  const snapshot = capture(name);
-  snapshot.gizmo = previousGizmo !== undefined ? previousGizmo : currentGizmo;
+function captureEntering(name?: string, pending?: Snapshot): Snapshot {
+  const snapshot = capture(name, false, pending);
+  snapshot.gizmo = previousGizmo !== undefined ? previousGizmo : snapshot.gizmo;
   previousGizmo = undefined;
   return snapshot;
 }
@@ -128,6 +133,11 @@ export function registerGizmoRestorer(restore: (gizmo: GizmoId) => boolean) {
 /** Saves the plater before an edit (`Plater::TakeSnapshot`). A `gizmoAction` is a painting-tool action. */
 export function takeSnapshot(name?: string, gizmoAction = false) {
   previousGizmo = undefined;
+  const pending = pendingTarget !== null ? snapshots[pendingTarget] : undefined;
+  if (pendingTarget !== null) {
+    pendingTarget = null;
+    loadToken += 1;
+  }
   const dropped = snapshots.splice(active);
   if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
   if (savedIndex !== null && savedIndex >= active) {
@@ -137,7 +147,7 @@ export function takeSnapshot(name?: string, gizmoAction = false) {
       // only when no dropped snapshot before it changes the project.
       savedIndex = dropped.slice(0, at).some(modifiesProject) ? null : active;
   }
-  snapshots.push(capture(name, gizmoAction));
+  snapshots.push(capture(name, gizmoAction, pending));
   active = snapshots.length;
   changed();
 }
@@ -152,9 +162,14 @@ export function enterGizmo() {
     restoredGizmo = undefined;
     if (expected !== null) return;
   }
+  const pending = pendingTarget !== null ? snapshots[pendingTarget] : undefined;
+  if (pendingTarget !== null) {
+    pendingTarget = null;
+    loadToken += 1;
+  }
   const dropped = snapshots.splice(active);
   if (dropped.length) void useApp.getState().plater!.dropSnapshots(dropped.map(({ id }) => id));
-  snapshots.push(captureEntering());
+  snapshots.push(captureEntering(undefined, pending));
   active = snapshots.length;
   gizmoFloor = active;
 }
@@ -191,10 +206,10 @@ export async function leaveGizmo() {
   if (dropped.length && plater) await plater.dropSnapshots(dropped.map(({ id }) => id));
 }
 
-/** Undo and redo wait for a running arrange (`undo_redo_blocked_by_job`), restore, and slice. */
+/** Undo and redo wait for a running arrange (`undo_redo_blocked_by_job`) and slice. */
 function blocked() {
   const { plater, arranging, slice } = useApp.getState();
-  return !plater || restoring || arranging || slice.status === "slicing";
+  return !plater || arranging || slice.status === "slicing";
 }
 
 const before = (index: number) => {
@@ -219,14 +234,22 @@ export async function undo() {
   if (active === snapshots.length && active === gizmoFloor) return;
   const target = before(active);
   if (target < 0) return;
-  const pushed = active === snapshots.length;
-  if (pushed) snapshots.push(capture());
+  const previous = active;
+  const pushed = active === snapshots.length ? capture() : null;
+  if (pushed) snapshots.push(pushed);
+  active = target;
+  changed();
   try {
     await load(plater, target);
   } catch (error) {
     if (pushed && useApp.getState().plater === plater) {
-      const extra = snapshots.pop();
-      if (extra) void plater.dropSnapshots([extra.id]);
+      const at = snapshots.indexOf(pushed);
+      if (at >= 0) snapshots.splice(at, 1);
+      void plater.dropSnapshots([pushed.id]);
+      if (active === target) active = previous;
+      changed();
+    } else if (active === target) {
+      active = previous;
       changed();
     }
     throw error;
@@ -238,7 +261,18 @@ export async function redo() {
   if (!plater || blocked()) return;
   const target = after(active);
   if (target < 0) return;
-  await load(plater, target);
+  const previous = active;
+  active = target;
+  changed();
+  try {
+    await load(plater, target);
+  } catch (error) {
+    if (active === target) {
+      active = previous;
+      changed();
+    }
+    throw error;
+  }
 }
 
 /** Drops the snapshot saved for an edit that failed before changing the plater. */
@@ -253,37 +287,28 @@ export async function discardSnapshot() {
 }
 
 async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plater"]>, index: number) {
-  const {
-    id,
-    currentPlate,
-    selectedObject,
-    selectedInstance,
-    filamentSelection,
-    selectionMode,
-    layerRangeSelection,
-    layerRangeHint,
-    scene,
-    gizmo,
-  } = snapshots[index];
-  restoring = true;
+  const snapshot = snapshots[index];
+  const token = ++loadToken;
+  pendingTarget = index;
   try {
-    const layout = await plater.loadSnapshot(id);
-    if (useApp.getState().plater !== plater) return;
-    active = index;
-    setSelectionMode(selectionMode);
+    const layout = await plater.loadSnapshot(snapshot.id);
+    if (useApp.getState().plater !== plater || token !== loadToken) return;
+    pendingTarget = null;
+    setSelectionMode(snapshot.selectionMode);
     useApp.setState({
-      selectedObject,
-      selectedInstance,
-      filamentSelection,
-      layerRangeSelection,
-      layerRangeHint,
+      selectedObject: snapshot.selectedObject,
+      selectedInstance: snapshot.selectedInstance,
+      filamentSelection: snapshot.filamentSelection,
+      layerRangeSelection: snapshot.layerRangeSelection,
+      layerRangeHint: snapshot.layerRangeHint,
       spiralVasePrompt: null,
     });
-    applyLayout(layout, currentPlate, scene.objects, scene);
+    applyLayout(layout, snapshot.currentPlate, snapshot.scene.objects, snapshot.scene);
     restoredGizmo = undefined;
-    if (restoreGizmo?.(gizmo)) restoredGizmo = gizmo;
+    if (restoreGizmo?.(snapshot.gizmo)) restoredGizmo = snapshot.gizmo;
     changed();
-  } finally {
-    if (useApp.getState().plater === plater) restoring = false;
+  } catch (error) {
+    if (token === loadToken) pendingTarget = null;
+    throw error;
   }
 }
