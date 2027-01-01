@@ -70,6 +70,12 @@ async function openEmptyProject(page: Page) {
   await (await chooser).setFiles(EMPTY);
 }
 
+async function dismissCustomizedPreset(page: Page) {
+  const warning = page.getByRole("dialog", { name: "Customized Preset", exact: true });
+  await warning.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(warning).toHaveCount(0);
+}
+
 test("new project Transfer keeps a ticked value and reverts an unticked value", async ({ page }) => {
   await setup(page);
   const baselineLayer = await layerHeight(page).inputValue();
@@ -112,6 +118,7 @@ test("new project Discard resets changed preset values and owns a remembered Dis
   await editBoth(page);
   await openEmptyProject(page);
   await expect(projectDialog(page, "Load project")).toHaveCount(0);
+  await dismissCustomizedPreset(page);
   await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.2");
 });
@@ -158,6 +165,7 @@ test("open project with changed presets and an empty plate cancels or discards",
   await openEmptyProject(page);
   await projectDialog(page, "Load project").getByRole("button", { name: "Discard", exact: true }).click();
   await expect(projectDialog(page, "Load project")).toHaveCount(0);
+  await dismissCustomizedPreset(page);
   await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.2");
 });
