@@ -85,14 +85,22 @@ impl PlaterSession {
         before: &[(VolumeKey, Transform3d)],
         ratio: f64,
     ) {
+        let frame = self.measure.frame;
         for selection in self.measure.selected.iter_mut().flatten() {
             let delta = selection.volume.and_then(|key| {
                 let (_, old_world) = before.iter().find(|(k, _)| *k == key)?;
                 let object = &self.project.objects()[key.0];
                 let volume = &object.volumes()[key.2];
-                let new_world = self
-                    .measured_instance(key.0, key.1)
-                    .then(volume.transform());
+                let new_world = crate::plater::selection::instance_frame(
+                    &self.project,
+                    SelectionKey {
+                        object: key.0,
+                        volume: key.2,
+                        instance: key.1,
+                    },
+                    frame,
+                )
+                .then(volume.transform());
                 Some(new_world.then(old_world.try_inverse_affine()?))
             });
             if let Some(delta) = delta {

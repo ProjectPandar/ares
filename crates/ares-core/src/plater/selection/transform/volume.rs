@@ -11,7 +11,7 @@ use crate::plater::transformation::get_offset;
 use crate::plater::{SINKING_MIN_Z_THRESHOLD, selection};
 use crate::{Point3d, Project, ProjectVolumeType, SliceError, Transform3d};
 
-pub(super) fn instance_frame(
+pub(crate) fn instance_frame(
     project: &Project,
     key: SelectionKey,
     frame: SelectionFrame,

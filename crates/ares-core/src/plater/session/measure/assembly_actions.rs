@@ -364,7 +364,8 @@ impl PlaterSession {
         let mut displacement = [0.0; 3];
         displacement[axis] = delta_display;
         self.move_by_displacement(displacement)?;
-        self.measure.fingerprint = super::fingerprint::project_fingerprint(&self.project);
+        self.measure.fingerprint =
+            super::fingerprint::project_fingerprint(&self.project, self.measure.frame);
         Ok(self.measure_snapshot().to_string())
     }
 }
