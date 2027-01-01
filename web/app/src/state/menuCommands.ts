@@ -1,4 +1,6 @@
 /** Object/part/plate rename, Order By and cut-info invalidation. */
+import type { PlaterSession } from "@ares-slicer/wasm";
+import type { PlaterLayout } from "@ares-slicer/wasm";
 import { slicePlate } from "./actions";
 import { applyLayout, applyLayoutKeepingSlices } from "./plates";
 import { applyRefreshed } from "./platerOps";
@@ -74,13 +76,13 @@ export async function renamePlate(plate: number, name: string) {
   }
 }
 
-export async function orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean) {
+export async function reorder(move: (plater: PlaterSession) => Promise<PlaterLayout>) {
   const { plater, scene, currentPlate } = useApp.getState();
   if (!plater || !scene) return;
   const before = scene.objects.map(({ id }) => id);
   takeSnapshot("Object order changed");
   try {
-    const layout = await plater.orderObjects(order, allPlates);
+    const layout = await move(plater);
     const refreshed = await plater.scene();
     if (useApp.getState().plater !== plater) return;
     const changed =
@@ -94,6 +96,10 @@ export async function orderObjects(order: "name" | "filament" | "height" | "size
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;
   }
+}
+
+export async function orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean) {
+  await reorder((plater) => plater.orderObjects(order, allPlates));
 }
 
 export async function invalidateCut(object: number) {
