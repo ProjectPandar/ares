@@ -149,9 +149,7 @@ export async function preparePublishedImport(
   opened: OpenedPresets,
   externalProfiles: readonly ImportedPreset[],
 ): Promise<ProjectImportFile[]> {
-  const documents = opened.documents
-    .filter((document) => document.origin === "project_embedded")
-    .map(parsePublishedDocument);
+  const documents = opened.documents.map(parsePublishedDocument);
   return Promise.all([...documents, ...externalProfiles.map(parseExternalProfile)]);
 }
 

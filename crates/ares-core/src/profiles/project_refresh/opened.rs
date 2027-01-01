@@ -247,6 +247,7 @@ fn append_project_documents(
         if !record.project_local || !seen.insert((kind, record.name.clone())) {
             continue;
         }
+        let preset_origin = origin(record);
         let bytes = match project_bytes
             .get(&(kind, record.name.clone()))
             .filter(|_| !record.config.string("inherits").is_empty())
@@ -256,6 +257,11 @@ fn append_project_documents(
                 &record.config.0,
                 &record.name,
                 &record.version,
+                if matches!(preset_origin, OpenedOrigin::External) {
+                    "User"
+                } else {
+                    "project"
+                },
             )?,
         };
         let document = String::from_utf8(bytes).map_err(|_| {
@@ -264,7 +270,7 @@ fn append_project_documents(
         documents.push(OpenedPresetDocument {
             kind,
             name: record.name.clone(),
-            origin: origin(record),
+            origin: preset_origin,
             document,
         });
     }

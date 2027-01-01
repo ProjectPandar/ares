@@ -207,7 +207,7 @@ pub(crate) fn normalize_export_settings(raw: &mut ProjectSettingsRaw) {
 pub(super) fn write_raw(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
 ) -> Result<Vec<u8>, SliceError> {
-    write_config(raw, "project_settings", BAMBU_VERSION, true)
+    write_config(raw, "project_settings", BAMBU_VERSION, "project", true)
 }
 
 /// `ConfigBase::save_to_json` for a parsed project-embedded preset
@@ -217,14 +217,16 @@ pub(crate) fn write_preset_config(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
     name: &str,
     version: &str,
+    from: &str,
 ) -> Result<Vec<u8>, SliceError> {
-    write_config(raw, name, version, false)
+    write_config(raw, name, version, from, false)
 }
 
 fn write_config(
     raw: &crate::project::raw_settings::ProjectSettingsRaw,
     name: &str,
     version: &str,
+    from: &str,
     fill_defaults: bool,
 ) -> Result<Vec<u8>, SliceError> {
     let mut output = BTreeMap::new();
@@ -246,7 +248,7 @@ fn write_config(
         };
         output.insert(def.key, value);
     }
-    for (key, value) in [("from", "project"), ("name", name), ("version", version)] {
+    for (key, value) in [("from", from), ("name", name), ("version", version)] {
         output.insert(key, Value::String(value.to_owned()));
     }
     let mut bytes = Vec::new();
