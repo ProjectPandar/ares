@@ -18,6 +18,7 @@ pub(in crate::profiles) use preset_save::saved_document_bytes;
 mod preset_temperature;
 mod preset_transfer;
 mod project_options;
+pub(in crate::profiles) use groups::project_options;
 mod project_presets;
 pub use preset_editor::{
     PresetRef, preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
@@ -298,6 +299,9 @@ pub(super) fn refresh(
         &selection.printer,
         &filament_states,
     )?;
+    for (key, value) in groups::project_options(raw).entries() {
+        result.insert(key.clone(), value.clone());
+    }
     project_options::normalize_filament_options(
         raw,
         &mut result,

@@ -35,7 +35,7 @@ pub(in crate::profiles) struct Selected<'a> {
 
 /// PresetBundle.cpp:124-172 `s_project_options`: full_fff_config takes these from the project config
 /// over the presets (5542).
-pub(super) const PROJECT_OPTIONS: [&str; 25] = [
+pub(in crate::profiles) const PROJECT_OPTIONS: [&str; 25] = [
     "flush_volumes_vector",
     "flush_volumes_matrix",
     "filament_colour",
@@ -247,7 +247,20 @@ pub(in crate::profiles) fn dirty_options(
     let Some(parent) = parent else {
         return Ok(String::new());
     };
-    Ok(entry(parent.dirty(edited)?.1))
+    let mut keys = parent.dirty(edited)?.1;
+    keys.retain(|key| !IGNORED.contains(&key.as_str()));
+    Ok(entry(keys))
+}
+
+/// The project-level values `PresetBundle::load_config_file_config` keeps in `project_config`.
+pub(in crate::profiles) fn project_options(raw: &ProjectSettingsRaw) -> ProjectSettingsRaw {
+    let mut options = ProjectSettingsRaw::default();
+    for key in PROJECT_OPTIONS.into_iter().chain(["extruder_nozzle_stats"]) {
+        if let Some(value) = raw.get(key) {
+            options.insert(key.to_owned(), value.clone());
+        }
+    }
+    options
 }
 
 /// OrcaSlicer.cpp:2192–2202,2260,2345: common typed keys after `normalize_fdm()`

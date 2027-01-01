@@ -62,6 +62,7 @@ pub(crate) struct OpenedSelection {
     pub(super) excluded_from: Vec<std::collections::BTreeSet<String>>,
     retained_thumbnails: bool,
     grown_columns: usize,
+    project_options: ProjectSettingsRaw,
     published_project: BTreeMap<String, RawConfigValue>,
     pub(super) documents: Vec<crate::profiles::OpenedPresetDocument>,
 }
@@ -142,6 +143,9 @@ pub(crate) fn select_imported_project_presets(
         excluded_from,
         retained_thumbnails,
         grown_columns: 1,
+        project_options: super::super::project_selection::project_options(
+            &project.documents().project_settings_raw,
+        ),
         published_project: BTreeMap::new(),
         documents: Vec::new(),
     };
@@ -208,6 +212,9 @@ impl OpenedSelection {
             &selection.printer,
             &selection.filaments,
         )?;
+        for (key, value) in self.project_options.entries() {
+            raw.insert(key.clone(), value.clone());
+        }
         for (key, value) in &self.published_project {
             raw.insert(key.clone(), value.clone());
         }

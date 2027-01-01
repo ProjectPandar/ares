@@ -74,7 +74,15 @@ impl PlaterSession {
             .nozzle_volume_type
             .0
             .clone();
-        session.seed_nozzle_stats(None, &volume_types);
+        let has_stats = session
+            .project
+            .documents()
+            .project_settings_raw
+            .get("extruder_nozzle_stats")
+            .is_some_and(|value| value.len() > 0);
+        if !has_stats {
+            session.seed_nozzle_stats(None, &volume_types);
+        }
         session.reload_wipe_tower_positions()?;
         Ok(session)
     }
