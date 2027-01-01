@@ -1,5 +1,6 @@
 use super::{CutFrame, CutOutput, CutPlacement, CutPlane, PlaterSession};
 use crate::SliceError;
+use crate::project::ProjectVolumeType;
 
 /// One Dovetail cut with its groove geometry and After cut choices.
 #[derive(Clone, Copy, Debug)]
@@ -15,6 +16,14 @@ pub struct CutGrooveCut {
 pub struct CutGrooveMetrics {
     pub width: f64,
     pub valid: bool,
+}
+
+/// One Dovetail preview half: world-space triangles and its kind.
+#[derive(Clone, Debug)]
+pub struct CutGroovePreviewPart {
+    pub positions: Vec<f32>,
+    pub upper: bool,
+    pub model_part: bool,
 }
 
 /// Dimensions and clearances in millimetres; angles in degrees.
@@ -144,6 +153,55 @@ impl PlaterSession {
             width: f64::from(metrics.width),
             valid: metrics.valid,
         })
+    }
+
+    /// Preview halves of the open Dovetail cut on a clone of the object; the session is untouched.
+    pub fn cut_groove_preview(
+        &self,
+        frame: CutFrame,
+        groove: CutGroove,
+    ) -> Result<Vec<CutGroovePreviewPart>, SliceError> {
+        groove.validate_count()?;
+        groove.validate_angles()?;
+        let edit = self
+            .cut_plane
+            .as_ref()
+            .ok_or_else(|| SliceError::InvalidInput("cut plane is not open".into()))?;
+        let plane = CutPlane::from_frame(frame)?;
+        let source = self
+            .project
+            .objects()
+            .get(edit.object)
+            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {}", edit.object)))?
+            .clone();
+        let volume_id = source.volumes().first().map_or(0, |volume| volume.id);
+        let placements = CutOutput::placements([true, true], CutPlacement::default());
+        let replacements = source.cut(
+            edit.instance,
+            &plane,
+            CutOutput::Groove(groove, placements),
+            ((source.id(), volume_id, 0), false),
+        )?;
+        let mut parts = Vec::new();
+        for (side, object) in replacements.iter().enumerate() {
+            let instance = &object.instances()[0];
+            for volume in object.volumes() {
+                let world = instance.transform().then(volume.transform());
+                let mut positions = Vec::new();
+                for triangle in volume.mesh().triangles() {
+                    for &index in triangle {
+                        let p = world.transform_point(volume.mesh().vertices()[index as usize]);
+                        positions.extend_from_slice(&[p.x as f32, p.y as f32, p.z as f32]);
+                    }
+                }
+                parts.push(CutGroovePreviewPart {
+                    positions,
+                    upper: side == 0,
+                    model_part: volume.volume_type() == ProjectVolumeType::ModelPart,
+                });
+            }
+        }
+        Ok(parts)
     }
 
     /// Cuts one Dovetail groove in a proper rotation frame with After cut choices.
