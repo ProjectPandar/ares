@@ -192,7 +192,7 @@ test("both post options off leave the draw calls, textures and picture unchanged
   const allocated = await stats();
   expect(allocated.created).toBeGreaterThan(0);
   expect(allocated.textures.length).toBeGreaterThan(0);
-  expect(JSON.parse((await viewport(page).getAttribute("data-post"))!)).toMatchObject({ fxaa: true, target: true });
+  expect(JSON.parse((await viewport(page).getAttribute("data-post"))!)).toMatchObject({ fxaa: true, target: false });
   await reset();
   await redraw(page);
   await expect.poll(async () => (await stats()).draws).toBeGreaterThan(off.draws);
@@ -215,6 +215,9 @@ test("FXAA turns a hard diagonal cube edge into an intermediate colour", async (
   await openApp(page);
   await importAppFixture(page, "rotated-cube.3mf", fixture("rotated-cube.3mf"));
   await setView(page, "Top");
+  const center = await projectPoint(page, [110, 110, 9.9]);
+  const centerOff = (await pixelsAt(page, [center]))[0];
+  expect(centerOff).toEqual([192, 93, 62]);
   const candidates = await edgeCandidates(page);
   expect(candidates.length).toBeGreaterThan(0);
   await toggleFxaa(page, true);
@@ -223,6 +226,7 @@ test("FXAA turns a hard diagonal cube edge into an intermediate colour", async (
     page,
     candidates.map(({ x, y }) => [x, y]),
   );
+  expect((await pixelsAt(page, [center]))[0]).toEqual(centerOff);
   const face: Rgb = [192, 93, 62];
   let found: { candidate: EdgeCandidate; color: Rgb } | null = null;
   for (const [index, candidate] of candidates.entries()) {
