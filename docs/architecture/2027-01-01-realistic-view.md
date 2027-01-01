@@ -504,15 +504,15 @@ named improvement without waiting for a later step.
    sliced fixture and record the toolpath vertex/layer counts in the evidence. Test: preview with
    shadows static/orbit, exposure/saturation pair (1.0/1.15 vs 1.1/1.15), gloss on/off on opaque and
    translucent filaments, translucent pass not AO'd, clipping plane applied before shadow casters.
-7. **Deferred / not proposed here.** **MSAA Multiplier** needs a context-recreation path (or
-   multisample render target) to avoid an inert restart-only setting; current Ares context
-   `antialias: pixelRatio < 2` stays until that slice, and FXAA is the immediate smooth-edge path.
-   **FPS cap**, **Reuse the 3D scene while idle**, **Skip unchanged frames**, **Show FPS overlay**,
-   **Show render timings** and **3D scene benchmark** are diagnostics/idle-loop features: Ares'
-   draw-on-change model already has no idle frames, so do not add rows that would be no-ops or an
-   idle redraw loop to support them. Add them only if Ares later introduces continuous rendering or
-   profiling. The **G-code Preview** group already exists and is untouched. Hidden migration keys
-   (`opengl_phong_basic_plate_shadows`, `opengl_shading_model`) stay read-only migration data.
+7. **Deferred / not proposed here.**
+   - **MSAA Multiplier:** no row, because changing samples needs a new WebGL context (restart) and FXAA covers immediate smooth edges until a context-recreation slice.
+   - **FPS cap:** no row, because Ares draws only on change, so there is no idle frame rate to cap.
+   - **Reuse the 3D scene while idle:** no row, because there is no idle redraw to reuse a cached scene for.
+   - **Skip unchanged frames:** no row, because overlay-only frames do not redraw the WebGL scene.
+   - **Show FPS overlay:** no row, because there is no continuous frame loop; the diagnostic is deferred.
+   - **Show render timings:** no row, because there is no continuous frame loop; the diagnostic is deferred.
+   - **3D scene benchmark:** no row, because the benchmark dialog is deferred; the 1,000,000-triangle harness measured the options instead.
+   The **G-code Preview** group already exists and is untouched. Hidden migration keys (`opengl_phong_basic_plate_shadows`, `opengl_shading_model`) stay read-only migration data.
 
 The final preference texts for the new rows must be copied from `Preferences.cpp:2007-2061,2079-2086`
 verbatim (see table a), in the same group order: **General** (Smooth normals), **Realistic View**
