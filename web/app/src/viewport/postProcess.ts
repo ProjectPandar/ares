@@ -97,7 +97,6 @@ export class PostProcess {
     material.uniforms.depthTexture.value = target.depthTexture;
     material.uniforms.invTexSize.value.set(1 / width, 1 / height);
     material.uniforms.zFar.value = camera.far;
-    material.uniforms.isOutline.value = false;
     material.uniforms.invProjectionMatrix.value.copy(camera.projectionMatrixInverse);
     const viewRot = new THREE.Matrix3().setFromMatrix4(camera.matrixWorldInverse);
     material.uniforms.upView.value.set(0, 0, 1).applyMatrix3(viewRot).normalize();
