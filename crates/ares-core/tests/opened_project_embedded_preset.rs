@@ -56,16 +56,14 @@ async fn opened_project_installs_the_project_own_preset_text() {
         .find(|document| document.name == "P2 PLA")
         .unwrap();
     let installed: Value = serde_json::from_str(&document.document).unwrap();
-    let raw: Value = serde_json::from_slice(
-        &zip::ZipArchive::new(std::io::Cursor::new(PROJECT))
-            .unwrap()
-            .by_name("Metadata/filament_settings_1.config")
-            .unwrap()
-            .bytes()
-            .collect::<Result<Vec<_>, _>>()
-            .unwrap(),
-    )
-    .unwrap();
+    let mut bytes = Vec::new();
+    zip::ZipArchive::new(std::io::Cursor::new(PROJECT))
+        .unwrap()
+        .by_name("Metadata/filament_settings_1.config")
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let raw: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(installed, raw);
 }
 
