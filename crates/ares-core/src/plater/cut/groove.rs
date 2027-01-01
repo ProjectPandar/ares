@@ -1,6 +1,6 @@
 use super::{CutFrame, CutOutput, CutPlacement, CutPlane, PlaterSession};
 use crate::SliceError;
-use crate::project::ProjectVolumeType;
+use crate::project::{ProjectVolume, ProjectVolumeType, Transform3d};
 
 /// One Dovetail cut with its groove geometry and After cut choices.
 #[derive(Clone, Copy, Debug)]
@@ -187,13 +187,7 @@ impl PlaterSession {
             let instance = &object.instances()[0];
             for volume in object.volumes() {
                 let world = instance.transform().then(volume.transform());
-                let mut positions = Vec::new();
-                for triangle in volume.mesh().triangles() {
-                    for &index in triangle {
-                        let p = world.transform_point(volume.mesh().vertices()[index as usize]);
-                        positions.extend_from_slice(&[p.x as f32, p.y as f32, p.z as f32]);
-                    }
-                }
+                let positions = volume_positions(volume, world);
                 parts.push(CutGroovePreviewPart {
                     positions,
                     upper: side == 0,
@@ -228,4 +222,16 @@ impl PlaterSession {
             keep_paint,
         )
     }
+}
+
+fn volume_positions(volume: &ProjectVolume, world: Transform3d) -> Vec<f32> {
+    let vertices = volume.mesh().vertices();
+    let mut positions = Vec::new();
+    for triangle in volume.mesh().triangles() {
+        for &index in triangle {
+            let p = world.transform_point(vertices[index as usize]);
+            positions.extend_from_slice(&[p.x as f32, p.y as f32, p.z as f32]);
+        }
+    }
+    positions
 }
