@@ -272,8 +272,10 @@ export function ViewportView({
       return true;
     });
   }, [shown]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     gizmoRef.current = gizmo;
+  }, [gizmo]);
+  useEffect(() => {
     if (!shown) return;
     setOpenGizmo(gizmo, previousGizmoRef.current);
     previousGizmoRef.current = gizmo;

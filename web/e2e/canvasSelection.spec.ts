@@ -40,21 +40,7 @@ async function click(page: Page, at: [number, number], modifiers: string[] = [])
 }
 
 async function clickEmpty(page: Page, modifiers: string[] = []) {
-  const viewport = shownTab(page).getByTestId("viewport");
-  const box = (await viewport.locator("canvas").boundingBox())!;
-  for (const world of [
-    [110, 300, 0],
-    [110, -80, 0],
-    [300, 110, 0],
-    [-80, 110, 0],
-  ]) {
-    const at = await project(page, world);
-    if (at[0] > 20 && at[0] < box.width - 20 && at[1] > 20 && at[1] < box.height - 20) {
-      await click(page, at, modifiers);
-      return;
-    }
-  }
-  throw new Error("no empty canvas point");
+  await click(page, [60, 60], modifiers);
 }
 
 async function selected(page: Page) {
@@ -68,8 +54,10 @@ async function expectSelected(page: Page, rows: string[]) {
   await expect.poll(() => selected(page)).toEqual(rows);
 }
 
-async function gizmo(page: Page, name: "Rotate" | "Move") {
-  await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name, exact: true }).click();
+async function gizmo(page: Page, name: "Rotate" | "Move", openGizmo = true) {
+  const button = page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name, exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute("aria-pressed", String(openGizmo));
 }
 
 test("1. A; Ctrl+C; Ctrl+C again", async ({ page }) => {
@@ -154,7 +142,7 @@ test("10. Rotate open Ctrl+C keeps C; Move open Ctrl+C clears it", async ({ page
   await gizmo(page, "Rotate");
   await click(page, c, ["Control"]);
   await expectSelected(page, ["object:6"]);
-  await gizmo(page, "Rotate");
+  await gizmo(page, "Rotate", false);
   await clickEmpty(page);
   await expectSelected(page, []);
   await click(page, c);
