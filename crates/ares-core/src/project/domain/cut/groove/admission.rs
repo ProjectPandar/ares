@@ -1,7 +1,7 @@
 use super::{CutGroove, CutMesh, Point3d, Transform3d};
 use crate::geometry::ray_triangle::{Vec3, dot3, intersect_triangle, sub3};
 
-pub(super) fn lines_hit(
+pub(crate) fn lines_hit(
     mesh: &CutMesh,
     source: Transform3d,
     frame: Transform3d,
