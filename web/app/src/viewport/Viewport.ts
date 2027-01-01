@@ -607,6 +607,7 @@ export class Viewport {
     this.#currentPlate = current;
     this.#bedOptions = options;
     this.#bedScene.place(shape, origins, current);
+    this.#buildBed();
     this.#rebuildGhosts();
     this.#bedView = undefined;
     this.container.dataset.plates = JSON.stringify({ origins, current });
@@ -622,7 +623,6 @@ export class Viewport {
     });
     this.container.dataset.imexZones = JSON.stringify(zones);
     this.#toolpaths.place(this.#origin);
-    this.#buildBed();
   }
 
   /** The bed at every plate; the View menu's switches belong to every build. */
