@@ -717,7 +717,6 @@ export class Viewport {
     }
     this.container.dataset.assembleView = enabled ? "on" : "off";
     this.render();
-    this.#rebuildViewWireframe();
   }
   setAssembleRatio(ratio: number) {
     const next = Math.min(3, Math.max(1, ratio));

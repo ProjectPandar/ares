@@ -91,7 +91,12 @@ test("View menu Wireframe draws the mesh edges only in Prepare", async ({ page }
   await wireframe.click();
   await expect(wireframe).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => countColor(page, [242, 117, 78])).toBeGreaterThan(5);
-  await wireframe.click();
+  await page.getByTestId("object-list").locator("[data-object-id]").first().click();
+  const before = await countColor(page, [242, 117, 78]);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog", { name: "Clone" }).getByRole("button", { name: "OK", exact: true }).click();
+  await expect.poll(() => countColor(page, [242, 117, 78])).toBeGreaterThan(before);
+  await (await viewMenu(page)).getByRole("menuitemcheckbox", { name: "Wireframe", exact: true }).click();
   await expect.poll(() => countColor(page, [242, 117, 78])).toBe(0);
 });
 
