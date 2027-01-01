@@ -79,6 +79,7 @@ describe("remaining plater-edit snapshot rollback and stale-session guards", () 
       extruderState: () => ({ map: [1], storedMap: ["1"], volumeTypes: [] }),
       isDual: () => false,
     }));
+    mock.module("../app/src/state/slicer.ts", () => ({ slicer: {} }));
     mock.module("zustand", () => ({
       create: (init) => {
         let s = init(() => undefined);
