@@ -78,7 +78,6 @@ async function expectPlateMode(page: Page, mode: string) {
 test("IDEX printer settings adds, renames, cycles a mode and keeps it after reload", async ({ page }) => {
   test.setTimeout(120_000);
   mkdirSync(artifacts, { recursive: true });
-  page.on("dialog", (dialog) => void dialog.accept());
   await developerConfig(page);
   await openProject(page, source);
   await choosePrinter(page, "Xplorer IDEX");
@@ -346,7 +345,6 @@ test("removing a mode resets plates in one undo step, rename leaves the stored n
 }) => {
   test.setTimeout(180_000);
   mkdirSync(artifacts, { recursive: true });
-  page.on("dialog", (dialog) => void dialog.accept());
   await developerConfig(page);
   await openProject(page, source);
   await choosePrinter(page, "Xplorer IDEX");
@@ -410,4 +408,36 @@ test("removing a mode resets plates in one undo step, rename leaves the stored n
   dialog = await openPrinterSettings(second);
   await expect(dialog.getByTestId("imex-mode-row")).toHaveCount(2);
   await expect(dialog.locator('[data-testid="imex-mode-row"][data-mode-name="copy"]')).toHaveCount(0);
+});
+
+test("disabled role tiles keep full colour and Pre-slice warnings toggles and persists", async ({ page }) => {
+  test.setTimeout(120_000);
+  mkdirSync(artifacts, { recursive: true });
+  await developerConfig(page);
+  await openProject(page, source);
+  await choosePrinter(page, "Xplorer IDEX");
+  let dialog = await openPrinterSettings(page);
+  const primaryT1 = dialog.locator('[data-testid="imex-mode-row"][data-mode-name="primary"] .imex-tile').first();
+  await expect(primaryT1).toBeDisabled();
+  await expect(primaryT1).toHaveCSS("opacity", "1");
+  const warning = dialog.getByRole("checkbox", { name: "Pre-slice warnings", exact: true });
+  await expect(warning).toBeEnabled();
+  await expect(warning).toBeChecked();
+  await warning.click();
+  await expect(warning).not.toBeChecked();
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("ares.config") ?? "{}").imexPreSliceWarnings as unknown),
+    )
+    .toBe(false);
+  await dialog.locator("header button.close").first().click();
+  await page.reload();
+  await openProject(page, source);
+  await choosePrinter(page, "Xplorer IDEX");
+  dialog = await openPrinterSettings(page);
+  const persisted = dialog.getByRole("checkbox", { name: "Pre-slice warnings", exact: true });
+  await expect(persisted).toBeEnabled();
+  await expect(persisted).not.toBeChecked();
+  await persisted.click();
+  await expect(persisted).toBeChecked();
 });
