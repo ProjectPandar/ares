@@ -3,7 +3,8 @@
 use std::io::Read;
 
 use ares_core::{
-    ConfigOverrides, LoadStrategy, Placement, PlaterSession, ProfileSliceRequest, import_three_mf,
+    ConfigOverrides, GuiProfileSliceRequest, LoadStrategy, Placement, PlaterSession,
+    ProfileSliceRequest, import_three_mf,
 };
 use serde_json::{Value, json};
 
@@ -23,7 +24,7 @@ fn catalog() -> String {
             "model.json": {"name": "Bambu Lab X1 Carbon", "nozzle_diameter": "0.4"},
             "printer.json": {"type": "machine", "name": "Bambu Lab X1 Carbon 0.4 nozzle", "from": "system", "instantiation": "true", "printer_model": "Bambu Lab X1 Carbon", "printer_variant": "0.4", "nozzle_diameter": ["0.4"], "printable_area": ["0x0", "256x0", "256x256", "0x256"]},
             "process.json": {"type": "process", "name": "0.20mm Standard @BBL X1C", "from": "system", "instantiation": "true", "layer_height": "0.2"},
-            "filament.json": {"type": "filament", "name": "Bambu PLA Basic @BBL X1C", "from": "system", "instantiation": "true", "filament_type": ["PLA"], "compatible_printers": ["Bambu Lab X1 Carbon 0.4 nozzle"]}
+            "filament.json": {"type": "filament", "name": "Bambu PLA Basic @BBL X1C", "from": "system", "instantiation": "true", "filament_type": ["PLA"], "filament_extruder_variant": ["Direct Drive Standard", "Direct Drive High Flow"], "nozzle_temperature": ["220", "220"], "compatible_printers": ["Bambu Lab X1 Carbon 0.4 nozzle"]}
         }
     }], "imports": []}).to_string()
 }
@@ -66,4 +67,40 @@ async fn opened_project_installs_the_project_own_preset_text() {
     )
     .unwrap();
     assert_eq!(installed, raw);
+}
+
+const WINDOW: &[u8] =
+    include_bytes!("../../../tests/parity/opened-preset-selection/p2open-window.3mf");
+
+fn member_json(bytes: &[u8], name: &str) -> Value {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut entry = archive.by_name(name).unwrap();
+    let mut document = String::new();
+    entry.read_to_string(&mut document).unwrap();
+    serde_json::from_str(&document).unwrap()
+}
+
+#[tokio::test]
+async fn opened_project_saves_its_embedded_filament_as_a_difference() {
+    let catalog = catalog();
+    let overrides = ConfigOverrides::default();
+    let request = || ProfileSliceRequest {
+        filename: "p2-list.3mf",
+        catalog_json: &catalog,
+        selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::None,
+    };
+    let session =
+        PlaterSession::load_with_profiles(PROJECT.to_vec(), GuiProfileSliceRequest(request()))
+            .await
+            .unwrap();
+    let saved = session
+        .save_project_with_profiles(GuiProfileSliceRequest(request()))
+        .unwrap();
+    assert_eq!(
+        member_json(&saved, "Metadata/filament_settings_1.config"),
+        member_json(WINDOW, "Metadata/filament_settings_1.config")
+    );
 }
