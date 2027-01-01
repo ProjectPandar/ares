@@ -114,6 +114,14 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerCutGroovePreview";
+      sessionId: number;
+      frame: import("./cutPlaneProtocol.js").CutFrame;
+      groove: import("./publicExports.js").CutGroove;
+      token: number;
+    }
+  | {
+      id: number;
       kind: "platerSectionCaps";
       sessionId: number;
       normal: [number, number, number];

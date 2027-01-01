@@ -43,6 +43,12 @@ export interface CutConnector {
   bulgeProportion: number;
 }
 
+export interface CutHalf {
+  upper: boolean;
+  modelPart: boolean;
+  positions: Float32Array;
+}
+
 export interface CutGrooveMetrics {
   width: number;
   valid: boolean;
