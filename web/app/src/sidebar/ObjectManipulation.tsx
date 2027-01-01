@@ -30,8 +30,7 @@ function changes(shown: number, value: number) {
   return Math.abs(rounded(shown) - value) >= EPSILON;
 }
 
-/** A coordinate field committed on Enter or blur; external changes replace the text. */
-// A coordinate field committed on Enter or blur; what is being typed stays until then, as in ImGui's active input.
+/** A coordinate field committed on Enter or blur; what is being typed stays until then, as in ImGui's active input. */
 function CoordinateField({
   name,
   label,
