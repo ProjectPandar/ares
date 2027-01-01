@@ -338,8 +338,7 @@ export function SettingsPages({
       }
     : undefined;
   const modelTarget = ruleKind === "object" || ruleKind === "part" || ruleKind === "heightRange";
-  const extruderPage = ruleKind === "printer" ? /^Extruder(?: (\d+))?$/.exec(current?.title ?? "") : null;
-  const activeExtruder = extruderPage ? (extruderPage[1] ? Number(extruderPage[1]) - 1 : 0) : undefined;
+  const activeExtruder = ruleKind === "printer" ? current?.extruder : undefined;
   const rules = useFieldRules(
     ruleKind ?? "process",
     ruleKind ? (context?.values ?? null) : null,

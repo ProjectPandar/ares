@@ -35,4 +35,6 @@ export interface LayoutGroup {
 export interface LayoutPage {
   title: string;
   groups: LayoutGroup[];
+  /** Extruder page index (0-based) for the printer window's per-extruder pages. */
+  extruder?: number;
 }

@@ -36,6 +36,7 @@ function printerPages(values: OptionMap): LayoutPage[] {
   const extruders = Array.from({ length: count }, (_, index) => ({
     title: count > 1 ? `Extruder ${index + 1}` : extruder.title,
     groups: atExtruder(extruder.groups, index),
+    extruder: index,
   }));
   return MARLIN_FLAVORS.has(String(values.gcode_flavor))
     ? [basic, gcode, multimaterial, ...extruders, motion, notes]
