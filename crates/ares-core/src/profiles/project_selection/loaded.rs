@@ -137,6 +137,55 @@ mod tests {
     }
 
     #[test]
+    fn refreshed_loaded_bundle_does_not_share_compatibility_cache_with_handle() {
+        let vendor = vendor_b();
+        let base = json!({"vendors": [vendor.clone()], "imports": []}).to_string();
+        load_preset_bundle(&base).unwrap();
+        let next = format!("{base}\n");
+        let mut handle = PresetCatalogHandle::from_json(&next).unwrap();
+        let loaded_before = handle.loaded_bundle_is(&base);
+        assert!(loaded_before);
+        handle
+            .refresh_loaded_bundle(&next, loaded_before, &[])
+            .unwrap();
+        let added = json!({
+            "type": "process",
+            "name": "Added User Process",
+            "print_settings_id": "Added User Process",
+            "version": "2.5.5.0",
+            "from": "User"
+        })
+        .to_string();
+        handle.add_import(added.as_bytes(), "Added.json").unwrap();
+        let loaded = loaded_catalog(&next).unwrap();
+        let old = crate::profiles::compatible::filter_with_catalog(
+            &loaded.catalog,
+            "Printer B",
+            Some("Vendor Process"),
+        )
+        .unwrap();
+        let old_processes = serde_json::to_value(&old).unwrap()["processes"].clone();
+        assert!(
+            !old_processes
+                .as_array()
+                .unwrap()
+                .contains(&json!("Added User Process"))
+        );
+        let current = serde_json::to_value(
+            handle
+                .filter_compatible("Printer B", Some("Vendor Process"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(
+            current["processes"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("Added User Process"))
+        );
+    }
+
+    #[test]
     fn updated_loaded_bundle_matches_fresh_load() {
         let base = catalog(json!([
             {"type": "process", "name": "Base", "print_settings_id": "Base", "version": "2.5.5.0", "from": "User"},
