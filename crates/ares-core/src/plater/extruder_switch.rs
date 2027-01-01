@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::options::{canonical_variant, get_index_for_extruder};
-use crate::{ExtruderType, NozzleVolumeType, OrcaInt, SliceError};
+use crate::{ExtruderType, NozzleVolumeType, OrcaInt, SliceError, SyncColumn, SyncColumns};
 
 /// The options the print tab's extruder switch reads (Tab.cpp:8937–9097, 9279–9363).
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessExtruderSwitchInput {
     /// The printer's `printer_model` model ID, which names its toolheads.
@@ -141,4 +141,58 @@ fn short_volume_name(volume: NozzleVolumeType) -> &'static str {
         NozzleVolumeType::ExtraHighFlow => "XHF",
         NozzleVolumeType::Hybrid => "Hybrid",
     }
+}
+
+/// `get_extruder_sync_targets` and `position` (`Tab.cpp:9259-9276, 9432-9447`) for the active
+/// process variant slot; columns without a position are dropped.
+pub fn process_extruder_sync_columns(
+    input: &str,
+    source_slot: usize,
+) -> Result<SyncColumns, SliceError> {
+    let input: ProcessExtruderSwitchInput =
+        serde_json::from_str(input).map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+    let tags = input.clone().resolve().tags;
+    let count = input.extruder_count.max(1);
+    let mut volumes = input.nozzle_volume_type.clone();
+    volumes.resize(count, NozzleVolumeType::Standard);
+    let source = (0..count)
+        .find(|&extruder| input.slot(extruder, volumes[extruder]) == Some(source_slot))
+        .unwrap_or(0);
+    let active = volumes[source];
+    let targets = (0..count).filter(|&extruder| {
+        extruder != source
+            && input.extruder_type.get(extruder) == input.extruder_type.get(source)
+            && (volumes[extruder] == active || volumes[extruder] == NozzleVolumeType::Hybrid)
+    });
+    let mut columns = Vec::new();
+    let mut source_index = 0;
+    let mut extruders = vec![source];
+    extruders.extend(targets);
+    extruders.sort_unstable();
+    for extruder in extruders {
+        let Some(slot) = input.slot(extruder, active) else {
+            continue;
+        };
+        let title = tags
+            .iter()
+            .find(|tag| tag.slot == Some(slot))
+            .map(|tag| tag.label.clone())
+            .unwrap_or_else(|| format!("T{} SF", extruder + 1));
+        let name = if count == 2 && input.bbl {
+            format!(
+                "{} nozzle",
+                toolhead_name(&input.model_id, extruder).to_lowercase()
+            )
+        } else {
+            title.clone()
+        };
+        if extruder == source {
+            source_index = columns.len();
+        }
+        columns.push(SyncColumn { title, name, slot });
+    }
+    Ok(SyncColumns {
+        columns,
+        source: source_index,
+    })
 }

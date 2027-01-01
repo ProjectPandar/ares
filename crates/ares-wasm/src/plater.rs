@@ -33,7 +33,7 @@ mod model_file;
 mod paint;
 mod pictures;
 mod primitives;
-pub use extruder_switch::process_extruder_switch;
+pub use extruder_switch::{process_extruder_switch, process_extruder_sync_columns};
 mod nozzle_count;
 pub use nozzle_count::{choose_nozzle_count, printer_nozzle_count};
 mod object_table;

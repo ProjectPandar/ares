@@ -1,6 +1,8 @@
 //! `Tab::sync_excluder` (`Tab.cpp:9410-9564`): copy modified variant slices between the
 //! columns of the active extruder/variant switch.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 
 use super::{
@@ -10,13 +12,24 @@ use super::{
 };
 use crate::{ConfigOverrides, SliceError, project::raw_settings::RawConfigValue};
 
+/// One option of the sync window: its value in every column, `None` where the column has no position.
 #[derive(Clone, Debug, Serialize)]
 pub struct SyncVariantRow {
     pub option: String,
-    pub label_path: String,
-    pub source: String,
-    pub target_variant: usize,
-    pub target: String,
+    pub values: Vec<Option<String>>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SyncColumn {
+    pub title: String,
+    pub name: String,
+    pub slot: usize,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SyncColumns {
+    pub columns: Vec<SyncColumn>,
+    pub source: usize,
 }
 
 fn values(config: &PresetConfig, key: &str) -> Vec<String> {
@@ -29,41 +42,58 @@ fn values(config: &PresetConfig, key: &str) -> Vec<String> {
     }
 }
 
+fn value_at(values: &[String], slot: usize) -> Option<String> {
+    values.get(slot).or_else(|| values.first()).cloned()
+}
+
 pub fn preset_sync_variant_rows(
     catalog_json: &str,
     source: PresetRef<'_>,
     overrides: &ConfigOverrides,
-    source_variant: usize,
-    target_variants: &[usize],
+    page_options: &[&str],
+    columns: &SyncColumns,
 ) -> Result<Vec<SyncVariantRow>, SliceError> {
     let kind = spec(source.kind)?;
     let (original, edited) = edited_config(catalog_json, source, overrides)?;
-    let mut rows = Vec::new();
+    let source_slot = columns
+        .columns
+        .get(columns.source)
+        .ok_or_else(|| SliceError::InvalidInput("missing sync source column".to_owned()))?
+        .slot;
+    let mut dirty = BTreeSet::new();
     for key in edited.dirty_options_deep(&original, true)? {
-        let base = key.split_once('#').map_or(key.as_str(), |(base, _)| base);
-        if !has_variant_option(kind.kind, base) {
-            continue;
-        }
-        let values = values(&edited, base);
-        let Some(source_value) = values.get(source_variant) else {
+        let Some((base, index)) = key.split_once('#') else {
             continue;
         };
-        for &target_variant in target_variants {
-            if target_variant == source_variant {
-                continue;
-            }
-            let Some(target_value) = values.get(target_variant) else {
-                continue;
-            };
-            if target_value != source_value {
-                rows.push(SyncVariantRow {
-                    option: base.to_owned(),
-                    label_path: base.to_owned(),
-                    source: source_value.clone(),
-                    target_variant,
-                    target: target_value.clone(),
-                });
-            }
+        if index.parse::<usize>().ok() == Some(source_slot)
+            && page_options.contains(&base)
+            && has_variant_option(kind.kind, base)
+        {
+            dirty.insert(base.to_owned());
+        }
+    }
+    let mut rows = Vec::new();
+    for option in page_options {
+        if !dirty.contains(*option) {
+            continue;
+        }
+        let option_values = values(&edited, option);
+        let Some(source_value) = value_at(&option_values, source_slot) else {
+            continue;
+        };
+        let row_values: Vec<Option<String>> = columns
+            .columns
+            .iter()
+            .map(|column| value_at(&option_values, column.slot))
+            .collect();
+        let differs = row_values.iter().enumerate().any(|(index, value)| {
+            index != columns.source && value.as_deref() != Some(source_value.as_str())
+        });
+        if differs {
+            rows.push(SyncVariantRow {
+                option: (*option).to_owned(),
+                values: row_values,
+            });
         }
     }
     Ok(rows)
@@ -73,20 +103,27 @@ pub fn preset_sync_variant_apply(
     catalog_json: &str,
     source: PresetRef<'_>,
     overrides: &ConfigOverrides,
-    source_variant: usize,
+    columns: &SyncColumns,
     ticked: &[(String, usize)],
 ) -> Result<PresetConfig, SliceError> {
     let (_, mut edited) = edited_config(catalog_json, source, overrides)?;
-    for (option, target_variant) in ticked {
+    let source_slot = columns
+        .columns
+        .get(columns.source)
+        .ok_or_else(|| SliceError::InvalidInput("missing sync source column".to_owned()))?
+        .slot;
+    for (option, target_slot) in ticked {
         let Some(RawConfigValue::List(items)) = edited.0.get_mut(option) else {
             continue;
         };
-        let Some(source_value) = items.get(source_variant).cloned() else {
+        let Some(first) = items.first().cloned() else {
             continue;
         };
-        if let Some(target) = items.get_mut(*target_variant) {
-            *target = source_value;
+        let source_value = items.get(source_slot).cloned().unwrap_or(first.clone());
+        while items.len() <= *target_slot {
+            items.push(first.clone());
         }
+        items[*target_slot] = source_value;
     }
     Ok(edited)
 }

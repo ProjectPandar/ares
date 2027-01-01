@@ -37,7 +37,7 @@ pub use preset_save::{
     process_save_as_with_options,
 };
 pub use preset_sync_variants::{
-    SyncVariantRow, preset_sync_variant_apply, preset_sync_variant_rows,
+    SyncColumn, SyncColumns, SyncVariantRow, preset_sync_variant_apply, preset_sync_variant_rows,
 };
 pub use preset_temperature::preset_temperature_warning;
 pub use preset_transfer::{
