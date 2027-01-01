@@ -70,7 +70,7 @@ Rows in original order; submenu children are indented.
 | 22 | More ▸ | — | always | always | `:1436-1456`, called `:1810` | `ObjectMenuMore.tsx` | — |
 | — | Reload from disk | Reload the selected object from disk | `disk_op` | `can_reload_from_disk` | `:1117-1124` | documented difference: a browser cannot read the file path again, so there is no entry | — |
 | 22b | Replace 3D file… | Replace the selected part with a new 3D file | single selection, not multi | `can_replace_with_stl` | `:1125-1190` | `ObjectMenuMore.tsx` Replace 3D file… | exists (`replace_volume_with_model`) |
-| 22c | Replace all with 3D files… | Replace all selected parts with a new 3D file | `disk_op` | `can_replace_all_with_stl` | `:1192-1203` | missing in S1/S3; original asks for a folder and matches by file name, in the browser several files are chosen | needs core replace-all |
+| 22c | Replace all with 3D files… | Replace all selected parts with 3D files from folder | `disk_op` | `can_replace_all_with_stl` | `:1192-1203` | More row (`menuRows/more.ts`); the browser chooses several files and matches them by `source_file` leaf name; disabled for one selected volume or a cut object | exists (`PlaterSession::replace_all_with_model_files`) |
 | 22d | Export as one STL… / Export as one DRC… | — | `export_op` | single/multiple full instance/object | `:1075-1116` | `ObjectMenuStlExport.tsx` Export as one STL…; DRC export exists in W8 batch (ARD-0144), added when branches meet, no placeholder | STL exists; DRC on W8 |
 | 22e | Export as STLs… / Export as DRCs… | — | `export_op && multi_selection` | multiple full instance/object | `:1088-1116` | `ObjectMenuStlExport.tsx` Export as STLs…; DRC export exists in W8 batch (ARD-0144), added when branches meet, no placeholder | STL exists; DRC on W8 |
 
@@ -106,7 +106,7 @@ Rows in original order; submenu children are indented.
 | 15 | More ▸ | — | always | always | `:1436-1456`, called `:1909` | `ObjectMenuMore.tsx` | — |
 | — | Reload from disk | Reload the selected object from disk | `disk_op=true` | `can_reload_from_disk` | `:1117-1124` | documented difference: a browser cannot read the file path again, so there is no entry | — |
 | 15b | Replace 3D file… | Replace the selected part with a new 3D file | `!multi_selection` | `can_replace_with_stl` | `:1125-1190` | `ObjectMenuMore.tsx` | exists |
-| 15c | Replace all with 3D files… | Replace all selected parts with a new 3D file | `disk_op=true` | `can_replace_all_with_stl` | `:1192-1203` | missing in S1/S3; original asks for a folder and matches by file name, in the browser several files are chosen | needs core replace-all |
+| 15c | Replace all with 3D files… | Replace all selected parts with 3D files from folder | `disk_op=true` | `can_replace_all_with_stl` | `:1192-1203` | More row (`menuRows/more.ts`); enabled for several parts, disabled for one part or a cut object; browser chooses several files and matches by `source_file` leaf name | exists (`PlaterSession::replace_all_with_model_files`) |
 
 ## Multi-selection menu (`multi_selection_menu`, `GUI_Factories.cpp:2206-2297`)
 
@@ -148,7 +148,7 @@ Mixed undefined rows show no menu.
 | parts | separator | | | | `:2289` | missing | |
 | parts | Edit Process Settings / Copy Process Settings / Paste Process Settings | — | volume selection | copy single; paste clipboard kind | `:2290` | `ObjectMenuProcessSettings.tsx` Copy/Paste; Edit entry missing (S1 adds, no core needed) | copy/paste exists |
 | parts | separator | | | | `:2292` | missing | |
-| parts | More ▸ | — | always | Reload/Replace all (no export) | `:2294` | `ObjectMenuMore.tsx` (Replace 3D file only for single) | Reload/Replace-all missing |
+| parts | More ▸ | — | always | Reload/Replace all (no export) | `:2294` | `More` row: Replace all with 3D files… (enabled for several parts); Reload stays a browser difference | exists (`PlaterSession::replace_all_with_model_files`) |
 
 ## Instance menu (`m_instance_menu`)
 
@@ -178,6 +178,7 @@ command:
   Model (selected volumes) in Modify.
 - **Multi-part Modify** — Split and Simplify apply to one target; multi-part Modify keeps Fix
   Model for the selected volumes.
+- **Replace all with 3D files (S3)** — `moreRows` adds the row for object, part and multi-selection menus with `can_replace_all_with_stl`'s gate (not a cut object and not exactly one selected volume). The browser chooses several files instead of a folder and matches each by the `source_file` leaf name; the core command replaces the matching selected volumes one by one, skips empty sources silently, reports missing/failed files, and the browser shows the native "Replaced volumes" status lines. The browser takes one snapshot named `Replace with 3D file` around the batch (the native loop takes one per replaced volume).
 - **Convert units (S2)** — the four source rows (`Convert from Inches`, `Restore to Inch`, `Convert from Meters`, `Restore to Meter`) sit directly in the Transform submenu after Scale (part/multi-part Transform shows the Convert rows; Mirror/Scale for parts wait for TODO 828). `availableConversions` mirrors `append_menu_items_convert_unit`'s per-volume source-flag gate; `PlaterSession::convert_units` scales the selected mesh geometry and offset, sets or clears `source_in_inches`/`source_in_meters`, and grounds auto-drop objects like `load_model_objects`.
 - **Edit text, Edit SVG, Add Text, Add SVG** — wait for the 728 emboss merge: when 728 is
   merged, the object/part menus call the text/SVG edit window for a single text/SVG volume

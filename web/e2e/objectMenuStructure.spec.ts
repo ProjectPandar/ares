@@ -173,7 +173,7 @@ test("Instances, Transform, Modify and More open as submenus with the original r
       "Modify",
       ["Split:", "To Objects", "To Parts", "-", "Simplify Model", "Subdivision mesh (Lost color)", "-", "Fix Model"],
     ],
-    ["More", ["Replace 3D file...", "Export as one STL..."]],
+    ["More", ["Replace 3D file...", "Replace all with 3D files...", "Export as one STL..."]],
   ] as const) {
     await menu.getByRole("menuitem", { name: label, exact: true }).click();
     expect(await rows(page.getByRole("menu", { name: label, exact: true }))).toEqual(expected);
@@ -255,6 +255,8 @@ test("several parts put Auto Drop after Change Type and keep Split and Fix Model
     "Edit Process Settings",
     "Copy Process Settings",
     "Paste Process Settings",
+    "-",
+    "More",
   ]);
   await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
   const modify = page.getByRole("menu", { name: "Modify", exact: true });
