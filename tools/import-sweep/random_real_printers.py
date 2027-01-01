@@ -919,7 +919,7 @@ def process_case(plan, row, mesh_data, options, outdir, keep_left, lock_state):
         ares = run_side(ARES, work, cpu, False)
         result['native_seconds'] = native['seconds']
         result['ares_seconds'] = ares['seconds']
-        if memory_failure(native):
+        if memory_failure(native) and ares['rc'] == 0 and ares['gcodes']:
             result['status'] = 'original_out_of_memory'
             result['native_rc'] = native['rc']
             result['ares_rc'] = ares['rc']
@@ -939,7 +939,9 @@ def process_case(plan, row, mesh_data, options, outdir, keep_left, lock_state):
             # second run of original on the same input
             copy_project(project, work)
             native2 = run_side(SEEDED, work, cpu, True)
-            if side_signature(native) != side_signature(native2):
+            if result['status'] == 'original_crashes' and native2['rc'] < 0:
+                result['original_second_stable'] = True
+            elif side_signature(native) != side_signature(native2):
                 result['status'] = 'original_second_run_diff'
                 result['detail'] = [f'original run 1 vs run 2: rc={native["rc"]} vs {native2["rc"]}']
             else:

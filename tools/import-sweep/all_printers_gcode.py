@@ -315,6 +315,9 @@ def compare_sides(native, ares):
         res['ares_message'] = '\n'.join(norm_msg(ares['stderr'], ares['cwd']) + norm_msg(ares['stdout'], ares['cwd']))[:1000]
         if native['rc'] == ares['rc'] and not diffs:
             res['status'] = 'refused_alike'; res['kind'] = 'refused_same'
+        elif native['rc'] < 0 and ares['rc'] > 0:
+            res['status'] = 'original_crashes'; res['kind'] = 'original_crash'
+            diffs.insert(0, {'stream': 'exit', 'line': 0, 'native': str(native['rc']), 'ares': str(ares['rc'])})
         else:
             res['status'] = 'refused_differently'; res['kind'] = 'refused_diff'
             if native['rc'] != ares['rc']:
