@@ -1,7 +1,8 @@
 import type { ModelFileDecisions, PlaterSession, ProfileSliceOptions, Scene } from "@ares-slicer/wasm";
-import { loadArrangeSettings, readArrangeSettings } from "./arrange";
+import { readArrangeSettings } from "./arrange";
 import { beginSessionImport, handOffPreviousSession, invalidValuesWarning } from "./importSession";
 import { askFileDecisions } from "./modelFileQuestions";
+import { mergeWipeTowerNotices } from "./platesNotices";
 import { presetCatalog } from "./presetCatalog";
 import { withoutProject } from "./presetPersistence";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
@@ -80,6 +81,8 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       handleId = null;
     }
     if (!isCurrent()) return;
+    const selected = plater ? await plater.selectPlate(0) : null;
+    if (!isCurrent()) return;
     const scene: Scene = { ...finished, settings: null };
     const loadWarning =
       [
@@ -114,20 +117,14 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       overrides: {},
       slice: { status: "idle" },
       loadWarning,
-      wipeTowerNotices: [],
+      wipeTowerNotices: mergeWipeTowerNotices([], selected?.wipeTowerNotices ?? []),
+      ...(selected?.spiralVaseNotices?.length ? { spiralVasePrompt: selected.spiralVaseNotices } : {}),
     });
     if (plater && nextSelection) {
       rememberOpenedModelSession();
     }
     candidate = null;
     await handOffPreviousSession(plater, previous, Boolean(nextSelection));
-    if (!isCurrent()) return;
-    if (plater) await loadArrangeSettings(plater);
-    if (!isCurrent()) return;
-    if (plater) {
-      const { selectPlate } = await import("./plates");
-      await selectPlate(0);
-    }
     if (!isCurrent()) return;
     if (nextSelection) await updateCompatible();
     else {
