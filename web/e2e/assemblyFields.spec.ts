@@ -138,3 +138,44 @@ test("the assembly View menu disables Prepare-only rows and restores them after 
   for (const name of ["3D Navigator", "Axes", "Gridlines", "Overhangs", "Labels", "Focus mode", "Center of mass"])
     await expect(menu.getByRole("menuitemcheckbox", { name, exact: true })).toBeEnabled();
 });
+
+test("the assembly view shows Move, Rotate and Color Painting and moves in the assembly frame", async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  await openProject(page, TWO_GAP);
+  const before = info.outputPath("before.3mf");
+  await downloadProjectFile(page, before);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await tree(page).locator("[data-object-id]").first().click();
+  const gizmos = page.getByRole("toolbar", { name: "Gizmos" });
+  await expect(gizmos.getByRole("button")).toHaveCount(3);
+  for (const name of ["Move", "Rotate", "Color Painting"])
+    await expect(gizmos.getByRole("button", { name, exact: true })).toBeVisible();
+  await gizmos.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(gizmos.getByRole("button", { name: "Move", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("r");
+  await expect(gizmos.getByRole("button", { name: "Rotate", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("m");
+  await expect(gizmos.getByRole("button", { name: "Move", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const raw = await host(page).getAttribute("data-gizmo");
+  const shown = JSON.parse(raw!) as { x: [number, number]; y: [number, number]; center: [number, number] };
+  const box = (await host(page).locator("canvas").boundingBox())!;
+  const [gx, gy] = [box.x + shown.x[0], box.y + shown.x[1]];
+  const [dx, dy] = [shown.x[0] - shown.center[0], shown.x[1] - shown.center[1]];
+  await page.mouse.move(gx, gy);
+  await page.mouse.down();
+  await page.mouse.move(gx + 0.8 * dx, gy + 0.8 * dy, { steps: 10 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  const after = info.outputPath("after.3mf");
+  await downloadProjectFile(page, after);
+  const [old, now] = [before, after].map(transforms);
+  expect(now!.build).toEqual(old!.build);
+  const firstId = Object.keys(old!.assemble)[0]!;
+  const moved = now!.assemble[firstId]!;
+  expect(moved[9]!).toBeGreaterThan(old!.assemble[firstId]![9]!);
+  expect(moved[10]).toBeCloseTo(old!.assemble[firstId]![10]!, 3);
+  expect(moved[11]).toBeCloseTo(old!.assemble[firstId]![11]!, 3);
+});
