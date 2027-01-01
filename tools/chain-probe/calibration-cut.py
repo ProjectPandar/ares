@@ -35,6 +35,7 @@ CUTS = [
     ("src/slic3r/GUI/Plater.cpp", r"^static void belt_calib_flip_ringing_tower\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_input_shaping_freq\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_input_shaping_damp\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^void Plater::Calib_Cornering\("),
 ]
 
 
