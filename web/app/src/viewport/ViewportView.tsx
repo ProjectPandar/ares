@@ -591,9 +591,12 @@ export function ViewportView({
           canFitObjects={scene !== null}
         />
       )}
-      {editable && assembleView && <AssemblyGizmoBar gizmo={gizmo} onGizmo={setGizmo} />}
       <CanvasToolbar viewport={viewport} canvas={editable ? (assembleView ? "assembly" : "prepare") : "preview"} />
-      {editable && assembleView && <AssemblyFilaments />}
+      {editable && assembleView && (
+        <AssemblyFilaments>
+          <AssemblyGizmoBar gizmo={gizmo} onGizmo={setGizmo} />
+        </AssemblyFilaments>
+      )}
       {editable && assembleView && <AssemblyInfo key={viewport ? "ready" : "pending"} viewport={viewport} />}
       {editable && plater && !assembleView && (
         <PlaterToolbar
@@ -610,7 +613,7 @@ export function ViewportView({
       {editable && assembleView && gizmo === "mmuSegmentation" && assembleObject && (
         <ColorPaintingPanel key={assembleObject.id} object={assembleObject} onClose={() => setGizmo(null)} />
       )}
-      {editable && assembleView && gizmo === null && <AssemblyControl />}
+      {editable && assembleView && gizmo !== "mmuSegmentation" && <AssemblyControl />}
       {editable && assembleView && (
         <button
           type="button"

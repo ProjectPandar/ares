@@ -179,3 +179,29 @@ test("the assembly view shows Move, Rotate and Color Painting and moves in the a
   expect(moved[10]).toBeCloseTo(old!.assemble[firstId]![10]!, 3);
   expect(moved[11]).toBeCloseTo(old!.assemble[firstId]![11]!, 3);
 });
+
+test("the assembly tool row keeps Color Painting and the bar, and stays beside the strip", async ({ page }) => {
+  test.setTimeout(180_000);
+  const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
+  await openProject(page, CUBE);
+  const before = await field(page, "Position X").inputValue();
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await tree(page).locator("[data-object-id]").first().click();
+  const gizmos = page.getByRole("toolbar", { name: "Gizmos" });
+  await expect(gizmos.getByRole("button")).toHaveCount(3);
+  await expect(gizmos.getByRole("button", { name: "Color Painting", exact: true })).toBeDisabled();
+  await gizmos.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(page.getByRole("spinbutton", { name: "Explosion Ratio", exact: true })).toBeVisible();
+  const strip = (await page.getByRole("toolbar", { name: "Filaments" }).boundingBox())!;
+  const tools = (await gizmos.boundingBox())!;
+  expect(tools.x).toBeGreaterThanOrEqual(strip.x + strip.width);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => (await host(page).locator("canvas").boundingBox())!.width).toBe(390);
+  for (const button of await gizmos.getByRole("button").all()) {
+    const box = (await button.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+  }
+  expect(before).toBe("0.00");
+});

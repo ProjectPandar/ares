@@ -100,7 +100,9 @@ function Bar({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-/** The assembly view's top-right tool row: Move, Rotate and Color Painting (GLGizmosManager.cpp:91-102). */
+const ASSEMBLY_GIZMOS = GIZMOS.filter(([name]) => ["Move", "Rotate", "Color Painting"].includes(name));
+
+/** `get_selectable_idxs` in the assembly view (GLGizmosManager.cpp:91-102): always there, grey while a tool cannot open. */
 export function AssemblyGizmoBar({
   gizmo,
   onGizmo,
@@ -108,16 +110,12 @@ export function AssemblyGizmoBar({
   gizmo: GizmoMode | null;
   onGizmo: (mode: GizmoMode | null) => void;
 }) {
-  const scene = useApp((state) => state.scene);
   const selected = useApp((state) => state.selectedObject);
-  const names =
-    filamentNames(scene?.settings ?? null).length > 1 ? ["Move", "Rotate", "Color Painting"] : ["Move", "Rotate"];
+  const filaments = useApp((state) => activeFilamentNames(state.presetSelection, state.scene).length);
   return (
     <div className="assembly-tools">
       <Bar name="Gizmos">
-        {names.map((name) => {
-          const entry = GIZMOS.find(([label]) => label === name)!;
-          const [, key, file] = entry;
+        {ASSEMBLY_GIZMOS.map(([name, key, file]) => {
           const mode = MODES[name];
           return (
             <Item
@@ -126,7 +124,7 @@ export function AssemblyGizmoBar({
               title={`${name} [${key}]`}
               icon={file}
               themePair
-              enabled={selected !== null}
+              enabled={selected !== null && (mode !== "mmuSegmentation" || filaments > 1)}
               pressed={gizmo === mode}
               onClick={() => onGizmo(gizmo === mode ? null : mode)}
             />

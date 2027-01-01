@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useFilamentSlotDescriptors } from "../sidebar/filamentOptions";
 import { assignSelectedFilament } from "../state/filamentAssignment";
 
@@ -9,7 +9,7 @@ function labelColour(colour: string) {
 }
 
 /** `_render_paint_toolbar` (GLCanvas3D.cpp:11602-11763): the filament slots over the assembly view. */
-export function AssemblyFilaments() {
+export function AssemblyFilaments({ children }: { children: ReactNode }) {
   const slots = useFilamentSlotDescriptors();
   const strip = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
@@ -66,6 +66,7 @@ export function AssemblyFilaments() {
           </button>
         </>
       )}
+      {children}
     </div>
   );
 }
