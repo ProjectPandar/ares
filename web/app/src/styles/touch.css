@@ -230,3 +230,12 @@
     align-items: center;
   }
 }
+
+@media (pointer: coarse) {
+  .summary-empty .link-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 10px;
+  }
+}

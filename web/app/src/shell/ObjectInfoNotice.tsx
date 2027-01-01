@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
 import type { ObjectInfoResult, ObjectInfoSelection, PlaterSession, Scene } from "@ares-slicer/wasm";
 import { fixModel, type FixModelTarget } from "../state/fixModel";
 import { useApp } from "../state/store";
@@ -12,7 +13,8 @@ export function ObjectInfoNotice() {
   const plater = useApp((state) => state.plater);
   const selection = useApp((state) => state.filamentSelection);
   const loadObject = useApp((state) => state.objectInfoLoad);
-  if (!scene || !plater) return null;
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  if (!scene || !plater || pathname === "/preview") return null;
   const objectIndex = (id: number) => scene.objects.findIndex(({ id: candidate }) => candidate === id);
   const volumeIndex = (object: number, id: number) =>
     scene.objects[object]?.volumes.findIndex(({ id: candidate }) => candidate === id) ?? -1;
