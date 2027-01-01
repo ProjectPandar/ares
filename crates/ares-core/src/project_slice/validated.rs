@@ -370,7 +370,7 @@ fn slice_project_plate_with_archive_loaded(
             validate_post_process: input.has_embedded_3mf(),
             validate_config: true,
             validate_loaded_config: true,
-            stop_after_validation: false,
+            stop_after_validation: context.cli_stop_after_validation,
             skip_modified_gcodes: false,
             allow_mix_temp: context.allow_mix_temp(),
             cli: true,
