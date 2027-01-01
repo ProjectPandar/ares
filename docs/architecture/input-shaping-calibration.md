@@ -1,22 +1,20 @@
-# Input shaping frequency calibration (slice 6)
+# Input shaping frequency and damping calibration (slice 6)
 
 Target OrcaSlicer v2.5.5 (`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a`). This
-slice ports the Calibration menu's **Input Shaping Frequency** test
-(`CalibMode::Calib_Input_shaping_freq`): the dialog in `calib_dlg.cpp`, the
-`Plater::calib_input_shaping_freq` preparation, and the per-layer switch in
-`GCode.cpp`. The damping/zeta dialog (`Calib_Input_shaping_damp`,
-`calib_dlg.cpp:1378-1570`, `Plater.cpp:18038-18108`) is the adjacent test and
-is deferred to the next slice.
+slice ports both input-shaping tests of the Calibration menu: **Input Shaping
+Frequency** (`CalibMode::Calib_Input_shaping_freq`) and **Input shaping Damp
+test** (`CalibMode::Calib_Input_shaping_damp`). They share the Test model,
+Input shaper type, firmware-note and preparation rows, so they are one slice.
 
 ## Upstream source map
 
 | Area | Upstream source | Notes |
 |---|---|---|
 | Menu | `MainFrame.cpp:3728-3734` (topbar), `:3834-3840` (menubar) | Label `Input Shaping Frequency` under `Input Shaping`; handler `run_calibration(CalibKind::InputShapingFreq)` creates a fresh `Input_Shaping_Freq_Test_Dlg` and destroys it after `ShowModal` (`:4756-4761`). |
-| Dialog | `calib_dlg.cpp:1158-1316` (`Input_Shaping_Freq_Test_Dlg`), `:1318-1373` (`on_start`) | Title, model/type radios, firmware notes, frequency and damping fields, validation and `Calib_Params` handoff. |
+| Dialogs | `calib_dlg.cpp:1158-1316` (`Input_Shaping_Freq_Test_Dlg`), `:1318-1373` (`on_start`); `:1383-1522` (`Input_Shaping_Damp_Test_Dlg`), `:1524-1574` (`on_start`) | Titles, shared model/type/firmware rows, frequency/damping fields, validation and `Calib_Params` handoff. |
 | Shaper labels | `calib_dlg.cpp:85-127` (`get_shaper_type_values`, `make_shaper_type_labels`), `PrintConfig.hpp:565-579` (`InputShaperType`) | Labels are the printer flavor's allowed types with `Disable` skipped; fallback `Default`. |
-| Preparation | `Plater.cpp:17970-18037` (`calib_input_shaping_freq`), `:1410-1422` (`has_junction_deviation`), `:401-420` (`zero_pressure_advance_where_disabled`), `:16798-16804` (`belt_calib_flip_ringing_tower`), `:16806-16900` (`_calib_apply_belt_mode`) | Model selection, belt flip, printer/process/filament writes, belt mode and `Calib_Params`. |
-| G-code per layer | `GCode.cpp:6868-6879` (`Calib_Input_shaping_freq` switch), `:10371-10402` (`interpolate_value_across_layers`), `GCodeWriter.cpp:643-712` (`set_input_shaping`) | Damping/type line, X/Y frequency interpolation, Klipper/RRF/Marlin emission and errors. |
+| Preparation | `Plater.cpp:17970-18037` (`calib_input_shaping_freq`), `:18038-18103` (`calib_input_shaping_damp`), `:1410-1422` (`has_junction_deviation`), `:401-420` (`zero_pressure_advance_where_disabled`), `:16798-16804` (`belt_calib_flip_ringing_tower`), `:16806-16900` (`_calib_apply_belt_mode`) | Model selection, belt flip, printer/process/filament writes, belt mode and `Calib_Params`; damping omits only the frequency test's `layer_height = 0.2`. |
+| G-code per layer | `GCode.cpp:6868-6879` (`Calib_Input_shaping_freq`), `:6881-6890` (`Calib_Input_shaping_damp`), `:10371-10402` (`interpolate_value_across_layers`), `GCodeWriter.cpp:643-712` (`set_input_shaping`) | Damping/type and frequency lines, X/Y frequency or damping interpolation, Klipper/RRF/Marlin emission and errors. |
 | Resources | `OrcaSlicer/resources/calib/input_shaping/ringing_tower.drc` (21,679 B), `.../fast_tower_test.drc` (8,385 B) | Already inside the sparse checkout's `resources/calib` path. |
 
 ## Dialog: exact texts, defaults, limits and errors
@@ -31,6 +29,7 @@ is deferred to the next slice.
 | Damping field | `Damp: ` default `0.150` (`%.3f`), no unit; note `Recommended: Set Damp to 0.\nThis will use the printer's default or saved value.` | `:1267-1282` |
 | Validation | Frequency/parse rejection when any parse fails, `freqStartX < 0 || freqEndX > 500`, `freqStartY < 0 || freqEndY > 500` (non-RRF), `freqStartX >= freqEndX` or `freqStartY >= freqEndY` (non-RRF); text `Please input valid values:\n(0 < FreqStart < FreqEnd < 500)` (the check accepts `start == 0` and `end == 500` while the text says `0 < ... < 500`). Damping rejection when `params.start < 0 || params.start >= 1`; text `Please input a valid damping factor (0 < Damping/zeta factor <= 1)` (the check accepts `0` and rejects `1` while the text says `0 < ... <= 1`). | `:1318-1354` |
 | Handoff | `params.mode = CalibMode::Calib_Input_shaping_freq`; `calib_input_shaping_freq(params)`; `EndModal(wxID_OK)`. | `:1366-1372` |
+| Damping dialog (`Input_Shaping_Damp_Test_Dlg`, `calib_dlg.cpp:1383-1574`) | Title `Input shaping Damp test`; same Test model and Input shaper type rows (first selected); default firmware note `Check firmware compatibility.`, otherwise the same Marlin/Klipper/RRF strings; `Frequency settings` group: `Frequency X / Y: ` (RRF `Frequency: `, hides Y and copies X; tooltip `RepRapFirmware uses the same frequency for both axes.`), fields default `30` / `30`, unit `Hz`; `Damp (Start / End): ` fields default `0.000` / `0.400`, no unit; note `Note: Use previously calculated frequencies.`; OK/Wiki URL same. Validation: all parse; reject `freqX < 0 || freqX > 500` or non-RRF `freqY < 0 || freqY > 500`, text `Please input valid values:\n(0 < Freq < 500)`; reject `start < 0 || end > 1 || start >= end`, text `Please input a valid damping factor (0 <= DampingStart < DampingEnd <= 1)`; sets `mode = Calib_Input_shaping_damp`, `test_model`, `shaper_type`, calls `calib_input_shaping_damp`. | `:1383-1574` |
 
 ## Preparation step by step
 
@@ -75,6 +74,11 @@ is deferred to the next slice.
    filament tabs `update_dirty` + `update_ui_from_settings` (`:18030-18034`).
 9. `_calib_apply_belt_mode()` (`:18036`); `set_calib_params(params)` (`:18037`).
 
+The damping preparation (`Plater.cpp:18038-18103`) performs the same steps 1–9
+with the title `Input shaping Damping test`, mode `Calib_Input_shaping_damp`,
+and without step 6's `layer_height = 0.2`; all other writes and preset edits
+are identical.
+
 Preset edits that stay after the next file: printer
 `machine_max_junction_deviation` or `machine_max_jerk_x`/`machine_max_jerk_y`,
 `resonance_avoidance`, `input_shaping_emit`; filament `pressure_advance` /
@@ -99,6 +103,8 @@ zero-based after its increment, `GCode.cpp:6777,8507-8512`):
 | `m_layer_index == 1` | `writer().set_input_shaping('A', params.start, 0.f, params.shaper_type)` (damping + type). | `:6869-6870` |
 | Else, `freqStartX == freqStartY && freqEndX == freqEndY` | `writer().set_input_shaping('A', 0.f, interpolate(freqStartX, freqEndX), "")`. | `:6871-6874` |
 | Else | `set_input_shaping('X', 0.f, interpolate(freqStartX, freqEndX), "")` then `set_input_shaping('Y', 0.f, interpolate(freqStartY, freqEndY), "")`. | `:6875-6877` |
+| Damping `m_layer_index == 1` | `writer().set_input_shaping('X', 0.f, params.freqStartX, params.shaper_type)` then `writer().set_input_shaping('Y', 0.f, params.freqStartY, params.shaper_type)`. | `GCode.cpp:6882-6885` |
+| Damping else | `writer().set_input_shaping('A', interpolate(params.start, params.end), 0.f, "")` (damping interpolates across layers). | `GCode.cpp:6886-6888` |
 
 `interpolate_value_across_layers` uses the existing f32 band arithmetic
 (`GCode.cpp:10371-10402`, first/zero/one layer returns start). `set_input_shaping`
@@ -130,7 +136,7 @@ as all-axis zeroed `Default`, and appends ` ; Override input shaping` when
 
 ## Probe parity cases for slice 6
 
-Ringing Tower and Fast Tower on Klipper (`Voron 2.4 250 0.4 nozzle`), RepRap
+Frequency and damping: Ringing Tower and Fast Tower on Klipper (`Voron 2.4 250 0.4 nozzle`), RepRap
 Firmware, Marlin 2 (with and without junction deviation), Marlin legacy
 (writer error path), equal X/Y frequency range (`A` command) vs different X/Y
 (separate `X`/`Y` commands), `shaper_type` labels per flavor, damping boundary
