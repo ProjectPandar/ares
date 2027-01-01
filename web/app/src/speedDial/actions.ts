@@ -1,9 +1,9 @@
-import { SPEED_DIAL_CATALOG, type SpeedDialCommandId } from "./catalog";
+import { SPEED_DIAL_CATALOG } from "./catalog";
 import type { SearchableAction } from "./rules";
 import { runs } from "./runs";
 
 export interface SpeedDialAction extends SearchableAction {
-  id: SpeedDialCommandId;
+  id: string;
   title: string;
   group: string;
   icon: string;

@@ -1,7 +1,7 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { speedDialPool, type SpeedDialAction } from "./actions";
 import { recentActions, sortByFrecency } from "./config";
-import { aresTabs } from "./dynamic";
+import { aresTabs, plateActions, recentProjectActions } from "./dynamic";
 import {
   clampIndex,
   commandList,
@@ -32,7 +32,7 @@ import "./speedDialFavourites.css";
 
 /** SpeedDialWebDialog's HTML page (`resources/web/dialog/SpeedDial`): a centred 540 px launcher. */
 export function SpeedDial({ onClose }: { onClose: () => void }) {
-  const basePool = useMemo(() => speedDialPool(), []);
+  const basePool = useMemo(() => [...speedDialPool(), ...plateActions(), ...recentProjectActions()], []);
   const [openedAt] = useState(() => Math.floor(Date.now() / 1000));
   const [config, setConfig] = useState(readSpeedDialConfig);
   const [phase, setPhase] = useState<SpeedDialPhase>("commands");
