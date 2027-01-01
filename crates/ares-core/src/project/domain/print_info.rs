@@ -201,7 +201,7 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
         }
     }
     let size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-    let neighbors = crate::mesh_slicer::opposite_face_neighbors(triangles, vertices.len());
+    let neighbors = crate::mesh_slicer::opposite_face_neighbors(triangles);
     MeshStats {
         min,
         max,

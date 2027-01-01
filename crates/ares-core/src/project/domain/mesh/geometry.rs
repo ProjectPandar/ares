@@ -18,14 +18,14 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// drops it; `scale` changes the vertices but keeps it, so a sharer without an own hull
     /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
-    topology: OnceLock<MeshTopology>,
+    face_topology: OnceLock<FaceTopology>,
     pre_center_hull: Option<PreCenterHull>,
     local_bounds: OnceLock<Option<([f64; 3], [f64; 3])>>,
     raw_vertices: Option<Arc<[[f32; 3]]>>,
 }
 
 #[derive(Clone, Copy, Debug)]
-struct MeshTopology {
+struct FaceTopology {
     open_edges: usize,
     splittable: bool,
 }
@@ -82,7 +82,7 @@ impl MeshGeometry {
             face_properties,
             repair_statistics,
             convex_hull: OnceLock::new(),
-            topology: OnceLock::new(),
+            face_topology: OnceLock::new(),
             pre_center_hull: None,
             local_bounds: OnceLock::new(),
             raw_vertices: None,
@@ -105,7 +105,7 @@ impl MeshGeometry {
             // `TriangleMesh(std::move(result))` (MeshRepair.cpp:1218) has fresh stats.
             repair_statistics: MeshStatistics::default(),
             convex_hull: OnceLock::new(),
-            topology: OnceLock::new(),
+            face_topology: OnceLock::new(),
             pre_center_hull: None,
             local_bounds: OnceLock::new(),
             raw_vertices: self.raw_vertices.clone(),
@@ -141,7 +141,6 @@ impl MeshGeometry {
     pub(in crate::project::domain) fn vertices_mut(&mut self) -> &mut [Point3d] {
         self.convex_hull = OnceLock::new();
         self.pre_center_hull = None;
-        self.topology = OnceLock::new();
         self.local_bounds = OnceLock::new();
         &mut self.vertices
     }
@@ -163,11 +162,10 @@ impl MeshGeometry {
         &self.repair_statistics
     }
 
-    fn topology(&self) -> MeshTopology {
-        *self.topology.get_or_init(|| {
-            let neighbors =
-                crate::mesh_slicer::opposite_face_neighbors(&self.triangles, self.vertices.len());
-            MeshTopology {
+    fn face_topology(&self) -> FaceTopology {
+        *self.face_topology.get_or_init(|| {
+            let neighbors = crate::mesh_slicer::opposite_face_neighbors(&self.triangles);
+            FaceTopology {
                 open_edges: crate::mesh_slicer::open_edges_from_neighbors(&neighbors),
                 splittable: crate::mesh_slicer::has_second_patch_from_neighbors(&neighbors),
             }
@@ -175,13 +173,13 @@ impl MeshGeometry {
     }
 
     pub(super) fn open_edges(&self) -> usize {
-        self.topology().open_edges
+        self.face_topology().open_edges
     }
 
     /// `ModelVolume::is_splittable` (`Model.cpp:2703-2710`): a second disconnected patch in the
-    /// triangle topology, cached until triangle or vertex geometry is replaced.
+    /// triangle topology, cached until the triangle geometry is replaced.
     pub(super) fn is_splittable(&self) -> bool {
-        self.topology().splittable
+        self.face_topology().splittable
     }
 
     /// Local f64 vertex bounds used for exact instance boxes
