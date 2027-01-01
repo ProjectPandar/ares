@@ -137,19 +137,16 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
     await expectShown(page, states[index], states, `undo to state ${index}`);
     await shown(page, `undo-${index}`);
   }
-  // Nothing before the first edit.
+  // Nothing before the first edit: otherwise the first redo below would show another state than the first edit.
   await page.keyboard.press("ControlOrMeta+z");
-  await page.waitForTimeout(500);
-  await expectShown(page, states[0], states, "no undo before the first edit");
 
   for (let index = 1; index < states.length; index++) {
     await page.keyboard.press(index % 2 ? "ControlOrMeta+y" : "ControlOrMeta+Shift+z");
     await expect.poll(() => shown(page), `redo to state ${index}`).toEqual(states[index]);
     await shown(page, `redo-${index}`);
   }
+  // Nothing after the last edit: otherwise the undo after slicing would show another state than the one before it.
   await page.keyboard.press("ControlOrMeta+y");
-  await page.waitForTimeout(500);
-  expect(await shown(page)).toEqual(states.at(-1));
 
   // An undo invalidates the slice result.
   await slicedGcode(page, "edited.gcode");
@@ -164,15 +161,10 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
   await page.keyboard.press("+");
   const branched = await edited(page, states[3], "branched");
   await page.keyboard.press("ControlOrMeta+y");
-  await page.waitForTimeout(500);
-  expect(await shown(page)).toEqual(branched);
-
-  // A focused field keeps the browser's own undo.
+  // A focused field keeps the browser's own undo. Neither key moves the plater: one undo shows the state before the new edit.
   await positionX.focus();
   await page.keyboard.press("ControlOrMeta+z");
-  await page.waitForTimeout(500);
   await positionX.blur();
-  expect((await shown(page)).instances).toBe(branched.instances);
 
   // Back to the loaded project: plate 1 slices to the same G-code as before any edit.
   await page.keyboard.press("ControlOrMeta+z");
@@ -184,14 +176,15 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
   const undone = await slicedGcode(page, "undone.gcode");
   expect(undone.equals(loaded), "plate 1 G-code after undoing every edit").toBe(true);
 
-  // The Preview tab has no plater undo or redo.
-  const settled = (await shown(page)).instances;
+  // The Preview tab has no plater undo or redo: back in Prepare one redo shows the first edit.
   await page.getByRole("link", { name: "Preview" }).click();
   await page.keyboard.press("ControlOrMeta+y");
   await page.keyboard.press("ControlOrMeta+Shift+z");
-  await page.waitForTimeout(500);
   await page.getByRole("link", { name: "Prepare" }).click();
-  expect((await shown(page)).instances).toBe(settled);
+  await page.keyboard.press("ControlOrMeta+y");
+  await expect.poll(async () => withoutCanvas(await shown(page))).toEqual(withoutCanvas(states[1]));
+  await page.keyboard.press("ControlOrMeta+z");
+  await expectShown(page, states[0], states, "back at the loaded project", withoutCanvas);
 
   // Loading a project starts an empty history.
   await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}${FIXTURE}`);
@@ -199,8 +192,14 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   const reloaded = await shown(page, "reloaded");
   await page.keyboard.press("ControlOrMeta+z");
-  await page.waitForTimeout(500);
-  expect((await shown(page)).instances).toBe(reloaded.instances);
+  await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
+  const selected = await shown(page);
+  await page.keyboard.press("+");
+  await edited(page, selected, "reloaded-edited");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(async () => withoutTower(await shown(page)).state.instances)
+    .toBe(withoutTower(reloaded).state.instances);
 
   writeFileSync(
     `${artifacts}states.json`,
