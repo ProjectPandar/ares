@@ -2,6 +2,7 @@ import type { ModelFileDecisions, PlaterSession, ProfileSliceOptions, Scene } fr
 import { readArrangeSettings } from "./arrange";
 import { beginSessionImport, handOffPreviousSession, invalidValuesWarning } from "./importSession";
 import { askFileDecisions } from "./modelFileQuestions";
+import { mergeWipeTowerNotices } from "./platesNotices";
 import { presetCatalog } from "./presetCatalog";
 import { withoutProject } from "./presetPersistence";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
@@ -90,6 +91,8 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
         .join("\n\n") || undefined;
     const arrange = plater ? await readArrangeSettings(plater) : null;
     if (!isCurrent()) return;
+    const selected = plater ? await plater.selectPlate(0) : null;
+    if (!isCurrent()) return;
     const previous = useApp.getState().plater;
     const modelFile: ModelFile = { kind: "model", name: file.name, bytes, decisions };
     useApp.setState({
@@ -114,19 +117,14 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       overrides: {},
       slice: { status: "idle" },
       loadWarning,
-      wipeTowerNotices: [],
+      wipeTowerNotices: mergeWipeTowerNotices([], selected?.wipeTowerNotices ?? []),
+      ...(selected?.spiralVaseNotices?.length ? { spiralVasePrompt: selected.spiralVaseNotices } : {}),
     });
     if (plater && nextSelection) {
       rememberOpenedModelSession();
     }
     candidate = null;
     await handOffPreviousSession(plater, previous, Boolean(nextSelection));
-    if (!isCurrent()) return;
-    if (!isCurrent()) return;
-    if (plater) {
-      const { selectPlate } = await import("./plates");
-      await selectPlate(0);
-    }
     if (!isCurrent()) return;
     if (nextSelection) await updateCompatible();
     else {
