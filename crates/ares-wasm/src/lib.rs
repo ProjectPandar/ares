@@ -9,6 +9,7 @@ mod direct_project;
 mod estimation;
 mod filament_legend;
 mod heights_widths;
+mod imex_mode_table;
 mod layer_colors;
 mod model_file;
 mod moves;

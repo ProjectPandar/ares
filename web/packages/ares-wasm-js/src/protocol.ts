@@ -787,6 +787,8 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerFree"; sessionId: number }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
+  | { id: number; kind: "imexModeTable"; request: string }
+  | { id: number; kind: "imexModeTableAction"; table: string; action: string }
   | ConfigRuleWorkerRequest
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }
   | { id: number; kind: "encodeConfigValues"; entries: [string, ConfigValue][] }

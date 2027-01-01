@@ -57,6 +57,7 @@ pub struct ImexModeTableRow {
     pub may_remove: bool,
     pub has_reset: bool,
     pub reset_dirty: bool,
+    pub suggestions: Vec<String>,
     pub tools: Vec<ImexModeTool>,
 }
 
@@ -142,6 +143,25 @@ pub(super) fn grid_shape(
     (rows, cols, flip_x, flip_y)
 }
 
+fn suggested_mode_names((rows, cols): (i32, i32), names: &[String], skip: usize) -> Vec<String> {
+    let mut pool = vec!["copy", "mirror"];
+    if cols * rows >= 4 {
+        pool.extend(["iq-copy", "iq-mirror"]);
+    }
+    if cols >= 2 && rows >= 2 {
+        pool.extend(["mc-copy", "mc-mirror"]);
+    }
+    pool.into_iter()
+        .filter(|candidate| {
+            !names
+                .iter()
+                .enumerate()
+                .any(|(index, name)| index != skip && index != 0 && name == candidate)
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
 fn row_tools(
     active_tools: &str,
     primary_row: bool,
@@ -225,6 +245,11 @@ pub(super) fn build_table(
                 may_remove: !primary,
                 has_reset,
                 reset_dirty,
+                suggestions: if primary {
+                    Vec::new()
+                } else {
+                    suggested_mode_names((shape.0, shape.1), &names, index)
+                },
                 tools: row_tools(&active_tools[index], primary, shape),
             }
         })

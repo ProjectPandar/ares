@@ -2,6 +2,7 @@ import type { PrintConfigDef } from "./configDef.js";
 import type { ConfigRulesRequest, ConfigRulesResult } from "./configRules.js";
 import type { SettingsSearchMatch } from "./settingsSearch.js";
 import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
+import type { ImexModeTable, ImexModeTableAction, ImexModeTableInput, ImexModeTableUpdate } from "./imexModeTable.js";
 import type { NozzleCountState } from "./nozzleCount.js";
 import type { PurgeModeState } from "./purgeMode.js";
 import type { ConfigValue, OptionMap, OptionScopes } from "./types.js";
@@ -67,6 +68,20 @@ export class ConfigMethods extends ViewerMethods {
     return this.#client.call({
       kind: "processExtruderSwitch",
       config: JSON.stringify(input),
+    });
+  }
+
+  /** The finished printer settings IMEX mode table for the current/saved arrays and topology. */
+  imexModeTable(input: ImexModeTableInput): Promise<ImexModeTable> {
+    return this.#client.call({ kind: "imexModeTable", request: JSON.stringify(input) });
+  }
+
+  /** Applies one IMEX mode table action and returns the rebuilt table and removed mode names. */
+  imexModeTableAction(table: ImexModeTable, action: ImexModeTableAction): Promise<ImexModeTableUpdate> {
+    return this.#client.call({
+      kind: "imexModeTableAction",
+      table: JSON.stringify(table),
+      action: JSON.stringify(action),
     });
   }
 
