@@ -1,4 +1,5 @@
 import { arrange } from "../state/arrange";
+import { replaceAll3dFiles } from "../state/replace3d";
 import { autoOrient, deletePlate, deletePlateObjects, lockPlate, selectPlate } from "../state/plates";
 import { selectAllPlates, selectCurrentPlateAll } from "../state/selection";
 import { fixModel } from "../state/fixModel";
@@ -9,6 +10,7 @@ import type { MenuRow } from "../shell/MenuRows";
 import { addHandyModelRows } from "./AddHandyModelsMenu";
 import { addModelsRow } from "./AddModelsItem";
 import { addPrimitiveRows } from "./AddPrimitiveMenu";
+import { chooseFiles, MODEL_FILE_ACCEPT } from "./filePicker";
 
 const ORDERS = [
   ["Name", "name"],
@@ -88,11 +90,41 @@ export function PlateMenu({
     { label: "Edit Plate Name", run: () => useApp.setState({ plateNameDialog: { plate, name: plateName } }) },
     { label: locked ? "Unlock" : "Lock", run: () => void lockPlate(plate, !locked) },
     "-",
-    { label: "Delete Plate", run: () => void deletePlate(plate), disabled: !(plateCount > 1) },
+    {
+      label: "Delete Plate",
+      title: "Remove the selected plate",
+      run: () => void deletePlate(plate),
+      disabled: !(plateCount > 1),
+    },
     "-",
     { label: "Add Primitive", submenu: addPrimitiveRows(), disabled: slicing },
     { label: "Add Handy models", submenu: addHandyModelRows(), disabled: slicing },
     { ...addModelsRow(), disabled: slicing },
+    "-",
+    { label: "Reload All", title: "Reload all from disk", disabled: true },
+    "-",
+    {
+      label: "Replace all with 3D files...",
+      title: "Replace all selected parts with 3D files from folder",
+      disabled: !hasObjects,
+      run: () => {
+        const scene = useApp.getState().scene;
+        if (!scene) return;
+        const plateEntry = scene.plates[plate];
+        if (!plateEntry) return;
+        const objectIndexes = [
+          ...new Set(
+            plateEntry.instances
+              .map(([objectId]) => scene.objects.findIndex(({ id }) => id === objectId))
+              .filter((index) => index >= 0),
+          ),
+        ];
+        const parts = objectIndexes.flatMap((object) =>
+          scene.objects[object]!.volumes.map((_, volume) => ({ object, volume })),
+        );
+        chooseFiles(MODEL_FILE_ACCEPT, true, (files) => void replaceAll3dFiles(parts, files));
+      },
+    },
   ];
   return <PopupMenu rows={rows} label="Plate menu" position={position} onClose={onClose} />;
 }

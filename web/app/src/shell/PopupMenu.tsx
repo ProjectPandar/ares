@@ -39,7 +39,8 @@ export function PopupMenu({
         label={label}
         ariaBusy={ariaBusy}
         onClose={onClose}
-        style={{ left: position[0], top: position[1], zIndex: 60, ...style }}
+        position={position}
+        style={{ zIndex: 60, ...style }}
       />
     </div>
   );

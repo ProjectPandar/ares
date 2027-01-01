@@ -69,7 +69,6 @@ export function ObjectMenu({
       onClose={onClose}
       className="object-menu"
       ariaBusy={data.flushPending}
-      style={{ maxHeight: `calc(100vh - ${position[1] + 8}px)`, overflowY: "auto" }}
     />
   );
 }

@@ -346,17 +346,6 @@ a {
 .file-menu .context-menu button[aria-expanded="true"] {
   background: var(--accent-checked);
 }
-.file-menu .context-menu button[aria-disabled="true"] {
-  cursor: default;
-}
-.file-menu .context-menu button[aria-disabled="true"] .menu-label {
-  color: var(--text-dim);
-}
-@media (hover: hover) {
-  .file-menu .context-menu button[aria-disabled="true"]:hover {
-    background: none;
-  }
-}
 .menu-shortcut,
 .menu-arrow {
   color: var(--text-dim);

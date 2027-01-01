@@ -1,4 +1,13 @@
-import { type CSSProperties, type KeyboardEvent, type MouseEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { shortcutAria, shortcutDisplay } from "../shortcuts/labels";
 
 export type MenuItem = {
@@ -52,6 +61,7 @@ export function MenuRows({
   autoFocus = false,
   style,
   ariaBusy,
+  position,
 }: {
   rows: readonly MenuRow[];
   label: string;
@@ -61,9 +71,29 @@ export function MenuRows({
   autoFocus?: boolean;
   style?: CSSProperties;
   ariaBusy?: boolean;
+  position?: [number, number];
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const [submenu, setSubmenu] = useState<string | null>(null);
+  const [at, setAt] = useState<[number, number] | null>(position ?? null);
+  useLayoutEffect(() => {
+    const element = menu.current;
+    if (!element) return;
+    const { width, height } = element.getBoundingClientRect();
+    if (position) {
+      setAt([
+        Math.max(0, Math.min(position[0], innerWidth - width)),
+        Math.max(0, Math.min(position[1], innerHeight - height)),
+      ]);
+      return;
+    }
+    if (!nested) return;
+    const row = element.parentElement?.querySelector<HTMLElement>(":scope > button");
+    if (!row) return;
+    const rect = row.getBoundingClientRect();
+    const left = rect.right + width > innerWidth ? rect.left - width : rect.right;
+    setAt([Math.max(0, Math.min(left, innerWidth - width)), Math.max(0, Math.min(rect.top - 5, innerHeight - height))]);
+  }, [position, nested]);
   const menuId = useId();
   const clean = normalizeRows(rows);
   useEffect(() => {
@@ -196,7 +226,7 @@ export function MenuRows({
       aria-busy={ariaBusy}
       data-submenu={nested || undefined}
       onKeyDown={onKeyDown}
-      style={style}
+      style={at ? { ...style, ...(nested ? { position: "fixed" } : {}), left: at[0], top: at[1] } : style}
     >
       {render(clean, nested)}
     </div>
