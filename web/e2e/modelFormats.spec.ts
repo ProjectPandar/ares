@@ -253,15 +253,16 @@ test("AMF inch files convert without the small-object question", async ({ page }
   await expect(page.getByRole("textbox", { name: "Size X", exact: true })).toHaveValue("508.00");
 });
 
-test("coloured OBJ loads without colours and says so", async ({ page }) => {
+test("coloured OBJ opens the Import Model window and Skip Matching loads the plain model", async ({ page }) => {
   await openPage(page);
   await page
     .getByTestId("import-input")
     .setInputFiles({ name: "colored.obj", mimeType: "model/obj", buffer: COLORED_OBJ });
+  const dialog = page.getByRole("dialog", { name: "Import Model", exact: true });
+  await expect(dialog).toBeVisible({ timeout: 60_000 });
+  await dialog.getByRole("button", { name: "Skip Matching", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("object-count")).toHaveText("1");
-  await expect(page.getByTestId("load-warning")).toContainText("The colours were left out of this model.");
 });
 
 test("a named model file imports as geometry into an existing project and keeps its presets", async ({ page }) => {
