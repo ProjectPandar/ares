@@ -55,6 +55,22 @@ export class PlaterSliceExportMethods extends PlaterFileExportMethods {
       multiStls,
     })) as WindowStlExportResult;
   }
+  /** Window DRC export (`Plater::export_stl` with `FT_DRC`): null targets exports all objects. */
+  async exportDrc(
+    targets: readonly WindowStlTarget[] | null,
+    multiDrcs = false,
+    selection: readonly WindowStlTarget[] | null = targets,
+    bits = 0,
+  ): Promise<WindowStlExportResult> {
+    return (await this.request({
+      kind: "platerExportDrc",
+      sessionId: this.sessionId,
+      targetsJson: targets === null ? null : JSON.stringify(targets),
+      selectionJson: selection === null ? null : JSON.stringify(selection),
+      multiDrcs,
+      bits,
+    })) as WindowStlExportResult;
+  }
   /** Saves the edited scene with the project's own presets. */
   async saveProject(
     overrides: Record<string, string | string[]> = {},

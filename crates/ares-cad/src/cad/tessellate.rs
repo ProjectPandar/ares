@@ -23,7 +23,7 @@ use super::{
         add, apply_transform, cross, dot, push_tri, scale, sub, tessellate_subset_surface, unit_vec,
     },
 };
-use crate::geometry::triangulate_contours_2d;
+use crate::tessellation::triangulate_contours_2d;
 
 const MAX_VERTICES_PER_FACE: usize = 200_000;
 

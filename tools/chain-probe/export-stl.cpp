@@ -112,6 +112,11 @@ inline void probe_store_stl(const char *path, TriangleMesh *mesh, bool binary)
     store_stl(path, mesh, binary);
     probe_record_path(path);
 }
+inline void probe_store_drc(const char *path, TriangleMesh *mesh, int bits, int speed = 0)
+{
+    Slic3r::store_drc(path, mesh, bits, speed);
+    probe_record_path(path);
+}
 }
 
 struct NoticeManager {
@@ -214,6 +219,13 @@ int main(int argc, char **argv)
         }
         size_t pos = 0;
         std::string kind = parts.at(pos++);
+        bool drc = false;
+        int drc_bits = 0;
+        if (kind == "drc") {
+            drc = true;
+            kind = parts.at(pos++);
+            drc_bits = std::stoi(parts.at(pos++));
+        }
         if (kind.rfind("edit-", 0) == 0) {
             if (kind == "edit-cut") {
                 stl_probe::cut_both_halves(model, std::stod(parts.at(pos++)));
@@ -269,6 +281,8 @@ int main(int argc, char **argv)
             throw std::runtime_error("unknown mode " + mode);
         }
         result["suggested_stl"] = stl_probe::suggested_stl_name(model, input, naming_selection);
+        if (drc)
+            result["suggested_drc"] = stl_probe::suggested_drc_name(model, input, naming_selection);
         stl_probe::setup_app(model, config);
         g_export_ctx = &ctx;
         stl_probe::SelectionShim selection;
@@ -287,23 +301,27 @@ int main(int argc, char **argv)
         plater.selection = selection;
         auto run_dispatch = [&](FileType file_type_arg, const std::string &path_u8) {
             FileType file_type = file_type_arg;
-            int quality = 0;
+            int quality = drc_bits;
             auto *p = &plater;
             const auto &selection = p->get_selection();
             std::function<TriangleMesh(const ModelObject &, int)> mesh_to_export =
                 [&](const ModelObject &mo, int instance) { return mesh_to_export_fff_no_boolean(mo, instance, ctx); };
 #include "export-stl-extracted/export-stl-save.inc"
 #define store_stl probe_store_stl
+#define store_drc probe_store_drc
 #include "export-stl-extracted/export-stl-dispatch.inc"
+#undef store_drc
 #undef store_stl
             (void)quality;
         };
+        const FileType file_type = drc ? FT_DRC : FT_STL;
+        const char *extension = drc ? ".drc" : ".stl";
         if (kind == "object-one" || kind == "multi-one") {
-            run_dispatch(FT_STL, ctx.out_dir + "/export.stl");
+            run_dispatch(file_type, ctx.out_dir + "/export" + extension);
         } else if (multi_stls) {
-            run_dispatch(FT_STL, ctx.out_dir + "/");
+            run_dispatch(file_type, ctx.out_dir + "/");
         } else {
-            run_dispatch(FT_STL, ctx.out_dir + "/export.stl");
+            run_dispatch(file_type, ctx.out_dir + "/export" + extension);
         }
         result["written"] = ctx.written;
         result["notices"] = ctx.notices;

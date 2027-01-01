@@ -12,13 +12,13 @@ use cadmpeg_ir::{
 };
 
 use super::{CadImportOptions, NamedMesh, tessellate::CadTessContext};
-use crate::SliceError;
+use crate::Error;
 
 pub(super) fn extract_named_meshes(
     ir: &CadIr,
     options: CadImportOptions,
     normalize_name: &dyn Fn(&str) -> Option<String>,
-) -> Result<Vec<NamedMesh>, SliceError> {
+) -> Result<Vec<NamedMesh>, Error> {
     let bodies: HashMap<&BodyId, &Body> = ir.model.bodies.iter().map(|b| (&b.id, b)).collect();
     let products: HashMap<&ProductDefinitionId, &ProductDefinition> = ir
         .model
@@ -119,9 +119,9 @@ fn walk_occurrence<'ir>(
     visited_bodies: &mut HashSet<&'ir BodyId>,
     next_id: &mut u32,
     out: &mut Vec<NamedMesh>,
-) -> Result<(), SliceError> {
+) -> Result<(), Error> {
     if !visited_occs.insert(&occ.id) {
-        return Err(SliceError::InvalidInput(
+        return Err(Error::Invalid(
             "cyclic assembly occurrence reference".to_owned(),
         ));
     }

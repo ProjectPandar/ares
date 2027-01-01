@@ -158,7 +158,13 @@ export const checks = [
   assert<
     Equal<
       AresSlicerOptions,
-      { worker: Worker; wasmUrl: string | URL; jsRunnerUrl?: string | URL; onCrash?: (message: string) => void }
+      {
+        worker: Worker;
+        wasmUrl: string | URL;
+        stepWasmUrl?: string | URL;
+        jsRunnerUrl?: string | URL;
+        onCrash?: (message: string) => void;
+      }
     >
   >(),
   assert<

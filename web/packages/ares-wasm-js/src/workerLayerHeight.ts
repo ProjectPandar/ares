@@ -1,17 +1,22 @@
 import type { PlaterSession, PresetCatalog } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
+import { sessionFor } from "./platerEdit.js";
 import { catalogHandleFor } from "./workerCatalog.js";
+import { dropPlateViewers } from "./workerViewer.js";
 
-type Request = Extract<WorkerRequest, { kind: "platerLayerHeightProfile" }>;
+type LayerHeightRequest = Extract<WorkerRequest, { kind: "platerLayerHeightProfile" | "platerLayerHeightTexture" }>;
 
-/** Applies a layer-height profile edit and invalidates the plate when it changes geometry. */
-export function handleLayerHeightProfile(
-  request: Request,
-  active: PlaterSession,
+export function handleLayerHeight(
+  request: LayerHeightRequest,
+  sessions: Map<number, PlaterSession>,
   catalogs: Map<number, PresetCatalog>,
-  dropPlateViewers: (sessionId: number) => void,
 ): [unknown, Transferable[]] {
+  if (request.kind === "platerLayerHeightTexture") {
+    const texture = sessionFor(request.sessionId, sessions).layerHeightBrushTexture(request.object);
+    return [texture, [texture.buffer]];
+  }
   const { sessionId, object, edit, settings } = request;
+  const active = sessionFor(sessionId, sessions);
   const json = JSON.stringify(edit);
   const profile =
     "overrides" in settings

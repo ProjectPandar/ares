@@ -1,6 +1,7 @@
 import type { Scene, WindowStlTarget } from "@ares-slicer/wasm";
 import { filamentPicksCommitted } from "./filamentQueue";
 import { download, gcodeFileName } from "./gcodeExport";
+import { currentPreferences } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
@@ -72,6 +73,36 @@ export async function exportStl(
       result.bytes,
       multiStls ? `${stem(selectedFile.name)}_STLs.zip` : result.names[0]!,
       multiStls ? "application/zip" : "model/stl",
+    );
+    if (result.notices.length > 0) useApp.setState({ exportNotices: result.notices });
+  } catch (error) {
+    if (useApp.getState().file === selectedFile) {
+      useApp.setState({ exportNotices: [(error as Error).message] });
+    }
+  }
+}
+
+/** Window DRC export (`Plater::export_stl` with `file_type = FT_DRC`). */
+export async function exportDrc(
+  targets: readonly WindowStlTarget[] | null,
+  multiDrcs = false,
+  selection: readonly WindowStlTarget[] | null = targets,
+) {
+  const opening = stlSessionOpened();
+  const selectedFile = useApp.getState().file;
+  await opening;
+  const state = useApp.getState();
+  if (!selectedFile || state.file !== selectedFile || !state.plater || !state.scene?.objects.length) return;
+  const plater = state.plater;
+  useApp.setState({ exportNotices: [] });
+  try {
+    const result = await plater.exportDrc(targets, multiDrcs, selection, currentPreferences().drcBits);
+    if (useApp.getState().file !== selectedFile || useApp.getState().plater !== plater) return;
+    if (result.names.length === 0 || result.bytes.length === 0) return;
+    download(
+      result.bytes,
+      multiDrcs ? `${stem(selectedFile.name)}_DRCs.zip` : result.names[0]!,
+      multiDrcs ? "application/zip" : "model/drc",
     );
     if (result.notices.length > 0) useApp.setState({ exportNotices: result.notices });
   } catch (error) {
