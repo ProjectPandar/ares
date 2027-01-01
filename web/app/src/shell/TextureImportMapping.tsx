@@ -50,7 +50,7 @@ export function TextureImportMapping({
         const targetHex = target === null ? "#999999" : (state.hexes[target] ?? "#999999");
         const targetName =
           target === null
-            ? "No filament"
+            ? "None"
             : target < state.existingCount
               ? (physical[target]?.preset ?? "Bambu PLA Basic")
               : "Bambu PLA Basic";
@@ -79,7 +79,7 @@ export function TextureImportMapping({
               <span aria-hidden="true">⌄</span>
             </button>
             {popup === match.clusterIndex && (
-              <div className="ti-filament-popup" role="dialog" aria-label="Select filament">
+              <div className="ti-filament-popup" role="dialog" aria-label="Filament Mapping">
                 {physical.length > 0 && (
                   <section>
                     <h3>Project Physical Filaments</h3>

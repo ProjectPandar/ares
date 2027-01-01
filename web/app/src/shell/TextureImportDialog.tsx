@@ -204,7 +204,7 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
           <section className="ti-controls">
             <div className="ti-parameter">
               <div className="ti-parameter-head">
-                <h2>Color Count</h2>
+                <h2 id="ti-color-count-label">Color Count</h2>
                 <div className="ti-presets">
                   {[4, 8, 16].map((preset) => (
                     <button
@@ -227,7 +227,7 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
                   min={1}
                   max={32}
                   step={1}
-                  aria-label="Color Count slider"
+                  aria-labelledby="ti-color-count-label"
                   disabled={busy}
                   value={count}
                   onChange={(event) => setCount(Number(event.target.value))}
@@ -237,7 +237,7 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
             </div>
             <div className="ti-parameter">
               <div className="ti-parameter-head">
-                <h2>Smooth Level</h2>
+                <h2 id="ti-smooth-level-label">Smooth Level</h2>
               </div>
               <div className="ti-slider-row">
                 <input
@@ -245,7 +245,7 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
                   min={0}
                   max={10}
                   step={1}
-                  aria-label="Smooth Level slider"
+                  aria-labelledby="ti-smooth-level-label"
                   disabled={busy}
                   value={smooth}
                   onChange={(event) => setSmooth(Number(event.target.value))}
