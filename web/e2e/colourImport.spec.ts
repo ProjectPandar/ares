@@ -312,14 +312,10 @@ test("the mesh repair question and both error windows", async ({ page }) => {
   );
   await expect(repair.getByRole("button", { name: "Import without repair", exact: true })).toBeVisible();
   await repair.getByRole("button", { name: "Repair and import", exact: true }).click();
-  await expect(dialog.getByRole("dialog", { name: "Error", exact: true })).toContainText(
-    "Computation failed. Please adjust parameters and retry.",
-  );
-  await dialog
-    .getByRole("dialog", { name: "Error", exact: true })
-    .getByRole("button", { name: "OK", exact: true })
-    .click();
-  await expect(dialog.getByRole("dialog", { name: "Error", exact: true })).toHaveCount(0);
+  await expect(repair).toHaveCount(0, { timeout: 120_000 });
+  await expect(dialog.getByRole("button", { name: "Confirm", exact: true })).toBeEnabled({
+    timeout: 120_000,
+  });
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("status")).not.toContainText("Loading", { timeout: 30_000 });
@@ -392,4 +388,25 @@ test("at 390 x 844 every control is reachable with 44 px targets", async ({ page
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `${artifacts}mobile-dialog.png` });
+});
+
+test("the preview releases its WebGL context after twenty opens", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openPage(page);
+  for (let index = 0; index < 20; index += 1) {
+    await page.getByTestId("import-input").setInputFiles([file("vertex_colors.obj")]);
+    const dialog = importDialog(page);
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("status")).not.toContainText("Loading", { timeout: 30_000 });
+  }
+  const lost = await page
+    .locator("canvas")
+    .first()
+    .evaluate((canvas: HTMLCanvasElement) => {
+      const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+      return context ? context.isContextLost() : null;
+    });
+  expect(lost).toBe(false);
 });
