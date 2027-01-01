@@ -156,6 +156,27 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     await page.getByTestId("filament-swatch-1").click();
     return dialog(page, "Color Picker");
   },
+  "plate-name": async (page) => {
+    await page
+      .getByTestId("object-list")
+      .getByRole("treeitem", { name: /^Plate 1/ })
+      .click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "Plate menu", exact: true });
+    await menu.getByRole("menuitem", { name: "Edit Plate Name", exact: true }).click();
+    return dialog(page, "Edit Plate Name");
+  },
+  clone: async (page) => {
+    const row = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first();
+    await row.click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "Object menu", exact: true });
+    await menu.getByRole("menuitem", { name: "Clone", exact: true }).click();
+    return dialog(page, "Clone");
+  },
+  arrange: async (page) => {
+    await button(page, "Settings panel");
+    await button(page, "Arrange");
+    return dialog(page, "Arrange settings");
+  },
 };
 
 for (const [name, open] of Object.entries(windows))

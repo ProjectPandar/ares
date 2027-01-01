@@ -14,17 +14,17 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Flushing volumes | sidebar → Flushing volumes | sidebar/FlushingVolumesDialog.tsx | yes |
 | Save preset (process/filament/printer) | sidebar → Save As | sidebar/SaveProcessDialog.tsx, SaveFilamentDialog.tsx | yes (process) |
 | Color Picker | sidebar → filament swatch | sidebar/ColourPickerDialog.tsx | yes |
-| Preferences | Help menu → Preferences | shell/PreferencesDialog.tsx | no |
-| Keyboard Shortcuts | Help menu → Keyboard Shortcuts | shell/ShortcutsDialog.tsx | no |
+| Preferences | Help menu → Preferences | shell/PreferencesDialog.tsx | yes |
+| Keyboard Shortcuts | Help menu → Keyboard Shortcuts | shell/ShortcutsDialog.tsx | yes |
 | Shortcut capture | Keyboard Shortcuts → edit a shortcut | shell/ShortcutCaptureDialog.tsx, ShortcutQuestionDialog.tsx | no |
-| About Ares | Help menu → About Ares | shell/AboutDialog.tsx | no |
-| Object/Part Settings | sidebar → View all object's settings | shell/ObjectTableDialog.tsx | no |
-| Object process settings | sidebar → Object process settings | sidebar/ProcessSection.tsx, ProcessSettings.tsx | no |
-| Plate Settings / layer ranges | plate menu → Plate settings | sidebar/PlateSettingsDialog.tsx, LayerRanges.tsx | no |
-| Plate name | plate menu → Rename plate | shell/PlateNameDialog.tsx | no |
+| About Ares | Help menu → About Ares | shell/AboutDialog.tsx | yes |
+| Object/Part Settings | sidebar → View all object's settings | shell/ObjectTableDialog.tsx | yes |
+| Object process settings | sidebar → Object process settings | sidebar/ProcessSection.tsx, ProcessSettings.tsx | yes |
+| Plate Settings / layer ranges | plate menu → Plate settings | sidebar/PlateSettingsDialog.tsx, LayerRanges.tsx | yes |
+| Plate name | plate menu → Rename plate | shell/PlateNameDialog.tsx | yes |
 | Plate grouping | plate menu → Plate grouping | sidebar/PlateGroupingDialog.tsx | no |
 | Bed Shape | Printer settings → Set... | shell/BedShapeDialog.tsx | no |
-| Clone | object menu → Clone | sidebar/CloneDialog.tsx | no |
+| Clone | object menu → Clone | sidebar/CloneDialog.tsx | yes |
 | Copies | object menu → Add/Remove instance | sidebar/CopiesDialog.tsx | no |
 | Primitive size | object menu → Add primitive | shell/PrimitiveSizeDialog.tsx | no |
 | Rename | object menu → Rename | shell/RenameDialog.tsx | no |
@@ -45,7 +45,7 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Split auto drop / split message | object menu → Split | shell/SplitAutoDropDialog.tsx, SplitMessageDialog.tsx | no |
 | Arrange | toolbar Arrange | viewport/ArrangeMenu.tsx | no |
 | Layer height | toolbar layer slider | viewport/LayerHeightPopup.tsx | no |
-| Cut | object toolbar Cut | viewport/CutPanel.tsx | no |
+| Cut | object toolbar Cut | viewport/CutPanel.tsx | yes |
 | Simplify | object toolbar Simplify | viewport/SimplifyPanel.tsx | no |
 | Brim ears | object toolbar Brim ears | viewport/brimEars/BrimEarsPanel.tsx | no |
 | Measure | object toolbar Measure | viewport/measure/MeasurePanel.tsx | no |
