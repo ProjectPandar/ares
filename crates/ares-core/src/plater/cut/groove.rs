@@ -193,9 +193,8 @@ impl PlaterSession {
             CutOutput::Groove(groove, placements),
             ((source.id(), volume_id, 0), false),
         )?;
-        let normal = [frame.rotation[6], frame.rotation[7], frame.rotation[8]];
         let mut parts = Vec::new();
-        for object in &replacements {
+        for (side, object) in replacements.iter().enumerate() {
             for volume in object.volumes() {
                 let center = volume
                     .paint_origin()
@@ -203,18 +202,9 @@ impl PlaterSession {
                 let world = selected_transform
                     .then(Transform3d::IDENTITY.pretranslated(center))
                     .then(volume.transform());
-                let positions = volume_positions(volume, world);
-                let side: f32 = positions
-                    .chunks_exact(3)
-                    .map(|p| {
-                        (p[0] - frame.center[0] as f32) * normal[0] as f32
-                            + (p[1] - frame.center[1] as f32) * normal[1] as f32
-                            + (p[2] - frame.center[2] as f32) * normal[2] as f32
-                    })
-                    .sum();
                 parts.push(CutGroovePreviewPart {
-                    positions,
-                    upper: side >= 0.0,
+                    positions: volume_positions(volume, world),
+                    upper: side == 0,
                     model_part: volume.volume_type() == ProjectVolumeType::ModelPart,
                 });
             }
