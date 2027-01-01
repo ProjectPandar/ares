@@ -66,11 +66,7 @@ pub fn export_cli_assemble_3mf(
                 project,
                 preparation,
                 req.overrides,
-                (
-                    false,
-                    crate::profiles::RetainedConnectionFields::Preserve,
-                    req.inputs[0].1,
-                ),
+                (false, crate::profiles::RetainedConnectionFields::Preserve),
             )?
         } else {
             if let Some(catalog) = req.catalog {

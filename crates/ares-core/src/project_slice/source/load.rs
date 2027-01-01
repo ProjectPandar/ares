@@ -178,11 +178,7 @@ impl<'a> ProjectInput<'a> {
                         model.copy_for_slice(),
                         preparation,
                         overrides,
-                        (
-                            validate_post_process,
-                            RetainedConnectionFields::Reset,
-                            filename,
-                        ),
+                        (validate_post_process, RetainedConnectionFields::Reset),
                     )
                 } else {
                     // Geometry imports already carry the selected presets (Plater.cpp:9451–9622).
