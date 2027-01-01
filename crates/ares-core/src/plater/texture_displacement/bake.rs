@@ -3,18 +3,13 @@
 use super::super::PlaterSession;
 use super::super::physical_slots::FilamentSlotEdit;
 use crate::texture_displacement::{
-    BuildTextureDisplacementRequest, TextureBakeStats, TextureColorRequest,
-    TextureDisplacementFacetsData, TextureDisplacementLayer, TextureDisplacementOptions,
-    Transform3d, build_texture_displacement, height_texture_has_color, make_palette,
-    make_palette_quantizer, texture_color_palette, texture_displacement_volume_to_world,
+    TextureBakeStats, Transform3d, texture_displacement_volume_to_world,
 };
 use crate::{Point3d, ProjectMesh, SliceError};
-use std::cell::Cell;
 
 mod helpers;
 use helpers::{
-    clear_baked_texture_masks, clear_lscm, copy_rebuilt_paint, dominant_filament, mark_used,
-    merge_baked_colors,
+    clear_baked_texture_masks, copy_rebuilt_paint, dominant_filament, mark_used, merge_baked_colors,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -26,15 +21,6 @@ pub struct TextureBakeOutcome {
     pub refined: usize,
     pub budget: usize,
     pub budget_limited: bool,
-}
-
-struct PartResult {
-    part_id: u32,
-    base_vertices: Vec<[f32; 3]>,
-    base_triangles: Vec<[u32; 3]>,
-    mesh: crate::texture_bake::IndexedTriangleSet,
-    triangle_color: Vec<u8>,
-    stats: TextureBakeStats,
 }
 
 impl PlaterSession {
@@ -58,53 +44,6 @@ impl PlaterSession {
             &volume.transform(),
             Some(&instance),
         ))
-    }
-
-    fn texture_palette(
-        &self,
-        layers: &[TextureDisplacementLayer],
-        options: &TextureDisplacementOptions,
-    ) -> (
-        Vec<crate::texture_displacement::PrintableColor>,
-        Vec<crate::texture_displacement::PrintableColor>,
-    ) {
-        let slots = self.filament_slots().slots;
-        let mut filaments = Vec::new();
-        for slot in &slots {
-            if slot.is_mixed {
-                continue;
-            }
-            let Some(hex) = slot.colour.strip_prefix('#') else {
-                continue;
-            };
-            if hex.len() < 6 {
-                continue;
-            }
-            let channel = |i: usize| {
-                u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16)
-                    .ok()
-                    .map(|v| v as f32 * (1.0 / 255.0))
-            };
-            if let (Some(r), Some(g), Some(b)) = (channel(0), channel(1), channel(2)) {
-                filaments.push([r, g, b]);
-            }
-        }
-        let any_color = layers
-            .iter()
-            .any(|layer| layer.color_enabled && !layer.empty() && height_texture_has_color(layer));
-        if !any_color || filaments.is_empty() {
-            return (Vec::new(), Vec::new());
-        }
-        let free_slots = (32i32 - slots.len() as i32).max(0);
-        let palette = texture_color_palette(
-            &filaments,
-            layers,
-            options.color_mix_enabled,
-            options.color_mix_count,
-            free_slots,
-        );
-        let pure = make_palette(&filaments, &[]);
-        (palette, pure)
     }
 
     fn ensure_mixed_slot(
@@ -148,112 +87,18 @@ impl PlaterSession {
     pub fn bake_texture_displacement(
         &mut self,
         object: u32,
-        progress: Option<&mut dyn FnMut(i32) -> bool>,
+        mut progress: Option<&mut dyn FnMut(i32) -> bool>,
     ) -> Result<TextureBakeOutcome, SliceError> {
-        let painted = self.project.texture_painted_parts(object)?;
-        if painted.is_empty() {
+        let computed = self.compute_texture_parts(object, &mut progress)?;
+        if computed.parts.is_empty() && !computed.canceled {
             return Err(SliceError::InvalidInput(
                 "Nothing is painted, there is nothing to bake.".into(),
             ));
         }
-        let all_parts = self.project.texture_object_parts(object)?;
-        let owner = all_parts[0];
+        let canceled = computed.canceled;
+        let results = computed.parts;
+        let palette = computed.palette;
         let (layers, options) = self.project.texture_layers_and_options(object)?;
-        let anchor = self.texture_volume_to_world(object, owner)?.translation();
-        let mut bottoms = Vec::new();
-        for &part in &all_parts {
-            let entry = self.project.texture_part(object, part)?;
-            let transform = self.texture_volume_to_world(object, part)?;
-            let bbox = entry
-                .mesh()
-                .transformed_bounding_box(transform)
-                .map(|(min, _)| min[2])
-                .unwrap_or(0.0);
-            bottoms.push((part, bbox));
-        }
-        let object_bottom = bottoms
-            .iter()
-            .map(|&(_, bottom)| bottom)
-            .fold(f64::INFINITY, f64::min);
-        let (palette, palette_pure) = self.texture_palette(&layers, &options);
-        let quantizer = make_palette_quantizer(&palette);
-        let pure_quantizer = make_palette_quantizer(&palette_pure);
-        let quantize = |rgb: [f32; 3]| quantizer.as_ref().map_or(-1, |q| q.quantize(rgb));
-        let quantize_pure = |rgb: [f32; 3]| pure_quantizer.as_ref().map_or(-1, |q| q.quantize(rgb));
-        let count = painted.len();
-        let mut results = Vec::with_capacity(count);
-        let mut canceled = false;
-        let mut progress = progress;
-        for (index, &part) in painted.iter().enumerate() {
-            let volume = self.project.texture_part(object, part)?;
-            let base_mesh = crate::texture_bake::IndexedTriangleSet {
-                vertices: volume
-                    .mesh()
-                    .vertices()
-                    .iter()
-                    .map(|p| [p.x as f32, p.y as f32, p.z as f32])
-                    .collect(),
-                indices: volume.mesh().triangles().to_vec(),
-            };
-            let facets = TextureDisplacementFacetsData {
-                slots: volume.mesh().texture_displacement_facets.clone(),
-            };
-            let mut part_layers = layers.clone();
-            if part != owner {
-                clear_lscm(&mut part_layers);
-            }
-            let transform = self.texture_volume_to_world(object, part)?;
-            let drop = bottoms
-                .iter()
-                .find(|&&(id, _)| id == part)
-                .map_or(0.0, |&(_, bottom)| (bottom - object_bottom) as f32);
-            let mut triangle_color = Vec::new();
-            let mut stats = TextureBakeStats::default();
-            let want_color = !palette.is_empty();
-            let step_cancel = Cell::new(false);
-            let mut callback = |percent: i32| -> bool {
-                let overall = ((index * 100 + percent.max(0) as usize) / count) as i32;
-                let keep = progress.as_deref_mut().is_none_or(|f| f(overall));
-                step_cancel.set(step_cancel.get() || !keep);
-                keep
-            };
-            let mut request = BuildTextureDisplacementRequest {
-                mesh: &base_mesh,
-                layers: &part_layers,
-                facets: &facets,
-                options: &options,
-                volume_to_world: &transform,
-                resting_drop: drop,
-                anchor: if all_parts.len() < 2 {
-                    None
-                } else {
-                    Some(anchor)
-                },
-                color: want_color.then(|| TextureColorRequest {
-                    quantize: &quantize,
-                    quantize_pure: (!palette_pure.is_empty())
-                        .then_some(&quantize_pure as &dyn Fn([f32; 3]) -> i32),
-                    despeckle_passes: options.color_despeckle,
-                    min_color_region_mm2: 0.5,
-                    out_triangle: Some(&mut triangle_color),
-                }),
-                stats: Some(&mut stats),
-                progress: Some(&mut callback),
-            };
-            let result = build_texture_displacement(&mut request);
-            if step_cancel.get() {
-                canceled = true;
-                break;
-            }
-            results.push(PartResult {
-                part_id: part,
-                base_vertices: base_mesh.vertices,
-                base_triangles: base_mesh.indices,
-                mesh: result,
-                triangle_color,
-                stats,
-            });
-        }
         if canceled {
             return Ok(TextureBakeOutcome {
                 undo_name: "Bake texture displacement",

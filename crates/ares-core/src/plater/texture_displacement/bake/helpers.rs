@@ -1,4 +1,4 @@
-use super::PartResult;
+use super::super::compute::ComputedPart;
 use crate::ProjectMesh;
 use crate::texture_displacement::{FacetsAnnotation, TextureDisplacementLayer};
 
@@ -7,15 +7,6 @@ pub(super) fn dominant_filament(entry: &crate::texture_displacement::PrintableCo
         entry.a
     } else {
         entry.b
-    }
-}
-
-pub(super) fn clear_lscm(layers: &mut [TextureDisplacementLayer]) {
-    for layer in layers {
-        layer.lscm_seam_edges.clear();
-        layer.islands.clear();
-        layer.island_groups.clear();
-        layer.lscm_uv_overrides.clear();
     }
 }
 
@@ -88,7 +79,7 @@ pub(super) fn clear_baked_texture_masks(
 
 pub(super) fn copy_rebuilt_paint(
     entry: &crate::ProjectVolume,
-    result: &PartResult,
+    result: &ComputedPart,
     new_mesh: &mut ProjectMesh,
 ) {
     let new_vertices: Vec<[f32; 3]> = result.mesh.vertices.to_vec();

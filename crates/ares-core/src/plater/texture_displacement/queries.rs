@@ -1,10 +1,12 @@
 //! Public session queries for the texture bake (painted parts, layers, anchor, drops, frame).
 
 use super::super::PlaterSession;
+use crate::Point3d;
 use crate::SliceError;
 use crate::texture_displacement::{
     TextureDisplacementFacetsData, TextureDisplacementLayer, TextureDisplacementOptions,
-    Transform3d, texture_displacement_bake_frame,
+    TextureProjectionMethod, Transform3d, texture_displacement_bake_frame,
+    texture_displacement_patch_frame, texture_displacement_vertex_normals,
 };
 
 #[derive(Clone, Debug)]
@@ -20,6 +22,69 @@ pub struct TextureDisplacementBakeVolume {
 }
 
 impl PlaterSession {
+    /// The Fast shader's cylindrical/spherical frame, in the bake's world frame
+    /// (`GLGizmoTextureDisplacement::layer_projection_frame`, `:1446-1465`).
+    pub fn texture_layer_projection_frame(
+        &self,
+        object: u32,
+        slot: i32,
+    ) -> Result<(i32, [f32; 3], [f32; 3]), SliceError> {
+        let (layers, _) = self.project.texture_layers_and_options(object)?;
+        let Some(layer) = layers.iter().find(|layer| layer.slot == slot) else {
+            return Ok((0, [0.0; 3], [0.0, 0.0, 1.0]));
+        };
+        let mode = match layer.projection_method {
+            TextureProjectionMethod::Cylindrical => 1,
+            TextureProjectionMethod::Spherical => 2,
+            _ => return Ok((0, [0.0; 3], [0.0, 0.0, 1.0])),
+        };
+        let owner = self.project.texture_object_parts(object)?[0];
+        let painted = self.texture_painted_facets((object, owner), slot as u8)?;
+        let start = painted.counts.first().copied().unwrap_or(0) as usize * 9;
+        let floats = painted.positions.get(start..).unwrap_or_default();
+        let mut patch = crate::texture_bake::IndexedTriangleSet::default();
+        for leaf in floats.as_chunks::<9>().0 {
+            let base = patch.vertices.len() as u32;
+            for corner in 0..3 {
+                patch
+                    .vertices
+                    .push([leaf[corner * 3], leaf[corner * 3 + 1], leaf[corner * 3 + 2]]);
+            }
+            patch.indices.push([base, base + 1, base + 2]);
+        }
+        let transform = self.texture_volume_to_world(object, owner)?;
+        let frame = texture_displacement_bake_frame(&transform, None);
+        for v in &mut patch.vertices {
+            let p = frame.transform_point(Point3d::new(
+                f64::from(v[0]),
+                f64::from(v[1]),
+                f64::from(v[2]),
+            ));
+            *v = [p.x as f32, p.y as f32, p.z as f32];
+        }
+        let entry = self.project.texture_part(object, owner)?;
+        let mut mesh = crate::texture_bake::IndexedTriangleSet {
+            vertices: entry
+                .mesh()
+                .vertices()
+                .iter()
+                .map(|p| [p.x as f32, p.y as f32, p.z as f32])
+                .collect(),
+            indices: entry.mesh().triangles().to_vec(),
+        };
+        for v in &mut mesh.vertices {
+            let p = frame.transform_point(Point3d::new(
+                f64::from(v[0]),
+                f64::from(v[1]),
+                f64::from(v[2]),
+            ));
+            *v = [p.x as f32, p.y as f32, p.z as f32];
+        }
+        let normals = texture_displacement_vertex_normals(&mesh);
+        let (center, axis, _) = texture_displacement_patch_frame(&patch, &normals);
+        Ok((mode, center, axis))
+    }
+
     pub fn texture_painted_parts(&self, object: u32) -> Result<Vec<u32>, SliceError> {
         self.project.texture_painted_parts(object)
     }

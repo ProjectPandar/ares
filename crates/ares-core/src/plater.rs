@@ -153,7 +153,8 @@ pub(crate) use slice_tower_fit::{cli_shrink_tower_bounds, fit_slice_wipe_tower};
 pub use snapshot::PlaterSnapshot;
 pub use spiral_vase::{PlateSpiralMode, PlateSpiralModeChoice, SpiralVaseNotice};
 pub use texture_displacement::{
-    TextureBakeOutcome, TextureDisplacementBakeVolume, TextureLibraryEntry,
+    TextureBakeOutcome, TextureDisplacementBakeVolume, TextureLibraryEntry, TexturePreviewOutcome,
+    TexturePreviewPart,
 };
 
 /// No edits: the loaded model as it is.

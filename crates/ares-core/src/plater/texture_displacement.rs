@@ -6,6 +6,9 @@ use crate::SliceError;
 
 mod bake;
 pub use bake::TextureBakeOutcome;
+mod compute;
+mod preview;
+pub use preview::{TexturePreviewOutcome, TexturePreviewPart};
 mod paint;
 mod queries;
 pub use queries::TextureDisplacementBakeVolume;
