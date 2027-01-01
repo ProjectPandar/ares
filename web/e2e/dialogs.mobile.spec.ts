@@ -1,10 +1,12 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { zipSync } from "fflate";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
 
 const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
+const STEP = fileURLToPath(new URL("../../tests/parity/export-stl-direct/cube.step", import.meta.url));
 const DIR = fileURLToPath(new URL("../../target/web-e2e/phone-dialogs/", import.meta.url));
 
 /** What a finger cannot use in `dialog`: parts off the screen, sideways scrolling, covered buttons, controls below 44 x 44. */
@@ -220,6 +222,32 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     const list = page.getByRole("listbox", { name: "Process preset", exact: true });
     await list.getByRole("option", { selected: false }).first().click();
     return dialog(page, "Transfer or discard changes");
+  },
+  "zip-archive": async (page) => {
+    const cube = new Uint8Array(readFileSync(CUBE));
+    const zip = zipSync({ "parts/one.stl": cube, "parts/two.stl": cube });
+    await page
+      .getByTestId("zip-import-input")
+      .setInputFiles({ name: "models.zip", mimeType: "application/zip", buffer: Buffer.from(zip) });
+    const archive = dialog(page, "Archive preview");
+    await expect(archive.getByRole("checkbox").first()).toBeVisible();
+    return archive;
+  },
+  "step-import": async (page) => {
+    await page.getByTestId("import-input").setInputFiles(STEP);
+    const step = dialog(page, "STEP file import parameters");
+    await expect(step.getByLabel("Linear Deflection value", { exact: true })).toBeVisible({ timeout: 60_000 });
+    return step;
+  },
+  "save-project-as": async (page) => {
+    await button(page, "File");
+    await page.getByRole("menuitem", { name: "Save Project as…", exact: true }).click();
+    return dialog(page, "Save file as");
+  },
+  "close-question": async (page) => {
+    await button(page, "File");
+    await page.getByRole("menuitem", { name: /^New Project/ }).click();
+    return page.getByRole("alertdialog", { name: "Ares - Save" });
   },
   "mixed-filament": async (page) => {
     await button(page, "Add Mixed Filament");
