@@ -209,11 +209,7 @@
   text-decoration: underline;
 }
 
-.popup.texture-displacement .texture-check-row:has(> label + label) {
-  justify-content: flex-start;
-}
-
-.popup.texture-displacement .texture-check-row:has(> label + label) > label + label {
+.popup.texture-displacement .texture-check-pair > label + label {
   margin-left: 28%;
 }
 

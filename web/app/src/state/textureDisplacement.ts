@@ -7,13 +7,10 @@ import { useApp } from "./store";
 import { showToolError } from "./toolError";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
-export type { TextureFastHeight, TextureView } from "./texturePanelState";
-
 let activeCancel: Int32Array | null = null;
 let previewCancel: Int32Array | null = null;
 let previewGeneration = 0;
 let heightRequest = 0;
-let heightKey = "";
 
 export function cancelTexturePreview() {
   if (previewCancel) {
@@ -54,16 +51,8 @@ function parseTextureImage(bytes: Uint8Array) {
   return { width: view.getUint32(0, true), height: view.getUint32(4, true), data: bytes.slice(8) };
 }
 
-export async function refreshTextureHeight(
-  object: number,
-  slot: number,
-  colorEnabled = false,
-  mixEnabled = true,
-  mixCount = 0,
-) {
+export async function refreshTextureHeight(object: number, slot: number, colorEnabled = false) {
   const { plater } = useApp.getState();
-  const key = `${colorEnabled}:${mixEnabled}:${mixCount}`;
-  heightKey = key;
   const request = ++heightRequest;
   if (!plater) {
     useTexturePanel.setState({ height: null });
@@ -77,7 +66,6 @@ export async function refreshTextureHeight(
   const fastPalette = colorEnabled ? await plater.textureFastPalette(object) : null;
   if (
     request !== heightRequest ||
-    heightKey !== key ||
     useTexturePanel.getState().object !== object ||
     useTexturePanel.getState().activeSlot !== slot
   )
@@ -144,7 +132,7 @@ export async function refreshTextureState(object: number) {
     activeSlot,
     loading: false,
   });
-  await refreshPictures(object, state.layers);
+  await refreshPictures(object, state.layers, state.imageCrc32);
 }
 
 export async function fetchLibraryTexture(name: string): Promise<TextureLibraryAsset> {

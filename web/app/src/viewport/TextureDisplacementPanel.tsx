@@ -78,18 +78,24 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
     };
   }, [scene, object.id, activeSlot, loading, previewKick]);
   const activeLayer = layers.find((candidate) => candidate.slot === activeSlot) ?? layers[0];
-  const mixEnabled = options?.color_mix_enabled ?? false;
-  const mixCount = options?.color_mix_count ?? 0;
   useEffect(() => {
     if (view !== "fast") return;
     if (!pictureUrl) {
       useTexturePanel.setState({ height: null });
       return;
     }
-    void refreshTextureHeight(object.id, activeSlot, activeLayer?.color_enabled === true, mixEnabled, mixCount).catch(
-      showToolError,
-    );
-  }, [view, object.id, activeSlot, pictureUrl, activeLayer?.color_enabled, mixEnabled, mixCount]);
+    void options?.color_mix_enabled;
+    void options?.color_mix_count;
+    void refreshTextureHeight(object.id, activeSlot, activeLayer?.color_enabled === true).catch(showToolError);
+  }, [
+    view,
+    object.id,
+    activeSlot,
+    pictureUrl,
+    activeLayer?.color_enabled,
+    options?.color_mix_enabled,
+    options?.color_mix_count,
+  ]);
   const layer = activeLayer;
   const orderedLayers = [...layers].sort((a, b) => a.slot - b.slot);
   const layerIndex = layer ? orderedLayers.findIndex((candidate) => candidate.slot === layer.slot) : -1;
