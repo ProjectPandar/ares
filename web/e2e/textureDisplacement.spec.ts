@@ -392,13 +392,13 @@ test("Auto off holds the preview during a Depth drag and rebuilds once on releas
   await expect(panel.getByRole("checkbox", { name: "Auto", exact: true })).not.toBeChecked();
   await page.evaluate(() => {
     const element = document.querySelector(".viewport")!;
-    const w = window as unknown as { __previewSeen?: { count: number; observer: MutationObserver } };
+    const w = window as unknown as { previewSeen?: { count: number; observer: MutationObserver } };
     const state = { count: 0, observer: null as unknown as MutationObserver };
     state.observer = new MutationObserver(() => {
       if (element.hasAttribute("data-texture-previewing")) state.count += 1;
     });
     state.observer.observe(element, { attributes: true, attributeFilter: ["data-texture-previewing"] });
-    w.__previewSeen = state;
+    w.previewSeen = state;
   });
   const depth = panel.getByRole("textbox", { name: "Depth", exact: true });
   const box = (await depth.boundingBox())!;
@@ -407,25 +407,25 @@ test("Auto off holds the preview during a Depth drag and rebuilds once on releas
   await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2, { steps: 6 });
   await page.waitForTimeout(400);
   expect(await view.getAttribute("data-texture-previewing")).toBeNull();
-  expect(
-    await page.evaluate(() => (window as unknown as { __previewSeen: { count: number } }).__previewSeen.count),
-  ).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { previewSeen: { count: number } }).previewSeen.count)).toBe(
+    0,
+  );
   await page.mouse.up();
   await expect
     .poll(
       async () =>
         page.evaluate(() => {
-          const w = window as unknown as { __previewSeen: { count: number } };
-          return w.__previewSeen.count;
+          const w = window as unknown as { previewSeen: { count: number } };
+          return w.previewSeen.count;
         }),
       { timeout: 120_000, intervals: [10, 20, 50] },
     )
     .toBe(1);
   await expect(view).not.toHaveAttribute("data-texture-previewing", "");
   const seen = await page.evaluate(() => {
-    const w = window as unknown as { __previewSeen?: { count: number; observer: MutationObserver } };
-    w.__previewSeen?.observer.disconnect();
-    return w.__previewSeen?.count ?? 0;
+    const w = window as unknown as { previewSeen?: { count: number; observer: MutationObserver } };
+    w.previewSeen?.observer.disconnect();
+    return w.previewSeen?.count ?? 0;
   });
   expect(seen).toBe(1);
 });
