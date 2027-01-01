@@ -188,6 +188,7 @@ for (const [name, panel] of [
     await installRuleHold(page);
     await open(page, `${root}tests/parity/cube10.stl`);
     if (name === "an object") {
+      await page.getByTestId("object-list").getByText("cube10.stl", { exact: true }).click();
       await page.getByRole("button", { name: "Object process settings", exact: true }).click();
     }
     const layer = page.getByTestId(panel).getByRole("textbox", { name: "layer_height", exact: true });
