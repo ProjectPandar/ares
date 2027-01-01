@@ -96,7 +96,7 @@ test("Cut view splits the object into cyan above and magenta below, flips, and r
     .toBe(1);
   await panel(page).getByRole("button", { name: "Flip cut plane", exact: true }).click();
   await panel(page).getByRole("button", { name: "Confirm connectors", exact: true }).click();
-  await expect(panel(page).getByRole("button", { name: "Add connectors", exact: true })).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "Edit connectors", exact: true })).toBeVisible();
   await expect.poll(async () => magenta(await pixel(page, above))).toBe(true);
   await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(panel(page)).toHaveCount(0);
