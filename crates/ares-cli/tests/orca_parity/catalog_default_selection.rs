@@ -25,6 +25,29 @@ const CASES: [(&str, &str); 6] = [
 
 #[test]
 fn installed_printer_default_names_match_preset_select_probe() {
+    compare_cases(&CASES, "catalog-default-selection");
+}
+
+#[test]
+fn default_filament_fallback_matches_probe() {
+    compare_cases(
+        &[
+            ("Flashforge", "Flashforge Creator 5 0.25 nozzle"),
+            ("Prusa", "Prusa CORE One L HF 0.8 nozzle"),
+        ],
+        "catalog-default-fallback",
+    );
+}
+
+#[test]
+fn comma_separated_nozzle_diameter_matches_probe() {
+    compare_cases(
+        &[("Creality", "Creality Sermoon D3 Pro 0.4 nozzle")],
+        "catalog-default-comma-nozzle",
+    );
+}
+
+fn compare_cases(cases: &[(&str, &str)], work_name: &str) {
     let Some(probe) = crate::native_environment::binary("ARES_ORCA_PRESET_SELECT_BIN") else {
         return;
     };
@@ -33,7 +56,7 @@ fn installed_printer_default_names_match_preset_select_probe() {
     let resources = repo.join("OrcaSlicer/resources");
     let work =
         PathBuf::from(crate::native_environment::value("ARES_PARITY_ARTIFACT_ROOT").unwrap())
-            .join("catalog-default-selection");
+            .join(work_name);
     let _ = fs::remove_dir_all(&work);
     fs::create_dir_all(&work).unwrap();
 
@@ -68,12 +91,12 @@ fn installed_printer_default_names_match_preset_select_probe() {
         std::os::unix::fs::symlink(profiles.join(name), data_dir.join(name)).unwrap();
     }
 
-    for (vendor, machine) in CASES {
+    for (vendor, machine) in cases {
         let machine_values = serde_json::to_value(
             catalog
                 .preset_values(
                     ProfileKind::Machine,
-                    &[machine.to_owned()],
+                    &[(*machine).to_owned()],
                     &["printer_model", "printer_variant"],
                 )
                 .unwrap(),
@@ -84,7 +107,7 @@ fn installed_printer_default_names_match_preset_select_probe() {
         let printer_variant = machine_values["printer_variant"].as_str().unwrap();
         let mut installed = InstalledPrinters::new();
         installed
-            .entry(vendor.to_owned())
+            .entry((*vendor).to_owned())
             .or_default()
             .entry(printer_model.to_owned())
             .or_default()
@@ -99,7 +122,11 @@ fn installed_printer_default_names_match_preset_select_probe() {
                 &installed_filaments,
             )
             .unwrap();
-        let ares = (machine.to_owned(), process.unwrap_or_default(), filaments);
+        let ares = (
+            (*machine).to_owned(),
+            process.unwrap_or_default(),
+            filaments,
+        );
 
         let native = run_probe(
             &probe,
@@ -126,7 +153,7 @@ fn installed_printer_default_names_match_preset_select_probe() {
                     .collect::<Vec<_>>(),
             ),
             ares,
-            "{vendor} {machine}"
+            "{vendor} {machine}; installed {installed_filaments:?}"
         );
     }
 }
