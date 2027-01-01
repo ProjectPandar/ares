@@ -83,7 +83,7 @@ test("window sliced-file export reuses the ready plate slice for current and all
   ]);
   const gcodeBytes = await downloadBytes(gcode);
   const gcodeName = gcode.suggestedFilename();
-  expect(gcodeName).toMatch(/^one-part_[A-Z]+_[\d.]+g_\d+m\d+s\.gcode$/);
+  expect(gcodeName).toMatch(/^one-part_PETG_[\d.]+g_(?:<1s|\d+[dhms])+\.gcode$/);
   const slicedName = gcodeName.replace(/\.gcode$/, ".gcode.3mf");
   const exportNotice = page.getByTestId("export-finished-notice");
   await expect(exportNotice).toContainText(`Exported successfully\n${gcodeName}`);
