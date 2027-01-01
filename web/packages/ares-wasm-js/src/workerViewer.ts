@@ -86,6 +86,12 @@ export function activatePlateViewer(sessionId: number, plate: number): boolean {
   return plateViewer !== undefined;
 }
 
+function usedOptions(options: Uint8Array, types: number): number[] {
+  const used = new Array<boolean>(types).fill(false);
+  for (const option of options) if (option < types) used[option] = true;
+  return used.flatMap((on, id) => (on ? [id] : []));
+}
+
 /** A plain STL slice records no moves, so it has neither preview data nor a printable-area check. */
 export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transferable[]] {
   const gcodeCheckResult = emptyGCodeCheckResult();
@@ -128,13 +134,15 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       names: center.takeNames(),
     };
     center.free();
+    const types = optionTypes();
     const toolpaths: Toolpaths = {
       vertexCount: vertices.count,
       values: arrays.values,
       ids: arrays.ids,
       tags: arrays.tags,
       options: arrays.options,
-      optionTypes: optionTypes(),
+      optionTypes: types,
+      usedOptions: usedOptions(arrays.options, types.length),
       moveTypeCounts: vertices.takeMoveTypeCounts() as Uint32Array<ArrayBuffer>,
       visibleOptions: vertices.visibleOptions,
       colors: arrays.colors,
@@ -200,7 +208,14 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
         centerArrays.boxFlags.buffer,
         centerArrays.sums.buffer,
         ...rawTransfers,
-        ...(textures ? [textures.positions.buffer, textures.heightsWidthsAngles.buffer, textures.segments.buffer] : []),
+        ...(textures
+          ? [
+              textures.positions.buffer,
+              textures.heightsWidthsAngles.buffer,
+              textures.segments.buffer,
+              ...Object.values(textures.markers).map(({ buffer }) => buffer),
+            ]
+          : []),
       ],
     ];
     replaceViewer(vertices);
