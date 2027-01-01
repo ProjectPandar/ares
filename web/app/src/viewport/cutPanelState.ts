@@ -42,7 +42,9 @@ export function useCutGrooveState(plane: CutPlaneState | null, viewport: Viewpor
   const holdSlider = (event: ReactPointerEvent) => {
     if ((event.target as HTMLInputElement).type !== "range") return;
     setSliding(true);
-    window.addEventListener("pointerup", () => setSliding(false), { once: true });
+    const end = () => setSliding(false);
+    window.addEventListener("pointerup", end, { once: true });
+    window.addEventListener("pointercancel", end, { once: true });
   };
   const initialized = useRef(false);
   const grooveMetrics = useCutPlane(({ grooveMetrics: measure }) => measure);

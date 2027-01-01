@@ -78,7 +78,7 @@ export function CutPanelBody(props: CutPanelBodyProps) {
         </>
       )}
       {g.grooveMode && (
-        <div onPointerDown={g.holdSlider}>
+        <>
           <GrooveRows
             groove={g.groove}
             initial={g.initial}
@@ -89,7 +89,7 @@ export function CutPanelBody(props: CutPanelBodyProps) {
             setGroove={g.setGroove}
           />
           <hr className="cut-separator" />
-        </div>
+        </>
       )}
       <AfterCutRows
         busy={props.busy}

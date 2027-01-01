@@ -112,7 +112,12 @@ export function CutPanel({
     return () => viewport.setCutColourPlane(null);
   }, [viewport, ctx.plane]);
   return (
-    <section className="popup cut-panel" aria-labelledby={titleId} data-cut-from-below={fromBelow ? "true" : "false"}>
+    <section
+      className="popup cut-panel"
+      aria-labelledby={titleId}
+      data-cut-from-below={fromBelow ? "true" : "false"}
+      onPointerDown={groove.holdSlider}
+    >
       <header className="dialog-header">
         <div className="dialog-heading">
           <h1 id={titleId}>Cut</h1>
