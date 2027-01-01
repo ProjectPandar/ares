@@ -13,6 +13,7 @@ import { FILAMENT_PAGES, PRINTER_PAGES } from "./presetLayout";
 import { SaveFilamentDialog } from "./SaveFilamentDialog";
 import { SaveProcessDialog } from "./SaveProcessDialog";
 import { DialogHeader } from "../shell/DialogHeader";
+import { slicer } from "../state/slicer";
 
 export type SettingsTab = { kind: "printer" } | { kind: "filament"; slot: number };
 
@@ -287,6 +288,17 @@ export function SettingsDialog({
                       onWrite: (key: string, value: OptionValue | undefined) => {
                         if (printer) {
                           setPrinterOverride(key, value, values[key]);
+                          if (key === "gcode_flavor") {
+                            const nextFlavor = value === undefined ? String(values[key] ?? "") : String(value);
+                            void slicer.inputShapingTypeValues(nextFlavor, true).then((allowed) => {
+                              const current = String(
+                                useApp.getState().printerDraft.input_shaping_type ?? values.input_shaping_type ?? "",
+                              );
+                              if (allowed.length > 0 && !allowed.includes(current)) {
+                                setPrinterOverride("input_shaping_type", allowed[0], values.input_shaping_type);
+                              }
+                            });
+                          }
                           return;
                         }
                         const projectName = Array.isArray(values.filament_settings_id)

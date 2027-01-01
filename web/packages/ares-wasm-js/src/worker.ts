@@ -16,6 +16,7 @@ import init, {
   optionScopes,
   orcaSlicerVersion,
   inputShapingDialogInfo,
+  inputShapingTypeValues,
   validateInputShaping,
   parseLayerRangeBound,
   parsePresetBundle,
@@ -121,6 +122,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [orcaSlicerVersion(), []];
     case "inputShapingDialogInfo":
       return [JSON.parse(inputShapingDialogInfo(request.flavor, request.damping)), []];
+    case "inputShapingTypeValues":
+      return [JSON.parse(inputShapingTypeValues(request.flavor, request.includeDisable)), []];
     case "validateInputShaping":
       return [
         JSON.parse(

@@ -43,7 +43,6 @@ export interface InputShapingCalibrationParams {
   damping: boolean;
   start: number;
   end: number;
-  step: number;
   freqStartX: number;
   freqEndX: number;
   freqStartY: number;
@@ -365,22 +364,6 @@ export function startInputShapingCalibration(params: InputShapingCalibrationPara
     directory: "input_shaping",
     missing: (_params, filename) => `Could not load calibration model ${filename}`,
     create: (model, filename, catalog, profiles, options, modeParams) =>
-      slicer.createInputShapingCalibrationSession(
-        model,
-        filename,
-        catalog,
-        profiles,
-        options,
-        modeParams.start,
-        modeParams.end,
-        modeParams.step,
-        modeParams.freqStartX,
-        modeParams.freqEndX,
-        modeParams.freqStartY,
-        modeParams.freqEndY,
-        modeParams.shaperType,
-        modeParams.testModel,
-        modeParams.damping,
-      ),
+      slicer.createInputShapingCalibrationSession(model, filename, catalog, profiles, options, modeParams),
   });
 }

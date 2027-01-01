@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
@@ -33,6 +34,7 @@ async function installCreality(page: Page) {
 
 test("printer settings offer the flavor's shaper types and reset a disallowed type", async ({ page }) => {
   test.setTimeout(240_000);
+  mkdirSync(artifacts, { recursive: true });
   await installCreality(page);
   await page.getByTestId("import-input").setInputFiles(cube);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });

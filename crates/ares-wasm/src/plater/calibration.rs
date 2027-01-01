@@ -424,12 +424,14 @@ pub fn vfa_calibration_adjustment(
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct InputShapingCalibrationRequest {
+    #[serde(rename = "selection_json")]
     selection_json: String,
+    #[serde(rename = "options_json")]
     options_json: String,
     start: f64,
     end: f64,
-    step: f64,
     freq_start_x: f64,
     freq_end_x: f64,
     freq_start_y: f64,
@@ -453,7 +455,6 @@ pub fn create_input_shaping_calibration_session(
         options_json,
         start,
         end,
-        step,
         freq_start_x,
         freq_end_x,
         freq_start_y,
@@ -472,7 +473,6 @@ pub fn create_input_shaping_calibration_session(
         },
         start,
         end,
-        step,
         freq_start_x,
         freq_end_x,
         freq_start_y,
@@ -481,30 +481,19 @@ pub fn create_input_shaping_calibration_session(
         test_model,
         ..CalibParams::default()
     };
-    let request = || {
-        GuiProfileSliceRequest(ProfileSliceRequest {
-            filename: &filename,
-            catalog_json: catalog.catalog_json(),
-            selection_json: &selection_json,
-            plate: None,
-            overrides: &overrides,
-            placement: ares_core::Placement::None,
-        })
-    };
-    let result = if damping {
-        crate::poll_ready(ares_core::PlaterSession::calibrate_input_shaping_damp(
-            input,
-            request(),
-            params,
-        ))
-    } else {
-        crate::poll_ready(ares_core::PlaterSession::calibrate_input_shaping_freq(
-            input,
-            request(),
-            params,
-        ))
-    };
-    let (session, calibration_edits) = result.map_err(js_error)?.map_err(js_error)?;
+    let request = GuiProfileSliceRequest(ProfileSliceRequest {
+        filename: &filename,
+        catalog_json: catalog.catalog_json(),
+        selection_json: &selection_json,
+        plate: None,
+        overrides: &overrides,
+        placement: ares_core::Placement::None,
+    });
+    let (session, calibration_edits) = crate::poll_ready(
+        ares_core::PlaterSession::calibrate_input_shaping(input, request, params),
+    )
+    .map_err(js_error)?
+    .map_err(js_error)?;
     Ok(PlaterSession {
         session,
         filename,
@@ -551,4 +540,14 @@ pub fn validate_input_shaping(request_json: String) -> Result<String, JsValue> {
         end: request.end,
     });
     serde_json::to_string(&message).map_err(js_error)
+}
+
+/// `Tab.cpp:6649-6684` (`input_shaper_types_for_flavor`): the shaper values
+/// for the printer settings page / dialog.
+#[wasm_bindgen(js_name = inputShapingTypeValues)]
+pub fn input_shaping_type_values(flavor: String, include_disable: bool) -> Result<String, JsValue> {
+    let flavor: ares_core::GCodeFlavor = serde_json::from_value(serde_json::Value::String(flavor))
+        .map_err(|error| js_error(format!("invalid gcode flavor: {error}")))?;
+    let values = ares_core::input_shaper_type_names(flavor, include_disable);
+    serde_json::to_string(&values).map_err(js_error)
 }

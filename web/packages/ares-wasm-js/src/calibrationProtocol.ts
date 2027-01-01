@@ -95,7 +95,19 @@ export type VfaAdjustment =
   | { action: "layerHeightAndEndLowered"; layerHeight: number; end: number; text: string }
   | { action: "speedClamped"; text: string };
 
-export interface InputShapingCalibrationRequest {
+export interface InputShapingCalibrationParams {
+  damping: boolean;
+  start: number;
+  end: number;
+  freqStartX: number;
+  freqEndX: number;
+  freqStartY: number;
+  freqEndY: number;
+  shaperType: string;
+  testModel: number;
+}
+
+export interface InputShapingCalibrationRequest extends InputShapingCalibrationParams {
   id: number;
   kind: "platerCreateInputShapingCalibration";
   sessionId: number;
@@ -104,16 +116,6 @@ export interface InputShapingCalibrationRequest {
   catalog: string | number;
   selection: string;
   options: string;
-  start: number;
-  end: number;
-  step: number;
-  freqStartX: number;
-  freqEndX: number;
-  freqStartY: number;
-  freqEndY: number;
-  shaperType: string;
-  testModel: number;
-  damping: boolean;
 }
 
 export interface InputShapingDialogInfo {

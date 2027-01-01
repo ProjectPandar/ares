@@ -81,6 +81,11 @@ export class AresSlicer extends ConfigMethods {
     >;
   }
 
+  /** Shaper values allowed for the printer's G-code flavor (`Tab.cpp:6649-6684`). */
+  inputShapingTypeValues(flavor: string, includeDisable: boolean): Promise<string[]> {
+    return this.#client.call({ kind: "inputShapingTypeValues", flavor, includeDisable }) as Promise<string[]>;
+  }
+
   /** `Input_Shaping_*_Test_Dlg::on_start` validation message, or null when accepted. */
   validateInputShaping(
     request: import("./calibrationProtocol.js").InputShapingValidationRequest,
@@ -678,32 +683,14 @@ export class AresSlicer extends ConfigMethods {
     catalog: string | PresetCatalog,
     selection: ProfileSelection,
     options: ProfileSliceOptions,
-    start: number,
-    end: number,
-    step: number,
-    freqStartX: number,
-    freqEndX: number,
-    freqStartY: number,
-    freqEndY: number,
-    shaperType: string,
-    testModel: number,
-    damping: boolean,
+    params: import("./calibrationProtocol.js").InputShapingCalibrationParams,
   ): Promise<PlaterSession> {
     const ref = typeof catalog === "string" ? catalog : catalog.workerId;
     return this.#openSession((sessionId) => ({
       kind: "platerCreateInputShapingCalibration",
       sessionId,
       ...profilePayload(input, filename, ref, selection, options),
-      start,
-      end,
-      step,
-      freqStartX,
-      freqEndX,
-      freqStartY,
-      freqEndY,
-      shaperType,
-      testModel,
-      damping,
+      ...params,
     }));
   }
 

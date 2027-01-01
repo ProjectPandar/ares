@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { InputShapingDialogInfo } from "@ares-slicer/wasm";
 import { startInputShapingCalibration } from "../state/calibration";
 import { slicer } from "../state/slicer";
+import { editedPrinterOption } from "../state/printerPanel";
 import { useApp } from "../state/store";
 import { CalibrationDialog } from "./CalibrationDialog";
 import { CalibrationNumber, CalibrationNumberPair } from "./CalibrationNumber";
@@ -13,7 +14,7 @@ const NOTE_DAMP = "Note: Use previously calculated frequencies.";
 
 /** `Input_Shaping_Freq_Test_Dlg` / `Input_Shaping_Damp_Test_Dlg` (`calib_dlg.cpp:1158-1574`). */
 export function InputShapingCalibrationDialog({ damping }: { damping: boolean }) {
-  const flavor = useApp((state) => state.printerPanel?.gcodeFlavor ?? "");
+  const flavor = useApp((state) => editedPrinterOption(state, "gcode_flavor") ?? "");
   const [info, setInfo] = useState<InputShapingDialogInfo | null>(null);
   const [model, setModel] = useState(0);
   const [type, setType] = useState(0);
@@ -68,7 +69,6 @@ export function InputShapingCalibrationDialog({ damping }: { damping: boolean })
         damping: true,
         start: start ?? 0,
         end: end ?? 0,
-        step: 0,
         freqStartX: x ?? 0,
         freqEndX: x ?? 0,
         freqStartY: reprap ? (x ?? 0) : (y ?? 0),
@@ -81,7 +81,6 @@ export function InputShapingCalibrationDialog({ damping }: { damping: boolean })
         damping: false,
         start: start ?? 0,
         end: 0,
-        step: 0,
         freqStartX: x ?? 0,
         freqEndX: xEnd ?? 0,
         freqStartY: reprap ? (x ?? 0) : (y ?? 0),

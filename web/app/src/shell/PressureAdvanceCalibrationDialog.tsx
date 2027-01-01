@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { startPressureAdvanceCalibration } from "../state/calibration";
+import { editedPrinterFlag } from "../state/printerPanel";
 import { useApp } from "../state/store";
 import { CalibrationDialog } from "./CalibrationDialog";
 import { CalibrationNumber } from "./CalibrationNumber";
@@ -32,7 +33,7 @@ function parseStringValues(text: string): number[] {
 
 /** `PA_Calibration_Dlg` (`calib_dlg.cpp:144-410`), all three methods. */
 export function PressureAdvanceCalibrationDialog() {
-  const belt = useApp((state) => state.printerPanel?.beltPrinter ?? false);
+  const belt = useApp((state) => editedPrinterFlag(state, "belt_printer"));
   const [extruderType, setExtruderType] = useState<(typeof EXTRUDER_TYPES)[number]>("DDE");
   const [method, setMethod] = useState<Method>("PA Tower");
   const [start, setStart] = useState("0.0");

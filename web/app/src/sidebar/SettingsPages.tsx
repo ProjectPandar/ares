@@ -5,7 +5,8 @@ import { useApp, type ViewMode } from "../state/store";
 import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } from "./dynamicFilamentList";
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
-import { OptionControl, OptionField } from "./OptionField";
+import { OptionControl, OptionField, type FieldProps } from "./OptionField";
+import { slicer } from "../state/slicer";
 import {
   ConfigRulesDialog,
   type FieldRulesState,
@@ -92,6 +93,29 @@ function slotValue({ values, slot }: RowContext, def: ConfigOptionDef, index?: n
 
 function optionLocked(def: ConfigOptionDef, values: Record<string, unknown>): boolean {
   return isFilamentSelectorKey(def.key) && !filamentOptionEditable(def.key, values);
+}
+
+function filterInputShapingDef(def: ConfigOptionDef, allowed: string[]): ConfigOptionDef {
+  const values = allowed.filter((value) => def.enum_values.includes(value));
+  const labels = values.map((value) => {
+    const index = def.enum_values.indexOf(value);
+    return def.enum_labels[index] ?? value;
+  });
+  return { ...def, enum_values: values, enum_labels: labels };
+}
+
+function InputShapingTypeField({ flavor, ...field }: FieldProps & { full?: boolean; flavor: string }) {
+  const [allowed, setAllowed] = useState<string[] | null>(null);
+  useEffect(() => {
+    let current = true;
+    void slicer.inputShapingTypeValues(flavor, true).then((values) => {
+      if (current) setAllowed(values);
+    });
+    return () => {
+      current = false;
+    };
+  }, [flavor]);
+  return <OptionField {...field} def={allowed ? filterInputShapingDef(field.def, allowed) : field.def} />;
 }
 
 type RuleEditor = Pick<FieldRulesState, "fields" | "editOption">;
@@ -184,25 +208,25 @@ function Row({
           </div>
         );
       }
-      return (
-        <OptionField
-          def={def}
-          {...bound(context, def, row.index, modelTarget)}
-          label={rules?.fields[row.key]?.label ?? row.label ?? def.label ?? ""}
-          readOnly={readOnly || row.kind === "widget"}
-          disabled={optionLocked(def, values) || rules?.fields[row.key]?.enabled === false}
-          ruleReason={rules?.fields[row.key]?.enabled === false ? rules.fields[row.key].reason : undefined}
-          code={row.kind === "option" && row.code}
-          full={row.kind === "option" && row.full}
-          onEdit={
-            rules &&
-            ((value, original) => rules.editOption(def.key, value, original, context.ruleEditWriter?.(def.key)))
-          }
-          onWrite={context.onWrite && ((value) => context.onWrite!(def.key, value))}
-          supportReset={context.supportReset}
-          modelTarget={modelTarget}
-        />
-      );
+      const field: FieldProps & { full?: boolean } = {
+        def,
+        ...bound(context, def, row.index, modelTarget),
+        label: rules?.fields[row.key]?.label ?? row.label ?? def.label ?? "",
+        readOnly: readOnly || row.kind === "widget",
+        disabled: optionLocked(def, values) || rules?.fields[row.key]?.enabled === false,
+        ruleReason: rules?.fields[row.key]?.enabled === false ? rules.fields[row.key].reason : undefined,
+        code: row.kind === "option" && row.code,
+        full: row.kind === "option" && row.full,
+        onEdit:
+          rules && ((value, original) => rules.editOption(def.key, value, original, context.ruleEditWriter?.(def.key))),
+        onWrite: context.onWrite && ((value) => context.onWrite!(def.key, value)),
+        supportReset: context.supportReset,
+        modelTarget,
+      };
+      if (def.key === "input_shaping_type" && context.overrides) {
+        return <InputShapingTypeField {...field} flavor={String(values.gcode_flavor ?? "")} />;
+      }
+      return <OptionField {...field} />;
     }
   }
 }

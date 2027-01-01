@@ -259,24 +259,7 @@ export function handlePlaterSource(
       return;
     }
     case "platerCreateInputShapingCalibration": {
-      const {
-        sessionId,
-        input,
-        filename,
-        catalog,
-        selection,
-        options,
-        start,
-        end,
-        step,
-        freqStartX,
-        freqEndX,
-        freqStartY,
-        freqEndY,
-        shaperType,
-        testModel,
-        damping,
-      } = request;
+      const { sessionId, input, filename, catalog, selection, options, ...params } = request;
       replaceSession(
         sessions,
         sessionId,
@@ -284,20 +267,7 @@ export function handlePlaterSource(
           input,
           filename,
           catalogHandleFor(catalog, catalogs),
-          JSON.stringify({
-            selection_json: selection,
-            options_json: options,
-            start,
-            end,
-            step,
-            freq_start_x: freqStartX,
-            freq_end_x: freqEndX,
-            freq_start_y: freqStartY,
-            freq_end_y: freqEndY,
-            shaper_type: shaperType,
-            test_model: testModel,
-            damping,
-          }),
+          JSON.stringify({ selection_json: selection, options_json: options, ...params }),
         ),
       );
       return;

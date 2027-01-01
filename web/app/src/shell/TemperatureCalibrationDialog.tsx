@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { startTemperatureCalibration } from "../state/calibration";
+import { editedPrinterFlag } from "../state/printerPanel";
 import { useApp } from "../state/store";
 import { CalibrationDialog } from "./CalibrationDialog";
 import { CalibrationNumber } from "./CalibrationNumber";
@@ -25,7 +26,7 @@ const WIKI = "https://www.orcaslicer.com/wiki/temp_calib";
 
 /** `Temp_Calibration_Dlg` (`calib_dlg.cpp:430-665`), original texts, defaults and validation. */
 export function TemperatureCalibrationDialog() {
-  const belt = useApp((state) => state.printerPanel?.beltPrinter ?? false);
+  const belt = useApp((state) => editedPrinterFlag(state, "belt_printer"));
   const [filamentType, setFilamentType] = useState<(typeof FILAMENT_TYPES)[number]>("PLA");
   const [testModel, setTestModel] = useState<"Standard" | "Overhang">("Standard");
   const [start, setStart] = useState("230");

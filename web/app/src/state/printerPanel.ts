@@ -1,4 +1,4 @@
-import type { ConfigOptionDef, OptionMap, PrinterModelInfo, PurgeModeState } from "@ares-slicer/wasm";
+import type { ConfigOptionDef, ConfigOverrides, OptionMap, PrinterModelInfo, PurgeModeState } from "@ares-slicer/wasm";
 import { firstString, stringList } from "../sidebar/options";
 
 /** The printer values the plater printer panel reads (Sidebar::update_presets, Plater.cpp:2568-2715). */
@@ -19,10 +19,6 @@ export interface PrinterPanel {
   info: PrinterModelInfo;
   /** `PresetBundle::is_bbl_vendor` (PresetBundle.hpp:260, PresetBundle.cpp:612-640). */
   bbl: boolean;
-  /** `belt_printer`: the Calibration menu shows the Test model picker only on belts. */
-  beltPrinter: boolean;
-  /** `gcode_flavor`: the Input shaping dialog labels and firmware note. */
-  gcodeFlavor: string;
   /** The selected printer's rule/panel key values; undefined for the project's own printer. */
   options?: OptionMap;
 }
@@ -36,8 +32,6 @@ export const PANEL_KEYS = [
   "support_fast_purge_mode",
   "extruder_max_nozzle_count",
   "default_bed_type",
-  "belt_printer",
-  "gcode_flavor",
   "extruder_type",
   "extruder_variant_list",
   "default_nozzle_volume_type",
@@ -62,8 +56,6 @@ export function printerPanel(
     defaultNozzleVolumeTypes: stringList(values, "default_nozzle_volume_type"),
     info,
     bbl,
-    beltPrinter: ["1", "true"].includes(firstString(values, "belt_printer") ?? ""),
-    gcodeFlavor: firstString(values, "gcode_flavor") ?? "",
   };
 }
 
@@ -110,4 +102,27 @@ export function nozzleOptions(panel: PrinterPanel, extruder: number): { options:
   if ((options[0] ?? "") === "" && diameter !== "") options[0] = diameter;
   if (diameter !== "" && !options.includes(diameter)) options.push(diameter);
   return { options: options.filter((option) => option !== ""), selected };
+}
+
+export interface PrinterOptionSource {
+  printerDraft: ConfigOverrides;
+  overrides: ConfigOverrides;
+  printerPanel: PrinterPanel | null;
+  scene: { settings: { printer: OptionMap; project: OptionMap } | null } | null;
+}
+
+/** The edited printer value (draft override, then stored/project values). */
+export function editedPrinterOption(source: PrinterOptionSource, key: string): string | undefined {
+  const draft = firstString(source.printerDraft as OptionMap, key);
+  if (draft !== undefined) return draft;
+  return (
+    firstString(source.printerPanel?.options, key) ??
+    firstString(source.scene?.settings?.printer, key) ??
+    firstString(source.scene?.settings?.project, key) ??
+    firstString(source.overrides as OptionMap, key)
+  );
+}
+
+export function editedPrinterFlag(source: PrinterOptionSource, key: string): boolean {
+  return ["1", "true"].includes(editedPrinterOption(source, key) ?? "");
 }

@@ -138,4 +138,8 @@ export type CutOrientedConnectorList =
 
 export type { VfaAdjustment } from "./calibrationProtocol.js";
 
-export type { InputShapingDialogInfo, InputShapingValidationRequest } from "./calibrationProtocol.js";
+export type {
+  InputShapingCalibrationParams,
+  InputShapingDialogInfo,
+  InputShapingValidationRequest,
+} from "./calibrationProtocol.js";
