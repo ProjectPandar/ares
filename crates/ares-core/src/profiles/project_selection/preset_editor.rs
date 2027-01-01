@@ -103,10 +103,12 @@ pub(in crate::profiles) fn draft(
     }
     let mut edited = original.clone();
     for (key, value) in overrides.raw_entries() {
-        if !original.0.contains_key(key)
+        let variant =
+            spec.variant_keys.contains(&key.as_str()) && matches!(value, RawConfigValue::List(_));
+        if (!original.0.contains_key(key) && !variant)
             || matches!(key.as_str(), "inherits")
             || key == spec.id
-            || spec.variant_keys.contains(&key.as_str())
+            || (spec.variant_keys.contains(&key.as_str()) && !variant)
         {
             return Err(invalid(format!(
                 "{key} is not an editable {} option",
