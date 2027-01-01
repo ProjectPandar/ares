@@ -85,7 +85,117 @@ pub(super) fn write_mesh_object(
         if let Some(codes) = part.mesh.paint_fuzzy_skin.triangle_as_string(index) {
             write!(out, " paint_fuzzy_skin=\"{codes}\"").unwrap();
         }
+        if let Some(property) = part
+            .mesh
+            .face_properties
+            .get(index)
+            .and_then(|raw| face_property(raw))
+        {
+            write!(out, " face_property=\"{property}\"").unwrap();
+        }
         out.push_str("/>\n");
     }
     out.push_str("    </triangles>\n   </mesh>\n  </object>\n");
+}
+
+/// `FaceProperty::from_string`/`to_string` (`deps_src/admesh/stl.h:171-217`,
+/// `bbs_3mf.cpp:7827-7833`): only types 1..=3 are written; `0` (eNormal) and
+/// invalid or out-of-range types are left out; a non-zero area follows the
+/// type as `%f` with six decimals.
+fn face_property(raw: &str) -> Option<String> {
+    if raw.is_empty() {
+        return None;
+    }
+    let kind = c_atoi(raw);
+    if kind <= 0 || kind >= 4 {
+        return None;
+    }
+    let area = raw
+        .find(' ')
+        .map(|space| {
+            let tail = &raw[space + 1..];
+            if tail.is_empty() { 0.0 } else { c_atof(tail) }
+        })
+        .unwrap_or(0.0);
+    if area != 0.0 {
+        let number = if area.is_nan() {
+            "nan".to_owned()
+        } else if area == f64::INFINITY {
+            "inf".to_owned()
+        } else if area == f64::NEG_INFINITY {
+            "-inf".to_owned()
+        } else {
+            format!("{area:.6}")
+        };
+        Some(format!("{kind} {number}"))
+    } else {
+        Some(kind.to_string())
+    }
+}
+
+fn c_atoi(raw: &str) -> i32 {
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    let negative = if i < bytes.len() && matches!(bytes[i], b'+' | b'-') {
+        let negative = bytes[i] == b'-';
+        i += 1;
+        negative
+    } else {
+        false
+    };
+    let start = i;
+    let mut value: i64 = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        value = value
+            .saturating_mul(10)
+            .saturating_add((bytes[i] - b'0') as i64);
+        i += 1;
+    }
+    if start == i {
+        return 0;
+    }
+    if negative {
+        -value as i32
+    } else {
+        value as i32
+    }
+}
+
+fn c_atof(raw: &str) -> f64 {
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    let start = i;
+    if i < bytes.len() && matches!(bytes[i], b'+' | b'-') {
+        i += 1;
+    }
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+    }
+    if i < bytes.len() && matches!(bytes[i], b'e' | b'E') {
+        let exponent = i;
+        i += 1;
+        if i < bytes.len() && matches!(bytes[i], b'+' | b'-') {
+            i += 1;
+        }
+        let digits = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if digits == i {
+            i = exponent;
+        }
+    }
+    raw[start..i].parse::<f64>().unwrap_or(0.0)
 }
