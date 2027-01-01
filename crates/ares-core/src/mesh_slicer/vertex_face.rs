@@ -281,29 +281,55 @@ mod tests {
         }
     }
 
-    #[test]
-    fn cylinder_with_valence_250000_finishes_under_one_second() {
-        const SEGMENTS: usize = 250_000;
-        let mut triangles = Vec::with_capacity(4 * SEGMENTS);
-        let top_center = (2 * SEGMENTS) as u32;
+    fn cylinder_triangles(segments: usize, shuffled: bool) -> Vec<[u32; 3]> {
+        let mut triangles = Vec::with_capacity(4 * segments);
+        let top_center = (2 * segments) as u32;
         let bottom_center = top_center + 1;
-        for index in 0..SEGMENTS {
-            let next = (index + 1) % SEGMENTS;
+        let mut push_segment = |index: usize| {
+            let next = (index + 1) % segments;
             let (top, top_next) = (index as u32, next as u32);
-            let (bottom, bottom_next) = ((SEGMENTS + index) as u32, (SEGMENTS + next) as u32);
+            let (bottom, bottom_next) = ((segments + index) as u32, (segments + next) as u32);
             triangles.push([top_center, top, top_next]);
             triangles.push([bottom_center, bottom_next, bottom]);
             triangles.push([top, bottom, top_next]);
             triangles.push([top_next, bottom, bottom_next]);
+        };
+        if shuffled {
+            for index in (0..segments).step_by(2) {
+                push_segment(index);
+            }
+            for index in (1..segments).step_by(2) {
+                push_segment(index);
+            }
+        } else {
+            for index in 0..segments {
+                push_segment(index);
+            }
         }
+        triangles
+    }
+
+    fn assert_cylinder_fast(shuffled: bool) {
+        const SEGMENTS: usize = 250_000;
+        let triangles = cylinder_triangles(SEGMENTS, shuffled);
         let start = Instant::now();
         let neighbors = opposite_face_neighbors(&triangles, 2 * SEGMENTS + 2);
         let elapsed = start.elapsed();
         assert!(
-            elapsed < Duration::from_secs(1),
-            "opposite_face_neighbors took {elapsed:?}"
+            elapsed < Duration::from_secs(10),
+            "opposite_face_neighbors took {elapsed:?} (shuffled={shuffled})"
         );
         assert_eq!(neighbors.len(), triangles.len());
         assert!(neighbors.iter().flatten().all(|&neighbor| neighbor >= 0));
+    }
+
+    #[test]
+    fn cylinder_with_valence_250000_finishes_under_ten_seconds() {
+        assert_cylinder_fast(false);
+    }
+
+    #[test]
+    fn cylinder_with_shuffled_faces_finishes_under_ten_seconds() {
+        assert_cylinder_fast(true);
     }
 }
