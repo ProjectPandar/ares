@@ -15,11 +15,12 @@ async function imexModeSettings(
 ): Promise<PlateImexModesSettings | undefined> {
   const { file } = useApp.getState();
   const scene = snapshot.idexScene ?? useApp.getState().scene;
-  if (!file || !scene) return undefined;
+  if (!scene) return undefined;
   if (snapshot.presetSelection) {
     const { profiles, request } = await profileSliceRequest(scene, snapshot.presetSelection, snapshot.processDraft);
     return [await presetCatalog(), profiles, request];
   }
+  if (!file) return undefined;
   const tokens = await overrideTokens(snapshot.overrides);
   if (file.kind === "stl-batch" || file.kind === "step") return tokens;
   return [await presetCatalog(), FROM_PROJECT, { seed: 0, placement: "none", overrides: tokens }];
@@ -33,7 +34,7 @@ export async function loadPlateImexModes(
 ) {
   const initial = useApp.getState();
   const { plater } = initial;
-  if (!plater || !initial.file || !initial.scene) {
+  if (!plater || !initial.scene) {
     useApp.setState({ plateImex: null });
     return;
   }
@@ -73,7 +74,6 @@ export async function loadPlateImexModes(
 /** Re-reads the IMEX modes whenever the selection, a draft, the plates or the filaments change. */
 export function usePlateImexModes(enabled: boolean) {
   const plater = useApp((state) => state.plater);
-  const file = useApp((state) => state.file);
   const hasScene = useApp((state) => state.scene !== null);
   // Only an IDEX/IQEX printer has per-plate states that follow the scene.
   const idexScene = useApp((state) => (state.plateImex?.isImex ? state.scene : null));
@@ -84,21 +84,10 @@ export function usePlateImexModes(enabled: boolean) {
   const overrides = useApp((state) => state.overrides);
   useEffect(() => {
     if (!enabled) return;
-    if (!plater || !file || !hasScene) {
+    if (!plater || !hasScene) {
       useApp.setState({ plateImex: null });
       return;
     }
     void loadPlateImexModes({ presetSelection, processDraft, printerDraft, filamentDrafts, overrides, idexScene });
-  }, [
-    enabled,
-    plater,
-    file,
-    hasScene,
-    idexScene,
-    presetSelection,
-    processDraft,
-    printerDraft,
-    filamentDrafts,
-    overrides,
-  ]);
+  }, [enabled, plater, hasScene, idexScene, presetSelection, processDraft, printerDraft, filamentDrafts, overrides]);
 }

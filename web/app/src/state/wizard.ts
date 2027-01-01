@@ -12,6 +12,7 @@ import {
   updateSystemPrinters,
 } from "./presets";
 import { slicer } from "./slicer";
+import { ensureEmptyProject } from "./emptyProject";
 import { installedVendors, useApp } from "./store";
 
 /** GuideFrame::BuildProfileJson's models (WebGuideDialog.cpp:1389-1413): every vendor's printer models. */
@@ -152,5 +153,6 @@ export async function finishWizard(
       .find((filament) => installedFilaments.has(filament) && compatible.presets.filaments.includes(filament));
     if (first !== undefined) selectFilament(0, first);
   }
+  await ensureEmptyProject();
   useApp.setState({ wizard: null });
 }

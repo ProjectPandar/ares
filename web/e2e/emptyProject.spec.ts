@@ -1,0 +1,200 @@
+// An empty project is a project (`Plater::new_project`, `Plater.cpp:16064-16188`): one empty
+// plate with its toolbar, plate overlays, plate list rows and menus before any object exists.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, type Page } from "@playwright/test";
+import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { choose } from "./lhPresets";
+import { shownTab } from "./shownTab";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const STL = `${root}tests/parity/cube10.stl`;
+const PROJECT = `${root}tests/parity/custom-gcode-overview/two-plates.3mf`;
+const X1C = "Bambu Lab X1 Carbon 0.4 nozzle";
+const P1S = "Bambu Lab P1S 0.4 nozzle";
+const X1C_PLA = "Bambu PLA Basic @BBL X1C";
+const P1S_PLA = "Bambu PLA Basic @BBL P1S 0.4 nozzle";
+
+test.use({ firstRunConfig: false });
+
+async function ready(page: Page) {
+  await page.addInitScript(
+    (config) => {
+      if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", JSON.stringify(config));
+    },
+    {
+      ...FIRST_RUN_CONFIG,
+      installedPrinters: { BBL: { "Bambu Lab X1 Carbon": ["0.4"], "Bambu Lab P1S": ["0.4"] } },
+      installedFilaments: [X1C_PLA, P1S_PLA],
+      printer: X1C,
+      printers: {
+        [X1C]: { filaments: [X1C_PLA], process: "0.20mm Standard @BBL X1C" },
+        [P1S]: { filaments: [P1S_PLA], process: "0.20mm Standard @BBL X1C" },
+      },
+    },
+  );
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+}
+
+const plateTree = (page: Page) => page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate / });
+
+test("an empty project shows its toolbar, plate number, icons and plate row", async ({ page }) => {
+  await ready(page);
+  await expect(page.locator(".titlebar-title")).toContainText("Untitled");
+  await expect(page.getByTestId("status")).toHaveText("Import a 3MF project or STL model to begin");
+  await expect(page.locator(".canvas-hint-title")).toHaveText("Drag a 3MF project or STL model here");
+  await expect(plateTree(page)).toHaveCount(1);
+  await expect(plateTree(page).first()).toContainText("Plate 1");
+
+  const main = page.getByRole("toolbar", { name: "Main toolbar", exact: true });
+  await expect(main.getByRole("button", { name: "Add", exact: true })).toBeEnabled();
+  await expect(main.getByRole("button", { name: "Add plate", exact: true })).toBeEnabled();
+  for (const name of [
+    "Auto orient",
+    "Arrange",
+    "Add instance",
+    "Remove instance",
+    "Split to objects",
+    "Split to parts",
+    "Variable layer height",
+  ])
+    await expect(main.getByRole("button", { name, exact: true })).toBeDisabled();
+  const gizmos = page.getByRole("toolbar", { name: "Gizmos", exact: true });
+  for (const name of ["Move", "Rotate", "Scale", "Cut", "Measure", "Assemble"])
+    await expect(gizmos.getByRole("button", { name, exact: true })).toBeDisabled();
+  await expect(
+    page
+      .getByRole("toolbar", { name: "Assembly view", exact: true })
+      .getByRole("button", { name: "Assembly View", exact: true }),
+  ).toBeDisabled();
+  const icons = JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-plate-icons"))!) as {
+    plate: number;
+    action: string;
+  }[];
+  expect(icons.filter(({ plate }) => plate === 0).map(({ action }) => action)).toEqual(
+    expect.arrayContaining(["delete", "orient", "arrange", "lock", "settings", "rename", "moveFront"]),
+  );
+  const plates = JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-plates"))!) as {
+    origins: unknown[];
+    current: number;
+  };
+  expect(plates.origins).toHaveLength(1);
+  expect(plates.current).toBe(0);
+});
+
+test("Add plate, plate names, locks and a printer change stay in the empty project", async ({ page }) => {
+  await ready(page);
+  const main = page.getByRole("toolbar", { name: "Main toolbar", exact: true });
+  await main.getByRole("button", { name: "Add plate", exact: true }).click();
+  await main.getByRole("button", { name: "Add plate", exact: true }).click();
+  await expect(plateTree(page)).toHaveCount(3);
+  await plateTree(page).nth(1).click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Plate menu", exact: true })
+    .getByRole("menuitem", { name: "Edit Plate Name", exact: true })
+    .click();
+  const nameDialog = page.getByRole("dialog", { name: "Edit Plate Name", exact: true });
+  await nameDialog.getByRole("textbox").fill("Second");
+  await nameDialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(plateTree(page).nth(1)).toContainText("Plate 2 (Second)");
+  await plateTree(page).nth(2).click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Plate menu", exact: true })
+    .getByRole("menuitem", { name: "Lock", exact: true })
+    .click();
+  await expect(plateTree(page).nth(2).getByRole("button", { name: "Lock plate 3" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  await choose(page, "mouse", "Printer preset", "System presets", "Bambu Lab P1S");
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveAttribute("title", P1S);
+  await expect(plateTree(page)).toHaveCount(3);
+  await expect(plateTree(page).nth(1)).toContainText("Plate 2 (Second)");
+  await expect(plateTree(page).nth(2).getByRole("button", { name: "Lock plate 3" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("an imported STL adds to the empty project, undo/redo keep the plate, and the G-code is unchanged", async ({
+  page,
+}, info) => {
+  await ready(page);
+  await page.getByTestId("import-input").setInputFiles(STL);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("object-list")).toContainText("cube10.stl");
+  await expect(page.locator(".titlebar-title")).toContainText("cube10");
+
+  await page.keyboard.press("Control+z");
+  await expect(page.getByTestId("object-list")).not.toContainText("cube10.stl");
+  await expect(plateTree(page)).toHaveCount(1);
+  await expect(page.getByRole("toolbar", { name: "Main toolbar", exact: true })).toBeVisible();
+  await page.keyboard.press("Control+Shift+z");
+  await expect(page.getByTestId("object-list")).toContainText("cube10.stl");
+
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 180_000 });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("cube10_PLA_11m21s.gcode");
+  const path = info.outputPath(download.suggestedFilename());
+  await download.saveAs(path);
+  expect(createHash("sha256").update(readFileSync(path)).digest("hex")).toBe(
+    "806de3eedea29d7c78c78d643e21fe6ec05ac110d236f15716f5da6e8393749f",
+  );
+});
+
+test("New Project gives the empty state and keeps the filament colour", async ({ page }) => {
+  await ready(page);
+  await page.getByTestId("import-input").setInputFiles(STL);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("filament-swatch-1").click();
+  const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
+  await picker.getByRole("textbox", { name: "Hex color", exact: true }).fill("00C1AE");
+  await picker.getByRole("textbox", { name: "Hex color", exact: true }).press("Enter");
+  await picker.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(page.getByTestId("filament-swatch-1")).toHaveCSS("background-color", "rgb(0, 193, 174)");
+
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "File", exact: true })
+    .getByRole("menuitem", { name: "New Project", exact: true })
+    .click();
+  const save = page.getByRole("alertdialog", { name: "Ares - Save" });
+  if (await save.isVisible()) await save.getByRole("button", { name: "No", exact: true }).click();
+  await expect(page.getByTestId("status")).toHaveText("Import a 3MF project or STL model to begin");
+  await expect(plateTree(page)).toHaveCount(1);
+  await expect(page.getByRole("toolbar", { name: "Main toolbar", exact: true })).toBeVisible();
+  await expect(page.getByTestId("filament-swatch-1")).toHaveCSS("background-color", "rgb(0, 193, 174)");
+});
+
+test("opening a 3MF into an untouched empty project asks no question", async ({ page }) => {
+  await ready(page);
+  await page.getByTestId("import-input").setInputFiles(PROJECT);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByRole("dialog", { name: "Drop project file", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("object-list")).toContainText("Plate 1");
+});
+
+test("Add Primitive from the empty plate menu adds the first object", async ({ page }) => {
+  await ready(page);
+  await plateTree(page).first().click({ button: "right" });
+  await page
+    .getByRole("menu", { name: "Plate menu", exact: true })
+    .getByRole("menuitem", { name: "Add Primitive", exact: true })
+    .click();
+  await page
+    .getByRole("menu", { name: "Add Primitive", exact: true })
+    .getByRole("menuitem", { name: "Cube", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Cube", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(page.getByTestId("object-count")).toHaveText("1");
+  await expect(page.getByTestId("object-list")).toContainText("Cube");
+});

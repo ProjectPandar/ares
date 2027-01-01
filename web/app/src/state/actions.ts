@@ -35,6 +35,7 @@ import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
+import { ensureEmptyProject } from "./emptyProject";
 import { decodeSettings } from "./typedSettings";
 import { allPlatesState } from "./allPlatesState";
 import { flushEmbossText } from "./embossController";
@@ -62,7 +63,8 @@ const optionScopes = slicer.optionScopes().then((scopes) => {
 Promise.all([configDefs, optionScopes])
   .then(() => sessionRestored)
   .then(
-    () => {
+    async () => {
+      await ensureEmptyProject().catch(() => undefined);
       useApp.setState({ engine: "ready" });
       void recoverSession();
     },
@@ -266,6 +268,7 @@ export async function newProject() {
   });
   void plater?.free();
   if (selection) await updateCompatible(savedProject);
+  await ensureEmptyProject();
 }
 export function selectObject(id: number | null) {
   setSelectionOrigin("canvas");

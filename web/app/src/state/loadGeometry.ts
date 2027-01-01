@@ -81,7 +81,7 @@ async function readBatchFiles(inputs: readonly GeometryInput[]) {
   );
 }
 
-async function emptyProfileRequest(selection: PresetSelection | null) {
+export async function emptyProfileRequest(selection: PresetSelection | null) {
   if (!selection?.process || selection.filaments.length === 0 || selection.filaments.some((filament) => !filament)) {
     throw new Error("3MF geometry import requires explicit current profile selection");
   }
@@ -240,6 +240,42 @@ export async function addGeometryBatch(
       previous = new Set();
       currentPlate = 0;
       takeSnapshotIfNeeded();
+    } else if (!before.file && (before.scene?.objects.length ?? 0) === 0) {
+      const files = await readBatchFiles(inputs);
+      candidateFile = {
+        kind: "stl-batch",
+        name: files[0].name,
+        files,
+        choices: { asMultipart: merged, autoDrop: auto },
+        decisions: savedDecisions,
+        stepOptions: savedStepOptions,
+      };
+      useApp.setState({
+        scene: { ...before.scene!, format: sceneFormat(inputs), settings: null },
+        sessionSettings: before.sessionSettings ?? before.scene?.settings ?? null,
+        currentPlate: 0,
+        arrange: null,
+        arrangeError: undefined,
+        plateTicksError: undefined,
+        plateSlices: {},
+        plateErrors: {},
+        allPlatesStats: false,
+        typedSettings: null,
+        selectedObject: null,
+        selectedInstance: null,
+        filamentSelection: [],
+        optionJump: null,
+        overrides: {},
+        slice: { status: "idle" },
+        loadWarning: undefined,
+        wipeTowerNotices: [],
+        openingStlSession: false,
+      });
+      stateSet = true;
+      await seedNozzleCount();
+      previous = new Set();
+      currentPlate = 0;
+      takeSnapshotIfNeeded();
     }
     const activePlater = plater;
     if (!activePlater) return false;
@@ -263,12 +299,12 @@ export async function addGeometryBatch(
     if (!layout || useApp.getState().plater !== activePlater) return false;
     const refreshed = await applyRefreshed(activePlater, layout, currentPlate);
     if (!refreshed) return false;
-    if (candidate && candidateFile) {
+    if (candidateFile) {
       const state = useApp.getState();
       if (state.presetSelection) {
         rememberOpenedModelSession();
       }
-      await loadArrangeSettings(candidate);
+      await loadArrangeSettings(candidate ?? activePlater);
     }
     const created = refreshed.objects.filter(({ id }) => !previous.has(id));
     useApp.setState({

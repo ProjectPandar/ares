@@ -36,7 +36,8 @@ export function TitleBar({
   onSignIn: () => void;
   onPreferences: () => void;
 }) {
-  const { theme, file, projectName, projectDirty } = useApp();
+  const { theme, file, projectName, projectDirty, scene } = useApp();
+  const title = projectName ?? file?.name ?? (scene ? "Untitled" : null);
   const presetInput = useRef<HTMLInputElement>(null);
   return (
     <header className="titlebar">
@@ -103,9 +104,7 @@ export function TitleBar({
           }}
         />
       </div>
-      <span className="titlebar-title">
-        {(projectName ?? file?.name) ? `${projectDirty ? "*" : ""}${projectName ?? file!.name} - Ares` : "Ares"}
-      </span>
+      <span className="titlebar-title">{title ? `${projectDirty ? "*" : ""}${title} - Ares` : "Ares"}</span>
       <div className="titlebar-right">
         <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} onPreferences={onPreferences} />
         <button
@@ -212,7 +211,13 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
       void navigate({ to: "/preview" });
     })();
   };
-  const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
+  const sliceDisabled =
+    !scene ||
+    scene.objects.length === 0 ||
+    slicing ||
+    printerSelectionPending ||
+    engine !== "ready" ||
+    blocker !== null;
   const slicePlateDisabled =
     sliceDisabled || (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result));
   const outputActions: [ToolbarAction, ...ToolbarAction[]] = [
