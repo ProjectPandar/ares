@@ -240,7 +240,7 @@ export interface PlaterLayout {
     SceneObject,
     "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options" | "layerConfigRanges"
   > & {
-    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "options">[];
+    volumes: Pick<SceneVolume, "id" | "filament" | "effectiveFilament" | "paintTimestamps" | "matrix" | "options">[];
   })[];
   plates: ScenePlate[];
   /** `[wipe_tower_x, wipe_tower_y]` of the project config: the prime tower position per plate. */
@@ -296,6 +296,35 @@ export interface ScaleEdit {
   axis: 0 | 1 | 2;
   value: number;
   uniform: boolean;
+}
+
+/** `Selection::EMode`: how a selection transform interprets its volume keys. */
+export type SelectionMode = "instance" | "volume";
+
+/** A selected volume key `(object, part, instance)` in the original volume order. */
+export type SelectionVolumeKey = readonly [object: number, volume: number, instance: number];
+
+/** One `PlaterSession::transform_selection` operation (`Selection::translate` / `rotate` / `scale_and_translate`). */
+export type SelectionTransformOperation =
+  | {
+      kind: "translate";
+      displacement: [number, number, number];
+      coordinates?: CoordinateType;
+    }
+  | { kind: "rotate"; radians: [number, number, number] }
+  | {
+      kind: "scale";
+      factor: [number, number, number];
+      coordinates?: CoordinateType;
+      absolute?: boolean;
+    };
+
+/** The world-space selection box and bounding sphere (`Selection::get_bounding_box` / `get_bounding_sphere`). */
+export interface SelectionGeometry {
+  center: [number, number, number];
+  size: [number, number, number];
+  sphereCenter: [number, number, number];
+  sphereRadius: number;
 }
 
 /** `ECoordinatesType` (`GUI_Geometry.hpp:7`) choices the web sends for one whole copy. */

@@ -1,4 +1,4 @@
-import type { CoordinateType, InstanceFrame } from "@ares-slicer/wasm";
+import type { CoordinateType, InstanceFrame, SelectionGeometry } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { disposeTree } from "./dispose";
 import {
@@ -39,7 +39,12 @@ export type GizmoHit =
       coordinates: CoordinateType;
       frame?: HandleFrame;
     }
-  | { kind: "ring"; axis: THREE.Vector3; point: THREE.Vector3; center: THREE.Vector3 }
+  | {
+      kind: "ring";
+      axis: THREE.Vector3;
+      point: THREE.Vector3;
+      center: THREE.Vector3;
+    }
   | (ScaleHit & { coordinates: CoordinateType; frame?: HandleFrame });
 
 /** `GLGizmoBase::AXES_COLOR`, the Bed3D axis colours. */
@@ -66,7 +71,10 @@ function buildRotateGizmo(sphere: THREE.Sphere, pixel: number) {
     const ring = new THREE.Group();
     const line = new THREE.Mesh(
       new THREE.TorusGeometry(radius, pixel, 6, 96),
-      new THREE.MeshBasicMaterial({ color: AXIS_COLORS[index], depthTest: false }),
+      new THREE.MeshBasicMaterial({
+        color: AXIS_COLORS[index],
+        depthTest: false,
+      }),
     );
     const sleeve = new THREE.Mesh(
       new THREE.TorusGeometry(radius, RING_HIT_PX * pixel, 6, 48),
@@ -101,11 +109,23 @@ export class Gizmos {
   #group: THREE.Group | null = null;
   #axes: [THREE.Vector3, THREE.Vector3, THREE.Vector3] = AXES;
   /** The scale grabbers' world centres, the box's bottom centre and its plane normal. */
-  #scale: { at: (grabber: number) => THREE.Vector3; bottom: THREE.Vector3; normal: THREE.Vector3 } | null = null;
+  #scale: {
+    at: (grabber: number) => THREE.Vector3;
+    bottom: THREE.Vector3;
+    normal: THREE.Vector3;
+  } | null = null;
   #handleFrame: HandleFrame | null = null;
   /** The core's bounding sphere of an instance group's instance, its centre in the group's local frame. */
-  #sphere: { group: THREE.Object3D; center: THREE.Vector3; radius: number } | null = null;
-  #frame: { group: THREE.Object3D; frame: HandleFrame; matrix: THREE.Matrix4 } | null = null;
+  #sphere: {
+    group: THREE.Object3D;
+    center: THREE.Vector3;
+    radius: number;
+  } | null = null;
+  #frame: {
+    group: THREE.Object3D;
+    frame: HandleFrame;
+    matrix: THREE.Matrix4;
+  } | null = null;
   #sphereRequest = 0;
   #frameRequest = 0;
 
@@ -143,7 +163,11 @@ export class Gizmos {
       void sphereQuery(group.userData.ref as InstanceRef)
         .then(([x, y, z, radius]) => {
           if (sphereRequest !== this.#sphereRequest) return;
-          this.#sphere = { group, center: new THREE.Vector3(x, y, z).applyMatrix4(toLocal), radius };
+          this.#sphere = {
+            group,
+            center: new THREE.Vector3(x, y, z).applyMatrix4(toLocal),
+            radius,
+          };
           this.placed();
         })
         .catch(() => undefined);
@@ -157,7 +181,11 @@ export class Gizmos {
     void frameQuery(group.userData.ref as InstanceRef, coordinates)
       .then((frame) => {
         if (frameRequest !== this.#frameRequest) return;
-        this.#frame = { group, frame: handleFrame(frame), matrix: group.matrix.clone() };
+        this.#frame = {
+          group,
+          frame: handleFrame(frame),
+          matrix: group.matrix.clone(),
+        };
         this.placed();
       })
       .catch(() => undefined);
@@ -194,7 +222,10 @@ export class Gizmos {
       const corner = (i: number) =>
         new THREE.Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z);
       const corners = [...Array(8).keys()].map((i) => this.#screen(corner(i)));
-      this.container.dataset.gizmo = JSON.stringify({ mode: this.mode, corners });
+      this.container.dataset.gizmo = JSON.stringify({
+        mode: this.mode,
+        corners,
+      });
       return;
     }
     const objectHandles = (this.mode === "move" || this.mode === "scale") && this.coordinates === "object";
@@ -270,6 +301,86 @@ export class Gizmos {
     this.scene.add(this.#group);
     // `hit` raycasts the world matrices, which a render would only update after a press that
     // can come first; the handles are pressable from the moment `data-gizmo` publishes them.
+    this.#group.updateMatrixWorld(true);
+    this.container.dataset.gizmo = JSON.stringify({
+      mode: this.mode,
+      coordinates: this.coordinates,
+      center: this.#screen(publishedCenter),
+      ...Object.fromEntries(Object.entries(handles).map(([name, point]) => [name, this.#screen(point)])),
+      ring,
+    });
+  }
+
+  /** Places the open gizmo on a whole selection's world box and bounding sphere. */
+  placeSelection(geometry: SelectionGeometry, scaleAxisEnabled: boolean) {
+    if (this.#group) {
+      this.scene.remove(this.#group);
+      disposeTree(this.#group);
+      this.#group = null;
+    }
+    this.#scale = null;
+    this.#handleFrame = null;
+    delete this.container.dataset.gizmo;
+    if (
+      !this.mode ||
+      this.mode === "flatten" ||
+      this.mode === "cut" ||
+      this.mode === "brimEars" ||
+      this.mode === "measure" ||
+      this.mode === "assemble"
+    )
+      return;
+    const center = new THREE.Vector3(...geometry.center);
+    const size = new THREE.Vector3(...geometry.size);
+    const sphere = new THREE.Sphere(new THREE.Vector3(...geometry.sphereCenter), geometry.sphereRadius);
+    const height = this.container.clientHeight;
+    const pixel =
+      (2 *
+        this.camera.position.distanceTo(center) *
+        Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
+      height;
+    const handles: Record<string, THREE.Vector3> = {};
+    let ring: { center: number[]; radius: number } | undefined;
+    let publishedCenter = center;
+    if (this.mode === "move") {
+      const frame = {
+        center,
+        half: size.clone().multiplyScalar(0.5),
+        axes: AXES,
+      };
+      const built = buildMoveGizmo(frame, pixel);
+      this.#group = built.gizmo;
+      this.#axes = AXES;
+      NAMES.forEach((name, index) => (handles[name] = built.tips[index]));
+    } else if (this.mode === "rotate") {
+      const built = buildRotateGizmo(sphere, pixel);
+      this.#group = built.gizmo;
+      this.#axes = AXES;
+      handles.x = new THREE.Vector3(0, built.radius, 0).add(sphere.center);
+      handles.y = new THREE.Vector3(built.radius, 0, 0).add(sphere.center);
+      handles.z = new THREE.Vector3(built.radius, 0, 0).add(sphere.center);
+      ring = { center: sphere.center.toArray(), radius: built.radius };
+    } else if (this.mode === "scale") {
+      const frame = {
+        center,
+        half: size.clone().multiplyScalar(0.5),
+        axes: AXES,
+      };
+      const built = buildScaleGizmo(frame, pixel, scaleAxisEnabled);
+      this.#group = built.gizmo;
+      this.#axes = AXES;
+      this.#scale = {
+        at: built.at,
+        bottom: built.bottom,
+        normal: built.normal,
+      };
+      if (built.has(1)) handles.x = built.at(1);
+      if (built.has(3)) handles.y = built.at(3);
+      if (built.has(5)) handles.z = built.at(5);
+      handles.uniform = built.at(8);
+      publishedCenter = built.bottom;
+    } else return;
+    this.scene.add(this.#group);
     this.#group.updateMatrixWorld(true);
     this.container.dataset.gizmo = JSON.stringify({
       mode: this.mode,

@@ -2,7 +2,7 @@
 
 use ares_core::measure::Vec3;
 use ares_core::plater::AssemblyMode;
-use ares_core::plater::SelectionScaleMode;
+use ares_core::plater::SelectionMode;
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
@@ -14,10 +14,10 @@ fn target(values: &[u32]) -> Result<(usize, usize, usize), JsValue> {
     }
 }
 
-fn parse_selection_mode(value: &str) -> Result<SelectionScaleMode, JsValue> {
+fn parse_selection_mode(value: &str) -> Result<SelectionMode, JsValue> {
     match value {
-        "instance" => Ok(SelectionScaleMode::Instance),
-        "volume" => Ok(SelectionScaleMode::Volume),
+        "instance" => Ok(SelectionMode::Instance),
+        "volume" => Ok(SelectionMode::Volume),
         _ => Err(js_error("expected selection mode instance or volume")),
     }
 }
