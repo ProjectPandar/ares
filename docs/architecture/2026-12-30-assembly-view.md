@@ -84,9 +84,8 @@ Original 2.5.5 pictures were retaken on :213 with distinct md5 for entry/part/se
 |---|---|---|---|---|
 | First-entry camera | Isometric fitted to parts (Top/Left/Front cube, parts fill canvas) | Same isometric fitted camera after 3bb0f7b55f | Plater.cpp:12894-12897; GLCanvas3D.cpp:2632-2635, 2417-2423 | repaired |
 | Bed/grid | Hidden in assemble view | Hidden | GLCanvas3D.cpp:2937-2954 | equal |
-| Selection of a part | Part turns light pink with yellow outline; mode shows Part | Part selected; yellow corner lines via W25 SelectionBox; canvas light applied | Selection.cpp:2015-2016; 3DScene.cpp:369-370 | built (W25 merge) |
+| Selection of a part | Part turns light pink with yellow outline; mode shows Part | Part selected; yellow corner lines (SelectionBox assembly colour) and light applied | Selection.cpp:2015-2016; 3DScene.cpp:369-370 | built |
 | Explosion Ratio | Slider + value box at bottom (1.00-3.00); value 2.00 spreads parts; Assembly Info box appears | Slider/value + formula + Assembly Info built; ratio 2.00 spreads parts | GLCanvas3D.cpp:11792-11888; 11890-11935; 3DScene.cpp:450-459 | built |
-| Section slider | Present in assemble bar | Missing | GLCanvas3D.cpp:11800-11840 | still different |
 | Color Painting | N opens painting tool; panel/brush | Panel wired when mmuSegmentation open; N after empty click/select works in Ares; original N after value box did not open it in our last run (focus), still to retake | GLCanvas3D.cpp:11794-11798; GLGizmosManager.cpp:89-102 | later retake |
 | Bottom bar labels | Explosion Ratio, Selection Mode combo | Explosion Ratio slider/value + Selection Mode combo (one line >=641 px, stacked full-width above cube on phones) | GLCanvas3D.cpp:11791-11888 | built |
 
@@ -101,7 +100,7 @@ Pictures: one-filament belt project `ir3-v2-multipart-three-parts-one-slot.3mf`:
 | entry | bottom bar | Explosion Ratio slider/value + Selection Mode combo | Explosion Ratio slider/value + Selection Mode combo | GLCanvas3D.cpp:11792-11888 | built |
 | entry | Assembly Info box | Volume/Size box appears bottom-right when a part is selected/exploded | Built: world box, Volume/Size %.2f, follows ratio, stays while painting | GLCanvas3D.cpp:11890-11935 | built |
 | part selected | selected face colour | light pink (206,172,162), yellow corner outline (255,255,0); unselected orange face (241,117,78) | selected face (217,157,66); unselected orange (179,86,58) / green (146,160,64); no yellow outline | 3DScene.cpp:369-370 brighten_color(base,1.25f); outline in 3DScene.cpp | to do (selection colour/outline) |
-| several selected | selection drawing | all parts light pink with yellow outlines | all parts tinted (no outline) | same as above | to do |
+| several selected | selection drawing | all parts light pink with yellow outlines | all parts tinted with yellow corner lines | Selection.cpp:2015-2016; 3DScene.cpp:369-370 | built |
 | explosion | Explosion Ratio | slider/value bottom; value 2.00 spreads parts and shows Assembly Info | Built; ratio 2.00 shows 680.00 / 10.00 x 10.00 x 6.80 | GLCanvas3D.cpp:11792-11888, 11890-11935 | built |
 | painting | top-right toolbar | exactly five tools Move/Rotate/Color Painting/Measure/Assembly; active Color Painting highlighted with tooltip "Color Painting [N]" | no top-right tool row in this view | GLGizmosManager.cpp:89-101; GLCanvas3D.cpp:11791-11800 | still different (C4) |
 | painting | bar while painting | Explosion Ratio/Selection Mode bar hidden | Bar hidden while painting (AssemblyControl rendered only when gizmo is null) | GLCanvas3D.cpp:11794-11798 | built |
@@ -124,6 +123,5 @@ Rows above marked "still different" and the remaining visible differences, each 
 
 - Top-right five-tool toolbar (Move, Rotate, Color Painting, Measure, Assembly) with active highlight/tooltip: missing in the assembly view (GLGizmosManager.cpp:89-101; GLCanvas3D.cpp:11791-11800).
 - Color Painting panel order: Remap filaments directly under swatches, Erase all and Done last row (GLGizmoMmuSegmentation.cpp:440-500).
-- Section slider in the assemble bar: missing (GLCanvas3D.cpp:11800-11840).
-- Selection face colour comparison still needs a fresh side-by-side picture; yellow corner lines and light brightening are in place (Selection.cpp:2015-2016; 3DScene.cpp:369-370).
+- Selection face colour comparison still needs a fresh side-by-side picture; yellow corner lines are now drawn in the assembly view (Selection.cpp:2015-2016; 3DScene.cpp:369-370).
 - Assembly Info box overlaps Selection Mode slightly at 1200 px (z-index above bar; GLCanvas3D.cpp:11890-11935).
