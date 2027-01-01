@@ -42,6 +42,8 @@ mod compatible_print;
 mod cubicon_empty_filament_colour_loads_empty_vector;
 #[path = "custom_gcode_extruder_refusal.rs"]
 mod custom_gcode_extruder_refusal;
+#[path = "cut_section.rs"]
+mod cut_section;
 #[path = "cut_then_slice.rs"]
 mod cut_then_slice;
 #[path = "default_bed_type_resolution.rs"]
