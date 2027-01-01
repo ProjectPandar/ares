@@ -186,21 +186,25 @@ impl Assignment<'_> {
         Some(normalized(sum))
     }
 
+    fn group_sums(&self, group: &Group) -> (Vec3, Vec<usize>) {
+        let mut whole_groups_sum = [0.0; 3];
+        let mut near_groups = Vec::new();
+        for (other_index, other) in self.groups.groups.iter().enumerate() {
+            let cos_between = dot(group.unit_normal, other.unit_normal);
+            if cos_between > self.cos_all_in {
+                whole_groups_sum = add(whole_groups_sum, other.area_normal_sum);
+            }
+            if cos_between >= self.cos_all_out && cos_between <= self.cos_all_in {
+                near_groups.push(other_index);
+            }
+        }
+        (whole_groups_sum, near_groups)
+    }
+
     fn assign(&mut self) {
         let members = GroupMembers::new(self.groups.groups.len(), &self.groups.group_of_face);
         for (group_index, group) in self.groups.groups.iter().enumerate() {
-            let mut whole_groups_sum = [0.0; 3];
-            let mut near_groups = Vec::new();
-            for (other_index, other) in self.groups.groups.iter().enumerate() {
-                let cos_between = dot(group.unit_normal, other.unit_normal);
-                if cos_between > self.cos_all_in {
-                    whole_groups_sum = add(whole_groups_sum, other.area_normal_sum);
-                    continue;
-                }
-                if cos_between >= self.cos_all_out {
-                    near_groups.push(other_index);
-                }
-            }
+            let (whole_groups_sum, near_groups) = self.group_sums(group);
             let group_normal = normalized(whole_groups_sum);
             let range = members.starts[group_index]..members.starts[group_index + 1];
             for &member in &members.members[range] {
