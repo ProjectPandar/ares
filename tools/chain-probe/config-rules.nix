@@ -60,6 +60,7 @@ pkgs.orca-slicer.overrideAttrs (old: {
       on && /std::string opt_key_without_idx = opt_key\.substr/ {exit}
     ' ${source}/src/slic3r/GUI/Tab.cpp | awk '/std::string opt_key_without_idx = opt_key\.substr/{exit} {print}' > config-rules-src/gen/tab_change_span.inc
     # Slice (d) filament page spans from the same pinned Tab.cpp.
+    awk 'NR>=6760 && NR<=7124' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_toggle_span.inc
     awk 'NR>=4651 && NR<=4780' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_overrides_span.inc
     awk 'NR>=5200 && NR<=5349' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_toggle_span.inc
     awk 'NR>=5354 && NR<=5372' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_update_span.inc

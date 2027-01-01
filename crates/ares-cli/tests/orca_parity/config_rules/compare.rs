@@ -17,6 +17,7 @@ fn answer_token(answer: DialogAnswer) -> &'static str {
 
 pub(super) enum Outcome {
     Toggle(ConfigRuleOutcome),
+    PrinterToggle(ConfigRuleOutcome),
     Value(ValueChangeOutcome),
     Change(ConfigChangeOutcome),
 }
@@ -247,6 +248,7 @@ pub(super) fn compare(probe: &Value, outcome: &Outcome) -> Result<(), String> {
     }
     match outcome {
         Outcome::Toggle(outcome) => compare_toggle(outcome, probe),
+        Outcome::PrinterToggle(outcome) => compare_calls(&outcome.calls, probe),
         Outcome::Value(outcome) => compare_value(outcome, probe),
         Outcome::Change(outcome) => compare_change(outcome, probe),
     }

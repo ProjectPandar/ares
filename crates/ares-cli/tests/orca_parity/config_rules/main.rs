@@ -6,6 +6,8 @@ mod compare;
 mod filament_cases;
 #[path = "filament_random.rs"]
 mod filament_random;
+#[path = "printer_cases.rs"]
+mod printer_cases;
 #[path = "probe.rs"]
 mod probe;
 #[path = "probe_case.rs"]
@@ -194,4 +196,14 @@ fn value_change_rules_match_the_real_probe() {
         failures.push(format!("value sequences: {error}"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn printer_rules_match_the_real_probe() {
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_CONFIG_RULES_BIN") else {
+        return;
+    };
+    let cases = printer_cases::cases();
+    probe::check_cases(&probe, &cases).unwrap();
+    printer_cases::check_shaper_values(&cases);
 }

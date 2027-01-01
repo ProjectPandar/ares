@@ -50,6 +50,7 @@ pub enum CaseCall {
         answers: Vec<&'static str>,
         checkboxes: Vec<bool>,
     },
+    PrinterToggle,
 }
 
 pub struct Sequence {

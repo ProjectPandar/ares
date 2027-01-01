@@ -1,7 +1,7 @@
 use ares_core::config_rules::{
     DialogAnswer, RuleRun, ValueChangeState, change_print_fff_config, check_layer_height,
-    filament_change, filament_toggle_options, filament_update, show_spiral_mode_settings_dialog,
-    tab_value_change, update_print_fff_config,
+    filament_change, filament_toggle_options, filament_update, printer_toggle_options,
+    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
 };
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ pub(super) fn dialog_answer(token: &str) -> DialogAnswer {
 
 pub(super) fn case_json(case: &Case) -> Value {
     let printer = &case.facts.printer;
-    let printer_json = json!({
+    let mut printer_json = json!({
         "gcode_flavor": serde_json::to_value(printer.gcode_flavor).unwrap(),
         "belt_printer": printer.belt_printer,
         "belt_slice_rotation": serde_json::to_value(printer.belt_slice_rotation).unwrap(),
@@ -66,6 +66,9 @@ pub(super) fn case_json(case: &Case) -> Value {
         "retract_before_wipe": printer.retract_before_wipe,
         "retract_after_wipe": printer.retract_after_wipe,
     });
+    if let Some(value) = case.config.get("support_parallel_printheads") {
+        printer_json["support_parallel_printheads"] = json!(value);
+    }
     let config: serde_json::Map<String, Value> = case
         .config
         .iter()
@@ -181,6 +184,7 @@ pub(super) fn case_json(case: &Case) -> Value {
             out["value"] = json!(value);
             ("filament_change", answers.clone(), checkboxes.clone())
         }
+        CaseCall::PrinterToggle => ("printer_toggle", Vec::new(), Vec::new()),
     };
     out["call"] = json!(call);
     if !answers.is_empty() {
@@ -318,5 +322,9 @@ pub(super) fn rust_outcome(case: &Case) -> Result<Outcome, String> {
                 checkboxes,
             )))
         }
+        CaseCall::PrinterToggle => Ok(Outcome::PrinterToggle(printer_toggle_options(
+            &mut config,
+            &case.facts,
+        ))),
     }
 }

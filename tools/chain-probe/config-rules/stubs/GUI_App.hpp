@@ -21,6 +21,10 @@ struct PresetBundle {
  FilamentCollection filaments;
  bool bbl_vendor=false;
  bool is_bbl_vendor() const { return bbl_vendor; }
+ int get_printer_extruder_count() const {
+  const auto* nozzle = printers.edited.config.option<ConfigOptionFloats>("nozzle_diameter");
+  return nozzle && !nozzle->values.empty() ? int(nozzle->values.size()) : 1;
+ }
  bool is_mixed_filament(int) const;
 };
 struct ModelObjectStub { struct Profile { std::vector<double> v; const std::vector<double>& get() const {return v;} } layer_height_profile; };

@@ -107,6 +107,11 @@ bool is_support_filament(int extruder_id, bool strict_check) {
 using namespace Slic3r;
 using namespace Slic3r::GUI;
 
+namespace Slic3r {
+int imex_cfg_int(const ConfigBase&, const std::string&) { return 1; }
+template <typename T> T imex_cfg_enum(const ConfigBase&, const std::string&) { return T(0); }
+}
+
 namespace Slic3r { namespace GUI {
 
 void change_opt_value(DynamicPrintConfig& config, const t_config_option_key& opt_key, const boost::any& value, int opt_index) {
@@ -117,8 +122,10 @@ void change_opt_value(DynamicPrintConfig& config, const t_config_option_key& opt
     }
 }
 
+struct wxArrayString { void Add(const wxString&) {} };
 struct Field {
     std::string key;
+    virtual ~Field() = default;
     void toggle(bool enabled);
     void update_na_value(const boost::any&) {}
     void set_value(const boost::any&, bool) {}
@@ -148,6 +155,8 @@ struct Page {
         return it == fields.end() ? nullptr : it->second;
     }
 };
+
+struct Choice : Field { void set_values(const wxArrayString&) {} };
 
 struct CheckBox {
     std::string key;
@@ -233,6 +242,48 @@ struct TabFilamentRuleContext : Tab {
     void on_value_change(const std::string& opt_key, const boost::any& value) {
 #include "filament_on_value_change_span.inc"
     }
+};
+
+struct TabPrinterRuleContext : Tab {
+    struct ParentStub { void Layout() {} };
+    struct IMEXModesCtrlStub { void set_applicable(bool) {} };
+    Page page;
+    Page* m_active_page = nullptr;
+    PresetCollection* m_presets = nullptr;
+    ConfigManipulation* m_config_manipulation = nullptr;
+    OptionStateRegistryStub m_option_state_registry;
+    bool m_postpone_update_ui = false;
+    int m_update_cnt = 0;
+    ParentStub parent_obj;
+    ParentStub* m_parent = &parent_obj;
+    IMEXModesCtrlStub imex_obj;
+    IMEXModesCtrlStub* m_imex_modes_ctrl = nullptr;
+    size_t m_extruders_count = 1;
+    int active_extruder = 0;
+    int variant_index = 0;
+    void toggle_option(const std::string& key, bool enabled, int index = -1, const wxString& reason = {}) {
+        if (key == "bbl_calib_mark_logo" || key == "retract_length")
+            return;
+        call_records.push_back({key, "field", reason.s, {}, enabled, index});
+    }
+    void toggle_line(const std::string& key, bool enabled, int index = -1, const wxString& reason = {}) {
+        if (key == "bbl_calib_mark_logo" || key == "retract_length")
+            return;
+        call_records.push_back({key, "line", reason.s, {}, enabled, index});
+    }
+    void toggle_options() {
+#include "printer_toggle_span.inc"
+    }
+    void update_input_shaper_menu(GCodeFlavor) {}
+    int get_current_active_extruder() { return active_extruder; }
+    int extruder_variant_index(int) { return variant_index; }
+    void update_dirty() {}
+    void update_tab_ui() {}
+    void load_config(const DynamicPrintConfig&) {}
+    void reload_config() {}
+    void* parent() { return nullptr; }
+    Field* get_field(const std::string&, Page** = nullptr) { return nullptr; }
+    void update() override {}
 };
 
 double Preset::convert_pellet_flow_to_filament_diameter(double pellet_flow_coefficient) {
@@ -946,6 +997,21 @@ static json run_case(const json& in) {
                 run_filament_pre_checks(cm, cfg, key, variant);
                 boost::any v = filament_any_value(cfg, key, in);
                 fctx.on_value_change(key, v);
+            }
+        } else if (call == "printer_toggle") {
+            TabPrinterRuleContext pctx;
+            pctx.m_config = &cfg;
+            pctx.m_preset_bundle = &g_bundle;
+            pctx.m_presets = &g_bundle.printers;
+            std::string mode = in.value("mode", "simple");
+            pctx.m_mode = mode == "simple" ? comSimple : (mode == "advanced" ? comAdvanced : (mode == "expert" ? comExpert : comDevelop));
+            pctx.m_extruders_count = (size_t)g_bundle.get_printer_extruder_count();
+            pctx.active_extruder = in.value("active_extruder", 0);
+            pctx.variant_index = in.value("variant_index", 0);
+            for (const char* title : {"Basic information", "Machine G-code", "Multimaterial", "Extruder", "Motion ability"}) {
+                pctx.page.title_ = wxString(title);
+                pctx.m_active_page = &pctx.page;
+                pctx.toggle_options();
             }
         } else {
             trailer_ok = false;
