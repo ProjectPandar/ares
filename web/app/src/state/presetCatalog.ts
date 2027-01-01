@@ -39,7 +39,6 @@ export function presetCatalogRevision(): number {
 
 export function markPresetCatalogChanged(): void {
   catalogRevision += 1;
-  sharedQuestions.clear();
 }
 
 type SavedPreset = {
@@ -145,43 +144,6 @@ async function removeImportedPreset(kind: SavedPresetKind, name: string): Promis
  */
 export function presetCatalog(): Promise<PresetCatalog> {
   return catalogOperation(() => syncCatalog(true));
-}
-
-const sharedQuestions = new Map<string, Promise<unknown>>();
-
-function sharedQuestion<T>(key: string, ask: (catalog: PresetCatalog) => Promise<T>): Promise<T> {
-  const cacheKey = `${catalogRevision}:${key}`;
-  const hit = sharedQuestions.get(cacheKey);
-  if (hit) return hit as Promise<T>;
-  const promise = presetCatalog().then(ask);
-  sharedQuestions.set(cacheKey, promise);
-  promise.catch(() => {
-    if (sharedQuestions.get(cacheKey) === promise) sharedQuestions.delete(cacheKey);
-  });
-  return promise;
-}
-
-/** One filter question per catalog state and printer/process, shared by dialog and sidebar. */
-export function sharedFilterCompatible(printer: string, process?: string) {
-  return sharedQuestion(`filter\0${printer}\0${process ?? ""}`, (catalog) =>
-    catalog.filterCompatible(printer, process),
-  );
-}
-
-export function sharedCompatiblePrint(printer: string, current?: string) {
-  return sharedQuestion(`print\0${printer}\0${current ?? ""}`, (catalog) => catalog.compatiblePrint(printer, current));
-}
-
-export function sharedSelectCompatibleFilaments(
-  printer: string,
-  process: string | undefined,
-  filaments: string[],
-  installed: string[],
-) {
-  return sharedQuestion(
-    `select\0${printer}\0${process ?? ""}\0${filaments.join("\0")}\0${installed.join("\0")}`,
-    (catalog) => catalog.selectCompatibleFilaments(printer, process, filaments, installed),
-  );
 }
 
 /** Load the selector's catalog before warming the project loader's preset bundle. */
