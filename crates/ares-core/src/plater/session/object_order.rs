@@ -100,29 +100,7 @@ impl PlaterSession {
         }
         let dragged = &item.volumes()[visible[from]];
         let target = &item.volumes()[visible[to]];
-        let kind = |volume: &crate::ProjectVolume| -> u8 {
-            if volume.volume_type() == ProjectVolumeType::ParameterModifier
-                && volume.precise_seam().is_some()
-            {
-                if matches!(
-                    volume.precise_seam(),
-                    Some(PreciseSeamType::Center | PreciseSeamType::Left | PreciseSeamType::Right)
-                ) {
-                    5
-                } else {
-                    6
-                }
-            } else {
-                match volume.volume_type() {
-                    ProjectVolumeType::ModelPart => 0,
-                    ProjectVolumeType::NegativeVolume => 1,
-                    ProjectVolumeType::ParameterModifier => 2,
-                    ProjectVolumeType::SupportBlocker => 3,
-                    ProjectVolumeType::SupportEnforcer => 4,
-                }
-            }
-        };
-        let (from_kind, to_kind) = (kind(dragged), kind(target));
+        let (from_kind, to_kind) = (volume_kind(dragged), volume_kind(target));
         if from_kind == to_kind && from_kind != 0 {
             return true;
         }
@@ -191,6 +169,28 @@ impl PlaterSession {
             instance: Some(0),
             volume: Some(visible[to]),
         }))
+    }
+}
+
+fn volume_kind(volume: &crate::ProjectVolume) -> u8 {
+    if volume.volume_type() == ProjectVolumeType::ParameterModifier
+        && volume.precise_seam().is_some()
+    {
+        return if matches!(
+            volume.precise_seam(),
+            Some(PreciseSeamType::Center | PreciseSeamType::Left | PreciseSeamType::Right)
+        ) {
+            5
+        } else {
+            6
+        };
+    }
+    match volume.volume_type() {
+        ProjectVolumeType::ModelPart => 0,
+        ProjectVolumeType::NegativeVolume => 1,
+        ProjectVolumeType::ParameterModifier => 2,
+        ProjectVolumeType::SupportBlocker => 3,
+        ProjectVolumeType::SupportEnforcer => 4,
     }
 }
 
