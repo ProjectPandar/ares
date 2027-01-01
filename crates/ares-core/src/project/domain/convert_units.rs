@@ -69,25 +69,31 @@ impl Project {
         let mut changed = false;
         for (position, &object_index) in selected.iter().enumerate() {
             let volume_count = self.objects[object_index].volumes.len();
-            let mut object_changed = false;
-            for volume_index in 0..volume_count {
-                if !volumes.is_empty() && !volumes.contains(&volume_index) {
-                    continue;
-                }
+            let candidates: Vec<usize> = if volumes.is_empty() {
+                (0..volume_count).collect()
+            } else {
+                volumes.to_vec()
+            };
+            let selected_volumes: Vec<usize> = candidates
+                .into_iter()
+                .filter(|&index| {
+                    !self.objects[object_index].volumes[index]
+                        .mesh
+                        .triangles()
+                        .is_empty()
+                })
+                .collect();
+            for &volume_index in &selected_volumes {
                 let volume = &mut self.objects[object_index].volumes[volume_index];
-                if volume.mesh.triangles().is_empty() {
-                    continue;
-                }
                 scale_volume_for_conversion(volume, factor);
                 conversion.apply_provenance(volume);
                 // `Plater::convert_unit` reverses obj_idxs before ModelObject::convert_units
                 // fills new_objects and reverses them back.
                 volume.source_provenance.object_index = (selected.len() - 1 - position) as i32;
                 volume.source_provenance.volume_index = volume_index as i32;
-                object_changed = true;
                 changed = true;
             }
-            if object_changed {
+            if !selected_volumes.is_empty() {
                 self.objects[object_index].brim_points.clear();
             }
         }
