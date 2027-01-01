@@ -133,3 +133,7 @@ path = "tests/project_preset_warning.rs"
 [[test]]
 name = "project_repeated_instance_labels"
 path = "tests/project_repeated_instance_labels.rs"
+
+[[test]]
+name = "cut_section"
+path = "tests/cut_section.rs"
