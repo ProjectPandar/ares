@@ -24,6 +24,9 @@ export interface TextureFastHeight {
   data: Uint8Array;
   center?: [number, number, number];
   axis?: [number, number, number];
+  color?: { width: number; height: number; data: Uint8Array } | null;
+  palette?: { rgb: [number, number, number]; a: number; b: number }[];
+  pureOnly?: boolean;
 }
 
 interface TexturePanelState {
@@ -33,6 +36,7 @@ interface TexturePanelState {
   activeSlot: number;
   pictureUrl: string | null;
   pictures: Record<number, string>;
+  layerHasColor: Record<number, boolean>;
   loading: boolean;
   baking: boolean;
   progress: number | null;
@@ -52,6 +56,7 @@ export const useTexturePanel = create<TexturePanelState>(() => ({
   activeSlot: 0,
   pictureUrl: null,
   pictures: {},
+  layerHasColor: {},
   loading: false,
   baking: false,
   progress: null,
@@ -88,6 +93,8 @@ export function releaseTexturePanel() {
     options: null,
     layers: [],
     activeSlot: 0,
+    pictures: {},
+    layerHasColor: {},
     loading: false,
     baking: false,
     progress: null,
@@ -101,7 +108,13 @@ export function releaseTexturePanel() {
   });
 }
 
-export async function refreshTextureHeight(object: number, slot: number) {
+function parseTextureImage(bytes: Uint8Array) {
+  if (bytes.length <= 8) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { width: view.getUint32(0, true), height: view.getUint32(4, true), data: bytes.slice(8) };
+}
+
+export async function refreshTextureHeight(object: number, slot: number, colorEnabled = false) {
   const { plater } = useApp.getState();
   const request = ++heightRequest;
   if (!plater) {
@@ -112,21 +125,28 @@ export async function refreshTextureHeight(object: number, slot: number) {
     plater.textureLayerImage(object, slot, false),
     plater.textureLayerFrame(object, slot),
   ]);
+  const colorBytes = colorEnabled ? await plater.textureLayerImage(object, slot, true) : null;
+  const fastPalette = colorEnabled ? await plater.textureFastPalette(object) : null;
   if (
     request !== heightRequest ||
     useTexturePanel.getState().object !== object ||
     useTexturePanel.getState().activeSlot !== slot
   )
     return;
-  if (bytes.length <= 8) {
+  const image = parseTextureImage(bytes);
+  if (!image) {
     useTexturePanel.setState({ height: null });
     return;
   }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const width = view.getUint32(0, true);
-  const height = view.getUint32(4, true);
   useTexturePanel.setState({
-    height: { width, height, data: bytes.slice(8), center: frame.center, axis: frame.axis },
+    height: {
+      ...image,
+      center: frame.center,
+      axis: frame.axis,
+      color: colorBytes ? parseTextureImage(colorBytes) : null,
+      palette: fastPalette?.entries,
+      pureOnly: fastPalette?.pureOnly ?? false,
+    },
   });
 }
 
@@ -171,6 +191,7 @@ export async function refreshTextureState(object: number) {
   useTexturePanel.setState({
     options: state.options,
     layers: state.layers,
+    layerHasColor: Object.fromEntries(state.layers.map((layer, index) => [layer.slot, state.hasColor[index] ?? false])),
     activeSlot,
     loading: false,
   });
@@ -204,7 +225,7 @@ export async function openTexturePanel(object: number) {
     previewKick: 0,
   });
   revokePictures();
-  useTexturePanel.setState({ pictures: {}, pictureUrl: null });
+  useTexturePanel.setState({ pictures: {}, pictureUrl: null, layerHasColor: {} });
   await refreshTextureState(object);
   const { layers } = useTexturePanel.getState();
   if (layers.length > 0) return;

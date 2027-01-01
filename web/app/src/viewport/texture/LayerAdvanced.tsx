@@ -1,4 +1,4 @@
-import type { TextureLayerJson } from "@ares-slicer/wasm";
+import type { TextureLayerJson, TextureOptionsJson } from "@ares-slicer/wasm";
 import { OrcaIcon } from "../../shell/icons";
 import { DragNumberField } from "../texturePanelParts";
 
@@ -10,6 +10,13 @@ export interface LayerFieldProps {
   onRelease: () => void;
 }
 
+export interface LayerColorProps {
+  hasColor: boolean;
+  options: TextureOptionsJson | null;
+  physicalFilaments: number;
+  onOptionsChange: (change: Partial<TextureOptionsJson>) => void;
+}
+
 export function LayerAdvanced({
   layer,
   layerIndex,
@@ -19,11 +26,16 @@ export function LayerAdvanced({
   onChange,
   onBegin,
   onRelease,
-}: LayerFieldProps & {
-  layerIndex: number;
-  expanded: boolean;
-  onToggle: () => void;
-}) {
+  hasColor,
+  options,
+  physicalFilaments,
+  onOptionsChange,
+}: LayerFieldProps &
+  LayerColorProps & {
+    layerIndex: number;
+    expanded: boolean;
+    onToggle: () => void;
+  }) {
   return (
     <>
       <button
@@ -137,6 +149,76 @@ export function LayerAdvanced({
               Invert
             </label>
           </div>
+          <div className="texture-check-row">
+            <label
+              title={
+                hasColor
+                  ? "Prints the painted area in the texture's colors as well as its relief. Each color is matched to the nearest of your loaded filaments; anything you did not paint keeps the object's own."
+                  : "This texture is a grayscale height map, so it has no colors to apply. Import a color image to use this."
+              }
+            >
+              <input
+                type="checkbox"
+                aria-label="Colors"
+                title={
+                  hasColor
+                    ? "Prints the painted area in the texture's colors as well as its relief. Each color is matched to the nearest of your loaded filaments; anything you did not paint keeps the object's own."
+                    : "This texture is a grayscale height map, so it has no colors to apply. Import a color image to use this."
+                }
+                checked={layer.color_enabled && hasColor}
+                disabled={baking || !hasColor}
+                onChange={(event) => onChange({ color_enabled: event.target.checked })}
+              />
+              Colors
+            </label>
+          </div>
+          {layer.color_enabled && hasColor && options && (
+            <>
+              <div className="texture-check-row">
+                <label title="Interleaves two filaments to fake the colors in between, so a handful of filaments can cover a photo or a gradient. An image of flat colors prints the same either way. Off uses one filament per area.">
+                  <input
+                    type="checkbox"
+                    aria-label="Mix filaments"
+                    title="Interleaves two filaments to fake the colors in between, so a handful of filaments can cover a photo or a gradient. An image of flat colors prints the same either way. Off uses one filament per area."
+                    checked={options.color_mix_enabled}
+                    disabled={baking}
+                    onChange={(event) => onOptionsChange({ color_mix_enabled: event.target.checked })}
+                  />
+                  Mix filaments
+                </label>
+              </div>
+              {options.color_mix_enabled && (
+                <DragNumberField
+                  label="Mixed colors"
+                  value={options.color_mix_count}
+                  min={1}
+                  max={Math.max(1, 32 - physicalFilaments)}
+                  step={1}
+                  digits={0}
+                  unit=""
+                  title="The most mixed filaments a bake may add. They are picked from the texture's colors, and only the ones the bake actually uses are created."
+                  disabled={baking}
+                  onChange={(value) => onOptionsChange({ color_mix_count: Math.round(value) })}
+                  onBegin={onBegin}
+                  onRelease={onRelease}
+                />
+              )}
+              <DragNumberField
+                label="Denoise"
+                value={options.color_despeckle}
+                min={0}
+                max={6}
+                step={1}
+                digits={0}
+                unit=""
+                title="Cleans up single stray triangles of the wrong color, which detail finer than the mesh leaves behind. Raise it if the result looks speckled, lower it if small features are being swallowed."
+                disabled={baking}
+                onChange={(value) => onOptionsChange({ color_despeckle: Math.round(value) })}
+                onBegin={onBegin}
+                onRelease={onRelease}
+              />
+            </>
+          )}
           <div className="texture-check-row">
             <label title="Repeats the texture across the painted area. Off places one copy, like a decal, at the size set by Tile size.">
               <input

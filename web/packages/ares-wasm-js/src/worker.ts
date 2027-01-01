@@ -543,6 +543,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const bytes = session(request.sessionId).textureLayerImage(request.object, request.slot, request.color);
       return [bytes, [bytes.buffer]];
     }
+    case "platerTextureFastPalette":
+      return [JSON.parse(session(request.sessionId).textureFastPalette(request.object)), []];
     case "platerTextureLayerFrame":
       return [JSON.parse(session(request.sessionId).textureLayerFrame(request.object, request.slot)), []];
     case "platerBakeTextureDisplacement": {

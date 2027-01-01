@@ -595,6 +595,7 @@ export type WorkerRequest =
       color: boolean;
     }
   | { id: number; kind: "platerTextureLayerFrame"; sessionId: number; object: number; slot: number }
+  | { id: number; kind: "platerTextureFastPalette"; sessionId: number; object: number }
   | {
       id: number;
       kind: "platerBakeTextureDisplacement";

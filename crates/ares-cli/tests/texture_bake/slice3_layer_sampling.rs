@@ -98,7 +98,8 @@ fn layer_sample_bytes(
         } else {
             1.0
         };
-        let normalized_uv = layer.projection_method == TextureProjectionMethod::ModelUv && q.lscm.is_some();
+        let normalized_uv =
+            layer.projection_method == TextureProjectionMethod::ModelUv && q.lscm.is_some();
         let xf = UvTransform::new(layer, aspect, normalized_uv);
         let height = sample_layer_height(tex, layer, &xf, &point);
         push_f32(&mut actual, height);

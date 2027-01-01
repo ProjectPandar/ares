@@ -1,7 +1,7 @@
 use super::{PlaterSession, js_error};
 use ares_core::TexturePreviewOutcome;
 use ares_core::texture_displacement::{
-    TextureDisplacementLayer, TextureDisplacementOptions, layer_texture_rgba,
+    TextureDisplacementLayer, TextureDisplacementOptions, decode_height_texture, layer_texture_rgba,
 };
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -106,10 +106,19 @@ impl PreviewOutcomeData {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct TextureState<'a> {
     version: u32,
     options: &'a TextureDisplacementOptions,
     layers: &'a [TextureDisplacementLayer],
+    has_color: Vec<bool>,
+}
+
+#[derive(Serialize)]
+struct FastPaletteEntry {
+    rgb: [f32; 3],
+    a: i32,
+    b: i32,
 }
 
 #[wasm_bindgen]
@@ -121,10 +130,15 @@ impl PlaterSession {
             .session
             .texture_layers_and_options(object)
             .map_err(js_error)?;
+        let has_color = layers
+            .iter()
+            .map(|layer| !layer.empty() && decode_height_texture(layer).has_color())
+            .collect();
         serde_json::to_string(&TextureState {
             version: 1,
             options: &options,
             layers: &layers,
+            has_color,
         })
         .map_err(js_error)
     }
@@ -295,6 +309,28 @@ impl PlaterSession {
             .preview_texture_displacement(object, Some(&mut callback))
             .map_err(js_error)?;
         Ok(PreviewOutcomeData::new(outcome))
+    }
+
+    /// The Fast shader's printable palette and flat-colour flag: JSON `{entries:[{rgb,a,b}], pureOnly}`.
+    #[wasm_bindgen(js_name = textureFastPalette)]
+    pub fn texture_fast_palette(&self, object: u32) -> Result<String, JsValue> {
+        let (palette, pure_only) = self
+            .session
+            .texture_fast_palette(object)
+            .map_err(js_error)?;
+        let entries: Vec<FastPaletteEntry> = palette
+            .into_iter()
+            .map(|entry| FastPaletteEntry {
+                rgb: entry.rgb,
+                a: entry.a,
+                b: entry.b,
+            })
+            .collect();
+        serde_json::to_string(&serde_json::json!({
+            "entries": entries,
+            "pureOnly": pure_only,
+        }))
+        .map_err(js_error)
     }
 
     /// The active layer's image for the Fast shader, box-filtered to at most 2048 px:

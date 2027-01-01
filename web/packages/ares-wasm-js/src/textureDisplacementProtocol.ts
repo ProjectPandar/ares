@@ -54,6 +54,12 @@ export interface TextureDisplacementState {
   version: number;
   options: TextureOptionsJson;
   layers: TextureLayerJson[];
+  hasColor: boolean[];
+}
+
+export interface TextureFastPalette {
+  entries: { rgb: [number, number, number]; a: number; b: number }[];
+  pureOnly: boolean;
 }
 
 export interface TextureBakeOutcome {

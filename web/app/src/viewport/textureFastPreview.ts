@@ -7,6 +7,9 @@ export interface TextureFastHeight {
   data: Uint8Array;
   center?: [number, number, number];
   axis?: [number, number, number];
+  color?: { width: number; height: number; data: Uint8Array } | null;
+  palette?: { rgb: [number, number, number]; a: number; b: number }[];
+  pureOnly?: boolean;
 }
 
 /** The active layer's Fast-preview parameters and its height upload. */
@@ -23,6 +26,22 @@ export interface TextureFastMaterial {
 }
 
 const PARALLAX_STEPS = 24;
+const PALETTE_MAX = 64;
+
+function srgbToLab([r, g, b]: [number, number, number]): [number, number, number] {
+  const lin = (c: number) => (c > 0.04045 ? Math.pow((c + 0.055) / 1.055, 2.4) : c / 12.92);
+  const lr = lin(r);
+  const lg = lin(g);
+  const lb = lin(b);
+  const x = (0.4124 * lr + 0.3576 * lg + 0.1805 * lb) / 0.95047;
+  const y = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+  const z = (0.0193 * lr + 0.1192 * lg + 0.9505 * lb) / 1.08883;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f(x);
+  const fy = f(y);
+  const fz = f(z);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
 
 const COMMON = /* glsl */ `
 uniform sampler2D uHeightMap;
@@ -40,8 +59,55 @@ uniform int uProjectionMode;
 uniform vec3 uPatchCenter;
 uniform vec3 uPatchAxis;
 uniform vec3 uAnchor;
+uniform sampler2D uColorTex;
+uniform float uHasColorTex;
+uniform int uPaletteCount;
+uniform float uPureOnly;
+uniform float uPreferPureDe;
+uniform vec3 uPaletteLab[64];
+uniform vec3 uPaletteAlbedo[64];
+uniform int uPaletteA[64];
+uniform int uPaletteB[64];
 varying vec3 vTextureWorldPos;
 varying float vTextureWeight;
+
+vec3 srgbToLab(vec3 c) {
+  vec3 v = vec3(c.r > 0.04045 ? pow((c.r + 0.055) / 1.055, 2.4) : c.r / 12.92,
+                c.g > 0.04045 ? pow((c.g + 0.055) / 1.055, 2.4) : c.g / 12.92,
+                c.b > 0.04045 ? pow((c.b + 0.055) / 1.055, 2.4) : c.b / 12.92);
+  vec3 xyz = vec3(dot(v, vec3(0.4124, 0.3576, 0.1805)) / 0.95047,
+                  dot(v, vec3(0.2126, 0.7152, 0.0722)),
+                  dot(v, vec3(0.0193, 0.1192, 0.9505)) / 1.08883);
+  vec3 f = vec3(xyz.x > 0.008856 ? pow(xyz.x, 1.0 / 3.0) : (7.787 * xyz.x) + 16.0 / 116.0,
+                xyz.y > 0.008856 ? pow(xyz.y, 1.0 / 3.0) : (7.787 * xyz.y) + 16.0 / 116.0,
+                xyz.z > 0.008856 ? pow(xyz.z, 1.0 / 3.0) : (7.787 * xyz.z) + 16.0 / 116.0);
+  return vec3(116.0 * f.y - 16.0, 500.0 * (f.x - f.y), 200.0 * (f.y - f.z));
+}
+
+int nearestPaletteEntry(vec3 rgb) {
+  vec3 lab = srgbToLab(rgb);
+  int best = 0;
+  int bestPure = -1;
+  float bestDistance = 1.0e20;
+  float bestPureDistance = 1.0e20;
+  for (int i = 0; i < 64; ++i) {
+    if (i >= uPaletteCount) break;
+    if (uPureOnly > 0.5 && uPaletteA[i] != uPaletteB[i]) continue;
+    vec3 d = lab - uPaletteLab[i];
+    float d2 = dot(d, d);
+    if (uPaletteA[i] == uPaletteB[i] && d2 < bestPureDistance) {
+      bestPureDistance = d2;
+      bestPure = i;
+    }
+    if (d2 < bestDistance) {
+      bestDistance = d2;
+      best = i;
+    }
+  }
+  if (bestPure >= 0 && uPaletteA[best] != uPaletteB[best] && sqrt(bestPureDistance) - sqrt(bestDistance) < uPreferPureDe)
+    best = bestPure;
+  return best;
+}
 
 float boxFaceSign(float n) { return n >= 0.0 ? 1.0 : -1.0; }
 
@@ -175,6 +241,10 @@ const PERTURB = /* glsl */ `
       vec3 gradient = slope.x * t + slope.y * b;
       gradient -= textureNormal * dot(textureNormal, gradient);
       textureNormal = normalize(textureNormal - gradient);
+      if (uPaletteCount > 0 && uHasColorTex > 0.5) {
+        int best = nearestPaletteEntry(texture2D(uColorTex, uv).rgb);
+        diffuseColor.rgb = uPaletteAlbedo[best];
+      }
     }
     normal = normalize(mat3(viewMatrix) * textureNormal);
   }
@@ -196,6 +266,30 @@ export function createTextureFastMaterial(fast: TextureFastLayer): TextureFastMa
   texture.generateMipmaps = false;
   texture.flipY = false;
   texture.needsUpdate = true;
+  let colorTexture: THREE.DataTexture | null = null;
+  if (height.color && height.color.width > 0 && height.color.height > 0 && (height.palette?.length ?? 0) > 0) {
+    colorTexture = new THREE.DataTexture(height.color.data, height.color.width, height.color.height, THREE.RGBAFormat);
+    colorTexture.wrapS = texture.wrapS;
+    colorTexture.wrapT = texture.wrapT;
+    colorTexture.magFilter = THREE.LinearFilter;
+    colorTexture.minFilter = THREE.LinearFilter;
+    colorTexture.generateMipmaps = false;
+    colorTexture.flipY = false;
+    colorTexture.needsUpdate = true;
+  }
+  const paletteLab = Array.from({ length: PALETTE_MAX }, () => new THREE.Vector3());
+  const paletteAlbedo = Array.from({ length: PALETTE_MAX }, () => new THREE.Vector3());
+  const paletteA = new Int32Array(PALETTE_MAX);
+  const paletteB = new Int32Array(PALETTE_MAX);
+  const paletteCount = colorTexture ? Math.min(height.palette!.length, PALETTE_MAX) : 0;
+  for (let i = 0; i < paletteCount; i += 1) {
+    const entry = height.palette![i]!;
+    paletteLab[i]!.set(...srgbToLab(entry.rgb));
+    const linear = new THREE.Color().setRGB(entry.rgb[0], entry.rgb[1], entry.rgb[2], THREE.SRGBColorSpace);
+    paletteAlbedo[i]!.set(linear.r, linear.g, linear.b);
+    paletteA[i] = entry.a;
+    paletteB[i] = entry.b;
+  }
   const uniforms = {
     uHeightMap: { value: texture },
     uHeightTexel: { value: new THREE.Vector2(1 / height.width, 1 / height.height) },
@@ -212,6 +306,15 @@ export function createTextureFastMaterial(fast: TextureFastLayer): TextureFastMa
     uPatchCenter: { value: new THREE.Vector3(...(height.center ?? [0, 0, 0])) },
     uPatchAxis: { value: new THREE.Vector3(...(height.axis ?? [0, 0, 1])) },
     uAnchor: { value: new THREE.Vector3() },
+    uColorTex: { value: colorTexture ?? texture },
+    uHasColorTex: { value: colorTexture ? 1 : 0 },
+    uPaletteCount: { value: paletteCount },
+    uPureOnly: { value: height.pureOnly ? 1 : 0 },
+    uPreferPureDe: { value: 2.0 },
+    uPaletteLab: { value: paletteLab },
+    uPaletteAlbedo: { value: paletteAlbedo },
+    uPaletteA: { value: paletteA },
+    uPaletteB: { value: paletteB },
   };
   const material = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0.8, 0.8, 0.8),
@@ -248,6 +351,7 @@ export function createTextureFastMaterial(fast: TextureFastLayer): TextureFastMa
     update,
     dispose() {
       texture.dispose();
+      colorTexture?.dispose();
       material.dispose();
     },
   };

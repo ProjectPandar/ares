@@ -1,8 +1,8 @@
-import type { SceneObject, TextureLayerJson } from "@ares-slicer/wasm";
+import type { SceneObject, TextureLayerJson, TextureOptionsJson } from "@ares-slicer/wasm";
 import { DragNumberField, LayerPicker } from "./texturePanelParts";
 import { LayerCard } from "./texture/LayerCard";
 import { LayerRow } from "./texture/LayerRow";
-import { type DragEvent, useEffect, useId, useState } from "react";
+import { type DragEvent, useEffect, useId, useRef, useState } from "react";
 import {
   bakeTextureDisplacement,
   beginTextureFieldEdit,
@@ -16,6 +16,7 @@ import {
   selectWholeTexture,
   stopTextureBake,
   updateTextureLayer,
+  updateTextureOptions,
   useTextureBrush,
   useTexturePanel,
 } from "../state/textureDisplacement";
@@ -35,13 +36,26 @@ import "./textureDisplacement.css";
 /** GLGizmoTextureDisplacement's Standard panel, first vertical slice. */
 export function TextureDisplacementPanel({ object, onClose }: { object: SceneObject; onClose: () => void }) {
   const titleId = useId();
-  const { layers, activeSlot, pictureUrl, pictures, loading, baking, progress, view, auto, previewKick } =
-    useTexturePanel();
+  const {
+    layers,
+    activeSlot,
+    pictureUrl,
+    pictures,
+    layerHasColor,
+    options,
+    loading,
+    baking,
+    progress,
+    view,
+    auto,
+    previewKick,
+  } = useTexturePanel();
   const brush = useTextureBrush();
   const slicing = useApp((state) => state.slice.status === "slicing");
   const scene = useApp((state) => state.scene);
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const optionsDirty = useRef(false);
   usePaintTool(object.id, "texture", onClose, activeSlot);
   useEffect(() => {
     void openTexturePanel(object.id).catch(showToolError);
@@ -63,15 +77,17 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
       cancelled = true;
     };
   }, [scene, object.id, activeSlot, loading, previewKick]);
+  const activeLayer = layers.find((candidate) => candidate.slot === activeSlot) ?? layers[0];
+  const colorKey = `${activeLayer?.color_enabled ?? false}:${options?.color_mix_enabled ?? false}:${options?.color_mix_count ?? 0}`;
   useEffect(() => {
     if (view !== "fast") return;
-    if (!pictureUrl) {
+    if (!pictureUrl || !colorKey) {
       useTexturePanel.setState({ height: null });
       return;
     }
-    void refreshTextureHeight(object.id, activeSlot).catch(showToolError);
-  }, [view, object.id, activeSlot, pictureUrl]);
-  const layer = layers.find((candidate) => candidate.slot === activeSlot) ?? layers[0];
+    void refreshTextureHeight(object.id, activeSlot, activeLayer?.color_enabled === true).catch(showToolError);
+  }, [view, object.id, activeSlot, pictureUrl, colorKey, activeLayer?.color_enabled]);
+  const layer = activeLayer;
   const orderedLayers = [...layers].sort((a, b) => a.slot - b.slot);
   const layerIndex = layer ? orderedLayers.findIndex((candidate) => candidate.slot === layer.slot) : -1;
   const painted = object.texturePainted?.[layer?.slot ?? activeSlot] ?? false;
@@ -87,12 +103,26 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
     }
     run(updateTextureLayer(object.id, next));
   };
+  const patchOptions = (change: Partial<TextureOptionsJson>) => {
+    if (!options) return;
+    const next = { ...options, ...change };
+    if (useTexturePanel.getState().holdPreview) {
+      optionsDirty.current = true;
+      useTexturePanel.setState({ options: next });
+      return;
+    }
+    run(updateTextureOptions(object.id, next));
+  };
   const releaseField = () => {
     const state = useTexturePanel.getState();
     if (!state.holdPreview) return;
     useTexturePanel.setState({ holdPreview: false });
     const current = state.layers.find((candidate) => candidate.slot === state.activeSlot) ?? state.layers[0];
     if (current) run(updateTextureLayer(object.id, current));
+    if (optionsDirty.current && state.options) {
+      optionsDirty.current = false;
+      run(updateTextureOptions(object.id, state.options));
+    }
   };
   const pick = (slot: number) => {
     if (slot !== activeSlot) run(selectTextureLayer(object.id, slot));
@@ -110,6 +140,7 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
     if (!Number.isInteger(from) || fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
     run(moveTextureLayerAction(object.id, from, targetIndex + (fromIndex < targetIndex ? 1 : 0)));
   };
+  const physicalFilaments = scene?.filamentSlots?.slots.filter((slot) => !slot.isMixed).length ?? 0;
   const baseFacets = object.volumes
     .filter((volume) => volume.type === "ModelPart")
     .reduce((sum, volume) => sum + volume.indexCount / 3, 0);
@@ -308,6 +339,10 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
                 onChange={patch}
                 onBegin={beginTextureFieldEdit}
                 onRelease={releaseField}
+                hasColor={layerHasColor[candidate.slot] ?? false}
+                options={options}
+                physicalFilaments={physicalFilaments}
+                onOptionsChange={patchOptions}
               />
             );
           }

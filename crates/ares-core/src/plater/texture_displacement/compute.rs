@@ -6,8 +6,8 @@ use crate::SliceError;
 use crate::texture_displacement::{
     BuildTextureDisplacementRequest, TextureBakeStats, TextureColorRequest,
     TextureDisplacementFacetsData, TextureDisplacementLayer, TextureDisplacementOptions,
-    build_texture_displacement, height_texture_has_color, make_palette, make_palette_quantizer,
-    texture_color_palette,
+    analyze_texture_detail, build_texture_displacement, height_texture_has_color, make_palette,
+    make_palette_quantizer, texture_color_palette,
 };
 use std::cell::Cell;
 
@@ -81,6 +81,21 @@ impl PlaterSession {
         );
         let pure = make_palette(&filaments, &[]);
         (palette, pure)
+    }
+
+    /// The Fast shader's printable palette and whether the active layer is flat-colour only
+    /// (`GLGizmoTextureDisplacement::cached_palette` / `analyze_texture_detail`).
+    pub fn texture_fast_palette(
+        &self,
+        object: u32,
+    ) -> Result<(Vec<crate::texture_displacement::PrintableColor>, bool), SliceError> {
+        let (layers, options) = self.project.texture_layers_and_options(object)?;
+        let (palette, _) = self.texture_palette(&layers, &options);
+        let pure_only = layers
+            .iter()
+            .find(|layer| layer.slot == options.active_slot)
+            .is_some_and(|layer| !layer.empty() && analyze_texture_detail(layer).flat_colors);
+        Ok((palette, pure_only))
     }
 
     /// One run for every painted part: Bake writes the result back, the Normal preview only shows it.

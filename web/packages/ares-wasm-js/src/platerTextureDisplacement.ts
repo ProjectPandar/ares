@@ -8,6 +8,7 @@ import type {
   TextureLibraryAsset,
   TextureOptionsJson,
   TexturePreview,
+  TextureFastPalette,
 } from "./textureDisplacementProtocol.js";
 
 /** A plater session's texture-displacement layer, picture, paint and bake actions. */
@@ -105,6 +106,15 @@ export class PlaterTextureDisplacementMethods extends PlaterPaintMethods {
       slot,
       color,
     })) as Uint8Array;
+  }
+
+  /** The Fast shader's printable palette and flat-colour flag. */
+  async textureFastPalette(object: number): Promise<TextureFastPalette> {
+    return (await this.request({
+      kind: "platerTextureFastPalette",
+      sessionId: this.sessionId,
+      object,
+    })) as TextureFastPalette;
   }
 
   /** The active layer's cylindrical/spherical projection frame for the Fast shader. */

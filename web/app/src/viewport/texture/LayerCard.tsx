@@ -1,7 +1,7 @@
 import type { DragEvent } from "react";
 import { OrcaIcon } from "../../shell/icons";
 import { DragNumberField } from "../texturePanelParts";
-import { LayerAdvanced, type LayerFieldProps } from "./LayerAdvanced";
+import { LayerAdvanced, type LayerColorProps, type LayerFieldProps } from "./LayerAdvanced";
 
 export function LayerCard({
   layer,
@@ -21,20 +21,25 @@ export function LayerCard({
   onChange,
   onBegin,
   onRelease,
-}: LayerFieldProps & {
-  layerIndex: number;
-  layerCount: number;
-  painted: boolean;
-  pictureUrl: string | null;
-  expanded: boolean;
-  onToggle: () => void;
-  onPick: () => void;
-  onRemove: () => void;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-  onDragStart: (event: DragEvent, slot: number) => void;
-  onDrop: (event: DragEvent, slot: number) => void;
-}) {
+  hasColor,
+  options,
+  physicalFilaments,
+  onOptionsChange,
+}: LayerFieldProps &
+  LayerColorProps & {
+    layerIndex: number;
+    layerCount: number;
+    painted: boolean;
+    pictureUrl: string | null;
+    expanded: boolean;
+    onToggle: () => void;
+    onPick: () => void;
+    onRemove: () => void;
+    onMoveUp: () => void;
+    onMoveDown: () => void;
+    onDragStart: (event: DragEvent, slot: number) => void;
+    onDrop: (event: DragEvent, slot: number) => void;
+  }) {
   return (
     <div
       className="texture-layer-card"
@@ -158,6 +163,10 @@ export function LayerCard({
         onChange={onChange}
         onBegin={onBegin}
         onRelease={onRelease}
+        hasColor={hasColor}
+        options={options}
+        physicalFilaments={physicalFilaments}
+        onOptionsChange={onOptionsChange}
       />
     </div>
   );
