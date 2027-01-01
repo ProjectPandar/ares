@@ -3,6 +3,23 @@ import { PlaterBrimEarsMethods } from "./platerBrimEars.js";
 
 /** Measure tool session methods. */
 export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
+  /** One worker request for all section caps of the session; the first float is the plane offset. */
+  async sectionCaps(
+    normal: [number, number, number],
+    ratio: number,
+    token: number,
+    toolpathBox?: [number, number, number, number, number, number],
+  ): Promise<Float32Array | null> {
+    return (await this.request({
+      kind: "platerSectionCaps",
+      sessionId: this.sessionId,
+      normal,
+      ratio,
+      toolpathBox,
+      token,
+    })) as Float32Array | null;
+  }
+
   async measureOpen(
     selected: number[],
     useInches: boolean,

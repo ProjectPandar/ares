@@ -9,6 +9,7 @@ function pick(
   models: THREE.Object3D,
   plates: () => THREE.Object3D | null,
   event: PointerEvent,
+  visible?: (point: THREE.Vector3) => boolean,
 ): PickTarget {
   const rect = canvas.getBoundingClientRect();
   const pointer = new THREE.Vector2(
@@ -17,7 +18,7 @@ function pick(
   );
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointer, camera);
-  const objectHit = raycaster.intersectObject(models, true)[0];
+  const objectHit = raycaster.intersectObject(models, true).find((candidate) => !visible || visible(candidate.point));
   const bed = plates();
   // SceneRaycaster.cpp:222: Picking tests the bed only while Camera::is_looking_downward
   // (Camera.hpp:174: forward z < 0).
@@ -48,6 +49,7 @@ export function attachPicking(
     onPickPlate?: (plate: number) => void;
     onContextPick: (target: { object: number; volume: number } | null, at: [number, number]) => void;
     layerEditing?: () => boolean;
+    visible?: (point: THREE.Vector3) => boolean;
   },
   signal: AbortSignal,
 ) {
@@ -66,7 +68,7 @@ export function attachPicking(
       down = null;
       if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
       const editing = handlers.layerEditing?.() ?? false;
-      const target = pick(canvas, camera, models, plates, event);
+      const target = pick(canvas, camera, models, plates, event, handlers.visible);
       if (event.button === 0) {
         if (editing) {
           if (target && "object" in target) handlers.onPick({ object: target.object, volume: target.volume });

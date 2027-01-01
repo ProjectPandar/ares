@@ -55,6 +55,15 @@ export type WorkerRequest =
   | { id: number; kind: "parsePresetImport"; inputs: Uint8Array[]; names: string[] }
   | {
       id: number;
+      kind: "platerSectionCaps";
+      sessionId: number;
+      normal: [number, number, number];
+      ratio: number;
+      toolpathBox?: [number, number, number, number, number, number];
+      token: number;
+    }
+  | {
+      id: number;
       kind: "importThreeMf";
       sessionId: number;
       input: Uint8Array;

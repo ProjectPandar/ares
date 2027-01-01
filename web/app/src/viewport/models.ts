@@ -26,6 +26,15 @@ const shade = (color: number, selected: boolean) =>
 export class ModelMaterials {
   readonly #materials = new Map<string, THREE.MeshStandardMaterial>();
   #filaments: number[] = [];
+  #clippingPlanes: THREE.Plane[] = [];
+
+  setClippingPlane(plane: THREE.Plane | null) {
+    this.#clippingPlanes = plane ? [plane] : [];
+    for (const material of this.#materials.values()) {
+      material.clippingPlanes = this.#clippingPlanes;
+      material.needsUpdate = true;
+    }
+  }
 
   get(type: VolumeType, selected: boolean, slot: number) {
     const color = this.#filaments[slot - 1] ?? this.#filaments[0] ?? 0x29b2a3;
@@ -44,6 +53,7 @@ export class ModelMaterials {
       roughness: 0.75,
       metalness: 0.05,
       side: THREE.DoubleSide,
+      clippingPlanes: this.#clippingPlanes,
     });
     material.color.copy(shade(tint, selected));
     this.#materials.set(key, material);
