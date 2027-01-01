@@ -53,18 +53,32 @@ export async function installBambu(page: Page) {
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
 }
 
+const READY = "Ready to slice";
+
+/** Resolves once the status line has left "Ready to slice": the file is being read. */
+const loading = (page: Page) =>
+  status(page).evaluate(
+    (line, ready) =>
+      new Promise<void>((resolve) => {
+        const left = () => line.textContent !== ready;
+        if (left()) return resolve();
+        new MutationObserver((_, observer) => {
+          if (!left()) return;
+          observer.disconnect();
+          resolve();
+        }).observe(line, { characterData: true, childList: true, subtree: true });
+      }),
+    READY,
+  );
+
 export async function openFile(page: Page, path: string) {
-  await page.getByTestId("import-input").setInputFiles(path);
+  const reading = loading(page);
   const save = page.getByRole("alertdialog", { name: "Ares - Save" });
-  await expect
-    .poll(async () => (await save.isVisible()) || (await status(page).textContent()) === "Ready to slice", {
-      timeout: 60_000,
-    })
-    .toBe(true);
-  if (await save.isVisible()) {
-    await save.getByRole("button", { name: "No", exact: true }).click();
-  }
-  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(path);
+  await Promise.race([reading, save.waitFor()]);
+  if (await save.isVisible()) await save.getByRole("button", { name: "No", exact: true }).click();
+  await reading;
+  await expect(status(page)).toHaveText(READY, { timeout: 60_000 });
 }
 
 export async function openProject(page: Page, path: string) {
