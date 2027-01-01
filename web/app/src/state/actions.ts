@@ -102,6 +102,12 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       return;
     }
     if (plater) await installVendors(plater);
+    const selected = plater ? await plater.selectPlate(0) : null;
+    if (!isCurrent()) {
+      void plater?.free();
+      pending = null;
+      return;
+    }
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);
     const loadWarning =
       [substitutionsWarning(scene.substitutedSettings), plater && invalidValuesWarning(await plater.invalidValues())]
@@ -115,12 +121,6 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const previousPrinterBase = replacedPrinter
       ? (replacedPrinter.printerBase ?? (await printerBaseName(replacedPrinter.printer)))
       : "";
-    if (!isCurrent()) {
-      void plater?.free();
-      pending = null;
-      return;
-    }
-    const selected = plater ? await plater.selectPlate(0) : null;
     if (!isCurrent()) {
       void plater?.free();
       pending = null;

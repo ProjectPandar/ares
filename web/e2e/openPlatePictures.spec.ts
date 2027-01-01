@@ -7,9 +7,7 @@ const project = fileURLToPath(new URL("fixtures/openPlatePictures/six-plates.3mf
 test("opening a six-plate project builds its models once and draws each plate picture once", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/?probes=1");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({
-    timeout: 60_000,
-  });
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await page.evaluate(() => {
     const counters = { readPixels: 0, toDataURL: 0 };
     (window as unknown as { platePictureCounters: typeof counters }).platePictureCounters = counters;
@@ -27,9 +25,7 @@ test("opening a six-plate project builds its models once and draws each plate pi
     };
   });
   await page.getByTestId("import-input").setInputFiles(project);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
-    timeout: 90_000,
-  });
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 90_000 });
   const builds = await page
     .getByTestId("viewport")
     .evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.modelBuilds ?? "0"));
@@ -43,11 +39,7 @@ test("opening a six-plate project builds its models once and draws each plate pi
     .toBe(6);
   const counters = await page.evaluate(
     () =>
-      (
-        window as unknown as {
-          platePictureCounters: { readPixels: number; toDataURL: number };
-        }
-      ).platePictureCounters,
+      (window as unknown as { platePictureCounters: { readPixels: number; toDataURL: number } }).platePictureCounters,
   );
   expect(counters).toEqual({ readPixels: 6, toDataURL: 6 });
 });
