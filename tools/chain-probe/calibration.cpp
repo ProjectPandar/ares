@@ -330,6 +330,8 @@ public:
     void calib_retraction(const Calib_Params &params);
     void calib_max_vol_speed(const Calib_Params &params);
     void calib_VFA(const Calib_Params &params);
+    void calib_input_shaping_freq(const Calib_Params &params);
+    void calib_input_shaping_damp(const Calib_Params &params);
     void cut_horizontal(size_t obj_idx, size_t instance_idx, double z,
                         ModelObjectCutAttributes attributes);
     void apply_cut_object_to_model(size_t obj_idx, const ModelObjectPtrs &new_objects);
@@ -739,7 +741,8 @@ int main(int argc, char **argv) {
             mode != "pa_pattern_reslice" && mode != "pa_pattern_object_edit" &&
             mode != "pa_pattern_plate" && mode != "flow_rate" &&
             mode != "retraction_prepare" && mode != "max_flow_prepare" &&
-            mode != "vfa_prepare" && mode != "pa_tower")
+            mode != "vfa_prepare" && mode != "input_shaping_freq_prepare" &&
+            mode != "input_shaping_damp_prepare" && mode != "pa_tower")
             throw std::runtime_error("unsupported calibration mode: " + mode);
         set_resources_dir(argv[5]);
         set_data_dir(argv[6]);
@@ -752,7 +755,8 @@ int main(int argc, char **argv) {
             mode == "pa_pattern_prepare" || mode == "pa_pattern_reslice" ||
             mode == "pa_pattern_object_edit" || mode == "pa_pattern_plate" ||
             mode == "flow_rate" || mode == "retraction_prepare" ||
-            mode == "max_flow_prepare" || mode == "vfa_prepare") {
+            mode == "max_flow_prepare" || mode == "vfa_prepare" ||
+            mode == "input_shaping_freq_prepare" || mode == "input_shaping_damp_prepare") {
             const boost::filesystem::path profiles =
                 boost::filesystem::path(argv[5]) / "profiles";
             const boost::filesystem::path data_dir(argv[6]);
@@ -887,6 +891,40 @@ int main(int argc, char **argv) {
                 if (argc >= 11) params.vfa_layer_height = std::stod(argv[10]);
                 if (argc >= 12) params.nozzle_based_resize = std::stoi(argv[11]) != 0;
                 plater.calib_VFA(params);
+            } else if (mode == "input_shaping_freq_prepare" || mode == "input_shaping_damp_prepare") {
+                if (argc < 10)
+                    throw std::runtime_error(mode + " requires the packed extra parameters");
+                std::vector<std::string> extra;
+                {
+                    std::stringstream stream(argv[9]);
+                    std::string item;
+                    while (std::getline(stream, item, ';'))
+                        extra.push_back(item);
+                }
+                if (mode == "input_shaping_freq_prepare") {
+                    if (extra.size() < 5)
+                        throw std::runtime_error("input_shaping_freq_prepare requires 5 packed values");
+                    params.mode = CalibMode::Calib_Input_shaping_freq;
+                    params.start = start;
+                    params.freqStartX = std::stod(extra[0]);
+                    params.freqEndX = std::stod(extra[1]);
+                    params.freqStartY = std::stod(extra[2]);
+                    params.freqEndY = std::stod(extra[3]);
+                    params.test_model = std::stoi(extra[4]);
+                    params.shaper_type = extra.size() > 5 ? extra[5] : "";
+                    plater.calib_input_shaping_freq(params);
+                } else {
+                    if (extra.size() < 3)
+                        throw std::runtime_error("input_shaping_damp_prepare requires 3 packed values");
+                    params.mode = CalibMode::Calib_Input_shaping_damp;
+                    params.start = start;
+                    params.end = end;
+                    params.freqStartX = std::stod(extra[0]);
+                    params.freqStartY = std::stod(extra[1]);
+                    params.test_model = std::stoi(extra[2]);
+                    params.shaper_type = extra.size() > 3 ? extra[3] : "";
+                    plater.calib_input_shaping_damp(params);
+                }
             } else {
                 const bool resize =
                     mode != "temp_prepare" || argc < 10 || std::stoi(argv[9]) != 0;

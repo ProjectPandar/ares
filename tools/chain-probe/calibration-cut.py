@@ -32,6 +32,9 @@ CUTS = [
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_retraction\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_max_vol_speed\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_VFA\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^static void belt_calib_flip_ringing_tower\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_input_shaping_freq\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_input_shaping_damp\("),
 ]
 
 

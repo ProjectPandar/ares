@@ -46,6 +46,7 @@ mod calibration_flow_rate;
 mod calibration_flow_rate_saved;
 #[path = "calibration_flowrate_special_order.rs"]
 mod calibration_flowrate_special_order;
+mod calibration_input_shaping;
 #[cfg(test)]
 #[path = "calibration_max_flow.rs"]
 mod calibration_max_flow;
