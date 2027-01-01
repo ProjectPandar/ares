@@ -172,6 +172,10 @@
     min-width: 44px;
     min-height: 44px;
   }
+  .dialog label.field:has(> input[type="checkbox"]) {
+    min-height: 44px;
+    align-items: center;
+  }
   .view-cube-actions {
     flex-direction: row;
     margin-bottom: 0;
