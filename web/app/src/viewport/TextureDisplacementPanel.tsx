@@ -40,9 +40,10 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
   useEffect(() => {
     if (!scene || loading || useTexturePanel.getState().object !== object.id) return;
     let cancelled = false;
+    const requestKick = previewKick;
     const run = async () => {
       await refreshTextureState(object.id);
-      if (cancelled) return;
+      if (cancelled || previewKick !== requestKick || useTexturePanel.getState().activeSlot !== activeSlot) return;
       const state = useTexturePanel.getState();
       if (!state.auto && state.holdPreview) return;
       await requestTexturePreview(object.id);
@@ -54,6 +55,10 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
   }, [scene, object.id, activeSlot, loading, previewKick]);
   useEffect(() => {
     if (view !== "fast") return;
+    if (!pictureUrl) {
+      useTexturePanel.setState({ height: null });
+      return;
+    }
     void refreshTextureHeight(object.id, activeSlot).catch(showToolError);
   }, [view, object.id, activeSlot, pictureUrl]);
   const layer = layers.find((candidate) => candidate.slot === activeSlot) ?? layers[0];
@@ -63,8 +68,8 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
     if (!layer) return;
     const next = { ...layer, ...change };
     if (useTexturePanel.getState().holdPreview) {
-      useTexturePanel.setState(({ layers }) => ({
-        layers: layers.map((candidate) => (candidate.slot === next.slot ? next : candidate)),
+      useTexturePanel.setState(({ layers: currentLayers }) => ({
+        layers: currentLayers.map((candidate) => (candidate.slot === next.slot ? next : candidate)),
       }));
       return;
     }
