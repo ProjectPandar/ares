@@ -1,6 +1,10 @@
 //! `Plater::calib_VFA` arithmetic (`Plater.cpp:17886-17968`,
 //! `GCode.cpp:6844-6852,10371-10402`, `calib.hpp:65-67`).
 
+use serde::Serialize;
+
+use crate::{ConfigOverrides, FloatOrPercent, OrcaFloat, PresetCatalogHandle, SliceError};
+
 /// `libslic3r.h:52` `EPSILON`.
 pub(crate) const EPSILON: f64 = 1e-4;
 /// `calib.hpp:65`: printed layers per speed block.
@@ -46,10 +50,6 @@ pub(crate) fn scale(nozzle: f64, layer_height: f64) -> (f64, f64) {
         (LAYERS_PER_BLOCK * layer_height) / BASE_BLOCK_HEIGHT,
     )
 }
-use serde::Serialize;
-
-use crate::{ConfigOverrides, FloatOrPercent, OrcaFloat, PresetCatalogHandle, SliceError};
-
 /// `VFA_Test_Dlg::on_start` inputs (`calib_dlg.cpp:886-1027`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VfaDialogParams {
@@ -58,15 +58,6 @@ pub struct VfaDialogParams {
     pub step: f64,
     pub resize: bool,
     pub auto_adjust: bool,
-}
-
-/// Which of the original's three clamped-speed questions applies.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum VfaClampQuestion {
-    ContinueAnyway,
-    EnableAutoAdjust,
-    EnableAutoScaleAndAutoAdjust,
 }
 
 /// `VFA_Test_Dlg::on_start`'s result (`calib_dlg.cpp:950-1026`). Text is
@@ -88,7 +79,6 @@ pub enum VfaAdjustment {
     },
     #[serde(rename_all = "camelCase")]
     SpeedClamped {
-        question: VfaClampQuestion,
         text: String,
     },
 }
@@ -225,23 +215,15 @@ pub fn vfa_adjustment(
             });
         }
         return Ok(VfaAdjustment::SpeedClamped {
-            question: VfaClampQuestion::ContinueAnyway,
             text: clamp_text("Continue anyway?")?,
         });
     }
-    let (question, question_text) = if params.resize {
-        (
-            VfaClampQuestion::EnableAutoAdjust,
-            r#"Enable "Auto-adjust" to fix this automatically, or continue anyway?"#,
-        )
+    let question_text = if params.resize {
+        r#"Enable "Auto-adjust" to fix this automatically, or continue anyway?"#
     } else {
-        (
-            VfaClampQuestion::EnableAutoScaleAndAutoAdjust,
-            r#"Enable "Auto-scale for nozzle" and "Auto-adjust" to fix this automatically, or continue anyway?"#,
-        )
+        r#"Enable "Auto-scale for nozzle" and "Auto-adjust" to fix this automatically, or continue anyway?"#
     };
     Ok(VfaAdjustment::SpeedClamped {
-        question,
         text: clamp_text(question_text)?,
     })
 }

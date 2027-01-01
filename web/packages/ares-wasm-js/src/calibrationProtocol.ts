@@ -89,10 +89,8 @@ export interface VfaCalibrationRequest {
   resize: boolean;
 }
 
-export type VfaClampQuestion = "continueAnyway" | "enableAutoAdjust" | "enableAutoScaleAndAutoAdjust";
-
 export type VfaAdjustment =
   | { action: "nothing" }
   | { action: "layerHeightReduced"; layerHeight: number; text: string }
   | { action: "layerHeightAndEndLowered"; layerHeight: number; end: number; text: string }
-  | { action: "speedClamped"; question: VfaClampQuestion; text: string };
+  | { action: "speedClamped"; text: string };

@@ -136,4 +136,4 @@ type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" }>;
 export type CutOrientedConnectorList =
   readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]] | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];
 
-export type { VfaAdjustment, VfaClampQuestion } from "./calibrationProtocol.js";
+export type { VfaAdjustment } from "./calibrationProtocol.js";

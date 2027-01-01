@@ -3,8 +3,8 @@
 //! compatible process layer heights.
 
 use ares_core::{
-    ConfigOverrides, PresetCatalogHandle, PresetEdit, ProfileKind, VfaAdjustment, VfaClampQuestion,
-    VfaDialogParams, vfa_adjustment,
+    ConfigOverrides, PresetCatalogHandle, PresetEdit, ProfileKind, VfaAdjustment, VfaDialogParams,
+    vfa_adjustment,
 };
 use serde_json::{Value, json};
 
@@ -164,7 +164,6 @@ fn vfa_dialog_decision_table() {
             params(40.0, 200.0, 10.0, true, false),
             vec![],
             VfaAdjustment::SpeedClamped {
-                question: VfaClampQuestion::EnableAutoAdjust,
                 text: clamp_text("200", "12.0", "147", auto_off),
             },
         ),
@@ -173,7 +172,6 @@ fn vfa_dialog_decision_table() {
             params(40.0, 200.0, 10.0, false, true),
             vec![],
             VfaAdjustment::SpeedClamped {
-                question: VfaClampQuestion::EnableAutoScaleAndAutoAdjust,
                 text: clamp_text("200", "12.0", "147", scale_off),
             },
         ),
@@ -186,7 +184,6 @@ fn vfa_dialog_decision_table() {
                 r#"{"min_layer_height":"0.30"}"#,
             )],
             VfaAdjustment::SpeedClamped {
-                question: VfaClampQuestion::ContinueAnyway,
                 text: clamp_text("200", "12.0", "147", "Continue anyway?"),
             },
         ),
@@ -199,7 +196,6 @@ fn vfa_dialog_decision_table() {
                 r#"{"outer_wall_line_width":"120%"}"#,
             )],
             VfaAdjustment::SpeedClamped {
-                question: VfaClampQuestion::EnableAutoAdjust,
                 text: clamp_text("180", "12.0", "137", auto_off),
             },
         ),
