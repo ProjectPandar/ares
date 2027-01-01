@@ -1,5 +1,11 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { importAppFixture } from "./platerOpsOracle";
+
+const fixture = (name: string) =>
+  readFileSync(fileURLToPath(new URL(`../../tests/parity/plater-shading/${name}`, import.meta.url)));
 
 async function ready(page: Page) {
   await page.goto("/");
@@ -33,10 +39,17 @@ test("Graphics has the S1 Realistic View rows with the 2.5.5 defaults and no ine
 test("Smooth normals and Phong shading persist in preferences and malformed values clean to defaults", async ({
   page,
 }) => {
-  await page.addInitScript((config) => localStorage.setItem("ares.config", JSON.stringify(config)), {
-    ...FIRST_RUN_CONFIG,
-    preferences: { smoothNormals: "yes", phongShading: 0, realisticPreview: "false" },
-  });
+  await page.addInitScript(
+    (config) => {
+      if (sessionStorage.getItem("realistic-preferences-seeded")) return;
+      sessionStorage.setItem("realistic-preferences-seeded", "1");
+      localStorage.setItem("ares.config", JSON.stringify(config));
+    },
+    {
+      ...FIRST_RUN_CONFIG,
+      preferences: { smoothNormals: "yes", phongShading: 0, realisticPreview: "false" },
+    },
+  );
   await ready(page);
   let dialog = await openGraphics(page);
   await expect(dialog.getByRole("checkbox", { name: "Smooth normals", exact: true })).not.toBeChecked();
@@ -64,6 +77,7 @@ test("Smooth normals and Phong shading persist in preferences and malformed valu
 
 test("View menu Realistic View toggles and survives a reload", async ({ page }) => {
   await ready(page);
+  await importAppFixture(page, "shapes.3mf", fixture("shapes.3mf"));
   const openMenu = async () => {
     await page.getByRole("toolbar", { name: "Canvas toolbar" }).getByRole("button", { name: "View menu" }).click();
     return page.getByRole("menu", { name: "View menu" });
@@ -77,6 +91,7 @@ test("View menu Realistic View toggles and survives a reload", async ({ page }) 
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).realisticView)).toBe(true);
   await page.reload();
   await ready(page);
+  await importAppFixture(page, "shapes.3mf", fixture("shapes.3mf"));
   menu = await openMenu();
   await expect(menu.getByRole("menuitemcheckbox", { name: "Realistic View", exact: true })).toHaveAttribute(
     "aria-checked",
