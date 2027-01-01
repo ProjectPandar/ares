@@ -4,7 +4,9 @@
 //! `GLCanvas3D::do_scale` (`GLCanvas3D.cpp:5889-5985`). See `docs/architecture/web-plater-scale.md`.
 
 use super::plate_list::InstanceKey;
-use super::selection::{self, SelectionMode, SelectionOperation, TransformationType};
+use super::selection::{
+    self, SelectionFrame, SelectionMode, SelectionOperation, TransformationType,
+};
 use super::session::check_axis;
 use super::{CoordinateType, PlaterSession};
 use crate::SliceError;
@@ -215,6 +217,7 @@ impl PlaterSession {
                 coordinates,
                 absolute: matches!(kind, TransformationType::Absolute),
             },
+            SelectionFrame::Prepare,
         )
     }
 }

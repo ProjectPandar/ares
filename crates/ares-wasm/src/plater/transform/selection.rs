@@ -3,7 +3,7 @@
 //! `do_rotate` / `do_scale`). `keys` are flat `(object, part, instance)` triples in the
 //! original volume order.
 
-use ares_core::plater::{SelectionKey, SelectionMode, SelectionOperation};
+use ares_core::plater::{SelectionFrame, SelectionKey, SelectionMode, SelectionOperation};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
@@ -153,6 +153,7 @@ impl PlaterSession {
         mode: &str,
         keys: Vec<u32>,
         operation: &str,
+        frame: Option<String>,
     ) -> Result<(), JsValue> {
         let operation: OperationJson = serde_json::from_str(operation).map_err(js_error)?;
         self.session
@@ -160,6 +161,11 @@ impl PlaterSession {
                 selection_mode(mode)?,
                 &selection_keys(&keys)?,
                 operation.into_operation()?,
+                match frame.as_deref() {
+                    None | Some("prepare") => SelectionFrame::Prepare,
+                    Some("assemble") => SelectionFrame::Assemble,
+                    Some(_) => return Err(js_error("unknown selection frame")),
+                },
             )
             .map_err(js_error)
     }

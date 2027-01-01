@@ -42,6 +42,14 @@ pub struct SinkingContour {
     pub vertices: Vec<f32>,
 }
 
+/// Which frame an instance edit changes (`GLCanvas3D::do_move` / `do_rotate`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SelectionFrame {
+    #[default]
+    Prepare,
+    Assemble,
+}
+
 /// `Selection::EMode`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SelectionMode {
@@ -87,6 +95,7 @@ pub(super) struct SelectionRequest<'a> {
     pub(super) mode: SelectionMode,
     pub(super) keys: &'a [SelectionKey],
     pub(super) info: &'a SelectionInfo,
+    pub(super) frame: SelectionFrame,
 }
 
 impl PlaterSession {
@@ -98,13 +107,16 @@ impl PlaterSession {
         mode: SelectionMode,
         keys: &[SelectionKey],
         operation: SelectionOperation,
+        frame: SelectionFrame,
     ) -> Result<(), SliceError> {
+        let _ = frame;
         let keys = self.validate_selection_keys(keys)?;
         let info = selection_info(&self.project, &keys);
         let request = SelectionRequest {
             mode,
             keys: &keys,
             info: &info,
+            frame,
         };
         match operation {
             SelectionOperation::Translate {
@@ -241,15 +253,23 @@ impl PlaterSession {
         match mode {
             SelectionMode::Instance => {
                 let selected = selected_instances(keys);
-                match coordinates {
-                    CoordinateType::World => {
+                match (request.frame, coordinates) {
+                    (SelectionFrame::Prepare, CoordinateType::World) => {
                         super::translate_selection(&mut self.project, &selected, displacement)
                     }
-                    CoordinateType::Object => super::super::coordinates::translate_selection(
+                    (SelectionFrame::Prepare, CoordinateType::Object) => {
+                        super::super::coordinates::translate_selection(
+                            &mut self.project,
+                            &selected,
+                            displacement,
+                            CoordinateType::Object,
+                        )
+                    }
+                    (SelectionFrame::Assemble, _) => super::translate_assemble(
                         &mut self.project,
                         &selected,
                         displacement,
-                        CoordinateType::Object,
+                        coordinates,
                     ),
                 }
                 for key in &selected {
@@ -270,13 +290,17 @@ impl PlaterSession {
                     volume::translate_volume_object(&self.project, keys, displacement)
                 };
                 volume::apply_volume_transforms(&mut self.project, updates);
-                volume::ensure_not_below_bed(&mut self.project, keys, info.kind.any_volume());
+                if request.frame == SelectionFrame::Prepare {
+                    volume::ensure_not_below_bed(&mut self.project, keys, info.kind.any_volume());
+                }
                 self.notify_volume_move(keys);
             }
         }
-        for key in instance_keys(&self.project) {
-            if super::drop_after_move(&mut self.project, key) {
-                self.notify_instance_update(key, false);
+        if request.frame == SelectionFrame::Prepare {
+            for key in instance_keys(&self.project) {
+                if super::drop_after_move(&mut self.project, key) {
+                    self.notify_instance_update(key, false);
+                }
             }
         }
         Ok(())
@@ -293,12 +317,21 @@ impl PlaterSession {
                 "rotation angles must be finite".into(),
             ));
         }
-        let min_zs = self.min_zs();
+        let min_zs = if request.frame == SelectionFrame::Prepare {
+            self.min_zs()
+        } else {
+            Vec::new()
+        };
         let objects = selected_objects(keys);
         match mode {
             SelectionMode::Instance => {
                 let selected = selected_instances(keys);
-                super::rotate(&mut self.project, &selected, radians);
+                match request.frame {
+                    SelectionFrame::Prepare => super::rotate(&mut self.project, &selected, radians),
+                    SelectionFrame::Assemble => {
+                        super::rotate_assemble(&mut self.project, &selected, radians)
+                    }
+                }
             }
             SelectionMode::Volume => {
                 let (pivot, _) = volume::selection_sphere(&self.project, keys);

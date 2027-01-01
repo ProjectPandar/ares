@@ -8,7 +8,9 @@ use crate::SliceError;
 use crate::plater::CoordinateType;
 use crate::plater::flatten_instance;
 use crate::plater::plate_list::InstanceKey;
-use crate::plater::selection::{self, SelectionMode, SelectionOperation, SyncRotationType};
+use crate::plater::selection::{
+    self, SelectionFrame, SelectionMode, SelectionOperation, SyncRotationType,
+};
 
 impl PlaterSession {
     /// A move by `displacement` in world coordinates: `Selection::translate`
@@ -62,6 +64,7 @@ impl PlaterSession {
                 displacement,
                 coordinates,
             },
+            SelectionFrame::Prepare,
         )
     }
 
@@ -99,6 +102,7 @@ impl PlaterSession {
             SelectionMode::Instance,
             &keys,
             SelectionOperation::Rotate { radians: rotation },
+            SelectionFrame::Prepare,
         )
     }
 

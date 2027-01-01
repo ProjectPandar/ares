@@ -24,7 +24,8 @@ mod transform;
 pub(in crate::plater) use transform::scale_relative;
 pub(super) use transform::selection_keys_of_instances;
 pub use transform::{
-    SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation, SinkingContour,
+    SelectionFrame, SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation,
+    SinkingContour,
 };
 
 pub(super) fn instance_transform(
@@ -83,6 +84,49 @@ fn pretransform(
             (key, old)
         })
         .collect()
+}
+
+/// `GLCanvas3D::do_move` in the assembly view: moves the assemble frame in `coordinates`.
+pub(super) fn translate_assemble(
+    project: &mut Project,
+    selected: &BTreeSet<InstanceKey>,
+    displacement: [f64; 3],
+    coordinates: super::CoordinateType,
+) {
+    for &key in selected {
+        let old = project.assemble_transform(key.0, key.1);
+        let delta = match coordinates {
+            super::CoordinateType::World => displacement,
+            super::CoordinateType::Object => {
+                let rotation = super::transformation::rotation_matrix(old);
+                let m = rotation.as_matrix();
+                std::array::from_fn(|row| {
+                    m[row][0] * displacement[0]
+                        + m[row][1] * displacement[1]
+                        + m[row][2] * displacement[2]
+                })
+            }
+        };
+        project.set_assemble_transform(key.0, key.1, translation_transform(delta).then(old));
+    }
+}
+
+/// `GLCanvas3D::do_rotate` in the assembly view: turns the assemble frame about its sphere pivot.
+pub(super) fn rotate_assemble(
+    project: &mut Project,
+    selected: &BTreeSet<InstanceKey>,
+    rotation: [f64; 3],
+) {
+    let (pivot, _) = bounding_sphere_with(project, selected, |project, key| {
+        project.assemble_transform(key.0, key.1)
+    });
+    let trafo = translation_transform(pivot)
+        .then(rotation_transform(rotation))
+        .then(translation_transform(pivot.map(|value| -value)));
+    for &key in selected {
+        let old = project.assemble_transform(key.0, key.1);
+        project.set_assemble_transform(key.0, key.1, trafo.then(old));
+    }
 }
 
 /// `Selection::rotate` for full instances in world coordinates
@@ -258,9 +302,17 @@ pub(super) fn selection_bounding_box(project: &Project, key: InstanceKey) -> Bou
 /// `Selection::get_bounding_sphere` over every volume of the instances
 /// (`Selection.cpp:1203-1236`): its centre and radius.
 fn bounding_sphere(project: &Project, selected: &BTreeSet<InstanceKey>) -> ([f64; 3], f64) {
+    bounding_sphere_with(project, selected, instance_transform)
+}
+
+fn bounding_sphere_with<F: Fn(&Project, InstanceKey) -> Transform3d>(
+    project: &Project,
+    selected: &BTreeSet<InstanceKey>,
+    transform: F,
+) -> ([f64; 3], f64) {
     let mut points = Vec::new();
     for &key in selected {
-        let transform = instance_transform(project, key);
+        let transform = transform(project, key);
         for volume in project.objects()[key.0].volumes() {
             let world = transform.then(volume.transform());
             points.extend(volume.mesh().vertices().iter().map(|vertex| {

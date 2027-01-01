@@ -118,7 +118,7 @@ fn assert_reference_entry(
     let mut session = load(FIXTURE);
     let (mode, keys) = selection(&session, case);
     session
-        .transform_selection(mode, &keys, operation(op))
+        .transform_selection(mode, &keys, operation(op), SelectionFrame::Prepare)
         .map_err(|error| format!("{case}-{op}: {error}"))?;
     let mut worst = 0.0_f64;
     for (object_index, object) in session.project().objects().iter().enumerate() {
@@ -220,7 +220,7 @@ fn wasm_selection_transform_matches_core_and_native_reference() {
                 .unwrap_or_else(|| panic!("reference table is missing {entry}"));
             let mut core = load(FIXTURE);
             let (mode, keys) = selection(&core, case);
-            core.transform_selection(mode, &keys, operation(op))
+            core.transform_selection(mode, &keys, operation(op), SelectionFrame::Prepare)
                 .unwrap();
             assert_reference_entry(case, op, expected).unwrap();
 
@@ -237,6 +237,7 @@ fn wasm_selection_transform_matches_core_and_native_reference() {
                 },
                 flat,
                 &operation_json(op),
+                None,
             ));
             let core_saved = core
                 .save_project_with_pictures(&ConfigOverrides::default(), None)

@@ -1,5 +1,7 @@
 use ares_core::plater::CoordinateType;
-use ares_core::plater::{PlaterSession, SelectionKey, SelectionMode, SelectionOperation};
+use ares_core::plater::{
+    PlaterSession, SelectionFrame, SelectionKey, SelectionMode, SelectionOperation,
+};
 
 const CUBE: &[u8] = include_bytes!("../../../tests/parity/orca_cli_ender3.3mf");
 const BELOW: &[u8] = include_bytes!("../../../tests/parity/sinking-contour/below-bed.3mf");
@@ -21,6 +23,7 @@ fn sinking_contour_returns_the_eight_band_triangles_and_empty_on_the_bed() {
                 displacement: [0.0, 0.0, -3.0],
                 coordinates: CoordinateType::World,
             },
+            SelectionFrame::Prepare,
         )
         .unwrap();
     let contours = session.sinking_contours().unwrap();

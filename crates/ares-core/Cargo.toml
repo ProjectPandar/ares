@@ -90,3 +90,7 @@ path = "tests/hidden_gcode_flavors.rs"
 [[test]]
 name = "assemble_loaded_project"
 path = "tests/assemble_loaded_project.rs"
+
+[[test]]
+name = "assemble_edits"
+path = "tests/assemble_edits.rs"

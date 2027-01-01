@@ -242,9 +242,33 @@ impl ProjectInstance {
     pub fn assemble(&self) -> Option<(Transform3d, [f64; 3])> {
         self.assemble.as_deref().copied()
     }
+
+    pub(crate) fn set_assemble_transform(&mut self, transform: Transform3d) {
+        let offset = self
+            .assemble
+            .as_deref()
+            .map_or([0.0; 3], |(_, offset)| *offset);
+        self.set_assemble((transform, offset));
+    }
 }
 
 impl Project {
+    pub(crate) fn set_assemble_transform(
+        &mut self,
+        object: usize,
+        instance: usize,
+        transform: Transform3d,
+    ) {
+        self.objects[object].instances[instance].set_assemble_transform(transform);
+    }
+
+    pub(crate) fn assemble_transform(&self, object: usize, instance: usize) -> Transform3d {
+        let instance = &self.objects[object].instances[instance];
+        instance
+            .assemble()
+            .map_or_else(|| instance.transform(), |(transform, _)| transform)
+    }
+
     /// `Selection::scale_and_translate` (`Selection.cpp:1675-1679`): the scaled instance's
     /// assemble transformation gets its new scaling factor, initialized to identity + factor
     /// when the instance was not assemble-initialized yet.

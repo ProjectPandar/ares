@@ -140,7 +140,8 @@ pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
 pub use selection::{
-    SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation, SinkingContour,
+    SelectionFrame, SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation,
+    SinkingContour,
 };
 pub use session::measure::{AssemblyMode, MeasureMode};
 pub use session::menu_commands::ObjectOrder;
