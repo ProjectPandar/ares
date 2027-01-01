@@ -22,8 +22,8 @@ enum class TextureProjectionMethod : int {
     Cylindrical = 1,
     Spherical = 2,
     LSCM = 3,
-    ModelUV = 4,
-    ViewProjected = 5,
+    ViewProjected = 4,
+    ModelUV = 5,
 };
 enum class TextureBlendMode : int { Add = 0, Subtract = 1, Multiply = 2, Divide = 3, Override = 4 };
 
