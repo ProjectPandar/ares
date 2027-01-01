@@ -118,10 +118,6 @@ pub struct InputShapingDialogInfo {
     pub shaper_types: Vec<String>,
     pub firmware_note: &'static str,
     pub reprap_firmware: bool,
-    pub frequency_min: f64,
-    pub frequency_max: f64,
-    pub damping_min: f64,
-    pub damping_max: f64,
 }
 
 pub fn dialog_info(flavor: GCodeFlavor, damping: bool) -> InputShapingDialogInfo {
@@ -129,10 +125,6 @@ pub fn dialog_info(flavor: GCodeFlavor, damping: bool) -> InputShapingDialogInfo
         shaper_types: dialog_shaper_types(flavor),
         firmware_note: firmware_note(flavor, damping),
         reprap_firmware: flavor == GCodeFlavor::RepRapFirmware,
-        frequency_min: FREQUENCY_MIN,
-        frequency_max: FREQUENCY_MAX,
-        damping_min: DAMPING_MIN,
-        damping_max: DAMPING_MAX,
     }
 }
 

@@ -122,10 +122,6 @@ export interface InputShapingDialogInfo {
   shaperTypes: string[];
   firmwareNote: string;
   reprapFirmware: boolean;
-  frequencyMin: number;
-  frequencyMax: number;
-  dampingMin: number;
-  dampingMax: number;
 }
 
 export interface InputShapingValidationRequest {
@@ -162,9 +158,6 @@ export interface CorneringDialogInfo {
   units: string;
   note: string;
   secondaryNote: string | null;
-  maxEnd: number;
-  warningThreshold: number;
-  junctionDeviation: boolean;
 }
 
 export interface CorneringValidationRequest {

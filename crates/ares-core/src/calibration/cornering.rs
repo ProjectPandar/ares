@@ -27,9 +27,6 @@ pub struct CorneringDialogInfo {
     pub units: &'static str,
     pub note: &'static str,
     pub secondary_note: Option<&'static str>,
-    pub max_end: f64,
-    pub warning_threshold: f64,
-    pub junction_deviation: bool,
 }
 
 pub fn dialog_info(flavor: GCodeFlavor, max_junction_deviation: f64) -> CorneringDialogInfo {
@@ -57,9 +54,6 @@ pub fn dialog_info(flavor: GCodeFlavor, max_junction_deviation: f64) -> Cornerin
         units,
         note: NOTE,
         secondary_note,
-        max_end,
-        warning_threshold,
-        junction_deviation,
     }
 }
 
@@ -83,7 +77,10 @@ pub fn validation_message(
     } else {
         (JERK_MAX_END, JERK_WARNING)
     };
-    let Some((start, end)) = start.zip(end) else {
+    let Some(end) = start
+        .zip(end)
+        .and_then(|(start, end)| (start >= 0.0 && end <= max_end && start < end).then_some(end))
+    else {
         return CorneringValidation {
             error: Some(format!(
                 "Please input valid values:\n(0 <= Cornering <= {max_end:.3})"
@@ -91,14 +88,6 @@ pub fn validation_message(
             warning: None,
         };
     };
-    if start < 0.0 || end > max_end || start >= end {
-        return CorneringValidation {
-            error: Some(format!(
-                "Please input valid values:\n(0 <= Cornering <= {max_end:.3})"
-            )),
-            warning: None,
-        };
-    }
     CorneringValidation {
         error: None,
         warning: (end > warning_threshold)

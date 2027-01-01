@@ -99,17 +99,10 @@ test("Calibration > Cornering dialog matches Cornering_Test_Dlg and prepares SCV
   await warning.getByRole("button", { name: "OK", exact: true }).click();
   await expect(dialog).toBeHidden({ timeout: 60_000 });
   const save = page.getByRole("alertdialog", { name: "Ares - Save" });
-  await expect
-    .poll(
-      async () => (await save.isVisible()) || (await page.getByTestId("status").textContent()) === "Ready to slice",
-      {
-        timeout: 60_000,
-      },
-    )
-    .toBe(true);
-  if (await save.isVisible()) await save.getByRole("button", { name: "No", exact: true }).click();
+  await expect(save).toBeVisible();
+  await save.getByRole("button", { name: "No", exact: true }).click();
   const presetChanges = page.getByRole("dialog", { name: "Creating a new project", exact: true });
-  await expect(presetChanges).toBeVisible({ timeout: 30_000 });
+  await expect(presetChanges).toBeVisible();
   await presetChanges.getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
   await expect(page.locator(".titlebar-title")).toHaveText(/^\*?Cornering test - Ares$/);
