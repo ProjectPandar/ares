@@ -161,10 +161,14 @@ test("Ctrl+Z and Ctrl+Y step the plater back and forward through its edits", asy
   await page.keyboard.press("+");
   const branched = await edited(page, states[3], "branched");
   await page.keyboard.press("ControlOrMeta+y");
-  // A focused field keeps the browser's own undo. Neither key moves the plater: one undo shows the state before the new edit.
+  // A focused field keeps the browser's own undo, and nothing was ahead to redo: the next copy is the second one.
   await positionX.focus();
   await page.keyboard.press("ControlOrMeta+z");
   await positionX.blur();
+  await page.keyboard.press("+");
+  await expect(tree.getByRole("treeitem").nth(1)).toContainText("×4");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => shown(page)).toEqual(branched);
 
   // Back to the loaded project: plate 1 slices to the same G-code as before any edit.
   await page.keyboard.press("ControlOrMeta+z");
