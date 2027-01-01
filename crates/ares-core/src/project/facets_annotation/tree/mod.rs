@@ -348,4 +348,4 @@ pub(crate) fn closest_facet(vertices: &[Vector], faces: &[[u32; 3]], point: [f32
 }
 
 mod closest_f32;
-pub(crate) use closest_f32::{any_triangle_in_radius_f32, closest_facet_f32, within_distance_f32};
+pub(crate) use closest_f32::{closest_facet_f32, within_distance_f32};

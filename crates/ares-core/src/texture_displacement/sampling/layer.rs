@@ -16,6 +16,7 @@ pub struct LayerPoint {
 pub fn sample_layer_height(
     texture: &DecodedHeightTexture,
     layer: &TextureDisplacementLayer,
+    xf: &UvTransform,
     point: &LayerPoint,
 ) -> f32 {
     let LayerPoint {
@@ -28,14 +29,6 @@ pub fn sample_layer_height(
     if texture.empty() {
         return 0.0;
     }
-    let aspect = if texture.height > 0 {
-        texture.width as f32 / texture.height as f32
-    } else {
-        1.0
-    };
-    let normalized_uv =
-        layer.projection_method == TextureProjectionMethod::ModelUv && lscm_uv.is_some();
-    let xf = UvTransform::new(layer, aspect, normalized_uv);
     let sample_at =
         |planar: Vec2f| texture.sample(xf.apply(planar), layer.tile_enabled, layer.tile_method);
     if let Some(uv) = lscm_uv {
@@ -78,6 +71,7 @@ pub fn sample_layer_height(
 pub fn sample_layer_color(
     texture: &DecodedHeightTexture,
     layer: &TextureDisplacementLayer,
+    xf: &UvTransform,
     point: &LayerPoint,
 ) -> Option<Vec3f> {
     let LayerPoint {
@@ -90,14 +84,6 @@ pub fn sample_layer_color(
     if !texture.has_color() {
         return None;
     }
-    let aspect = if texture.height > 0 {
-        texture.width as f32 / texture.height as f32
-    } else {
-        1.0
-    };
-    let normalized_uv =
-        layer.projection_method == TextureProjectionMethod::ModelUv && lscm_uv.is_some();
-    let xf = UvTransform::new(layer, aspect, normalized_uv);
     let sample_at = |planar: Vec2f| {
         texture.sample_color(xf.apply(planar), layer.tile_enabled, layer.tile_method)
     };

@@ -2,8 +2,8 @@ use super::common::*;
 use super::slice3_image::make_texture;
 use ares_core::texture_displacement::{
     DecodedHeightTexture, LayerPoint, TextureAdjustments, TextureDisplacementLayer,
-    TextureProjectionMethod, TextureTileMethod, decode_height_texture, sample_layer_color,
-    sample_layer_height,
+    TextureProjectionMethod, TextureTileMethod, UvTransform, decode_height_texture,
+    sample_layer_color, sample_layer_height,
 };
 
 fn write_v3(out: &mut Vec<u8>, v: [f32; 3]) {
@@ -93,9 +93,16 @@ fn layer_sample_bytes(
             patch_axis: q.a,
             lscm_uv: q.lscm,
         };
-        let height = sample_layer_height(tex, layer, &point);
+        let aspect = if tex.height > 0 {
+            tex.width as f32 / tex.height as f32
+        } else {
+            1.0
+        };
+        let normalized_uv = layer.projection_method == TextureProjectionMethod::ModelUv && q.lscm.is_some();
+        let xf = UvTransform::new(layer, aspect, normalized_uv);
+        let height = sample_layer_height(tex, layer, &xf, &point);
         push_f32(&mut actual, height);
-        let color = sample_layer_color(tex, layer, &point);
+        let color = sample_layer_color(tex, layer, &xf, &point);
         push_u32(&mut actual, u32::from(color.is_some()));
         write_v3(&mut actual, color.unwrap_or([0.0; 3]));
     }

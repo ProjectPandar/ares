@@ -25,10 +25,9 @@ pub use palette::{
     palette_filaments, pick_mixes, rank_mixes, texture_color_palette,
 };
 pub use sampling::{
-    LayerPoint, TexelTap, UvTransform, apply_uv_transform, blend_displacement, box_plane_xy,
-    box_plane_xz, box_plane_yz, box_projection_axes, project_cylindrical, project_planar,
-    project_spherical, project_uv_projective, sample_layer_color, sample_layer_height,
-    triplanar_weights,
+    LayerPoint, TexelTap, UvTransform, apply_uv_transform, blend_displacement, box_projection_axes,
+    project_cylindrical, project_planar, project_spherical, project_uv_projective,
+    sample_layer_color, sample_layer_height, triplanar_weights,
 };
 use serde::{Deserialize, Serialize};
 pub use shader_texture::layer_texture_rgba;

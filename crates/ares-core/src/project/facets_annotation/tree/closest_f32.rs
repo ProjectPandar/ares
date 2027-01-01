@@ -151,60 +151,6 @@ pub(crate) fn closest_facet_f32(
     (distance, index)
 }
 
-/// `is_any_triangle_in_radius` (`AABBTreeIndirect.hpp:827-856`) with `Vec3f`.
-pub(crate) fn any_triangle_in_radius_f32(
-    vertices: &[Vector],
-    faces: &[[u32; 3]],
-    nodes: &[Node],
-    point: Vector,
-    radius_sq: f32,
-) -> bool {
-    if nodes.is_empty() {
-        return false;
-    }
-    let mut stack = [0usize; 64];
-    let mut len = 1usize;
-    while len > 0 {
-        len -= 1;
-        let index = stack[len];
-        let node = nodes[index];
-        if node.index != INNER {
-            let [a, b, c] = faces[node.index].map(|vertex| vertices[vertex as usize]);
-            let (_, distance) = closest_point_to_triangle(point, a, b, c);
-            if distance < radius_sq {
-                return true;
-            }
-            continue;
-        }
-        let left = index * 2 + 1;
-        let right = left + 1;
-        let left_distance = squared_exterior_distance_f32(&nodes[left].bounds, point);
-        let right_distance = squared_exterior_distance_f32(&nodes[right].bounds, point);
-        let left_inside = contains(&nodes[left].bounds, point);
-        let right_inside = contains(&nodes[right].bounds, point);
-        let (first, first_distance, second, second_distance) = if left_inside != right_inside {
-            if left_inside {
-                (left, left_distance, right, right_distance)
-            } else {
-                (right, right_distance, left, left_distance)
-            }
-        } else if left_distance <= right_distance {
-            (left, left_distance, right, right_distance)
-        } else {
-            (right, right_distance, left, left_distance)
-        };
-        if second_distance < radius_sq {
-            stack[len] = second;
-            len += 1;
-        }
-        if first_distance < radius_sq {
-            stack[len] = first;
-            len += 1;
-        }
-    }
-    false
-}
-
 /// Whether the squared distance from `point` to the triangle set is below `limit_sq`; same
 /// closest-point math as `closest_facet_f32`, stopping at the first triangle within the limit.
 pub(crate) fn within_distance_f32(

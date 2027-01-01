@@ -48,16 +48,11 @@ impl DecodedHeightTexture {
         if !tile_enabled && (uv[0] < 0.0 || uv[0] >= 1.0 || uv[1] < 0.0 || uv[1] >= 1.0) {
             return None;
         }
-        let (u, v) = if !tile_enabled {
+        let inside = (0.0..1.0).contains(&uv[0]) && (0.0..1.0).contains(&uv[1]);
+        let (u, v) = if !tile_enabled || inside {
             (uv[0], uv[1])
         } else if tile_method == TextureTileMethod::MirroredRepeat {
-            if uv[0] >= 0.0 && uv[0] < 1.0 && uv[1] >= 0.0 && uv[1] < 1.0 {
-                (uv[0], uv[1])
-            } else {
-                (mirrored_repeat01(uv[0]), mirrored_repeat01(uv[1]))
-            }
-        } else if uv[0] >= 0.0 && uv[0] < 1.0 && uv[1] >= 0.0 && uv[1] < 1.0 {
-            (uv[0], uv[1])
+            (mirrored_repeat01(uv[0]), mirrored_repeat01(uv[1]))
         } else {
             (repeat01(uv[0]), repeat01(uv[1]))
         };
