@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 // Shared steps of the mixed filament specs: the X1C project with three Bambu PLA Basic, the sidebar's Mixed
 // Filament panel and dialog, Save, slicing, and the Native comparison of the browser G-code.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -53,37 +54,24 @@ export async function installBambu(page: Page) {
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
 }
 
-const READY = "Ready to slice";
-
-/** Resolves once the status line has left "Ready to slice": the file is being read. */
-const loading = (page: Page) =>
-  status(page).evaluate(
-    (line, ready) =>
-      new Promise<void>((resolve) => {
-        const left = () => line.textContent !== ready;
-        if (left()) return resolve();
-        new MutationObserver((_, observer) => {
-          if (!left()) return;
-          observer.disconnect();
-          resolve();
-        }).observe(line, { characterData: true, childList: true, subtree: true });
-      }),
-    READY,
-  );
-
+/** File → "Open Project…"; the title names the file once it is open. */
 export async function openFile(page: Page, path: string) {
-  const reading = loading(page);
-  const save = page.getByRole("alertdialog", { name: "Ares - Save" });
-  await page.getByTestId("import-input").setInputFiles(path);
-  await Promise.race([reading, save.waitFor({ timeout: 20_000 }).catch(() => {})]);
-  if (await save.isVisible()) await save.getByRole("button", { name: "No", exact: true }).click();
-  await expect(status(page)).toHaveText(READY, { timeout: 60_000 });
-  await page.waitForTimeout(1_000);
+  await page.getByTestId("project-input").setInputFiles(path);
+  await expect(page.locator(".titlebar-title")).toContainText(basename(path, ".3mf"), { timeout: 60_000 });
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
 export async function openProject(page: Page, path: string) {
-  await installBambu(page);
-  await openFile(page, path);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Printer preset", exact: true }).click();
+  await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
+  const wizard = page.getByRole("dialog", { name: "Printer Selection" });
+  await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
+  await wizard.getByRole("button", { name: "Confirm" }).click();
+  await expect(wizard).toHaveCount(0, { timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(path);
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
 export interface MixedChoice {
