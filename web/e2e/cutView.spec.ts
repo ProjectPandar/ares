@@ -60,6 +60,7 @@ async function ringTintNear(page: Page, world: readonly [number, number, number]
   return false;
 }
 
+const cyan = ([r, g, b]: readonly number[]) => g > r + 25 && b > r + 25;
 const magenta = ([r, g, b]: readonly number[]) => r > g + 25 && b > g + 25;
 
 test("Cut view splits the object into cyan above and magenta below, flips, and restores the filament colour", async ({
