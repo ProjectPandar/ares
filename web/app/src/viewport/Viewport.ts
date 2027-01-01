@@ -266,6 +266,14 @@ export class Viewport {
       this.render(),
     );
     this.#selectionBox = new SelectionBox(this.#scene);
+    // The selection frame and plate capture also draw into a linear target; compile both output spaces once.
+    this.#renderer.compile(this.#scene, this.#camera);
+    const linearTarget = new THREE.WebGLRenderTarget(1, 1);
+    const previousTarget = this.#renderer.getRenderTarget();
+    this.#renderer.setRenderTarget(linearTarget);
+    this.#renderer.compile(this.#scene, this.#camera);
+    this.#renderer.setRenderTarget(previousTarget);
+    linearTarget.dispose();
     this.#objectLabels = new ObjectLabels(container);
     this.#selectionRectangle = new SelectionRectangleTool(
       container,
@@ -919,9 +927,9 @@ export class Viewport {
   setSinkingContours(
     contours: readonly { object: number; volume: number; instance: number; vertices: Float32Array }[] | null,
   ) {
-    this.#sinkingContours.set(contours);
+    const changed = this.#sinkingContours.set(contours);
     this.container.dataset.sinkingContours = String(this.#sinkingContours.size);
-    this.render();
+    if (changed) this.render();
   }
   setMeasureSelection(selected: number[] | null) {
     this.#measure.setSelection(selected);
