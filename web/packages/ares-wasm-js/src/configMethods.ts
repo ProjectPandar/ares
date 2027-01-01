@@ -4,7 +4,14 @@ import type { SettingsSearchMatch } from "./settingsSearch.js";
 import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 import type { NozzleCountState } from "./nozzleCount.js";
 import type { PurgeModeState } from "./purgeMode.js";
-import type { ConfigValue, OptionMap, OptionScopes } from "./types.js";
+import type {
+  ConfigValue,
+  CustomGcodeInsertion,
+  CustomGcodePlaceholderNode,
+  CustomGcodeWarning,
+  OptionMap,
+  OptionScopes,
+} from "./types.js";
 import { type ViewerChannel, ViewerMethods } from "./viewerMethods.js";
 
 /** Option metadata and option value calls of `AresSlicer`. */
@@ -51,6 +58,36 @@ export class ConfigMethods extends ViewerMethods {
       printer: JSON.stringify(printer),
       volumeTypes: JSON.stringify(volumeTypes),
     });
+  }
+
+  /** The placeholder tree of one G-code key without `Presets` (`EditGCodeDialog.cpp:181-271`). */
+  customGcodePlaceholders(key: string): Promise<CustomGcodePlaceholderNode[]> {
+    return this.#client.call({ kind: "customGcodePlaceholders", key });
+  }
+
+  /** Placeholder nodes of normal option keys from `print_config_def`, plus OtherPresets. */
+  customGcodeOptionPlaceholders(keys: readonly string[]): Promise<CustomGcodePlaceholderNode[]> {
+    return this.#client.call({ kind: "customGcodeOptionPlaceholders", keys: JSON.stringify(keys) });
+  }
+
+  /** The sorted option keys of one preset kind (`process`, `filament`, `machine`). */
+  customGcodePresetOptionKeys(kind: "process" | "filament" | "machine"): Promise<string[]> {
+    return this.#client.call({ kind: "customGcodePresetOptionKeys", presetKind: kind });
+  }
+
+  /** The option keys in `FullPrintConfig::defaults()`; the preset tree starts its `full_config` from them. */
+  customGcodeFullConfigDefaultKeys(): Promise<string[]> {
+    return this.#client.call({ kind: "customGcodeFullConfigDefaultKeys" });
+  }
+
+  /** The insertion text and UTF-16 selection of one placeholder at the editor cursor. */
+  insertCustomGcodePlaceholder(text: string, cursor: number, value: string): Promise<CustomGcodeInsertion> {
+    return this.#client.call({ kind: "insertCustomGcodePlaceholder", text, cursor, value });
+  }
+
+  /** The reserved-keyword warning for a custom G-code value, or null. */
+  customGcodeWarning(title: string, gcode: string, isBbl: boolean): Promise<CustomGcodeWarning | null> {
+    return this.#client.call({ kind: "customGcodeWarning", title, gcode, isBbl });
   }
 
   /** `DynamicPrintConfig::get_filament_type` displayed type for one filament slot. */

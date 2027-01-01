@@ -1,8 +1,9 @@
 //! Custom G-code placeholders (`EditGCodeDialog.cpp`, `PrintConfig.cpp`) and reserved tags.
 use ares_core::custom_gcode::{
     CustomGcodePlaceholderNode, PlaceholderList, PlaceholderType, contains_reserved_tags,
-    custom_gcode_definition_table, custom_gcode_placeholders, custom_gcode_specific_placeholders,
-    insert_custom_gcode_placeholder, reserved_keyword_message,
+    custom_gcode_definition_table, custom_gcode_full_config_default_keys,
+    custom_gcode_option_placeholders, custom_gcode_placeholders, custom_gcode_preset_option_keys,
+    custom_gcode_specific_placeholders, insert_custom_gcode_placeholder, reserved_keyword_message,
 };
 
 fn node<'a>(
@@ -185,6 +186,45 @@ fn insertion_rules_cover_scalar_vector_and_utf16_positions() {
     assert_eq!((current.selection_start, current.selection_end), (5, 21));
 }
 
+#[test]
+fn option_placeholders_use_the_config_def_and_other_presets_table() {
+    let keys = [
+        "layer_height",
+        "filament_type",
+        "print_preset",
+        "nozzle_temperature",
+    ];
+    let nodes = custom_gcode_option_placeholders(&keys);
+    assert_eq!(nodes.len(), keys.len());
+    assert_eq!(nodes[0].key.as_deref(), Some("layer_height"));
+    assert_eq!(nodes[0].text, "layer_height");
+    assert_eq!(nodes[0].type_text.as_deref(), Some("float"));
+    assert_eq!(nodes[0].icon, "custom-gcode_single");
+    assert_eq!(
+        nodes[0].label_line.as_deref(),
+        Some("Layer height\n(float)")
+    );
+    assert_eq!(nodes[1].text, "filament_type[]");
+    assert_eq!(nodes[1].type_text.as_deref(), Some("string[]"));
+    assert_eq!(nodes[1].icon, "custom-gcode_vector");
+    assert_eq!(nodes[2].key.as_deref(), Some("print_preset"));
+    assert_eq!(nodes[2].text, "print_preset");
+    assert_eq!(nodes[2].type_text.as_deref(), Some("string"));
+    assert!(nodes[3].label_line.as_deref().unwrap().contains(" > "));
+    assert!(nodes.iter().all(|node| node.children.is_empty()));
+    assert!(custom_gcode_option_placeholders(&["missing"]).is_empty());
+    let process = custom_gcode_preset_option_keys("process");
+    assert!(process.contains(&"layer_height"));
+    assert!(!process.contains(&"curr_bed_type"));
+    let filament = custom_gcode_preset_option_keys("filament");
+    assert!(filament.contains(&"filament_type"));
+    let machine = custom_gcode_preset_option_keys("machine");
+    assert!(machine.contains(&"nozzle_diameter"));
+    let full = custom_gcode_full_config_default_keys();
+    assert!(full.contains(&"layer_height"));
+    assert!(full.contains(&"filament_extruder_variant"));
+    assert!(!full.contains(&"inherits"));
+}
 #[test]
 fn reserved_tags_use_the_vendor_list_and_stop_at_five() {
     assert_eq!(

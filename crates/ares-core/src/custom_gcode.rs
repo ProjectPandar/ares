@@ -1,9 +1,11 @@
 //! Custom G-code placeholder definitions, tree and insertion (`EditGCodeDialog.cpp`),
 //! plus the reserved-tag check shared with the G-code processor.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
 mod definitions;
 pub(crate) mod reserved;
-use definitions::definition_for;
+use definitions::{PLACEHOLDER_DEFINITIONS, definition_for};
 pub use definitions::{
     PlaceholderDefinition, PlaceholderList, PlaceholderType, SpecificPlaceholders,
     custom_gcode_definition_table, custom_gcode_specific_placeholders,
@@ -286,4 +288,112 @@ pub fn insert_custom_gcode_placeholder(
         selection_start,
         selection_end,
     }
+}
+
+#[derive(Deserialize)]
+struct RawOption {
+    key: String,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    full_label: Option<String>,
+    #[serde(default)]
+    tooltip: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawConfigDef {
+    options: Vec<RawOption>,
+}
+
+struct OptionPresentation {
+    kind: PlaceholderType,
+    label: String,
+    full_label: String,
+    tooltip: String,
+}
+
+fn kind_from_metadata(name: &str) -> PlaceholderType {
+    match name.strip_suffix("_nullable").unwrap_or(name) {
+        "float" => PlaceholderType::Float,
+        "floats" => PlaceholderType::Floats,
+        "int" => PlaceholderType::Int,
+        "ints" => PlaceholderType::Ints,
+        "string" => PlaceholderType::String,
+        "strings" => PlaceholderType::Strings,
+        "percent" => PlaceholderType::Percent,
+        "percents" => PlaceholderType::Percents,
+        "float_or_percent" => PlaceholderType::FloatOrPercent,
+        "floats_or_percents" => PlaceholderType::FloatsOrPercents,
+        "point" => PlaceholderType::Point,
+        "points" => PlaceholderType::Points,
+        "bool" => PlaceholderType::Bool,
+        "bools" => PlaceholderType::Bools,
+        "enum" => PlaceholderType::Enum,
+        "enums" => PlaceholderType::Enums,
+        "points_groups" => PlaceholderType::PointsGroups,
+        "ints_groups" => PlaceholderType::IntsGroups,
+        _ => PlaceholderType::None,
+    }
+}
+
+fn option_presentations() -> &'static BTreeMap<String, OptionPresentation> {
+    static PRESENTATIONS: OnceLock<BTreeMap<String, OptionPresentation>> = OnceLock::new();
+    PRESENTATIONS.get_or_init(|| {
+        let raw: RawConfigDef = serde_json::from_slice(crate::print_config_def_json())
+            .expect("bundled PrintConfigDef JSON is valid");
+        raw.options
+            .into_iter()
+            .map(|option| {
+                (
+                    option.key,
+                    OptionPresentation {
+                        kind: kind_from_metadata(&option.kind),
+                        label: option.label.unwrap_or_default(),
+                        full_label: option.full_label.unwrap_or_default(),
+                        tooltip: option.tooltip.unwrap_or_default(),
+                    },
+                )
+            })
+            .collect()
+    })
+}
+
+/// The option placeholders of the `Presets` tree: nodes for option keys from
+/// `print_config_def` (`EditGCodeDialog.cpp:300-340`), in the given key order. Keys from the
+/// four `OtherPresets` table entries are also answered.
+pub fn custom_gcode_option_placeholders(keys: &[&str]) -> Vec<CustomGcodePlaceholderNode> {
+    let presentations = option_presentations();
+    keys.iter()
+        .filter_map(|&key| {
+            if let Some(option) = presentations.get(key) {
+                return Some(CustomGcodePlaceholderNode::placeholder_parts(
+                    key,
+                    option.kind,
+                    &option.label,
+                    &option.full_label,
+                    &option.tooltip,
+                ));
+            }
+            let def = PLACEHOLDER_DEFINITIONS.iter().find(|def| def.key == key)?;
+            Some(CustomGcodePlaceholderNode::placeholder(def))
+        })
+        .collect()
+}
+
+/// The sorted option keys of one preset kind (`process`, `filament`, `machine`).
+pub fn custom_gcode_preset_option_keys(kind: &str) -> Vec<&'static str> {
+    crate::profiles::preset_option_keys(kind)
+}
+
+/// The option keys in `FullPrintConfig::defaults()` (`OptionDefinition::full_config_default`),
+/// the defaults `PresetBundle::full_config` starts from (`PresetBundle.cpp:5535-5536`).
+pub fn custom_gcode_full_config_default_keys() -> Vec<&'static str> {
+    crate::options::registry::option_definitions()
+        .iter()
+        .filter(|definition| definition.full_config_default)
+        .map(|definition| definition.key)
+        .collect()
 }

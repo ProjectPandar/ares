@@ -20,6 +20,19 @@ pub(crate) fn is_print_option(key: &str) -> bool {
     defaults::contains(crate::profiles::ProfileKind::Process, key)
 }
 
+pub(crate) fn preset_option_keys(kind: &str) -> Vec<&'static str> {
+    use crate::profiles::ProfileKind;
+    let kind = match kind {
+        "process" => ProfileKind::Process,
+        "filament" => ProfileKind::Filament,
+        _ => ProfileKind::Machine,
+    };
+    let mut keys = defaults::keys(kind);
+    keys.sort_unstable();
+    keys.dedup();
+    keys
+}
+
 impl Catalog {
     pub(in crate::profiles) fn resolved_layers(
         &self,
