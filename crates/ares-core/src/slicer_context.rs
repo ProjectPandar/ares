@@ -63,7 +63,7 @@ pub struct SlicerContext<'a> {
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
     pub(crate) tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
     pub(crate) saved_project_diagnostic: Option<&'a dyn Fn(SavedProjectDiagnostic)>,
-    pub(crate) orientation_diagnostic: Option<crate::OrientationDiagnostic<'a>>,
+    pub(crate) orientation_diagnostic: Option<crate::OrientationDiagnostic<'static>>,
     pub(crate) gcode_filename: Option<GCodeFilename<'a>>,
     /// Source file name for the finished export filename (`Print::output_filename`).
     pub(crate) source_filename: Option<String>,
