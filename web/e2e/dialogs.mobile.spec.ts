@@ -181,6 +181,29 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Measure", exact: true }).click();
     return page.locator(".measure-panel");
   },
+  assemble: async (page) => {
+    const row = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first();
+    await row.click({ button: "right" });
+    const menu = page.getByRole("menu", { name: "Object menu", exact: true });
+    await menu.getByRole("menuitem", { name: "Add Part", exact: true }).click();
+    await page
+      .getByRole("menu", { name: "Add Part", exact: true })
+      .getByRole("menuitem", { name: "Cube", exact: true })
+      .click();
+    const dialogCube = page.getByRole("dialog", { name: "Cube", exact: true });
+    await dialogCube.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(dialogCube).toHaveCount(0);
+    await selectObject(page);
+    await button(page, "Settings panel");
+    await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Assemble", exact: true }).click();
+    return page.getByRole("region", { name: "Assemble", exact: true });
+  },
+  "brim-ears": async (page) => {
+    await selectObject(page);
+    await button(page, "Settings panel");
+    await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Brim Ears", exact: true }).click();
+    return page.locator(".brim-ears-panel");
+  },
   "mixed-filament": async (page) => {
     await button(page, "Add Mixed Filament");
     return dialog(page, "Add Mixed Filament");
