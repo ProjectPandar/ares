@@ -60,11 +60,3 @@ export function cancelStepImport(id?: number) {
   useApp.setState({ stepImport: null });
   resolve?.(null);
 }
-
-/** Plater.cpp:9474-9479: the warning text of a project's invalid values, if any. */
-export function invalidValuesWarning(values: Record<string, string>) {
-  const entries = Object.entries(values);
-  if (entries.length === 0) return undefined;
-  const lines = entries.map(([key, message]) => `-${key}: ${message}\n`).join("");
-  return `Invalid values found in the 3MF:\n${lines}\nPlease correct them in the Param tabs`;
-}
