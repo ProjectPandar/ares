@@ -345,13 +345,23 @@ Largest parts:
 
 ### Part C step carried out
 
-Branch `w25/todo806-stl-0101`: `768967fd2d` checks the ASCII `endloop` and
-`endfacet` markers in place (no per-facet `Vec` allocation);
-`b48281be86` reserves `facets * 3` entries for the exact edge map instead of
-`facets * 3 / 2`. Both are pure calculation changes: all **89** STL files in
-`tests/parity` save byte-identical project archives before and after
+Branch `w25/todo806-stl-0101`: `5614ce1c9c` checks the ASCII `endloop` and
+`endfacet` markers in place (no per-facet `Vec` allocation, marker line length
+by `position`). Pure calculation change: all **89** STL files in `tests/parity`
+save byte-identical project archives before and after
 (`stl-old-hashes.tsv` vs `stl-new-hashes.tsv`). Core tests: 675 passed,
 1 skipped; `clippy4.sh` all five checks exit 0.
+
+The edge-map reservation (`facets * 3` instead of `facets * 3 / 2`) was
+measured and taken back. Native load, 1M binary STL: max RSS **263,324 KB**
+with the reservation vs **204,436 KB** without (+28.8%); instructions
+1,969,600,536 vs 1,991,469,717; cache misses 10,524,707 vs 9,151,762; repair
+637/791 ms vs 689/566 ms (no ≥5% win). 5M binary STL: max RSS **1,665,616 KB**
+vs **1,190,016 KB** (+40.0%); instructions 9,845,976,291 vs 9,954,938,996;
+cache misses 57,597,711 vs 52,487,222. Browser wasm memory: 1M **4,549 pages**
+vs **3,621 pages** (+25.6%); 5M **24,988 pages** vs **17,564 pages** (+42.3%).
+The map holds only open edges because paired edges are removed, so the extra
+capacity is never used.
 
 ## Plan: streaming 3MF `<vertices>` and `<triangles>` (repair 3)
 
