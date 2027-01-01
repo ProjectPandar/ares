@@ -20,6 +20,16 @@ export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
     })) as Float32Array | null;
   }
 
+  async cutSection(fill: boolean, fromBelow: boolean, token: number): Promise<Float32Array | null> {
+    return (await this.request({
+      kind: "platerCutSection",
+      sessionId: this.sessionId,
+      fill,
+      fromBelow,
+      token,
+    })) as Float32Array | null;
+  }
+
   async measureOpen(
     selected: number[],
     useInches: boolean,

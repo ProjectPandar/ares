@@ -127,6 +127,13 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [handleLayerRangePlan(request, sessions), []];
     case "cadTriangleCount":
       return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
+    case "platerCutSection": {
+      const latest = sectionTokens.get(request.sessionId) ?? 0;
+      if (request.token < latest) return [null, []];
+      sectionTokens.set(request.sessionId, request.token);
+      const section = session(request.sessionId).cutSection(request.fill, request.fromBelow);
+      return [section, [section.buffer]];
+    }
     case "platerSectionCaps": {
       const latest = sectionTokens.get(request.sessionId) ?? 0;
       if (request.token < latest) return [null, []];

@@ -61,6 +61,7 @@ import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
 import { SinkingContours } from "./sinkingContours";
 import { ViewportSection } from "./viewportSection";
+import { CutSectionView } from "./cutSection";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -76,6 +77,7 @@ export class Viewport {
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
   readonly section: ViewportSection;
+  readonly cutSection: CutSectionView;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #sinkingContours = new SinkingContours();
@@ -154,6 +156,9 @@ export class Viewport {
   #showWireframe = false;
   #cutClip: { normal: [number, number, number]; offset: number } | null = null;
   #cutClipSide: boolean | null = null;
+  #cutViewNormal: [number, number, number] | null = null;
+  #cutFromBelow = false;
+  #cutSideListener?: (fromBelow: boolean) => void;
   #bedView?: { lookingDown: boolean; colors: ViewportColors };
   #overlays = { axes: true, grid: true };
   constructor(
@@ -178,6 +183,7 @@ export class Viewport {
     this.#camera.position.set(0, -500, 500);
     this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#sinkingContours);
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
+    this.cutSection = new CutSectionView(this.#scene);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
@@ -928,6 +934,11 @@ export class Viewport {
     this.render();
   }
 
+  setCutSideListener(listener: ((fromBelow: boolean) => void) | undefined) {
+    this.#cutSideListener = listener;
+    listener?.(this.#cutFromBelow);
+  }
+
   setCutConnectorClip(plane: { normal: [number, number, number]; offset: number } | null) {
     this.#cutClip = plane;
     this.#cutClipSide = null;
@@ -939,11 +950,19 @@ export class Viewport {
   }
 
   #updateCutClip() {
-    const clip = this.#cutClip;
-    if (!clip) return;
+    const normal = this.#cutClip?.normal ?? this.#cutViewNormal;
+    if (!normal) return;
     const forward = new THREE.Vector3();
     this.#camera.getWorldDirection(forward);
-    const hideUpper = forward.x * clip.normal[0] + forward.y * clip.normal[1] + forward.z * clip.normal[2] < 0.05;
+    const dot = forward.x * normal[0] + forward.y * normal[1] + forward.z * normal[2];
+    const fromBelow = dot >= 0.05;
+    if (fromBelow !== this.#cutFromBelow) {
+      this.#cutFromBelow = fromBelow;
+      this.#cutSideListener?.(fromBelow);
+    }
+    const clip = this.#cutClip;
+    if (!clip) return;
+    const hideUpper = !fromBelow;
     if (this.#cutClipSide === hideUpper) return;
     this.#cutClipSide = hideUpper;
     this.#renderer.localClippingEnabled = true;
@@ -955,6 +974,7 @@ export class Viewport {
   }
 
   setCutColourPlane(plane: { normal: [number, number, number]; offset: number } | null) {
+    this.#cutViewNormal = plane?.normal ?? null;
     this.#modelMaterials.setCutPlane(plane);
     this.render();
   }

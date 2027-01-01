@@ -106,6 +106,14 @@ export type WorkerRequest =
   | { id: number; kind: "modelFileDiscard"; handleId: number }
   | {
       id: number;
+      kind: "platerCutSection";
+      sessionId: number;
+      fill: boolean;
+      fromBelow: boolean;
+      token: number;
+    }
+  | {
+      id: number;
       kind: "platerSectionCaps";
       sessionId: number;
       normal: [number, number, number];

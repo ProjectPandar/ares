@@ -41,6 +41,7 @@ export function intersectPlane(state: CutPlaneState, ray: Ray): Vec3 | null {
 /** `GLGizmoCut3D`: cut quad, grabbers, connectors, cut line and selection rectangle. */
 export class CutPlaneOverlay {
   #group: THREE.Group | null = null;
+  #hidden = false;
   #line: THREE.Line | null = null;
   #rectangle: HTMLDivElement;
   #connectors: ConnectorLayer;
@@ -150,6 +151,7 @@ export class CutPlaneOverlay {
       addHandle("y", 1, [-1.25 * half, 0, connection], "cone");
     }
     group.updateMatrixWorld(true);
+    group.visible = !this.#hidden;
     this.#group = group;
     this.scene.add(group);
     const screen = (local: Vec3) => {
@@ -221,6 +223,12 @@ export class CutPlaneOverlay {
 
   hoverConnector(index: number | null) {
     this.#connectors.setHovered(index);
+  }
+
+  setHidden(hidden: boolean) {
+    this.#hidden = hidden;
+    if (this.#group) this.#group.visible = !hidden;
+    this.render();
   }
 
   showCutLine(begin: Vec3 | null, end: Vec3 | null) {
