@@ -1,7 +1,8 @@
 use ares_core::config_rules::{
     DialogAnswer, RuleRun, ValueChangeState, change_print_fff_config, check_layer_height,
-    filament_change, filament_toggle_options, filament_update, printer_toggle_options,
-    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
+    filament_change, filament_toggle_options, filament_update, printer_change,
+    printer_toggle_options, printer_update, show_spiral_mode_settings_dialog, tab_value_change,
+    update_print_fff_config,
 };
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
@@ -17,6 +18,18 @@ fn filament_page_token(page: ares_core::config_rules::FilamentRulePage) -> &'sta
         P::Filament => "filament",
         P::SettingOverrides => "setting_overrides",
         P::Multimaterial => "multimaterial",
+    }
+}
+
+fn printer_page_token(page: ares_core::config_rules::PrinterRulePage) -> &'static str {
+    use ares_core::config_rules::PrinterRulePage as P;
+    match page {
+        P::BasicInformation => "basic",
+        P::MachineGcode => "machineGcode",
+        P::Multimaterial => "multimaterial",
+        P::Extruder => "extruder",
+        P::MotionAbility => "motionAbility",
+        P::Other => "other",
     }
 }
 
@@ -109,6 +122,7 @@ pub(super) fn case_json(case: &Case) -> Value {
         "support_wrapping_detection": printer.support_wrapping_detection,
         "page_kind": page_token(case.facts.page),
         "filament_page": filament_page_token(case.facts.filament_page),
+        "printer_page": printer_page_token(case.facts.printer_page),
         "bed_type": case.facts.project_bed_type.map(|bed| serde_json::to_value(bed).unwrap()),
         "mode": mode_token(case.facts.mode),
         "variant_index": case.facts.variant_index,
@@ -185,6 +199,20 @@ pub(super) fn case_json(case: &Case) -> Value {
             ("filament_change", answers.clone(), checkboxes.clone())
         }
         CaseCall::PrinterToggle => ("printer_toggle", Vec::new(), Vec::new()),
+        CaseCall::PrinterUpdate {
+            answers,
+            checkboxes,
+        } => ("printer_update", answers.clone(), checkboxes.clone()),
+        CaseCall::PrinterChange {
+            opt_key,
+            value,
+            answers,
+            checkboxes,
+        } => {
+            out["opt_key"] = json!(opt_key);
+            out["value"] = json!(value);
+            ("printer_change", answers.clone(), checkboxes.clone())
+        }
     };
     out["call"] = json!(call);
     if !answers.is_empty() {
@@ -205,7 +233,8 @@ fn build_config(case: &Case) -> Result<DynamicPrintConfig, String> {
     }
     if let CaseCall::Tab { opt_key, value, .. }
     | CaseCall::Change { opt_key, value, .. }
-    | CaseCall::FilamentChange { opt_key, value, .. } = &case.call
+    | CaseCall::FilamentChange { opt_key, value, .. }
+    | CaseCall::PrinterChange { opt_key, value, .. } = &case.call
     {
         let key = opt_key.split('#').next().unwrap_or(opt_key);
         config
@@ -326,5 +355,38 @@ pub(super) fn rust_outcome(case: &Case) -> Result<Outcome, String> {
             &mut config,
             &case.facts,
         ))),
+        CaseCall::PrinterUpdate {
+            answers,
+            checkboxes,
+        } => {
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::PrinterValue(printer_update(
+                &mut config,
+                RuleRun {
+                    facts: &case.facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes,
+                },
+            )))
+        }
+        CaseCall::PrinterChange {
+            opt_key,
+            answers,
+            checkboxes,
+            ..
+        } => {
+            let answers = answers.iter().map(|a| dialog_answer(a)).collect::<Vec<_>>();
+            Ok(Outcome::PrinterValue(printer_change(
+                &mut config,
+                RuleRun {
+                    facts: &case.facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes,
+                },
+                opt_key,
+            )))
+        }
     }
 }

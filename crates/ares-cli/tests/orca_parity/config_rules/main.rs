@@ -8,6 +8,8 @@ mod filament_cases;
 mod filament_random;
 #[path = "printer_cases.rs"]
 mod printer_cases;
+#[path = "printer_value_cases.rs"]
+mod printer_value_cases;
 #[path = "probe.rs"]
 mod probe;
 #[path = "probe_case.rs"]
@@ -133,6 +135,7 @@ fn empty_nullable_vector_lists_reach_rules_without_panic() {
         },
         page: ConfigRulePage::Global,
         filament_page: ares_core::config_rules::FilamentRulePage::Filament,
+        printer_page: ares_core::PrinterRulePage::default(),
         project_bed_type: None,
         mode: OptionMode::Simple,
         variant_index: 0,
@@ -206,4 +209,13 @@ fn printer_rules_match_the_real_probe() {
     let cases = printer_cases::cases();
     probe::check_cases(&probe, &cases).unwrap();
     printer_cases::check_shaper_values(&cases);
+}
+
+#[test]
+fn printer_value_changes_match_the_real_probe() {
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_CONFIG_RULES_BIN") else {
+        return;
+    };
+    let cases = printer_value_cases::cases();
+    probe::check_cases(&probe, &cases).unwrap();
 }

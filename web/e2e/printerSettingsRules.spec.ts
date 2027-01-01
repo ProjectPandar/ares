@@ -58,3 +58,37 @@ test("printer settings hide input shaping rows and gate jerk limits by junction 
   await junction.blur();
   await expect(jerk).toBeEnabled();
 });
+
+test("Firmware Retraction dialog answers Yes and No on the Extruder page", async ({ page }) => {
+  test.setTimeout(240_000);
+  const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
+  await installCreality(page);
+  await page.getByTestId("import-input").setInputFiles(cube);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" }).press("End");
+  await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
+  const printer = page.getByRole("dialog", { name: "Printer settings", exact: true });
+  await expect(printer).toBeVisible();
+  await printer.getByRole("tab", { name: "Basic information", exact: true }).click();
+  const firmware = printer.getByLabel("use_firmware_retraction", { exact: true });
+  await firmware.check();
+  await printer.getByRole("tab", { name: "Extruder", exact: true }).click();
+  const wipe = printer.getByLabel("wipe", { exact: true });
+  await wipe.check();
+  const before = printer.getByLabel("retract_before_wipe", { exact: true });
+  await before.fill("50");
+  await before.blur();
+  const dialog = page.getByRole("dialog", { name: "Firmware Retraction" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "No", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await printer.getByRole("tab", { name: "Basic information", exact: true }).click();
+  await expect(firmware).not.toBeChecked();
+  await firmware.check();
+  await printer.getByRole("tab", { name: "Extruder", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Yes", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(wipe).not.toBeChecked();
+  await expect(printer.getByLabel("retract_before_wipe", { exact: true })).toHaveValue("100");
+});

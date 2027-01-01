@@ -89,6 +89,9 @@ function hiddenLines(
         supportMaterialOverhangsQueried: false,
         mixedSublayerWarned: false,
         lastSparseInfillRotateTemplateValue: "",
+        printerWasBelt: false,
+        printerBeltSyncedTiltX: 0,
+        printerBeltSyncedTiltY: 0,
       },
     }).then((result) => ({
       rows: new Set(

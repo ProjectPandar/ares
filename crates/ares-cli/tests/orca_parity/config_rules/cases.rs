@@ -51,6 +51,16 @@ pub enum CaseCall {
         checkboxes: Vec<bool>,
     },
     PrinterToggle,
+    PrinterUpdate {
+        answers: Vec<&'static str>,
+        checkboxes: Vec<bool>,
+    },
+    PrinterChange {
+        opt_key: &'static str,
+        value: &'static str,
+        answers: Vec<&'static str>,
+        checkboxes: Vec<bool>,
+    },
 }
 
 pub struct Sequence {
@@ -176,6 +186,7 @@ pub(super) fn context(index: usize) -> ConfigRuleFacts {
         printer: profile(index),
         page: page(index / 3),
         filament_page: ares_core::config_rules::FilamentRulePage::Filament,
+        printer_page: ares_core::PrinterRulePage::default(),
         project_bed_type: Some(ares_core::ProjectBedType::CoolPlate),
         mode: mode(index / 7),
         variant_index: (index % 4) as i32,
@@ -248,6 +259,7 @@ fn random_facts(rng: &mut Rng) -> ConfigRuleFacts {
         printer: random_printer(rng),
         page: page((rng.next() % 5) as usize),
         filament_page: ares_core::config_rules::FilamentRulePage::Filament,
+        printer_page: ares_core::PrinterRulePage::default(),
         project_bed_type: None,
         mode: mode((rng.next() % 4) as usize),
         variant_index: (rng.next() % 4) as i32,

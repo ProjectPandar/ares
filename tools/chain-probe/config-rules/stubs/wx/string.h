@@ -19,6 +19,8 @@ public:
  bool operator==(const char* o) const {return s==(o?o:"");}
  bool operator!=(const wxString& o) const {return s!=o.s;}
  static const char* cstr(const std::string& v){ return v.c_str(); }
+ static wxString FromUTF8(const char* v){ return wxString(v?v:""); }
+ static wxString FromUTF8(const std::string& v){ return wxString(v); }
  static const char* cstr(const wxString& v){ return v.s.c_str(); }
  static const char* cstr(const char* v){ return v?v:""; }
  template<typename... A> static wxString Format(const char* fmt, A... a){

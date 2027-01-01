@@ -18,6 +18,7 @@ fn answer_token(answer: DialogAnswer) -> &'static str {
 pub(super) enum Outcome {
     Toggle(ConfigRuleOutcome),
     PrinterToggle(ConfigRuleOutcome),
+    PrinterValue(ConfigChangeOutcome),
     Value(ValueChangeOutcome),
     Change(ConfigChangeOutcome),
 }
@@ -249,6 +250,15 @@ pub(super) fn compare(probe: &Value, outcome: &Outcome) -> Result<(), String> {
     match outcome {
         Outcome::Toggle(outcome) => compare_toggle(outcome, probe),
         Outcome::PrinterToggle(outcome) => compare_calls(&outcome.calls, probe),
+        Outcome::PrinterValue(outcome) => {
+            let value = ValueChangeOutcome {
+                messages: outcome.messages.clone(),
+                changes: outcome.changes.clone(),
+                app_config_writes: outcome.app_config_writes.clone(),
+                result: outcome.result.clone(),
+            };
+            compare_value_inner(&value, probe, false)
+        }
         Outcome::Value(outcome) => compare_value(outcome, probe),
         Outcome::Change(outcome) => compare_change(outcome, probe),
     }

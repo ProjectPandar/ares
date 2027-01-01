@@ -5,8 +5,8 @@ use std::process::Command;
 
 use ares_core::config_rules::{
     RuleRun, ValueChangeState, change_print_fff_config, check_layer_height, filament_change,
-    filament_toggle_options, filament_update, printer_toggle_options,
-    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
+    filament_toggle_options, filament_update, printer_change, printer_toggle_options,
+    printer_update, show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
 };
 use ares_core::{DynamicPrintConfig, print_fff_rules};
 use serde_json::{Value, json};
@@ -128,6 +128,25 @@ pub(super) fn step_outcome(
             config,
             &step.facts,
         ))),
+        CaseCall::PrinterUpdate { .. } => Ok(Outcome::PrinterValue(printer_update(
+            config,
+            RuleRun {
+                facts: &step.facts,
+                state,
+                answers: &[],
+                checkboxes: &[],
+            },
+        ))),
+        CaseCall::PrinterChange { opt_key, .. } => Ok(Outcome::PrinterValue(printer_change(
+            config,
+            RuleRun {
+                facts: &step.facts,
+                state,
+                answers: &[],
+                checkboxes: &[],
+            },
+            opt_key,
+        ))),
     }
 }
 
@@ -201,7 +220,9 @@ pub(super) fn check_sequences(probe: &Path, sequences: &[Sequence]) -> Result<()
             let writes = match &outcome {
                 Outcome::Value(value) => value.app_config_writes.clone(),
                 Outcome::Change(change) => change.app_config_writes.clone(),
-                Outcome::Toggle(_) | Outcome::PrinterToggle(_) => Vec::new(),
+                Outcome::Toggle(_) | Outcome::PrinterToggle(_) | Outcome::PrinterValue(_) => {
+                    Vec::new()
+                }
             };
             if writes.iter().any(|write| {
                 write.key == "no_warn_mixed_sublayer_variable_layer" && write.value == "1"

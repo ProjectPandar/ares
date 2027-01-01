@@ -61,6 +61,12 @@ pkgs.orca-slicer.overrideAttrs (old: {
     ' ${source}/src/slic3r/GUI/Tab.cpp | awk '/std::string opt_key_without_idx = opt_key\.substr/{exit} {print}' > config-rules-src/gen/tab_change_span.inc
     # Slice (d) filament page spans from the same pinned Tab.cpp.
     awk 'NR>=6760 && NR<=7124' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_toggle_span.inc
+    awk 'NR>=6651 && NR<=6685' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_input_shaper_types_span.inc
+    awk 'NR>=6690 && NR<=6747' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_update_input_shaper_span.inc
+    awk 'NR>=6752 && NR<=6755' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_on_gcode_flavor_changed_span.inc
+    awk 'NR>=7230 && NR<=7251' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_update_fff_span.inc
+    awk 'NR>=7130 && NR<=7183' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/printer_on_value_change_span.inc
+    { awk 'NR>=2125 && NR<=2151' ${source}/src/slic3r/GUI/Tab.cpp; awk 'NR>=2170 && NR<=2192' ${source}/src/slic3r/GUI/Tab.cpp; awk 'NR>=2231 && NR<=2253' ${source}/src/slic3r/GUI/Tab.cpp; awk 'NR>=2575 && NR<=2656' ${source}/src/slic3r/GUI/Tab.cpp; } > config-rules-src/gen/printer_tab_change_span.inc
     awk 'NR>=4651 && NR<=4780' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_overrides_span.inc
     awk 'NR>=5200 && NR<=5349' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_toggle_span.inc
     awk 'NR>=5354 && NR<=5372' ${source}/src/slic3r/GUI/Tab.cpp > config-rules-src/gen/filament_update_span.inc
@@ -99,6 +105,8 @@ pkgs.orca-slicer.overrideAttrs (old: {
     pids=()
     compile config-rules.cpp config-rules -O2
     compile config-rules-src/gen/ConfigManipulation.cpp ConfigManipulation -O2
+    compile ${source}/src/libslic3r/Polygon.cpp Polygon -O2
+    compile ${source}/src/libslic3r/LocalesUtils.cpp LocalesUtils -O2
     compile ${source}/src/libslic3r/Config.cpp Config
     compile ${source}/src/libslic3r/PrintConfig.cpp PrintConfig
     compile ${source}/src/libslic3r/MaterialType.cpp MaterialType
