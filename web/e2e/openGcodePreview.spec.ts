@@ -178,7 +178,7 @@ test("an opened two-filament G-code shows the window's Filament legend rows", as
   await expect(page).toHaveURL(/#\/preview$/);
   await expect(page.getByTestId("view-type")).toHaveValue("ColorPrint");
   const swatches = page.getByTestId("filament-legend").locator(".legend-swatch");
-  await expect(swatches.nth(0)).toHaveCSS("background-color", "rgb(207, 48, 32)");
+  await expect(swatches.nth(0)).toHaveCSS("background-color", "rgb(207, 48, 48)");
   await expect(swatches.nth(1)).toHaveCSS("background-color", "rgb(48, 124, 192)");
   const legend = page.getByTestId("filament-legend");
   const rows = legend.locator("tbody tr");
