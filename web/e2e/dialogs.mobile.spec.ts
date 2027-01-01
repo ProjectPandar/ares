@@ -57,6 +57,12 @@ const dialog = (page: Page, name: string) => page.getByRole("dialog", { name, ex
 async function selectObject(page: Page) {
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first().click();
 }
+async function openGizmo(page: Page, name: string, panel: string) {
+  await selectObject(page);
+  await button(page, "Settings panel");
+  await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name, exact: true }).click();
+  return page.locator(panel);
+}
 async function objectMenu(page: Page, item: string) {
   const row = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first();
   await row.click({ button: "right" });
@@ -175,12 +181,7 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     await page.getByTestId("filament-swatch-1").click();
     return dialog(page, "Color Picker");
   },
-  measure: async (page) => {
-    await selectObject(page);
-    await button(page, "Settings panel");
-    await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Measure", exact: true }).click();
-    return page.locator(".measure-panel");
-  },
+  measure: (page) => openGizmo(page, "Measure", ".measure-panel"),
   assemble: async (page) => {
     const row = page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "cube10" }).first();
     await row.click({ button: "right" });
@@ -198,12 +199,15 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Assemble", exact: true }).click();
     return page.getByRole("region", { name: "Assemble", exact: true });
   },
-  "brim-ears": async (page) => {
-    await selectObject(page);
+  "brim-ears": (page) => openGizmo(page, "Brim Ears", ".brim-ears-panel"),
+  simplify: async (page) => {
+    await objectMenu(page, "Simplify Model");
     await button(page, "Settings panel");
-    await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Brim Ears", exact: true }).click();
-    return page.locator(".brim-ears-panel");
+    return page.locator(".simplify-panel");
   },
+  "support-painting": (page) => openGizmo(page, "Support Painting", ".color-painting"),
+  "seam-painting": (page) => openGizmo(page, "Seam painting", ".color-painting"),
+  "fuzzy-skin-painting": (page) => openGizmo(page, "Paint-on fuzzy skin", ".color-painting"),
   "mixed-filament": async (page) => {
     await button(page, "Add Mixed Filament");
     return dialog(page, "Add Mixed Filament");
