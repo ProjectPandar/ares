@@ -126,8 +126,13 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
       {error && <p role="alert">{error}</p>}
       {slots === 0 && <div className="side-empty">No filament preset</div>}
       {/* A mixed slot is a row of the Mixed Filament panel, not a filament combo (Plater.cpp:4454-4660). */}
-      {Array.from({ length: slots }, (_, index) => names[index]).map((name, index) =>
-        view?.slots[index]?.isMixed ? null : (
+      {Array.from({ length: slots }, (_, index) => names[index]).map((name, index) => {
+        if (view?.slots[index]?.isMixed) return null;
+        const slotGroups = groups(index);
+        const listed = slotGroups.some((group) => group.presets.some((preset) => preset.name === name));
+        // PresetComboBoxes.cpp:1505-1507: a preset that does not fit the printer is not listed and gives no text.
+        const shown = compatible?.status !== "done" || listed;
+        return (
           <div className="filament-row" key={index}>
             {view?.slots[index] ? (
               // PresetComboBoxes.cpp:913-981: the physical slot's colour button.
@@ -154,9 +159,9 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
             )}
             <PresetCombo
               label={`Filament ${index + 1} preset`}
-              value={name}
-              changed={Object.keys(filamentDrafts[name] ?? {}).length > 0}
-              groups={groups(index)}
+              value={shown ? name : ""}
+              changed={shown && Object.keys(filamentDrafts[name] ?? {}).length > 0}
+              groups={slotGroups}
               placeholder=""
               searchable={selection !== null}
               onSelect={(filament) => selection && pick(index, filament)}
@@ -179,8 +184,8 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
               />
             )}
           </div>
-        ),
-      )}
+        );
+      })}
       {view && <MixedFilaments view={view} names={names} swatches={swatches} disabled={unavailable} edit={run} />}
       <FilamentMapPanel settings={settings} />
       {picker !== null && swatches[picker] && (
