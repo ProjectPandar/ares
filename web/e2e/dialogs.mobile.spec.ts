@@ -28,7 +28,8 @@ const misfits = (dialog: Locator) =>
       if (!button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)))
         faults.push(`covered: ${name(button)}`);
     }
-    const controls = "button, a[href], input:not([type=hidden]), select, textarea, [role=slider], [role=tab]";
+    const controls =
+      "button, a[href], input:not([type=hidden], [type=file]), select, textarea, [role=slider], [role=tab]";
     for (const control of element.querySelectorAll<HTMLElement>(controls)) {
       const target = control.matches("input[type=checkbox], input[type=radio]")
         ? (control.closest("label") ?? control)

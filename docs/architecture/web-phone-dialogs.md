@@ -23,13 +23,13 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Plate Settings / layer ranges | plate menu → Plate settings | sidebar/PlateSettingsDialog.tsx, LayerRanges.tsx | yes |
 | Plate name | plate menu → Rename plate | shell/PlateNameDialog.tsx | yes |
 | Plate grouping | plate menu → Plate grouping | sidebar/PlateGroupingDialog.tsx | no |
-| Bed Shape | Printer settings → Set... | shell/BedShapeDialog.tsx | no |
+| Bed Shape | sidebar → Expert mode → Edit printer settings → Set... | shell/BedShapeDialog.tsx | yes |
 | Clone | object menu → Clone | sidebar/CloneDialog.tsx | yes |
 | Copies | object list cube10 right-click → Set number of instances... | sidebar/CopiesDialog.tsx | yes |
 | Primitive size | canvas empty right-click → Add Primitive → Cube | shell/PrimitiveSizeDialog.tsx | yes |
 | Rename | object list cube10 right-click → Rename | shell/RenameDialog.tsx | yes |
 | Step mesh | object menu → Split to objects | shell/StepMeshDialog.tsx | no |
-| Mixed Filament | sidebar → Add Mixed Filament | sidebar/MixedFilamentDialog.tsx | no |
+| Mixed Filament | sidebar → Add Mixed Filament | sidebar/MixedFilamentDialog.tsx | yes |
 | Nozzle count | printer menu → Nozzle count | sidebar/NozzleCountDialog.tsx | no |
 | Purge mode | sidebar → Purge mode | sidebar/PurgeModeButton.tsx | no |
 | Plate filament sequence | Plate Settings → custom sequence | sidebar/LayerRanges.tsx | no |
