@@ -1,9 +1,9 @@
 //! Custom G-code placeholder definitions, tree and insertion (`EditGCodeDialog.cpp`),
 //! plus the reserved-tag check shared with the G-code processor.
 use serde::Serialize;
-
 mod definitions;
 pub(crate) mod reserved;
+use definitions::definition_for;
 pub use definitions::{
     PlaceholderDefinition, PlaceholderList, PlaceholderType, SpecificPlaceholders,
     custom_gcode_definition_table, custom_gcode_specific_placeholders,
@@ -12,8 +12,6 @@ pub use reserved::{
     BAMBU_RESERVED_TAGS, COMPATIBLE_RESERVED_TAGS, ReservedKeywordMessage, contains_reserved_tags,
     reserved_keyword_message,
 };
-
-use definitions::definition_for;
 
 /// One node of the `EditGCodeDialog` tree: a group or a placeholder.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -56,9 +54,19 @@ impl CustomGcodePlaceholderNode {
     }
 
     fn placeholder(def: &PlaceholderDefinition) -> Self {
-        let type_text = def.kind.display_type();
-        let vector = !def.kind.is_scalar();
-        let mut text = def.key.to_owned();
+        Self::placeholder_parts(def.key, def.kind, def.label, def.full_label, def.tooltip)
+    }
+
+    fn placeholder_parts(
+        key: &str,
+        kind: PlaceholderType,
+        label: &str,
+        full_label: &str,
+        tooltip: &str,
+    ) -> Self {
+        let type_text = kind.display_type();
+        let vector = !kind.is_scalar();
+        let mut text = key.to_owned();
         if vector {
             text.push_str("[]");
         }
@@ -69,27 +77,23 @@ impl CustomGcodePlaceholderNode {
                 "custom-gcode_single".to_owned()
             },
             text,
-            key: Some(def.key.to_owned()),
-            label_line: Some(label_line(def, &type_text)),
+            key: Some(key.to_owned()),
+            label_line: Some(label_line(key, label, full_label, &type_text)),
             type_text: Some(type_text),
-            tooltip: Some(wrap_tooltip(def.tooltip, 120)),
+            tooltip: Some(wrap_tooltip(tooltip, 120)),
             expanded: false,
             children: Vec::new(),
         }
     }
 }
 
-fn label_line(def: &PlaceholderDefinition, type_text: &str) -> String {
-    if def.full_label.is_empty() && def.label.is_empty() {
-        format!("{}\n({type_text})", def.key)
-    } else if !def.full_label.is_empty() && !def.label.is_empty() {
-        format!("{} > {}\n({type_text})", def.full_label, def.label)
+fn label_line(key: &str, label: &str, full_label: &str, type_text: &str) -> String {
+    if full_label.is_empty() && label.is_empty() {
+        format!("{key}\n({type_text})")
+    } else if !full_label.is_empty() && !label.is_empty() {
+        format!("{full_label} > {label}\n({type_text})")
     } else {
-        let label = if def.label.is_empty() {
-            def.full_label
-        } else {
-            def.label
-        };
+        let label = if label.is_empty() { full_label } else { label };
         format!("{label}\n({type_text})")
     }
 }
@@ -239,57 +243,34 @@ pub fn custom_gcode_placeholders(key: &str) -> Vec<CustomGcodePlaceholderNode> {
     groups
 }
 
-/// The result of inserting a placeholder: the new editor text and its selection, both
-/// selection positions in UTF-16 code units (the browser textarea unit).
+/// The result of inserting a placeholder: the text to insert and the selection after it,
+/// both selection positions in UTF-16 code units (the browser textarea unit).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomGcodeInsertion {
-    pub text: String,
+    pub inserted: String,
     pub selection_start: usize,
     pub selection_end: usize,
-}
-
-fn utf16_to_byte(text: &str, offset: usize) -> usize {
-    let mut units = 0;
-    for (byte, ch) in text.char_indices() {
-        if units + ch.len_utf16() > offset {
-            return byte;
-        }
-        units += ch.len_utf16();
-    }
-    text.len()
 }
 
 /// `EditGCodeDialog::add_selected_value_to_gcode` (`EditGCodeDialog.cpp:343-360`).
 ///
 /// `cursor_utf16` is the caret position in UTF-16 code units (the browser's
 /// `HTMLTextAreaElement.selectionStart` unit), and the returned selection positions use the
-/// same unit. A group node leaves the text unchanged with the caret at `cursor_utf16`.
+/// same unit. `value` is the placeholder text (`x`, `x[]` or `x[current_extruder]`); a group is
+/// never inserted by the caller.
 pub fn insert_custom_gcode_placeholder(
     text: &str,
     cursor_utf16: usize,
-    node: &CustomGcodePlaceholderNode,
+    value: &str,
 ) -> CustomGcodeInsertion {
     let total = text.encode_utf16().count();
     let cursor = cursor_utf16.min(total);
-    if node.key.is_none() {
-        return CustomGcodeInsertion {
-            text: text.to_owned(),
-            selection_start: cursor,
-            selection_end: cursor,
-        };
-    }
-    let value = node.text.as_str();
     let inserted = if cursor == total {
         format!("\n{value}")
     } else {
         value.to_owned()
     };
-    let byte = utf16_to_byte(text, cursor);
-    let mut out = String::with_capacity(text.len() + inserted.len());
-    out.push_str(&text[..byte]);
-    out.push_str(&inserted);
-    out.push_str(&text[byte..]);
     let new_cursor = cursor + inserted.encode_utf16().count();
     let (selection_start, selection_end) = if value.ends_with(']') {
         if value.len() >= 2 && value.as_bytes()[value.len() - 2] == b'[' {
@@ -301,7 +282,7 @@ pub fn insert_custom_gcode_placeholder(
         (new_cursor, new_cursor)
     };
     CustomGcodeInsertion {
-        text: out,
+        inserted,
         selection_start,
         selection_end,
     }

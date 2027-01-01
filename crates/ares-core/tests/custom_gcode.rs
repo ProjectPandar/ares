@@ -137,59 +137,52 @@ fn insertion_rules_cover_scalar_vector_and_utf16_positions() {
     let scalar = node(&machine, "layer_num").unwrap();
     let vector = node(&machine, "position").unwrap();
 
-    let middle = insert_custom_gcode_placeholder("G1 X1\nM104", 3, scalar);
-    assert_eq!(middle.text, "G1 layer_numX1\nM104");
+    let middle = insert_custom_gcode_placeholder("G1 X1\nM104", 3, &scalar.text);
+    assert_eq!(middle.inserted, "layer_num");
     assert_eq!((middle.selection_start, middle.selection_end), (12, 12));
-    let end = insert_custom_gcode_placeholder("G1", 2, scalar);
-    assert_eq!(end.text, "G1\nlayer_num");
+    let end = insert_custom_gcode_placeholder("G1", 2, &scalar.text);
+    assert_eq!(end.inserted, "\nlayer_num");
     assert_eq!((end.selection_start, end.selection_end), (12, 12));
-    let empty = insert_custom_gcode_placeholder("", 0, scalar);
-    assert_eq!(empty.text, "\nlayer_num");
+    let empty = insert_custom_gcode_placeholder("", 0, &scalar.text);
+    assert_eq!(empty.inserted, "\nlayer_num");
     assert_eq!((empty.selection_start, empty.selection_end), (10, 10));
 
-    let vector_end = insert_custom_gcode_placeholder("G1", 2, vector);
-    assert_eq!(vector_end.text, "G1\nposition[]");
+    let vector_end = insert_custom_gcode_placeholder("G1", 2, &vector.text);
+    assert_eq!(vector_end.inserted, "\nposition[]");
     assert_eq!(
         (vector_end.selection_start, vector_end.selection_end),
         (12, 12)
     );
-    let vector_middle = insert_custom_gcode_placeholder("A B", 2, vector);
-    assert_eq!(vector_middle.text, "A position[]B");
+    let vector_middle = insert_custom_gcode_placeholder("A B", 2, &vector.text);
+    assert_eq!(vector_middle.inserted, "position[]");
     assert_eq!(
         (vector_middle.selection_start, vector_middle.selection_end),
         (11, 11)
     );
 
-    let umlaut = insert_custom_gcode_placeholder("; äöü\nG1", 8, scalar);
-    assert_eq!(umlaut.text, "; äöü\nG1\nlayer_num");
+    let umlaut = insert_custom_gcode_placeholder("; äöü\nG1", 8, &scalar.text);
+    assert_eq!(umlaut.inserted, "\nlayer_num");
     assert_eq!((umlaut.selection_start, umlaut.selection_end), (18, 18));
-    let umlaut_middle = insert_custom_gcode_placeholder("; äöü\nG1", 6, scalar);
-    assert_eq!(umlaut_middle.text, "; äöü\nlayer_numG1");
+    let umlaut_middle = insert_custom_gcode_placeholder("; äöü\nG1", 6, &scalar.text);
+    assert_eq!(umlaut_middle.inserted, "layer_num");
     assert_eq!(
         (umlaut_middle.selection_start, umlaut_middle.selection_end),
         (15, 15)
     );
 
-    let chinese = insert_custom_gcode_placeholder("; 中文", 4, scalar);
-    assert_eq!(chinese.text, "; 中文\nlayer_num");
+    let chinese = insert_custom_gcode_placeholder("; 中文", 4, &scalar.text);
+    assert_eq!(chinese.inserted, "\nlayer_num");
     assert_eq!((chinese.selection_start, chinese.selection_end), (14, 14));
-    let chinese_middle = insert_custom_gcode_placeholder("; 中文", 2, scalar);
-    assert_eq!(chinese_middle.text, "; layer_num中文");
+    let chinese_middle = insert_custom_gcode_placeholder("; 中文", 2, &scalar.text);
+    assert_eq!(chinese_middle.inserted, "layer_num");
     assert_eq!(
         (chinese_middle.selection_start, chinese_middle.selection_end),
         (11, 11)
     );
 
-    let mut filament_vector = scalar.clone();
-    filament_vector.text = "x[current_extruder]".to_owned();
-    let current = insert_custom_gcode_placeholder("G1", 2, &filament_vector);
-    assert_eq!(current.text, "G1\nx[current_extruder]");
+    let current = insert_custom_gcode_placeholder("G1", 2, "x[current_extruder]");
+    assert_eq!(current.inserted, "\nx[current_extruder]");
     assert_eq!((current.selection_start, current.selection_end), (5, 21));
-
-    let group = &machine[0];
-    let unchanged = insert_custom_gcode_placeholder("G1", 1, group);
-    assert_eq!(unchanged.text, "G1");
-    assert_eq!((unchanged.selection_start, unchanged.selection_end), (1, 1));
 }
 
 #[test]
