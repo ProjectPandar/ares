@@ -21,13 +21,14 @@ async function expert(page: Page) {
 }
 
 async function openFilament(page: Page, slot: number) {
-  const direct = page.getByRole("button", { name: `Edit filament ${slot} settings`, exact: true });
-  if ((await direct.count()) > 0) {
-    await direct.click();
-    return;
-  }
-  await page.getByRole("button", { name: `Filament ${slot} actions`, exact: true }).click();
-  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
+  await page
+    .getByRole("button", { name: new RegExp(`^(Edit filament ${slot} settings|Filament ${slot} actions)$`) })
+    .click();
+  const edit = page.getByRole("menuitem", { name: "Edit", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  await expect(edit.or(dialog)).toBeVisible();
+  if (await edit.isVisible()) await page.keyboard.press("Enter");
 }
 
 async function filamentTab(dialog: import("@playwright/test").Locator) {
