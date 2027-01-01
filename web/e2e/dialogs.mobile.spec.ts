@@ -174,6 +174,18 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     await page.getByTestId("filament-swatch-1").click();
     return dialog(page, "Color Picker");
   },
+  "mixed-filament": async (page) => {
+    await button(page, "Add Mixed Filament");
+    return dialog(page, "Add Mixed Filament");
+  },
+  "bed-shape": async (page) => {
+    const modes = page.getByTestId("sidebar").getByRole("slider").filter({ visible: true }).first();
+    await modes.press("End");
+    await expect(modes).toHaveAttribute("aria-valuetext", "Expert settings");
+    await button(page, "Edit printer settings");
+    await dialog(page, "Printer settings").getByRole("button", { name: "Set...", exact: true }).click();
+    return dialog(page, "Bed Shape");
+  },
   "plate-name": async (page) => {
     await page
       .getByTestId("object-list")
