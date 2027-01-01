@@ -211,3 +211,53 @@ async fn an_embedded_preset_text_saying_user_stays_project_embedded() {
     let saved: Value = serde_json::from_str(&document.document).unwrap();
     assert_eq!(saved["from"], json!("project"));
 }
+
+#[tokio::test]
+async fn opened_selection_keeps_the_project_options() {
+    let mut source = zip::ZipArchive::new(Cursor::new(PROJECT)).unwrap();
+    let mut output = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..source.len() {
+        let mut entry = source.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        if entry.name() == "Metadata/project_settings.config" {
+            let mut value: Value = serde_json::from_slice(&bytes).unwrap();
+            value["curr_bed_type"] = json!("High Temp Plate");
+            value["extruder_nozzle_stats"] = json!(["Standard#1", "High Flow#1"]);
+            bytes = serde_json::to_vec(&value).unwrap();
+        }
+        output
+            .start_file(entry.name(), zip::write::SimpleFileOptions::default())
+            .unwrap();
+        output.write_all(&bytes).unwrap();
+    }
+    let project = output.finish().unwrap().into_inner();
+    let catalog = catalog();
+    let overrides = ConfigOverrides::default();
+    let request = || ProfileSliceRequest {
+        filename: "p2-list.3mf",
+        catalog_json: &catalog,
+        selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::None,
+    };
+    let imported = import_three_mf(
+        &project,
+        LoadStrategy::LOAD_MODEL | LoadStrategy::LOAD_CONFIG | LoadStrategy::ADD_DEFAULT_INSTANCES,
+        request(),
+    )
+    .await
+    .unwrap();
+    let session =
+        PlaterSession::from_import_with_presets(imported, "p2-list.3mf", &catalog, &[]).unwrap();
+    let saved = session
+        .save_project_with_profiles(GuiProfileSliceRequest(request()))
+        .unwrap();
+    let config = member_json(&saved, "Metadata/project_settings.config");
+    assert_eq!(config["curr_bed_type"], json!("High Temp Plate"));
+    assert_eq!(
+        config["extruder_nozzle_stats"],
+        json!(["Standard#1", "High Flow#1"])
+    );
+}
