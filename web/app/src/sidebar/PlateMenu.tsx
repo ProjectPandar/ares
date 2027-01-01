@@ -125,6 +125,7 @@ export function PlateMenu({
           aria-haspopup="menu"
           aria-expanded={modify !== null}
           title="Modify objects"
+          disabled={busy || !hasObjects}
           onClick={() => {
             const rect = modifyButton.current!.getBoundingClientRect();
             setModify({ left: rect.right, top: rect.top });
@@ -212,6 +213,14 @@ export function PlateMenu({
       <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
       <AddHandyModelsMenu disabled={slicing} onClose={onClose} />
       <AddModelsItem disabled={slicing} onClose={onClose} />
+      <div role="separator" className="menu-separator" />
+      <button type="button" role="menuitem" title="Reload all from disk" disabled>
+        Reload All
+      </button>
+      <div role="separator" className="menu-separator" />
+      <button type="button" role="menuitem" title="Replace all selected parts with 3D files from folder" disabled>
+        Replace all with 3D files...
+      </button>
     </div>
   );
 }

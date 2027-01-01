@@ -102,6 +102,7 @@ export function attachPicking(
     ghosts?: () => THREE.Object3D | null;
     ghostPickingEnabled?: () => boolean;
     onContextPick: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
+    onPlateContext?: (plate: number, at: [number, number]) => void;
     onDoublePick?: (target: { object: number; volume: number } | null) => void;
     layerEditing?: () => boolean;
     visible?: (point: THREE.Vector3) => boolean;
@@ -176,6 +177,8 @@ export function attachPicking(
       } else if (event.button === 2 && !editing) {
         if (target && "plate" in target && target.icon === "imexMode" && handlers.onPlateIconMenu) {
           handlers.onPlateIconMenu(target.plate, [event.clientX, event.clientY]);
+        } else if (target && "plate" in target && handlers.onPlateContext) {
+          handlers.onPlateContext(target.plate, [event.clientX, event.clientY]);
         } else {
           handlers.onContextPick(
             target && "object" in target

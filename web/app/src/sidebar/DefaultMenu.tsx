@@ -11,6 +11,7 @@ import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
 export function DefaultMenu({ position, onClose }: { position: [number, number]; onClose: () => void }) {
   const menu = useRef<HTMLDivElement>(null);
   const slicing = useApp((state) => state.slice.status === "slicing");
+  const showLabels = useApp((state) => state.showLabels);
   useEffect(() => {
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.current?.contains(event.target as Node))
@@ -47,6 +48,18 @@ export function DefaultMenu({ position, onClose }: { position: [number, number];
         }}
       >
         Text
+      </button>
+      <div role="separator" className="menu-separator" />
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        aria-checked={showLabels}
+        onClick={() => {
+          onClose();
+          useApp.setState({ showLabels: !showLabels });
+        }}
+      >
+        Show Labels
       </button>
     </div>
   );
