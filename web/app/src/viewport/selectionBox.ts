@@ -129,10 +129,10 @@ function boxPositions(box: Box, matrix: THREE.Matrix4, autoDrop: boolean): numbe
  * (`GLCanvas3D.cpp:10150-10158`).
  */
 export class SelectionBox {
-  readonly #white: LineSegments2;
+  readonly #box: LineSegments2;
   readonly #yellow: LineSegments2;
   probeCorners: number[] = [];
-  readonly #whiteMaterial: LineMaterial;
+  readonly #boxMaterial: LineMaterial;
   readonly #yellowMaterial: LineMaterial;
 
   constructor(scene: THREE.Scene) {
@@ -159,14 +159,14 @@ export class SelectionBox {
     };
     const white = make(0xffffff);
     const yellow = make(0xffff00);
-    this.#white = white.line;
-    this.#whiteMaterial = white.material;
+    this.#box = white.line;
+    this.#boxMaterial = white.material;
     this.#yellow = yellow.line;
     this.#yellowMaterial = yellow.material;
   }
 
   setResolution(width: number, height: number) {
-    this.#whiteMaterial.resolution.set(width, height);
+    this.#boxMaterial.resolution.set(width, height);
     this.#yellowMaterial.resolution.set(width, height);
   }
 
@@ -177,10 +177,12 @@ export class SelectionBox {
     coordinates: CoordinateType;
     mode: SelectionMode;
     visible: boolean;
+    assembly: boolean;
   }) {
-    const { models, scene, keys, coordinates, mode, visible } = options;
+    const { models, scene, keys, coordinates, mode, visible, assembly } = options;
+    this.#boxMaterial.color.set(assembly ? 0xffff00 : 0xffffff);
     if (!visible || !scene || !keys || keys.length === 0) {
-      this.#white.visible = false;
+      this.#box.visible = false;
       this.#yellow.visible = false;
       this.probeCorners = [];
       return;
@@ -195,9 +197,9 @@ export class SelectionBox {
           return [corner.x, corner.y, corner.z];
         })
       : [];
-    this.#white.geometry.dispose();
-    this.#white.geometry = new LineSegmentsGeometry().setPositions(white);
-    this.#white.visible = white.length > 0;
+    this.#box.geometry.dispose();
+    this.#box.geometry = new LineSegmentsGeometry().setPositions(white);
+    this.#box.visible = white.length > 0;
     const yellow: number[] = [];
     if (mode === "volume") {
       const chosen = new Set(keys.map(([object, volume, instance]) => `${object}:${volume}:${instance}`));
@@ -216,9 +218,9 @@ export class SelectionBox {
   }
 
   dispose() {
-    this.#white.geometry.dispose();
+    this.#box.geometry.dispose();
     this.#yellow.geometry.dispose();
-    this.#whiteMaterial.dispose();
+    this.#boxMaterial.dispose();
     this.#yellowMaterial.dispose();
   }
 }

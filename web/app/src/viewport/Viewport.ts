@@ -1152,6 +1152,7 @@ export class Viewport {
       coordinates: this.#selection.coordinates,
       mode: currentSelectionMode(),
       visible: this.#gizmos.mode === null,
+      assembly: this.#assembleView,
     });
     if (this.#selectionBox.probeCorners.length > 0)
       this.container.dataset.selectionBox = JSON.stringify(this.#selectionBox.probeCorners);
