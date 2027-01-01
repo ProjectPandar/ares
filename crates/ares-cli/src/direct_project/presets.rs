@@ -183,33 +183,53 @@ pub(super) fn admit_invalid_plate(
     (mut project, presets): (CliPresetProject, ProjectPresets<'_>),
     refresh: (bool, native_refresh::RefreshInputs<'_>),
     files: (Option<&[String]>, Option<&[String]>),
-    (diagnostics, output, overrides, refresh_settings): (
-        &mut DiagnosticLog,
-        &Path,
-        &ares_core::ConfigOverrides,
-        Option<&str>,
+    ((diagnostics, output, overrides, refresh_settings), orientation): (
+        (
+            &mut DiagnosticLog,
+            &Path,
+            &ares_core::ConfigOverrides,
+            Option<&str>,
+        ),
+        Option<ares_core::OrientationDiagnostic<'_>>,
     ),
     (invalid, repetitions): ((i32, usize), bool),
 ) -> Result<Vec<String>, CliFailure> {
     let uptodate = refresh.0;
     let datadir = refresh.1.datadir;
+    let orient_error = |error: SliceError, upward: Vec<String>| {
+        let mut failure = slice_error_to_failure(
+            error,
+            output,
+            #[cfg(target_os = "linux")]
+            0,
+        );
+        if !upward.is_empty() {
+            failure = failure.with_upward_report(upward);
+        }
+        failure
+    };
     if files == (None, None) {
         presets.log_vendors(diagnostics, uptodate);
         diagnostics.saved_project_load_diagnostics(&project, overrides);
-        if let Err(error) = check_embedded(project, &presets, (overrides, uptodate)) {
+        let candidate = match check_embedded(project, &presets, (overrides, uptodate)) {
+            Ok(project) => project,
+            Err(error) => {
+                let upward = presets.upward_report(output)?;
+                return Err(match error {
+                    SliceError::MixedFilamentInvalid { .. } => {
+                        mixed_filament_load_failure(error, output, upward)
+                    }
+                    error => orient_error(error, upward),
+                });
+            }
+        };
+        if let Some(diagnostic) = orientation
+            && let Some(mut project) = candidate
+        {
             let upward = presets.upward_report(output)?;
-            return Err(match error {
-                SliceError::MixedFilamentInvalid { .. } => {
-                    mixed_filament_load_failure(error, output, upward)
-                }
-                error => slice_error_to_failure(
-                    error,
-                    output,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-                .with_upward_report(upward),
-            });
+            project
+                .apply_cli_orientation(Some(diagnostic))
+                .map_err(|error| orient_error(error, upward))?;
         }
         return presets.invalid_plate(None, diagnostics, (invalid, repetitions), output);
     }
@@ -266,6 +286,11 @@ pub(super) fn admit_invalid_plate(
     for event in refreshed.take_saved_project_load_events() {
         diagnostics.saved_project_diagnostic(event);
     }
+    if let Some(diagnostic) = orientation {
+        refreshed
+            .apply_cli_orientation(Some(diagnostic))
+            .map_err(|error| orient_error(error, upward))?;
+    }
     let presets = ProjectPresets::Replace(files.0.unwrap_or_default(), files.1);
     presets.invalid_plate(None, diagnostics, (invalid, repetitions), output)
 }
@@ -275,7 +300,7 @@ fn check_embedded(
     project: CliPresetProject,
     presets: &ProjectPresets<'_>,
     (overrides, uptodate): (&ares_core::ConfigOverrides, bool),
-) -> Result<(), SliceError> {
+) -> Result<Option<ares_core::Project>, SliceError> {
     if let ProjectPresets::Saved {
         refresh: Some(refresh),
         ..
@@ -289,11 +314,11 @@ fn check_embedded(
         };
         return project
             .into_refreshed_project(&request, Some(refresh), None, (uptodate, false))
-            .map(drop);
+            .map(Some);
     }
     project.check_mixed_filament_load()?;
-    match project.project() {
-        Some(loaded) => loaded.validate_loaded_config(),
-        None => Ok(()),
+    if let Some(loaded) = project.project() {
+        loaded.validate_loaded_config()?;
     }
+    project.into_project()
 }

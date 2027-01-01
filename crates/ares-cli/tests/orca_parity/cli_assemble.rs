@@ -89,6 +89,8 @@ mod saved_assemble;
 mod saved_metadata_and_provenance;
 #[path = "cli_assemble/saved_transform.rs"]
 mod saved_transform;
+#[path = "cli_assemble/saved_without_arrange.rs"]
+mod saved_without_arrange;
 #[path = "cli_assemble/scene_shared_mesh.rs"]
 mod scene_shared_mesh;
 #[path = "cli_assemble/shared_mesh.rs"]

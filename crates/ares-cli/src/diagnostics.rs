@@ -4,6 +4,7 @@ mod preset;
 mod refresh;
 mod reports;
 mod saved;
+pub(crate) use saved::CliPaletteDiagnostics;
 mod startup;
 mod vendor;
 

@@ -116,6 +116,13 @@ pub(super) async fn run(
     )?;
     let presets = presets::load(&mut project, make_refresh(), files, &mut args.diagnostics)?;
     let targets = presets.downward_targets(&project, (args, &output), warnings)?;
+    if let Err(failure) = args.saved_transform.validate_scale(&output) {
+        if let Some(ratio) = args.saved_transform.invalid_scale_ratio() {
+            args.diagnostics
+                .error(format_args!("Invalid params:invalid scale ratio {ratio}"));
+        }
+        return Err(failure);
+    }
     let plate = match project.validate_plate_selection(selection) {
         Ok(plate) => plate,
         Err(error) => {
@@ -124,15 +131,19 @@ pub(super) async fn run(
                     let downward = project
                         .project()
                         .map_or_else(Vec::new, |p| p.check_downward(*selection, &targets));
+                    let orient = args.effective_orient();
                     let upward = presets::admit_invalid_plate(
                         (project, presets),
                         make_refresh(),
                         files,
                         (
-                            &mut args.diagnostics,
-                            &output,
-                            &overrides,
-                            replacement_refresh_settings,
+                            (
+                                &mut args.diagnostics,
+                                &output,
+                                &overrides,
+                                replacement_refresh_settings,
+                            ),
+                            crate::orientation::diagnostic(orient),
                         ),
                         ((*selection, *total), args.repetitions.unwrap_or(1) > 1),
                     )?;
@@ -329,14 +340,19 @@ pub(super) async fn run(
     time_limit::check(timer, &output, &mut log, plate, &sliced_plate)?;
     drop(log);
     let tab_slicedata = diagnostics.borrow().debug_level() >= 4;
-    crate::slice_cache::export(
-        args.slice_export_slicedata(),
-        plate,
-        &output,
-        &sliced_plate,
-        tab_slicedata,
-    )
-    .map_err(|failure| {
+    let mut export_log = diagnostics.borrow_mut();
+    let exported = crate::slice_cache::export(
+        (
+            args.slice_export_slicedata(),
+            plate,
+            &output,
+            &sliced_plate,
+            tab_slicedata,
+        ),
+        &mut export_log,
+    );
+    drop(export_log);
+    exported.map_err(|failure| {
         failure
             .with_upward_report(upward_machines.clone())
             .with_downward_report(downward_machines.clone())

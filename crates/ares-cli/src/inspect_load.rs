@@ -33,7 +33,15 @@ pub(super) fn load_with_upward(
 ) -> Result<LoadedInspect, CliFailure> {
     let report = output.join("result.json");
     let has_presets = args.load_settings.is_some() || args.load_filaments.is_some();
+    let saved_first_refresh = admission
+        .project()
+        .is_some_and(|project| !project.is_plain_3mf());
     let presets = load_presets(args, &report)?;
+    if args.uptodate && !saved_first_refresh {
+        let settings = as_load_settings_files(&presets.settings);
+        args.diagnostics
+            .variant_misses(None, (&settings, Some(&presets.sources)));
+    }
     let (models, saved_refreshed, _upward_machines) = if admission
         .project()
         .is_some_and(|project| !project.is_plain_3mf())
@@ -188,10 +196,24 @@ fn load_models_inner(
         ));
     }
     crate::failure::technology_without_presets(args, report)?;
+    if !saved_refreshed {
+        let settings = as_load_settings_files(&presets.settings);
+        args.diagnostics.bed_default_warning(
+            &args.print_overrides,
+            !args.print_overrides.has_override("curr_bed_type"),
+            crate::preset_sources::has_named_machine(&settings, &presets.sources),
+        );
+    }
     if args.selection.is_none() {
         crate::direct_stl::repetitions::admit(args, report)?;
     }
-    args.saved_transform.validate_scale(report)?;
+    if let Err(failure) = args.saved_transform.validate_scale(report) {
+        if let Some(ratio) = args.saved_transform.invalid_scale_ratio() {
+            args.diagnostics
+                .error(format_args!("Invalid params:invalid scale ratio {ratio}"));
+        }
+        return Err(failure);
+    }
     let sources: Vec<String> = args
         .inputs
         .iter()
@@ -220,6 +242,14 @@ fn load_models_inner(
         options,
     )
     .map_err(|error| map_inspect_error(error, args, report))?;
+    if !saved_refreshed {
+        let events = project
+            .cli_palette_diagnostics(&args.print_overrides)
+            .map_err(|error| map_inspect_error(error, args, report))?;
+        for event in events {
+            args.diagnostics.saved_project_diagnostic(event);
+        }
+    }
     if let Some((old, new)) = project.take_pending_bed_reduction() {
         args.diagnostics.bed_reduction(old, new);
     }
