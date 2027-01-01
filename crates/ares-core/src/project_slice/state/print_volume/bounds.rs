@@ -62,9 +62,6 @@ impl PrintVolume {
         (hull_min, hull_max): ([f64; 3], [f64; 3]),
         options: ObjectStateOptions,
     ) -> ObjectState {
-        if hull_max[2] < 0.0 {
-            return ObjectState::Below;
-        }
         if !overlaps_inflated_bounds(self.bed_min, self.bed_max, hull_min, hull_max) {
             return ObjectState::Outside;
         }
