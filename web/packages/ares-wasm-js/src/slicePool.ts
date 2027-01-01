@@ -22,8 +22,6 @@ export interface SliceAllOptions {
   /** Total engines including the main engine; 1 is today's sequential path. */
   engines: number;
   request: SliceAllRequest;
-  /** Name the main engine used at import, for helpers opening the saved project. */
-  sourceFilename?: string;
   signal?: AbortSignal;
   /** Receives each status of the plate being sliced, from the main engine or a helper. */
   onStatus?: (plate: number, status: SlicingStatus) => void;
@@ -58,7 +56,7 @@ async function sliceMain(
 export async function sliceAll(
   session: PlaterSession,
   plates: readonly number[],
-  { engines, request, sourceFilename, signal, onStatus, onPlate }: SliceAllOptions,
+  { engines, request, signal, onStatus, onPlate }: SliceAllOptions,
 ): Promise<void> {
   if (!Number.isInteger(engines) || engines < 1) throw new RangeError("sliceAll engines must be a positive integer");
   if (signal?.aborted) throw abortError(signal);
@@ -144,7 +142,7 @@ export async function sliceAll(
         ? session.saveProjectWithProfiles(request.catalog, request.selection, request.options)
         : session.saveProject({}),
     catalog: getCatalog(),
-    filename: sourceFilename === undefined ? session.sourceFilename() : Promise.resolve(sourceFilename),
+    filename: session.sourceFilename(),
   };
   prepared.project.catch(setFailure);
   prepared.catalog.catch(setFailure);

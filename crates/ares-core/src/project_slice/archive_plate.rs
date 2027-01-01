@@ -138,7 +138,7 @@ pub(crate) fn slice_source_to_sink(
                 .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
-                    filename: project.filename,
+                    filename: "",
                     sliced_plate: report,
                     validate_post_process: project.validate_post_process
                         && context.normative_check(),
@@ -183,7 +183,7 @@ fn slice_source_inner(
                 .map(|refresh| refresh.with_skip_modified_gcodes(skip_modified_gcodes));
             perimeters::prepare_post_layer_region_perimeters(
                 ProjectSource {
-                    filename: project.filename,
+                    filename: "",
                     sliced_plate: report,
                     validate_post_process: project.validate_post_process
                         && context.normative_check(),

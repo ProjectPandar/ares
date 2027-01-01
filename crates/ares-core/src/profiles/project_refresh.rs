@@ -242,7 +242,7 @@ impl<'a> ProjectPresetRefresh<'a> {
             } => Some(((plate != 0).then_some(plate), enable_timelapse)),
             _ => None,
         };
-        let cli_policy = (validate_post_process, connection_fields, filename);
+        let cli_policy = (validate_post_process, connection_fields);
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, cli_policy)?;
         let project = match recenter {
@@ -259,11 +259,7 @@ impl<'a> ProjectPresetRefresh<'a> {
         mut project: Project,
         mut preparation: crate::options::flush_matrix::PreparationContext,
         overrides: &ConfigOverrides,
-        (validate_post_process, connection_fields, filename): (
-            bool,
-            RetainedConnectionFields,
-            &str,
-        ),
+        (validate_post_process, connection_fields): (bool, RetainedConnectionFields),
     ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
         let cli_uptodate = matches!(self.policy, ProjectPresetPolicy::Cli { uptodate: true });
         let self_index_warning = cli_uptodate
@@ -301,9 +297,8 @@ impl<'a> ProjectPresetRefresh<'a> {
                     (false, false),
                 )?;
                 apply_retained_preset_defaults(&mut refreshed, None, (false, false))?;
-                let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
-                    catalog, &project, &refreshed, filename, None,
-                )?;
+                let (raw, selection, retained_thumbnails) =
+                    super::project_selection::refresh(catalog, &project, &refreshed, None, None)?;
                 preparation.bind_loaded_nozzle_count(&raw)?;
                 project.apply_project_preset_selection(
                     raw,
