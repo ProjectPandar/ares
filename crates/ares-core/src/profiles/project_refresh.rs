@@ -16,6 +16,7 @@ pub(crate) use filament_dev::{
 pub(crate) use keys::{
     default_value as filament_preset_default_value,
     definition_default as filament_definition_default_value, full_config_value,
+    is_filament_override_placeholder,
 };
 pub(crate) use preset::{SystemNames, connection as is_connection_option};
 mod native;
