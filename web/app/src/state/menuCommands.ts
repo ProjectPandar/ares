@@ -79,13 +79,16 @@ export async function reorder(move: (plater: PlaterSession) => Promise<PlaterLay
   const { plater, scene, currentPlate } = useApp.getState();
   if (!plater || !scene) return;
   const before = scene.objects.map(({ id }) => id);
+  const beforeVolumes = scene.objects.map(({ volumes }) => volumes.map(({ id }) => id));
   takeSnapshot("Object order changed");
   try {
     const layout = await move(plater);
     const refreshed = await plater.scene();
     if (useApp.getState().plater !== plater) return;
     const changed =
-      refreshed.objects.length !== before.length || refreshed.objects.some(({ id }, index) => id !== before[index]);
+      refreshed.objects.length !== before.length ||
+      refreshed.objects.some(({ id }, index) => id !== before[index]) ||
+      refreshed.objects.some(({ volumes }, index) => volumes.some(({ id }, i) => id !== beforeVolumes[index]?.[i]));
     if (!changed) {
       await discardSnapshot();
       return;
