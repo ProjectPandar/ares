@@ -58,7 +58,9 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await expect(ask).toContainText(
     "Do you want to modify the following parameters of the right nozzle to that of the left nozzle?",
   );
-  const row = ask.getByRole("row").filter({ hasText: "Outer wall" });
+  await expect(ask.locator("tr.unsaved-page")).toContainText("Speed");
+  await expect(ask.locator("tr.unsaved-group")).toContainText("Other layers speed");
+  const row = ask.locator("tr.unsaved-row").filter({ hasText: "Outer wall" });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("150");
   await expect(row).toContainText("200");
@@ -88,7 +90,7 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await variant(page, "Right SF").check();
   await sync(page).click();
   const notice = page.getByRole("dialog", { name: "Copy parameters", exact: true });
-  await expect(notice).toContainText("No modifications need to be copied.");
+  await expect(notice.locator(".dialog-body")).toHaveText("No modifications need to be copied.");
   await notice.getByRole("button", { name: "OK", exact: true }).click();
   await expect(ask).toHaveCount(0);
   await variant(page, "Left SF").check();
@@ -98,7 +100,7 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await expect(outer(page)).toHaveValue("170");
   await variant(page, "Left SF").check();
   await sync(page).click();
-  await expect(notice).toContainText("No modifications need to be copied.");
+  await expect(notice.locator(".dialog-body")).toHaveText("No modifications need to be copied.");
   await notice.getByRole("button", { name: "OK", exact: true }).click();
   await process(page).getByRole("tab", { name: "Quality", exact: true }).click();
   const flow = process(page).getByRole("textbox", { name: "top_solid_infill_flow_ratio", exact: true });
@@ -106,13 +108,13 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await expect(flow).toHaveValue("1.1");
   await process(page).getByRole("tab", { name: "Speed", exact: true }).click();
   await sync(page).click();
-  await expect(notice).toContainText("No modifications need to be copied.");
+  await expect(notice.locator(".dialog-body")).toHaveText("No modifications need to be copied.");
   await notice.getByRole("button", { name: "OK", exact: true }).click();
   await expect(ask).toHaveCount(0);
   await process(page).getByRole("tab", { name: "Quality", exact: true }).click();
   await sync(page).click();
   await expect(ask).toBeVisible();
-  await expect(ask.getByRole("row").filter({ hasText: "Top surface flow ratio" })).toHaveCount(1);
+  await expect(ask.locator("tr.unsaved-row").filter({ hasText: "Top surface flow ratio" })).toHaveCount(1);
   await ask.getByRole("button", { name: "No", exact: true }).click();
 });
 
