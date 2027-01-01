@@ -199,17 +199,12 @@ impl Catalog {
             }
         }
         for (kind, positions) in &mut order {
-            positions.sort_by(|&left, &right| {
-                let (left, right) = (
-                    &self.records[left].document.name,
-                    &self.records[right].document.name,
-                );
-                if *kind == ProfileKind::Filament {
-                    super::sort_key(left).cmp(&super::sort_key(right))
-                } else {
-                    left.cmp(right)
-                }
-            });
+            match kind {
+                ProfileKind::Filament => positions.sort_by_key(|&position| {
+                    super::sort_key(&self.records[position].document.name)
+                }),
+                _ => positions.sort_by_key(|&position| &self.records[position].document.name),
+            }
         }
         self.selectable_order = order;
     }
