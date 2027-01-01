@@ -30,7 +30,7 @@ mod vendor_install;
 mod vendor_models;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use serde::Deserialize;
 
@@ -81,7 +81,7 @@ pub(super) struct Catalog {
     index: BTreeMap<(Scope, ProfileKind, String), usize>,
     selectable: BTreeMap<(ProfileKind, String), usize>,
     /// Compatibility results per catalog state; cleared wherever records change.
-    pub(in crate::profiles) compatibility_cache: Arc<Mutex<CompatibilityCache>>,
+    pub(in crate::profiles) compatibility_cache: CompatibilityCache,
     /// PresetBundle.cpp:724–758. A selected but unusable bundle leaves a miss.
     pub(super) system_overrides: BTreeMap<(ProfileKind, String), Option<ProjectSettingsRaw>>,
     /// Vendor index name per vendor scope (`VendorProfile::name`).
@@ -101,32 +101,32 @@ pub(super) struct Catalog {
     manifest_sources: Vec<SourceIdentity>,
 }
 
-#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
-pub(in crate::profiles) struct FilamentSelectionKey {
-    pub(in crate::profiles) printer: String,
-    pub(in crate::profiles) process: Option<String>,
-    pub(in crate::profiles) filaments: Vec<String>,
-    pub(in crate::profiles) installed: Vec<String>,
+pub(in crate::profiles) struct CompatibilityCache {
+    pub(in crate::profiles) candidates:
+        Mutex<BTreeMap<usize, super::compatible::checks::Candidate>>,
+    pub(in crate::profiles) exclusions: Mutex<Option<BTreeMap<usize, BTreeSet<String>>>>,
 }
 
-#[derive(Default)]
-pub(in crate::profiles) struct CompatibilityCache {
-    pub(in crate::profiles) candidates: BTreeMap<usize, super::compatible::checks::Candidate>,
-    pub(in crate::profiles) exclusions: Option<BTreeMap<usize, BTreeSet<String>>>,
-    pub(in crate::profiles) filters:
-        BTreeMap<(String, Option<String>), super::compatible::FilteredPresets>,
-    pub(in crate::profiles) compatible_prints: BTreeMap<(String, Option<String>), Option<String>>,
-    pub(in crate::profiles) filament_selections: BTreeMap<FilamentSelectionKey, Vec<String>>,
+impl Default for CompatibilityCache {
+    fn default() -> Self {
+        Self {
+            candidates: Mutex::new(BTreeMap::new()),
+            exclusions: Mutex::new(None),
+        }
+    }
+}
+
+impl Clone for CompatibilityCache {
+    /// A cloned catalog is a separate catalog state and starts with an empty cache.
+    fn clone(&self) -> Self {
+        Self::default()
+    }
 }
 
 impl Catalog {
     pub(in crate::profiles) fn invalidate_compatibility_cache(&mut self) {
-        let mut cache = self.compatibility_cache.lock().unwrap();
-        cache.candidates.clear();
-        cache.exclusions = None;
-        cache.filters.clear();
-        cache.compatible_prints.clear();
-        cache.filament_selections.clear();
+        self.compatibility_cache.candidates.lock().unwrap().clear();
+        *self.compatibility_cache.exclusions.lock().unwrap() = None;
     }
 }
 

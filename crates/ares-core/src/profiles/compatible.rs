@@ -129,17 +129,6 @@ pub(super) fn filter_with_catalog(
     printer: &str,
     process: Option<&str>,
 ) -> Result<FilteredPresets, SliceError> {
-    let key = (printer.to_owned(), process.map(str::to_owned));
-    if let Some(hit) = catalog
-        .compatibility_cache
-        .lock()
-        .unwrap()
-        .filters
-        .get(&key)
-        .cloned()
-    {
-        return Ok(hit);
-    }
     let printer_position =
         selectable_without_missing_parent(catalog, ProfileKind::Machine, printer)?;
     let printer = active_printer(catalog, printer_position)?;
@@ -166,12 +155,6 @@ pub(super) fn filter_with_catalog(
         &excluded,
         &mut result,
     )?;
-    catalog
-        .compatibility_cache
-        .lock()
-        .unwrap()
-        .filters
-        .insert(key, result.clone());
     Ok(result)
 }
 

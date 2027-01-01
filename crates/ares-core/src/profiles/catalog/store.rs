@@ -122,7 +122,7 @@ impl Catalog {
             source_records: Vec::new(),
             index: BTreeMap::new(),
             selectable: BTreeMap::new(),
-            compatibility_cache: std::sync::Arc::new(std::sync::Mutex::new(Default::default())),
+            compatibility_cache: Default::default(),
             system_overrides: BTreeMap::new(),
             vendor_names: Vec::new(),
             vendor_ids: Vec::new(),

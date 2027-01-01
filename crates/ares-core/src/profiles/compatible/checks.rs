@@ -117,9 +117,9 @@ impl Candidate {
     ) -> Result<Self, SliceError> {
         if let Some(hit) = catalog
             .compatibility_cache
+            .candidates
             .lock()
             .unwrap()
-            .candidates
             .get(&position)
             .cloned()
         {
@@ -175,9 +175,9 @@ impl Candidate {
         };
         catalog
             .compatibility_cache
+            .candidates
             .lock()
             .unwrap()
-            .candidates
             .insert(position, candidate.clone());
         Ok(candidate)
     }
@@ -189,9 +189,9 @@ impl Candidate {
 pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<String>> {
     if let Some(hit) = catalog
         .compatibility_cache
+        .exclusions
         .lock()
         .unwrap()
-        .exclusions
         .clone()
     {
         return hit;
@@ -239,7 +239,7 @@ pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<
             }
         }
     }
-    catalog.compatibility_cache.lock().unwrap().exclusions = Some(excluded.clone());
+    *catalog.compatibility_cache.exclusions.lock().unwrap() = Some(excluded.clone());
     excluded
 }
 
