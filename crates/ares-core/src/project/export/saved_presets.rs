@@ -348,12 +348,16 @@ impl<'a> CliUnsliced3mf<'a> {
             geometry::load_with_presets(self.input, self.filename, options, &presets, overrides)?
         };
         diagnostics.extend(std::mem::take(&mut loaded.diagnostics));
+        let embedded_palette = loaded
+            .embedded
+            .as_ref()
+            .is_some_and(|entry| entry.settings.is_some());
         let (objects, project_presets, writer_members) = (
             loaded.objects,
             loaded.project_presets,
             loaded.writer_members,
         );
-        if saved_settings.is_none() {
+        if saved_settings.is_none() && !embedded_palette {
             diagnostics.extend(Project::cli_palette_diagnostics_for_settings(
                 presets.settings,
                 presets.filaments,

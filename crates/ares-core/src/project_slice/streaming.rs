@@ -200,7 +200,7 @@ pub(super) fn slice_cli_project_to_sink(
             downward: None,
             hub_ams: None,
             edits: &crate::plater::NO_EDITS,
-            orientation_diagnostic: None,
+            orientation_diagnostic: context.orientation_diagnostic,
         },
         (metadata, record_moves),
         context,
