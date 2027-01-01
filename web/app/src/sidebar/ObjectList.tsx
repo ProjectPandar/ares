@@ -161,6 +161,7 @@ function ObjectNode({
                 setMenu({
                   at: [event.clientX, event.clientY],
                   volume: volume.id,
+                  instance,
                 });
               }}
             >
