@@ -52,25 +52,32 @@ const poolEntries = () =>
       return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
     });
 
-export async function referencePayload(
-  options: { favourites?: string[]; recent?: string[]; tooltipExpanded?: boolean } = {},
-) {
-  const pool = poolEntries();
+export interface ReferenceOptions {
+  pool?: readonly unknown[];
+  favourites?: string[];
+  recent?: readonly (string | unknown)[];
+  tooltipExpanded?: boolean;
+  userMode?: string;
+}
+
+export async function referencePayload(options: ReferenceOptions = {}) {
+  const pool = options.pool ? [...options.pool] : poolEntries();
+  const recent = (options.recent ?? [])
+    .map((entry) =>
+      typeof entry === "string" ? pool.find((action) => (action as { id?: string }).id === entry) : entry,
+    )
+    .filter(Boolean);
   return {
     command: "list_actions",
     actions: pool,
     favourites: options.favourites ?? [],
-    recent: (options.recent ?? []).map((id) => pool.find((action) => action.id === id)).filter(Boolean),
-    user_mode: "simple",
+    recent,
+    user_mode: options.userMode ?? "simple",
     tooltip_expanded: options.tooltipExpanded ?? true,
   };
 }
 
-export async function openReference(
-  page: Page,
-  query = "",
-  options: { favourites?: string[]; recent?: string[]; tooltipExpanded?: boolean } = {},
-) {
+export async function openReference(page: Page, query = "", options: ReferenceOptions = {}) {
   const payload = await referencePayload(options);
   await page.addInitScript((data) => {
     const host = window as unknown as { wx?: { postMessage: (text: string) => void } };
@@ -116,4 +123,18 @@ export async function patchSpeedDial(page: Page, patch: Record<string, unknown>)
     config.speedDial = { ...((config.speedDial as Record<string, unknown> | undefined) ?? {}), ...value };
     localStorage.setItem("ares.config", JSON.stringify(config));
   }, patch);
+}
+
+export async function speedDialProbe(page: Page) {
+  return page.evaluate(() => {
+    const probe = (window as unknown as { speedDialProbe?: unknown }).speedDialProbe;
+    if (!probe) throw new Error("the Speed Dial probe is missing");
+    return probe as {
+      actions: Record<string, unknown>[];
+      favourites: string[];
+      recent: Record<string, unknown>[];
+      userMode: string;
+      tooltipExpanded: boolean;
+    };
+  });
 }

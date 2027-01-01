@@ -11,6 +11,7 @@ import {
   ready,
   rowTexts,
   rows,
+  speedDialProbe,
 } from "./speedDialSupport";
 
 test("Space opens the Speed Dial on Prepare and Preview, runs a command, clears and closes", async ({ page }) => {
@@ -112,27 +113,37 @@ test("focused text, number, button and open dialog keep Space away from the Spee
 
 test("reference page and Ares page show the same rows, order, texts and heights", async ({ browser }) => {
   mkdirSync(artifacts, { recursive: true });
+  const app = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  await seedFirstRun(app);
+  await ready(app);
+  if ((await app.locator("html").getAttribute("data-theme")) === "dark") {
+    await app.getByRole("button", { name: "Light theme", exact: true }).click();
+  }
+  await openSpace(app);
+  await expect(dialog(app)).toHaveAttribute("data-settings-ready", "true");
+  const probe = await speedDialProbe(app);
+  await closeSpace(app);
   const reference = await browser.newPage({
     viewport: { width: 540, height: 700 },
     userAgent: "Mozilla/5.0 BBL-Slicer",
   });
-  const app = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-  await seedFirstRun(app);
   const result: Record<string, unknown> = {};
 
   for (const [state, query] of [
     ["empty", ""],
     ["typed", "export"],
   ] as const) {
-    const launcher = await openReference(reference, query);
+    const launcher = await openReference(reference, query, {
+      pool: probe.actions,
+      favourites: probe.favourites,
+      recent: probe.recent,
+      userMode: probe.userMode,
+      tooltipExpanded: probe.tooltipExpanded,
+    });
     const referenceRows = await rowTexts(reference, ".row");
     const referenceBox = (await launcher.boundingBox())!;
     await launcher.screenshot({ path: `${artifacts}original-${state}.png` });
 
-    await ready(app);
-    if ((await app.locator("html").getAttribute("data-theme")) === "dark") {
-      await app.getByRole("button", { name: "Light theme", exact: true }).click();
-    }
     await openSpace(app);
     if (query) await input(app).fill(query);
     const appRows = await rowTexts(app, '[data-testid="speed-dial-row"]');

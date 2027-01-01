@@ -30,6 +30,7 @@ test("plates and recent projects are dynamic rows and run their actions", async 
   await expect(page.locator(".object-row.plate-row")).toHaveCount(3);
 
   await openSpace(page);
+  await input(page).fill("Go to Plate");
   const plateRows = page.locator('[data-testid="speed-dial-row"][data-id^="orca_plate_goto:"]');
   await expect(plateRows).toHaveCount(3);
   await expect(plateRows.nth(0)).toContainText("Plate");
@@ -60,13 +61,13 @@ test("plates and recent projects are dynamic rows and run their actions", async 
   await expect(page.locator(".titlebar-title")).toContainText("Renamed Recent");
 
   await openSpace(page);
-  await expect(page.locator(".sd-section").filter({ hasText: "Recent Projects" })).toHaveCount(1);
+  await input(page).fill("Recent Projects");
   const recentRows = page.locator('[data-testid="speed-dial-row"][data-id^="orca_recent_project:"]');
   await expect(recentRows).toHaveCount(2);
   await expect(recentRows.nth(0)).toContainText("Renamed Recent.3mf");
   await expect(recentRows.nth(1)).toContainText("clone-single.3mf");
   await expect(recentRows.nth(0)).toContainText("Recent Projects");
-  await input(page).fill("Renamed Recent");
+  await input(page).fill("Renamed Recent.3mf");
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toHaveAttribute("data-id", "orca_recent_project:Renamed Recent.3mf:orca");
 
@@ -89,4 +90,58 @@ test("plates and recent projects are dynamic rows and run their actions", async 
   await unsaved.getByRole("button", { name: "No", exact: true }).click();
   await expect(page.locator(".titlebar-title")).toContainText("clone-single.3mf");
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+});
+
+test("settings rows jump to the option and an expert option prompts a mode switch", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ready(page);
+  await openSpace(page);
+  await expect(dialog(page)).toHaveAttribute("data-settings-ready", "true");
+  await input(page).fill("Layer height");
+  const layerHeight = page.locator('[data-testid="speed-dial-row"][data-id="orca_setting:layer_height:1"]');
+  await expect(layerHeight).toBeVisible();
+  await expect(layerHeight).toContainText("Layer height");
+  await expect(layerHeight).toContainText("Process : Quality : Layer height");
+  await layerHeight.click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect
+    .poll(() => page.locator('[data-option="layer_height"]').evaluate((field) => field === document.activeElement))
+    .toBe(true);
+
+  await openSpace(page);
+  await input(page).fill("Prune angle");
+  const prune = page.locator('[data-testid="speed-dial-row"][data-id="orca_setting:lightning_prune_angle:1"]');
+  await expect(prune).toBeVisible();
+  await expect(prune).toContainText("Prune angle");
+  await expect(prune).toContainText("Expert");
+  await prune.click();
+  const prompt = page.getByRole("alertdialog", { name: "Switch settings mode" });
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toContainText(
+    '"Prune angle" is a Expert setting. Switch from Simple mode to Expert mode to edit it?',
+  );
+  await prompt.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole("slider", { name: "Settings mode" })).toHaveAttribute(
+    "aria-valuetext",
+    "Simple settings",
+  );
+
+  await openSpace(page);
+  await input(page).fill("Prune angle");
+  await prune.click();
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(page.getByRole("slider", { name: "Settings mode" })).toHaveAttribute(
+    "aria-valuetext",
+    "Expert settings",
+  );
+  await expect
+    .poll(() =>
+      page.locator('[data-option="lightning_prune_angle"]').evaluate((field) => field === document.activeElement),
+    )
+    .toBe(true);
 });

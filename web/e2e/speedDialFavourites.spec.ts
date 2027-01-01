@@ -14,6 +14,7 @@ import {
   rowTexts,
   rows,
   runLauncherCommand,
+  speedDialProbe,
   storedSpeedDial,
 } from "./speedDialSupport";
 
@@ -97,6 +98,7 @@ test("recents, frequency order, detail fold, recent count and the keyboard switc
   await runLauncherCommand(page, "Preferences");
   await page.keyboard.press("Escape");
   await openSpace(page);
+  await expect(dialog(page)).toHaveAttribute("data-settings-ready", "true");
   await expect(page.locator(".sd-section").first()).toHaveText("Recent");
   await expect(rows(page).nth(0)).toHaveAttribute("data-id", "open_preferences");
   await expect(rows(page).nth(1)).toHaveAttribute("data-id", "mode_advanced");
@@ -138,6 +140,10 @@ test("recents, frequency order, detail fold, recent count and the keyboard switc
   await page.reload();
   await ready(page);
   await openSpace(page);
+  await expect(dialog(page)).toHaveAttribute("data-settings-ready", "true");
+  await page.getByTestId("speed-dial-list").evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
   const modeRows = page.locator('[data-testid="speed-dial-row"][data-id^="mode_"]');
   await expect(modeRows).toHaveCount(3);
   await expect(modeRows.nth(0)).toHaveAttribute("data-id", "mode_expert");
@@ -161,20 +167,7 @@ test("recents, frequency order, detail fold, recent count and the keyboard switc
 test("reference page and Ares show the same favourites and recent state", async ({ browser }) => {
   mkdirSync(artifacts, { recursive: true });
   const now = Math.floor(Date.now() / 1000);
-  const options = {
-    favourites: ["open_preferences", "mode_advanced"],
-    recent: ["open_preferences", "mode_advanced"],
-    tooltipExpanded: false,
-  };
-  const reference = await browser.newPage({
-    viewport: { width: 540, height: 700 },
-    userAgent: "Mozilla/5.0 BBL-Slicer",
-  });
-  const launcher = await openReference(reference, "", options);
-  const referenceRows = await rowTexts(reference, ".row");
-  const referenceBox = (await launcher.boundingBox())!;
-  await launcher.screenshot({ path: `${artifacts}original-s2.png` });
-
+  const favourites = ["open_preferences", "mode_advanced"];
   const app = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   await seedFirstRun(app);
   await app.addInitScript(
@@ -190,7 +183,7 @@ test("reference page and Ares show the same favourites and recent state", async 
       localStorage.setItem("ares.config", JSON.stringify(config));
     },
     {
-      favourites: options.favourites,
+      favourites,
       stats: { open_preferences: { count: 1, last: now }, mode_advanced: { count: 1, last: now - 60 } },
       tooltipExpanded: false,
     },
@@ -200,6 +193,22 @@ test("reference page and Ares show the same favourites and recent state", async 
     await app.getByRole("button", { name: "Light theme", exact: true }).click();
   }
   await openSpace(app);
+  await expect(dialog(app)).toHaveAttribute("data-settings-ready", "true");
+  const probe = await speedDialProbe(app);
+  const reference = await browser.newPage({
+    viewport: { width: 540, height: 700 },
+    userAgent: "Mozilla/5.0 BBL-Slicer",
+  });
+  const launcher = await openReference(reference, "", {
+    pool: probe.actions,
+    favourites: probe.favourites,
+    recent: probe.recent,
+    userMode: probe.userMode,
+    tooltipExpanded: probe.tooltipExpanded,
+  });
+  const referenceRows = await rowTexts(reference, ".row");
+  const referenceBox = (await launcher.boundingBox())!;
+  await launcher.screenshot({ path: `${artifacts}original-s2.png` });
   const appRows = await rowTexts(app, '[data-testid="speed-dial-row"]');
   const appBox = (await dialog(app).boundingBox())!;
   await dialog(app).screenshot({ path: `${artifacts}ares-s2.png` });
