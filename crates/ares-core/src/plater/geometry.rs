@@ -209,7 +209,12 @@ impl PlaterSession {
         Ok(added_objects)
     }
 
-    fn apply_too_large_entry(&mut self, object: usize, entry: ModelTooLarge, answer: bool) {
+    pub(super) fn apply_too_large_entry(
+        &mut self,
+        object: usize,
+        entry: ModelTooLarge,
+        answer: bool,
+    ) {
         if entry.scale_mesh {
             scale_object_mesh(&mut self.project, object, (1.0 / entry.ratio) as f32);
             return;

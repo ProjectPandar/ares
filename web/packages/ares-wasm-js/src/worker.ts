@@ -432,6 +432,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handleModelFile(request, sessions, modelFiles, preparedGeometry);
     case "platerPrimitiveSizeFields":
     case "platerSetPartType":
+    case "platerConvertUnitQuestions":
       return handlePlaterMisc(request, sessions);
     case "platerObjectTable":
     case "platerObjectTableSidePanel":

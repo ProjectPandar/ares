@@ -70,14 +70,6 @@ export interface CadImportOptions {
   splitCompound: boolean;
 }
 
-/** Ares scene data returned by `loadScene` (GLCanvas3D volumes, 3DBed plate source). */
-export type ReplaceAllStatus = {
-  object: number;
-  volume: number;
-  name: string;
-  outcome: "replaced" | "skippedMissing" | "skippedSameFile" | "skippedFailed";
-};
-
 export type ConversionType = "fromInches" | "toInches" | "fromMeters" | "toMeters";
 
 export type PrimitiveShape = "Cube" | "Cylinder" | "Sphere" | "Cone" | "Disc" | "Torus";

@@ -246,6 +246,21 @@ impl PlateList {
         }
     }
 
+    /// Object positions changed (Convert units removes and appends objects): keep every
+    /// plate's `(object, instance)` entries pointing at the same objects.
+    pub(super) fn reindex_objects(&mut self, mapping: &[usize]) {
+        for plate in self.plates.iter_mut().chain([&mut self.unprintable]) {
+            plate.instances = std::mem::take(&mut plate.instances)
+                .into_iter()
+                .map(|(object, instance)| (mapping[object], instance))
+                .collect();
+            plate.outside = std::mem::take(&mut plate.outside)
+                .into_iter()
+                .map(|(object, instance)| (mapping[object], instance))
+                .collect();
+        }
+    }
+
     /// `PartPlateList::clear()` (`PartPlate.cpp:6454-6499`, `delete_plates` false): every plate and
     /// the unprintable plate lose their instances; `PartPlate::clear` (`:4173-4184`) keeps the plates'
     /// locks and settings.

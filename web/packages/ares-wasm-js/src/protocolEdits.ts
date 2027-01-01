@@ -69,7 +69,13 @@ export type PlaterEdit =
   | PrimitiveEdit
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
-  | { op: "convertUnits"; objects: readonly number[]; volumes: readonly number[]; conversion: ConversionType }
+  | {
+      op: "convertUnits";
+      objects: readonly number[];
+      volumes: readonly number[];
+      conversion: ConversionType;
+      answers: readonly boolean[];
+    }
   | PlaterAlignEdit
   | { op: "fillBedWithCopies" | "fillBedWithInstances"; object: number; instance: number; settings: ArrangeSettings }
   | DropEdit

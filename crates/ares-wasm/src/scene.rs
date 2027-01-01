@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use ares_core::{
-    Model, ModelFileInfo, Project, ProjectObject, ProjectVolumeType, SliceError, Transform3d,
+    Model, ModelFileInfo, Project, ProjectObject, ProjectVolumeType, SliceError, StlUnit,
+    Transform3d,
 };
 mod model_file;
 pub use model_file::scene_from_bytes_named;
@@ -191,8 +192,8 @@ pub(super) fn pack_project_scene(
                             options: project.volume_options_for_id(index, volume.id()),
                             precise_seam: volume.precise_seam().map(|seam| seam.wire()),
                             source_file: volume.source_file(),
-                            source_in_inches: volume.is_converted_from_inches(),
-                            source_in_meters: volume.is_converted_from_meters(),
+                            source_in_inches: volume.converted_from() == Some(StlUnit::Inches),
+                            source_in_meters: volume.converted_from() == Some(StlUnit::Meters),
                             is_text: volume.is_text().then_some(true),
                             is_svg: volume.is_svg().then_some(true),
                             health: SceneHealth::of(volume.mesh_health()),

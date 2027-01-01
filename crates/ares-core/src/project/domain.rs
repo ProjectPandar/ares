@@ -388,6 +388,14 @@ impl ProjectVolume {
         &self.source_provenance.input_file
     }
 
+    pub fn source_object_index(&self) -> i32 {
+        self.source_provenance.object_index
+    }
+
+    pub fn source_volume_index(&self) -> i32 {
+        self.source_provenance.volume_index
+    }
+
     pub(in crate::project) fn detach_mesh_geometry(&mut self) {
         std::sync::Arc::make_mut(&mut self.mesh.geometry);
     }
@@ -427,14 +435,6 @@ impl ProjectVolume {
     }
 
     /// The original unit if this volume was converted to millimeters.
-    pub fn is_converted_from_inches(&self) -> bool {
-        self.source_provenance.converted_from_inches
-    }
-
-    pub fn is_converted_from_meters(&self) -> bool {
-        self.source_provenance.converted_from_meters
-    }
-
     pub fn converted_from(&self) -> Option<StlUnit> {
         if self.source_provenance.converted_from_inches {
             Some(StlUnit::Inches)

@@ -2,6 +2,7 @@ import type { ConversionType, Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
+import { answerTooLarge } from "./modelFileQuestions";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 export const CONVERSIONS: readonly {
@@ -82,12 +83,37 @@ export async function convertUnits(targets: readonly FilamentSelection[], conver
   if (!objects.length) return;
   takeSnapshot(action.snapshot);
   try {
-    const layout = await plater.convertUnits(objects, volumes, conversion);
+    const questions = await plater.convertUnitQuestions(objects, volumes, conversion);
+    if (useApp.getState().plater !== plater) return;
+    const answers = await answerTooLarge(questions);
+    if (useApp.getState().plater !== plater) return;
+    const layout = await plater.convertUnits(objects, volumes, conversion, answers);
     if (useApp.getState().plater !== plater) return;
     const refreshed = await applyRefreshed(plater, layout, currentPlate);
     if (!refreshed) {
       await discardSnapshot();
       return;
+    }
+    // `Plater::convert_unit` selects the converted objects, or the converted volumes of the
+    // last object (`Plater.cpp:19519-19529`).
+    if (volumeMode) {
+      const object = refreshed.objects.at(-1);
+      const selected = volumes.flatMap((volume) => {
+        const target = object?.volumes[volume];
+        return object && target ? [{ object: object.id, volume: target.id }] : [];
+      });
+      useApp.setState({
+        selectedObject: object?.id ?? null,
+        selectedInstance: null,
+        filamentSelection: selected,
+      });
+    } else {
+      const selected = refreshed.objects.slice(-objects.length).map(({ id }) => ({ object: id }));
+      useApp.setState({
+        selectedObject: selected[0]?.object ?? null,
+        selectedInstance: null,
+        filamentSelection: selected,
+      });
     }
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();

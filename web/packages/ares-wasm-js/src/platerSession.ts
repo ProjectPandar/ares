@@ -221,11 +221,25 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     this.edit({ op: "splitToParts", object, volume, keepPainting });
   centerObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "centerObject", object });
   centerObjects = (objects: readonly number[]): Promise<PlaterLayout> => this.edit({ op: "centerObjects", objects });
+  async convertUnitQuestions(
+    objects: readonly number[],
+    volumes: readonly number[],
+    conversion: import("./types.js").ConversionType,
+  ): Promise<import("./types.js").GeometryQuestion[]> {
+    return (await this.request({
+      kind: "platerConvertUnitQuestions",
+      sessionId: this.sessionId,
+      objects,
+      volumes,
+      conversion,
+    })) as import("./types.js").GeometryQuestion[];
+  }
   convertUnits = (
     objects: readonly number[],
     volumes: readonly number[],
     conversion: import("./types.js").ConversionType,
-  ): Promise<PlaterLayout> => this.edit({ op: "convertUnits", objects, volumes, conversion });
+    answers: readonly boolean[],
+  ): Promise<PlaterLayout> => this.edit({ op: "convertUnits", objects, volumes, conversion, answers });
   align = (
     alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top",
     objects: readonly number[],

@@ -9,6 +9,7 @@ import type {
   PresetKind,
   LayerHeightProfileEdit,
   CoordinateType,
+  ConversionType,
   InstanceKey,
   PrimitiveShape,
 } from "./types.js";
@@ -528,6 +529,14 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerCenterOfMassFree"; sessionId: number; markerId: number }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
+  | {
+      id: number;
+      kind: "platerConvertUnitQuestions";
+      sessionId: number;
+      objects: readonly number[];
+      volumes: readonly number[];
+      conversion: ConversionType;
+    }
   | SetPartTypeRequest
   | ModelFileRequest
   | GeometryFileReadRequest

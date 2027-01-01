@@ -1,11 +1,14 @@
 //! Object menu Transform ▸ Convert units (`ModelObject::convert_units`, `Model.cpp:2013-2077`).
 
+use serde::Deserialize;
+
 use crate::SliceError;
 
 use super::shared_mesh::scale_volume_for_conversion;
 use super::{Project, ProjectVolume};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ConversionType {
     ToInches,
     FromInches,
@@ -14,16 +17,6 @@ pub enum ConversionType {
 }
 
 impl ConversionType {
-    pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "toInches" | "CONV_TO_INCH" => Some(Self::ToInches),
-            "fromInches" | "CONV_FROM_INCH" => Some(Self::FromInches),
-            "toMeters" | "CONV_TO_METER" => Some(Self::ToMeters),
-            "fromMeters" | "CONV_FROM_METER" => Some(Self::FromMeters),
-            _ => None,
-        }
-    }
-
     fn factor(self) -> f32 {
         match self {
             Self::FromInches => 25.4,
@@ -44,17 +37,20 @@ impl ConversionType {
 }
 
 impl Project {
+    /// `ModelObject::convert_units` for every selected object followed by the
+    /// remove-and-append order of `Plater::convert_unit` (`Plater.cpp:19499-19529`).
+    /// Returns the new object positions of the converted objects, in their original order.
     pub(crate) fn convert_units(
         &mut self,
         objects: &[usize],
         volumes: &[usize],
         conversion: ConversionType,
-    ) -> Result<bool, SliceError> {
+    ) -> Result<Vec<usize>, SliceError> {
         let mut selected = objects.to_vec();
         selected.sort_unstable();
         selected.dedup();
         if selected.is_empty() {
-            return Ok(false);
+            return Ok(Vec::new());
         }
         for &object in &selected {
             let item = self
@@ -66,37 +62,60 @@ impl Project {
             }
         }
         let factor = conversion.factor();
-        let mut changed = false;
         for (position, &object_index) in selected.iter().enumerate() {
             let volume_count = self.objects[object_index].volumes.len();
-            let candidates: Vec<usize> = if volumes.is_empty() {
-                (0..volume_count).collect()
-            } else {
-                volumes.to_vec()
-            };
-            let selected_volumes: Vec<usize> = candidates
-                .into_iter()
-                .filter(|&index| {
-                    !self.objects[object_index].volumes[index]
-                        .mesh
-                        .triangles()
-                        .is_empty()
-                })
-                .collect();
-            for &volume_index in &selected_volumes {
+            let selected_volumes = |index: usize| volumes.is_empty() || volumes.contains(&index);
+            for volume_index in 0..volume_count {
                 let volume = &mut self.objects[object_index].volumes[volume_index];
-                scale_volume_for_conversion(volume, factor);
-                conversion.apply_provenance(volume);
+                if volume.mesh.triangles().is_empty() {
+                    continue;
+                }
                 // `Plater::convert_unit` reverses obj_idxs before ModelObject::convert_units
                 // fills new_objects and reverses them back.
                 volume.source_provenance.object_index = (selected.len() - 1 - position) as i32;
                 volume.source_provenance.volume_index = volume_index as i32;
-                changed = true;
+                if selected_volumes(volume_index) {
+                    scale_volume_for_conversion(volume, factor);
+                    conversion.apply_provenance(volume);
+                }
             }
-            if !selected_volumes.is_empty() {
-                self.objects[object_index].brim_points.clear();
+            self.objects[object_index].brim_points.clear();
+        }
+        let selected_objects = selected.clone();
+        let old_count = self.objects.len();
+        let mut kept = Vec::with_capacity(old_count);
+        let mut moved = Vec::with_capacity(selected.len());
+        let mut replaced_ids = Vec::with_capacity(selected.len());
+        for (index, mut object) in std::mem::take(&mut self.objects).into_iter().enumerate() {
+            if selected_objects.binary_search(&index).is_ok() {
+                let old_id = object.id;
+                let new_id = self.allocate_object_id();
+                let first_volume = self.allocate_volume_ids(object.volumes.len());
+                for (volume_index, volume) in object.volumes.iter_mut().enumerate() {
+                    volume.id = first_volume.saturating_add(volume_index as u32);
+                }
+                object.id = new_id;
+                for instance in &mut object.instances {
+                    instance.object_id = new_id;
+                }
+                for instance in &mut object.import_instances {
+                    instance.object_id = new_id;
+                }
+                replaced_ids.push((old_id, new_id));
+                moved.push(object);
+            } else {
+                kept.push(object);
             }
         }
-        Ok(changed)
+        let new_indices: Vec<usize> = (kept.len()..kept.len() + moved.len()).collect();
+        kept.extend(moved);
+        self.objects = kept;
+        for model in &mut self.models {
+            for (old_id, new_id) in &replaced_ids {
+                model.object_ids.retain(|id| id != old_id);
+                model.object_ids.push(*new_id);
+            }
+        }
+        Ok(new_indices)
     }
 }

@@ -190,7 +190,6 @@ pub use options::{LexicalError, cli_int_vector_element, nil_sentinel_serializati
 pub use plater::{
     GroundFace, GroundFaceOutcome, OrientationCost, OrientationDiagnostic, OrientationReport,
 };
-pub use plater::{ReplaceAllOutcome, ReplaceAllStatus};
 pub use profiles::Placement;
 pub use profiles::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
@@ -242,9 +241,9 @@ pub use project::{
     CliModelLoad, CliSavedSlicedProject, CliTransformTarget, CliUnsliced3mf, ConfigSubstitution,
     CustomGCodeInfo, CustomGCodeMode, ImportedStl, LayerConfigRange, LayerRangeBoundSide,
     LoadStrategy, LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo,
-    ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType,
-    ProcessSettingsClipboard, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject,
-    ProjectVolume, ProjectVolumeType, SavedPrinterIdentity, SavedSlicedReplacement,
+    ModelTooLarge, ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d,
+    PreciseSeamType, ProcessSettingsClipboard, Project, ProjectInstance, ProjectMesh, ProjectModel,
+    ProjectObject, ProjectVolume, ProjectVolumeType, SavedPrinterIdentity, SavedSlicedReplacement,
     SavedStlExportOptions, SettingsArrange, StlArrangeOptions, StlExport, StlUnit, ThreeMfImport,
     ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput,
     UpwardMachineSource, WindowStlExport, WindowStlFile, WindowStlTarget, apply_cli_transforms,

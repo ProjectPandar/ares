@@ -150,7 +150,12 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "centerObjects":
       return session.centerObjects(Uint32Array.from(edit.objects));
     case "convertUnits":
-      return session.convertUnits(Uint32Array.from(edit.objects), Uint32Array.from(edit.volumes), edit.conversion);
+      return session.convertUnits(
+        Uint32Array.from(edit.objects),
+        Uint32Array.from(edit.volumes),
+        edit.conversion,
+        JSON.stringify(edit.answers),
+      );
     case "align":
       return "instances" in edit
         ? session.alignInstances(
@@ -420,6 +425,7 @@ type MiscRequest = Extract<
     kind:
       | "platerPrimitiveSizeFields"
       | "platerSetPartType"
+      | "platerConvertUnitQuestions"
       | "platerArrangeSettings"
       | "platerShownArrangeSettings"
       | "platerTakeSnapshot"
@@ -435,6 +441,19 @@ export function handlePlaterMisc(
 ): [unknown, Transferable[]] {
   if (request.kind === "platerPrimitiveSizeFields" || request.kind === "platerSetPartType")
     return handlePlaterPrimitive(request, sessions);
+  if (request.kind === "platerConvertUnitQuestions") {
+    const active = sessionFor(request.sessionId, sessions);
+    return [
+      JSON.parse(
+        active.convertUnitQuestions(
+          Uint32Array.from(request.objects),
+          Uint32Array.from(request.volumes),
+          request.conversion,
+        ),
+      ),
+      [],
+    ];
+  }
   if (request.kind === "platerArrangeSettings" || request.kind === "platerShownArrangeSettings")
     return handlePlaterArrangeSettings(request, sessions);
   return handlePlaterSnapshots(request, sessions);

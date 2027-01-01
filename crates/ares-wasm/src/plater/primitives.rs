@@ -115,17 +115,38 @@ impl PlaterSession {
     }
     /// Object menu Transform ▸ Convert units (`Plater::convert_unit`, `Plater.cpp:19499-19529`):
     /// `objects` are scene object indexes, `volumes` volume indexes when parts are selected.
+    #[wasm_bindgen(js_name = convertUnitQuestions)]
+    pub fn convert_unit_questions(
+        &self,
+        objects: Vec<usize>,
+        volumes: Vec<usize>,
+        conversion: &str,
+    ) -> Result<String, JsValue> {
+        let conversion = conversion_type(conversion)?;
+        let questions = self
+            .session
+            .convert_unit_questions(&objects, &volumes, conversion)
+            .map_err(js_error)?;
+        serde_json::to_string(&questions).map_err(js_error)
+    }
+
     #[wasm_bindgen(js_name = convertUnits)]
     pub fn convert_units(
         &mut self,
         objects: Vec<usize>,
         volumes: Vec<usize>,
         conversion: &str,
+        answers_json: &str,
     ) -> Result<bool, JsValue> {
-        let conversion = ares_core::ConversionType::from_name(conversion)
-            .ok_or_else(|| js_error(format!("unknown unit conversion {conversion}")))?;
+        let conversion = conversion_type(conversion)?;
+        let answers: Vec<bool> = serde_json::from_str(answers_json).map_err(js_error)?;
         self.session
-            .convert_units(&objects, &volumes, conversion)
+            .convert_units(&objects, &volumes, conversion, &answers)
             .map_err(js_error)
     }
+}
+
+fn conversion_type(conversion: &str) -> Result<ares_core::ConversionType, JsValue> {
+    serde_json::from_value(serde_json::Value::String(conversion.to_owned()))
+        .map_err(|_| js_error(format!("unknown unit conversion {conversion}")))
 }
