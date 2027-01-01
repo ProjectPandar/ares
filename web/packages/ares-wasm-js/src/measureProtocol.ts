@@ -12,6 +12,7 @@ export type MeasureWorkerRequest =
       selected: number[];
       useInches: boolean;
       selectionMode: "instance" | "volume";
+      frame?: "prepare" | "assemble";
     }
   | { id: number; kind: "platerMeasureClose" | "platerMeasureState"; sessionId: number }
   | {
@@ -40,6 +41,7 @@ export type MeasureWorkerRequest =
       selected: number[];
       useInches?: boolean;
       selectionMode: "instance" | "volume";
+      frame?: "prepare" | "assemble";
     }
   | { id: number; kind: "platerAssembleSetMode"; sessionId: number; mode: "face" | "point" }
   | { id: number; kind: "platerAssembleAction"; sessionId: number; action: string; value: number }

@@ -68,7 +68,7 @@ pub(super) fn coordinate_type(value: &str) -> Result<CoordinateType, JsValue> {
 }
 
 /// The view an edit belongs to: `"prepare"` (also when absent) or `"assemble"`.
-pub(super) fn selection_frame(value: Option<&str>) -> Result<SelectionFrame, JsValue> {
+pub(crate) fn selection_frame(value: Option<&str>) -> Result<SelectionFrame, JsValue> {
     match value {
         None | Some("prepare") => Ok(SelectionFrame::Prepare),
         Some("assemble") => Ok(SelectionFrame::Assemble),

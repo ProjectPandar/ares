@@ -7,6 +7,7 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
+pub(crate) use coordinates::selection_frame;
 
 mod align;
 mod coordinates;

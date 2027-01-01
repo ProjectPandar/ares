@@ -100,7 +100,16 @@ function Bar({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-const ASSEMBLY_GIZMOS = GIZMOS.filter(([name]) => ["Move", "Rotate", "Color Painting"].includes(name));
+const ASSEMBLY_GIZMOS = GIZMOS.filter(([name]) =>
+  ["Move", "Rotate", "Color Painting", "Measure", "Assemble"].includes(name),
+);
+
+/** GLGizmoMeasure.cpp:548-562, GLGizmoAssembly.cpp:62-78: ratio 1 within 1e-2 and 1/2 volumes. */
+export function canOpenAssemblyTool(mode: GizmoMode, volumes: number, ratio: number) {
+  if (mode === "measure") return Math.abs(ratio - 1) < 1e-2 && volumes >= 1;
+  if (mode === "assemble") return Math.abs(ratio - 1) < 1e-2 && volumes >= 2;
+  return true;
+}
 
 /** `get_selectable_idxs` in the assembly view (GLGizmosManager.cpp:91-102): always there, grey while a tool cannot open. */
 export function AssemblyGizmoBar({
@@ -112,6 +121,10 @@ export function AssemblyGizmoBar({
 }) {
   const selected = useApp((state) => state.selectedObject);
   const filaments = useApp((state) => activeFilamentNames(state.presetSelection, state.scene).length);
+  const scene = useApp((state) => state.scene);
+  const selection = useApp((state) => state.filamentSelection);
+  const ratio = useApp((state) => state.assembleExplosionRatio);
+  const volumes = measureTargets(scene, selection).length;
   return (
     <div className="assembly-tools">
       <Bar name="Gizmos">
@@ -120,11 +133,15 @@ export function AssemblyGizmoBar({
           return (
             <Item
               key={name}
-              name={name}
+              name={name === "Assemble" ? "Assembly" : name}
               title={`${name} [${key}]`}
               icon={file}
               themePair
-              enabled={selected !== null && (mode !== "mmuSegmentation" || filaments > 1)}
+              enabled={
+                mode === "measure" || mode === "assemble"
+                  ? canOpenAssemblyTool(mode, volumes, ratio)
+                  : selected !== null && (mode !== "mmuSegmentation" || filaments > 1)
+              }
               pressed={gizmo === mode}
               onClick={() => onGizmo(gizmo === mode ? null : mode)}
             />

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyLayout } from "../../state/plates";
 import { storedConfig, saveConfig } from "../../state/persistence";
 import { useApp } from "../../state/store";
+import { editFrame } from "../../state/plates";
 import { discardSnapshot, enterGizmo, leaveGizmo, takeSnapshot } from "../../state/undoRedo";
 import type { Viewport } from "../Viewport";
 import { gripperPoint } from "./gripper";
@@ -58,7 +59,12 @@ export function MeasureTool({ viewport, onClose }: { viewport: Viewport | null; 
     const open = async () => {
       try {
         const next = await busy(() =>
-          plater.measureOpen(triplesRef.current, storedConfig.useInches ?? false, selectionModeRef.current),
+          plater.measureOpen(
+            triplesRef.current,
+            storedConfig.useInches ?? false,
+            selectionModeRef.current,
+            editFrame(),
+          ),
         );
         if (!cancelled) setState(next);
       } catch (reason) {

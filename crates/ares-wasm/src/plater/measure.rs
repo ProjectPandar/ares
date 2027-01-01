@@ -46,13 +46,14 @@ impl PlaterSession {
         selected: Vec<u32>,
         use_inches: bool,
         selection_mode: &str,
+        frame: Option<String>,
     ) -> Result<String, JsValue> {
         self.session
             .measure_open(
                 &selected,
                 use_inches,
                 parse_selection_mode(selection_mode)?,
-                SelectionFrame::Prepare,
+                super::transform::selection_frame(frame.as_deref())?,
             )
             .map_err(js_error)
     }
@@ -132,13 +133,14 @@ impl PlaterSession {
         selected: Vec<u32>,
         use_inches: bool,
         selection_mode: &str,
+        frame: Option<String>,
     ) -> Result<String, JsValue> {
         self.session
             .assemble_open(
                 &selected,
                 use_inches,
                 parse_selection_mode(selection_mode)?,
-                SelectionFrame::Prepare,
+                super::transform::selection_frame(frame.as_deref())?,
             )
             .map_err(js_error)
     }

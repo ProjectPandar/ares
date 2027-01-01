@@ -24,6 +24,7 @@ export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
     selected: number[],
     useInches: boolean,
     selectionMode: "instance" | "volume",
+    frame: "prepare" | "assemble" = "prepare",
   ): Promise<MeasureState> {
     return (await this.request({
       kind: "platerMeasureOpen",
@@ -31,6 +32,7 @@ export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
       selected,
       useInches,
       selectionMode,
+      frame,
     })) as MeasureState;
   }
 
@@ -76,6 +78,7 @@ export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
     selected: number[],
     useInches: boolean,
     selectionMode: "instance" | "volume",
+    frame: "prepare" | "assemble" = "prepare",
   ): Promise<MeasureState> {
     return (await this.request({
       kind: "platerAssembleOpen",
@@ -83,6 +86,7 @@ export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
       selected,
       useInches,
       selectionMode,
+      frame,
     })) as MeasureState;
   }
 

@@ -5,6 +5,7 @@ import { applyLayout } from "../../state/plates";
 import { showToolError } from "../../state/toolError";
 import { storedConfig } from "../../state/persistence";
 import { useApp } from "../../state/store";
+import { editFrame } from "../../state/plates";
 import { discardSnapshot, enterGizmo, leaveGizmo, takeSnapshot } from "../../state/undoRedo";
 import type { Viewport } from "../Viewport";
 import { gripperPoint } from "./gripper";
@@ -64,7 +65,7 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
     void (async () => {
       try {
         const next = await busy(() =>
-          plater.assembleOpen(triplesRef.current, storedConfig.useInches ?? false, modeRef.current),
+          plater.assembleOpen(triplesRef.current, storedConfig.useInches ?? false, modeRef.current, editFrame()),
         );
         if (!cancelled) setState(next);
       } catch (reason) {

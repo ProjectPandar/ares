@@ -18,7 +18,9 @@ import { bedFromSettings } from "./bedShape";
 import type { ViewPreset, ZoomTarget } from "./camera";
 import type { GizmoMode } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
-import { AssemblyGizmoBar, PlaterToolbar } from "./PlaterToolbar";
+import { AssemblyGizmoBar, PlaterToolbar, canOpenAssemblyTool } from "./PlaterToolbar";
+import { MeasureTool } from "./measure/MeasureTool";
+import { AssemblyTool } from "./measure/AssemblyTool";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { AssemblyControl, clampRatio } from "./AssemblyControl";
 import { AssemblyFilaments } from "./AssemblyFilaments";
@@ -119,7 +121,8 @@ export function ViewportView({
   // to Preview (gizmos.reset_all_states, Plater.cpp:12789-12793).
   if (
     gizmo &&
-    ((assembleView && !["move", "rotate", "mmuSegmentation"].includes(gizmo)) ||
+    ((assembleView && !["move", "rotate", "mmuSegmentation", "measure", "assemble"].includes(gizmo)) ||
+      (assembleView && (gizmo === "measure" || gizmo === "assemble") && Math.abs(assembleExplosionRatio - 1) >= 1e-2) ||
       (selected === null && gizmo !== "measure") ||
       !shown)
   )
@@ -194,8 +197,15 @@ export function ViewportView({
     const instance = viewport;
     const canGizmo = (mode: GizmoMode) => {
       const state = useApp.getState();
-      if (mode === "measure") return measureTargets(state.scene, state.filamentSelection).length > 0;
-      if (mode === "assemble") return measureTargets(state.scene, state.filamentSelection).length >= 2;
+      if (mode === "measure" || mode === "assemble") {
+        if (state.assembleView)
+          return canOpenAssemblyTool(
+            mode,
+            measureTargets(state.scene, state.filamentSelection).length,
+            state.assembleExplosionRatio,
+          );
+        return measureTargets(state.scene, state.filamentSelection).length >= (mode === "assemble" ? 2 : 1);
+      }
       const object = state.scene?.objects.find(({ id }) => id === state.selectedObject);
       return (
         state.selectedObject !== null &&
@@ -609,6 +619,12 @@ export function ViewportView({
           assembleView={assembleView}
           onAssembleView={(on) => useApp.setState({ assembleView: on })}
         />
+      )}
+      {editable && assembleView && gizmo === "measure" && scene && (
+        <MeasureTool viewport={viewport} onClose={() => setGizmo(null)} />
+      )}
+      {editable && assembleView && gizmo === "assemble" && scene && (
+        <AssemblyTool viewport={viewport} onClose={() => setGizmo(null)} />
       )}
       {editable && assembleView && gizmo === "mmuSegmentation" && assembleObject && (
         <ColorPaintingPanel key={assembleObject.id} object={assembleObject} onClose={() => setGizmo(null)} />

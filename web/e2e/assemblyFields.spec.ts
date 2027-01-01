@@ -234,10 +234,10 @@ test("Measure and Assembly require explosion ratio 1 in the assembly view", asyn
   await ratio.press("Enter");
   await expect(measure).toBeEnabled();
   await measure.click();
-  await expect(host(page)).toHaveAttribute("data-gizmo", /measure/);
+  await expect(measure).toHaveAttribute("aria-pressed", "true");
   await ratio.fill("2");
   await ratio.press("Enter");
-  await expect(host(page)).not.toHaveAttribute("data-gizmo");
+  await expect(measure).toHaveAttribute("aria-pressed", "false");
   await expect(measure).toBeDisabled();
   await ratio.fill("1");
   await ratio.press("Enter");

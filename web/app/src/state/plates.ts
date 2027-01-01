@@ -190,7 +190,7 @@ export async function lockPlate(index: number, locked: boolean) {
 }
 
 type Vec3 = [number, number, number];
-const editFrame = () => (useApp.getState().assembleView ? "assemble" : "prepare");
+export const editFrame = () => (useApp.getState().assembleView ? "assemble" : "prepare");
 
 /** One `transformSelection` call for a whole selection (Selection::translate/rotate/scale_and_translate). */
 export async function transformSelection(
