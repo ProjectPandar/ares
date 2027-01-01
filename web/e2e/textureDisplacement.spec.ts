@@ -372,6 +372,73 @@ test("More settings exposes the layer's advanced controls and saves them", async
   expect((layers.find((item) => item.slot === 1) as unknown as { blend_mode: number }).blend_mode).toBe(4);
 });
 
+test("Colors is disabled for a grey picture and drives Mix filaments, Mixed colors and Denoise", async ({ page }) => {
+  test.setTimeout(300_000);
+  const work = fresh("texture-displacement", "colors");
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  let panel = texturePanel(page);
+  await panel.getByRole("button", { name: "More settings", exact: true }).click();
+  const greyColors = panel.getByRole("checkbox", { name: "Colors", exact: true });
+  await expect(greyColors).toBeDisabled();
+  await expect(greyColors).toHaveAttribute(
+    "title",
+    "This texture is a grayscale height map, so it has no colors to apply. Import a color image to use this.",
+  );
+  await expect(panel.getByRole("checkbox", { name: "Mix filaments", exact: true })).toHaveCount(0);
+  // The coloured window project: Colors on, Mix filaments on, Mixed colors 8 and Denoise 2.
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[2].input}`);
+  await openTextureTool(page, /tetra/i);
+  panel = texturePanel(page);
+  await panel.getByRole("button", { name: "More settings", exact: true }).click();
+  const colors = panel.getByRole("checkbox", { name: "Colors", exact: true });
+  const mix = panel.getByRole("checkbox", { name: "Mix filaments", exact: true });
+  const mixed = panel.getByRole("textbox", { name: "Mixed colors", exact: true });
+  const denoise = panel.getByRole("textbox", { name: "Denoise", exact: true });
+  await expect(colors).toBeEnabled();
+  await expect(colors).toBeChecked();
+  await expect(colors).toHaveAttribute(
+    "title",
+    "Prints the painted area in the texture's colors as well as its relief. Each color is matched to the nearest of your loaded filaments; anything you did not paint keeps the object's own.",
+  );
+  await expect(mix).toBeChecked();
+  await expect(mixed).toHaveValue("8");
+  await expect(denoise).toHaveValue("2");
+  await colors.uncheck();
+  await expect(mix).toHaveCount(0);
+  await expect(mixed).toHaveCount(0);
+  await expect(denoise).toHaveCount(0);
+  await colors.check();
+  await expect(mix).toBeVisible();
+  await mix.uncheck();
+  await expect(mixed).toHaveCount(0);
+  await expect(denoise).toBeVisible();
+  await mix.check();
+  await expect(mixed).toBeVisible();
+  const setField = async (label: string, value: string) => {
+    await panel.getByRole("button", { name: `Edit ${label}`, exact: true }).click();
+    const field = panel.getByRole("textbox", { name: label, exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  };
+  await setField("Mixed colors", "4");
+  await expect(mixed).toHaveValue("4");
+  await setField("Denoise", "1");
+  await expect(denoise).toHaveValue("1");
+  await setField("Mixed colors", "99");
+  await expect(mixed).toHaveValue("28");
+  await setField("Mixed colors", "4");
+  const saved = `${work}colours.3mf`;
+  await saveProjectAs(page, saved);
+  const state = textureState(saved);
+  expect(state.layers[0]).toMatchObject({ color_enabled: true });
+  expect(state.options).toMatchObject({ color_mix_enabled: true, color_mix_count: 4, color_despeckle: 1 });
+  await colors.uncheck();
+  const off = `${work}colours-off.3mf`;
+  await saveProjectAs(page, off);
+  expect(textureState(off).layers[0]).toMatchObject({ color_enabled: false });
+});
+
 test("a new cube takes a picture, depth, brush stroke, bakes, and undoes step by step", async ({ page }) => {
   test.setTimeout(600_000);
   page.setDefaultTimeout(30_000);

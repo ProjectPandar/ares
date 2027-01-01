@@ -208,7 +208,7 @@ export function paintTextureState(path: string): string {
 
 /** The saved texture-displacement layers/options JSON of a project. */
 export function textureState(path: string): {
-  options: { active_slot: number; panel_mode: number };
+  options: { active_slot: number; panel_mode: number } & Record<string, unknown>;
   layers: { slot: number; name: string; depth_mm: number }[] & Record<string, unknown>[];
 } {
   const files = archive(path);
