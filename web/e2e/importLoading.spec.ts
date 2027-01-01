@@ -48,7 +48,8 @@ for (const ok of [true, false]) {
       await expect(status).toHaveText("Ready to slice", { timeout: 60_000 });
       const panel = page.getByRole("button", { name: "Settings panel", exact: true });
       if (await panel.isVisible()) await panel.click();
-      await expect(previous).toHaveAttribute("aria-selected", "false");
+      // The loaded STL is selected on the empty page (Plater.cpp:10272-10290).
+      await expect(previous).toHaveAttribute("aria-selected", "true");
       await previous.scrollIntoViewIfNeeded();
       const box = (await previous.boundingBox())!;
 
@@ -58,17 +59,23 @@ for (const ok of [true, false]) {
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       if (info.project.use.hasTouch) await page.touchscreen.tap(x, y);
       else await page.mouse.click(x, y);
-      expect.soft(await previous.getAttribute("aria-selected")).toBe("false");
+      // A click during loading does not change the selection (Plater.cpp:10272-10290 runs after the model loads).
+      expect.soft(await previous.getAttribute("aria-selected")).toBe("true");
 
       await page.evaluate((success) => window.importRead.finish!(success), ok);
       await expect(status).toHaveText(ok ? "Ready to slice" : "Import failed: Could not read the file", {
         timeout: 10_000,
       });
       // A model file is added to the open project and selected (Plater.cpp:10272-10290).
-      if (ok) await expect(row("second.stl")).toHaveAttribute("aria-selected", "true");
-      await expect(previous).toHaveAttribute("aria-selected", "false");
-      await previous.click();
-      await expect(previous).toHaveAttribute("aria-selected", "true");
+      if (ok) {
+        await expect(row("second.stl")).toHaveAttribute("aria-selected", "true");
+        await expect(previous).toHaveAttribute("aria-selected", "false");
+        await previous.click();
+        await expect(previous).toHaveAttribute("aria-selected", "true");
+      } else {
+        // A rejected read adds no object, so the old selection stays (Plater.cpp:10272-10290).
+        await expect(previous).toHaveAttribute("aria-selected", "true");
+      }
       expect(errors).toEqual([]);
     },
   );

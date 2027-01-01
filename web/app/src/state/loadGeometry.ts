@@ -20,6 +20,7 @@ import { overrideTokens } from "./presetSlice";
 import { currentThreeMfRequest, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { rememberOpenedModelSession } from "./stlSession";
 import { slicer } from "./slicer";
+import { loadedObjectsSelection } from "./selection";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
@@ -272,9 +273,7 @@ export async function addGeometryBatch(
     const created = refreshed.objects.filter(({ id }) => !previous.has(id));
     useApp.setState({
       ...(candidateFile ? { file: candidateFile } : {}),
-      selectedObject: candidateFile ? null : (created[0]?.id ?? null),
-      selectedInstance: null,
-      filamentSelection: candidateFile ? [] : created.map(({ id }) => ({ object: id })),
+      ...loadedObjectsSelection(created),
       loadWarning: colorsDropped ? "The colours were left out of this model." : undefined,
       loadError: lastError ?? undefined,
     });

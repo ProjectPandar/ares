@@ -10,6 +10,7 @@ import { overrideTokens } from "./presetSlice";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
+import { loadedObjectsSelection } from "./selection";
 import { rememberOpenedModelSession } from "./stlSession";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
 
@@ -110,9 +111,7 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       plateSlices: {},
       plateErrors: {},
       typedSettings: null,
-      selectedObject: null,
-      selectedInstance: null,
-      filamentSelection: [],
+      ...loadedObjectsSelection(finished.objects),
       optionJump: null,
       overrides: {},
       slice: { status: "idle" },

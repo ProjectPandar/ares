@@ -6,6 +6,7 @@ import { importModelFile } from "./modelImport";
 import { isThreeMfFile } from "./modelFiles";
 import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
+import { loadedObjectsSelection } from "./selection";
 import { setSelectionMode } from "./selectionMode";
 import { mergeWipeTowerNotices } from "./platesNotices";
 import { currentPreferences } from "./preferenceActions";
@@ -161,9 +162,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       plateErrors: {},
       allPlatesStats: false,
       typedSettings,
-      selectedObject: null,
-      selectedInstance: null,
-      filamentSelection: [],
+      ...loadedObjectsSelection(projectPresets ? [] : (scene?.objects ?? [])),
       ...resetLayerRangeState,
       optionJump: null,
       overrides: geometry ? useApp.getState().overrides : {},
