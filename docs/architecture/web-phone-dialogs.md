@@ -46,14 +46,14 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Arrange | toolbar Arrange | viewport/ArrangeMenu.tsx | yes |
 | Layer height | toolbar layer slider | viewport/LayerHeightPopup.tsx | no |
 | Cut | object toolbar Cut | viewport/CutPanel.tsx | yes |
-| Simplify | object toolbar Simplify | viewport/SimplifyPanel.tsx | no |
+| Simplify | object menu → Simplify Model | viewport/SimplifyPanel.tsx | yes |
 | Brim ears | object selected → toolbar Brim ears | viewport/brimEars/BrimEarsPanel.tsx | yes |
 | Measure | toolbar Measure (object selected) | viewport/measure/MeasurePanel.tsx | yes |
 | Assembly | object selected with added part → toolbar Assemble | viewport/measure/AssemblyTool.tsx | yes |
 | Color painting | object toolbar Color painting | viewport/ColorPaintingPanel.tsx | no |
-| Seam painting | object toolbar Seam painting | viewport/SeamPaintingPanel.tsx | no |
-| Support painting | object toolbar Support painting | viewport/SupportPaintingPanel.tsx | no |
-| Fuzzy skin | object toolbar Fuzzy skin | viewport/FuzzySkinPaintingPanel.tsx | no |
+| Seam painting | object selector → toolbar Seam painting | viewport/SeamPaintingPanel.tsx | yes |
+| Support painting | object selector → toolbar Support Painting | viewport/SupportPaintingPanel.tsx | yes |
+| Fuzzy skin | object selector → toolbar Paint-on fuzzy skin | viewport/FuzzySkinPaintingPanel.tsx | yes |
 | Setup wizard | first run | wizard/SetupWizard.tsx, FilamentPage.tsx | no |
 | Layer tick dialogs | preview layer tick | preview/LayerTickDialogs.tsx | no |
 | All plates stats | preview stats | preview/AllPlatesStats.tsx | no |

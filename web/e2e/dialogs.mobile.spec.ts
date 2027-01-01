@@ -36,7 +36,7 @@ const misfits = (dialog: Locator) =>
         : control;
       const { width, height } = target.getBoundingClientRect();
       if (width && height && getComputedStyle(target).visibility === "visible" && (width < 44 || height < 44))
-        faults.push(`small: ${name(control)} ${Math.round(width)} x ${Math.round(height)}`);
+        faults.push(`small: ${name(target)} ${Math.round(width)} x ${Math.round(height)}`);
     }
     return faults;
   });

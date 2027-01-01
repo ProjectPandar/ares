@@ -661,10 +661,15 @@
 }
 .manipulation-field {
   grid-column: 1 / -1;
+  min-width: 0;
   display: grid;
   grid-template-columns: 16px 1fr auto;
   gap: 6px;
   align-items: center;
+}
+.manipulation-field input,
+.manipulation select {
+  min-width: 0;
 }
 .manipulation-unit {
   color: var(--text-dim);
