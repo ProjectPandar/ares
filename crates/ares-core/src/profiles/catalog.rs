@@ -101,19 +101,11 @@ pub(super) struct Catalog {
     manifest_sources: Vec<SourceIdentity>,
 }
 
+#[derive(Default)]
 pub(in crate::profiles) struct CompatibilityCache {
     pub(in crate::profiles) candidates:
         Mutex<BTreeMap<usize, super::compatible::checks::Candidate>>,
     pub(in crate::profiles) exclusions: Mutex<Option<BTreeMap<usize, BTreeSet<String>>>>,
-}
-
-impl Default for CompatibilityCache {
-    fn default() -> Self {
-        Self {
-            candidates: Mutex::new(BTreeMap::new()),
-            exclusions: Mutex::new(None),
-        }
-    }
 }
 
 impl Clone for CompatibilityCache {
