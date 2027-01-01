@@ -4,7 +4,6 @@ import type { TexturedMatchState, TextureImportPreview } from "@ares-slicer/wasm
 import { useApp } from "../state/store";
 
 const DEFAULT_VIEW = { rotX: -30, rotY: 30, zoom: 1, panX: 0, panY: 0 };
-
 const VERTEX = `
 attribute vec3 aColor;
 varying vec3 vColor;
@@ -43,14 +42,7 @@ function shaderMaterial(texture?: THREE.Texture) {
 }
 
 function makeTexture(texture: NonNullable<TextureImportPreview["textures"]>[number]) {
-  const rgba = new Uint8Array(texture.width * texture.height * 4);
-  for (let pixel = 0; pixel < texture.width * texture.height; pixel += 1) {
-    rgba[pixel * 4] = texture.pixels[pixel * 3] ?? 0;
-    rgba[pixel * 4 + 1] = texture.pixels[pixel * 3 + 1] ?? 0;
-    rgba[pixel * 4 + 2] = texture.pixels[pixel * 3 + 2] ?? 0;
-    rgba[pixel * 4 + 3] = 255;
-  }
-  const map = new THREE.DataTexture(rgba, texture.width, texture.height, THREE.RGBAFormat);
+  const map = new THREE.DataTexture(texture.pixels, texture.width, texture.height, THREE.RGBAFormat);
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
   map.minFilter = THREE.LinearFilter;
@@ -61,40 +53,71 @@ function makeTexture(texture: NonNullable<TextureImportPreview["textures"]>[numb
   return map;
 }
 
-function mappedColor(color: [number, number, number], state: TexturedMatchState | null): [number, number, number] {
-  if (!state) return color;
-  const match = state.matches.find(
-    (entry) =>
-      entry.clusterColor[0] === color[0] && entry.clusterColor[1] === color[1] && entry.clusterColor[2] === color[2],
-  );
-  const index = match?.filamentIndex;
-  if (index === null || index === undefined) return color;
-  const target = state.colors[index];
-  if (!target) return color;
-  return [Math.round(target[0] * 255), Math.round(target[1] * 255), Math.round(target[2] * 255)];
+const packed = (color: readonly number[]) => (color[0] << 16) | (color[1] << 8) | color[2];
+
+function filamentMap(state: TexturedMatchState | null) {
+  const map = new Map<number, [number, number, number]>();
+  if (!state) return map;
+  for (const match of state.matches) {
+    if (match.filamentIndex === null) continue;
+    const color = state.colors[match.filamentIndex];
+    map.set(packed(match.clusterColor), [
+      Math.round(color[0] * 255),
+      Math.round(color[1] * 255),
+      Math.round(color[2] * 255),
+    ]);
+  }
+  return map;
 }
 
-function buildGeometry(preview: TextureImportPreview, state: TexturedMatchState | null, mapped: boolean) {
+interface ColorGroup {
+  attribute: THREE.BufferAttribute;
+  faceColors: Uint8Array;
+}
+
+interface BuiltMesh {
+  meshes: THREE.Mesh[];
+  colorGroups: ColorGroup[];
+}
+
+function buildGeometry(preview: TextureImportPreview, state: TexturedMatchState | null, mapped: boolean): BuiltMesh {
   const positions = preview.positions;
   const indices = preview.indices;
   const uvData = preview.uvs;
   const textureData = preview.textures;
   const textureIds = preview.faceTextureIds;
   const textured = Boolean(!mapped && textureData && uvData && textureIds);
-  const normals = preview.normals;
   const faceCount = indices.length / 3;
-  const groups = new Map<number, { position: number[]; normal: number[]; color: number[]; uv: number[] }>();
-  const groupFor = (id: number) => {
-    let group = groups.get(id);
-    if (!group) {
-      group = { position: [], normal: [], color: [], uv: [] };
-      groups.set(id, group);
-    }
-    return group;
-  };
+  const counts = new Map<number, number>();
   for (let face = 0; face < faceCount; face += 1) {
-    const textureId = textured ? (textureIds![face] ?? -1) : -1;
-    const group = groupFor(textureId);
+    const id = textured ? textureIds![face] : -1;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  const groups = new Map<
+    number,
+    {
+      position: Float32Array;
+      normal: Float32Array;
+      color: Float32Array;
+      uv: Float32Array;
+      faceColors: Uint8Array;
+      offset: number;
+    }
+  >();
+  for (const [id, count] of counts) {
+    groups.set(id, {
+      position: new Float32Array(count * 9),
+      normal: new Float32Array(count * 9),
+      color: new Float32Array(count * 9),
+      uv: new Float32Array(count * 6),
+      faceColors: new Uint8Array(count * 3),
+      offset: 0,
+    });
+  }
+  const colorMap = mapped ? filamentMap(state) : new Map<number, [number, number, number]>();
+  for (let face = 0; face < faceCount; face += 1) {
+    const textureId = textured ? textureIds![face] : -1;
+    const group = groups.get(textureId)!;
     const a = indices[face * 3];
     const b = indices[face * 3 + 1];
     const c = indices[face * 3 + 2];
@@ -115,45 +138,50 @@ function buildGeometry(preview: TextureImportPreview, state: TexturedMatchState 
       number,
       number,
     ];
-    const color = mapped ? mappedColor(raw, state) : raw;
+    const color = colorMap.get(packed(raw)) ?? raw;
+    group.faceColors.set(raw, group.offset * 3);
     for (const [corner, vertex] of [
       [0, a],
       [1, b],
       [2, c],
     ] as const) {
-      group.position.push(positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2]);
-      const smooth = !preview.flatShading && normals ? normals : null;
+      const at = (group.offset + corner) * 3;
+      group.position.set([positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2]], at);
+      group.normal.set([nx, ny, nz], at);
       if (textured) {
-        group.normal.push(
-          smooth ? smooth[vertex * 3] : nx,
-          smooth ? smooth[vertex * 3 + 1] : ny,
-          smooth ? smooth[vertex * 3 + 2] : nz,
-        );
-        group.color.push(1, 1, 1);
-        group.uv.push(uvData![face * 6 + corner * 2], uvData![face * 6 + corner * 2 + 1]);
+        group.color.set([1, 1, 1], at);
+        group.uv.set([uvData![face * 6 + corner * 2], uvData![face * 6 + corner * 2 + 1]], (group.offset + corner) * 2);
       } else {
-        group.normal.push(
-          smooth ? smooth[vertex * 3] : nx,
-          smooth ? smooth[vertex * 3 + 1] : ny,
-          smooth ? smooth[vertex * 3 + 2] : nz,
-        );
-        group.color.push(color[0] / 255, color[1] / 255, color[2] / 255);
-        group.uv.push(0, 0);
+        group.color.set([color[0] / 255, color[1] / 255, color[2] / 255], at);
+        group.uv.set([0, 0], (group.offset + corner) * 2);
       }
     }
+    group.offset += 1;
   }
   const meshes: THREE.Mesh[] = [];
+  const colorGroups: ColorGroup[] = [];
   const maps = textured ? preview.textures!.map(makeTexture) : [];
   for (const [textureId, group] of groups) {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(group.position, 3));
-    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(group.normal, 3));
-    geometry.setAttribute("aColor", new THREE.Float32BufferAttribute(group.color, 3));
-    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(group.uv, 2));
+    geometry.setAttribute("position", new THREE.BufferAttribute(group.position, 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(group.normal, 3));
+    const colorAttribute = new THREE.BufferAttribute(group.color, 3);
+    geometry.setAttribute("aColor", colorAttribute);
+    geometry.setAttribute("uv", new THREE.BufferAttribute(group.uv, 2));
     const map = textureId >= 0 ? maps[textureId] : undefined;
     meshes.push(new THREE.Mesh(geometry, shaderMaterial(map)));
+    if (!textured) colorGroups.push({ attribute: colorAttribute, faceColors: group.faceColors });
   }
-  return meshes;
+  return { meshes, colorGroups };
+}
+
+function disposeMeshes(meshes: THREE.Mesh[]) {
+  for (const mesh of meshes) {
+    mesh.geometry.dispose();
+    const material = mesh.material as THREE.ShaderMaterial;
+    material.uniforms.map?.value?.dispose?.();
+    material.dispose();
+  }
 }
 
 /** Small three.js preview matching `TextureImportDialog.cpp:1240-1735`. */
@@ -174,10 +202,10 @@ export function TexturePreview({
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const groupRef = useRef<THREE.Group | null>(null);
+  const colorGroupsRef = useRef<ColorGroup[]>([]);
   const viewRef = useRef({ ...DEFAULT_VIEW });
   const dragRef = useRef<{ mode: "rotate" | "pan"; x: number; y: number } | null>(null);
   const boundsRef = useRef({ center: new THREE.Vector3(), radius: 1 });
-  const activeRef = useRef<{ preview: TextureImportPreview; mapped: boolean } | null>(null);
   const theme = useApp((value) => value.theme);
   const background = theme === "dark" ? "#4C4C55" : "#EEEEEE";
 
@@ -233,7 +261,10 @@ export function TexturePreview({
     if (frameRef.current) observer.observe(frameRef.current);
     return () => {
       observer.disconnect();
+      disposeMeshes(group.children as THREE.Mesh[]);
+      group.clear();
       renderer.dispose();
+      renderer.forceContextLoss();
       rendererRef.current = null;
     };
   }, []);
@@ -241,22 +272,18 @@ export function TexturePreview({
   useEffect(() => {
     const group = groupRef.current;
     if (!group) return;
-    while (group.children.length) {
-      const child = group.children.pop() as THREE.Mesh;
-      child.geometry.dispose();
-      const material = child.material as THREE.ShaderMaterial;
-      material.uniforms.map?.value?.dispose?.();
-      material.dispose();
-    }
+    disposeMeshes(group.children as THREE.Mesh[]);
+    group.clear();
     const mapped = tab === "multi" && painted !== null;
     const preview = mapped ? painted : original;
+    colorGroupsRef.current = [];
     if (!preview) {
-      activeRef.current = null;
       renderRef.current();
       return;
     }
-    activeRef.current = { preview, mapped };
-    for (const mesh of buildGeometry(preview, state, mapped)) group.add(mesh);
+    const built = buildGeometry(preview, state, mapped);
+    colorGroupsRef.current = built.colorGroups;
+    for (const mesh of built.meshes) group.add(mesh);
     const positions = preview.positions;
     const min = [Infinity, Infinity, Infinity];
     const max = [-Infinity, -Infinity, -Infinity];
@@ -270,13 +297,34 @@ export function TexturePreview({
     const radius = Math.sqrt((max[0] - min[0]) ** 2 + (max[1] - min[1]) ** 2 + (max[2] - min[2]) ** 2) / 2;
     boundsRef.current = { center, radius: radius < 1e-6 ? 1 : radius };
     renderRef.current();
-  }, [original, painted, tab, state]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [original, painted, tab]);
 
-  const finishDrag = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+  useEffect(() => {
+    if (tab !== "multi" || !painted) return;
+    const map = filamentMap(state);
+    for (const group of colorGroupsRef.current) {
+      const colors = group.attribute.array as Float32Array;
+      for (let face = 0; face < group.faceColors.length / 3; face += 1) {
+        const base = [group.faceColors[face * 3], group.faceColors[face * 3 + 1], group.faceColors[face * 3 + 2]];
+        const color = map.get(packed(base)) ?? base;
+        for (let corner = 0; corner < 3; corner += 1) {
+          const at = (face * 3 + corner) * 3;
+          colors[at] = color[0] / 255;
+          colors[at + 1] = color[1] / 255;
+          colors[at + 2] = color[2] / 255;
+        }
+      }
+      group.attribute.needsUpdate = true;
+    }
+    renderRef.current();
+  }, [state, tab, painted]);
+
+  const moveDrag = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const drag = dragRef.current;
     if (!drag) return;
     const frame = frameRef.current!;
-    const dx = event.clientX - (drag.mode === "pan" ? drag.x : drag.x);
+    const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     if (drag.mode === "rotate") {
       viewRef.current.rotY += dx * 0.5;
@@ -287,8 +335,8 @@ export function TexturePreview({
       if (frame.clientWidth > 0) viewRef.current.panX += ((dx / frame.clientWidth) * radius * 2) / zoom;
       if (frame.clientHeight > 0) viewRef.current.panY -= ((dy / frame.clientHeight) * radius * 2) / zoom;
     }
-    drag.x += dx;
-    drag.y += dy;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
     renderRef.current();
   };
 
@@ -308,7 +356,7 @@ export function TexturePreview({
           };
         }}
         onPointerMove={(event) => {
-          if (dragRef.current) finishDrag(event);
+          moveDrag(event);
         }}
         onPointerUp={() => {
           dragRef.current = null;

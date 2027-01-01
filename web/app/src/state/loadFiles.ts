@@ -288,7 +288,9 @@ async function loadArchiveFiles(files: readonly File[], step: UndoStep) {
   );
 }
 
-const TEXTURE_RESOURCE = /\.(mtl|png|jpe?g|bmp|tga)$/i;
+// OpenCV `cv::imdecode` (libslic3r/TexturePainting.cpp:44) accepts these picture types;
+// core decodes PNG/JPEG and reports the original warning for the rest.
+const TEXTURE_RESOURCE = /\.(mtl|png|jpe?g|bmp|tiff?|webp)$/i;
 
 async function readTextureResources(allFiles: readonly File[]): Promise<TextureImportResource[]> {
   const unique = new Map<string, File>();

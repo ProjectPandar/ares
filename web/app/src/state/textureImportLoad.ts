@@ -1,4 +1,4 @@
-import type { TextureImportInfo, TextureImportResource } from "@ares-slicer/wasm";
+import type { TextureImportResource } from "@ares-slicer/wasm";
 import { slicer } from "./slicer";
 import { askTextureImportDialog, type TextureImportSlot } from "./textureImport";
 
@@ -7,7 +7,6 @@ export interface PendingTexture {
   inputIndex: number;
   handleId: number;
   filename: string;
-  info: TextureImportInfo;
 }
 
 export interface TextureCandidate {
@@ -33,7 +32,6 @@ export async function loadTextureCandidates(
         inputIndex: candidate.inputIndex,
         handleId: candidate.handleId,
         filename: candidate.filename,
-        info: loaded.info,
       });
     } else {
       await slicer.textureImport.close(loaded.handleId);
@@ -61,7 +59,6 @@ export async function askTextureImports(
     const answer = await askTextureImportDialog({
       filename: pending.filename,
       handleId: pending.textureHandle,
-      info: pending.info,
       slots,
     });
     if (!answer || answer.kind === "cancelled") {

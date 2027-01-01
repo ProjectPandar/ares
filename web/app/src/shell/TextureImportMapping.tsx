@@ -8,10 +8,9 @@ const KIND_LABELS: [FilamentKind, string][] = [
   ["existingMixed", "Project Mixed Filaments"],
 ];
 
-function entryName(kind: FilamentKind, slot: TextureImportSlot | undefined) {
-  if (kind === "existingPhysical" || kind === "existingMixed") {
-    return slot?.preset || (kind === "existingMixed" ? "Mixed" : "Bambu PLA Basic");
-  }
+function entryName(kind: FilamentKind, slot: TextureImportSlot) {
+  if (kind === "existingMixed") return slot.preset || "Mixed";
+  if (kind === "existingPhysical") return slot.preset || "Bambu PLA Basic";
   return "Bambu PLA Basic";
 }
 
@@ -47,14 +46,18 @@ export function TextureImportMapping({
       window.removeEventListener("keydown", key, true);
     };
   }, [popup]);
-  const display = (index: number) => state.displayNumbers[index] ?? index + 1;
-  const nameFor = (index: number) => entryName(state.kinds[index] ?? "newPhysical", slots[index]);
+  const display = (index: number) => state.displayNumbers[index];
+  const nameFor = (index: number) => {
+    const kind = state.kinds[index];
+    if (kind === "newPhysical") return entryName(kind, { preset: "", colour: "", isMixed: false });
+    return entryName(kind, slots[index]);
+  };
   return (
     <div className="ti-mapping" ref={root}>
       {state.matches.map((match) => {
         const source = shortHex(match.clusterColor);
         const target = match.filamentIndex;
-        const targetHex = target === null ? "#999999" : (state.hexes[target] ?? "#999999");
+        const targetHex = target === null ? "#999999" : state.hexes[target];
         return (
           <div className="ti-mapping-row" key={match.clusterIndex} data-cluster={match.clusterIndex}>
             <span className="ti-source-card" title={source}>
@@ -99,7 +102,7 @@ export function TextureImportMapping({
                             setPopup(null);
                           }}
                         >
-                          <span className="ti-numbered-swatch" style={{ background: state.hexes[index] ?? "#999999" }}>
+                          <span className="ti-numbered-swatch" style={{ background: state.hexes[index] }}>
                             {display(index)}
                           </span>
                           <span>{nameFor(index)}</span>

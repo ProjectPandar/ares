@@ -15,9 +15,7 @@ export interface TextureImportPreviewTexture {
 export interface TextureImportPreview {
   positions: Float32Array;
   indices: Uint32Array;
-  normals?: Float32Array;
   colors: Uint8Array;
-  flatShading: boolean;
   uvs?: Float32Array;
   faceTextureIds?: Int32Array;
   textures?: TextureImportPreviewTexture[];

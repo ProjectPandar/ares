@@ -91,14 +91,14 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
       setBusy(false);
       setOverlay(null);
       setErrorMessage(null);
-    } catch {
+    } catch (error) {
       if (settled.current) return;
       setBusy(false);
       if (initial) {
+        setErrorMessage(error instanceof Error ? error.message : String(error));
         setOverlay("warning");
       } else {
-        setErrorMessage(null);
-        setOverlay("error");
+        showError(error);
       }
     }
   };

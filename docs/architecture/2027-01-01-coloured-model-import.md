@@ -293,3 +293,14 @@ file's own object count.
 Measurement with the 298,662-face torus OBJ + PNG in a light-theme headless browser (window
 opens -> Multi-Color clickable): before 280.981 s + 87.779 s (368.76 s total); after 6.132 s +
 3.212 s (9.344 s total).
+
+
+## Step 4 review corrections (continued)
+
+The page reads `.mtl` and the picture types OpenCV `cv::imdecode` decodes in the original
+(`libslic3r/TexturePainting.cpp:44`; PNG, JPEG, BMP, TIFF, WebP). Core decodes PNG and JPEG;
+any other picture that reaches the engine returns the original Texture Import Warning instead
+of silently importing a grey model. `flatShading` and `normals` are gone from the preview
+protocol, geometry arrays are allocated once at their known length and retargeting only rewrites
+the `aColor` attribute. The preview decodes textures to RGBA in core and disposes its renderer
+with `forceContextLoss()` on unmount.

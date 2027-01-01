@@ -1,4 +1,3 @@
-import type { TextureImportInfo } from "@ares-slicer/wasm";
 import { useApp } from "./store";
 
 export interface TextureImportSlot {
@@ -13,7 +12,6 @@ export interface TextureImportDialogState {
   id: number;
   filename: string;
   handleId: number;
-  info: TextureImportInfo;
   slots: readonly TextureImportSlot[];
   resolve: (answer: TextureImportAnswer | null) => void;
 }

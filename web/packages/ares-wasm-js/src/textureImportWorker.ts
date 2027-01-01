@@ -17,14 +17,13 @@ type TextureImportRequest = Extract<
 function previewBuffers(value: {
   positions?: Float32Array;
   indices?: Uint32Array;
-  normals?: Float32Array;
   colors?: Uint8Array;
   uvs?: Float32Array;
   faceTextureIds?: Int32Array;
   textures?: { pixels: Uint8Array }[];
 }) {
   const buffers: ArrayBuffer[] = [];
-  for (const array of [value.positions, value.indices, value.normals, value.colors, value.uvs, value.faceTextureIds]) {
+  for (const array of [value.positions, value.indices, value.colors, value.uvs, value.faceTextureIds]) {
     if (array) buffers.push(array.buffer as ArrayBuffer);
   }
   for (const texture of value.textures ?? []) buffers.push(texture.pixels.buffer as ArrayBuffer);
