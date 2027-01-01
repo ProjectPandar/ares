@@ -7,7 +7,7 @@ use super::{ROOT, colors, probe, resolver};
 
 fn repair_settings() -> TexturePaintingSettings {
     TexturePaintingSettings {
-        target_colors_num: 0,
+        target_colors_num: 2,
         smooth_weight: 0.5,
         mesh_repair_decision: MeshRepairDecision::RepairAndImport,
         ..TexturePaintingSettings::default()

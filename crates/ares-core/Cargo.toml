@@ -60,6 +60,10 @@ name = "texture_import"
 path = "tests/texture_import.rs"
 
 [[test]]
+name = "color_decompose"
+path = "tests/color_decompose.rs"
+
+[[test]]
 name = "split_painting"
 path = "tests/split_painting.rs"
 
