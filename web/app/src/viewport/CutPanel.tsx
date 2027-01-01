@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { useApp } from "../state/store";
+import { cutFrame, useCutPlane } from "../state/cutPlane";
 import type { Viewport } from "./Viewport";
 import { ConnectorPanel } from "./ConnectorPanel";
 import { CutPanelBody } from "./CutPanelBody";
@@ -28,6 +29,30 @@ export function CutPanel({
   const plater = useApp((state) => state.plater);
   const d = cutPanelDerived(ctx, groove, sides);
   const [fromBelow, setFromBelow] = useState(false);
+  const dragging = useCutPlane((state) => state.dragging);
+  const halves = groove.grooveMode && groove.grooveValid && !groove.sliding && !dragging;
+  const setCutError = ctx.setError;
+  useEffect(() => {
+    if (!halves) viewport?.setCutHalves([]);
+  }, [viewport, halves]);
+  useEffect(() => () => viewport?.setCutHalves([]), [viewport]);
+  useEffect(() => {
+    if (!viewport || !plater || !ctx.plane || !halves) return;
+    let cancelled = false;
+    plater.cutGroovePreview(cutFrame(ctx.plane), groove.groove, nextSectionToken()).then(
+      (parts) => {
+        if (!cancelled && parts) viewport.setCutHalves(parts);
+      },
+      (failure: Error) => {
+        if (cancelled) return;
+        viewport.setCutHalves([]);
+        setCutError(failure.message);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [viewport, plater, ctx.plane, groove.groove, halves, setCutError]);
   useEffect(() => {
     viewport?.setCutSideListener(setFromBelow);
     return () => viewport?.setCutSideListener(undefined);
@@ -59,9 +84,9 @@ export function CutPanel({
     };
   }, [viewport, plater, ctx.plane, groove.grooveMode, ctx.editingConnectors, fromBelow]);
   useEffect(() => {
-    viewport?.cutPlane.setHidden(ctx.editingConnectors);
+    viewport?.cutPlane.setHidden(ctx.editingConnectors || halves);
     return () => viewport?.cutPlane.setHidden(false);
-  }, [viewport, ctx.editingConnectors]);
+  }, [viewport, ctx.editingConnectors, halves]);
   useEffect(() => {
     if (!viewport) return;
     const plane = ctx.plane;

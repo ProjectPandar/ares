@@ -1,4 +1,5 @@
 import type { CutGroove, CutGrooveMetrics, CutPlaneState } from "@ares-slicer/wasm";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cutFrame, useCutPlane } from "../state/cutPlane";
 import {
@@ -36,6 +37,13 @@ export function useCutGrooveState(plane: CutPlaneState | null, viewport: Viewpor
   });
   const [metrics, setMetrics] = useState<CutGrooveMetrics | null>(null);
   const [initial, setInitial] = useState({ depth: 1, width: 4 });
+  /** `m_groove_editing`: a slider of the Dovetail rows is held. */
+  const [sliding, setSliding] = useState(false);
+  const holdSlider = (event: ReactPointerEvent) => {
+    if ((event.target as HTMLInputElement).type !== "range") return;
+    setSliding(true);
+    window.addEventListener("pointerup", () => setSliding(false), { once: true });
+  };
   const initialized = useRef(false);
   const grooveMetrics = useCutPlane(({ grooveMetrics: measure }) => measure);
   const settings = useApp((state) => state.scene?.settings ?? null);
@@ -89,6 +97,8 @@ export function useCutGrooveState(plane: CutPlaneState | null, viewport: Viewpor
     meanSize,
     gapMax,
     grooveValid: !grooveMode || rangeValid,
+    sliding,
+    holdSlider,
   };
 }
 

@@ -62,6 +62,8 @@ import { ViewportToolpaths } from "./viewportToolpaths";
 import { SinkingContours } from "./sinkingContours";
 import { ViewportSection } from "./viewportSection";
 import { CutSectionView } from "./cutSection";
+import { CutHalvesView } from "./cutHalves";
+import type { CutHalf } from "@ares-slicer/wasm";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -78,6 +80,8 @@ export class Viewport {
   readonly #wireframe = new THREE.Group();
   readonly section: ViewportSection;
   readonly cutSection: CutSectionView;
+  readonly #cutHalves: CutHalvesView;
+  #modelsShown = true;
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
   #bed = new THREE.Group();
   readonly #sinkingContours = new SinkingContours();
@@ -184,6 +188,7 @@ export class Viewport {
     this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#sinkingContours);
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.cutSection = new CutSectionView(this.#scene);
+    this.#cutHalves = new CutHalvesView(this.#scene);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
@@ -830,7 +835,16 @@ export class Viewport {
     this.render();
   }
   setModelsVisible(visible: boolean) {
-    this.#models.visible = visible;
+    this.#modelsShown = visible;
+    this.#syncModels();
+  }
+  /** `GLGizmoCut3D::toggle_model_objects_visibility` (`GLGizmoCut.cpp:3359-3376`): the halves replace every object. */
+  setCutHalves(halves: readonly CutHalf[]) {
+    this.#cutHalves.set(halves);
+    this.#syncModels();
+  }
+  #syncModels() {
+    this.#models.visible = this.#modelsShown && !this.#cutHalves.shown;
     this.#placeGizmo();
     this.render();
   }
@@ -1271,6 +1285,7 @@ export class Viewport {
     this.#gizmos.dispose();
     this.#paintOverlay.dispose();
     this.cutPlane.dispose();
+    this.#cutHalves.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
     this.#centerOfMass.dispose();
