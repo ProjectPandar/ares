@@ -123,6 +123,8 @@ export type PlaterEdit =
       allPlates: boolean;
     }
   | { op: "invalidateCut"; object: number }
+  | { op: "deleteAllConnectors"; object: number }
+  | { op: "splitInstances"; object: number; instances: readonly number[] }
   | { op: "deletePlate"; index: number }
   | { op: "movePlate"; index: number }
   | { op: "setPlateImexMode"; plate: number; mode: string }
@@ -141,6 +143,7 @@ export type PlaterEdit =
       num: number;
     }
   | { op: "deleteObject"; object: number }
+  | { op: "smoothMesh"; object: number; volume?: number | null; keepPainting: boolean }
   | {
       op: "splitToObjects";
       object: number;

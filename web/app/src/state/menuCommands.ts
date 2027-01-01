@@ -6,6 +6,22 @@ import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
+/** `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`). */
+export async function splitInstances(object: number, instances: readonly number[]) {
+  const { plater, currentPlate } = useApp.getState();
+  if (!plater) return;
+  takeSnapshot("Instances to Separated Objects");
+  try {
+    const layout = await plater.splitInstances(object, instances);
+    if (useApp.getState().plater !== plater) return;
+    if (!(await applyRefreshed(plater, layout, currentPlate))) return;
+    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
 /** `Plater::has_illegal_filename_characters` (`Plater.cpp:428-436`). */
 export const ILLEGAL_NAME_CHARACTERS = /[<>:/\\|?*"]/;
 export const ILLEGAL_NAME_MESSAGE = 'Invalid name, the following characters are not allowed: <>:/\\|?*"';
@@ -106,6 +122,21 @@ export async function invalidateCut(object: number) {
     const layout = await plater.invalidateCut(object);
     if (useApp.getState().plater !== plater) return;
     await applyRefreshed(plater, layout, currentPlate);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
+export async function deleteAllConnectors(object: number) {
+  const { plater, scene, currentPlate } = useApp.getState();
+  if (!plater || !scene || scene.objects[object]?.isCut !== true) return;
+  takeSnapshot("Delete all connectors");
+  try {
+    const layout = await plater.deleteAllConnectors(object);
+    if (useApp.getState().plater !== plater) return;
+    await applyRefreshed(plater, layout, currentPlate);
+    useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] });
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;

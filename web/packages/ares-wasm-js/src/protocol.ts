@@ -25,6 +25,7 @@ import type {
 } from "./calibrationProtocol.js";
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
+import type { ProcessSettingsClipboard } from "./types.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 import type { WorkerRequestHead } from "./protocolCatalog.js";
 import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
@@ -217,6 +218,7 @@ export type WorkerRequest =
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
   | { id: number; kind: "platerUsesPlateName"; sessionId: number }
+  | { id: number; kind: "platerCanSetInstanceToObject"; sessionId: number; object: number }
   | {
       id: number;
       kind: "platerPlateTicks";
@@ -229,6 +231,23 @@ export type WorkerRequest =
       kind: "platerPlateImexModes";
       sessionId: number;
       settings?: { overrides: string } | { catalog: string | number; selection: string; options: string };
+    }
+  | {
+      id: number;
+      kind: "platerCopyProcessSettings";
+      sessionId: number;
+      object: number;
+      volume: number | null;
+    }
+  | {
+      id: number;
+      kind: "platerPasteProcessSettings";
+      sessionId: number;
+      targets: readonly (readonly [number, number | null])[];
+      clipboard: ProcessSettingsClipboard;
+      catalog: string | number;
+      selection: string;
+      options: string;
     }
   | {
       id: number;

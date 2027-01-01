@@ -1,8 +1,8 @@
 //! Clipboard copy, cut, paste and group clone of the plater session
 //! (`docs/architecture/web-plate-copy-paste.md`).
 
-use ares_core::SliceError;
 use ares_core::plater::Clipboard;
+use ares_core::{DeleteVolumeOutcome, SliceError};
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, SettingsJson, js_error};
@@ -43,6 +43,31 @@ pub(super) fn selection_pairs(selection: Vec<usize>) -> Result<Vec<(usize, usize
         .collect())
 }
 
+pub(super) fn selection_triples(
+    selection: Vec<usize>,
+) -> Result<Vec<(usize, usize, usize)>, JsValue> {
+    if !selection.len().is_multiple_of(3) {
+        return Err(js_error(SliceError::InvalidInput(
+            "selection must be (object, instance, volume) triples".to_owned(),
+        )));
+    }
+    Ok(selection
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&[object, instance, volume]| (object, instance, volume))
+        .collect())
+}
+
+fn refusal_json(outcomes: &[DeleteVolumeOutcome]) -> Result<String, JsValue> {
+    let refusals: Vec<DeleteVolumeOutcome> = outcomes
+        .iter()
+        .copied()
+        .filter(|outcome| *outcome != DeleteVolumeOutcome::Deleted)
+        .collect();
+    serde_json::to_string(&refusals).map_err(js_error)
+}
+
 #[wasm_bindgen]
 impl PlaterSession {
     /// Copy of the selected whole instances (`Plater::copy_selection_to_clipboard`).
@@ -75,9 +100,27 @@ impl PlaterSession {
 
     /// The Edit menu's "Delete Selected" (`Plater::remove_selected` -> `Selection::erase`).
     #[wasm_bindgen(js_name = deleteSelection)]
-    pub fn delete_selection(&mut self, selection: Vec<usize>) -> Result<(), JsValue> {
-        let selection = selection_pairs(selection)?;
-        self.session.delete_selection(&selection).map_err(js_error)
+    pub fn delete_selection(&mut self, selection: Vec<usize>) -> Result<String, JsValue> {
+        let selection = selection_triples(selection)?;
+        let outcome = self
+            .session
+            .delete_selection(&selection)
+            .map_err(js_error)?;
+        refusal_json(&[outcome])
+    }
+
+    /// Delete selected part rows by volume id (`ObjectList::remove`).
+    #[wasm_bindgen(js_name = deleteVolumeRows)]
+    pub fn delete_volume_rows(
+        &mut self,
+        object: usize,
+        volume_ids: Vec<u32>,
+    ) -> Result<String, JsValue> {
+        let refusals = self
+            .session
+            .delete_volume_rows(object, &volume_ids)
+            .map_err(js_error)?;
+        refusal_json(&refusals)
     }
 
     /// Paste from the clipboard (`Plater::paste_from_clipboard`).

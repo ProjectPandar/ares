@@ -21,6 +21,7 @@ import { AboutDialog } from "./AboutDialog";
 import { ModelFilePromptDialog } from "./ModelFilePromptDialog";
 import { CloudSignInDialog, PrintHostSendDialog } from "./PrintHostDialogs";
 import { NoticeDialog } from "./NoticeDialog";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
@@ -227,6 +228,7 @@ export function Shell() {
       <EngineCrashDialog />
       <UnsavedChangesDialog />
       <NoticeDialog />
+      <ConfirmDialog />
       <SpiralVaseDialog />
       {calibrationDialog === "temperature" && <TemperatureCalibrationDialog />}
       {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}

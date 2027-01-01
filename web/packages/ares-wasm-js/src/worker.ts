@@ -421,6 +421,26 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handleBrimEars(request, sessions);
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
+    case "platerCanSetInstanceToObject":
+      return [session(request.sessionId).canSetInstanceToObject(request.object), []];
+    case "platerCopyProcessSettings":
+      return [
+        JSON.parse(session(request.sessionId).copyProcessSettings(request.object, request.volume ?? undefined)),
+        [],
+      ];
+    case "platerPasteProcessSettings": {
+      const plater = session(request.sessionId);
+      const changed = plater.pasteProcessSettings(
+        JSON.stringify({
+          targets: request.targets,
+          clipboard: request.clipboard,
+          selection: request.selection,
+          options: request.options,
+        }),
+        catalogHandleFor(request.catalog, catalogs),
+      );
+      return [{ changed, layout: JSON.parse(plater.layout()) }, []];
+    }
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
     case "platerTextVolumeSettings":
@@ -440,6 +460,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       ];
     case "platerAddModelFile":
     case "platerLoadPartFile":
+    case "platerReplaceVolumeWithModelFile":
     case "platerPrepareGeometryFiles":
     case "platerAddGeometryFiles":
     case "platerDiscardGeometryFiles":

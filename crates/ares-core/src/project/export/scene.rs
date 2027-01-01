@@ -214,6 +214,23 @@ fn field(key: &str, value: impl Into<String>) -> Metadata {
     }
 }
 
+fn plate_identify(
+    project: &Project,
+    instances: &BTreeMap<(u32, u32), SceneInstance>,
+    object: usize,
+    ordinal: usize,
+) -> u32 {
+    let Some(item) = project.objects().get(object) else {
+        return 0;
+    };
+    let Some(instance) = item.instances().get(ordinal) else {
+        return 0;
+    };
+    instances
+        .get(&(item.id(), instance.instance_id()))
+        .map_or(0, |entry| entry.identify)
+}
+
 impl<'a> SceneLayout<'a> {
     fn new(
         project: &'a Project,
@@ -250,9 +267,12 @@ impl<'a> SceneLayout<'a> {
                         .instances
                         .iter()
                         .filter_map(|&(object, ordinal)| {
-                            let object = &project.objects()[object];
-                            let item = object.instances().get(ordinal)?;
-                            instances.get(&(object.id(), item.instance_id())).copied()
+                            project.objects().get(object)?;
+                            Some(SceneInstance {
+                                object,
+                                ordinal,
+                                identify: plate_identify(project, &instances, object, ordinal),
+                            })
                         })
                         .collect(),
                 })

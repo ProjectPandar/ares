@@ -83,6 +83,9 @@ pub(crate) use domain::connector_unit_bounds;
 pub(crate) use domain::mixed_filament::{
     check_mixed_load, check_mixed_load_raw, embedded_mixed_metadata, inherits_group_warning,
 };
+pub use domain::process_settings::ProcessSettingsClipboard;
+pub use domain::process_settings::ProcessSettingsTarget;
+pub use domain::replace::ReplaceVolumeOutcome;
 pub(crate) use domain::stl_units::PlainInstance;
 pub(crate) use domain::text::TextVolumeData;
 pub use domain::{

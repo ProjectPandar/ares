@@ -74,7 +74,18 @@ export interface CadImportOptions {
 export type PrimitiveShape = "Cube" | "Cylinder" | "Sphere" | "Cone" | "Disc" | "Torus";
 
 export type PartVolumeType =
-  "ModelPart" | "NegativeVolume" | "ParameterModifier" | "SupportBlocker" | "SupportEnforcer" | "PreciseSeam";
+  | "ModelPart"
+  | "NegativeVolume"
+  | "ParameterModifier"
+  | "SupportBlocker"
+  | "SupportEnforcer"
+  | "PreciseSeam"
+  | "PreciseSeamCenter"
+  | "PreciseSeamLeft"
+  | "PreciseSeamRight"
+  | "PreciseSeamEnforced"
+  | "PreciseSeamBlocked"
+  | "PreciseSeamNeutral";
 
 export interface PrimitiveSizeField {
   label: string;
@@ -228,6 +239,11 @@ export interface ScenePlate {
   instances: [number, number, number][];
   /** Instances on the plate that are outside it (`instance_outside_set`); plater session scenes only. */
   outside?: [number, number, number][];
+}
+
+export interface ProcessSettingsClipboard {
+  kind: "object" | "volume";
+  options: Record<string, string>;
 }
 
 /** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */

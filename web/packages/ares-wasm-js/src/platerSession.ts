@@ -3,7 +3,9 @@ import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FixModelResult, ObjectInfoResult, ObjectInfoSelection, PlaterFixModelEdit } from "./fixModelProtocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./configRules.js";
+import type { DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
+export type { DeleteVolumeRefusal, DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
 import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
@@ -305,8 +307,10 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     this.edit({ op: "copySelection", selection });
   cutSelection = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
     this.edit({ op: "cutSelection", selection });
-  deleteSelection = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
-    this.edit({ op: "deleteSelection", selection });
+  deleteSelection = (selection: readonly VolumeKey[]): Promise<DeleteVolumeResult> =>
+    this.edit<DeleteVolumeResult>({ op: "deleteSelection", selection });
+  deleteVolumeRows = (object: number, volumeIds: readonly number[]): Promise<DeleteVolumeResult> =>
+    this.edit<DeleteVolumeResult>({ op: "deleteVolumeRows", object, volumeIds });
   assemble = (objects: readonly number[], instances: readonly InstanceKey[]): Promise<PlaterLayout> =>
     this.edit({ op: "assemble", objects, instances });
   pasteClipboard = (): Promise<PlaterLayout> => this.edit({ op: "pasteClipboard" });
@@ -368,8 +372,22 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "orderObjects", order, allPlates });
   }
 
+  deleteAllConnectors(object: number): Promise<PlaterLayout> {
+    return this.edit({ op: "deleteAllConnectors", object });
+  }
+
   invalidateCut(object: number): Promise<PlaterLayout> {
     return this.edit({ op: "invalidateCut", object });
+  }
+
+  /** `Plater::priv::can_set_instance_to_object` (`Plater.cpp:14898-14902`). */
+  async canSetInstanceToObject(object: number): Promise<boolean> {
+    return (await this.request({ kind: "platerCanSetInstanceToObject", sessionId: this.sessionId, object })) as boolean;
+  }
+
+  /** `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`). */
+  splitInstances(object: number, instances: readonly number[]): Promise<PlaterLayout> {
+    return this.edit({ op: "splitInstances", object, instances });
   }
 
   /**

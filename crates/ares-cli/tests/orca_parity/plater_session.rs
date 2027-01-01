@@ -74,8 +74,14 @@ mod primitives;
 mod primitives_parts;
 #[path = "plater_primitives_review.rs"]
 mod primitives_review;
+#[path = "plater_process_settings.rs"]
+mod process_settings;
+#[path = "plater_replace_3d.rs"]
+mod replace_3d;
 #[path = "plater_selection_transform.rs"]
 mod selection_transform;
+#[path = "plater_smooth_mesh.rs"]
+mod smooth_mesh;
 #[path = "plater_split.rs"]
 mod split;
 #[path = "plater_tower_positions.rs"]

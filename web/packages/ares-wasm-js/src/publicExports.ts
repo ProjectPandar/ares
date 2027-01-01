@@ -69,6 +69,7 @@ export type {
   PresetExportRequest,
   PrinterAssetFile,
 } from "./typesPresets.js";
+export type { DeleteVolumeRefusal, DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
 export type {
   FixModelOutcome,
   FixModelResult,

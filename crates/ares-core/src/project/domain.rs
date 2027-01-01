@@ -37,12 +37,15 @@ mod multipart;
 mod paint_channel;
 pub(crate) mod painting;
 pub(crate) mod placement;
+pub(crate) mod process_settings;
 mod repair;
+pub(crate) mod replace;
 mod shared_mesh;
 mod sharing;
 mod simplify;
 mod slot_colour;
 mod slot_grow;
+mod smooth_mesh;
 pub(crate) use slot_grow::{expand_filament_options, grow_opened_project_filaments};
 mod slot_options;
 mod slot_references;
@@ -411,6 +414,10 @@ impl ProjectVolume {
         self.precise_seam
     }
 
+    pub fn is_cut_connector(&self) -> bool {
+        self.cut_connector.is_some()
+    }
+
     pub(crate) fn set_precise_seam(&mut self, precise_seam: Option<PreciseSeamType>) {
         self.precise_seam = precise_seam;
     }
@@ -425,10 +432,23 @@ impl ProjectVolume {
 
     /// The original unit if this volume was converted to millimeters.
     pub fn converted_from(&self) -> Option<StlUnit> {
-        self.stl_conversion.map(|(unit, _)| unit)
+        if self.source_provenance.converted_from_inches {
+            Some(StlUnit::Inches)
+        } else if self.source_provenance.converted_from_meters {
+            Some(StlUnit::Meters)
+        } else {
+            self.stl_conversion.map(|(unit, _)| unit)
+        }
     }
     pub fn source_transform(&self) -> Transform3d {
         self.source_transform
+    }
+
+    pub fn source_offset(&self) -> [f64; 3] {
+        match self.source_provenance.offset {
+            [Some(x), Some(y), Some(z)] => [x, y, z],
+            _ => [0.0, 0.0, 0.0],
+        }
     }
     pub(crate) fn set_mesh_preparation(
         &mut self,
@@ -442,8 +462,53 @@ impl ProjectVolume {
         self.mesh_preparation.key = key;
     }
 
-    /// Rebinds `mesh_preparation` to this volume's already-normalized live frame and unique id
-    /// while preserving `source_shift` (`ModelVolume::Source::mesh_offset`, `Model.cpp:649-670`).
+    pub(crate) fn set_volume_type_for_replace(&mut self, volume_type: ProjectVolumeType) {
+        self.volume_type = volume_type;
+    }
+
+    pub(crate) fn apply_old_config(&mut self, old: &Self) -> Result<(), crate::SliceError> {
+        for (key, value) in old.all_config_tokens()? {
+            self.set_option(&key, Some(&value))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_transform(&mut self, transform: Transform3d) {
+        self.transform = transform;
+    }
+
+    pub(crate) fn set_source_provenance(
+        &mut self,
+        filename: &str,
+        offset: [f64; 3],
+        (object_index, volume_index): (i32, i32),
+    ) {
+        self.source_provenance.input_file = filename.to_owned();
+        self.source_provenance.offset = [Some(offset[0]), Some(offset[1]), Some(offset[2])];
+        self.source_provenance.object_index = object_index;
+        self.source_provenance.volume_index = volume_index;
+    }
+
+    pub(crate) fn mesh_init_shift(&self) -> Point3d {
+        self.mesh_preparation.init_shift
+    }
+
+    pub(crate) fn mark_converted_from_inches(&mut self) {
+        self.source_provenance.converted_from_inches = true;
+    }
+
+    pub(crate) fn mark_converted_from_meters(&mut self) {
+        self.source_provenance.converted_from_meters = true;
+    }
+
+    pub(crate) fn copy_painting_by_triangle(&mut self, old: &Self, triangles: usize) {
+        self.mesh.supported_facets = old.mesh.supported_facets.copy_triangles(triangles);
+        self.mesh.seam_facets = old.mesh.seam_facets.copy_triangles(triangles);
+        self.mesh.mmu_segmentation_facets =
+            old.mesh.mmu_segmentation_facets.copy_triangles(triangles);
+        self.mesh.fuzzy_skin_facets = old.mesh.fuzzy_skin_facets.copy_triangles(triangles);
+    }
+
     pub(crate) fn reset_live_mesh_preparation(&mut self) {
         self.mesh_preparation
             .set_geometry(self.mesh.geometry.clone());

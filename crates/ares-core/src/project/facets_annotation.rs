@@ -123,6 +123,34 @@ fn push_state(codes: &mut Vec<u8>, state: u8) {
 }
 
 impl FacetsAnnotation {
+    /// `assign` by triangle number, dropping triangles outside the new mesh.
+    pub(crate) fn copy_triangles(&self, triangles: usize) -> Self {
+        let mut mapping = Vec::new();
+        let mut codes = Vec::new();
+        for (index, &(triangle, start)) in self.mapping.iter().enumerate() {
+            if triangle >= triangles {
+                continue;
+            }
+            let end = self
+                .mapping
+                .get(index + 1)
+                .map_or(self.codes.len(), |entry| entry.1);
+            if start > end || end > self.codes.len() {
+                continue;
+            }
+            let new_start = codes.len();
+            codes.extend_from_slice(&self.codes[start..end]);
+            mapping.push((triangle, new_start));
+        }
+        let mut result = Self {
+            mapping,
+            codes,
+            timestamp: 0,
+        };
+        result.touch();
+        result
+    }
+
     pub(crate) fn timestamp(&self) -> u64 {
         self.timestamp
     }

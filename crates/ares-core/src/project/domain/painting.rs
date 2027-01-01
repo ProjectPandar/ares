@@ -16,6 +16,16 @@ pub(crate) struct SavedPainting {
     fuzzy: FacetsAnnotation,
 }
 
+impl SavedPainting {
+    pub(crate) fn translate(&mut self, shift: Point3d) {
+        for vertex in &mut self.vertices {
+            vertex[0] = (f64::from(vertex[0]) + shift.x) as f32;
+            vertex[1] = (f64::from(vertex[1]) + shift.y) as f32;
+            vertex[2] = (f64::from(vertex[2]) + shift.z) as f32;
+        }
+    }
+}
+
 impl ProjectVolume {
     /// `ModelVolume::save_painting` (`Model.cpp:2177-2189`): only a painted
     /// model-part with a non-empty mesh saves.

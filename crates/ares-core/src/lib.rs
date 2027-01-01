@@ -63,6 +63,7 @@ pub use step::{
     load_step_project_from_meshes, step_meshes_from_parts, step_triangle_count,
 };
 
+pub use geometry::loop_subdivision::smooth_triangle_mesh;
 pub use geometry::quadric_edge_collapse::{IndexedTriangleSet, its_quadric_edge_collapse};
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
@@ -152,22 +153,22 @@ pub use plater::{
     CutConnectorValidation, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector,
     CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneCutLine, CutPlaneDragMove,
     CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle, CutSeparate, CutSnap,
-    ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit, FilamentSlots, FilamentTarget,
-    FixModelFailure, FixModelReport, FlushData, FlushNozzle, FlushingVolumes, InstanceFrame,
-    LayOnFacePlane, LayerHeightProfileEdit, LayerSequence, LayerSliderMode, NozzleCountDialog,
-    NozzleCountPrinter, NozzleCountRow, NozzleCountState, ObjectInfoRepair, ObjectInfoReport,
-    ObjectInfoSelection, ObjectOrder, ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit,
-    ObjectTableOutcome, ObjectTablePasteCell, ObjectTablePasteInput, ObjectTablePastePlan,
-    ObjectTableRequest, ObjectTableRow, ObjectTableRowRef, ObjectTableRowType,
-    ObjectTableSideCategory, ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot,
-    ObjectTableSort, ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING,
-    PASTE_SAME_COLUMN_WARNING, PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets,
-    PartType, PlacementNotices, PlateFilamentGrouping, PlateGrouping, PlateImexGhost,
-    PlateImexModes, PlateImexState, PlateImexZones, PlateSequences, PlateSpiralMode,
-    PlateSpiralModeChoice, PlateValidationOutcome, PlaterEdits, PlaterPlate, PlaterSession,
-    PlaterSlice, PlaterSnapshot, PlaterValidation, PositionEdit, PreparedGeometry, PrimitiveShape,
-    PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit,
-    SceneRuleFacts, SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation,
+    DeleteVolumeOutcome, ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit, FilamentSlots,
+    FilamentTarget, FixModelFailure, FixModelReport, FlushData, FlushNozzle, FlushingVolumes,
+    InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence, LayerSliderMode,
+    NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState, ObjectInfoRepair,
+    ObjectInfoReport, ObjectInfoSelection, ObjectOrder, ObjectTableCell, ObjectTableColumnDef,
+    ObjectTableOptionEdit, ObjectTableOutcome, ObjectTablePasteCell, ObjectTablePasteInput,
+    ObjectTablePastePlan, ObjectTableRequest, ObjectTableRow, ObjectTableRowRef,
+    ObjectTableRowType, ObjectTableSideCategory, ObjectTableSideOption, ObjectTableSidePanel,
+    ObjectTableSnapshot, ObjectTableSort, ObjectTableSortColumn, ObjectTableValue,
+    PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING, PaintBrushPress, PaintSample, PaintStep,
+    PaintTool, PaintedFacets, PartType, PlacementNotices, PlateFilamentGrouping, PlateGrouping,
+    PlateImexGhost, PlateImexModes, PlateImexState, PlateImexZones, PlateSequences,
+    PlateSpiralMode, PlateSpiralModeChoice, PlateValidationOutcome, PlaterEdits, PlaterPlate,
+    PlaterSession, PlaterSlice, PlaterSnapshot, PlaterValidation, PositionEdit, PreparedGeometry,
+    PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState,
+    ScaleEdit, SceneRuleFacts, SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation,
     SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, closest_facet, create_primitive_mesh,
     lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
     slice_plater_with_profiles, validate_plater_plate, validate_plater_with_profiles,
@@ -266,6 +267,7 @@ pub use profiles::{
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,
 };
 pub use project::BrimPoint;
+pub use project::ReplaceVolumeOutcome;
 pub use project::is_bbl_family_3mf_input;
 pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
@@ -274,17 +276,17 @@ pub use project::{
     CustomGCodeInfo, CustomGCodeMode, CutConnector, CutConnectorAttributes, CutConnectorShape,
     CutConnectorStyle, CutConnectorType, ImportedStl, LayerConfigRange, LayerRangeBoundSide,
     LoadStrategy, LoadedModelFile, MeshHealth, ModelFileDecisions, ModelFileFormat, ModelFileInfo,
-    ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType, Project,
-    ProjectInstance, ProjectMesh, ProjectModel, ProjectObject, ProjectVolume, ProjectVolumeType,
-    SavedExportOptions, SavedPrinterIdentity, SavedSlicedReplacement, SavedStlExportOptions,
-    SettingsArrange, StlArrangeOptions, StlExport, StlUnit, ThreeMfImport, ThreeMfImportDecision,
-    ThreeMfImportInfo, ThreeMfOrigin, Transform3d, UpwardMachineInput, UpwardMachineSource,
-    WindowStlExport, WindowStlFile, WindowStlTarget, apply_cli_transforms, edit_layer_range_bound,
-    export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf, export_cli_assemble_3mf,
-    export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
-    export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
-    export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
-    export_imported_stl_models_3mf_with_arrange_options,
+    ModelUnitHint, ModelUnitScale, PaintChannel, PlateMetadata, Point3d, PreciseSeamType,
+    ProcessSettingsClipboard, Project, ProjectInstance, ProjectMesh, ProjectModel, ProjectObject,
+    ProjectVolume, ProjectVolumeType, SavedExportOptions, SavedPrinterIdentity,
+    SavedSlicedReplacement, SavedStlExportOptions, SettingsArrange, StlArrangeOptions, StlExport,
+    StlUnit, ThreeMfImport, ThreeMfImportDecision, ThreeMfImportInfo, ThreeMfOrigin, Transform3d,
+    UpwardMachineInput, UpwardMachineSource, WindowStlExport, WindowStlFile, WindowStlTarget,
+    apply_cli_transforms, edit_layer_range_bound, export_3mf, export_arranged_sliced_3mf,
+    export_assembled_project_3mf, export_cli_assemble_3mf, export_imported_stl_3mf,
+    export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
+    export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
+    export_imported_stl_models_3mf, export_imported_stl_models_3mf_with_arrange_options,
     export_imported_stl_models_3mf_with_custom_gcodes, export_project_3mf, export_project_settings,
     export_project_settings_with_catalog, export_project_stls, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_saved_stl_project,

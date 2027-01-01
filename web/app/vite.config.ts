@@ -11,14 +11,21 @@ import { ensureEmbossFonts } from "./scripts/pack-emboss-fonts.mjs";
 // The release version: package.json's, which every batch release bumps.
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
-// resources/calib is the single source of the calibration models; copy it next to the built page
-// so the browser fetches only the model of the calibration the user starts (never in the WASM bundle).
-function calibrationAssets(): Plugin {
-  const source = new URL("../../OrcaSlicer/resources/calib/", import.meta.url);
+// resources/<folder> is the single source of bundled model files; copy it next to the built
+// page so the browser fetches only the chosen model, never in the WASM bundle.
+function resourceAssets(folder: string): Plugin {
+  const source = new URL(`../../OrcaSlicer/resources/${folder}/`, import.meta.url);
+  const target = new URL(`./dist/${folder}/`, import.meta.url);
+  const requireSource = () => {
+    if (!existsSync(source)) throw new Error(`Missing resources folder: ${fileURLToPath(source)}`);
+  };
   return {
-    name: "ares-calibration-assets",
+    name: `ares-${folder}-assets`,
+    buildStart() {
+      requireSource();
+    },
     configureServer(server) {
-      server.middlewares.use("/calib", (request, response, next) => {
+      server.middlewares.use(`/${folder}`, (request, response, next) => {
         const relative = decodeURIComponent((request.url ?? "").split("?")[0]).replace(/^\/+/, "");
         const file = new URL(relative, source);
         if (!file.pathname.startsWith(source.pathname) || !existsSync(file)) return next();
@@ -27,7 +34,8 @@ function calibrationAssets(): Plugin {
       });
     },
     closeBundle() {
-      cpSync(source, new URL("./dist/calib/", import.meta.url), { recursive: true });
+      requireSource();
+      cpSync(source, target, { recursive: true });
     },
   };
 }
@@ -72,7 +80,14 @@ function bedAssets(): Plugin {
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), openScadLibraries(), embossFonts(), calibrationAssets(), bedAssets()],
+  plugins: [
+    react(),
+    openScadLibraries(),
+    embossFonts(),
+    resourceAssets("calib"),
+    resourceAssets("handy_models"),
+    bedAssets(),
+  ],
   define: { ARES_VERSION: JSON.stringify(version) },
   worker: { format: "es" },
   // The lazily loaded Three.js viewport chunk is ~590 kB; the slicer itself ships as .wasm.

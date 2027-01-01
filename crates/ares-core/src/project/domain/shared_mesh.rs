@@ -89,6 +89,10 @@ impl ProjectVolume {
         self.mesh_stat_reset = true;
     }
 
+    pub fn mesh_offset(&self) -> [f64; 3] {
+        self.local_mesh_center_shift()
+    }
+
     pub(crate) fn local_mesh_center_shift(&self) -> [f64; 3] {
         let Point3d { x, y, z } = self.mesh_preparation.source_shift;
         [x, y, z]

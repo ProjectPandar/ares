@@ -292,3 +292,9 @@ mod preset_create;
 
 #[path = "preset_create_printer.rs"]
 mod preset_create_printer;
+
+#[path = "plater_delete_volumes.rs"]
+mod plater_delete_volumes;
+
+#[path = "plater_separate_instances.rs"]
+mod plater_separate_instances;

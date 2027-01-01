@@ -71,7 +71,7 @@ function EditMenuRows({ onClose }: { onClose: () => void }) {
     one("Paste", () => void pasteSelection(), prepare && canPasteSelection(state), "Paste"),
     one(
       "Delete Selected",
-      () => void (state.layerRangeSelection ? deleteLayerRangeSelection() : deleteSelection()),
+      () => void (state.layerRangeSelection ? deleteLayerRangeSelection() : deleteSelection("canvas")),
       prepare && (state.layerRangeSelection ? true : canDeleteSelection(state)),
       "DeleteSelected",
     ),
