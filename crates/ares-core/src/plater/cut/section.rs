@@ -32,14 +32,7 @@ impl PlaterSession {
         let offset =
             normal[0] * edit.center[0] + normal[1] * edit.center[1] + normal[2] * edit.center[2];
         let plane = ClippingPlane::new(normal, offset)?;
-        if from_below && normal[2] < -0.99 && edit.center[2] < 0.0 {
-            return Ok(CutSection::default());
-        }
-        let limiting = if from_below {
-            None
-        } else {
-            Some(ClippingPlane::new([0.0, 0.0, 1.0], 0.001)?)
-        };
+        let limiting = ClippingPlane::new([0.0, 0.0, 1.0], 0.001)?;
         let source = self.project.objects().get(edit.object).ok_or_else(|| {
             SliceError::InvalidInput(format!("there is no object {}", edit.object))
         })?;
@@ -58,7 +51,7 @@ impl PlaterSession {
                 rows,
                 plane,
                 SectionCutOptions {
-                    limiting_plane: limiting,
+                    limiting_plane: Some(limiting),
                     fill,
                     contour_width: 0.4,
                 },

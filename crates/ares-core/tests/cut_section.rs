@@ -214,3 +214,23 @@ fn modifier_volume_has_its_own_contour() {
     let section = session.cut_section(false, false).unwrap();
     assert!(!section.contour.is_empty(), "modifier ring missing");
 }
+
+#[test]
+fn sunk_cube_tilted_from_below_has_no_fill_below_the_bed() {
+    let mut session = load(CUBE20);
+    session.translate_instance(0, 0, [0.0, 0.0, -5.0]).unwrap();
+    session.cut_plane_open(0, 0).unwrap();
+    for degrees in [[90.0, 0.0, 0.0], [45.0, 0.0, 0.0]] {
+        session.cut_plane_set_rotation(degrees).unwrap();
+        let section = session.cut_section(true, true).unwrap();
+        for p in section
+            .fill
+            .as_chunks::<9>()
+            .0
+            .iter()
+            .flat_map(|c| [[c[0], c[1], c[2]], [c[3], c[4], c[5]], [c[6], c[7], c[8]]])
+        {
+            assert!(p[2] >= -0.01, "fill below bed at {degrees:?}: {p:?}");
+        }
+    }
+}

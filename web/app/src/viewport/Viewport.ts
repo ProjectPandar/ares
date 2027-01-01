@@ -966,6 +966,8 @@ export class Viewport {
     if (this.#cutClipSide === hideUpper) return;
     this.#cutClipSide = hideUpper;
     this.#renderer.localClippingEnabled = true;
+    // The section ring is lifted 0.003 along the plane normal (MeshUtils.cpp:322-325); keep it on the shown
+    // side by shifting the clip plane 0.01 into the hidden half while connectors are edited (GLGizmoCut.cpp:547-566).
     this.#modelMaterials.setClippingPlane(
       hideUpper
         ? new THREE.Plane(new THREE.Vector3(-clip.normal[0], -clip.normal[1], -clip.normal[2]), clip.offset + 0.01)

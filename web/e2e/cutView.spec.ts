@@ -26,60 +26,48 @@ async function openCut(page: Page, cube = false) {
   await expect(page.locator("[data-cut-plane]").first()).toBeVisible();
 }
 
-async function pixel(page: Page, world: readonly [number, number, number]) {
-  const at = await project(page, world);
-  const canvas = viewport(page).locator("canvas");
-  return canvas.evaluate((node, point) => {
-    const rect = (node as HTMLCanvasElement).getBoundingClientRect();
-    const copy = document.createElement("canvas");
-    copy.width = (node as HTMLCanvasElement).width;
-    copy.height = (node as HTMLCanvasElement).height;
-    copy.getContext("2d")!.drawImage(node as HTMLCanvasElement, 0, 0);
-    const x = Math.round((point[0] / rect.width) * copy.width);
-    const y = Math.round((point[1] / rect.height) * copy.height);
-    const rgba = copy.getContext("2d")!.getImageData(x, y, 1, 1).data;
-    return [rgba[0], rgba[1], rgba[2]] as [number, number, number];
-  }, at);
-}
-
-async function ringTintNear(page: Page, world: readonly [number, number, number], radius = 5) {
-  const at = await project(page, world);
+async function readPixels(page: Page, world?: readonly [number, number, number], radius = 0) {
+  const point = world ? await project(page, world) : null;
   const canvas = viewport(page).locator("canvas");
   return canvas.evaluate(
-    (node, { point, r }) => {
+    (node, { target, r }) => {
       const rect = (node as HTMLCanvasElement).getBoundingClientRect();
       const copy = document.createElement("canvas");
       copy.width = (node as HTMLCanvasElement).width;
       copy.height = (node as HTMLCanvasElement).height;
       copy.getContext("2d")!.drawImage(node as HTMLCanvasElement, 0, 0);
-      const x = Math.round((point[0] / rect.width) * copy.width);
-      const y = Math.round((point[1] / rect.height) * copy.height);
-      const data = copy.getContext("2d")!.getImageData(x - r, y - r, r * 2 + 1, r * 2 + 1).data;
-      for (let i = 0; i < data.length; i += 4) {
-        const [red, green, blue] = [data[i], data[i + 1], data[i + 2]];
-        if (blue > 190 && green > 160 && blue - red > 8 && red > 110) return true;
-      }
-      return false;
+      const context = copy.getContext("2d")!;
+      if (!target) return Array.from(context.getImageData(0, 0, copy.width, copy.height).data);
+      const x = Math.round((target[0] / rect.width) * copy.width);
+      const y = Math.round((target[1] / rect.height) * copy.height);
+      return Array.from(context.getImageData(x - r, y - r, r * 2 + 1, r * 2 + 1).data);
     },
-    { point: at, r: radius },
+    { target: point, r: radius },
   );
 }
 
+async function pixel(page: Page, world: readonly [number, number, number]) {
+  const data = await readPixels(page, world);
+  return [data[0], data[1], data[2]] as [number, number, number];
+}
+
+async function ringTintNear(page: Page, world: readonly [number, number, number], radius = 5) {
+  const data = await readPixels(page, world, radius);
+  for (let i = 0; i < data.length; i += 4) {
+    const [red, green, blue] = [data[i], data[i + 1], data[i + 2]];
+    if (blue > 190 && green > 160 && blue - red > 8 && red > 110) return true;
+  }
+  return false;
+}
+
 async function hasCutColor(page: Page, kind: "cyan" | "magenta") {
-  const canvas = viewport(page).locator("canvas");
-  return canvas.evaluate((node, which) => {
-    const copy = document.createElement("canvas");
-    copy.width = (node as HTMLCanvasElement).width;
-    copy.height = (node as HTMLCanvasElement).height;
-    copy.getContext("2d")!.drawImage(node as HTMLCanvasElement, 0, 0);
-    const data = copy.getContext("2d")!.getImageData(0, 0, copy.width, copy.height).data;
-    let count = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-      if (which === "cyan" ? g > r + 25 && b > r + 25 : r > g + 25 && b > g + 25) count += 1;
-    }
-    return count;
-  }, kind);
+  const data = await readPixels(page);
+  let count = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    if (kind === "cyan" ? g > r + 25 && b > r + 25 : r > g + 25 && b > g + 25) count += 1;
+  }
+  return count;
 }
 
 const cyan = ([r, g, b]: readonly number[]) => g > r + 25 && b > r + 25;
@@ -143,33 +131,20 @@ const white = ([r, g, b]: readonly number[]) =>
   r > 225 && g > 225 && b > 225 && Math.max(r, g, b) - Math.min(r, g, b) < 18;
 
 async function whiteNear(page: Page, world: readonly [number, number, number], radius = 4, minWhite = 225) {
-  const at = await project(page, world);
-  const canvas = viewport(page).locator("canvas");
-  return canvas.evaluate(
-    (node, { point, r, limit }) => {
-      const rect = (node as HTMLCanvasElement).getBoundingClientRect();
-      const copy = document.createElement("canvas");
-      copy.width = (node as HTMLCanvasElement).width;
-      copy.height = (node as HTMLCanvasElement).height;
-      copy.getContext("2d")!.drawImage(node as HTMLCanvasElement, 0, 0);
-      const x = Math.round((point[0] / rect.width) * copy.width);
-      const y = Math.round((point[1] / rect.height) * copy.height);
-      const data = copy.getContext("2d")!.getImageData(x - r, y - r, r * 2 + 1, r * 2 + 1).data;
-      for (let i = 0; i < data.length; i += 4) {
-        const [red, green, blue] = [data[i], data[i + 1], data[i + 2]];
-        if (
-          red > limit &&
-          green > limit &&
-          blue > limit &&
-          Math.max(red, green, blue) - Math.min(red, green, blue) < 22
-        )
-          return true;
-      }
-      return false;
-    },
-    { point: at, r: radius, limit: minWhite },
-  );
+  const data = await readPixels(page, world, radius);
+  for (let i = 0; i < data.length; i += 4) {
+    const [red, green, blue] = [data[i], data[i + 1], data[i + 2]];
+    if (
+      red > minWhite &&
+      green > minWhite &&
+      blue > minWhite &&
+      Math.max(red, green, blue) - Math.min(red, green, blue) < 22
+    )
+      return true;
+  }
+  return false;
 }
+
 const grey = ([r, g, b]: readonly number[]) => Math.abs(r - g) < 12 && Math.abs(g - b) < 12 && r >= 58 && r <= 100;
 
 test("Cut view draws the white ring and only fills the section while editing connectors", async ({ page }) => {
@@ -191,6 +166,7 @@ test("Cut view draws the white ring and only fills the section while editing con
     await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
   }
   await expect(panel(page)).toHaveCount(0);
+  // Esc closes details first and keeps the selection; a second Esc deselects so the white selection outline is gone.
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect.poll(async () => white(await pixel(page, ring)), { message: "ring after close" }).toBe(false);
@@ -238,6 +214,7 @@ test("Cut section is visible from below with the ring, fill while editing and th
 }) => {
   test.setTimeout(240_000);
   await openCut(page, true);
+  // The blue translucent plane tints the white ring from below; ringTintNear matches that tint.
   await setView(page, "Bottom");
   const state = JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!) as {
     center: [number, number, number];
