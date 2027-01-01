@@ -111,6 +111,7 @@ pub(super) struct ToolOrdering {
     pub(super) tower_type: Option<crate::WipeTowerType>,
     pub(super) layered_group: Option<layered_group::LayeredNozzleGroupResult>,
     pub(super) saved_diagnostics: Vec<crate::SavedProjectDiagnostic>,
+    pub(super) nozzle_group_failed: bool,
 }
 
 impl ToolOrdering {
