@@ -81,7 +81,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: web/packages/ares-wasm-js/src/wasm
-          key: ares-wasm-pkg-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/ares-core/**', 'crates/ares-vgcode/**', 'crates/ares-wasm/**', 'crates/ares-plugin-host/**', 'crates/ares-cad/**', 'vendor/**', 'web/packages/ares-wasm-js/scripts/build-wasm.mjs', 'web/packages/ares-wasm-js/scripts/build-step-wasm.mjs') }}
+          key: ares-wasm-pkg-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/ares-core/**', 'crates/ares-vgcode/**', 'crates/ares-wasm/**', 'crates/ares-plugin-host/**', 'crates/ares-cad/**', 'vendor/**', 'web/packages/ares-wasm-js/scripts/build-wasm.mjs', 'web/packages/ares-wasm-js/scripts/build-step-wasm.mjs', 'web/packages/ares-wasm-js/scripts/wasm-opt.mjs', 'scripts/ci/toolchain-image.env') }}
       - name: Run merged fast checks with strict latency budgets
         run: ARES_PROFILE_TEST_ARTIFACTS="$RUNNER_TEMP/profile-tests" bash scripts/ci/run-fast-checks.sh
       - name: Refuse a pull request that the merge queue cannot rebase
@@ -390,6 +390,9 @@ jobs:
         if: (github.event_name == 'merge_group' && (steps.web-artifact.outputs.wasm-hit != 'true' || steps.web-artifact.outputs.panic-probe-hit != 'true')) || (github.event_name != 'merge_group' && (steps.web-wasm.outputs.wasm-hit != 'true' || steps.web-wasm.outputs.panic-probe-hit != 'true'))
         with:
           tool: wasm-bindgen-cli@0.2.121
+      - name: Setup pinned wasm-opt
+        if: (github.event_name == 'merge_group' && (steps.web-artifact.outputs.wasm-hit != 'true' || steps.web-artifact.outputs.panic-probe-hit != 'true')) || (github.event_name != 'merge_group' && (steps.web-wasm.outputs.wasm-hit != 'true' || steps.web-wasm.outputs.panic-probe-hit != 'true'))
+        run: bash scripts/ci/install-wasm-opt.sh
       - uses: ./.github/actions/restore-generated-fixtures
       - name: Build CLI, WASM, web app, verify metadata, and pack bundle
         env:

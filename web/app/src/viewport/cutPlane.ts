@@ -93,6 +93,8 @@ export class CutPlaneOverlay {
     editing = false,
     validation: CutConnectorValidation | null = null,
   ) {
+    // Every undo and redo ends here, also with the cut tool closed: then there is nothing to draw.
+    if (!state && !this.#group) return;
     if (this.#group) {
       this.scene.remove(this.#group);
       disposeTree(this.#group);

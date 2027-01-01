@@ -7,7 +7,6 @@ import { openPainted } from "./colourPaintingProject";
 import { prismProject } from "./prismProject";
 import { shownTab } from "./shownTab";
 import { test } from "./failureDiagnostics";
-import { nextFrame } from "./frame";
 
 const work = fileURLToPath(new URL("../../target/web-e2e/tool-errors/", import.meta.url));
 
@@ -16,8 +15,7 @@ type FailRule = {
   op?: string;
   channel?: string;
   error: string;
-  delay?: number;
-  manual?: boolean;
+  hold?: boolean;
 };
 
 async function installWorkerFailures(page: Page, initial: FailRule[] = []) {
@@ -34,11 +32,7 @@ async function installWorkerFailures(page: Page, initial: FailRule[] = []) {
       },
       transfer?: Transferable[],
     ) {
-      const scope = window as unknown as {
-        toolErrorRules: unknown[];
-        toolErrorDelivered?: number;
-        toolErrorPending?: (() => void)[];
-      };
+      const scope = window as unknown as { toolErrorRules: unknown[] };
       const rules = scope.toolErrorRules as FailRule[];
       const index = rules.findIndex(
         (rule) =>
@@ -48,33 +42,20 @@ async function installWorkerFailures(page: Page, initial: FailRule[] = []) {
       );
       if (index < 0) return original.call(this, message, transfer as unknown as StructuredSerializeOptions);
       const [rule] = rules.splice(index, 1);
-      const fail = () => {
-        scope.toolErrorDelivered = (scope.toolErrorDelivered ?? 0) + 1;
+      const fail = () =>
         this.onmessage?.(new MessageEvent("message", { data: { id: message.id, ok: false, error: rule.error } }));
-      };
-      if (rule.manual) (scope.toolErrorPending ??= []).push(fail);
-      else if (rule.delay) setTimeout(fail, rule.delay);
-      else queueMicrotask(fail);
+      if (rule.hold) {
+        const held = (window as unknown as { heldToolFailures?: (() => void)[] }).heldToolFailures;
+        if (held) held.push(fail);
+        else (window as unknown as { heldToolFailures: (() => void)[] }).heldToolFailures = [fail];
+      } else queueMicrotask(fail);
     } as typeof Worker.prototype.postMessage;
-    const scope = window as unknown as {
-      toolErrorRules: FailRule[];
-      toolErrorDelivered: number;
-      toolErrorPending?: (() => void)[];
-    };
-    scope.toolErrorRules = initialRules;
-    scope.toolErrorDelivered = 0;
+    (window as unknown as { toolErrorRules: FailRule[] }).toolErrorRules = initialRules;
   }, initial);
 }
 
 const failNext = (page: Page, rule: FailRule) =>
   page.evaluate((next) => (window as unknown as { toolErrorRules: FailRule[] }).toolErrorRules.push(next), rule);
-const delivered = (page: Page) =>
-  page.evaluate(() => (window as unknown as { toolErrorDelivered: number }).toolErrorDelivered);
-const deliver = (page: Page) =>
-  page.evaluate(() => {
-    const scope = window as unknown as { toolErrorPending?: (() => void)[] };
-    for (const fail of scope.toolErrorPending?.splice(0) ?? []) fail();
-  });
 
 const notice = (page: Page) => page.getByTestId("tool-error-notice");
 const panel = (page: Page) => page.getByRole("region", { name: "Brim Ears", exact: true });
@@ -106,6 +87,16 @@ async function openBrim(page: Page) {
   await expect(panel(page)).toBeVisible();
 }
 
+const releaseFailures = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const held = (window as unknown as { heldToolFailures: (() => void)[] }).heldToolFailures;
+        for (const fail of held.splice(0)) fail();
+        requestAnimationFrame(() => setTimeout(done));
+      }),
+  );
+
 test("opening Brim Ears reports a worker error and closes the tool", async ({ page }) => {
   test.setTimeout(120_000);
   await openPrism(page, brimProject("open"));
@@ -118,14 +109,12 @@ test("opening Brim Ears reports a worker error and closes the tool", async ({ pa
 test("a cancelled Brim Ears opening is not an error", async ({ page }) => {
   test.setTimeout(120_000);
   await openPrism(page, brimProject("cancelled"));
-  await failNext(page, { kind: "platerBrimEars", op: "open", error: "late brim open", manual: true });
+  await failNext(page, { kind: "platerBrimEars", op: "open", error: "late brim open", hold: true });
   await brimButton(page).click();
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "true");
   await brimButton(page).click();
   await expect(brimButton(page)).toHaveAttribute("aria-pressed", "false");
-  await deliver(page);
-  await expect.poll(() => delivered(page)).toBe(1);
-  await nextFrame(page);
+  await releaseFailures(page);
   await expect(notice(page)).toHaveCount(0);
   await expect(panel(page)).toHaveCount(0);
 });
@@ -211,16 +200,14 @@ test("a cancelled painting tool opening is not an error", async ({ page }) => {
     op: "beginPaintTool",
     channel: "support",
     error: "late support open",
-    manual: true,
+    hold: true,
   });
   const button = paintButton(page, "Support Painting");
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await button.click();
   await expect(button).toHaveAttribute("aria-pressed", "false");
-  await deliver(page);
-  await expect.poll(() => delivered(page)).toBe(1);
-  await nextFrame(page);
+  await releaseFailures(page);
   await expect(notice(page)).toHaveCount(0);
   await expect(paintPanel(page, "Support Painting")).toHaveCount(0);
 });

@@ -80,6 +80,9 @@ pub(crate) fn preset_stage_failure(
             system_name,
         } => diagnostics.new_machine_not_supported(printer_name, system_name),
         SliceError::ProcessNotCompatible => diagnostics.process_not_compatible(),
+        SliceError::InvalidScaleRatio(_) => {
+            diagnostics.error(format_args!("Invalid params:{error}"))
+        }
         SliceError::FilamentSupportCount {
             support_count,
             palette_count,

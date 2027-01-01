@@ -839,6 +839,9 @@ export class Viewport {
     }
     disposeGeometries(this.#models);
     this.#models.clear();
+    if (scene && viewerProbesEnabled()) {
+      this.container.dataset.modelBuilds = String(Number(this.container.dataset.modelBuilds ?? "0") + 1);
+    }
     this.#positions = scene?.positions ?? null;
     if (scene) {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);

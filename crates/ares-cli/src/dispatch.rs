@@ -295,10 +295,20 @@ pub(super) async fn run(
     let pipe = crate::progress_pipe::ProgressPipe::start_project(&direct);
     *admission = crate::first_3mf::admit_direct(&mut direct, warnings)?;
     admission.record_warnings(&report, warnings);
-    if admission.project().is_none()
-        && (direct.saved_transform.invalid_scale_ratio().is_some()
-            || direct.selection.is_some_and(|selection| selection < 0))
+    let cad_input = direct.inputs.iter().any(|input| {
+        crate::input_extension(input)
+            .as_deref()
+            .is_some_and(crate::is_cad_extension)
+    });
+    let negative_selection = direct.selection.is_some_and(|selection| selection < 0);
+    if !cad_input
+        && (negative_selection
+            || (admission.project().is_none()
+                && direct.saved_transform.invalid_scale_ratio().is_some()))
     {
+        if direct.uptodate && direct.load_settings.is_none() {
+            direct.diagnostics.variant_misses(None, (&[], None));
+        }
         direct.diagnostics.log_cli_palette_diagnostics(
             crate::diagnostics::CliPaletteDiagnostics {
                 settings: &[],
@@ -320,10 +330,13 @@ pub(super) async fn run(
         }
         if let Some(selection) = direct.selection.filter(|&selection| selection < 0) {
             direct.diagnostics.invalid_plate_selection(selection, 1);
-            return Err(CliFailure::invalid_slice_selection(
+            let failure = CliFailure::invalid_slice_selection(
                 #[cfg(target_os = "linux")]
                 &report,
-            ));
+            );
+            return Err(
+                failure.with_upward_report(crate::compatible_machine::admitted_upward(admission)?)
+            );
         }
     }
     let overrides = if admission.project().is_some()

@@ -1,8 +1,9 @@
 import type { ModelFileDecisions, PlaterSession, ProfileSliceOptions, Scene } from "@ares-slicer/wasm";
-import { loadArrangeSettings, readArrangeSettings } from "./arrange";
+import { readArrangeSettings } from "./arrange";
 import { beginSessionImport, handOffPreviousSession } from "./importSession";
 import { invalidValuesWarning } from "./loadText";
 import { askFileDecisions } from "./modelFileQuestions";
+import { mergeWipeTowerNotices } from "./platesNotices";
 import { presetCatalog } from "./presetCatalog";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { overrideTokens } from "./presetSlice";
@@ -87,7 +88,9 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       handleId = null;
     }
     if (!isCurrent()) return;
-    const scene: Scene = { ...finished, settings: null };
+    const selected = plater ? await plater.selectPlate(0) : null;
+    if (!isCurrent()) return;
+    const scene: Scene = { ...finished, settings: null, wipeTower: selected?.wipeTower };
     const loadWarning = info.colorsDropped ? "The colours were left out of this model." : undefined;
     const invalidValues = plater ? invalidValuesWarning(await plater.invalidValues()) : undefined;
     const arrange = plater ? await readArrangeSettings(plater) : null;
@@ -117,20 +120,14 @@ export async function importModelFile(file: File, savedDecisions?: ModelFileDeci
       invalidValues,
       plateInfoNotice: undefined,
       exportFinishedNotice: undefined,
-      wipeTowerNotices: [],
+      wipeTowerNotices: mergeWipeTowerNotices([], selected?.wipeTowerNotices ?? []),
+      ...(selected?.spiralVaseNotices?.length ? { spiralVasePrompt: selected.spiralVaseNotices } : {}),
     });
     if (plater && nextSelection) {
       rememberOpenedModelSession();
     }
     candidate = null;
     await handOffPreviousSession(plater, previous, Boolean(nextSelection));
-    if (!isCurrent()) return;
-    if (plater) await loadArrangeSettings(plater);
-    if (!isCurrent()) return;
-    if (plater) {
-      const { selectPlate } = await import("./plates");
-      await selectPlate(0);
-    }
     if (!isCurrent()) return;
     if (nextSelection) await updateCompatible();
     else {

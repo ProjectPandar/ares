@@ -16,7 +16,7 @@ export function changes(shown: number, value: number) {
   return Math.abs(rounded(shown) - value) >= EPSILON;
 }
 
-/** A coordinate field committed on Enter or blur; external changes replace the text. */
+/** A coordinate field committed on Enter or blur; what is being typed stays until then, as in ImGui's active input. */
 export function CoordinateField({
   name,
   label,
@@ -34,8 +34,8 @@ export function CoordinateField({
 }) {
   // GizmoObjectManipulation shows two decimals (`%.2f`).
   const shown = value.toFixed(2);
-  const [draft, setDraft] = useState<{ shown: string; text: string } | null>(null);
-  const text = draft?.shown === shown ? draft.text : shown;
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? shown;
   const commit = () => {
     setDraft(null);
     const parsed = Number(text);
@@ -50,7 +50,7 @@ export function CoordinateField({
         value={text}
         disabled={disabled}
         inputMode="decimal"
-        onChange={(event) => setDraft({ shown, text: event.target.value })}
+        onChange={(event) => setDraft(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === "Enter") commit();

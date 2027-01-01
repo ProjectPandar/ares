@@ -95,12 +95,14 @@ producer_workflow_sha256=$(hash_file "$ROOT/$PRODUCER_WORKFLOW_REL")
 run_web_build_sha256=$(hash_file "$ROOT/scripts/ci/run-web-build.sh")
 build_wasm_sha256=$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/build-wasm.mjs")
 build_step_wasm_sha256=$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/build-step-wasm.mjs")
+wasm_opt_sha256=$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/wasm-opt.mjs")
 rust_toolchain_sha256=$(hash_file "$ROOT/rust-toolchain.toml")
 toolchain_image_sha256=$(hash_file "$ROOT/scripts/ci/toolchain-image.env")
 cargo_lock_sha256=$(hash_file "$ROOT/Cargo.lock")
 bun_lock_sha256=$(hash_file "$ROOT/web/bun.lock")
 rust_version=${RUST_VERSION}
 wasm_bindgen_version=${WASM_BINDGEN_VERSION}
+wasm_opt_version=${WASM_OPT_VERSION}
 bun_revision=${BUN_CANARY_REVISION}
 playwright_version=${PLAYWRIGHT_VERSION}
 EOF
@@ -176,12 +178,14 @@ verify_recipe() {
   require_manifest_value run_web_build_sha256 "$(hash_file "$ROOT/scripts/ci/run-web-build.sh")" "$artifact_root/manifest"
   require_manifest_value build_wasm_sha256 "$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/build-wasm.mjs")" "$artifact_root/manifest"
   require_manifest_value build_step_wasm_sha256 "$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/build-step-wasm.mjs")" "$artifact_root/manifest"
+  require_manifest_value wasm_opt_sha256 "$(hash_file "$ROOT/web/packages/ares-wasm-js/scripts/wasm-opt.mjs")" "$artifact_root/manifest"
   require_manifest_value rust_toolchain_sha256 "$(hash_file "$ROOT/rust-toolchain.toml")" "$artifact_root/manifest"
   require_manifest_value toolchain_image_sha256 "$(hash_file "$ROOT/scripts/ci/toolchain-image.env")" "$artifact_root/manifest"
   require_manifest_value cargo_lock_sha256 "$(hash_file "$ROOT/Cargo.lock")" "$artifact_root/manifest"
   require_manifest_value bun_lock_sha256 "$(hash_file "$ROOT/web/bun.lock")" "$artifact_root/manifest"
   require_manifest_value rust_version "$RUST_VERSION" "$artifact_root/manifest"
   require_manifest_value wasm_bindgen_version "$WASM_BINDGEN_VERSION" "$artifact_root/manifest"
+  require_manifest_value wasm_opt_version "$WASM_OPT_VERSION" "$artifact_root/manifest"
   require_manifest_value bun_revision "$BUN_CANARY_REVISION" "$artifact_root/manifest"
   require_manifest_value playwright_version "$PLAYWRIGHT_VERSION" "$artifact_root/manifest"
 }
