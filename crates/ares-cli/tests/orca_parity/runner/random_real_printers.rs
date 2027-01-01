@@ -1,41 +1,25 @@
-//! Reduced W43 random-printer cases: automatic brim thermal lengths and seam spline fitting
-//! (MaterialType.cpp:22-100, Geometry/Curves.hpp:115-170, Eigen Householder.h:76-85).
+//! Reduced random combinations of real printers: the brim's thermal length (`MaterialType.cpp:22-100`) and the
+//! seam spline (`Geometry/Curves.hpp:115-170`, Eigen `Householder.h:76-85`).
 
-use crate::runner::{OrcaRunner, native_api_cli::NativeCase};
-use std::fs;
+use crate::runner::native_stream_case::check;
 
-fn slice(label: &str, project: &[u8]) -> (NativeCase, String) {
-    let runner = OrcaRunner::from_env()
-        .unwrap()
-        .expect("official v2.5.0 slicing oracle");
-    let native = NativeCase::slice_live_with_args(&runner, project, label, &[]);
-    let output = native.root.join("ares");
-    fs::create_dir_all(&output).unwrap();
-    let command = crate::runner::application::CliCommand::new(env!("CARGO_BIN_EXE_ares"))
-        .args(["--slice", "0", "--outputdir"])
-        .arg(&output)
-        .arg(native.root.join("input.3mf"))
-        .output()
-        .unwrap();
-    assert!(
-        command.status.success(),
-        "{label}: Ares stderr\n{}",
-        String::from_utf8_lossy(&command.stderr)
+fn matches(label: &str, source: &str, project: &[u8], sha: &str) {
+    check(
+        ("todo844-random-real-printers", &[source]),
+        label,
+        project,
+        sha,
+        (false, |_, _| {}),
     );
-    let ares = fs::read_to_string(output.join("plate_1.gcode")).unwrap();
-    (native, ares)
-}
-
-fn matches(label: &str, project: &[u8]) {
-    let (native, ares) = slice(label, project);
-    assert_eq!(ares, native.native, "{label} G-code");
 }
 
 #[test]
 fn random_real_printers_brim_thermal_length() {
     matches(
         "brim-thermal-length",
+        "MaterialType.cpp:22-100",
         include_bytes!("../../../../../tests/parity/random-real-printers/brim-thermal-length.3mf"),
+        "52dd7c96d884fb2bb394ea1f7e4e1b6c56e648c2cbf10beeaf60e16d487613a5",
     );
 }
 
@@ -43,7 +27,9 @@ fn random_real_printers_brim_thermal_length() {
 fn random_real_printers_seam_segments() {
     matches(
         "seam-segments",
+        "Geometry/Curves.hpp:115-170",
         include_bytes!("../../../../../tests/parity/random-real-printers/seam-segments.3mf"),
+        "59736677c9fa465a9f5eb937cfbd2a869cf80b5451f0362537cfe257d61eb45f",
     );
 }
 
@@ -51,6 +37,8 @@ fn random_real_printers_seam_segments() {
 fn random_real_printers_seam_householder() {
     matches(
         "seam-householder",
+        "Householder.h:76-85",
         include_bytes!("../../../../../tests/parity/random-real-printers/seam-householder.3mf"),
+        "06680bdf22705a4c671005e7966a50dbaed7c568fc3c2c85016fcd0fb3dec6d0",
     );
 }
