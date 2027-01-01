@@ -610,16 +610,53 @@ single-sample `ANTIALIAS=0`, Phong, shadows off, two warm-up frames and five tim
 
 The raw run is `bench-s3.json` beside the earlier benchmark JSON files.
 
-### S4 measurement
+### Preview measurement (S4 review)
 
-Measured once with the 1,000,000-triangle `bench.html` harness (`1280 x 720`, SwiftShader,
-single-sample `ANTIALIAS=0`, two warm-up frames and five timed frames, median):
+Real sliced plate: binary STL cylinder radius 20 mm, height 240 mm, 2048 facets, Generic PLA /
+MyKlipper 0.2 mm profile, 1,061,005 toolpath segments (`data-segment-sizes`); Chromium ANGLE Vulkan
+SwiftShader; 640 x 360 Preview canvas; five redraws per configuration after the slice result settled,
+each timed from `data-drawing` being set to `gl.finish()` and a 1x1 `readPixels` after the frame;
+median of the five timed frames. "Before" is the S4 code with the per-frame signature join and
+translucent scan; "after" is the `aSegment.version` counter and cached flag. One pre-clear frame in
+the raw JSON is dropped for the five-frame median.
 
-| Configuration | Median (ms) |
-| --- | ---: |
-| Realistic View off (Gouraud) | 162.7 |
-| Realistic View on (Phong, Static shadows cached, SSAO, FXAA) | 432.3 |
+| Configuration | Before (ms) | After (ms) |
+| --- | ---: | ---: |
+| Plain Preview | 14144.1 | 13470.1 |
+| Realistic, Static shadows, camera still | 17049.6 | 14683.7 |
+| Realistic, Static shadows, camera turning | 14714.4 | 14709.8 |
+| Realistic, Static shadows + SSAO | 7190.0 | 8371.3 |
+| Realistic, Static shadows + FXAA | 15146.1 | 20407.0 |
 
-The raw run is `bench-s4.json`. In the Ares Preview path with Enable in Preview off, the toolpath
-material stays on its original shader path and no shadow, SSAO or FXAA target is allocated; the test
-checks the same draw-call count and an unchanged canvas with Enable in Preview off.
+Raw runs are `bench-preview-before.json` and `bench-preview-after.json`. SwiftShader frame times are
+noisy on this host (individual samples range from 7 s to 51 s); the plain and still medians drop by
+about 5-14% after the loop removal, while turning is unchanged and the SSAO/FXAA medians move within
+that noise. The earlier S4 table measured the Prepare object `bench.html`, not toolpaths;
+`bench-s4.json` is kept for that Prepare measurement. In the Ares Preview path with Enable in Preview
+off, the toolpath material stays on its single shader path and no shadow, SSAO or FXAA target is
+allocated; the test checks the same draw-call count and an unchanged canvas with Enable in Preview
+off.
+
+### Preview top-view proof (S4 review)
+
+`pair-plain-top.png` and `pair-realistic-top.png` under `s4-review/` place the original 2.5.5
+Preview top view beside the Ares Preview top view of sliced `shapes.3mf` (plain: Realistic View off;
+realistic: Realistic View on, Enable in Preview on, shadows off, gloss on). The original used the
+same project presets with `before_layer_change_gcode = "G92 E0"` because the 2.5.5 relative-E
+validation requires it (`Print.cpp:2827`); no geometry or display setting changed. Pixel colours at
+four named spots (RGB, 8-bit; Ares plain worst channel difference 1):
+
+| Spot | Original plain | Ares plain | max Δ | Original realistic | Ares realistic |
+| --- | --- | --- | ---: | --- | --- |
+| Flat top line (cube top surface) | (210, 47, 47) | (209, 47, 47) | 1 | (209, 47, 47) | (209, 47, 47) |
+| Side wall (cube ribbon side) | (112, 25, 25) | (112, 25, 25) | 0 | (112, 25, 25) | (112, 25, 25) |
+| Sphere (left surface) | (151, 68, 24) | (151, 68, 24) | 0 | (151, 68, 24) | (151, 68, 24) |
+| Line next to a joint (cube corner) | (209, 47, 47) | (209, 47, 47) | 0 | (209, 47, 47) | (209, 47, 47) |
+
+### S4 review corrections (2.5.5)
+
+- **One segment program.** `web/app/src/viewport/segmentShader.ts` carries only the desktop 2.5.5 segment shader (`Shaders.hpp:13-241` vertex, `Shaders.hpp:303-479` fragment; Linux 2.5.5 uses `Shaders.hpp`, while `ShadersES.hpp` differs in `ambient` and `light_front_diffuse`). Vertex constants and terms: `light_top_specular = 0.6 * 0.25` (`Shaders.hpp:19-27`), `light_front_diffuse = 0.6 * 0.2`, `ambient = 0.2`, `emission = 0.15`, `REFERENCE_THICKNESS = 0.4` (`Shaders.hpp:27,186-192`), joint caps (`Shaders.hpp:121-145,166-172`), `direct_lighting` and `diffuse_lighting` (`Shaders.hpp:81-90`), `color = color_base * (ambient + emission)` and `color_direct = color_base * ...` (`Shaders.hpp:231-233`). Fragment terms: `beyond_joint` (`Shaders.hpp:405-414`, called at `416-422`), `shadow_shade` (`Shaders.hpp:357-388`), `c *= exposure; c = mix(vec3(dot(c, LUMA)), c, saturation)` (`Shaders.hpp:451-452`), gloss (`Shaders.hpp:457-472`) and premultiplied translucent output (`Shaders.hpp:473-478`). There is no `uRealistic` uniform or legacy branch; Ares `uPass` only separates the opaque and translucent passes. Plain Preview receives exposure `1.0`, saturation `1.15`, shadow intensity `0`, gloss `0` and the default eye-space light (`GLCanvas3D.cpp:10082-10098`), so Enable in Preview off changes only shadows, SSAO, exposure, light and gloss.
+- **Joint flag.** Source stores `layer_id + (is_joint ? 0.5 : 0.0)` in `position.w` (`ViewerImpl.cpp:1038-1046,1083`). Ares gets the flag from `crates/ares-vgcode/src/viewer/heights_widths.rs:107-134` (`ViewerImpl::is_joint` and `positions_vec4_range`), exposed by `crates/ares-wasm/src/heights_widths.rs:27-34` (`positionsVec4Range`), and packed by `web/packages/ares-wasm-js/src/toolpathTextures.ts:63-72` into `position_tex.w`; `segmentShader.ts` vertex caps and fragment `beyond_joint` read it. The Ares layer filter uses `floor(position.w)` so the half-texel joint flag does not hide a joint vertex.
+- **Orthographic highlight.** Fragment view vector is `isOrthographic ? vec3(0.0, 0.0, 1.0) : -normalize((viewMatrix * vec4(world_position, 1.0)).xyz)`, matching `projection_matrix[3][3] == 1.0 ? vec3(0, 0, 1) : ...` (`ShadersES.hpp:451`); Three's `isOrthographic` is true for an `OrthographicCamera`.
+- **Shadow caster.** `web/app/src/viewport/casterShader.ts` ports `Segments_Shadow_Caster_Vertex_Shader_ES` and `Segments_Shadow_Caster_Fragment_Shader_ES` (`Shaders.hpp:243-301`): one light-facing ribbon per segment (6 vertices, 2 triangles), `to_light = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2])`, `side_dir = cross(to_light, line_dir)`, half extent, depth-only output with `LessDepth`, polygon offset `(4, 4)`, and the 4x4 Bayer discard for translucent segments. `viewportToolpaths.ts` builds the caster instance list from enabled extrusion/travel segments only (`ViewerImpl.cpp:1526-1533`); wipes are excluded.
+- **Per-frame loops removed.** Static shadow signature uses `aSegment.version` (incremented by `needsUpdate`) instead of joining every enabled segment id; `hasTranslucentSegments()` returns a cached boolean recomputed in `setEnabled` and `setColors` instead of walking all enabled segments per frame (`shadows.ts`, `viewportToolpaths.ts`).
