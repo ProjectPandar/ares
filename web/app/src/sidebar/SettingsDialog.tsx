@@ -38,9 +38,26 @@ function printerPages(values: OptionMap): LayoutPage[] {
     groups: atExtruder(extruder.groups, index),
     extruder: index,
   }));
+  const page = (value: LayoutPage, printerPage: LayoutPage["printerPage"]): LayoutPage => ({
+    ...value,
+    printerPage,
+  });
   return MARLIN_FLAVORS.has(String(values.gcode_flavor))
-    ? [basic, gcode, multimaterial, ...extruders, motion, notes]
-    : [basic, multimaterial, ...extruders, gcode, notes];
+    ? [
+        page(basic, "basic"),
+        page(gcode, "machineGcode"),
+        page(multimaterial, "multimaterial"),
+        ...extruders.map((value) => page(value, "extruder")),
+        page(motion, "motionAbility"),
+        page(notes, "other"),
+      ]
+    : [
+        page(basic, "basic"),
+        page(multimaterial, "multimaterial"),
+        ...extruders.map((value) => page(value, "extruder")),
+        page(gcode, "machineGcode"),
+        page(notes, "other"),
+      ];
 }
 
 /** Plater.cpp:3752-3758 opens the toolchanger's selected filament tab directly;

@@ -1,4 +1,11 @@
-import type { ConfigRulesResult, OptionMap, OptionValue, RuleDialogAnswer, RuleFilamentPage } from "@ares-slicer/wasm";
+import type {
+  ConfigRulesResult,
+  OptionMap,
+  OptionValue,
+  RuleDialogAnswer,
+  RuleFilamentPage,
+  RulePrinterPage,
+} from "@ares-slicer/wasm";
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "../state/store";
 import type { RuleChangeWriter, RuleKind } from "./configRuleFacts";
@@ -38,6 +45,7 @@ export function useFieldRules(
   overrides: Record<string, OptionValue> | undefined,
   variantSlot?: number,
   filamentPage?: RuleFilamentPage,
+  printerPage?: RulePrinterPage,
   writer?: RuleChangeWriter,
 ): FieldRulesState {
   const selection = useApp((state) => state.presetSelection);
@@ -55,7 +63,7 @@ export function useFieldRules(
   );
   const latestRef = useRef<RunnerLatest>({ sourceKey: "", kind, values });
 
-  const openKey = `${kind}:${filamentPage ?? ""}:${selection?.printer ?? ""}:${selection?.process ?? ""}:${
+  const openKey = `${kind}:${filamentPage ?? ""}:${printerPage ?? ""}:${selection?.printer ?? ""}:${selection?.process ?? ""}:${
     selection?.filaments.join("\u0000") ?? ""
   }:${fileIdentity(file)}:${variantSlot ?? ""}:${values ? "loaded" : "empty"}`;
 
@@ -67,10 +75,11 @@ export function useFieldRules(
       overrides,
       variantSlot,
       filamentPage,
+      printerPage,
       writer,
     };
     runner.setLatest(latestRef.current);
-  }, [runner, openKey, kind, values, overrides, variantSlot, filamentPage, writer]);
+  }, [runner, openKey, kind, values, overrides, variantSlot, filamentPage, printerPage, writer]);
 
   useEffect(() => {
     runner.open(openKey);

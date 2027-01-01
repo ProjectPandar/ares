@@ -1,6 +1,7 @@
 /** Request and outcome of the OrcaSlicer 2.5.5 process field rules (`ConfigManipulation`). */
 export type RulePage = "global" | "plate" | "object" | "part" | "heightRange";
 export type RuleFilamentPage = "cooling" | "filament" | "setting_overrides" | "multimaterial";
+export type RulePrinterPage = "basic" | "machineGcode" | "multimaterial" | "extruder" | "motionAbility" | "other";
 export type RuleMode = "simple" | "advanced" | "expert" | "develop";
 export type RuleDialogAnswer = "ok" | "yes" | "no" | "cancel";
 
@@ -19,6 +20,7 @@ export interface RuleFacts {
   printer: Record<string, unknown>;
   page?: RulePage;
   filamentPage?: RuleFilamentPage;
+  printerPage?: RulePrinterPage;
   bedType?: string | null;
   mode?: RuleMode;
   variantIndex?: number;
@@ -35,16 +37,31 @@ export interface RuleState {
   supportMaterialOverhangsQueried: boolean;
   mixedSublayerWarned: boolean;
   lastSparseInfillRotateTemplateValue: string;
+  printerWasBelt: boolean;
+  printerBeltSyncedTiltX: number;
+  printerBeltSyncedTiltY: number;
 }
 
 export const DEFAULT_RULE_STATE: RuleState = {
   supportMaterialOverhangsQueried: false,
   mixedSublayerWarned: false,
   lastSparseInfillRotateTemplateValue: "",
+  printerWasBelt: false,
+  printerBeltSyncedTiltX: 0,
+  printerBeltSyncedTiltY: 0,
 };
 
 export interface ConfigRulesRequest {
-  call: "fields" | "open" | "change" | "filament_toggle" | "filament_update" | "filament_change" | "printer_toggle";
+  call:
+    | "fields"
+    | "open"
+    | "change"
+    | "filament_toggle"
+    | "filament_update"
+    | "filament_change"
+    | "printer_toggle"
+    | "printer_update"
+    | "printer_change";
   /** Effective process values: serialized tokens or typed values as `OptionMap` holds them. */
   config: Record<string, unknown>;
   facts: RuleFacts;

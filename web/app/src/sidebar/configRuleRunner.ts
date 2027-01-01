@@ -6,6 +6,7 @@ import type {
   RuleDialogAnswer,
   RuleFilamentPage,
   RuleMessage,
+  RulePrinterPage,
   RuleState,
 } from "@ares-slicer/wasm";
 import { DEFAULT_RULE_STATE } from "@ares-slicer/wasm";
@@ -40,6 +41,7 @@ export interface RunnerLatest {
   overrides?: Record<string, OptionValue>;
   variantSlot?: number;
   filamentPage?: RuleFilamentPage;
+  printerPage?: RulePrinterPage;
   writer?: RuleChangeWriter;
 }
 
@@ -159,6 +161,7 @@ export class RuleRunner {
       args.config,
       latest.kind,
       latest.filamentPage ?? "filament",
+      latest.printerPage ?? "other",
       latest.variantSlot,
       current.mode,
       current.presetSelection,
@@ -223,7 +226,7 @@ export class RuleRunner {
         this.#latest.kind === "filament"
           ? "filament_update"
           : this.#latest.kind === "printer"
-            ? "printer_toggle"
+            ? "printer_update"
             : "open",
       config,
       baseValues: values,

@@ -6,6 +6,7 @@ import type {
   RuleFilamentFacts,
   RuleFilamentPage,
   RuleFilamentSlotFacts,
+  RulePrinterPage,
   RuleSceneFacts,
 } from "@ares-slicer/wasm";
 import { saveConfig, storedConfig } from "../state/persistence";
@@ -200,6 +201,7 @@ export async function loadRuleFacts(
   config: OptionMap,
   kind: RuleKind,
   filamentPage: RuleFilamentPage,
+  printerPage: RulePrinterPage,
   variantSlot: number | undefined,
   mode: ViewMode,
   selection: AppState["presetSelection"],
@@ -243,6 +245,7 @@ export async function loadRuleFacts(
     printer,
     page: kind === "object" || kind === "part" || kind === "heightRange" ? kind : "global",
     filamentPage,
+    printerPage,
     bedType: typeof bedType === "string" ? bedType : null,
     mode: MODE[mode],
     variantIndex: variantSlot ?? -1,

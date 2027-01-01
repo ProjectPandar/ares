@@ -339,12 +339,14 @@ export function SettingsPages({
     : undefined;
   const modelTarget = ruleKind === "object" || ruleKind === "part" || ruleKind === "heightRange";
   const activeExtruder = ruleKind === "printer" ? current?.extruder : undefined;
+  const printerPage = ruleKind === "printer" ? current?.printerPage : undefined;
   const rules = useFieldRules(
     ruleKind ?? "process",
     ruleKind ? (context?.values ?? null) : null,
     context?.overrides,
     ruleKind === "printer" ? activeExtruder : context?.variantSlot,
     filamentPage,
+    printerPage,
     explicitRuleWriter ?? contextRuleWriter,
   );
   const appliedTitle = useRef<number | undefined>(undefined);

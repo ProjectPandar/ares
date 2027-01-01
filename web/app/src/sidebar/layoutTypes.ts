@@ -37,4 +37,6 @@ export interface LayoutPage {
   groups: LayoutGroup[];
   /** Extruder page index (0-based) for the printer window's per-extruder pages. */
   extruder?: number;
+  /** Stable printer page kind for the core's value-change rules. */
+  printerPage?: "basic" | "machineGcode" | "multimaterial" | "extruder" | "motionAbility" | "other";
 }
