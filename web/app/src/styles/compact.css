@@ -361,4 +361,16 @@
   .process-tabs {
     flex-wrap: wrap;
   }
+  .side-section-header {
+    height: auto;
+    min-height: 32px;
+    flex-wrap: wrap;
+    padding-block: 4px;
+  }
+  .side-section-action {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 100%;
+  }
 }
