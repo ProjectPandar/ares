@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::measure::types::{get_one_point_in_plane, get_point_projection_to_plane};
 use crate::measure::{SurfaceFeatureType, Vec3, get_measurement};
+use crate::plater::SelectionFrame;
 use crate::plater::eigen::{
     mat_around_a_point_rotate, rotation_from_two_vectors, translation_transform,
 };
@@ -67,11 +68,14 @@ impl PlaterSession {
         target: VolumeKey,
         min_zs: Vec<((usize, usize), f64)>,
     ) {
-        let objects = BTreeSet::from([target.0]);
         if same_object {
             self.finish_parts_edit(target.0);
+            let objects = BTreeSet::from([target.0]);
+            self.finish_transform(&objects, min_zs);
+        } else if self.measure.frame == SelectionFrame::Prepare {
+            let objects = BTreeSet::from([target.0]);
+            self.finish_transform(&objects, min_zs);
         }
-        self.finish_transform(&objects, min_zs);
     }
 
     fn translate_selection(
@@ -81,15 +85,24 @@ impl PlaterSession {
         displacement: [f64; 3],
     ) -> Result<(), SliceError> {
         if same_object {
+            let inst = self.measured_instance(target.0, target.1);
+            let volume = self.project.objects()[target.0].volumes()[target.2].transform();
+            let world = inst.then(volume);
+            let inverse = world
+                .without_translation()
+                .try_inverse_affine()
+                .ok_or_else(|| SliceError::InvalidInput("assembly transform is singular".into()))?;
+            let local = inverse.transform_point(Point3d::new(
+                displacement[0],
+                displacement[1],
+                displacement[2],
+            ));
+            let shift = translation_transform([local.x, local.y, local.z]);
             self.project
-                .translate_volume(target.0, target.1, target.2, displacement)?;
+                .set_volume_transform(target.0, target.2, volume.then(shift));
         } else {
             let old = self.measured_instance(target.0, target.1);
-            self.project.set_instance_transform(
-                target.0,
-                target.1,
-                translation_transform(displacement).then(old),
-            );
+            self.set_measured_instance(target, translation_transform(displacement).then(old));
         }
         Ok(())
     }
@@ -123,8 +136,7 @@ impl PlaterSession {
                 .set_volume_transform(target.0, target.2, volume.then(shift));
         } else {
             let old = self.measured_instance(target.0, target.1);
-            self.project
-                .set_instance_transform(target.0, target.1, old.then(shift));
+            self.set_measured_instance(target, old.then(shift));
         }
         Ok(())
     }
@@ -150,8 +162,7 @@ impl PlaterSession {
             self.project
                 .set_volume_transform(target.0, target.2, inverse.then(rotated));
         } else {
-            self.project
-                .set_instance_transform(target.0, target.1, rotated_instance(inst, matrix));
+            self.set_measured_instance(target, rotated_instance(inst, matrix));
         }
         self.finish_assembly_edit(same_object, target, min_zs);
         Ok(())
@@ -246,9 +257,8 @@ impl PlaterSession {
             self.project
                 .set_volume_transform(target.0, target.2, inverse.then(out));
         } else {
-            self.project.set_instance_transform(
-                target.0,
-                target.1,
+            self.set_measured_instance(
+                target,
                 mat_around_a_point_rotate(inst, center.0, axis.0, angle),
             );
         }
@@ -280,9 +290,8 @@ impl PlaterSession {
             self.project
                 .set_volume_transform(target.0, target.2, inverse.then(out));
         } else {
-            self.project.set_instance_transform(
-                target.0,
-                target.1,
+            self.set_measured_instance(
+                target,
                 mat_around_a_point_rotate(inst, center.0, normal.0, angle),
             );
         }

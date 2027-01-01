@@ -149,6 +149,20 @@ impl PlaterSession {
         )
     }
 
+    /// Writes the matrix that `measured_instance` reads (`GLCanvas3D::do_move`, `GLCanvas3D.cpp:5812-5820`).
+    pub(super) fn set_measured_instance(&mut self, target: VolumeKey, matrix: Transform3d) {
+        match self.measure.frame {
+            SelectionFrame::Prepare => {
+                self.project
+                    .set_instance_transform(target.0, target.1, matrix);
+            }
+            SelectionFrame::Assemble => {
+                self.project
+                    .set_assemble_transform(target.0, target.1, matrix);
+            }
+        }
+    }
+
     fn measure_cache(&mut self, key: VolumeKey) -> Result<&mut VolumeCache, SliceError> {
         if !self.measure.caches.contains_key(&key) {
             let frame = self.measure.frame;
