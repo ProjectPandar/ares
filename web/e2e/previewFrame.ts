@@ -52,7 +52,7 @@ export async function pixelAtWorld(page: Page, world: readonly [number, number, 
   }, at);
 }
 
-/** The brightest red-dominant toolpath colour within `radius` CSS pixels of a world point. */
+/** The most common bright red-dominant toolpath colour within `radius` CSS pixels of a world point. */
 export async function toolpathColourNear(
   page: Page,
   world: readonly [number, number, number],
@@ -74,17 +74,23 @@ export async function toolpathColourNear(
       const x = Math.max(0, cx - r);
       const y = Math.max(0, cy - r);
       const data = context.getImageData(x, y, 2 * r + 1, 2 * r + 1).data;
-      let best: Rgb = [0, 0, 0];
-      let score = -1;
+      const counts = new Map<string, { rgb: Rgb; count: number }>();
       for (let index = 0; index < data.length; index += 4) {
         const red = data[index];
         const green = data[index + 1];
         const blue = data[index + 2];
-        if (!(red > green + 40 && Math.abs(green - blue) <= 4)) continue;
-        const value = red + green + blue;
-        if (value > score) {
-          score = value;
-          best = [red, green, blue];
+        if (!(red > 150 && red > green + 40 && Math.abs(green - blue) <= 4)) continue;
+        const key = `${red},${green},${blue}`;
+        const entry = counts.get(key);
+        if (entry) entry.count += 1;
+        else counts.set(key, { rgb: [red, green, blue], count: 1 });
+      }
+      let best: Rgb = [0, 0, 0];
+      let score = 0;
+      for (const entry of counts.values()) {
+        if (entry.count > score) {
+          score = entry.count;
+          best = entry.rgb;
         }
       }
       return best;
