@@ -300,3 +300,23 @@ test("Plate rename invalidates only templates that use plate_name", async ({ pag
   await kept.saveAs(`${artifacts}filename-after.gcode`);
   expect(readFileSync(`${artifacts}filename-after.gcode`).equals(baseline)).toBe(true);
 });
+test("Clone on an instance row clones only that instance", async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, TWO_INSTANCES);
+  const object = objectRows(page).first();
+  await object.getByRole("button", { name: "Toggle parts" }).click();
+  const instance = objectList(page).locator(".object-part").filter({ hasText: "Instance 2" });
+  await expect(instance).toBeVisible();
+  await instance.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu", exact: true });
+  await expect(menu.getByRole("menuitem", { name: "Clone", exact: true })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Clone", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Clone", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "Auto arrange plate after cloning:", exact: true }).uncheck();
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect.poll(async () => (await probe(page)).probe.objects.length).toBe(2);
+  expect((await probe(page)).probe.objects[1].instances).toHaveLength(1);
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => (await probe(page)).probe.objects.length).toBe(1);
+});

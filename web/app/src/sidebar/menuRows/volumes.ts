@@ -9,6 +9,11 @@ import {
   setPartType,
 } from "../../state/parts";
 import { chooseFiles } from "../filePicker";
+import { addEmbossVolumeFromMenu } from "../../state/embossText";
+import { requestEmbossOpen } from "../../state/embossController";
+import { addSvgVolume } from "../../state/svgText";
+import { requestSvgOpen } from "../../state/svgController";
+import { showToolError } from "../../state/toolError";
 import { selectedObject, targetsOf, targetVolume, type MenuContext } from "./context";
 
 export function addVolumeRows(
@@ -36,6 +41,27 @@ export function addVolumeRows(
       disabled,
       run: () => void addPart(objectId, instance, shape, volumeType),
     })),
+    {
+      label: "Text",
+      title: "Add text",
+      disabled,
+      run: () =>
+        void addEmbossVolumeFromMenu(objectId, volumeType as "ModelPart" | "NegativeVolume" | "ParameterModifier")
+          .then((target) => target && requestEmbossOpen())
+          .catch(showToolError),
+    },
+    {
+      label: "SVG",
+      title: "Add SVG",
+      disabled,
+      run: () =>
+        chooseFiles(".svg", false, ([file]) => {
+          if (file)
+            void addSvgVolume(objectId, volumeType as "ModelPart" | "NegativeVolume" | "ParameterModifier", file)
+              .then((target) => target && requestSvgOpen())
+              .catch(showToolError);
+        }),
+    },
   ];
 }
 

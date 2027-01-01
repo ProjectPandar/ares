@@ -260,6 +260,7 @@ fn cut_connector_volume(session: &mut PlaterSession) -> (usize, usize) {
                 shape: CutDowelShape::Square,
                 z_angle: 0.0,
             },
+            false,
         )
         .unwrap();
     let object = session

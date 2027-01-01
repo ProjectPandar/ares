@@ -239,47 +239,4 @@ impl Project {
             .position(|candidate| candidate.id == volume_id)
             .expect("text volume survives sorting"))
     }
-
-    /// `ModelObject::delete_volume(idx)` (`Model.cpp:1470-1495`) and
-    /// `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3070-3092`):
-    /// when one volume remains its config moves to the object and is cleared;
-    /// the remaining transform is folded into the instances.
-    pub(crate) fn delete_volume(&mut self, object: usize, volume: usize) -> Result<(), SliceError> {
-        let object_index = object;
-        let object = self.objects.get_mut(object_index).ok_or_else(|| {
-            SliceError::InvalidInput(format!("there is no object {object_index}"))
-        })?;
-        if volume >= object.volumes.len() {
-            return Err(SliceError::InvalidInput(format!(
-                "there is no volume {volume} of object {object_index}"
-            )));
-        }
-        object.volumes.remove(volume);
-        if object.volumes.len() != 1 {
-            return Ok(());
-        }
-        let (region, other) = {
-            let remaining = &mut object.volumes[0];
-            let region = remaining.region_overrides.serialized_options()?;
-            let other = std::mem::take(&mut remaining.other_options);
-            remaining.region_overrides = RegionOptionOverrides::default();
-            (region, other)
-        };
-        for (key, value) in region {
-            object.set_option(&key, Some(&value))?;
-        }
-        for entry in other {
-            if object.set_option(&entry.key, Some(&entry.value)).is_err() {
-                object.config_edits.insert(entry.key, Some(entry.value));
-            }
-        }
-        let transform = object.volumes[0].transform;
-        for instance in &mut object.instances {
-            instance.transform = instance.transform.then(transform);
-        }
-        object.volumes[0].transform = Transform3d::IDENTITY;
-        object.volumes[0].reset_live_mesh_preparation();
-        object.import_instances = object.instances.clone();
-        Ok(())
-    }
 }

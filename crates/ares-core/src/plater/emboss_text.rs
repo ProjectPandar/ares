@@ -305,57 +305,6 @@ impl PlaterSession {
         Ok(true)
     }
 
-    /// `ObjectList::del_subobject_from_object` (`GUI_ObjectList.cpp:3037-3105`): the normal
-    /// "Delete" of a volume; a cut object asks first and the last solid part is refused.
-    pub fn delete_volume(&mut self, object: usize, volume: usize) -> Result<(), SliceError> {
-        let item = self
-            .project
-            .objects()
-            .get(object)
-            .ok_or_else(|| SliceError::InvalidInput(format!("there is no object {object}")))?;
-        let target = item.volumes().get(volume).ok_or_else(|| {
-            SliceError::InvalidInput(format!("there is no volume {volume} of object {object}"))
-        })?;
-        let target_type = target.volume_type();
-        let solid_parts = item
-            .volumes()
-            .iter()
-            .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
-            .count();
-        if target_type == ProjectVolumeType::ModelPart && solid_parts == 1 {
-            return Err(SliceError::InvalidInput(
-                "Deleting the last solid part is not allowed.".into(),
-            ));
-        }
-        if item.is_cut()
-            && matches!(
-                target_type,
-                ProjectVolumeType::ModelPart | ProjectVolumeType::NegativeVolume
-            )
-        {
-            let title = if target_type == ProjectVolumeType::ModelPart {
-                "Delete solid part from object which is a part of cut"
-            } else {
-                "Delete negative volume from object which is a part of cut"
-            };
-            return Err(SliceError::InvalidInput(format!(
-                "{title}\nThis action will break a cut correspondence.\nAfter that, model consistency can't be guaranteed.\n\nTo manipulate with solid parts or negative volumes you have to invalidate cut information first."
-            )));
-        }
-        let id = item.id();
-        let instances = item.instances().len();
-        self.project.delete_volume(object, volume)?;
-        if !self.split_objects.contains(&id) {
-            self.split_objects.push(id);
-        }
-        for instance in 0..instances {
-            self.notify_instance_update((object, instance), false);
-        }
-        self.project
-            .ensure_objects_on_bed_allow_negative_z(&[object]);
-        Ok(())
-    }
-
     /// The stored text settings of a text volume, or `None` for a non-text volume.
     pub fn text_volume_settings(
         &self,
