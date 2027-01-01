@@ -356,8 +356,14 @@ pub(crate) fn with_edited_profile_source<T>(
             orientation_diagnostic: None,
         });
     }
+    let opened_options = match &input {
+        crate::project_slice::ProjectInput::ImportedThreeMf(_, _, Some(opened)) => {
+            Some(opened.project_options().clone())
+        }
+        _ => None,
+    };
     let selection = selection(selection_json)?;
-    let (composed, full_fff_config) = match composition {
+    let (mut composed, full_fff_config) = match composition {
         Composition::Cli => (catalog.catalog.compose(&selection)?, None),
         Composition::Gui => {
             let (composed, groups) =
@@ -365,6 +371,13 @@ pub(crate) fn with_edited_profile_source<T>(
             (composed, Some(groups))
         }
     };
+    if matches!(composition, Composition::Gui)
+        && let Some(options) = opened_options.as_ref()
+    {
+        for (key, value) in options.entries() {
+            composed.raw.insert(key.clone(), value.clone());
+        }
+    }
     let default_bed_type = Some(
         crate::DefaultBedType(
             composed

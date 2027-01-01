@@ -93,16 +93,26 @@ pub(super) fn parse_import_documents(
                 Some(RawConfigValue::Text(value)) => Some(value),
                 _ => None,
             };
+            let kind = text("type").unwrap_or_default();
+            let name = text("name").unwrap_or_default();
+            let inherits = text("inherits");
+            let instantiation = text("instantiation");
+            let complete = match fields.remove("complete") {
+                Some(RawConfigValue::Flag(true)) => true,
+                Some(RawConfigValue::Text(value)) => value == "true",
+                _ => false,
+            };
             super::catalog::ProfileDocument {
-                kind: text("type").unwrap_or_default(),
-                name: text("name").unwrap_or_default(),
-                inherits: text("inherits"),
-                instantiation: text("instantiation"),
+                kind,
+                name,
+                inherits,
+                instantiation,
                 includes: Vec::new(),
                 preserve_default_thumbnails: false,
                 legacy_normalized: false,
                 source_label: String::new(),
                 from_bundle,
+                complete,
                 fields,
             }
         })

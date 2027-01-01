@@ -175,6 +175,10 @@ pub(crate) fn select_imported_project_presets(
 }
 
 impl OpenedSelection {
+    pub(crate) fn project_options(&self) -> &ProjectSettingsRaw {
+        &self.project_options
+    }
+
     pub(crate) fn apply(
         &self,
         project: &mut Project,

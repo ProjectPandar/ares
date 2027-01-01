@@ -254,10 +254,7 @@ fn append_project_documents(
         {
             Some(bytes) => bytes.clone(),
             None => {
-                let mut raw = record.config.0.clone();
-                if matches!(preset_origin, OpenedOrigin::External) {
-                    raw.remove("inherits");
-                }
+                let raw = record.config.0.clone();
                 crate::project::export::write_preset_config(
                     &raw,
                     &record.name,
@@ -270,9 +267,16 @@ fn append_project_documents(
                 )?
             }
         };
-        let document = String::from_utf8(bytes).map_err(|_| {
+        let mut document = String::from_utf8(bytes).map_err(|_| {
             crate::SliceError::InvalidInput("preset document is not valid UTF-8".to_owned())
         })?;
+        if matches!(preset_origin, OpenedOrigin::External) {
+            let mut value: serde_json::Value = serde_json::from_str(&document)
+                .map_err(|error| crate::SliceError::InvalidInput(error.to_string()))?;
+            value["complete"] = serde_json::Value::Bool(true);
+            document = serde_json::to_string(&value)
+                .map_err(|error| crate::SliceError::InvalidInput(error.to_string()))?;
+        }
         documents.push(OpenedPresetDocument {
             kind,
             name: record.name.clone(),

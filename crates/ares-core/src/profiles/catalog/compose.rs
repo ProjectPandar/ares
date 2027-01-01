@@ -230,6 +230,7 @@ impl Catalog {
             .ok_or_else(|| invalid(format!("selectable profile '{name}' was not found")))?;
         // Typed sparse files bypass preset resolution (OrcaSlicer.cpp:2121-2123).
         let user_inherited = !self.records[position].direct
+            && !self.document(position).complete
             && self.is_user_scope(position)
             && self
                 .document(position)

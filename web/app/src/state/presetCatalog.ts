@@ -393,7 +393,9 @@ export function importedNames(
 ): Set<string> {
   return new Set(
     imports.flatMap(({ profiles }) =>
-      profiles.filter((profile) => profile.type === type).map((profile) => profile.name as string),
+      profiles
+        .filter((profile) => profile.type === type && profile.from !== "project")
+        .map((profile) => profile.name as string),
     ),
   );
 }

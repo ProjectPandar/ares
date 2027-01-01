@@ -89,6 +89,7 @@ impl LoadedPresetSources {
                 legacy_normalized: false,
                 source_label: String::new(),
                 from_bundle: false,
+                complete: false,
                 fields,
             };
             parsed.push((collection_name.as_str(), kind, document, identity));

@@ -279,6 +279,7 @@ pub(in crate::profiles) fn decode(
                 legacy_normalized: false,
                 source_label: String::new(),
                 from_bundle: false,
+                complete: false,
                 fields,
             },
         );

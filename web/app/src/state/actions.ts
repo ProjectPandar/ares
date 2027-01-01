@@ -117,7 +117,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const arrange = plater ? await readArrangeSettings(plater) : null;
     // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623); a published
     // project keeps the receiver selection and applies its overlay as edits of those presets.
-    const projectPresets = imported?.info.effective_strategy === "project" && !openedProject;
+    const projectPresets = imported?.info.effective_strategy === "project" && !opened;
     const replacedPrinter = openedProject || projectPresets ? useApp.getState().presetSelection : null;
     const previousPrinterBase = replacedPrinter
       ? (replacedPrinter.printerBase ?? (await printerBaseName(replacedPrinter.printer)))
@@ -199,9 +199,9 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       if (scene.settings) saveProjectSelection(scene.settings);
       await selectPrinter(null);
       if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
-    } else if (openedProject && plater) {
+    } else if (opened && plater) {
       await publishedProject.finishPublishedImport(plater, scene);
-      if (!published && isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
+      if (openedProject && isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
     } else if (!geometry && selection) await updateCompatible();
     else if (!selection) {
       await updatePrinterPanel();

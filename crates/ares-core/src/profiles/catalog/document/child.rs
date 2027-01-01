@@ -16,6 +16,7 @@ pub(in crate::profiles) struct ProfileDocument {
     pub legacy_normalized: bool,
     pub source_label: String,
     pub from_bundle: bool,
+    pub complete: bool,
     pub fields: BTreeMap<String, RawConfigValue>,
 }
 
@@ -27,6 +28,8 @@ pub(super) struct RawProfileDocument {
     name: Option<String>,
     #[serde(default)]
     inherits: Option<String>,
+    #[serde(default)]
+    complete: bool,
     #[serde(default, deserialize_with = "present")]
     instantiation: Option<Option<String>>,
     #[serde(
@@ -90,6 +93,7 @@ impl RawProfileDocument {
             legacy_normalized: false,
             source_label: String::new(),
             from_bundle: false,
+            complete: self.complete,
             fields: self.fields,
         })
     }

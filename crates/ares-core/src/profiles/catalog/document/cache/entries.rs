@@ -105,6 +105,7 @@ pub(super) fn add_entries(
             legacy_normalized: false,
             source_label: String::new(),
             from_bundle: false,
+            complete: false,
             fields,
         };
         files.insert(entry.sub_path.clone(), document);
