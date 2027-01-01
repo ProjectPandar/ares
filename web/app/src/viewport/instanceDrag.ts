@@ -76,14 +76,7 @@ export function instanceDragHit(
   const gizmo = gizmos.hit(raycaster);
   const hit = gizmo ? null : raycaster.intersectObject(models, true)[0];
   const group = gizmo ? selection.group()! : hit?.object.parent;
-  return group
-    ? {
-        target: group.userData.ref as InstanceRef,
-        group,
-        point: gizmo?.point ?? hit!.point,
-        gizmo,
-      }
-    : null;
+  return group ? { target: group.userData.ref as InstanceRef, group, point: gizmo?.point ?? hit!.point, gizmo } : null;
 }
 
 /** What a drag preview shows: the instance and its world delta since the press. */
