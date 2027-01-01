@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::{Catalog, PresetCatalogHandle, ProfileDocument, ProfileKind, Scope, invalid};
+use super::{Catalog, PresetCatalogHandle, ProfileDocument, ProfileKind, Record, Scope, invalid};
 use crate::SliceError;
 
 #[derive(Deserialize)]
@@ -72,11 +72,12 @@ impl Catalog {
                 Scope::Vendor(vendor) => vendor_positions.entry(vendor).or_default().push(position),
                 Scope::User => {
                     let value = document_json(&record.document)?;
-                    if record.document.from_bundle {
-                        user_bundle.push(value);
-                    } else {
-                        user_plain.push(value);
-                    }
+                    push_selection_import(
+                        value,
+                        record.document.from_bundle,
+                        &mut user_plain,
+                        &mut user_bundle,
+                    );
                 }
             }
         }
@@ -143,30 +144,12 @@ impl Catalog {
         positions: &[usize],
     ) -> Result<Value, SliceError> {
         let mut files = Map::new();
-        let mut process = Vec::new();
-        let mut filaments = Vec::new();
-        let mut machines = Vec::new();
+        let mut lists: [Vec<Value>; 3] = [Vec::new(), Vec::new(), Vec::new()];
         let mut models: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for &position in positions {
-            let record = &self.records[position];
-            let sub_path = format!("selection_{position}.json");
-            files.insert(sub_path.clone(), document_json(&record.document)?);
-            let entry = json!({"sub_path": sub_path, "name": record.document.name});
-            match record.kind {
-                ProfileKind::Process => process.push(entry),
-                ProfileKind::Filament => filaments.push(entry),
-                ProfileKind::Machine => {
-                    machines.push(entry);
-                    if record.document.instantiation.as_deref() != Some("false")
-                        && let Ok((model, variant)) = self.printer_identity(position)
-                        && !model.is_empty()
-                        && !variant.is_empty()
-                    {
-                        models.entry(model).or_default().insert(variant);
-                    }
-                }
-            }
+            self.push_selection_vendor_record(position, &mut files, &mut lists, &mut models)?;
         }
+        let [process, filaments, machines] = lists;
         let mut machine_models = Vec::new();
         for (model, variants) in models {
             let sub_path = format!("selection_model_{model}.json");
@@ -193,6 +176,57 @@ impl Catalog {
             },
             "files": files,
         }))
+    }
+
+    fn push_selection_vendor_record(
+        &self,
+        position: usize,
+        files: &mut Map<String, Value>,
+        lists: &mut [Vec<Value>; 3],
+        models: &mut BTreeMap<String, BTreeSet<String>>,
+    ) -> Result<(), SliceError> {
+        let record = &self.records[position];
+        let sub_path = format!("selection_{position}.json");
+        files.insert(sub_path.clone(), document_json(&record.document)?);
+        let entry = json!({"sub_path": sub_path, "name": record.document.name});
+        let slot = match record.kind {
+            ProfileKind::Process => 0,
+            ProfileKind::Filament => 1,
+            ProfileKind::Machine => 2,
+        };
+        lists[slot].push(entry);
+        if slot != 2 {
+            return Ok(());
+        }
+        if let Some((model, variant)) = self.selection_printer_model(position, record) {
+            models.entry(model).or_default().insert(variant);
+        }
+        Ok(())
+    }
+
+    fn selection_printer_model(
+        &self,
+        position: usize,
+        record: &Record,
+    ) -> Option<(String, String)> {
+        if record.document.instantiation.as_deref() == Some("false") {
+            return None;
+        }
+        let (model, variant) = self.printer_identity(position).ok()?;
+        (!model.is_empty() && !variant.is_empty()).then_some((model, variant))
+    }
+}
+
+fn push_selection_import(
+    value: Value,
+    from_bundle: bool,
+    plain: &mut Vec<Value>,
+    bundle: &mut Vec<Value>,
+) {
+    if from_bundle {
+        bundle.push(value);
+    } else {
+        plain.push(value);
     }
 }
 
