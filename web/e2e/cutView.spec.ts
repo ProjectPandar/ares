@@ -6,13 +6,13 @@ import { project } from "./groupTransformPointer";
 import { importAppFixture, openApp } from "./platerOpsOracle";
 import { shownTab } from "./shownTab";
 
-const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
+const fixture = fileURLToPath(new URL("../../tests/parity/stl-loaded-filament-ids-tower/cube20.stl", import.meta.url));
 const panel = (page: Page) => page.locator(".cut-panel");
 const viewport = (page: Page) => shownTab(page).getByTestId("viewport");
 
 async function openCut(page: Page) {
   await openApp(page);
-  await importAppFixture(page, "cut-prism.3mf", new Uint8Array(readFileSync(fixture)));
+  await importAppFixture(page, "cube20.stl", new Uint8Array(readFileSync(fixture)));
   await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
   await expect(panel(page)).toBeVisible();
@@ -98,4 +98,30 @@ test("Connector editing hides the half towards the camera and shows the backgrou
       );
     })
     .toBeLessThan(80);
+});
+
+const white = ([r, g, b]: readonly number[]) =>
+  r > 225 && g > 225 && b > 225 && Math.max(r, g, b) - Math.min(r, g, b) < 18;
+const grey = ([r, g, b]: readonly number[]) => Math.abs(r - g) < 12 && Math.abs(g - b) < 12 && r >= 15 && r <= 200;
+
+test("Cut view draws the white ring and only fills the section while editing connectors", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openCut(page);
+  const state = JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!) as {
+    center: [number, number, number];
+  };
+  const [x, y, z] = state.center;
+  const ring: [number, number, number] = [x - 10.2, y, z];
+  const inside: [number, number, number] = [x - 8, y - 8, z];
+  await expect.poll(async () => white(await pixel(page, ring)), { message: "ring before editing" }).toBe(true);
+  await expect.poll(async () => grey(await pixel(page, inside)), { message: "no grey before editing" }).toBe(false);
+  await panel(page).getByRole("button", { name: "Add connectors", exact: true }).click();
+  await expect.poll(async () => grey(await pixel(page, inside)), { message: "grey while editing" }).toBe(true);
+  await expect.poll(async () => white(await pixel(page, ring)), { message: "ring while editing" }).toBe(true);
+  await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  if ((await panel(page).count()) > 0) {
+    await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  }
+  await expect(panel(page)).toHaveCount(0);
+  await expect.poll(async () => grey(await pixel(page, inside)), { message: "grey after close" }).toBe(false);
 });
