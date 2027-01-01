@@ -146,7 +146,9 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
   },
   "filament-selection": async (page) => {
     await button(page, "Set filaments to use");
-    return dialog(page, "Filament selection");
+    const guide = dialog(page, "Filament selection");
+    await expect(guide.getByText("Loading filaments…")).toHaveCount(0);
+    return guide;
   },
   "create-filament": async (page) => {
     await button(page, "Set filaments to use");
