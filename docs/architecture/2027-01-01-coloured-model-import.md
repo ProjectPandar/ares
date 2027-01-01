@@ -264,3 +264,32 @@ linear scan over all face reference points took **1714.3 ms**; the reference-poi
 about **514 s** before and **1.7 s** after. The four/five GLB edge fixtures above were compared
 with the probe bit for bit; the OBJ corner without a `vt` index now uses the upstream `uv = 0`
 start and matches `probe/textured_missing_vt-load.json`.
+
+## Step 4 review corrections (2027-01-01)
+
+The Import Model window no longer waits artificially for the progress window: the tests hold the
+worker's `textureImportCompute` reply at the browser seam instead. The painted mesh and match
+state stay in `TextureImportHandle`; `compute` returns only cluster colours, `matchState` and
+`retarget` update the engine state, `applyTexturedMeshImport(object, handle)` compacts unused
+virtual filaments in core, and `previewMesh` sends transferred typed arrays (positions, indices,
+face colours, UVs, face texture ids and decoded textures). The page has no colour distance,
+cluster logic or match state duplication.
+
+The preview is a small three.js view with the original's palette (`#EEEEEE`, dark `#4C4C55`),
+camera (45 degrees, `dist = radius * 3 / zoom`, near/far `dist * 0.01 / 10`, model-view
+`translate(0,0,-dist) * translate(pan) * rotateX(rot_x) * rotateY(rot_y) * translate(-centre)`,
+start/reset `(-30, 30, 1, 0, 0)`), per-vertex light `0.5 + 0.8 * max(0, dot(n, normalize(0.5,1,1)))`
+with flat face normals when the model has no vertex normals, texture repeat/linear sampling, the
+original mouse values (0.5 degree per pixel, ±89 X limit, pan `dx/width * radius * 2 / zoom`,
+wheel 1.1/0.9, zoom 0.1..20) and the 40 px `canvas_zoom` reset icon at 20 px with 0.78 opacity.
+The Multi-Color tab follows the chosen filament colours.
+
+Window corrections: the footer has only Confirm and Skip Matching; Project Mixed Filaments are
+selectable and numbered by `compute_display_numbers` (existing physical, new physical, existing
+mixed); errors are shown rather than swallowed; `SharedArrayBuffer` is always used for the
+cancel flag; texture resources are only `.mtl`/picture files read once; painted files use each
+file's own object count.
+
+Measurement with the 298,662-face torus OBJ + PNG in a light-theme headless browser (window
+opens -> Multi-Color clickable): before 280.981 s + 87.779 s (368.76 s total); after 6.132 s +
+3.212 s (9.344 s total).

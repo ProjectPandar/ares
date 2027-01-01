@@ -65,14 +65,20 @@ export type WorkerRequest =
       cancel?: Int32Array;
     }
   | { id: number; kind: "textureImportMatch"; handleId: number; existing: string; autoMerge: boolean }
+  | { id: number; kind: "textureImportRetarget"; handleId: number; cluster: number; filament: number }
+  | {
+      id: number;
+      kind: "textureImportPreview";
+      handleId: number;
+      previewKind: "original" | "painted";
+    }
   | { id: number; kind: "textureImportClose"; handleId: number }
   | {
       id: number;
       kind: "platerApplyTexturedImport";
       sessionId: number;
       object: number;
-      painted: string;
-      state: string;
+      textureHandle: number;
     }
   | TemperatureCalibrationRequest
   | PressureAdvanceCalibrationRequest

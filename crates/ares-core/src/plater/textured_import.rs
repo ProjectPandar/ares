@@ -8,7 +8,8 @@ use super::{NewSlot, PlaterSession, SlotChange, SlotEdit};
 use crate::{
     ProjectVolumeType, SliceError,
     texture_import::{
-        FilamentMatch, PaintedMesh, TexturedMatchState, apply_painted_mesh_to_volume,
+        FilamentKind, FilamentMatch, PaintedMesh, TexturedMatchState, apply_painted_mesh_to_volume,
+        compact_used_virtual_filaments,
     },
 };
 
@@ -65,56 +66,50 @@ impl PlaterSession {
             .iter()
             .position(|object| object.id() == object_id)
             .ok_or_else(|| SliceError::InvalidInput("No such object".into()))?;
-        let existing_physical = self
-            .filament_slots()
-            .slots
-            .iter()
-            .filter(|slot| !slot.is_mixed)
-            .count();
-        if state.existing_count > existing_physical {
+        let slots = self.filament_slots();
+        let existing_physical = slots.slots.iter().filter(|slot| !slot.is_mixed).count();
+        if state.existing_count > slots.slots.len() {
             return Err(SliceError::InvalidInput(
                 "The filament mapping does not fit the project.".into(),
             ));
         }
+        let mut state = state.clone();
+        compact_used_virtual_filaments(&mut state);
         let mut added_filaments = Vec::new();
-        for index in state.existing_count..state.colors.len() {
-            let hex = state
-                .hexes
-                .get(index)
-                .ok_or_else(|| SliceError::InvalidInput("Missing filament colour".into()))?;
-            self.add_custom_physical_filament(hex)?;
-            added_filaments.push(hex.clone());
-        }
-        let map_index = |index: usize| -> Option<usize> {
-            if index < state.existing_count {
-                Some(index)
-            } else if index < state.colors.len() {
-                Some(existing_physical + index - state.existing_count)
-            } else {
-                None
+        let mut new_physical_order = 0usize;
+        let mut dialog_to_final: Vec<Option<usize>> = vec![None; state.kinds.len()];
+        for (index, &kind) in state.kinds.iter().enumerate() {
+            match kind {
+                FilamentKind::ExistingPhysical => dialog_to_final[index] = Some(index),
+                FilamentKind::ExistingMixed => {}
+                FilamentKind::NewPhysical => {
+                    let hex = state
+                        .hexes
+                        .get(index)
+                        .ok_or(SliceError::InvalidInput("Missing filament colour".into()))?;
+                    self.add_custom_physical_filament(hex)?;
+                    added_filaments.push(hex.clone());
+                    dialog_to_final[index] = Some(existing_physical + new_physical_order);
+                    new_physical_order += 1;
+                }
+                FilamentKind::NewMixed => {}
             }
-        };
-        let mut remapped: Vec<FilamentMatch> = state
-            .matches
-            .iter()
-            .cloned()
-            .map(|mut matching| {
-                matching.filament_index = matching.filament_index.and_then(map_index);
-                matching
-            })
-            .collect();
+        }
+        let new_physical_count = added_filaments.len();
+        for (index, &kind) in state.kinds.iter().enumerate() {
+            if kind == FilamentKind::ExistingMixed {
+                dialog_to_final[index] = Some(index + new_physical_count);
+            }
+        }
+        let mut remapped: Vec<FilamentMatch> = state.matches.clone();
         for matching in &mut remapped {
             let Some(index) = matching.filament_index else {
                 continue;
             };
-            let Some(color) = state.colors.get(if index < existing_physical {
-                index
-            } else {
-                state.existing_count + (index - existing_physical)
-            }) else {
-                continue;
-            };
-            matching.filament_color = *color;
+            if let Some(&color) = state.colors.get(index) {
+                matching.filament_color = color;
+            }
+            matching.filament_index = dialog_to_final.get(index).copied().flatten();
         }
         let mut color_to_filament: BTreeMap<[u8; 3], i32> = BTreeMap::new();
         for matching in &remapped {

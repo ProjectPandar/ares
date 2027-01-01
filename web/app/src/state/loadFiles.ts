@@ -289,23 +289,28 @@ async function loadArchiveFiles(files: readonly File[], step: UndoStep) {
   );
 }
 
+const TEXTURE_RESOURCE = /\.(mtl|png|jpe?g|bmp|tga)$/i;
+
+async function readTextureResources(allFiles: readonly File[]): Promise<TextureImportResource[]> {
+  const unique = new Map<string, File>();
+  for (const file of allFiles) {
+    if (TEXTURE_RESOURCE.test(file.name)) unique.set(file.webkitRelativePath || file.name, file);
+  }
+  return Promise.all(
+    [...unique].map(async ([name, file]) => [name, new Uint8Array(await file.arrayBuffer())] as const),
+  );
+}
+
 async function otherInputs(files: readonly File[], allFiles: readonly File[]): Promise<GeometryInput[]> {
   const askStep = currentPreferences().enableStepMeshSetting;
-  return Promise.all(
-    files.map(async (file) => {
-      if (isStepFile(file.name)) {
-        return { file, kind: "step" as const, options: askStep ? undefined : savedStepImportOptions() };
-      }
-      if (!/\.(obj|glb)$/i.test(file.name)) return { file, kind: "model" as const };
-      const companions = allFiles.filter((other) => other !== file);
-      const resources: TextureImportResource[] = await Promise.all(
-        companions.map(
-          async (other) => [other.webkitRelativePath || other.name, new Uint8Array(await other.arrayBuffer())] as const,
-        ),
-      );
-      return { file, kind: "model" as const, resources };
-    }),
-  );
+  const resources = await readTextureResources(allFiles);
+  return files.map((file) => {
+    if (isStepFile(file.name)) {
+      return { file, kind: "step" as const, options: askStep ? undefined : savedStepImportOptions() };
+    }
+    if (/\.obj$/i.test(file.name)) return { file, kind: "model" as const, resources };
+    return { file, kind: "model" as const };
+  });
 }
 
 async function addOtherFiles(

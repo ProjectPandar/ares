@@ -343,6 +343,28 @@ pub(super) fn texture_to_painting_with_cancel(
     )))
 }
 
+/// Decoded RGB pixels for the preview texture, row-major.
+pub fn decode_texture_rgb(image: &TextureImage) -> Option<(usize, usize, Vec<u8>)> {
+    let decoded = decode_texture_image(image)?;
+    let count = decoded.width * decoded.height;
+    if decoded.bgr.len() != count * 3 {
+        return None;
+    }
+    let mut rgb = vec![0u8; count * 3];
+    for (pixel, output) in decoded
+        .bgr
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(rgb.as_chunks_mut::<3>().0)
+    {
+        output[0] = pixel[2];
+        output[1] = pixel[1];
+        output[2] = pixel[0];
+    }
+    Some((decoded.width, decoded.height, rgb))
+}
+
 /// Original face colours for the `Original` preview tab
 /// (`TextureImportDialog.cpp:1790-1865`: precomputed colours or sampled textures).
 pub fn original_face_colors(mesh: &TexturedMesh) -> Option<Vec<[u8; 3]>> {

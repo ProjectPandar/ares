@@ -99,11 +99,23 @@ pub struct FilamentMatch {
 
 /// An existing project filament as the dialog sees it: RGBA colour and the
 /// palette string written by the project (`TextureImportDialog.cpp:1755-1774`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FilamentKind {
+    #[default]
+    ExistingPhysical,
+    ExistingMixed,
+    NewPhysical,
+    NewMixed,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExistingFilament {
     pub color: [f32; 4],
     pub hex: String,
+    #[serde(default)]
+    pub kind: FilamentKind,
 }
 
 /// The dialog's baseline mapping after `do_auto_match`, virtual compaction and
@@ -114,6 +126,10 @@ pub struct TexturedMatchState {
     pub existing_count: usize,
     pub colors: Vec<[f32; 4]>,
     pub hexes: Vec<String>,
+    #[serde(default)]
+    pub kinds: Vec<FilamentKind>,
+    #[serde(default)]
+    pub display_numbers: Vec<usize>,
     pub matches: Vec<FilamentMatch>,
     pub dropped: bool,
 }

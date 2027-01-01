@@ -129,10 +129,10 @@ export async function addGeometryBatch(
     takeSnapshot(snapshot);
     snapshotTaken = true;
   };
-  const handles: { handleId: number; decisions: ModelFileDecisions }[] = [];
+  const handles: { handleId: number; decisions: ModelFileDecisions; objectCount: number }[] = [];
   const openTextureHandles = new Set<number>();
   const textureCandidates: TextureCandidate[] = [];
-  let pendingPaints = new Map<number, Extract<import("./textureImport").TextureImportAnswer, { kind: "confirmed" }>>();
+  let pendingPaints = new Map<number, number>();
   let discardHandles = true;
   let colorsDropped = false;
   let lastError: string | null = null;
@@ -163,12 +163,12 @@ export async function addGeometryBatch(
         continue;
       }
       colorsDropped ||= info.colorsDropped;
-      handles.push({ handleId, decisions: { mergeMultipart: false } });
       if (!isCurrent()) return false;
       const decisions = recovery?.decisions[inputIndex] ?? (await askFileDecisions(resolved.file.name, info));
       savedDecisions[inputIndex] = decisions;
-      handles[handles.length - 1].decisions = decisions;
-      objectCount += decisions.mergeMultipart ? 1 : Math.max(info.objectNames.length, 1);
+      const fileObjectCount = decisions.mergeMultipart ? 1 : Math.max(info.objectNames.length, 1);
+      handles.push({ handleId, decisions, objectCount: fileObjectCount });
+      objectCount += fileObjectCount;
       if (!recovery && resolved.kind === "model") {
         const bytes =
           resolved.file instanceof File ? new Uint8Array(await resolved.file.arrayBuffer()) : resolved.file.bytes;
@@ -285,11 +285,15 @@ export async function addGeometryBatch(
     if (!refreshed) return false;
     if (pendingPaints.size > 0) {
       const createdBeforePaint = refreshed.objects.filter(({ id }) => !previous.has(id));
-      for (const [index, handle] of handles.entries()) {
-        const answer = pendingPaints.get(handle.handleId);
-        const object = createdBeforePaint[index];
-        if (!answer || !object) continue;
-        const applied = await activePlater.applyTexturedImport(object.id, answer.painted, answer.state);
+      let cursor = 0;
+      for (const handle of handles) {
+        const object = createdBeforePaint[cursor];
+        cursor += handle.objectCount;
+        const textureHandle = pendingPaints.get(handle.handleId);
+        if (textureHandle === undefined || !object) continue;
+        const applied = await activePlater.applyTexturedImport(object.id, textureHandle);
+        openTextureHandles.delete(textureHandle);
+        await slicer.textureImport.close(textureHandle);
         const nextScene = await applyRefreshed(activePlater, applied.layout, currentPlate);
         if (!nextScene) return false;
         refreshed = nextScene;
@@ -321,9 +325,7 @@ export async function addGeometryBatch(
     if (isCurrent()) useApp.setState({ loadError: errorText(error) });
   } finally {
     if (openTextureHandles.size > 0) {
-      await Promise.all(
-        [...openTextureHandles].map((handleId) => slicer.textureImport.close(handleId).catch(() => undefined)),
-      );
+      await Promise.all([...openTextureHandles].map((handleId) => slicer.textureImport.close(handleId)));
     }
     if (snapshotTaken && !added) await discardSnapshot();
     if (discardHandles) await Promise.all(handles.map(({ handleId }) => slicer.discardModelFile(handleId)));

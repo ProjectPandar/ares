@@ -116,6 +116,7 @@ fn vertex_colour_obj_loads_paints_matches_and_saves_like_the_window() {
     }
 
     let existing = [ExistingFilament {
+        kind: ares_core::texture_import::FilamentKind::ExistingPhysical,
         color: [
             f32::from(0x26_u8) / 255.0,
             f32::from(0xA6_u8) / 255.0,
@@ -252,6 +253,7 @@ fn mtl_colour_obj_loads_the_same_face_colours_as_the_probe() {
 #[test]
 fn auto_match_keeps_a_close_existing_filament_and_creates_new_ones_when_merge_is_off() {
     let existing = [ExistingFilament {
+        kind: ares_core::texture_import::FilamentKind::ExistingPhysical,
         color: [1.0, 0.0, 0.0, 1.0],
         hex: "#FF0000".into(),
     }];

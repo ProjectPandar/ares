@@ -1,95 +1,22 @@
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { test } from "./failureDiagnostics";
-import { downloadProjectFile } from "./projectDownload";
-
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const fixture = (name: string) => `${root}tests/parity/texture-import/${name}`;
-const artifacts = fileURLToPath(new URL("../../target/web-e2e/colour-import/", import.meta.url));
-
-const file = (name: string) => ({
-  name,
-  mimeType: "application/octet-stream",
-  buffer: readFileSync(fixture(name)),
-});
-
-async function openPage(page: Page) {
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-}
-
-const importDialog = (page: Page) => page.getByRole("dialog", { name: "Import Model", exact: true });
-
-async function waitReady(dialog: ReturnType<typeof importDialog>) {
-  await expect(dialog).toBeVisible({ timeout: 120_000 });
-  const repair = dialog.getByRole("dialog", { name: "Mesh repair", exact: true });
-  await expect
-    .poll(
-      async () =>
-        (await dialog.getByRole("button", { name: "Confirm", exact: true }).isEnabled()) || (await repair.isVisible()),
-      { timeout: 120_000 },
-    )
-    .toBe(true);
-  if (await repair.isVisible()) {
-    await repair.getByRole("button", { name: "Repair and import", exact: true }).click();
-  }
-  await expect(dialog.getByRole("button", { name: "Confirm", exact: true })).toBeEnabled({
-    timeout: 120_000,
-  });
-  await expect(dialog.getByRole("dialog", { name: "Processing" })).toHaveCount(0);
-}
-
-async function importCase(page: Page, files: { name: string; buffer: Buffer }[]) {
-  await page
-    .getByTestId("import-input")
-    .setInputFiles(files.map(({ name, buffer }) => ({ name, mimeType: "application/octet-stream", buffer })));
-  const dialog = importDialog(page);
-  const progress = dialog.getByRole("dialog", { name: "Processing", exact: true });
-  await expect(progress).toBeVisible({ timeout: 30_000 });
-  await expect(progress.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
-  await waitReady(dialog);
-  return dialog;
-}
-
-function summary(path: string) {
-  const entries = unzipSync(readFileSync(path));
-  const settings = JSON.parse(strFromU8(entries["Metadata/project_settings.config"])) as {
-    filament_colour: string[];
-    filament_colour_type: string[];
-    filament_type: string[];
-  };
-  const xml = strFromU8(entries["Metadata/model_settings.config"]);
-  const modelName = Object.keys(entries).find((name) => name.startsWith("3D/Objects/"))!;
-  const model = strFromU8(entries[modelName]);
-  const triangles = [...model.matchAll(/<triangle [^>]*>/g)].map((match) => match[0]);
-  const paint = triangles.map((triangle) => /paint_color="([^"]*)"/.exec(triangle)?.[1] ?? null);
-  const extruders = [...xml.matchAll(/key="extruder" value="([^"]*)"/g)].map((match) => match[1]);
-  return {
-    colors: settings.filament_colour,
-    colorTypes: settings.filament_colour_type,
-    types: settings.filament_type,
-    paint,
-    extruders,
-  };
-}
-
-async function save(page: Page, name: string) {
-  const path = `${artifacts}${name}.3mf`;
-  await downloadProjectFile(page, path);
-  return path;
-}
-
-const CASES = [
-  {
-    name: "mtl3",
-    files: ["test_two_color_sphere.obj", "test_two_color_sphere.mtl"],
-    sources: ["# 1135B2", "# BF3F3F"],
-  },
-  { name: "glb", files: ["two_color_png.glb"], sources: ["# 6000BF", "# E7001F"] },
-  { name: "vertex2", files: ["vertex_colors.obj"], sources: ["# 0000FF", "# FF0000"] },
-] as const;
+import { chooseProjectDrop, projectDropDialog } from "./projectDrop";
+import { heldReplies, holdReplies, releaseReplies } from "./replyHold";
+import {
+  CASES,
+  artifacts,
+  file,
+  fixture,
+  importCase,
+  importDialog,
+  openPage,
+  root,
+  save,
+  summary,
+  waitReady,
+} from "./colourImportHelpers";
 
 test.beforeAll(() => {
   rmSync(artifacts, { recursive: true, force: true });
@@ -154,7 +81,7 @@ test("Cancel imports nothing and leaves no undo step", async ({ page }) => {
   test.setTimeout(120_000);
   await openPage(page);
   const dialog = await importCase(page, [file("test_two_color_sphere.obj"), file("test_two_color_sphere.mtl")]);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("No objects", { exact: true })).toBeVisible();
   await expect(page.locator(".titlebar-title")).toHaveText("Ares");
@@ -165,13 +92,16 @@ test("Cancel imports nothing and leaves no undo step", async ({ page }) => {
 test("Cancel in the Processing window cancels the computation", async ({ page }) => {
   test.setTimeout(120_000);
   await openPage(page);
+  await holdReplies(page);
   await page
     .getByTestId("import-input")
     .setInputFiles([file("test_two_color_sphere.obj"), file("test_two_color_sphere.mtl")]);
   const dialog = importDialog(page);
   const progress = dialog.getByRole("dialog", { name: "Processing", exact: true });
   await expect(progress).toBeVisible({ timeout: 30_000 });
-  await progress.getByRole("button", { name: "Cancel", exact: true }).click({ force: true });
+  await expect.poll(() => heldReplies(page), { timeout: 5000 }).toBeGreaterThan(0);
+  await progress.getByRole("button", { name: "Cancel", exact: true }).click();
+  await releaseReplies(page);
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText("No objects", { exact: true })).toBeVisible();
   await expect(page.getByTestId("status")).not.toContainText("Loading", { timeout: 30_000 });
@@ -215,6 +145,161 @@ test("a changed parameter shows the reminder and count 2 plus Apply matches the 
   expect(saved.paint).toEqual(ref.paint);
 });
 
+test("mapping a cluster to an existing mixed filament keeps its slot order and paint codes", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openPage(page);
+  await page
+    .getByTestId("import-input")
+    .setInputFiles(`${root}tests/parity/mixed-filament-runtime/sequential-fixed-whole.3mf`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const dialog = await importCase(page, [file("test_two_color_sphere.obj"), file("test_two_color_sphere.mtl")]);
+  await expect(dialog.locator(".ti-source-hex")).toHaveText(["# 1135B2", "# BF3F3F"]);
+  await dialog.locator(".ti-target").first().click();
+  const popup = dialog.getByRole("dialog", { name: "Filament Mapping", exact: true });
+  const mixedSection = popup.locator("section").filter({ hasText: "Project Mixed Filaments" });
+  await expect(mixedSection).toBeVisible();
+  await expect(mixedSection.locator(".ti-numbered-swatch")).toHaveText("5");
+  await mixedSection.locator(".ti-popup-row").first().click();
+  await expect(dialog.locator(".ti-target").first().locator(".ti-numbered-swatch")).toHaveText("5");
+  await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const saved = summary(await save(page, "mtl-mixed"));
+  expect(saved.colors).toEqual(["#F2754E", "#00FF00", "#BF3F3F", "#96A53B"]);
+  expect(saved.paint.filter((code) => code === "1C")).toHaveLength(112);
+  expect(saved.paint.filter((code) => code === "0C")).toHaveLength(112);
+});
+
+test("a batch with a two-object 3MF and a coloured GLB paints only the GLB object", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openPage(page);
+  await holdReplies(page);
+  await page.getByTestId("import-input").setInputFiles([
+    {
+      name: "default-prisms.3mf",
+      mimeType: "model/3mf",
+      buffer: readFileSync(`${root}tests/parity/arachne/default-prisms.3mf`),
+    },
+    { name: "two_color_png.glb", mimeType: "model/gltf-binary", buffer: readFileSync(fixture("two_color_png.glb")) },
+  ]);
+  if (await projectDropDialog(page).isVisible()) await chooseProjectDrop(page, "Import geometry only");
+  const dialog = importDialog(page);
+  const progress = dialog.getByRole("dialog", { name: "Processing", exact: true });
+  await expect(progress).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => heldReplies(page), { timeout: 5000 }).toBeGreaterThan(0);
+  await releaseReplies(page);
+  await waitReady(dialog);
+  await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const path = await save(page, "mixed-batch");
+  const entries = unzipSync(readFileSync(path));
+  const models = Object.keys(entries).filter((name) => name.startsWith("3D/Objects/"));
+  const painted = models.map((name) => ({
+    name,
+    triangles: [...strFromU8(entries[name]).matchAll(/<triangle [^>]*>/g)].filter((match) =>
+      /paint_color="/.test(match[0]),
+    ).length,
+  }));
+  expect(painted.filter((model) => model.triangles > 0)).toHaveLength(1);
+  expect(painted.find((model) => model.triangles > 0)!.triangles).toBe(16384);
+});
+
+test("the textured OBJ Original preview samples the texture", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openPage(page);
+  const dialog = await importCase(page, [file("textured_png.obj"), file("textured_png.mtl"), file("two_color.png")]);
+  const colors = await dialog.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const copy = document.createElement("canvas");
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const context = copy.getContext("2d")!;
+    context.drawImage(canvas, 0, 0);
+    const data = context.getImageData(0, 0, copy.width, copy.height).data;
+    let red = 0;
+    let blue = 0;
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index] > data[index + 2] + 20) red++;
+      if (data[index + 2] > data[index] + 20) blue++;
+    }
+    return { red, blue };
+  });
+  expect(colors.red).toBeGreaterThan(100);
+  expect(colors.blue).toBeGreaterThan(100);
+  await page.screenshot({ path: `${artifacts}textured-dialog.png` });
+});
+
+test("the preview lights the sphere and maps the Multi-Color filaments like the original", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(() => {
+    const config = JSON.parse(localStorage.getItem("ares.config")!);
+    config.theme = "light";
+    localStorage.setItem("ares.config", JSON.stringify(config));
+  });
+  await openPage(page);
+  const dialog = await importCase(page, [file("test_two_color_sphere.obj"), file("test_two_color_sphere.mtl")]);
+  const sample = () =>
+    dialog.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+      const copy = document.createElement("canvas");
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      const context = copy.getContext("2d")!;
+      context.drawImage(canvas, 0, 0);
+      const data = context.getImageData(0, 0, copy.width, copy.height).data;
+      const pixel = (x: number, y: number) => {
+        const at = (Math.round(y) * copy.width + Math.round(x)) * 4;
+        return [data[at], data[at + 1], data[at + 2]];
+      };
+      const min = [Infinity, Infinity];
+      const max = [-Infinity, -Infinity];
+      for (let y = 0; y < copy.height; y += 2) {
+        for (let x = 0; x < copy.width; x += 2) {
+          const color = pixel(x, y);
+          if (Math.max(...color) - Math.min(...color) > 25 && color[1] < 150 && (color[0] > 50 || color[2] > 50)) {
+            min[0] = Math.min(min[0], x);
+            min[1] = Math.min(min[1], y);
+            max[0] = Math.max(max[0], x);
+            max[1] = Math.max(max[1], y);
+          }
+        }
+      }
+      const cx = (min[0] + max[0]) / 2;
+      const cy = (min[1] + max[1]) / 2;
+      const radius = (max[0] - min[0] + max[1] - min[1]) / 4;
+      return {
+        lit: pixel(cx + 0.5 * radius, cy - 0.2 * radius),
+        shadow: pixel(cx - 0.4 * radius, cy + 0.2 * radius),
+        background: pixel(8, 8),
+        hash: copy.toDataURL(),
+      };
+    });
+  const before = await sample();
+  for (const [actual, expected] of [
+    [before.lit, [232, 77, 77]],
+    [before.shadow, [176, 58, 58]],
+    [before.background, [238, 238, 238]],
+  ] as const) {
+    for (let channel = 0; channel < 3; channel += 1) {
+      expect(Math.abs(actual[channel] - expected[channel])).toBeLessThanOrEqual(2);
+    }
+  }
+  await dialog.getByRole("tab", { name: "Multi-Color", exact: true }).click();
+  await page.waitForTimeout(200);
+  const painted = await sample();
+  expect(painted.hash).not.toBe(before.hash);
+  await dialog.locator(".ti-target").first().click();
+  const popup = dialog.getByRole("dialog", { name: "Filament Mapping", exact: true });
+  await popup
+    .locator("section")
+    .filter({ hasText: "Project Physical Filaments" })
+    .locator(".ti-popup-row")
+    .first()
+    .click();
+  await page.waitForTimeout(200);
+  const mapped = await sample();
+  expect(mapped.hash).not.toBe(painted.hash);
+});
+
 test("the mesh repair question and both error windows", async ({ page }) => {
   test.setTimeout(120_000);
   await openPage(page);
@@ -235,7 +320,7 @@ test("the mesh repair question and both error windows", async ({ page }) => {
     .getByRole("button", { name: "OK", exact: true })
     .click();
   await expect(dialog.getByRole("dialog", { name: "Error", exact: true })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("status")).not.toContainText("Loading", { timeout: 30_000 });
 
@@ -266,7 +351,7 @@ test("at 390 x 844 every control is reachable with 44 px targets", async ({ page
   await page.setViewportSize({ width: 390, height: 844 });
   await openPage(page);
   const dialog = await importCase(page, [file("vertex_colors.obj")]);
-  const names = ["Original", "Multi-Color", "4", "8", "16", "Auto", "Apply", "Confirm", "Skip Matching", "Cancel"];
+  const names = ["Original", "Multi-Color", "4", "8", "16", "Auto", "Apply", "Confirm", "Skip Matching", "Close"];
   for (const name of names) {
     const control = dialog.getByRole(name === "Original" || name === "Multi-Color" ? "tab" : "button", {
       name,
