@@ -2,7 +2,7 @@ import { firstString, stringList } from "../sidebar/options";
 import { setOverride } from "./overrideEdits";
 import { storedConfig } from "./persistence";
 import { printerBaseName } from "./presets";
-import { useApp } from "./store";
+import { invalidatedSlices, useApp } from "./store";
 
 /**
  * TabPrinter::on_preset_loaded (Tab.cpp:6509-6521): a printer family change replaces
@@ -23,5 +23,14 @@ export async function resetProjectNozzleTypes(
   const types = stored?.length ? stored : stringList(values, "default_nozzle_volume_type");
   const current = stringList(scene.settings.project, "nozzle_volume_type");
   if (!types.length || JSON.stringify(types) === JSON.stringify(current)) return;
+  const selection = useApp.getState().presetSelection;
+  if (selection?.nozzleVolumeTypes !== undefined) {
+    useApp.setState(({ presetSelection, slice }) =>
+      presetSelection
+        ? { presetSelection: { ...presetSelection, nozzleVolumeTypes: types }, ...invalidatedSlices(slice) }
+        : {},
+    );
+    return;
+  }
   setOverride("nozzle_volume_type", types, current);
 }
