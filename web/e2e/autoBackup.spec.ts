@@ -102,11 +102,12 @@ test("(h) continuous edits delay a backup by at most 10 s", async ({ page }) => 
         page.evaluate(() => (window as unknown as { aresPendingRequests: () => number }).aresPendingRequests()),
       )
       .toBe(0);
-    await page.clock.runFor(2_000);
+    await page.clock.fastForward(2_000);
   };
-  for (let second = 0; second < 14; second += 2) await edit(121 + second);
+  // The interval started while the page opened: the first tick falls into the first 10 s, the delay ends 10 s after it.
+  for (let second = 0; second < 10; second += 2) await edit(121 + second);
   expect(await backupRequests(page)).toBe(0);
-  for (let second = 14; second < 22; second += 2) await edit(121 + second);
+  for (let second = 10; second < 22; second += 2) await edit(121 + second);
   await expect.poll(() => backupRequests(page), { timeout: 30_000 }).toBe(1);
 });
 
