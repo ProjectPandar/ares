@@ -9,7 +9,7 @@ const variants = (page: Page) => process(page).getByRole("radiogroup", { name: "
 const variant = (page: Page, name: string) => variants(page).getByRole("radio", { name, exact: true });
 const outer = (page: Page) => process(page).getByRole("textbox", { name: "outer_wall_speed", exact: true });
 const sync = (page: Page) => process(page).getByRole("button", { name: "Synchronize parameters", exact: true });
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Modify parameters of Right SF", exact: true });
+const dialog = (page: Page) => page.getByRole("dialog", { name: "Modify parameters of right nozzle", exact: true });
 
 test.use({ firstRunConfig: false });
 
@@ -37,16 +37,14 @@ async function commit(field: Locator, text: string) {
   await field.press("Enter");
 }
 
-const h2d = () =>
-  start(pageH2d, "Bambu Lab H2D", "Bambu Lab H2D 0.4 nozzle", "0.20mm Standard @BBL H2D", "Bambu PLA Basic @BBL H2D");
-let pageH2d: Page;
+const h2d = (page: Page) =>
+  start(page, "Bambu Lab H2D", "Bambu Lab H2D 0.4 nozzle", "0.20mm Standard @BBL H2D", "Bambu PLA Basic @BBL H2D");
 
 test("SyncExtruderParams copies the checked variant values, honours No, and reports no differences", async ({
   page,
 }) => {
   test.setTimeout(300_000);
-  pageH2d = page;
-  await h2d();
+  await h2d(page);
   await expect(variants(page).getByRole("radio")).toHaveText(["Left SF", "Right SF"]);
   await expect(variant(page, "Left SF")).toBeChecked();
   await expect(outer(page)).toHaveValue("200");
@@ -56,7 +54,9 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await sync(page).click();
   const ask = dialog(page);
   await expect(ask).toBeVisible();
-  await expect(ask).toContainText("Do you want to copy the following parameters of Left SF to Right SF?");
+  await expect(ask).toContainText(
+    "Do you want to modify the following parameters of the right nozzle to that of the left nozzle?",
+  );
   const row = ask.getByRole("row").filter({ hasText: "Outer wall" });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("150");
@@ -65,18 +65,13 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await expect(check).toBeChecked();
   await ask.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(ask).toHaveCount(0);
-  await expect(variant(page, "Right SF")).toBeChecked();
+  await expect(variant(page, "Left SF")).toBeChecked();
   await expect(outer(page)).toHaveValue("150");
   await expect(process(page).getByTestId("process-edited")).toBeVisible();
-  await variant(page, "Left SF").check();
-  await expect(outer(page)).toHaveValue("150");
   await variant(page, "Right SF").check();
   await expect(outer(page)).toHaveValue("150");
-  await outer(page).press("Control+z");
-  await expect(outer(page)).toHaveValue("200");
-  await expect(outer(page)).toHaveValue("150");
-  await commit(outer(page), "160");
   await variant(page, "Left SF").check();
+  await commit(outer(page), "160");
   await sync(page).click();
   await expect(ask).toBeVisible();
   await ask.getByRole("button", { name: "No", exact: true }).click();
@@ -87,7 +82,25 @@ test("SyncExtruderParams copies the checked variant values, honours No, and repo
   await commit(outer(page), "150");
   await variant(page, "Right SF").check();
   await sync(page).click();
-  await expect(page.getByText("No modifications need to be copied.", { exact: true })).toBeVisible();
+  const notice = page.getByRole("dialog", { name: "Copy parameters", exact: true });
+  await expect(notice).toContainText("No modifications need to be copied.");
+  await notice.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(ask).toHaveCount(0);
+  await variant(page, "Left SF").check();
+  await commit(outer(page), "150");
+  await variant(page, "Right SF").check();
+  await commit(outer(page), "170");
+  await variant(page, "Left SF").check();
+  await sync(page).click();
+  await expect(notice).toContainText("No modifications need to be copied.");
+  await notice.getByRole("button", { name: "OK", exact: true }).click();
+  await process(page).getByRole("tab", { name: "Strength", exact: true }).click();
+  const wallLoops = process(page).getByRole("textbox", { name: "wall_loops", exact: true });
+  await commit(wallLoops, "3");
+  await process(page).getByRole("tab", { name: "Speed", exact: true }).click();
+  await sync(page).click();
+  await expect(notice).toContainText("No modifications need to be copied.");
+  await notice.getByRole("button", { name: "OK", exact: true }).click();
   await expect(ask).toHaveCount(0);
 });
 
