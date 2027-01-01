@@ -259,20 +259,18 @@ pub(super) fn face_colors_to_painting_with_cancel(
             cluster_colors: centers,
         }));
     }
-    if open_mesh(&mesh.indices) {
+    let mut vertices = mesh.vertices.clone();
+    let mut faces = mesh.indices.clone();
+    if open_mesh(&faces) {
         match settings.mesh_repair_decision {
             super::MeshRepairDecision::Ask => return Ok(TextureComputeOutcome::NeedsRepair),
             super::MeshRepairDecision::RepairAndImport => {
-                return Err(SliceError::InvalidInput(
-                    "Mesh repair is not available yet.".into(),
-                ));
+                super::repair::repair_mesh(&mut vertices, &mut faces, &mut face_colors);
             }
             super::MeshRepairDecision::ImportWithoutRepair => {}
         }
     }
     check_cancelled(cancelled)?;
-    let mut vertices = mesh.vertices.clone();
-    let faces = mesh.indices.clone();
     let colors =
         super::generic::repair_cluster_smooth(&mut vertices, &faces, &mut face_colors, settings)
             .ok_or_else(|| SliceError::InvalidInput("Texture color clustering failed.".into()))?;

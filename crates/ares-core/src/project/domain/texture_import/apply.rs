@@ -211,10 +211,7 @@ fn recompute_match_colors(state: &mut TexturedMatchState) {
         let Some(index) = matching.filament_index else {
             continue;
         };
-        let Some(&color) = state.colors.get(index) else {
-            matching.filament_index = None;
-            continue;
-        };
+        let color = state.colors[index];
         matching.filament_color = color;
         matching.delta_e = if index >= state.existing_count {
             0.0
@@ -274,13 +271,7 @@ fn compact_used_virtuals(state: &mut TexturedMatchState) {
         remap.insert(old_index, colors.len());
         colors.push(state.colors[old_index]);
         hexes.push(state.hexes[old_index].clone());
-        kinds.push(
-            state
-                .kinds
-                .get(old_index)
-                .copied()
-                .unwrap_or(FilamentKind::NewPhysical),
-        );
+        kinds.push(state.kinds[old_index]);
     }
     for matching in &mut state.matches {
         if let Some(index) = matching.filament_index

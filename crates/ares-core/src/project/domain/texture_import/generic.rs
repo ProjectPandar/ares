@@ -21,7 +21,15 @@ pub(super) fn repair_cluster_smooth(
     if vertices.is_empty() || faces.is_empty() || face_colors.len() != faces.len() {
         return None;
     }
-    if !is_mesh_halfedge_compatible(vertices.len(), faces) {
+    let mut faces = faces.to_vec();
+    if crate::mesh_slicer::open_edges_from_neighbors(&crate::mesh_slicer::opposite_face_neighbors(
+        &faces,
+    )) != 0
+        && settings.mesh_repair_decision == super::MeshRepairDecision::RepairAndImport
+    {
+        super::repair::repair_mesh(vertices, &mut faces, face_colors);
+    }
+    if !is_mesh_halfedge_compatible(vertices.len(), &faces) {
         return None;
     }
     let adaptive = settings.target_colors_num == 0;
@@ -48,7 +56,7 @@ pub(super) fn repair_cluster_smooth(
     } else {
         ensure_all_cluster_centers_used(face_colors, &cluster_centers, &mut labels)?;
     }
-    if !smooth_region(vertices, faces, &mut labels, settings.smooth_weight) {
+    if !smooth_region(vertices, &faces, &mut labels, settings.smooth_weight) {
         return None;
     }
     if adaptive {

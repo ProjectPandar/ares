@@ -8,7 +8,7 @@ use ares_core::{
     texture_import::{
         ExistingFilament, FilamentKind, PaintedMesh, TextureComputeOutcome,
         TexturePaintingSettings, TexturedMatchState, TexturedMesh, compact_used_virtual_filaments,
-        compute_texture_painting, decode_texture_rgb, do_auto_match, load_model_texture,
+        compute_texture_painting, decode_texture_rgba, do_auto_match, load_model_texture,
         original_face_colors, retarget_match,
     },
 };
@@ -139,12 +139,11 @@ fn original_preview(mesh: &TexturedMesh) -> Result<Object, JsValue> {
         &Uint32Array::from(indices.as_slice()).into(),
     );
     set(&object, "colors", &uint8_array(&colors));
-    set(&object, "flatShading", &JsValue::TRUE);
     if !mesh.textures.is_empty() {
         let textures = js_sys::Array::new();
         for image in &mesh.textures {
             let texture = Object::new();
-            match decode_texture_rgb(image) {
+            match decode_texture_rgba(image) {
                 Some((width, height, pixels)) => {
                     set(&texture, "width", &JsValue::from_f64(width as f64));
                     set(&texture, "height", &JsValue::from_f64(height as f64));
@@ -197,7 +196,6 @@ fn painted_preview(painted: &PaintedMesh) -> Object {
         &Uint32Array::from(indices.as_slice()).into(),
     );
     set(&object, "colors", &uint8_array(&colors));
-    set(&object, "flatShading", &JsValue::TRUE);
     object
 }
 

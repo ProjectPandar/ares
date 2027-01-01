@@ -11,6 +11,7 @@ mod load;
 mod paint;
 mod png;
 mod projection;
+mod repair;
 mod smooth;
 mod texture;
 mod types;
@@ -21,7 +22,7 @@ pub use apply::{
 pub use glb::load_glb_textured_mesh;
 pub use load::{load_model_texture, load_obj_textured_mesh, load_obj_textured_mesh_with_resources};
 pub use paint::face_colors_to_painting;
-pub use texture::{decode_texture_rgb, original_face_colors, texture_to_painting};
+pub use texture::{decode_texture_rgba, original_face_colors, texture_to_painting};
 pub use types::{
     ExistingFilament, FilamentKind, FilamentMatch, MeshRepairDecision, PaintedMesh,
     TextureComputeOutcome, TextureImage, TexturePaintingSettings, TexturedMatchState, TexturedMesh,

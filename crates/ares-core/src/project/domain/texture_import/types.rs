@@ -1,7 +1,7 @@
 //! Data carried between the model loader, the painting worker and apply
 //! (`TexturePainting.hpp`, `TextureToColor/TextureToColor.hpp`).
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 /// Raw encoded texture bytes, or decoded pixel data when width/height are set.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -42,7 +42,7 @@ impl TexturedMesh {
 }
 
 /// The painted mesh returned by the colour worker (`TexturePainting.hpp:58-63`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PaintedMesh {
     pub vertices: Vec<[f32; 3]>,
@@ -87,7 +87,7 @@ impl Default for TexturePaintingSettings {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FilamentMatch {
     pub cluster_index: usize,
@@ -97,9 +97,7 @@ pub struct FilamentMatch {
     pub filament_color: [f32; 4],
 }
 
-/// An existing project filament as the dialog sees it: RGBA colour and the
-/// palette string written by the project (`TextureImportDialog.cpp:1755-1774`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FilamentKind {
     #[default]
@@ -109,26 +107,26 @@ pub enum FilamentKind {
     NewMixed,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// An existing project filament as the dialog sees it: RGBA colour, the
+/// palette string written by the project and its kind
+/// (`TextureImportDialog.cpp:1755-1774`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExistingFilament {
     pub color: [f32; 4],
     pub hex: String,
-    #[serde(default)]
     pub kind: FilamentKind,
 }
 
 /// The dialog's baseline mapping after `do_auto_match`, virtual compaction and
 /// the filament-index row sort (`TextureImportDialog.cpp:2479-2487,3468-3612`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TexturedMatchState {
     pub existing_count: usize,
     pub colors: Vec<[f32; 4]>,
     pub hexes: Vec<String>,
-    #[serde(default)]
     pub kinds: Vec<FilamentKind>,
-    #[serde(default)]
     pub display_numbers: Vec<usize>,
     pub matches: Vec<FilamentMatch>,
     pub dropped: bool,

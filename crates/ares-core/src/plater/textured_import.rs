@@ -13,7 +13,7 @@ use crate::{
     },
 };
 
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TexturedImportApplied {
     /// Final 0-based project filament indices for every painted cluster.
@@ -83,10 +83,7 @@ impl PlaterSession {
                 FilamentKind::ExistingPhysical => dialog_to_final[index] = Some(index),
                 FilamentKind::ExistingMixed => {}
                 FilamentKind::NewPhysical => {
-                    let hex = state
-                        .hexes
-                        .get(index)
-                        .ok_or(SliceError::InvalidInput("Missing filament colour".into()))?;
+                    let hex = &state.hexes[index];
                     self.add_custom_physical_filament(hex)?;
                     added_filaments.push(hex.clone());
                     dialog_to_final[index] = Some(existing_physical + new_physical_order);
@@ -106,10 +103,8 @@ impl PlaterSession {
             let Some(index) = matching.filament_index else {
                 continue;
             };
-            if let Some(&color) = state.colors.get(index) {
-                matching.filament_color = color;
-            }
-            matching.filament_index = dialog_to_final.get(index).copied().flatten();
+            matching.filament_color = state.colors[index];
+            matching.filament_index = dialog_to_final[index];
         }
         let mut color_to_filament: BTreeMap<[u8; 3], i32> = BTreeMap::new();
         for matching in &remapped {
