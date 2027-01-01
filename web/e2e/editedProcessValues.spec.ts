@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { importPresets } from "./importPresets";
 import { choose } from "./lhPresets";
 
 const cube = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
@@ -45,7 +46,7 @@ test("painting tools and the height range question read the chosen process of a 
   page.setDefaultTimeout(30_000);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("preset-import-input").setInputFiles({
+  await importPresets(page, {
     name: "painted-process.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(preset)),
@@ -74,7 +75,7 @@ test("the tools read the process another printer brings while the object's setti
   page.setDefaultTimeout(30_000);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("preset-import-input").setInputFiles([
+  await importPresets(page, [
     {
       name: "painted-process.json",
       mimeType: "application/json",
