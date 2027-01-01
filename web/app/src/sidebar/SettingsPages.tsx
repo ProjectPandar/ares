@@ -279,6 +279,7 @@ export function SettingsPages({
   ruleKind,
   focusPage,
   ruleWriter: explicitRuleWriter,
+  onPage,
 }: {
   pages: LayoutPage[];
   context: RowContext | null;
@@ -295,6 +296,7 @@ export function SettingsPages({
   focusPage?: string;
   /** Applies the core's rule corrections to this tab's target (process overrides by default). */
   ruleWriter?: RuleChangeWriter;
+  onPage?: (page: LayoutPage) => void;
 }) {
   const defs = useApp((state) => state.configDefs);
   const mode = useApp((state) => state.mode);
@@ -315,6 +317,9 @@ export function SettingsPages({
     [defs, pages, mode, focusKey, focusPage],
   );
   const current = shown.find((page) => page.title === title) ?? shown[0];
+  useEffect(() => {
+    if (current) onPage?.(current);
+  }, [current, onPage]);
   const filamentPage =
     current?.title === "Cooling"
       ? "cooling"

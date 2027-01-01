@@ -82,3 +82,20 @@
     min-height: 22px;
   }
 }
+
+.sync-source {
+  color: var(--accent, #0b8f7a);
+  font-weight: 600;
+}
+.sync-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (pointer: coarse) {
+  .sync-extruder-dialog .button,
+  .sync-extruder-button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

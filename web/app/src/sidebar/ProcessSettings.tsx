@@ -1,5 +1,8 @@
 import type { OptionMap } from "@ares-slicer/wasm";
-import { useEffect, useRef, useState } from "react";
+import type { LayoutPage } from "./layoutTypes";
+import { OrcaIcon } from "../shell/icons";
+import { slicer } from "../state/slicer";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { resetOverrides } from "../state/actions";
 import { normalizeFilamentSelectors } from "../state/filamentAssignment";
 import { processEdits } from "../state/overrideEdits";
@@ -13,6 +16,11 @@ import { useFilamentSlotDescriptors } from "./filamentOptions";
 import { SaveProcessDialog } from "./SaveProcessDialog";
 import { SettingsPages } from "./SettingsPages";
 import { DialogHeader } from "../shell/DialogHeader";
+import { SyncExtruderDialog, type SyncRow } from "./SyncExtruderDialog";
+import { overrideTokens } from "../state/presetSlice";
+import { overridesFromConfig, showNotice } from "../state/unsavedChanges";
+import { invalidatedSlices } from "../state/store";
+import { useApp as useSyncApp } from "../state/store";
 import { PROCESS_PAGES } from "./processLayout";
 
 type Fetched = {
@@ -117,6 +125,7 @@ export function ProcessSettings({
   process?: string;
 }) {
   const overrides = useApp((state) => (process ? state.processDraft : state.overrides));
+  const defs = useApp((state) => state.configDefs)!;
   const optionJump = useApp((state) => state.optionJump);
   const globalJump = optionJump?.scope === "process" && optionJump.objectId === undefined ? optionJump : undefined;
   const focusKey = globalJump?.optionKey;
@@ -130,7 +139,80 @@ export function ProcessSettings({
   useEffect(() => {
     if (deletePrompt && confirmDelete.current && !confirmDelete.current.open) confirmDelete.current.showModal();
   }, [deletePrompt]);
-  const { tags, tag, slot, select } = useExtruderSwitch(values);
+  const { tags, tag, slot, select, input } = useExtruderSwitch(values);
+  const [page, setPage] = useState<LayoutPage | null>(null);
+  const [syncColumns, setSyncColumns] = useState<{
+    columns: { title: string; name: string; slot: number }[];
+    source: number;
+  } | null>(null);
+  const [syncRows, setSyncRows] = useState<{
+    columns: { title: string; name: string; slot: number }[];
+    source: number;
+    rows: SyncRow[];
+  } | null>(null);
+  const syncKey = JSON.stringify(input);
+  const syncInput = useMemo(() => (syncKey === "null" ? null : JSON.parse(syncKey)), [syncKey]);
+  useEffect(() => {
+    let stale = false;
+    if (!syncInput || tags.length === 0) {
+      queueMicrotask(() => {
+        if (!stale) setSyncColumns(null);
+      });
+      return () => {
+        stale = true;
+      };
+    }
+    void slicer.processExtruderSyncColumns(syncInput, tag).then((columns) => !stale && setSyncColumns(columns));
+    return () => {
+      stale = true;
+    };
+  }, [syncInput, tag, tags.length]);
+  const openSync = async () => {
+    if (!process || !page || !syncColumns || syncColumns.columns.length < 2) return;
+    const catalog = await presetCatalog();
+    const state = useSyncApp.getState();
+    const tokens = await overrideTokens(state.processDraft);
+    const options: string[] = [];
+    const labels = new Map<string, string>();
+    for (const group of page.groups)
+      for (const row of group.rows) {
+        const opts =
+          row.kind === "line" ? row.options.map((option) => option.key) : row.kind === "option" ? [row.key] : [];
+        for (const key of opts) {
+          options.push(key);
+          labels.set(
+            key,
+            `${page.title} > ${group.title} > ${row.kind === "line" ? row.label : (defs.get(key)?.label ?? key)}`,
+          );
+        }
+      }
+    const rows = await catalog.presetSyncVariantRows("process", process, tokens, options, syncColumns);
+    if (rows.length === 0) {
+      await showNotice(
+        "Copy parameters",
+        `No modifications need to be copied. ${JSON.stringify({ tokens, columns: syncColumns, options })}`,
+      );
+      return;
+    }
+    setSyncRows({
+      ...syncColumns,
+      rows: rows.map((row) => ({
+        option: row.option,
+        label: labels.get(row.option) ?? row.option,
+        values: row.values,
+      })),
+    });
+  };
+  const applySync = async (ticked: [string, number][]) => {
+    if (!process || !syncRows) return;
+    const catalog = await presetCatalog();
+    const state = useSyncApp.getState();
+    const tokens = await overrideTokens(state.processDraft);
+    const config = await catalog.presetSyncVariantApply("process", process, tokens, syncRows, ticked);
+    const synced = await overridesFromConfig("process", process, config);
+    useSyncApp.setState(({ slice }) => ({ processDraft: synced, ...invalidatedSlices(slice) }));
+    setSyncRows(null);
+  };
   const filamentSlots = useFilamentSlotDescriptors();
   useEffect(() => {
     if (!process || !values) return;
@@ -142,6 +224,15 @@ export function ProcessSettings({
   }, [values, filamentSlots]);
   return (
     <div className="process" data-testid="process-settings">
+      {syncRows && (
+        <SyncExtruderDialog
+          columns={syncRows.columns}
+          source={syncRows.source}
+          rows={syncRows.rows}
+          onYes={(ticked) => void applySync(ticked)}
+          onNo={() => setSyncRows(null)}
+        />
+      )}
       {editedCount > 0 && (
         <div className="process-edited" data-testid="process-edited">
           <span>
@@ -220,7 +311,24 @@ export function ProcessSettings({
         pages={PROCESS_PAGES}
         empty={empty}
         context={values && { values, overrides, variantSlot: slot }}
-        switcher={tags.length > 0 && <ExtruderSwitch tags={tags} tag={tag} select={select} />}
+        onPage={setPage}
+        switcher={
+          tags.length > 0 && (
+            <>
+              <ExtruderSwitch tags={tags} tag={tag} select={select} />
+              <button
+                type="button"
+                className="preset-edit sync-extruder-button"
+                aria-label="Synchronize parameters"
+                title="Synchronize the modification of parameters to the corresponding parameters of another extruder."
+                disabled={!syncColumns || syncColumns.columns.length < 2}
+                onClick={() => void openSync().catch((error: unknown) => showNotice("Error", String(error)))}
+              >
+                <OrcaIcon name="compare" size={14} />
+              </button>
+            </>
+          )
+        }
         focusKey={focusKey}
         focusToken={focusToken}
         ruleKind="process"

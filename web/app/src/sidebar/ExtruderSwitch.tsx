@@ -44,7 +44,7 @@ export function useExtruderSwitch(values: OptionMap | null) {
   const tag = selection.tag < tags.length ? selection.tag : 0;
   const slot = (tags.length ? tags[tag].slot : (model?.slot ?? null)) ?? selection.slot ?? undefined;
   const select = (next: number) => setSelection(({ slot: bound }) => ({ tag: next, slot: tags[next].slot ?? bound }));
-  return { tags, tag, slot, select };
+  return { tags, tag, slot, select, input };
 }
 
 /** The `MultiSwitchButton` of the print tab (Tab.cpp:560–605). */
