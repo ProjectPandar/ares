@@ -1,7 +1,7 @@
 //! `Model.cpp:2177-2216`: `save_painting` / `restore_painting`, shared by
 //! Fix Model, Split and Simplify (`GLGizmoSimplify.cpp:562-575`).
 
-use super::{Point3d, ProjectMesh, ProjectVolume, ProjectVolumeType};
+use super::{Point3d, ProjectMesh, ProjectVolume, ProjectVolumeType, Transform3d};
 use crate::SliceError;
 use crate::project::facets_annotation::{FacetsAnnotation, remap_painting};
 
@@ -22,6 +22,24 @@ impl SavedPainting {
             vertex[0] = (f64::from(vertex[0]) + shift.x) as f32;
             vertex[1] = (f64::from(vertex[1]) + shift.y) as f32;
             vertex[2] = (f64::from(vertex[2]) + shift.z) as f32;
+        }
+    }
+
+    /// `SavedPainting::mesh.transform(trafo)` in `VolumeInfo::save_painting` (`GLGizmoMeshBoolean.cpp:215-229`).
+    pub(crate) fn transform_mesh(&mut self, transform: Transform3d) {
+        let flip = transform.linear_determinant() < 0.0;
+        for vertex in &mut self.vertices {
+            let point = transform.transform_point(Point3d::new(
+                f64::from(vertex[0]),
+                f64::from(vertex[1]),
+                f64::from(vertex[2]),
+            ));
+            *vertex = [point.x as f32, point.y as f32, point.z as f32];
+        }
+        if flip {
+            for triangle in &mut self.triangles {
+                triangle.swap(1, 2);
+            }
         }
     }
 }
@@ -52,20 +70,25 @@ impl ProjectVolume {
     }
 }
 
-/// `ModelVolume::restore_painting(saved, keep_existing_paint=false)`
-/// (`Model.cpp:2192-2216`): clear the four annotations, then spatially remap
-/// each saved annotation to the target mesh translated by its `init_shift`.
-/// Repair provenance, when present, remaps exact topology groups first.
+/// `ModelVolume::restore_painting(saved, keep_existing_paint)`
+/// (`Model.cpp:2192-2216`): with `keep_existing` off clear the four annotations;
+/// then spatially remap each saved annotation to the target mesh translated by
+/// its `init_shift`, keeping or combining with the target's existing annotations
+/// when `keep_existing` is on. Repair provenance, when present, remaps exact
+/// topology groups first.
 pub(crate) fn restore_painting(
     target: &mut ProjectMesh,
     saved: Option<&SavedPainting>,
     target_shift: Point3d,
     provenance: Option<&[Vec<usize>]>,
+    keep_existing: bool,
 ) -> Result<(), SliceError> {
-    target.supported_facets = FacetsAnnotation::default();
-    target.seam_facets = FacetsAnnotation::default();
-    target.mmu_segmentation_facets = FacetsAnnotation::default();
-    target.fuzzy_skin_facets = FacetsAnnotation::default();
+    if !keep_existing {
+        target.supported_facets = FacetsAnnotation::default();
+        target.seam_facets = FacetsAnnotation::default();
+        target.mmu_segmentation_facets = FacetsAnnotation::default();
+        target.fuzzy_skin_facets = FacetsAnnotation::default();
+    }
     let Some(saved) = saved else {
         return Ok(());
     };
@@ -81,25 +104,42 @@ pub(crate) fn restore_painting(
         })
         .collect();
     let target_triangles = target.triangles().to_vec();
-    let remap = |annotation: &FacetsAnnotation| -> Result<FacetsAnnotation, SliceError> {
+    let remap = |annotation: &FacetsAnnotation,
+                 existing: &FacetsAnnotation|
+     -> Result<Option<FacetsAnnotation>, SliceError> {
         if let Some(remapped) = provenance.and_then(|groups| annotation.remap_onto(groups)) {
-            return Ok(remapped);
+            return Ok(Some(remapped));
         }
         if annotation.mapping.is_empty() && annotation.codes.is_empty() {
-            return Ok(FacetsAnnotation::default());
+            return Ok(None);
         }
-        remap_painting(
+        let remapped = remap_painting(
             annotation,
             &saved.vertices,
             &saved.triangles,
-            &target_vertices,
-            &target_triangles,
-        )
+            (
+                &target_vertices,
+                &target_triangles,
+                keep_existing.then_some(existing),
+            ),
+        )?;
+        if keep_existing && remapped.mapping.is_empty() && remapped.codes.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(remapped))
     };
-    target.supported_facets = remap(&saved.supported)?;
-    target.seam_facets = remap(&saved.seam)?;
-    target.mmu_segmentation_facets = remap(&saved.mmu)?;
-    target.fuzzy_skin_facets = remap(&saved.fuzzy)?;
+    if let Some(remapped) = remap(&saved.supported, &target.supported_facets)? {
+        target.supported_facets = remapped;
+    }
+    if let Some(remapped) = remap(&saved.seam, &target.seam_facets)? {
+        target.seam_facets = remapped;
+    }
+    if let Some(remapped) = remap(&saved.mmu, &target.mmu_segmentation_facets)? {
+        target.mmu_segmentation_facets = remapped;
+    }
+    if let Some(remapped) = remap(&saved.fuzzy, &target.fuzzy_skin_facets)? {
+        target.fuzzy_skin_facets = remapped;
+    }
     Ok(())
 }
 

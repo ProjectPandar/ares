@@ -25,6 +25,7 @@ export type GizmoMode =
   | "fuzzyPainting"
   | "mmuSegmentation"
   | "brimEars"
+  | "meshBoolean"
   | "measure"
   | "assemble"
   | "emboss"
@@ -198,6 +199,7 @@ export class Gizmos {
       this.mode === "flatten" ||
       this.mode === "cut" ||
       this.mode === "brimEars" ||
+      this.mode === "meshBoolean" ||
       this.mode === "measure" ||
       this.mode === "assemble"
     )

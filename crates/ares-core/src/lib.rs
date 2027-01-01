@@ -156,6 +156,7 @@ pub use plater::{
     DeleteVolumeOutcome, ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit, FilamentSlots,
     FilamentTarget, FixModelFailure, FixModelReport, FlushData, FlushNozzle, FlushingVolumes,
     InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence, LayerSliderMode,
+    MESH_BOOLEAN_WARNING, MeshBooleanOperation, MeshBooleanOutcome, MeshBooleanRequest,
     NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState, ObjectInfoRepair,
     ObjectInfoReport, ObjectInfoSelection, ObjectOrder, ObjectTableCell, ObjectTableColumnDef,
     ObjectTableOptionEdit, ObjectTableOutcome, ObjectTablePasteCell, ObjectTablePasteInput,

@@ -20,6 +20,9 @@ import { BedScene } from "./bedScene";
 import type { BedModelAsset } from "./bedModel";
 import type { BedTextureAsset } from "./bedTexture";
 import { ViewportSection } from "./viewportSection";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
@@ -32,6 +35,7 @@ import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
 import { selectionTransform, type SelectionKey } from "../state/selectionTransform";
+import { boxPositions } from "./selectionBox";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
 import type { SelectionDragData } from "./selectionDrag";
 import { flatSelectionKeys, type SelectionTransformState } from "../state/selectionTransform";
@@ -79,6 +83,7 @@ export class Viewport {
   readonly #wireframeMaterial = new THREE.LineBasicMaterial({
     color: 0xffffff,
   });
+  readonly #meshBooleanFrames = new THREE.Group();
   #bed = new THREE.Group();
   readonly #bedScene: BedScene;
   readonly #plateTexts = new PlateTextCache();
@@ -130,6 +135,7 @@ export class Viewport {
     target: { object: number; volume: number; instance: number } | null,
     keys: { toggle: boolean; alt: boolean; shift: boolean },
   ) => void;
+  onVolumePick?: (objectId: number, volume: number) => void;
   onPickPlate?: (plate: number) => void;
   onPlateIcon?: (plate: number, action: PlateIconAction) => void;
   onPlateIconMenu?: (plate: number, at: [number, number]) => void;
@@ -202,6 +208,7 @@ export class Viewport {
       this.#wireframe,
       this.#plateIcons.group,
       this.#ghosts,
+      this.#meshBooleanFrames,
     );
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#iconTooltip = document.createElement("div");
@@ -372,6 +379,7 @@ export class Viewport {
       () => (this.onPickPlate || this.onPlateIcon ? [this.#bed, this.#plateIcons.group] : []),
       {
         onPick: (target, keys) => this.onPick?.(target, keys),
+        onVolumePick: (object, volume) => this.onVolumePick?.(object, volume),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onPlateIcon: (plate, action) => {
           if (this.#plateIcons.setHover(null)) this.render();
@@ -1026,6 +1034,50 @@ export class Viewport {
     this.render();
   }
 
+  #clearMeshBooleanFrames() {
+    for (const child of this.#meshBooleanFrames.children) {
+      if (child instanceof LineSegments2) {
+        child.geometry.dispose();
+        (child.material as LineMaterial).dispose();
+      }
+    }
+    this.#meshBooleanFrames.clear();
+  }
+
+  /** The Mesh Boolean gizmo's part frames: white source and #009688 tool corner brackets. */
+  setMeshBooleanFrames(
+    frames: readonly { min: [number, number, number]; max: [number, number, number]; color: number }[] | null,
+  ) {
+    this.#clearMeshBooleanFrames();
+    for (const { min, max, color } of frames ?? []) {
+      const positions = boxPositions(
+        {
+          min: new THREE.Vector3(min[0], min[1], min[2]),
+          max: new THREE.Vector3(max[0], max[1], max[2]),
+        },
+        new THREE.Matrix4(),
+        true,
+      );
+      const material = new LineMaterial({
+        color,
+        linewidth: 1.5,
+        worldUnits: false,
+        depthTest: true,
+        depthWrite: false,
+        depthFunc: THREE.LessEqualDepth,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+        transparent: true,
+      });
+      const line = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), material);
+      line.frustumCulled = false;
+      line.renderOrder = 2;
+      this.#meshBooleanFrames.add(line);
+    }
+    this.render();
+  }
+
   /** The Simplify tool's Show wireframe overlay in world coordinates. */
   setWireframe(positions: Float32Array | null) {
     disposeGeometries(this.#wireframe);
@@ -1248,6 +1300,7 @@ export class Viewport {
     this.#bedScene.dispose();
     this.#plateTexts.dispose();
     this.#plateIcons.dispose();
+    this.#clearMeshBooleanFrames();
     if (this.#iconTooltipTimer !== null) window.clearTimeout(this.#iconTooltipTimer);
     this.#iconTooltip.remove();
     this.#flatten.dispose();

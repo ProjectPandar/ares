@@ -89,7 +89,13 @@ impl Project {
             if let Some(painting) = &mut saved {
                 painting.translate(target_shift);
             }
-            restore_painting(&mut new_volume.mesh, saved.as_ref(), target_shift, None)?;
+            restore_painting(
+                &mut new_volume.mesh,
+                saved.as_ref(),
+                target_shift,
+                None,
+                false,
+            )?;
         } else {
             new_volume.copy_painting_by_triangle(&old, new_triangles);
         }

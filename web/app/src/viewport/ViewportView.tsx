@@ -46,6 +46,15 @@ import { CanvasToolbar } from "./CanvasToolbar";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { onZoomToSelection } from "./zoomSelection";
+import { meshBooleanFullCopy } from "./meshBoolean/availability";
+import { volumeFrame } from "./meshBoolean/frames";
+import {
+  closeMeshBoolean,
+  openMeshBoolean,
+  pickMeshBooleanVolume,
+  resetMeshBoolean,
+  useMeshBoolean,
+} from "./meshBoolean/state";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
 import { useSupportPainting } from "./useSupportPainting";
@@ -151,7 +160,7 @@ export function ViewportView({
       target: { object: number; volume: number; instance: number } | null,
       keys: { toggle: boolean; alt: boolean; shift: boolean },
     ) => {
-      if (measureOpen.current) return;
+      if (measureOpen.current || gizmoRef.current === "meshBoolean") return;
       const controller =
         gizmoRef.current === "emboss" ? embossController() : gizmoRef.current === "svg" ? svgController() : null;
       if (controller) {
@@ -241,6 +250,9 @@ export function ViewportView({
       instance = new ViewportClass(host.current!, themeColors());
       if (editable) {
         instance.onPick = onPick;
+        instance.onVolumePick = (object, volume) => {
+          if (gizmoRef.current === "meshBoolean") pickMeshBooleanVolume(object, volume);
+        };
         instance.onDoublePick = (hit) => {
           if (!hit) return;
           const current = gizmoRef.current;
@@ -274,8 +286,7 @@ export function ViewportView({
         };
         // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
         instance.onPickPlate = (plate) => {
-          // GLGizmoMeasure.cpp:421-423: a click beside the model stays inside the open tool.
-          if (measureOpen.current) return;
+          if (measureOpen.current || gizmoRef.current === "meshBoolean") return;
           selectObject(null);
           void selectPlate(plate);
         };
@@ -412,6 +423,7 @@ export function ViewportView({
       return (
         state.selectedObject !== null &&
         (mode !== "cut" || !!cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
+        (mode !== "meshBoolean" || meshBooleanFullCopy(state.scene, state.filamentSelection) !== null) &&
         (mode !== "brimEars" ||
           (object !== undefined &&
             (state.selectedInstance === null
@@ -447,6 +459,13 @@ export function ViewportView({
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {
+      if (next === "meshBoolean") {
+        if (gizmoRef.current !== null) {
+          gizmoRef.current = null;
+          setGizmo(null);
+        }
+        return false;
+      }
       const target = next as GizmoMode | null;
       if (target === gizmoRef.current) return false;
       gizmoRef.current = target;
@@ -473,6 +492,29 @@ export function ViewportView({
   const painting = gizmo === "mmuSegmentation" || paintChannel !== "color" || gizmo === "supportPainting";
   useColorPainting(viewport, scene, painting, paintChannel);
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
+  const meshBoolean = useMeshBoolean();
+  useEffect(() => {
+    if (gizmo !== "meshBoolean" || plater === null) {
+      closeMeshBoolean();
+      return;
+    }
+    if (selected !== null) openMeshBoolean(selected);
+    else resetMeshBoolean();
+  }, [gizmo, selected, plater]);
+  useEffect(() => {
+    if (!viewport) return;
+    if (gizmo !== "meshBoolean" || !scene || meshBoolean.objectId === null) {
+      viewport.setMeshBooleanFrames(null);
+      return;
+    }
+    const instance = selectedInstance ?? 0;
+    const source = volumeFrame(scene, meshBoolean.objectId, meshBoolean.source ?? -1, instance);
+    const tool = volumeFrame(scene, meshBoolean.objectId, meshBoolean.tool ?? -1, instance);
+    viewport.setMeshBooleanFrames([
+      ...(source ? [{ ...source, color: 0xffffff }] : []),
+      ...(tool ? [{ ...tool, color: 0x009688 }] : []),
+    ]);
+  }, [viewport, gizmo, scene, selectedInstance, meshBoolean.objectId, meshBoolean.source, meshBoolean.tool]);
   useCenterOfMassMarkers(viewport, editable, shown, toolpaths);
   // Esc closes an open tool before the selection (GLGizmosManager::on_key, GLGizmosManager.cpp:901-910).
   useEffect(() => {

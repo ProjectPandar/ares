@@ -289,17 +289,22 @@ mod print_volume_object_state;
 #[path = "zip_archive_reader.rs"]
 mod zip_archive_reader;
 
+#[path = "mesh_boolean.rs"]
+mod mesh_boolean;
+#[path = "mesh_boolean_list.rs"]
+mod mesh_boolean_list;
+#[path = "mesh_boolean_mirror.rs"]
+mod mesh_boolean_mirror;
 #[path = "opened_mixed_filament_growth.rs"]
 mod opened_mixed_filament_growth;
 
 #[path = "preset_create.rs"]
 mod preset_create;
 
-#[path = "preset_create_printer.rs"]
-mod preset_create_printer;
-
 #[path = "plater_delete_volumes.rs"]
 mod plater_delete_volumes;
+#[path = "preset_create_printer.rs"]
+mod preset_create_printer;
 
 #[path = "plater_separate_instances.rs"]
 mod plater_separate_instances;

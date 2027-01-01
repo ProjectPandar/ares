@@ -27,6 +27,7 @@ import type {
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 import type { ProcessSettingsClipboard } from "./types.js";
+import type { PlaterMeshBooleanRequest } from "./meshBooleanProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 import type { WorkerRequestHead } from "./protocolCatalog.js";
 import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
@@ -190,6 +191,14 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
+  | {
+      id: number;
+      kind: "platerApplyConfigChange";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
   | { id: number; kind: "platerScene"; sessionId: number }
   | { id: number; kind: "platerSelectionGeometry"; sessionId: number; keys: number[] }
   | { id: number; kind: "platerTakeCalibrationEdits"; sessionId: number }
@@ -259,6 +268,7 @@ export type WorkerRequest =
     }
   | PlaterFixModelRequest
   | CutPlaneRequest
+  | PlaterMeshBooleanRequest
   | {
       id: number;
       kind: "platerLayerHeightProfile";

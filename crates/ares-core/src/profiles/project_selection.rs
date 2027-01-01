@@ -28,6 +28,7 @@ pub use preset_create::{
     generate_process_presets_data, printer_create_plan, remove_special_key,
     update_custom_filaments,
 };
+mod self_index;
 pub use preset_editor::{
     PresetRef, preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
     preset_dirty_options_with_count, preset_name_taken, process_config, process_dirty_options,
@@ -50,7 +51,6 @@ pub use preset_transfer::{
     remembered_preset_action, save_needs_name_dialog, unsaved_header,
 };
 pub(crate) use project_presets::project_embedded_presets;
-mod self_index;
 pub(crate) use self_index::number_filament_columns;
 mod typed;
 pub(super) mod variants;

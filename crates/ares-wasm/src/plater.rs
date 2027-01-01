@@ -33,6 +33,7 @@ pub(crate) mod layer_ranges;
 mod layout;
 mod measure;
 mod menu_commands;
+mod mesh_boolean;
 mod model_file;
 mod paint;
 mod pictures;

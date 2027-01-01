@@ -29,6 +29,7 @@ pub(crate) use menu_commands::uses_plate_name;
 mod layer_range_clipboard;
 mod layer_ranges;
 mod mesh;
+mod mesh_boolean;
 mod mesh_health;
 pub use mesh_health::MeshHealth;
 pub(crate) mod mixed_filament;

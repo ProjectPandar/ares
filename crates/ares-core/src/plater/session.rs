@@ -27,8 +27,12 @@ mod transform;
 use super::arrange_job;
 mod input;
 pub(crate) mod measure;
+mod mesh_boolean;
 mod model;
 pub(super) use input::SessionInput;
+pub use mesh_boolean::{
+    MESH_BOOLEAN_WARNING, MeshBooleanOperation, MeshBooleanOutcome, MeshBooleanRequest,
+};
 pub(crate) use model::Model;
 
 mod section_cut;

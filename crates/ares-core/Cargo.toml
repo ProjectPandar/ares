@@ -15,6 +15,7 @@ miniz_oxide = "=0.8.9"
 num-traits = "=0.2.19"
 ares-cad = { workspace = true }
 boostvoronoi = { workspace = true }
+manifold-rust = { workspace = true }
 draco-core = { workspace = true }
 quick-xml = { workspace = true }
 regex = { workspace = true }

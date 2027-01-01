@@ -71,7 +71,13 @@ impl Project {
                 })
                 .collect();
             let mut mesh = ProjectMesh::new(points, smoothed.indices, Vec::new());
-            restore_painting(&mut mesh, saved.as_ref(), Point3d::new(0.0, 0.0, 0.0), None)?;
+            restore_painting(
+                &mut mesh,
+                saved.as_ref(),
+                Point3d::new(0.0, 0.0, 0.0),
+                None,
+                false,
+            )?;
             target.replace_mesh(mesh);
         }
         item.ensure_on_bed();

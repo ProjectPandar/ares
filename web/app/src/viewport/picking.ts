@@ -94,6 +94,7 @@ export function attachPicking(
       target: { object: number; volume: number; instance: number } | null,
       keys: { toggle: boolean; alt: boolean; shift: boolean },
     ) => void;
+    onVolumePick?: (objectId: number, volume: number) => void;
     onPickPlate?: (plate: number) => void;
     onPlateIcon?: (plate: number, action: PlateIconAction) => void;
     onPlateIconMenu?: (plate: number, at: [number, number]) => void;
@@ -182,7 +183,10 @@ export function attachPicking(
           handlers.onGhostClick?.(picked.ghost, [event.clientX, event.clientY]);
         } else if (target && "plate" in target && target.icon) handlers.onPlateIcon?.(target.plate, target.icon);
         else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
-        else handlers.onPick(target && "object" in target ? target : null, keys);
+        else {
+          if (target && "object" in target) handlers.onVolumePick?.(target.object, target.volume);
+          handlers.onPick(target && "object" in target ? target : null, keys);
+        }
       } else if (event.button === 2 && !editing) {
         if (target && "plate" in target && target.icon === "imexMode" && handlers.onPlateIconMenu) {
           handlers.onPlateIconMenu(target.plate, [event.clientX, event.clientY]);

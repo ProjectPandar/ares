@@ -1,6 +1,7 @@
 import { PlaterPrimitiveMethods } from "./platerPrimitiveMethods.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FixModelResult, ObjectInfoResult, ObjectInfoSelection, PlaterFixModelEdit } from "./fixModelProtocol.js";
+import type { MeshBooleanResult, PlaterMeshBooleanEdit } from "./meshBooleanProtocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./configRules.js";
 import type { DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
@@ -100,6 +101,11 @@ export class PlaterSession extends PlaterPrimitiveMethods {
       kind: "platerTakeCalibrationEdits",
       sessionId: this.sessionId,
     })) as CalibrationPresetEdits | null;
+  }
+
+  /** Runs one Mesh Boolean gizmo operation and returns its tagged outcome and layout. */
+  meshBoolean(edit: PlaterMeshBooleanEdit): Promise<MeshBooleanResult> {
+    return this.request({ kind: "platerMeshBoolean", sessionId: this.sessionId, edit }) as Promise<MeshBooleanResult>;
   }
 
   /** Object/instance selection Fix Model (`GUI_ObjectList.cpp:6439-6444`). */

@@ -91,6 +91,13 @@ export type {
   CutPlaneResponse,
   CutPlaneState,
 } from "./cutPlaneProtocol.js";
+export type {
+  MeshBooleanOperation,
+  MeshBooleanOutcome,
+  MeshBooleanResult,
+  MeshBooleanToolDeletion,
+  PlaterMeshBooleanEdit,
+} from "./meshBooleanProtocol.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {
