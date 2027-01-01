@@ -95,7 +95,10 @@ test("Prepare digit keys assign slots and the strip follows added slots and over
   await page.keyboard.press("0");
   await expect
     .poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.volumes[0]?.filament ?? null)
-    .toBeNull();
+    .toBe(2);
+  await expect
+    .poll(async () => (await probe(page)).objects.find(({ id }) => id === 10)?.volumes[0]?.effectiveFilament)
+    .toBe(2);
   await page.getByRole("button", { name: "Assembly View", exact: true }).click();
   await expect(strip(page).getByRole("button")).toHaveCount(3);
   await page.getByRole("button", { name: "Add one filament", exact: true }).click();
