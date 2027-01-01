@@ -40,7 +40,7 @@ fn texture_layer_actions_and_bake() {
     );
     assert_eq!(options.active_slot, 1);
 
-    let png = layers[0].image_data.clone().unwrap();
+    let png = layers[0].image_data.clone().unwrap().bytes().to_vec();
     assert_eq!(
         session
             .set_layer_texture(
@@ -280,3 +280,39 @@ fn texture_displacement_round_trip_keeps_stored_json_bytes() {
 }
 
 mod texture_window_bake;
+
+fn texture_layer_key_sets(bytes: &[u8]) -> Vec<Vec<String>> {
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let name = (0..zip.len())
+        .map(|index| zip.by_index(index).unwrap().name().to_owned())
+        .find(|name| name.starts_with("Metadata/texture_displacement/") && name.ends_with(".json"))
+        .unwrap();
+    let mut file = zip.by_name(&name).unwrap();
+    let mut data = String::new();
+    std::io::Read::read_to_string(&mut file, &mut data).unwrap();
+    let value: serde_json::Value = serde_json::from_str(&data).unwrap();
+    value["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|layer| {
+            let mut keys: Vec<String> = layer.as_object().unwrap().keys().cloned().collect();
+            keys.sort();
+            keys
+        })
+        .collect()
+}
+
+#[test]
+fn changed_texture_layer_keeps_original_key_set() {
+    let input = fixture();
+    let expected = texture_layer_key_sets(&input);
+    let mut session = PlaterSession::load(input).unwrap();
+    let (object, _, _) = model_part(&session);
+    let (layers, _) = session.texture_layers_and_options(object).unwrap();
+    let mut changed = layers[0].clone();
+    changed.depth_mm = 0.8;
+    session.set_texture_layer_settings(object, changed).unwrap();
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    assert_eq!(texture_layer_key_sets(&saved), expected);
+}
