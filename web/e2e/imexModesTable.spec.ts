@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
+import { downloadProjectFile } from "./projectDownload";
 import { shownTab } from "./shownTab";
 
 test.use({ firstRunConfig: false });
@@ -337,4 +338,76 @@ test("IQEX table draws four tiles in two rows, Span legend, light and dark theme
   });
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${artifacts}idex-390.png` });
+});
+
+test("removing a mode resets plates in one undo step, rename leaves the stored name and undo keeps the row removed", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(180_000);
+  mkdirSync(artifacts, { recursive: true });
+  page.on("dialog", (dialog) => void dialog.accept());
+  await developerConfig(page);
+  await openProject(page, source);
+  await choosePrinter(page, "Xplorer IDEX");
+  const tooltip = async (target: Page) =>
+    (await icons(target)).find(({ plate, action }) => plate === 0 && action === "imexMode")?.tooltip;
+  const setCopy = async (target: Page) => {
+    await expect.poll(async () => (await icons(target)).some(({ action }) => action === "imexMode")).toBe(true);
+    const icon = (await icons(target)).find(({ plate, action }) => plate === 0 && action === "imexMode")!;
+    const box = (await viewport(target).locator("canvas").boundingBox())!;
+    await target.mouse.click(box.x + icon.x, box.y + icon.y);
+    await expect
+      .poll(async () => await tooltip(target), { timeout: 30_000 })
+      .toBe("IDEX/IQEX mode: copy (left-click to cycle, right-click for menu)");
+  };
+  await setCopy(page);
+
+  // Rename alone: the plate keeps its stored copy name and still shows it.
+  let dialog = await openPrinterSettings(page);
+  const copyName = dialog
+    .locator('[data-testid="imex-mode-row"][data-mode-name="copy"]')
+    .getByRole("textbox", { name: "Mode name", exact: true });
+  await copyName.fill("renamed");
+  await copyName.blur();
+  await expect(dialog.locator('[data-testid="imex-mode-row"][data-mode-name="renamed"]')).toBeVisible({
+    timeout: 30_000,
+  });
+  await dialog.locator("header button.close").first().click();
+  await expect
+    .poll(async () => await tooltip(page))
+    .toBe("IDEX/IQEX mode: copy (left-click to cycle, right-click for menu)");
+
+  // Removing the copy mode resets the plate using it to Primary.
+  const second = await context.newPage();
+  await developerConfig(second);
+  await openProject(second, source);
+  await choosePrinter(second, "Xplorer IDEX");
+  await setCopy(second);
+  dialog = await openPrinterSettings(second);
+  const copyRow = dialog.locator('[data-testid="imex-mode-row"][data-mode-name="copy"]');
+  await copyRow.getByRole("button", { name: "Remove mode", exact: true }).click();
+  await expect(dialog.getByTestId("imex-mode-row")).toHaveCount(2, { timeout: 30_000 });
+  await dialog.locator("header button.close").first().click();
+  await expect
+    .poll(async () => await tooltip(second), { timeout: 30_000 })
+    .toBe("IDEX/IQEX mode: Primary (left-click to cycle, right-click for menu)");
+
+  const removed = `${artifacts}removed-mode.3mf`;
+  await downloadProjectFile(second, removed);
+  const removedModel = strFromU8(unzipSync(readFileSync(removed))["Metadata/model_settings.config"]);
+  expect(removedModel).not.toContain("imex_parallel_mode");
+
+  await second.keyboard.press("Control+z");
+  await expect
+    .poll(async () => await tooltip(second), { timeout: 30_000 })
+    .toBe("IDEX/IQEX mode: copy (left-click to cycle, right-click for menu)");
+  const undone = `${artifacts}undone-mode.3mf`;
+  await downloadProjectFile(second, undone);
+  const undoneModel = strFromU8(unzipSync(readFileSync(undone))["Metadata/model_settings.config"]);
+  expect(undoneModel).toContain('key="imex_parallel_mode" value="copy"');
+
+  dialog = await openPrinterSettings(second);
+  await expect(dialog.getByTestId("imex-mode-row")).toHaveCount(2);
+  await expect(dialog.locator('[data-testid="imex-mode-row"][data-mode-name="copy"]')).toHaveCount(0);
 });
