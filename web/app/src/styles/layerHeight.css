@@ -135,6 +135,7 @@
 @media (pointer: coarse) {
   .popup.layer-height-panel .button,
   .popup.layer-height-panel input[type="number"],
+  .popup.layer-height-panel input[type="range"],
   .popup.layer-height-panel .check {
     min-height: 44px;
   }
