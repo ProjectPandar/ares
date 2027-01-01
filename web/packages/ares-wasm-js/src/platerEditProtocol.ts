@@ -5,7 +5,14 @@ import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks } from "./layerTicks.js";
 import type { PaintPress } from "./platerPaint.js";
 import type { PlaterAlignEdit } from "./alignProtocol.js";
-import type { ArrangeSettings, CoordinateType, FilamentTarget, InstanceKey, ScaleEdit } from "./types.js";
+import type {
+  ArrangeSettings,
+  ConversionType,
+  CoordinateType,
+  FilamentTarget,
+  InstanceKey,
+  ScaleEdit,
+} from "./types.js";
 
 type Vec3 = [number, number, number];
 
@@ -42,6 +49,7 @@ export type PlaterEdit =
   | { op: "splitToParts"; object: number; volume: number }
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }
+  | { op: "convertUnits"; objects: readonly number[]; volumes: readonly number[]; conversion: ConversionType }
   | PlaterAlignEdit
   | { op: "fillBedWithCopies" | "fillBedWithInstances"; object: number; instance: number; settings: ArrangeSettings }
   | DropEdit

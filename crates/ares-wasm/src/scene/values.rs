@@ -9,6 +9,10 @@ use serde::Serialize;
 
 use super::{PaintedChannels, SceneHealth, SceneVolumeFilaments};
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Serialize)]
 pub(super) struct SceneMetadata<'a> {
     pub(super) format: &'static str,
@@ -72,6 +76,10 @@ pub(super) struct SceneVolume<'a> {
     /// Precise Seam subtype wire name when `ModelVolume::is_precise_seam`.
     #[serde(rename = "preciseSeam", skip_serializing_if = "Option::is_none")]
     pub(super) precise_seam: Option<&'static str>,
+    #[serde(rename = "sourceInInches", skip_serializing_if = "is_false")]
+    pub(super) source_in_inches: bool,
+    #[serde(rename = "sourceInMeters", skip_serializing_if = "is_false")]
+    pub(super) source_in_meters: bool,
     /// `ModelVolume::is_text` / `is_svg` (`Model.hpp:1042-1043`).
     #[serde(rename = "isText", skip_serializing_if = "Option::is_none")]
     pub(super) is_text: Option<bool>,

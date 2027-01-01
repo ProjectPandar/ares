@@ -1,5 +1,5 @@
 import type { MenuRow } from "../shell/MenuRows";
-import { alignDistributeRows } from "./menuRows/align";
+import { alignDistributeRows, transformRows } from "./menuRows/align";
 import { type MenuContext } from "./menuRows/context";
 import { filamentRows } from "./menuRows/filament";
 import { modifyRows } from "./menuRows/modify";
@@ -16,6 +16,7 @@ export function partMenuRows(ctx: MenuContext): MenuRow[] {
   const item = ctx.scene.objects[index];
   if (index < 0 || !item) return [];
   const seam = preciseSeamRows(ctx);
+  const transform = transformRows(ctx, false, false);
   const volumeIndex = item.volumes.findIndex(({ id }) => id === ctx.volume);
   const rows: MenuRow[] = [
     {
@@ -37,6 +38,7 @@ export function partMenuRows(ctx: MenuContext): MenuRow[] {
       disabled: ctx.busy || !ctx.drop.dropEnabled || ctx.drop.volumeParts.length === 0,
       run: () => void dropParts(ctx.drop.volumeParts),
     },
+    ...(transform.length ? [{ label: "Transform", title: "Transform", submenu: transform }] : []),
     {
       label: "Align/Distribute",
       title: "Align and distribute parts",

@@ -23,6 +23,7 @@ export function selectionMenuRows(ctx: MenuContext): MenuRow[] {
   const allDrop = objects.every((i) => ctx.scene.objects[i]?.instances[0]?.auto_drop !== false);
   if (parts) {
     const seam = preciseSeamRows(ctx);
+    const transform = transformRows(ctx, false, false);
     const rows: MenuRow[] = [
       {
         label: "Drop",
@@ -30,6 +31,7 @@ export function selectionMenuRows(ctx: MenuContext): MenuRow[] {
         disabled: ctx.busy || !ctx.drop.dropEnabled || ctx.drop.volumeParts.length === 0,
         run: () => void dropParts(ctx.drop.volumeParts),
       },
+      ...(transform.length ? [{ label: "Transform", title: "Transform", submenu: transform }] : []),
       {
         label: "Align/Distribute",
         title: "Align and distribute parts",

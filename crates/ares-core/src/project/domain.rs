@@ -6,6 +6,8 @@ mod cad;
 mod cli_transform;
 mod clipboard_object;
 mod clone_object;
+mod convert_units;
+pub use convert_units::ConversionType;
 mod cut;
 mod import_slice;
 pub(crate) use archive_import::finish_bambu_import;
@@ -421,6 +423,14 @@ impl ProjectVolume {
     }
 
     /// The original unit if this volume was converted to millimeters.
+    pub fn is_converted_from_inches(&self) -> bool {
+        self.source_provenance.converted_from_inches
+    }
+
+    pub fn is_converted_from_meters(&self) -> bool {
+        self.source_provenance.converted_from_meters
+    }
+
     pub fn converted_from(&self) -> Option<StlUnit> {
         if self.source_provenance.converted_from_inches {
             Some(StlUnit::Inches)

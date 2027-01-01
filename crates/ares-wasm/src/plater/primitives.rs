@@ -113,4 +113,19 @@ impl PlaterSession {
             .set_part_type(&selection, part_type(target)?)
             .map_err(js_error)
     }
+    /// Object menu Transform ▸ Convert units (`Plater::convert_unit`, `Plater.cpp:19499-19529`):
+    /// `objects` are scene object indexes, `volumes` volume indexes when parts are selected.
+    #[wasm_bindgen(js_name = convertUnits)]
+    pub fn convert_units(
+        &mut self,
+        objects: Vec<usize>,
+        volumes: Vec<usize>,
+        conversion: &str,
+    ) -> Result<bool, JsValue> {
+        let conversion = ares_core::ConversionType::from_name(conversion)
+            .ok_or_else(|| js_error(format!("unknown unit conversion {conversion}")))?;
+        self.session
+            .convert_units(&objects, &volumes, conversion)
+            .map_err(js_error)
+    }
 }

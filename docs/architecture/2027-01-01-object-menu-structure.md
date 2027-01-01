@@ -39,7 +39,7 @@ Rows in original order; submenu children are indented.
 | 8a | Mirror: (label) | — | `show_mirror` | disabled | `:1371-1373` | `ObjectMenu.tsx` "Mirror:" label | — |
 | 8b | Along X Axis / Along Y Axis / Along Z Axis | Mirror along the X/Y/Z axis | `show_mirror` | always | `:1374-1379` | `ObjectMenu.tsx` MIRROR items | exists (`mirrorInstance`) |
 | 8c | Scale to build volume | Scale an object to fit the build volume | `is_scalable` | `can_scale_to_print_volume` | `:1382-1385`, `:1204-1210` | `ObjectMenu.tsx` Scale to build volume (top level) | exists (`scaleToFit`) |
-| 8d | Convert units ▸ | — | Transform submenu | `can_convert_unit` | `:1386`, `:2140`, `append_menu_items_convert_unit` | missing | needs core unit conversion command |
+| 8d | Convert from Inches / Restore to Inch / Convert from Meters / Restore to Meter | — | Transform submenu; each row only when its `can_append` allows | per-volume source flag | `GUI_Factories.cpp:1296-1348`, `:2140`, `:2168` | Transform submenu rows (`menuRows/align.ts`, `state/convertUnits.ts`); `PlaterSession::convert_units` scales mesh/offset and updates `source_in_*` | exists (`PlaterSession::convert_units`) |
 | 9 | Align/Distribute ▸ | Align and distribute objects | `can_align(X_MIN)` | submenu children individually gated by `can_align`/`can_distribute` | `:2436-2493`, called `:1783` | `ObjectMenuAlignDistribute.tsx` (only when parts/multi objects; not object-level label) | exists (`align`/`distribute`, `alignParts`/`distributeParts`) |
 | 9a | Distribute left-right (X), front-back (Y), top-bottom (Z) | — | submenu shown | `can_distribute` | `:2459-2463` | `ObjectMenuAlignDistribute.tsx` | exists |
 | 9b | Align left/right/left-right center, front/back/front-back center, bottom/top/top-bottom center | — | submenu shown | `can_align` | `:2465-2478` | `ObjectMenuAlignDistribute.tsx` | exists |
@@ -83,7 +83,7 @@ Rows in original order; submenu children are indented.
 | 3 | Transform ▸ | — | always | always | `:1367-1391`, called `:1891` | Mirror top-level; missing submenu/Convert units | — |
 | 3a | Mirror: / Along X/Y/Z Axis | Mirror along X/Y/Z axis | `show_mirror=true` | always | `:1371-1379` | `ObjectMenu.tsx` Mirror items (whole object menu) | exists |
 | 3b | Scale to build volume | Scale an object to fit the build volume | `is_scalable=true` | `can_scale_to_print_volume` | `:1382-1385` | `ObjectMenu.tsx` Scale to build volume | exists |
-| 3c | Convert units ▸ | — | always | `can_convert_unit` | `:1386`, `:2168` | missing | needs core unit conversion |
+| 3c | Convert from Inches / Restore to Inch / Convert from Meters / Restore to Meter | — | part Transform submenu; per-volume source flag | per-volume source flag | `GUI_Factories.cpp:1296-1348`, `:2168` | part Transform submenu rows (Convert rows only until TODO 828 adds Mirror/Scale for parts) | exists (`PlaterSession::convert_units`) |
 | 4 | Align/Distribute ▸ | Align and distribute objects | `can_align(X_MIN)` | children gated | `:2436-2493`, called `:1892` | `ObjectMenuAlignDistribute.tsx` parts mode | exists |
 | 5 | Modify ▸ | — | always | always | `:1393-1434`, called `:1893` | Split/Simplify/Smooth/Fix top-level | — |
 | 5a | Split: To Objects / To Parts | Split selected object into multiple objects/parts | `splittable=true` | `can_split` | `:1397-1406` | `ObjectMenuSplit.tsx` | exists |
@@ -178,6 +178,7 @@ command:
   Model (selected volumes) in Modify.
 - **Multi-part Modify** — Split and Simplify apply to one target; multi-part Modify keeps Fix
   Model for the selected volumes.
+- **Convert units (S2)** — the four source rows (`Convert from Inches`, `Restore to Inch`, `Convert from Meters`, `Restore to Meter`) sit directly in the Transform submenu after Scale (part/multi-part Transform shows the Convert rows; Mirror/Scale for parts wait for TODO 828). `availableConversions` mirrors `append_menu_items_convert_unit`'s per-volume source-flag gate; `PlaterSession::convert_units` scales the selected mesh geometry and offset, sets or clears `source_in_inches`/`source_in_meters`, and grounds auto-drop objects like `load_model_objects`.
 - **Edit text, Edit SVG, Add Text, Add SVG** — wait for the 728 emboss merge: when 728 is
   merged, the object/part menus call the text/SVG edit window for a single text/SVG volume
   and the Add Part submenus call the text/SVG add tool.

@@ -149,6 +149,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.centerObject(edit.object);
     case "centerObjects":
       return session.centerObjects(Uint32Array.from(edit.objects));
+    case "convertUnits":
+      return session.convertUnits(Uint32Array.from(edit.objects), Uint32Array.from(edit.volumes), edit.conversion);
     case "align":
       return "instances" in edit
         ? session.alignInstances(

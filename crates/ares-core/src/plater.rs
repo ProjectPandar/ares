@@ -25,6 +25,7 @@ mod clipboard_grid;
 mod clipboard_placement;
 mod clone_sort;
 mod config_rules;
+mod convert_units;
 pub use config_rules::SceneRuleFacts;
 mod coordinates;
 mod current_plate;

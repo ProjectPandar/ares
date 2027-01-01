@@ -234,7 +234,6 @@ pub use profiles::{
     slice_with_profiles_processed_validated_with_custom_gcodes, slice_with_profiles_validated,
 };
 pub use project::BrimPoint;
-pub use project::ReplaceVolumeOutcome;
 pub use project::is_bbl_family_3mf_input;
 pub use project::pretty_json_with_nlohmann_floats;
 pub use project::{
@@ -266,6 +265,7 @@ pub use project::{
     saved_project_is_empty, uses_model_file, validate_project_version, validate_stl_preset_stages,
 };
 pub use project::{ArchiveBrowseEntry, ZipArchiveReader};
+pub use project::{ConversionType, ReplaceVolumeOutcome};
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
     CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, ResidentProjectOutput,

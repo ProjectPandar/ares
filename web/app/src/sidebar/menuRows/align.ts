@@ -17,6 +17,7 @@ import {
 } from "../../state/plates";
 import { alignParts, distributeParts, type AlignType, type DistributeType } from "../../state/partsOps";
 import { partsSelection } from "../../state/partsSelection";
+import { availableConversions, convertUnits } from "../../state/convertUnits";
 import { objectIndex, targetsOf, type MenuContext } from "./context";
 
 export function transformRows(ctx: MenuContext, showMirror = true, scalable = true): MenuRow[] {
@@ -44,6 +45,19 @@ export function transformRows(ctx: MenuContext, showMirror = true, scalable = tr
       disabled: ctx.busy || targetsOf(ctx).length !== 1,
       run: () => void scaleToFit({ object: index, instance: ctx.instance ?? 0 }),
     });
+    rows.push("-");
+  }
+  const conversions = availableConversions(ctx.scene, targetsOf(ctx));
+  if (conversions.length) {
+    if (rows.length && rows.at(-1) !== "-") rows.push("-");
+    rows.push(
+      ...conversions.map((action) => ({
+        label: action.label,
+        title: action.label,
+        disabled: ctx.busy,
+        run: () => void convertUnits(targetsOf(ctx), action.conversion),
+      })),
+    );
   }
   return rows;
 }
