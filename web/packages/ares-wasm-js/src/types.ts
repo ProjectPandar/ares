@@ -223,6 +223,8 @@ export interface ScenePlate {
   origin?: [number, number];
   /** Whether the plate is locked (`PartPlate::is_locked`); plater session scenes only. */
   locked?: boolean;
+  /** `PartPlate::has_plate_settings`: bed type, print sequence, filament sequences or spiral mode is set. */
+  hasPlateSettings?: boolean;
   instances: [number, number, number][];
   /** Instances on the plate that are outside it (`instance_outside_set`); plater session scenes only. */
   outside?: [number, number, number][];

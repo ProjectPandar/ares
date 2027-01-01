@@ -79,3 +79,23 @@ Notes:
   bed-type SVG parts by `curr_bed_type`/nozzle; exclude area fill; plate name sprite; native
   object-only plate thumbnails or explicit difference check; Preview shares the bed; tests for
   dark mode, missing/broken SVG/PNG and plate pictures.
+
+## 736C review corrections (2026-12-31)
+
+- **Plate number:** `PartPlate::calc_vertex_for_number` (`PartPlate.cpp:1709-1744`) starts at
+  `bed_ext[1]` = (max x, min y), offsets by `3f` and draws the `16f` box from `max+3f+f` to
+  `max+3f+15f`, `min+f` to `min+15f`; it is always drawn (`render_only_numbers`, `:2750-2787`),
+  uses two digits `"01"`, and the fixed `#f2754e` colour (`:6300-6320`).
+- **Plate name quad:** `PartPlate::generate_plate_name_texture` (`:4309-4357`) uses
+  `bed_ext[3]` = (min x, max y) and draws the full `width x height` quad at `(min x, max y + 1f)`.
+- **Bed-type parts from the printer model:** `PartPlateList::init_bed_type_info`
+  (`:8895-9058`) reads `use_double_extruder_default_texture`, `bottom_texture_end_name`,
+  `bottom_texture_rect`, `bottom_texture_rect_longer`, `middle_texture_rect` from the selected
+  system printer model (parent fallback) and scales single-nozzle parts by `bed/256`. The
+  eight BBL models setting these fields are A1 mini, A2L, H2C, H2D, H2D Pro, H2S, P2S and X2D;
+  `crates/ares-core/src/profiles/bed_assets.rs` returns the resulting `parts` list and the
+  page draws it without its own part tables. The double-nozzle allowed list compares model
+  `not_support_bed_type` strings against bed-type enum labels (`:4269-4295`).
+- **Names/numbers without a browser:** `buildPlates` draws plate names and numbers only when
+  `options.texts` is supplied (the viewport always supplies its `PlateTextCache`), so
+  `web/scripts/bed-axes.test.mjs` and `bun run test:unit` run without a canvas.

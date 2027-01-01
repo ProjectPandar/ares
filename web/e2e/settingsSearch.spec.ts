@@ -60,7 +60,7 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
 
   // Empty text is the label-sorted full list; whitespace-only and no-hit stay open with an empty state.
   await openSearch(page);
-  await expect(results(page)).toHaveCount(650);
+  await expect(results(page)).toHaveCount(652);
   await expect(results(page).first().locator("mark")).toHaveCount(0);
   await input.fill("   ");
   await expect(results(page)).toHaveCount(0);
@@ -111,6 +111,20 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
   );
   await expectFieldFocused(page, "nozzle_diameter");
   await printerDialog.getByRole("button", { name: "Close", exact: true }).click();
+
+  // The bed texture option is indexed and jumps to the Printable area row.
+  await openSearch(page);
+  await page.getByTestId("settings-search-input").fill("Bed custom texture");
+  await expect(results(page)).toHaveCount(1);
+  await page.locator('[data-testid="settings-search-result"][data-key="bed_custom_texture"]').click();
+  const textureDialog = page.getByRole("dialog", { name: "Printer settings" });
+  await expect(textureDialog).toBeVisible();
+  await expect(textureDialog.getByRole("tab", { name: "Basic information", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expectFieldFocused(page, "printable_area");
+  await textureDialog.getByRole("button", { name: "Close", exact: true }).click();
 
   // Hidden-by-mode row: in Simple mode the advanced nozzle_diameter row is still searchable and revealed.
   const modes = page.getByRole("slider", { name: "Settings mode" });

@@ -18,6 +18,11 @@ pub(in crate::profiles) struct PrinterModelProfile {
     pub(in crate::profiles) not_support_bed_types: Vec<String>,
     pub(in crate::profiles) bed_model: String,
     pub(in crate::profiles) bed_texture: String,
+    pub(in crate::profiles) bottom_texture_end_name: String,
+    pub(in crate::profiles) use_double_extruder_default_texture: String,
+    pub(in crate::profiles) bottom_texture_rect: String,
+    pub(in crate::profiles) bottom_texture_rect_longer: String,
+    pub(in crate::profiles) middle_texture_rect: String,
 }
 
 /// Parses one machine model file; `None` when the model has no id or no
@@ -59,6 +64,17 @@ pub(super) fn printer_model(
         not_support_bed_types: sorted_list(text("not_support_bed_type")),
         bed_model: text("bed_model").unwrap_or_default().to_owned(),
         bed_texture: text("bed_texture").unwrap_or_default().to_owned(),
+        bottom_texture_end_name: text("bottom_texture_end_name")
+            .unwrap_or_default()
+            .to_owned(),
+        use_double_extruder_default_texture: text("use_double_extruder_default_texture")
+            .unwrap_or_default()
+            .to_owned(),
+        bottom_texture_rect: text("bottom_texture_rect").unwrap_or_default().to_owned(),
+        bottom_texture_rect_longer: text("bottom_texture_rect_longer")
+            .unwrap_or_default()
+            .to_owned(),
+        middle_texture_rect: text("middle_texture_rect").unwrap_or_default().to_owned(),
     })
 }
 

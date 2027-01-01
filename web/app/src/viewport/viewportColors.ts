@@ -19,7 +19,7 @@ export function themeColors(): ViewportColors {
     model: document.documentElement.dataset.theme === "dark" ? [0.255, 0.255, 0.283] : [0.3255, 0.337, 0.337],
     gridMinor: color("--bed-grid"),
     gridMajor: color("--bed-grid-major"),
-    outline: color("--bed-outline"),
-    current: color("--accent"),
+    outline: color("--bed-line"),
+    current: color("--bed-grid"),
   };
 }
