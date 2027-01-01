@@ -15,12 +15,12 @@ describe("daily tips", () => {
   test("chooses a missing tip and wraps previous and next", () => {
     const shown = DAILY_TIPS.map((_, index) => index).filter((index) => index !== 12);
     expect(randomTip(shown, () => 0)).toBe(12);
-    expect([0, 1, 2]).toContain(
+    expect(
       randomTip(
         DAILY_TIPS.map((_, index) => index),
         () => 0.5,
       ),
-    );
+    ).toBe(18);
     expect(nextTip(36)).toBe(0);
     expect(previousTip(0)).toBe(36);
   });
