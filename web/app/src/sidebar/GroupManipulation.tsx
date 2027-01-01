@@ -36,6 +36,7 @@ export function GroupManipulation({
   object: number;
 }) {
   const useInches = useApp((app) => app.useInches);
+  const assembleView = useApp((app) => app.assembleView);
   const unit = lengthUnit(useInches);
   const effective: CoordinateType = worldOnly ? "world" : coordinates;
   const keys = flatSelectionKeys(state.keys);
@@ -43,7 +44,7 @@ export function GroupManipulation({
   const [geometry, setGeometry] = useState<{ signature: string; size: number[] } | null>(null);
   const [uniform, setUniform] = useState(true);
   useEffect(() => {
-    if (!scene) return;
+    if (!scene || assembleView) return;
     let stale = false;
     const selected = signature.split(",").map(Number);
     void plater.selectionGeometry(selected, "world").then(
@@ -54,7 +55,7 @@ export function GroupManipulation({
       stale = true;
     };
     // `signature` names the selected keys; `scene` refreshes the box after an edit.
-  }, [plater, signature, scene]);
+  }, [plater, signature, scene, assembleView]);
   const size = geometry?.signature === signature ? geometry.size : null;
   const shownSize = size ? size.map((value) => lengthToDisplay(value, useInches)) : [0, 0, 0];
   const edit = (operation: Parameters<typeof editSelectionTransform>[2], snapshot: string) =>
@@ -106,42 +107,46 @@ export function GroupManipulation({
           void edit({ kind: "rotate", radians }, "set absolute orientation");
         }}
       />
-      <Fields
-        name="Scale"
-        values={[100, 100, 100]}
-        unit="%"
-        disabled={disabled}
-        onCommit={(axis: Axis, value) => {
-          if (value <= 0 || !changes(100, value)) return;
-          const factor: [number, number, number] = uniform ? [value / 100, value / 100, value / 100] : [1, 1, 1];
-          if (!uniform) factor[axis] = value / 100;
-          void edit({ kind: "scale", factor, coordinates: effective, absolute: false }, "Set scale");
-        }}
-      />
-      <Fields
-        name="Size"
-        values={shownSize}
-        unit={unit}
-        disabled={disabled}
-        onCommit={(axis: Axis, value) => {
-          if (!size || value <= 0 || !changes(shownSize[axis], value)) return;
-          const factor: [number, number, number] = [1, 1, 1];
-          const ratio = lengthFromDisplay(value, useInches) / size[axis];
-          if (uniform) factor.fill(ratio);
-          else factor[axis] = ratio;
-          void edit({ kind: "scale", factor, coordinates: effective, absolute: false }, "Set scale");
-        }}
-      />
-      <label className="manipulation-toggle">
-        <input
-          type="checkbox"
-          checked={uniform}
-          disabled={disabled}
-          onChange={(event) => setUniform(event.target.checked)}
-        />
-        Uniform scale
-      </label>
-      <ObjectManipulationAlign object={object} disabled={disabled} coordinates={effective} />
+      {!assembleView && (
+        <>
+          <Fields
+            name="Scale"
+            values={[100, 100, 100]}
+            unit="%"
+            disabled={disabled}
+            onCommit={(axis: Axis, value) => {
+              if (value <= 0 || !changes(100, value)) return;
+              const factor: [number, number, number] = uniform ? [value / 100, value / 100, value / 100] : [1, 1, 1];
+              if (!uniform) factor[axis] = value / 100;
+              void edit({ kind: "scale", factor, coordinates: effective, absolute: false }, "Set scale");
+            }}
+          />
+          <Fields
+            name="Size"
+            values={shownSize}
+            unit={unit}
+            disabled={disabled}
+            onCommit={(axis: Axis, value) => {
+              if (!size || value <= 0 || !changes(shownSize[axis], value)) return;
+              const factor: [number, number, number] = [1, 1, 1];
+              const ratio = lengthFromDisplay(value, useInches) / size[axis];
+              if (uniform) factor.fill(ratio);
+              else factor[axis] = ratio;
+              void edit({ kind: "scale", factor, coordinates: effective, absolute: false }, "Set scale");
+            }}
+          />
+          <label className="manipulation-toggle">
+            <input
+              type="checkbox"
+              checked={uniform}
+              disabled={disabled}
+              onChange={(event) => setUniform(event.target.checked)}
+            />
+            Uniform scale
+          </label>
+          <ObjectManipulationAlign object={object} disabled={disabled} coordinates={effective} />
+        </>
+      )}
     </Section>
   );
 }
