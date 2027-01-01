@@ -4,6 +4,7 @@ import { WorkerClient } from "../packages/ares-wasm-js/src/workerClient.ts";
 const StubHandle = class {
   free() {}
 };
+mock.module("../packages/ares-wasm-js/src/wasm/ares_step.js?raw", () => ({ default: "" }));
 mock.module("../packages/ares-wasm-js/src/wasm/ares_wasm.js", () => ({
   default: async () => undefined,
   GCodePlugin: StubHandle,
