@@ -50,6 +50,7 @@ export function PreferencesDialog({
   const [autoSliceDelayText, setAutoSliceDelayText] = useState(String(preferences.autoSliceChangeDelaySeconds));
   const [primitiveDialog, setPrimitiveDialog] = useState(storedConfig.enablePrimitiveSizeDialog !== false);
   const [maxRecentText, setMaxRecentText] = useState(String(preferences.maxRecentCount));
+  const [drcBitsText, setDrcBitsText] = useState(String(preferences.drcBits));
   const [step, setStep] = useState(savedStepImportOptions);
   const [stepText, setStepText] = useState(() => ({
     linear: String(savedStepImportOptions().linearDeflection),
@@ -85,6 +86,25 @@ export function PreferencesDialog({
     const text = Math.min(2, Math.max(0.05, parsed)).toFixed(2);
     setOrbitText(text);
     setPreference({ cameraOrbitMult: text });
+  };
+
+  const editDrcBits = (text: string) => {
+    setDrcBitsText(text);
+    const bits = Number(text);
+    if (text.trim() !== "" && Number.isInteger(bits) && (bits === 0 || (bits >= 8 && bits <= 30)))
+      setPreference({ drcBits: bits });
+  };
+
+  const commitDrcBits = () => {
+    const text = drcBitsText.trim();
+    const parsed = /^[+-]?\d+$/.test(text) ? Number(text) : null;
+    if (parsed === null) {
+      setDrcBitsText(String(preferences.drcBits));
+      return;
+    }
+    const bits = parsed === 0 ? 0 : Math.min(30, Math.max(8, parsed));
+    setDrcBitsText(String(bits));
+    setPreference({ drcBits: bits });
   };
 
   const commitMaxRecent = () => {
@@ -237,17 +257,15 @@ export function PreferencesDialog({
                   <span>Quality level for Draco export</span>
                   <div className="preferences-number">
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
                       aria-label="Quality level for Draco export"
                       title="Controls the quantization bit depth used when compressing the mesh to Draco format. 0 = lossless compression (geometry is preserved at full precision). Valid lossy values range from 8 to 30."
-                      min={8}
-                      max={30}
-                      step={1}
-                      value={preferences.drcBits}
-                      onChange={(event) => {
-                        const bits = event.target.valueAsNumber;
-                        if (Number.isInteger(bits) && (bits === 0 || (bits >= 8 && bits <= 30)))
-                          setPreference({ drcBits: bits });
+                      value={drcBitsText}
+                      onChange={(event) => editDrcBits(event.target.value)}
+                      onBlur={commitDrcBits}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") commitDrcBits();
                       }}
                     />
                     <span className="muted">bits</span>
