@@ -371,6 +371,24 @@ impl Project {
         }
     }
 
+    /// Gives every object without a backup id the next free id in model order
+    /// (`Model::get_object_backup_id`, `Model.cpp:747-760`).
+    pub(crate) fn number_object_backups(&mut self) {
+        let mut next = self
+            .objects
+            .iter()
+            .filter_map(|object| object.backup_id)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        for object in &mut self.objects {
+            if object.backup_id.is_none() {
+                object.backup_id = Some(next);
+                next += 1;
+            }
+        }
+    }
+
     /// Puts the objects in the order of their ids in `order`.
     pub(crate) fn order_objects(&mut self, order: &[u32]) {
         self.objects

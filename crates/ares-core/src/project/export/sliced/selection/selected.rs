@@ -55,7 +55,7 @@ fn exported_object(
     source_objects: &[crate::ProjectObject],
     original_objects: &[super::super::geometry::Object],
     original_ids: &BTreeMap<u32, usize>,
-    (reset_restored, bbl_family): (bool, bool),
+    (reset_restored, _bbl_family): (bool, bool),
 ) -> Option<(u32, super::super::geometry::Object)> {
     let source = original_ids
         .get(&object.id())
@@ -67,7 +67,7 @@ fn exported_object(
         saved.backup_id_floor = 0;
         None
     } else {
-        object.backup_id.filter(|_| bbl_family)
+        object.backup_id
     };
     saved.instances = object
         .instances()

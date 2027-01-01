@@ -53,8 +53,7 @@ fn normalized(block: &str) -> String {
     block
         .lines()
         .filter(|line| {
-            !line.contains("key=\"source_offset_")
-                && !line.contains("key=\"identify_id\"")
+            !line.contains("key=\"identify_id\"")
                 && !line.contains("thumbnail")
                 && !line.contains("top_file")
                 && !line.contains("pick_file")
@@ -253,10 +252,9 @@ fn by_object(bytes: Vec<u8>) -> Vec<u8> {
 
 #[test]
 fn moved_projects_slice_like_the_native_command_line() {
-    let Some(runner) = OrcaRunner::from_env().unwrap() else {
+    if OrcaRunner::from_env().unwrap().is_none() {
         return;
-    };
-    let _ = runner;
+    }
     let mut a = load(&format!("{ROOT}a-input.3mf"));
     a.move_object(0, 2).unwrap();
     let a_saved = by_object(save(&a));
@@ -268,4 +266,55 @@ fn moved_projects_slice_like_the_native_command_line() {
     let b_saved = save(&b);
     let b_reloaded = PlaterSession::load(b_saved.clone()).unwrap();
     super::assert_oracle_like_native("object-order-b-modifiers", &b_reloaded, b_saved, 1);
+}
+
+#[test]
+fn new_objects_get_backup_numbers_before_a_move() {
+    let cube = include_bytes!("../../../../tests/parity/cube10.stl");
+    let stl_files = [
+        ares_core::StlFile {
+            name: "first.stl",
+            bytes: cube,
+        },
+        ares_core::StlFile {
+            name: "second.stl",
+            bytes: cube,
+        },
+    ];
+    let mut session = PlaterSession::load_stl_files(
+        &stl_files,
+        ares_core::StlImportOptions {
+            as_multipart: false,
+            auto_drop: true,
+        },
+    )
+    .unwrap();
+    session
+        .add_primitive(ares_core::PrimitiveShape::Cube, &[10.0, 10.0, 10.0], false)
+        .unwrap();
+    assert!(session.move_object(2, 0).unwrap().is_some());
+    let saved = save(&session);
+    assert_eq!(
+        files(&saved),
+        [
+            "3D/Objects/Cube_3.model",
+            "3D/Objects/first_1.model",
+            "3D/Objects/second_2.model"
+        ]
+    );
+}
+
+#[test]
+fn foreign_project_numbers_objects_without_bambu_ids() {
+    let mut session = load(&format!("{ROOT}foreign-input.3mf"));
+    assert!(session.move_object(0, 0).unwrap().is_none());
+    let saved = save(&session);
+    assert_eq!(
+        files(&saved),
+        [
+            "3D/Objects/A_1.model",
+            "3D/Objects/B_2.model",
+            "3D/Objects/C_3.model"
+        ]
+    );
 }

@@ -10,17 +10,10 @@ use std::borrow::Cow;
 
 use crate::{
     CancelToken, ProjectObject, ProjectVolume, SliceError, Transform3d, geometry::CoordinateScale,
-    mesh_slicer::slice_mesh_ex, project::PreciseSeamType,
+    mesh_slicer::slice_mesh_ex,
 };
 
 use super::{ModifierRegions, StrongModifier, WeakModifier, prepare_modifier_regions};
-
-fn is_strong(mode: PreciseSeamType) -> bool {
-    matches!(
-        mode,
-        PreciseSeamType::Center | PreciseSeamType::Left | PreciseSeamType::Right
-    )
-}
 
 /// Slice every precise-seam volume of `object` at `layer_zs`
 /// (physical layer slice_z values, mm) under `object_transform` (the
@@ -46,7 +39,7 @@ pub(in crate::project_slice) fn modifier_slices(
         };
         let layers = slice_volume_layers(volume, object_transform, scale, layer_zs, cancel)?;
         let key = (source_object_index, volume_index);
-        if is_strong(mode) {
+        if mode.is_strong() {
             strong.push(StrongModifier { mode, key, layers });
         } else {
             weak.push(WeakModifier { mode, key, layers });

@@ -262,6 +262,7 @@ fn load_project_from_archive(
         &metadata,
         &model_settings,
         (filament_limit, filename),
+        bbl_family_3mf,
         &mut substitutions,
     )?;
     assemble::record_split_copies(&objects, &mut model_settings);

@@ -40,20 +40,15 @@ impl PlaterSession {
             return Ok(None);
         }
         if from == to {
-            return Ok(Some(ObjectInfoSelection {
-                object: to,
-                instance: None,
-                volume: None,
-            }));
+            return Ok(None);
         }
+        self.project.number_object_backups();
         let original_ids: Vec<u32> = self.project.objects().iter().map(|o| o.id()).collect();
         let mut ids = original_ids.clone();
-        let delta: isize = if to < from { -1 } else { 1 };
-        let mut id = from;
-        while id != to {
-            let next = (id as isize + delta) as usize;
-            ids.swap(id, next);
-            id = next;
+        if to > from {
+            ids[from..=to].rotate_left(1);
+        } else {
+            ids[to..=from].rotate_right(1);
         }
         self.project.order_objects(&ids);
         let mut remap = vec![0usize; original_ids.len()];
@@ -100,17 +95,19 @@ impl PlaterSession {
         }
         let dragged = &item.volumes()[visible[from]];
         let target = &item.volumes()[visible[to]];
-        let (from_kind, to_kind) = (volume_kind(dragged), volume_kind(target));
-        if from_kind == to_kind && from_kind != 0 {
-            return true;
-        }
-        if (5..=6).contains(&from_kind) && (5..=6).contains(&to_kind) {
-            return from_kind == to_kind;
-        }
+        let kind = |volume: &crate::ProjectVolume| {
+            (
+                volume.volume_type(),
+                volume.precise_seam().map(PreciseSeamType::is_strong),
+            )
+        };
+        let (from_kind, to_kind) = (kind(dragged), kind(target));
         if from_kind != to_kind {
             return false;
         }
-        // Both are model parts.
+        if from_kind.0 != ProjectVolumeType::ModelPart {
+            return true;
+        }
         let solid = item
             .volumes()
             .iter()
@@ -144,11 +141,7 @@ impl PlaterSession {
             return Ok(None);
         }
         if from == to {
-            return Ok(Some(ObjectInfoSelection {
-                object,
-                instance: Some(0),
-                volume: Some(to),
-            }));
+            return Ok(None);
         }
         let visible = Self::visible_volumes(&self.project.objects()[object]);
         let delta: isize = if to < from { -1 } else { 1 };
@@ -160,7 +153,6 @@ impl PlaterSession {
             item.volumes.swap(current_idx, next_idx);
             id = next;
         }
-        item.import_instances = item.instances.clone();
         for volume in &mut item.volumes {
             volume.reset_live_mesh_preparation();
         }
@@ -169,28 +161,6 @@ impl PlaterSession {
             instance: Some(0),
             volume: Some(visible[to]),
         }))
-    }
-}
-
-fn volume_kind(volume: &crate::ProjectVolume) -> u8 {
-    if volume.volume_type() == ProjectVolumeType::ParameterModifier
-        && volume.precise_seam().is_some()
-    {
-        return if matches!(
-            volume.precise_seam(),
-            Some(PreciseSeamType::Center | PreciseSeamType::Left | PreciseSeamType::Right)
-        ) {
-            5
-        } else {
-            6
-        };
-    }
-    match volume.volume_type() {
-        ProjectVolumeType::ModelPart => 0,
-        ProjectVolumeType::NegativeVolume => 1,
-        ProjectVolumeType::ParameterModifier => 2,
-        ProjectVolumeType::SupportBlocker => 3,
-        ProjectVolumeType::SupportEnforcer => 4,
     }
 }
 

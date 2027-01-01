@@ -35,6 +35,7 @@ pub(super) fn project_domain(
     metadata: &MetadataIndex,
     settings: &ModelSettings,
     (filament_limit, filename): (i32, &str),
+    bbl_family: bool,
     substitutions: &mut Vec<ConfigSubstitution>,
 ) -> Result<(Vec<ProjectModel>, Vec<ProjectObject>), SliceError> {
     let mut models: Vec<_> = graph
@@ -191,7 +192,7 @@ pub(super) fn project_domain(
                 builder.volumes,
                 builder.instances,
             );
-            if identity.0 == root.path {
+            if bbl_family && identity.0 == root.path {
                 object.backup_id = graph.root_backup_ids.get(&identity.1).copied();
             }
             object.component_model_files = builder.component_files;

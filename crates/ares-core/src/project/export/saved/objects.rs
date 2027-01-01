@@ -39,7 +39,7 @@ pub(in crate::project::export) fn saved_model(
                     .collect(),
             });
     }
-    let backup_id_floor = if documents.bbl_family_3mf && !project.merged_saved_first {
+    let backup_id_floor = if !project.merged_saved_first {
         super::backup_id_floor(full_project)
     } else {
         0
@@ -112,9 +112,7 @@ pub(in crate::project::export) fn saved_model(
             Ok(Object {
                 name: object.name().to_owned(),
                 creation_order: 0,
-                backup_id: object
-                    .backup_id
-                    .or_else(|| (object.id() > 0).then_some(object.id() as i32 - 1)),
+                backup_id: object.backup_id,
                 backup_id_floor,
                 instances: saved_instances,
                 // bbs_3mf.cpp:8324-8326 writes each object's own config
