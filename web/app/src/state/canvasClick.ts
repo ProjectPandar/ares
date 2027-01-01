@@ -91,13 +91,14 @@ export function clickCanvas(
   if (keys.toggle && already) {
     // GLCanvas3D.cpp:5220-5224, Selection.cpp:261-280: Ctrl removes the clicked selection.
     if (volumeMode) return selected.filter((item) => !same(rowOf(item), rowOf(part)));
-    return selected.filter(
-      (item) =>
-        !(
-          (item.kind === "object" && item.object === hit.object) ||
-          (item.kind === "instance" && item.object === hit.object && item.instance === hit.instance)
-        ),
-    );
+    return selected.flatMap((item): CanvasTarget[] => {
+      if (item.kind === "part" || item.object !== hit.object) return [item];
+      if (item.kind === "instance") return item.instance === hit.instance ? [] : [item];
+      // do_remove_instance takes out the clicked copy only; the object's other copies stay selected.
+      return Array.from({ length: hit.copies }, (_, instance) => instance)
+        .filter((instance) => instance !== hit.instance)
+        .map((instance) => ({ kind: "instance", object: item.object, instance }));
+    });
   }
 
   // Selection.cpp:193-255: Selection::add(volume, !ctrl, true).
