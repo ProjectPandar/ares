@@ -133,6 +133,43 @@ fn sample_face_color(uvs: &[[f32; 2]; 3], texture: &DecodedTexture) -> [u8; 3] {
     ]
 }
 
+fn weld_vertices(
+    vertices: &mut Vec<[f32; 3]>,
+    faces: &mut Vec<[u32; 3]>,
+    uvs: &mut Vec<[[f32; 2]; 3]>,
+) {
+    let mut unique: Vec<[f32; 3]> = Vec::new();
+    let mut remap = vec![usize::MAX; vertices.len()];
+    for (index, vertex) in vertices.iter().enumerate() {
+        remap[index] = match unique.iter().position(|candidate| candidate == vertex) {
+            Some(position) => position,
+            None => {
+                unique.push(*vertex);
+                unique.len() - 1
+            }
+        };
+    }
+    let mut welded_faces = Vec::with_capacity(faces.len());
+    let mut welded_uvs = Vec::with_capacity(uvs.len());
+    for (index, face) in faces.iter().enumerate() {
+        let mapped = [
+            remap[face[0] as usize] as u32,
+            remap[face[1] as usize] as u32,
+            remap[face[2] as usize] as u32,
+        ];
+        if mapped[0] == mapped[1] || mapped[1] == mapped[2] || mapped[2] == mapped[0] {
+            continue;
+        }
+        welded_faces.push(mapped);
+        if let Some(face_uv) = uvs.get(index) {
+            welded_uvs.push(*face_uv);
+        }
+    }
+    *vertices = unique;
+    *faces = welded_faces;
+    *uvs = welded_uvs;
+}
+
 fn edge_key(a: usize, b: usize) -> u64 {
     if a < b {
         ((a as u64) << 32) | b as u64
@@ -249,12 +286,18 @@ pub(super) fn texture_to_painting_with_cancel(
     let mut vertices = mesh.vertices.clone();
     let mut faces = mesh.indices.clone();
     let mut uvs = face_uvs(mesh);
+    if settings.mesh_repair_decision == super::MeshRepairDecision::RepairAndImport {
+        weld_vertices(&mut vertices, &mut faces, &mut uvs);
+    }
     if crate::mesh_slicer::open_edges_from_neighbors(&crate::mesh_slicer::opposite_face_neighbors(
         &faces,
     )) != 0
-        && settings.mesh_repair_decision == super::MeshRepairDecision::Ask
     {
-        return Ok(TextureComputeOutcome::NeedsRepair);
+        match settings.mesh_repair_decision {
+            super::MeshRepairDecision::Ask => return Ok(TextureComputeOutcome::NeedsRepair),
+            super::MeshRepairDecision::RepairAndImport => {}
+            super::MeshRepairDecision::ImportWithoutRepair => {}
+        }
     }
     let texture = decode_texture_image(&mesh.textures[0])
         .ok_or_else(|| SliceError::InvalidInput("The texture could not be decoded.".into()))?;
