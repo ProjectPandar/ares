@@ -586,7 +586,7 @@ export function ViewportView({
           canFitObjects={scene !== null}
         />
       )}
-      <CanvasToolbar viewport={viewport} canvas={editable ? "prepare" : "preview"} />
+      <CanvasToolbar viewport={viewport} canvas={editable ? (assembleView ? "assembly" : "prepare") : "preview"} />
       {editable && assembleView && <AssemblyFilaments />}
       {editable && assembleView && <AssemblyInfo key={viewport ? "ready" : "pending"} viewport={viewport} />}
       {editable && plater && !assembleView && (
