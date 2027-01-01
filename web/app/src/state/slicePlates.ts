@@ -1,12 +1,5 @@
 import { sliceAll } from "@ares-slicer/wasm";
-import type {
-  ConfigOverrides,
-  PlaterSession,
-  Scene,
-  SliceAllRequest,
-  SliceResult,
-  SlicingStatus,
-} from "@ares-slicer/wasm";
+import type { ConfigOverrides, Scene, SliceAllRequest, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
 import { allPlatesState } from "./allPlatesState";
 import { flushEmbossText } from "./embossController";
 import { liveValidationHasError } from "./liveValidation";
@@ -167,21 +160,6 @@ async function slicePlates(indices: number[]) {
     useApp.setState({ slice: { status: "idle" } });
     return;
   }
-  await runSlices(plater, file, scene, sorted, plateIds, indexByPlate, engines, request, firstStartedAt, superseded);
-}
-
-async function runSlices(
-  plater: PlaterSession,
-  file: ModelFile,
-  scene: Scene,
-  sorted: number[],
-  plateIds: number[],
-  indexByPlate: Map<number, number>,
-  engines: number,
-  request: SliceAllRequest,
-  firstStartedAt: number,
-  superseded: () => boolean,
-) {
   const active = new Set(sorted);
   let shown = sorted[0]!;
   const plateStartedAt = new Map<number, number>();
@@ -217,6 +195,7 @@ async function runSlices(
     await sliceAll(plater, plateIds, {
       engines,
       request,
+      sourceFilename: file.name,
       signal: controller.signal,
       onStatus,
       onPlate,
@@ -227,9 +206,9 @@ async function runSlices(
     }
     const last = sorted[sorted.length - 1]!;
     useApp.setState({ currentPlate: last });
-    const state = useApp.getState();
-    const lastSlice = state.plateSlices[last];
-    const lastError = state.plateErrors[last];
+    const finished = useApp.getState();
+    const lastSlice = finished.plateSlices[last];
+    const lastError = finished.plateErrors[last];
     if (lastError) {
       useApp.setState({ slice: lastError });
     } else if (lastSlice) {

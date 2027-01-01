@@ -326,11 +326,8 @@ test("undo takes plate and moved-object spiral settings back", async ({ page }) 
   await promptDialog(page).getByRole("button", { name: "OK", exact: true }).click();
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("menu", { name: "Edit" }).getByRole("menuitem", { name: "Undo", exact: true }).click();
-  await expect
-    .poll(async () => (await saveProject(page, `${artifacts}undo-move.3mf`)).includes('key="wall_loops" value="2"'), {
-      timeout: 10_000,
-    })
-    .toBe(true);
+  await expect(positionX).toHaveValue("80.00");
+  expect(await saveProject(page, `${artifacts}undo-move.3mf`)).toContain('key="wall_loops" value="2"');
 });
 
 test("pasting an object onto a spiral plate applies settings without a notice", async ({ page }) => {

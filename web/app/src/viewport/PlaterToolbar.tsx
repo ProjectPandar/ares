@@ -4,12 +4,12 @@ import { importFiles } from "../state/loadFiles";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
 import { cutAvailability } from "../state/cutOps";
+import { activeFilamentNames } from "../state/filamentAssignment";
 import { splitToObjects, splitToParts } from "../state/platerOps";
 import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
 import { instanceEdits } from "../sidebar/instanceEdits";
 import { withShortcut } from "../shortcuts/labels";
-import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { SupportPaintingPanel } from "./SupportPaintingPanel";
@@ -124,6 +124,7 @@ export function PlaterToolbar({
   onLayerHeightOpenChange?: (open: boolean) => void;
 }) {
   const scene = useApp((state) => state.scene);
+  const presets = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
   const selection = useApp((state) => state.filamentSelection);
   const measured = measureTargets(scene, selection);
@@ -172,7 +173,7 @@ export function PlaterToolbar({
   const embossKey = `${selected ?? "none"}:${selection.length === 1 ? (selection[0].volume ?? "object") : "multi"}`;
   const plates = scene?.plates.length ?? 0;
   const gizmos =
-    filamentNames(scene?.settings ?? null).length > 1 ? GIZMOS : GIZMOS.filter(([name]) => name !== "Color Painting");
+    activeFilamentNames(presets, scene).length > 1 ? GIZMOS : GIZMOS.filter(([name]) => name !== "Color Painting");
   return (
     <>
       <div className="plater-toolbar" data-testid="plater-toolbar">

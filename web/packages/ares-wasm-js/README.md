@@ -161,7 +161,7 @@ You need Node.js, a Rust toolchain with the `wasm32-unknown-unknown` target,
 and a `wasm-bindgen` CLI that matches the workspace's `wasm-bindgen` version.
 
 ```sh
-npm run build:wasm   # cargo build + wasm-bindgen into src/wasm/
+npm run build:wasm   # cargo build + wasm-bindgen + wasm-opt -O3 into src/wasm/
 npm run build        # Vite library build + .d.ts into dist/
 npm pack             # prepack rebuilds dist/ and adds LICENSE
 ```

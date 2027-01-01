@@ -10,7 +10,7 @@ compute_hash() {
   (
     cd "${REPO_ROOT}"
     {
-      cat scripts/ci/toolchain-image.env
+      grep -v '^WASM_OPT_' scripts/ci/toolchain-image.env
       cat scripts/ci/ci-toolchain.Dockerfile
       cat rust-toolchain.toml
     } | sha256sum | cut -c1-12
@@ -63,7 +63,19 @@ case "$cmd" in
       echo "Playwright pin mismatch: web/package.json=${pw_ver} toolchain-image.env=${PLAYWRIGHT_VERSION}" >&2
       exit 1
     }
-    echo "All toolchain pins match repo manifests (rust=${RUST_VERSION}, wasm-bindgen=${WASM_BINDGEN_VERSION}, playwright=${PLAYWRIGHT_VERSION}, bun=${BUN_CANARY_REVISION})."
+    test -n "${WASM_OPT_VERSION:-}" && test -n "${WASM_OPT_SHA256:-}" || {
+      echo "wasm-opt pin missing in toolchain-image.env" >&2
+      exit 1
+    }
+    printf '%s' "${WASM_OPT_SHA256}" | grep -Eq '^[0-9a-f]{64}$' || {
+      echo "wasm-opt SHA-256 is not a 64-digit hex digest: ${WASM_OPT_SHA256}" >&2
+      exit 1
+    }
+    grep -q 'pins.WASM_OPT_VERSION' "${REPO_ROOT}/flake.nix" && grep -q 'pins.WASM_OPT_SHA256' "${REPO_ROOT}/flake.nix" || {
+      echo "wasm-opt pin missing from flake.nix prebuilt wasm-opt" >&2
+      exit 1
+    }
+    echo "All toolchain pins match repo manifests (rust=${RUST_VERSION}, wasm-bindgen=${WASM_BINDGEN_VERSION}, wasm-opt=${WASM_OPT_VERSION}, playwright=${PLAYWRIGHT_VERSION}, bun=${BUN_CANARY_REVISION})."
     ;;
   *)
     usage

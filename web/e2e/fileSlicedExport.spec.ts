@@ -143,6 +143,7 @@ test("all plates of a project go into one sliced file", async ({ page }) => {
   await openFile(page, `${repositoryRoot}tests/parity/custom-gcode-overview/two-plates.3mf`);
   const plates = page.getByRole("navigation", { name: "Plates" });
   const gcodes: Buffer[] = [];
+  let lastName = "";
   await page.getByRole("link", { name: "Preview", exact: true }).click();
   for (const plate of [1, 2]) {
     await plates.getByRole("button", { name: `Plate ${plate}`, exact: true }).click();
@@ -152,10 +153,11 @@ test("all plates of a project go into one sliced file", async ({ page }) => {
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
     ]);
+    lastName = gcode.suggestedFilename();
     gcodes.push(await downloadBytes(gcode));
   }
   const all = await pickExport(page, "Export all plate sliced file...");
-  expect(all.suggestedFilename()).toBe("two-plates.gcode.3mf");
+  expect(all.suggestedFilename()).toBe(lastName.replace(/\.gcode$/, ".gcode.3mf"));
   const members = unzipSync(await downloadBytes(all));
   for (const [index, gcode] of gcodes.entries())
     expect(Buffer.from(members[`Metadata/plate_${index + 1}.gcode`]!).equals(gcode)).toBe(true);
