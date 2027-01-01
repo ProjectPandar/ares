@@ -27,7 +27,7 @@ impl ConversionType {
     fn factor(self) -> f32 {
         match self {
             Self::FromInches => 25.4,
-            Self::ToInches => 0.039_370_078_7,
+            Self::ToInches => 0.039_370_08,
             Self::FromMeters => 1000.0,
             Self::ToMeters => 0.001,
         }
