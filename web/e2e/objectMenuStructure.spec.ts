@@ -42,7 +42,6 @@ const OBJECT = [
 const PART = [
   "Rename",
   "Drop",
-  "Auto Drop",
   "Align/Distribute",
   "Modify",
   "-",
@@ -184,4 +183,67 @@ test("keyboard ArrowRight opens a submenu, ArrowLeft and Escape close only the s
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("menu", { name: "Instances", exact: true })).toHaveCount(0);
   await expect(menu).toBeVisible();
+});
+
+test("single part menu orders Change Type, Precise Seam Type and Change Filament and has no Auto Drop", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(page, "painted-split-beam-on.3mf", new Uint8Array(readFileSync(`${root}${PAINTED}`)));
+  const row = list(page).locator(".object-row[data-object-id]").first();
+  if ((await list(page).locator(".object-row.object-part").count()) === 0)
+    await row.getByRole("button", { name: "Toggle parts" }).click();
+  const part = list(page).locator(".object-row.object-part").filter({ hasText: "base-box.stl" }).first();
+  await part.click({ button: "right" });
+  const change = page.getByRole("menu", { name: "Object menu", exact: true });
+  await change.getByRole("menuitem", { name: "Change Type", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Change Type", exact: true })
+    .getByRole("menuitemcheckbox", { name: "Precise Seam", exact: true })
+    .click();
+  await part.click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu", exact: true });
+  const labels = await rows(menu);
+  expect(labels).not.toContain("Auto Drop");
+  expect(labels.indexOf("Change Type")).toBeLessThan(labels.indexOf("Precise Seam Type"));
+  expect(labels.indexOf("Precise Seam Type")).toBeLessThan(labels.indexOf("Change Filament"));
+  await page.keyboard.press("Escape");
+});
+
+test("several parts put Auto Drop after Change Type and keep Split and Fix Model in Modify", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  await importAppFixture(page, "painted-split-beam-on.3mf", new Uint8Array(readFileSync(`${root}${PAINTED}`)));
+  const row = list(page).locator(".object-row[data-object-id]").first();
+  if ((await list(page).locator(".object-row.object-part").count()) === 0)
+    await row.getByRole("button", { name: "Toggle parts" }).click();
+  const parts = list(page)
+    .locator(".object-row.object-part")
+    .filter({ hasText: /base-box\.stl|overlay-box\.stl/ });
+  await expect(parts).toHaveCount(2);
+  await parts.nth(0).click();
+  await parts.nth(1).click({ modifiers: ["Control"] });
+  await parts.nth(1).click({ button: "right" });
+  const menu = page.getByRole("menu", { name: "Object menu", exact: true });
+  expect(await rows(menu)).toEqual([
+    "Drop",
+    "Align/Distribute",
+    "Modify",
+    "-",
+    "Delete",
+    "-",
+    "Set Filament for selected items",
+    "Change Type",
+    "Auto Drop",
+    "-",
+    "Edit Process Settings",
+    "Copy Process Settings",
+    "Paste Process Settings",
+  ]);
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const modify = page.getByRole("menu", { name: "Modify", exact: true });
+  expect(await rows(modify)).toEqual(["Split:", "To Objects", "To Parts", "-", "Fix Model"]);
+  await expect(modify.getByRole("menuitem", { name: "To Objects", exact: true })).toBeDisabled();
+  await expect(modify.getByRole("menuitem", { name: "To Parts", exact: true })).toBeDisabled();
 });

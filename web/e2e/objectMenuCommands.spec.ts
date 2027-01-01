@@ -117,3 +117,17 @@ test("while slicing Delete, Clone and Mirror are disabled", async ({ page }) => 
       .getByRole("menuitem", { name: "Along X Axis", exact: true }),
   ).toBeDisabled();
 });
+
+test("Edit Process Settings only switches the Objects scope on", async ({ page }) => {
+  test.setTimeout(300_000);
+  await load(page);
+  await objectRows(page).nth(0).click();
+  const objectsButton = page.getByRole("button", { name: "Object process settings", exact: true });
+  await expect(objectsButton).toHaveAttribute("aria-pressed", "false");
+  await objectRows(page).nth(0).click({ button: "right" });
+  await objectMenu(page).getByRole("menuitem", { name: "Edit Process Settings", exact: true }).click();
+  await expect(objectsButton).toHaveAttribute("aria-pressed", "true");
+  await objectRows(page).nth(0).click({ button: "right" });
+  await objectMenu(page).getByRole("menuitem", { name: "Edit Process Settings", exact: true }).click();
+  await expect(objectsButton).toHaveAttribute("aria-pressed", "true");
+});
