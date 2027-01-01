@@ -2,6 +2,7 @@
 
 use ares_core::measure::Vec3;
 use ares_core::plater::AssemblyMode;
+use ares_core::plater::SelectionFrame;
 use ares_core::plater::SelectionMode;
 use wasm_bindgen::prelude::*;
 
@@ -47,7 +48,12 @@ impl PlaterSession {
         selection_mode: &str,
     ) -> Result<String, JsValue> {
         self.session
-            .measure_open(&selected, use_inches, parse_selection_mode(selection_mode)?)
+            .measure_open(
+                &selected,
+                use_inches,
+                parse_selection_mode(selection_mode)?,
+                SelectionFrame::Prepare,
+            )
             .map_err(js_error)
     }
 
@@ -128,7 +134,12 @@ impl PlaterSession {
         selection_mode: &str,
     ) -> Result<String, JsValue> {
         self.session
-            .assemble_open(&selected, use_inches, parse_selection_mode(selection_mode)?)
+            .assemble_open(
+                &selected,
+                use_inches,
+                parse_selection_mode(selection_mode)?,
+                SelectionFrame::Prepare,
+            )
             .map_err(js_error)
     }
 

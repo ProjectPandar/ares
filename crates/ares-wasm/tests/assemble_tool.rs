@@ -1,4 +1,5 @@
 use ares_core::PlaterSession;
+use ares_core::plater::SelectionFrame;
 use ares_core::plater::SelectionMode;
 use serde_json::Value;
 
@@ -24,7 +25,12 @@ fn assemble_activation_mode_warning_and_actions() {
     let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
     let state: Value = serde_json::from_str(
         &session
-            .assemble_open(&[0, 0, 0, 1, 0, 0], false, SelectionMode::Instance)
+            .assemble_open(
+                &[0, 0, 0, 1, 0, 0],
+                false,
+                SelectionMode::Instance,
+                SelectionFrame::Prepare,
+            )
             .unwrap(),
     )
     .unwrap();

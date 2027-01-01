@@ -170,15 +170,6 @@ impl PlaterSession {
         selected: &[u32],
         use_inches: bool,
         mode: SelectionMode,
-    ) -> Result<String, SliceError> {
-        self.measure_open_in(selected, use_inches, mode, SelectionFrame::Prepare)
-    }
-
-    pub fn measure_open_in(
-        &mut self,
-        selected: &[u32],
-        use_inches: bool,
-        mode: SelectionMode,
         frame: SelectionFrame,
     ) -> Result<String, SliceError> {
         let allowed = parse_selection(&self.project, selected)?;
@@ -206,15 +197,6 @@ impl PlaterSession {
     }
 
     pub fn assemble_open(
-        &mut self,
-        selected: &[u32],
-        use_inches: bool,
-        mode: SelectionMode,
-    ) -> Result<String, SliceError> {
-        self.assemble_open_in(selected, use_inches, mode, SelectionFrame::Prepare)
-    }
-
-    pub fn assemble_open_in(
         &mut self,
         selected: &[u32],
         use_inches: bool,

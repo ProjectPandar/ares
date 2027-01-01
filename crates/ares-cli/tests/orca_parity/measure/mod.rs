@@ -189,6 +189,7 @@ struct ActionCase<'a> {
 #[test]
 fn assemble_probe_actions_match_core_exact_bits() {
     use ares_core::PlaterSession;
+    use ares_core::plater::SelectionFrame;
     use ares_core::plater::{AssemblyMode, SelectionMode};
     let Some(binary) = native_environment::binary("ARES_ORCA_MEASURE_BIN") else {
         return;
@@ -393,6 +394,7 @@ fn assemble_probe_actions_match_core_exact_bits() {
                     &[0, 0, key_a.2 as u32, key_b.0 as u32, 0, key_b.2 as u32],
                     false,
                     SelectionMode::Instance,
+                    SelectionFrame::Prepare,
                 )
                 .unwrap(),
         )

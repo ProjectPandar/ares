@@ -1,5 +1,6 @@
 use ares_core::PlaterSession;
 use ares_core::measure::Vec3;
+use ares_core::plater::SelectionFrame;
 use ares_core::plater::SelectionMode;
 use serde_json::Value;
 
@@ -45,7 +46,12 @@ fn measure_session_selects_measures_units_resets_and_releases() {
     let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
     let open: Value = serde_json::from_str(
         &session
-            .measure_open(&[0, 0, 0], false, SelectionMode::Instance)
+            .measure_open(
+                &[0, 0, 0],
+                false,
+                SelectionMode::Instance,
+                SelectionFrame::Prepare,
+            )
             .unwrap(),
     )
     .unwrap();
@@ -92,7 +98,7 @@ fn measure_model_change_and_selection_gate() {
     let mut session = PlaterSession::load(CUBES.to_vec()).unwrap();
     let empty: Value = serde_json::from_str(
         &session
-            .measure_open(&[], false, SelectionMode::Instance)
+            .measure_open(&[], false, SelectionMode::Instance, SelectionFrame::Prepare)
             .unwrap(),
     )
     .unwrap();
@@ -104,7 +110,12 @@ fn measure_model_change_and_selection_gate() {
     session.measure_close();
     let _: Value = serde_json::from_str(
         &session
-            .measure_open(&[0, 0, 0], false, SelectionMode::Instance)
+            .measure_open(
+                &[0, 0, 0],
+                false,
+                SelectionMode::Instance,
+                SelectionFrame::Prepare,
+            )
             .unwrap(),
     )
     .unwrap();
@@ -150,7 +161,12 @@ fn measure_scale_instance_and_volume_modes() {
         .map(|v| v.transform())
         .collect();
     let _ = whole
-        .measure_open(&[0, 0, 0, 0, 0, 1], false, SelectionMode::Instance)
+        .measure_open(
+            &[0, 0, 0, 0, 0, 1],
+            false,
+            SelectionMode::Instance,
+            SelectionFrame::Prepare,
+        )
         .unwrap();
     let _ = whole.measure_scale(2.0).unwrap();
     assert_ne!(
@@ -171,7 +187,12 @@ fn measure_scale_instance_and_volume_modes() {
     let selected_before = part.project().objects()[0].volumes()[1].transform();
     let other_before = part.project().objects()[0].volumes()[0].transform();
     let _ = part
-        .measure_open(&[0, 0, 1], false, SelectionMode::Volume)
+        .measure_open(
+            &[0, 0, 1],
+            false,
+            SelectionMode::Volume,
+            SelectionFrame::Prepare,
+        )
         .unwrap();
     let _ = part.measure_scale(2.0).unwrap();
     let part_instance = part.project().objects()[0].instances()[0].transform();
@@ -218,7 +239,12 @@ fn measure_scale_drops_all_sunk_instances_like_empty_snapshot_do_scale() {
     assert!(object_min_z(&session, 1) < -1.0);
     let _: Value = serde_json::from_str(
         &session
-            .measure_open(&[0, 0, 0], false, SelectionMode::Instance)
+            .measure_open(
+                &[0, 0, 0],
+                false,
+                SelectionMode::Instance,
+                SelectionFrame::Prepare,
+            )
             .unwrap(),
     )
     .unwrap();
@@ -235,7 +261,12 @@ fn measure_scale_drops_all_sunk_instances_like_empty_snapshot_do_scale() {
     manual.set_auto_drop(&[1], false).unwrap();
     let _: Value = serde_json::from_str(
         &manual
-            .measure_open(&[0, 0, 0], false, SelectionMode::Instance)
+            .measure_open(
+                &[0, 0, 0],
+                false,
+                SelectionMode::Instance,
+                SelectionFrame::Prepare,
+            )
             .unwrap(),
     )
     .unwrap();
