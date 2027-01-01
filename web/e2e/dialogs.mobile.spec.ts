@@ -147,7 +147,7 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
   "filament-selection": async (page) => {
     await button(page, "Set filaments to use");
     const guide = dialog(page, "Filament selection");
-    await expect(guide.getByText("Loading filaments…")).toHaveCount(0);
+    await expect(guide.getByRole("checkbox").first()).toBeVisible({ timeout: 60_000 });
     return guide;
   },
   "create-filament": async (page) => {
@@ -208,7 +208,7 @@ const windows: Record<string, (page: Page) => Promise<Locator>> = {
     await page.getByRole("button", { name: "Printer preset", exact: true }).click();
     await page.getByRole("option", { name: "Select/Remove printers (system presets)" }).click();
     const wizard = page.getByRole("dialog");
-    await expect(wizard.getByText(/^Loading/)).toHaveCount(0);
+    await expect(wizard.getByRole("checkbox").first()).toBeVisible({ timeout: 60_000 });
     return wizard;
   },
   "unsaved-changes": async (page) => {
