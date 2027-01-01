@@ -306,6 +306,9 @@ pub(super) async fn run(
             || (admission.project().is_none()
                 && direct.saved_transform.invalid_scale_ratio().is_some()))
     {
+        if direct.uptodate && direct.load_settings.is_none() {
+            direct.diagnostics.variant_misses(None, (&[], None));
+        }
         direct.diagnostics.log_cli_palette_diagnostics(
             crate::diagnostics::CliPaletteDiagnostics {
                 settings: &[],
