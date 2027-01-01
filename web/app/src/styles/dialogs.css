@@ -208,6 +208,17 @@
     gap: 8px;
     min-height: 30px;
   }
+  & .option-radio-group {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  & .field-with-unit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   & .check-detail {
     margin-left: auto;
     color: var(--text-dim);
@@ -292,7 +303,8 @@
   top: 58px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 3;
+  /* Above the notifications (5): a tool's own links must stay reachable on a phone. */
+  z-index: 6;
   display: flex;
   flex-direction: column;
 }
