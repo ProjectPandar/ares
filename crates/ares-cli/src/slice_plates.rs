@@ -48,6 +48,13 @@ pub(super) fn run(
         args.read(&result_path, technology, Some(warnings))?;
     let settings = as_load_settings_files(&settings_files);
     let filaments = as_load_settings_files(&filament_files);
+    if loaded_files && let Some(log) = args.diagnostics.as_deref_mut() {
+        log.bed_default_warning(
+            overrides,
+            admitted.bed_default_applies(overrides),
+            crate::preset_sources::has_named_machine(&settings, &loaded_sources),
+        );
+    }
     let system_catalog;
     let refresh;
     let replacement_refresh;

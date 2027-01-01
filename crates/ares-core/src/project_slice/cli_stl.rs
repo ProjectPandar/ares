@@ -336,7 +336,10 @@ fn precheck(
                     skip_fresh_stl,
                     ..Default::default()
                 },
-                Some((&preparation, source.overrides)),
+                state::PlatePreparation {
+                    preparation: Some((&preparation, source.overrides)),
+                    saved_diagnostic: context.saved_project_diagnostic_callback(),
+                },
                 |project| {
                     // OrcaSlicer.cpp:6925–6932 updates shared result fields after the
                     // volume and triangle checks, before applying the per-plate config.
