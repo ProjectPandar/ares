@@ -3,6 +3,7 @@ import type {
   EXTRUSION_ROLES,
   KIND_OPTION as KindOption,
   MOVE_TYPES,
+  OptionMarkers,
   ToolpathTextures,
   VERTEX_VALUES,
   ViewerTextureOptions,
@@ -22,6 +23,11 @@ const TRAVEL: IndexOf<typeof MOVE_TYPES, "Travel"> = 8;
 const WIPE: IndexOf<typeof MOVE_TYPES, "Wipe"> = 9;
 const CUSTOM: IndexOf<typeof EXTRUSION_ROLES, "Custom"> = 14;
 const STRIDE: (typeof VERTEX_VALUES)["length"] = 16;
+const HEIGHT: IndexOf<typeof VERTEX_VALUES, "height"> = 3;
+const WIDTH: IndexOf<typeof VERTEX_VALUES, "width"> = 4;
+const NO_OPTION = 255;
+/** ORCA marker scale on Windows and Linux (libvgcode `Shaders.hpp:163-169`). */
+const MARKER_SCALE = 1.5;
 const KIND_OPTION: typeof KindOption = 32;
 const CHUNK_SIZE = 1_048_576;
 
@@ -140,8 +146,43 @@ export function packTextures(vertices: VertexBuffers, arrays: VertexArrays): Too
     heightsWidthsAngles,
     segments,
     bounds,
+    markers: packMarkers(arrays, vertexCount),
     ...(probes ? { probes } : {}),
   };
+}
+
+/**
+ * The option markers of `OptionTemplate` (`Options_Vertex_Shader`, `Shaders.hpp:199-205`): the diamond is scaled by the
+ * vertex width across and its height up, centred half a height below the vertex.
+ */
+function packMarkers({ values, ids, tags, options, colors }: VertexArrays, vertexCount: number): OptionMarkers {
+  const isMarker = (i: number) => options[i] !== NO_OPTION && tags[4 * i + 1] !== TRAVEL && tags[4 * i + 1] !== WIPE;
+  let count = 0;
+  for (let i = 0; i < vertexCount; i++) if (isMarker(i)) count++;
+  const markers: OptionMarkers = {
+    vertices: new Uint32Array(count),
+    centers: new Float32Array(3 * count),
+    sizes: new Float32Array(2 * count),
+    colors: new Uint8Array(3 * count),
+    layers: new Float32Array(count),
+    options: new Uint8Array(count),
+  };
+  let n = 0;
+  for (let i = 0; i < vertexCount; i++) {
+    if (!isMarker(i)) continue;
+    const at = i * STRIDE;
+    markers.vertices[n] = i;
+    markers.centers[3 * n] = values[at];
+    markers.centers[3 * n + 1] = values[at + 1];
+    markers.centers[3 * n + 2] = values[at + 2] - 0.5 * values[at + HEIGHT];
+    markers.sizes[2 * n] = MARKER_SCALE * values[at + HEIGHT];
+    markers.sizes[2 * n + 1] = MARKER_SCALE * values[at + WIDTH];
+    for (let k = 0; k < 3; k++) markers.colors[3 * n + k] = colors[4 * i + k];
+    markers.layers[n] = ids[2 * i + 1];
+    markers.options[n] = options[i];
+    n++;
+  }
+  return markers;
 }
 
 /** The colors probe of `colors` over the drawn segments of `vertices`; none when probes are disabled or without textures. */

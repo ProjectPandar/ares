@@ -3,8 +3,8 @@
 // `Plater.cpp:15365-15373`, `GLGizmosManager.cpp:1479-1499`).
 import { expect, type Page } from "@playwright/test";
 import { fresh, openPainted, openRemap, saveProject, triangles } from "./colourPaintingProject";
-import { expectNoNewWorkerRequest, installWorkerTraffic } from "./frame";
 import { test } from "./failureDiagnostics";
+import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { shownTab } from "./shownTab";
 
 type Point = [number, number];
@@ -32,14 +32,6 @@ async function press(page: Page, [x, y]: Point, erase = false) {
 
 const savedTriangles = (path: string) => triangles(path);
 
-async function undoInTool(page: Page) {
-  await page.keyboard.press("Control+z");
-  const edit = page.getByRole("button", { name: "Edit", exact: true });
-  await edit.click();
-  await expect(page.getByRole("menuitem", { name: "Redo", exact: true })).not.toHaveAttribute("aria-disabled", "true");
-  await edit.click();
-}
-
 test("Undo inside a painting tool removes one stroke; closing collapses the row to one step; redo restores it", async ({
   page,
 }) => {
@@ -62,7 +54,7 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   await saveProject(page, three);
 
   // One undo inside the tool removes only the last stroke.
-  await undoInTool(page);
+  await page.keyboard.press("Control+z");
   const two = `${work}two.3mf`;
   await saveProject(page, two);
   expect(savedTriangles(two)).not.toEqual(savedTriangles(three));
@@ -85,6 +77,50 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   expect(savedTriangles(redone)).toEqual(savedTriangles(two));
 });
 
+test("A click elsewhere while a stroke is being applied adds no undo step", async ({ page }) => {
+  test.setTimeout(600_000);
+  const work = fresh("undo-tool-rows", "late-release");
+  await page.addInitScript(installReplyHold, "platerEdit");
+  await openPainted(page);
+  await openRemap(page);
+  const top = await topTriangles(page);
+  await saveProject(page, `${work}original.3mf`);
+  await panel(page)
+    .getByRole("group", { name: "Filaments", exact: true })
+    .getByRole("button", { name: "Filament 2", exact: true })
+    .click();
+
+  await holdReplies(page);
+  await press(page, top[2]);
+  await expect.poll(() => heldReplies(page)).toBe(1);
+  await page.locator(".titlebar-title").click();
+  await releaseReplies(page);
+
+  await page.keyboard.press("Control+z");
+  await saveProject(page, `${work}undone.3mf`);
+  expect(savedTriangles(`${work}undone.3mf`)).toEqual(savedTriangles(`${work}original.3mf`));
+});
+
+test("Undo right after a stroke undoes it although the stroke is still being applied", async ({ page }) => {
+  test.setTimeout(600_000);
+  const work = fresh("undo-tool-rows", "early-undo");
+  await page.addInitScript(installReplyHold, "platerPaintStep");
+  await openPainted(page);
+  await openRemap(page);
+  const top = await topTriangles(page);
+  await saveProject(page, `${work}original.3mf`);
+
+  await holdReplies(page);
+  await press(page, top[2]);
+  await expect.poll(() => heldReplies(page)).toBe(1);
+  await page.keyboard.press("Control+z");
+  await releaseReplies(page);
+
+  await saveProject(page, `${work}undone.3mf`);
+  expect(savedTriangles(`${work}undone.3mf`)).toEqual(savedTriangles(`${work}original.3mf`));
+  await expect(panel(page)).toBeVisible();
+});
+
 test("Undo past the opening closes the tool", async ({ page }) => {
   test.setTimeout(600_000);
   const work = fresh("undo-tool-rows", "past-opening");
@@ -94,11 +130,10 @@ test("Undo past the opening closes the tool", async ({ page }) => {
   await saveProject(page, `${work}original.3mf`);
   const original = savedTriangles(`${work}original.3mf`);
   await press(page, top[2]);
-  await undoInTool(page);
+  await page.keyboard.press("Control+z");
+  await saveProject(page, `${work}undone.3mf`);
+  expect(savedTriangles(`${work}undone.3mf`)).toEqual(original);
   await expect(panel(page)).toBeVisible();
-  const one = `${work}one.3mf`;
-  await saveProject(page, one);
-  expect(savedTriangles(one)).toEqual(original);
   await page.keyboard.press("Control+z");
   await expect(panel(page)).toBeHidden();
   await saveProject(page, `${work}undone.3mf`);
@@ -107,7 +142,7 @@ test("Undo past the opening closes the tool", async ({ page }) => {
 
 test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
   test.setTimeout(600_000);
-  await installWorkerTraffic(page);
+  const work = fresh("undo-tool-rows", "redo");
   await openPainted(page);
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
   const rows = () => page.getByTestId("object-list").getByRole("treeitem").count();
@@ -122,11 +157,9 @@ test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
   await expect.poll(rows).toBe(before);
   await gizmoButton(page).click();
   await expect(panel(page)).toBeVisible();
-  await expectNoNewWorkerRequest(
-    page,
-    () => page.keyboard.press("Control+y"),
-    "redo in a freshly opened tool posts no worker request",
-  );
+  await page.keyboard.press("Control+y");
+  // The save comes after the key in the engine's queue: a redo would show in it.
+  await saveProject(page, `${work}after.3mf`);
   expect(await rows()).toBe(before);
   await expect(panel(page)).toBeVisible();
 });

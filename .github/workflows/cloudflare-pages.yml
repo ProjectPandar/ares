@@ -89,7 +89,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: web/packages/ares-wasm-js/src/wasm
-          key: ares-wasm-pkg-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/ares-core/**', 'crates/ares-vgcode/**', 'crates/ares-wasm/**', 'crates/ares-plugin-host/**', 'crates/ares-cad/**', 'vendor/**', 'web/packages/ares-wasm-js/scripts/build-wasm.mjs', 'web/packages/ares-wasm-js/scripts/build-step-wasm.mjs') }}
+          key: ares-wasm-pkg-${{ runner.os }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates/ares-core/**', 'crates/ares-vgcode/**', 'crates/ares-wasm/**', 'crates/ares-plugin-host/**', 'crates/ares-cad/**', 'vendor/**', 'web/packages/ares-wasm-js/scripts/build-wasm.mjs', 'web/packages/ares-wasm-js/scripts/build-step-wasm.mjs', 'web/packages/ares-wasm-js/scripts/wasm-opt.mjs', 'scripts/ci/toolchain-image.env') }}
       - name: Setup Rust wasm32 toolchain
         if: steps.select.outputs.run_web == 'true' && steps.select.outputs.reuse_pr_checks != 'true' && (steps.wasm-pkg.outputs.cache-hit != 'true' || github.event_name == 'merge_group')
         uses: dtolnay/rust-toolchain@1.99.0
@@ -100,6 +100,9 @@ jobs:
         uses: taiki-e/install-action@wasm-bindgen-cli
         with:
           tool: wasm-bindgen-cli@0.2.121
+      - name: Setup pinned wasm-opt
+        if: steps.select.outputs.run_web == 'true' && steps.select.outputs.reuse_pr_checks != 'true' && (steps.wasm-pkg.outputs.cache-hit != 'true' || github.event_name == 'merge_group')
+        run: bash scripts/ci/install-wasm-opt.sh
       - name: Restore Rust cache for WASM build
         if: steps.select.outputs.run_web == 'true' && steps.select.outputs.reuse_pr_checks != 'true' && (steps.wasm-pkg.outputs.cache-hit != 'true' || github.event_name == 'merge_group')
         uses: Swatinem/rust-cache@v2

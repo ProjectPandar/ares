@@ -291,18 +291,8 @@ fn merge_bounds(
             max[axis] = max[axis].max(value);
         }
     };
-    if let Some(hull) = part.mesh().convex_hull_3d() {
-        for vertex in &hull.vertices {
-            merge(Point3d::new(
-                f64::from(vertex[0]),
-                f64::from(vertex[1]),
-                f64::from(vertex[2]),
-            ));
-        }
-    } else {
-        for vertex in part.mesh().vertices() {
-            merge(*vertex);
-        }
+    for vertex in part.mesh().vertices() {
+        merge(*vertex);
     }
 }
 
@@ -313,3 +303,6 @@ fn size_from(min: [f64; 3], max: [f64; 3]) -> [f64; 3] {
         [0.0; 3]
     }
 }
+
+#[cfg(test)]
+mod tests;
