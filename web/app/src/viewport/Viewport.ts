@@ -40,6 +40,8 @@ import {
   updateInstances,
 } from "./models";
 import { OutlinePass } from "./outlinePass";
+import { shadowUniforms, type ShadowUniforms } from "./objectShader";
+import { ShadowMap } from "./shadows";
 import { ObjectLabels } from "./objectLabels";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
@@ -104,7 +106,9 @@ export class Viewport {
   /** The last fitted container size. */
   #size: [number, number] = [0, 0];
   readonly #viewportSize = new THREE.Vector2();
-  readonly #outline = new OutlinePass();
+  readonly #shadow: ShadowUniforms = shadowUniforms();
+  readonly #outline = new OutlinePass(this.#shadow);
+  readonly #shadowMap: ShadowMap;
   readonly #selectionBox: SelectionBox;
   readonly #objectLabels: ObjectLabels;
   #outlineEnabled = false;
@@ -164,7 +168,8 @@ export class Viewport {
     this.#gl = sharedGl(colors);
     this.#renderer = this.#gl.renderer;
     this.#plateMaterials = this.#gl.plateMaterials;
-    this.#modelMaterials = new ModelMaterials();
+    this.#modelMaterials = new ModelMaterials(this.#shadow);
+    this.#shadowMap = new ShadowMap(this.#scene, this.#shadow);
     this.#renderTask.port1.onmessage = () => {
       if (this.#dirty) this.#draw();
     };
@@ -432,7 +437,8 @@ export class Viewport {
     this.#preferences = preferences;
     if (
       previous.phongShading !== preferences.phongShading ||
-      previous.realisticPreview !== preferences.realisticPreview
+      previous.realisticPreview !== preferences.realisticPreview ||
+      previous.shadows !== preferences.shadows
     )
       this.#syncShading();
   }
@@ -451,7 +457,11 @@ export class Viewport {
   #syncShading() {
     const realistic = this.#realisticView && (!this.#preview || this.#preferences.realisticPreview);
     const phong = realistic && this.#preferences.phongShading;
-    if (this.#modelMaterials.setShading(phong, realistic))
+    const shadows = realistic && !this.#preview && this.#preferences.shadows !== "off";
+    const shadingChanged = this.#modelMaterials.setShading(phong, realistic);
+    const shadowsChanged = this.#modelMaterials.setShadows(shadows);
+    this.#outline.setShadows(shadows);
+    if (shadingChanged || shadowsChanged)
       this.setSelected(
         this.#selection.object,
         this.#layerHeight.overlay ?? null,
@@ -1099,6 +1109,34 @@ export class Viewport {
       setBedView(this.#bed, this.#plateMaterials, lookingDown);
       this.#bedView = { lookingDown, colors: this.#plateMaterials.colors };
     }
+    this.#models.updateMatrixWorld(true);
+    const realistic = this.#realisticView && (!this.#preview || this.#preferences.realisticPreview);
+    const shadowMode = realistic && !this.#preview ? this.#preferences.shadows : "off";
+    const casters: THREE.Mesh[] = [];
+    this.#models.traverseVisible((node) => {
+      if (node instanceof THREE.Mesh && node.name !== "paint-overlay" && node.userData.volumeType === "ModelPart")
+        casters.push(node);
+    });
+    const origin = this.#origin;
+    this.#shadowMap.render(
+      this.#renderer,
+      this.#camera,
+      shadowMode,
+      casters,
+      this.#plateBox(origin),
+      this.#bedShape.polygon,
+      origin,
+      this.#modelMaterials.clippingPlanes,
+    );
+    if (viewerProbesEnabled())
+      this.container.dataset.shadows = JSON.stringify({
+        mode: shadowMode,
+        passes: this.#shadowMap.passes,
+        valid: this.#shadowMap.valid,
+        texture: this.#shadowMap.textureAllocated,
+        casters: this.#shadowMap.casterCount,
+      });
+    else delete this.container.dataset.shadows;
     this.#renderer.render(this.#scene, this.#camera);
     if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
       this.#outline.render(
@@ -1189,6 +1227,7 @@ export class Viewport {
     this.#centerOfMass.dispose();
     this.#selectionRectangle.dispose();
     this.#outline.dispose();
+    this.#shadowMap.dispose();
     this.#selectionBox.dispose();
     this.#objectLabels.dispose();
     disposeGeometries(this.#viewWireframe);

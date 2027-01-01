@@ -2,6 +2,7 @@
 export type AutoCalculateFlush = "all" | "color change" | "disabled";
 export type ProjectLoadBehaviour = "load_all" | "ask_when_relevant" | "always_ask" | "load_geometry_only";
 export type MouseDragAction = 0 | 1 | 2;
+export type RealisticShadows = "off" | "static" | "orbit";
 
 export interface PreferencesConfig {
   /** `keep_painting` ("Keep painted feature after mesh change", Preferences.cpp:2376-2377). */
@@ -36,6 +37,8 @@ export interface PreferencesConfig {
   phongShading: boolean;
   /** `opengl_realistic_preview` (`Preferences.cpp:2025-2030`, default false; stored for S4). */
   realisticPreview: boolean;
+  /** `opengl_realistic_shadows` (`Preferences.cpp:2033-2052`, default "off"). */
+  shadows: RealisticShadows;
   /** `camera_navigation_style` (Preferences.cpp:1922): 0 Default, 1 Touchpad. */
   cameraNavigationStyle: "0" | "1";
   /** `camera_orbit_mult` (Preferences.cpp:791-838): kept as the AppConfig string, clamped 0.05..2.0. */
@@ -70,6 +73,7 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   smoothNormals: false,
   phongShading: true,
   realisticPreview: false,
+  shadows: "off",
   cameraNavigationStyle: "0",
   cameraOrbitMult: "1.0",
   zoomToMouse: false,
@@ -150,6 +154,10 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
     "reverseMouseWheelZoom",
   ] as const)
     if (key in value && typeof value[key] === "boolean") clean[key] = value[key] as boolean;
+  if ("shadows" in value)
+    clean.shadows = ["off", "static", "orbit"].includes(value.shadows as string)
+      ? (value.shadows as RealisticShadows)
+      : DEFAULT_PREFERENCES.shadows;
   if ("previewDimPreviousLayersBrightness" in value)
     clean.previewDimPreviousLayersBrightness =
       Number.isInteger(value.previewDimPreviousLayersBrightness) &&

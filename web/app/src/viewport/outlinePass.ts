@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { gouraudOutlineMaterial } from "./gouraudOutline";
 import type { ModelMaterials } from "./models";
+import type { ShadowUniforms } from "./objectShader";
 
 /**
  * `GLVolume::render_with_outline` (`3DScene.cpp:568-693`): one depth target per viewport
@@ -13,7 +14,7 @@ export class OutlinePass {
   readonly #depthMesh: THREE.Mesh;
   readonly #outlineScene = new THREE.Scene();
   readonly #outlineMesh: THREE.Mesh;
-  readonly #material = gouraudOutlineMaterial();
+  readonly #material: THREE.ShaderMaterial;
   readonly #depthMaterial = new THREE.MeshBasicMaterial({
     colorWrite: false,
     depthWrite: true,
@@ -22,8 +23,9 @@ export class OutlinePass {
   });
   #width = 1;
   #height = 1;
+  #shadows = false;
 
-  constructor() {
+  constructor(shadow: ShadowUniforms) {
     const target = new THREE.WebGLRenderTarget(1, 1, {
       depthBuffer: true,
       stencilBuffer: false,
@@ -38,11 +40,19 @@ export class OutlinePass {
     this.#depthMesh.matrixWorldAutoUpdate = false;
     this.#depthMesh.frustumCulled = false;
     this.#depthScene.add(this.#depthMesh);
+    this.#material = gouraudOutlineMaterial(shadow, false);
     this.#outlineMesh = new THREE.Mesh(undefined, this.#material);
     this.#outlineMesh.matrixAutoUpdate = false;
     this.#outlineMesh.matrixWorldAutoUpdate = false;
     this.#outlineMesh.frustumCulled = false;
     this.#outlineScene.add(this.#outlineMesh);
+  }
+
+  setShadows(active: boolean) {
+    if (this.#shadows === active) return;
+    this.#shadows = active;
+    this.#material.defines = active ? { USE_SHADOWS: "" } : {};
+    this.#material.needsUpdate = true;
   }
 
   render(

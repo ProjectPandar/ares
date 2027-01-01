@@ -7,8 +7,10 @@ import {
   OBJECT_SURFACE_UNIFORMS,
   objectBlending,
   objectUniforms,
+  SHADOW_UNIFORMS,
   TRANSLUCENT_UNIFORMS,
   type Rgba,
+  type ShadowUniforms,
 } from "./objectShader";
 
 /** `phong.vs` (`resources/shaders/140/phong.vs:39-66`): eye-space normal, eye/world positions, slope and clipping. */
@@ -52,6 +54,7 @@ const vec3 LIGHT_FRONT_DIR = vec3(0.6985074, 0.1397015, 0.6985074);
 #define LIGHT_FRONT_SPECULAR (0.12 * INTENSITY_CORRECTION)
 #define LIGHT_FRONT_SHININESS 16.0
 #define INTENSITY_AMBIENT 0.25
+${SHADOW_UNIFORMS}
 
 // phong.fs:224-256: circular porthole reflection.
 vec3 computeWindowReflection(vec3 normal, vec3 viewDir) {
@@ -74,9 +77,10 @@ void main() {
   vec3 normal = normalize(eyeNormal);
   vec3 viewDir = normalize(-eyePosition);
 
-  float NdotLTop = max(dot(normal, LIGHT_TOP_DIR), 0.0);
+  vec3 topLight = topLightDir();
+  float NdotLTop = max(dot(normal, topLight), 0.0);
   float diffuse = INTENSITY_AMBIENT + NdotLTop * LIGHT_TOP_DIFFUSE;
-  vec3 halfTop = normalize(LIGHT_TOP_DIR + viewDir);
+  vec3 halfTop = normalize(topLight + viewDir);
   float specular = LIGHT_TOP_SPECULAR * pow(max(dot(normal, halfTop), 0.0), LIGHT_TOP_SHININESS);
 
   float NdotLFront = max(dot(normal, LIGHT_FRONT_DIR), 0.0);
@@ -86,24 +90,33 @@ void main() {
   vec3 windowReflection = computeWindowReflection(normal, viewDir);
 
   vec3 lit = (vec3(specular) + windowReflection + color.rgb * diffuse) * PHONG_BRIGHTNESS;
+  float shade = shadowShade(worldPos, normal);
   if (translucentFilament)
     gl_FragColor = translucentFilamentColor(
-      clamp(color.rgb * diffuse * PHONG_BRIGHTNESS, vec3(0.0), vec3(1.0)),
+      clamp(color.rgb * diffuse * PHONG_BRIGHTNESS * shade, vec3(0.0), vec3(1.0)),
       color.a,
-      translucentGloss ? (vec3(specular) + windowReflection) * PHONG_BRIGHTNESS : vec3(0.0),
+      translucentGloss ? (vec3(specular) + windowReflection) * PHONG_BRIGHTNESS * shade : vec3(0.0),
       abs(dot(normal, viewDir))
     );
   else
-    gl_FragColor = vec4(clamp(lit, vec3(0.0), vec3(1.0)), color.a);
+    gl_FragColor = vec4(clamp(lit * shade, vec3(0.0), vec3(1.0)), color.a);
 }
 `;
 
 /** One `phong` material (`GLCanvas3D.cpp:9778-9800`, `phong.fs`). */
-export function phongMaterial(color: Rgba, transparent: boolean, translucent: boolean, gloss: boolean) {
+export function phongMaterial(
+  color: Rgba,
+  transparent: boolean,
+  translucent: boolean,
+  gloss: boolean,
+  shadow: ShadowUniforms,
+  shadowsActive: boolean,
+) {
   return new THREE.ShaderMaterial({
     vertexShader: PHONG_VERTEX,
     fragmentShader: PHONG_FRAGMENT,
-    uniforms: objectUniforms(color, translucent, gloss),
+    uniforms: objectUniforms(color, translucent, gloss, shadow),
+    defines: shadowsActive ? { USE_SHADOWS: "" } : {},
     clipping: true,
     ...objectBlending(transparent, translucent),
     depthWrite: true,

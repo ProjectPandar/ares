@@ -365,6 +365,21 @@ export function PreferencesDialog({ onClose, initialTab = "general" }: { onClose
                   />
                   <span>Phong shading</span>
                 </label>
+                <label className="field">
+                  <span>Shadows</span>
+                  <select
+                    aria-label="Shadows"
+                    title={
+                      "Renders cast shadows on the plate, other objects, and each object onto itself in realistic view.\nStatic: the light stays fixed in the world, so the shadows are only recomputed when the scene changes.\nOrbit: the light turns with the camera, recomputing the shadows every frame the camera moves."
+                    }
+                    value={preferences.shadows}
+                    onChange={(event) => setPreference({ shadows: event.target.value as typeof preferences.shadows })}
+                  >
+                    <option value="off">Off</option>
+                    <option value="static">Static</option>
+                    <option value="orbit">Orbit</option>
+                  </select>
+                </label>
               </section>
               <section className="preferences-group">
                 <h2>G-code Preview</h2>

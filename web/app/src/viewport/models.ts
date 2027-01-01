@@ -13,6 +13,7 @@ import {
   type PrintVolume,
   type Rgba,
 } from "./gouraud";
+import type { ShadowUniforms } from "./objectShader";
 import { phongMaterial } from "./phong";
 
 export type SceneSmoothNormals = (Float32Array | undefined)[][];
@@ -43,6 +44,16 @@ export class ModelMaterials {
   #clippingPlanes: THREE.Plane[] = [];
   #phong = false;
   #realistic = false;
+  #shadows = false;
+  readonly #shadow: ShadowUniforms;
+
+  constructor(shadow: ShadowUniforms) {
+    this.#shadow = shadow;
+  }
+
+  get clippingPlanes(): readonly THREE.Plane[] {
+    return this.#clippingPlanes;
+  }
 
   setClippingPlane(plane: THREE.Plane | null) {
     this.#clippingPlanes = plane ? [plane] : [];
@@ -61,13 +72,19 @@ export class ModelMaterials {
     return shaderChanged;
   }
 
+  setShadows(active: boolean) {
+    const changed = this.#shadows !== active;
+    this.#shadows = active;
+    return changed;
+  }
+
   get(type: VolumeType, selected: boolean, slot: number) {
     const filament = this.#colours[slot - 1] ?? this.#colours[0] ?? parseRgba(FALLBACK, FALLBACK);
     const base = type === "ModelPart" ? filament : VOLUME_STYLE[type];
     const color = renderColor(base, selected);
     const transparent = color[3] < 1;
     const translucent = type === "ModelPart" && transparent;
-    const key = `${this.#phong ? "phong" : "gouraud"}:${type}:${selected}:${type === "ModelPart" ? slot : 0}:${transparent ? 1 : 0}`;
+    const key = `${this.#phong ? "phong" : "gouraud"}:${this.#shadows ? "shadows" : "plain"}:${type}:${selected}:${type === "ModelPart" ? slot : 0}:${transparent ? 1 : 0}`;
     const kept = this.#materials.get(key);
     if (kept) {
       kept.uniforms.uniformColor.value.set(...color);
@@ -75,8 +92,8 @@ export class ModelMaterials {
       return kept;
     }
     const material = this.#phong
-      ? phongMaterial(color, transparent, translucent, this.#realistic)
-      : gouraudMaterial(color, transparent, translucent, this.#realistic);
+      ? phongMaterial(color, transparent, translucent, this.#realistic, this.#shadow, this.#shadows)
+      : gouraudMaterial(color, transparent, translucent, this.#realistic, this.#shadow, this.#shadows);
     material.clippingPlanes = this.#clippingPlanes;
     this.#applyPrintVolume(material);
     this.#materials.set(key, material);

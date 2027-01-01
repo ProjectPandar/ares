@@ -7,9 +7,12 @@ import {
   OBJECT_SURFACE_UNIFORMS,
   objectBlending,
   objectUniforms,
+  SHADOW_UNIFORMS,
+  STATIC_LIGHT_UNIFORMS,
   TRANSLUCENT_UNIFORMS,
   type PrintVolume,
   type Rgba,
+  type ShadowUniforms,
 } from "./objectShader";
 
 export type { PrintVolume, Rgba };
@@ -25,6 +28,7 @@ export const GOURAUD_VERTEX = `
 #define LIGHT_FRONT_DIFFUSE (0.3 * 0.6)
 #define INTENSITY_AMBIENT 0.3
 
+${STATIC_LIGHT_UNIFORMS}
 uniform mat3 worldNormalMatrix;
 ${OBJECT_CLIPPING_VERTEX_PARS}
 varying vec2 vIntensity;
@@ -34,10 +38,10 @@ varying vec3 vEyeNormal;
 
 void main() {
   vec3 eyeNormal = normalize(normalMatrix * normal);
-  float NdotL = max(dot(eyeNormal, LIGHT_TOP_DIR), 0.0);
+  float NdotL = max(dot(eyeNormal, topLightDir()), 0.0);
   float diffuse = INTENSITY_AMBIENT + NdotL * LIGHT_TOP_DIFFUSE;
   vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
-  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(viewPosition.xyz), reflect(-LIGHT_TOP_DIR, eyeNormal)), 0.0), LIGHT_TOP_SHININESS);
+  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(viewPosition.xyz), reflect(-topLightDir(), eyeNormal)), 0.0), LIGHT_TOP_SHININESS);
   NdotL = max(dot(eyeNormal, LIGHT_FRONT_DIR), 0.0);
   diffuse += NdotL * LIGHT_FRONT_DIFFUSE;
   vIntensity = vec2(diffuse, specular);
@@ -53,6 +57,8 @@ export const GOURAUD_FRAGMENT = `
 ${OBJECT_CLIPPING_FRAGMENT_PARS}
 ${OBJECT_SURFACE_UNIFORMS}
 ${TRANSLUCENT_UNIFORMS}
+const vec3 LIGHT_TOP_DIR = vec3(-0.4574957, 0.4574957, 0.7624929);
+${SHADOW_UNIFORMS}
 uniform vec3 extruderPrintableHeights;
 varying vec2 vIntensity;
 varying vec3 vWorldPos;
@@ -68,15 +74,16 @@ void main() {
     bool isOutPrintableHeight = all(greaterThan(ephCheckMin, vec3(1.0))) && all(lessThan(ephCheckMax, vec3(1.0)));
     color.rgb = isOutPrintableHeight ? mix(color.rgb, vec3(0.0), 0.7) : color.rgb;
   }
+  float shade = shadowShade(vWorldPos, vEyeNormal);
   if (translucentFilament)
     gl_FragColor = translucentFilamentColor(
-      color.rgb * vIntensity.x,
+      color.rgb * vIntensity.x * shade,
       color.a,
-      translucentGloss ? vec3(vIntensity.y) : vec3(0.0),
+      translucentGloss ? vec3(vIntensity.y * shade) : vec3(0.0),
       abs(normalize(vEyeNormal).z)
     );
   else
-    gl_FragColor = vec4(vec3(vIntensity.y) + color.rgb * vIntensity.x, color.a);
+    gl_FragColor = vec4((vec3(vIntensity.y) + color.rgb * vIntensity.x) * shade, color.a);
 }
 `;
 /** `gouraud_light.vs/.fs` (resources/shaders/140/gouraud_light.*): the gizmo grabbers' light with emission. */
@@ -132,11 +139,19 @@ export function gouraudLightMaterial(color: Rgba) {
 }
 
 /** One `gouraud` material (`GLCanvas3D.cpp:9778-9800`, `3DScene.cpp:1265-1358`). */
-export function gouraudMaterial(color: Rgba, transparent: boolean, translucent: boolean, gloss: boolean) {
+export function gouraudMaterial(
+  color: Rgba,
+  transparent: boolean,
+  translucent: boolean,
+  gloss: boolean,
+  shadow: ShadowUniforms,
+  shadowsActive: boolean,
+) {
   return new THREE.ShaderMaterial({
     vertexShader: GOURAUD_VERTEX,
     fragmentShader: GOURAUD_FRAGMENT,
-    uniforms: objectUniforms(color, translucent, gloss),
+    uniforms: objectUniforms(color, translucent, gloss, shadow),
+    defines: shadowsActive ? { USE_SHADOWS: "" } : {},
     clipping: true,
     ...objectBlending(transparent, translucent),
     depthWrite: true,

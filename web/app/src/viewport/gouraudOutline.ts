@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { OBJECT_SURFACE_UNIFORMS } from "./objectShader";
+import { OBJECT_SURFACE_UNIFORMS, SHADOW_UNIFORMS, STATIC_LIGHT_UNIFORMS, type ShadowUniforms } from "./objectShader";
 
 /**
  * `gouraud.vs/.fs` `is_outline` path (`resources/shaders/140/gouraud.*`, `3DScene.cpp:568-693`):
@@ -15,21 +15,24 @@ export const GOURAUD_OUTLINE_VERTEX = `
 #define LIGHT_FRONT_DIFFUSE (0.3 * 0.6)
 #define INTENSITY_AMBIENT 0.3
 
+${STATIC_LIGHT_UNIFORMS}
 uniform mat3 worldNormalMatrix;
 uniform vec2 screenSize;
 varying vec2 vIntensity;
 varying vec3 vWorldPos;
 varying float vWorldNormalZ;
+varying vec3 vEyeNormal;
 
 void main() {
   vec3 eyeNormal = normalize(normalMatrix * normal);
-  float NdotL = max(dot(eyeNormal, LIGHT_TOP_DIR), 0.0);
+  float NdotL = max(dot(eyeNormal, topLightDir()), 0.0);
   float diffuse = INTENSITY_AMBIENT + NdotL * LIGHT_TOP_DIFFUSE;
   vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
-  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(viewPosition.xyz), reflect(-LIGHT_TOP_DIR, eyeNormal)), 0.0), LIGHT_TOP_SHININESS);
+  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(viewPosition.xyz), reflect(-topLightDir(), eyeNormal)), 0.0), LIGHT_TOP_SHININESS);
   NdotL = max(dot(eyeNormal, LIGHT_FRONT_DIR), 0.0);
   diffuse += NdotL * LIGHT_FRONT_DIFFUSE;
   vIntensity = vec2(diffuse, specular);
+  vEyeNormal = eyeNormal;
   vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
   vWorldNormalZ = dot(normalize(worldNormalMatrix * normal), vec3(0.0, 0.0, 1.0));
   gl_Position = projectionMatrix * viewPosition;
@@ -44,6 +47,8 @@ void main() {
 
 export const GOURAUD_OUTLINE_FRAGMENT = `
 ${OBJECT_SURFACE_UNIFORMS}
+const vec3 LIGHT_TOP_DIR = vec3(-0.4574957, 0.4574957, 0.7624929);
+${SHADOW_UNIFORMS}
 uniform sampler2D depthTex;
 uniform vec2 screenSize;
 uniform float zNear;
@@ -51,6 +56,7 @@ uniform float zFar;
 varying vec2 vIntensity;
 varying vec3 vWorldPos;
 varying float vWorldNormalZ;
+varying vec3 vEyeNormal;
 
 float fetchDepth(ivec2 coord) {
   return abs(texture2D(depthTex, (vec2(coord) + 0.5) / screenSize).r);
@@ -87,7 +93,7 @@ float detectSilho(ivec2 coord) {
 
 void main() {
   vec4 color = objectSurfaceColor(vWorldPos, vWorldNormalZ);
-  vec3 fill = vec3(vIntensity.y) + color.rgb * vIntensity.x;
+  vec3 fill = (vec3(vIntensity.y) + color.rgb * vIntensity.x) * shadowShade(vWorldPos, vEyeNormal);
   float s = detectSilho(ivec2(gl_FragCoord.xy));
   if (s < 0.01) discard;
   float brightness = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b;
@@ -96,11 +102,13 @@ void main() {
 }
 `;
 
-export function gouraudOutlineMaterial() {
+export function gouraudOutlineMaterial(shadow: ShadowUniforms, shadowsActive: boolean) {
   return new THREE.ShaderMaterial({
     vertexShader: GOURAUD_OUTLINE_VERTEX,
     fragmentShader: GOURAUD_OUTLINE_FRAGMENT,
+    defines: shadowsActive ? { USE_SHADOWS: "" } : {},
     uniforms: {
+      ...shadow,
       uniformColor: { value: new THREE.Vector4(1, 1, 1, 1) },
       worldNormalMatrix: { value: new THREE.Matrix3() },
       slopeActive: { value: false },
