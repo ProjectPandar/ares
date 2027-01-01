@@ -701,6 +701,10 @@
   color: var(--text);
   cursor: pointer;
 }
+.context-menu button:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
 @media (hover: hover) {
   .context-menu button:hover:not(:disabled) {
     background: var(--accent-checked);

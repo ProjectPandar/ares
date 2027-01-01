@@ -3,8 +3,8 @@ import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
-type AlignType = "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top";
-type DistributeType = "x" | "y" | "z";
+export type AlignType = "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top";
+export type DistributeType = "x" | "y" | "z";
 
 const ALIGN_AXIS: Record<AlignType, "X" | "Y" | "Z"> = {
   left: "X",

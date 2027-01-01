@@ -61,6 +61,7 @@ export function ObjectManipulationAlign({
 }) {
   const scene = useApp((state) => state.scene);
   const selection = useApp((state) => state.filamentSelection);
+  const conflict = useApp((state) => state.listSelectionConflict !== null);
   const parts = partsSelection(scene, selection);
   const partsUsable = parts && parts.object === object ? parts : null;
   const partSelected = selection.some((target) => target.volume !== undefined);
@@ -94,7 +95,7 @@ export function ObjectManipulationAlign({
   const partsAtParent = partsUsable !== null && (partsUsable.mode === "volume" || parent === "selection");
 
   const alignDisabled = (item: { z?: boolean }) => {
-    if (disabled || invalidParts) return true;
+    if (disabled || invalidParts || conflict) return true;
     if (parent === "selection") {
       if (item.z && !partsUsable && autoDrop) return true;
       return partsUsable ? partCount < 2 : instanceKeys.length < 2;
@@ -106,7 +107,7 @@ export function ObjectManipulationAlign({
     return !plateOk || instanceKeys.length < 1;
   };
   const distributeDisabled = (item: { z?: boolean }) => {
-    if (disabled || invalidParts) return true;
+    if (disabled || invalidParts || conflict) return true;
     if (partsUsable) return partCount < 3;
     return instanceKeys.length < 3 || (Boolean(item.z) && autoDrop);
   };

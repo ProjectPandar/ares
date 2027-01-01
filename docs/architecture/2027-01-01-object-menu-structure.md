@@ -156,6 +156,45 @@ Mixed undefined rows show no menu.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Set as An Individual Object / Set as Individual Objects | — | list right click on a copy row, or several copies of one object selected; plural when all copies are selected | `can_set_instance_to_object` (object exists and has more than one instance) | `GUI_Factories.cpp:983-1003`, `:2118-2124`; `GUI_ObjectList.cpp:1698-1760` | `RowMenu.tsx` -> `InstanceMenu.tsx` | exists (`can_set_instance_to_object`, `split_instances`) |
 
+## S1 corrections and deferred rows
+
+The S1 command pass restored the old component's `disabled`, `title`, `onClick`, shortcut
+and colour swatch behaviour on the rows, fixed object commands to take the scene index, and
+made every part command act on the selected part. The table above keeps the source order;
+these notes record where the runtime menu differs from the table or the core lacks a part
+command:
+
+- **Rename (object, part)** — v2.5.5 defines `append_menu_item_rename` (`GUI_Factories.cpp:1058`)
+  and calls it from `create_common_object_menu` (`:1730`), but `create_object_menu` is commented
+  out at `:2109`, so the runtime object and part menus have no Rename. Ares keeps its pre-S1
+  Rename row in both menus (existing `viewportObjectMenu` and `objectListDoubleClick` specs
+  cover it); F2 stays too.
+- **Part menu Center and Transform** — the core has only object-level `center_object` and
+  `mirror`/`scale_to_fit` commands, which would change the whole object. The part menu leaves
+  out Center and Transform rather than run an object command; part Drop uses `drop_parts`,
+  part Auto Drop uses `set_auto_drop` on the owning volume objects, part Delete uses
+  `deleteSelection("list")`, and part Align/Distribute uses the parts-mode core operations.
+  Multi-part selection leaves out Center and Transform for the same reason and keeps Fix
+  Model (selected volumes) in Modify.
+- **Multi-part Modify** — Split and Simplify apply to one target; multi-part Modify keeps Fix
+  Model for the selected volumes.
+- **Edit text, Edit SVG, Add Text, Add SVG** — wait for the 728 emboss merge: when 728 is
+  merged, the object/part menus call the text/SVG edit window for a single text/SVG volume
+  and the Add Part submenus call the text/SVG add tool.
+- **Mesh boolean** — waits for W37 (TODO 734); no placeholder row on this branch.
+- **Export as one STL… / Export as STLs…** — live under More for single and multi-object
+  selections; part More has Replace 3D file… only.
+- **Fill bed with copies** — the old top-level row is kept under Instances beside Fill bed
+  with instances…; both use the object's index and are disabled while busy or for a cut
+  object.
+- **Flush Options** — its submenu is built from the same `showsFlushOptions`, process value
+  fallback and object-key write as before; disabled while slicing/busy or when the process
+  disables the prime tower.
+- **Change Filament** — submenu rows show the slot colour swatch and slot number and keep the
+  `Filament N: name` accessible label.
+- **Edit Process Settings** — toggles the same store state as the Process panel's Objects
+  button; it no longer searches the document for the button.
+
 ## Slices
 
 1. **S1 (now) — structure, order, separators and submenus with today's commands, plus entries needing no core.** Merge the common menu component; build all four menus in the original order with separators/submenus; add `Edit text`, `Edit SVG`, `Add Text`, `Add SVG` (open the existing text/SVG tools) and `Edit Process Settings` (same settings-panel switch above the process settings). Change Filament and the "Add … Part" entries are separate submenus, not inline rows. Mesh boolean (W37) and DRC export (W8) arrive when those branches meet; no placeholders. Reload from disk stays a documented browser difference (no entry). Replace all with 3D files is deferred to S3.

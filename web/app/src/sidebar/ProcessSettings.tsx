@@ -26,7 +26,7 @@ type Fetched = {
  * The process tab's values with presets selected: the config the preset slice composes,
  * refetched when the selection, the model or the catalog changes.
  */
-export function usePresetValues(selection: PresetSelection): { values: OptionMap | null; error?: string } {
+export function usePresetValues(selection: PresetSelection | null): { values: OptionMap | null; error?: string } {
   const file = useApp((state) => state.file);
   const scene = useApp((state) => state.scene);
   const vendors = useApp((state) => state.vendors);
@@ -44,9 +44,9 @@ export function usePresetValues(selection: PresetSelection): { values: OptionMap
     }
   });
   const [fetched, setFetched] = useState<Fetched | null>(null);
-  const blocked = filtering || !scene || presetSliceBlocker(selection, scene) !== null;
+  const blocked = filtering || !scene || selection === null || presetSliceBlocker(selection, scene) !== null;
   useEffect(() => {
-    if (!file || !scene || blocked) return;
+    if (!file || !scene || blocked || selection === null) return;
     let stale = false;
     presetValues(file, scene, selection).then(
       (values) => !stale && setFetched({ file, selection, vendors, presetImports, values }),

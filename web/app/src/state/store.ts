@@ -221,6 +221,8 @@ export interface AppState {
   saveError?: string;
   /** Why the last toolpath OBJ export failed. */
   exportError?: string;
+  /** Process panel Objects scope for the file it was opened on. */
+  objectProcessScope: { file: ModelFile | null; editing: boolean } | null;
   /** The open Object/Part Parameter Table, with its initial object/volume selection. */
   objectTable: { object?: number; volume?: number } | null;
   /** The STEP file awaiting its tessellation parameters (`StepMeshDialog`, Plater.cpp:9817-9824). */
@@ -399,6 +401,7 @@ export const useApp = create<AppState>(() => ({
   plateErrors: {},
   allPlatesStats: false,
   optionJump: null,
+  objectProcessScope: null,
   plateThumbnails: [],
   plateGrouping: null,
   plateGroupingRevision: 0,

@@ -1,90 +1,124 @@
 import type { MenuRow } from "../shell/MenuRows";
 import {
-  selectedObject,
-  type MenuContext,
   addVolumeRows,
   alignDistributeRows,
   filamentRows,
+  flushRows,
   instancesRows,
   modifyRows,
   moreRows,
   processRows,
   transformRows,
+  type MenuContext,
 } from "./menuRowHelpers";
-import { centerObject, dropObjects, scaleToFit } from "../state/plates";
-import { addHeightRangeModifier } from "../state/layerRanges";
-import { addPartFiles } from "../state/parts";
-import { openObjectTable } from "../state/objectTable";
-import { deleteObject } from "../state/plates";
-import { cloneObjects } from "../state/clipboard";
+import { ADD_VOLUME_TYPES } from "../state/parts";
+import { centerObject, deleteInstance, deleteObject, dropObjects } from "../state/plates";
 import { toggleAutoDrop, togglePrintable } from "../state/printable";
+import { addHeightRangeModifier } from "../state/layerRanges";
+import { openObjectTable } from "../state/objectTable";
+import { invalidateCut } from "../state/menuCommands";
+import { useApp } from "../state/store";
 
 export function objectMenuRows(ctx: MenuContext): MenuRow[] {
-  const index = ctx.scene.objects.findIndex(({ id }) => id === ctx.objectId);
+  const index = ctx.objectIndex;
   const item = ctx.scene.objects[index];
   if (index < 0 || !item) return [];
-  const edits = { add: item.instances.length > 0 };
-  const pickFile = (typeName: string) => () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".stl,.oltp,.obj,.amf,.drc";
-    input.multiple = true;
-    input.onchange = () => {
-      const files = [...(input.files ?? [])];
-      if (files.length) void addPartFiles(ctx.objectId, ctx.instance ?? 0, typeName as never, files);
-    };
-    input.click();
-  };
-  const rows: MenuRow[] = [
-    { label: "Clone", shortcut: "CloneSelected", run: () => cloneObjects([[index, ctx.instance ?? 0]]) },
-    { label: "Instances", submenu: instancesRows(ctx) },
+  const instance = ctx.instance;
+  const current = item.instances[instance ?? 0];
+  const rows: MenuRow[] = [];
+  if (item.isCut === true)
+    rows.push({
+      label: "Invalidate cut info",
+      title: "Invalidate cut info",
+      disabled: ctx.busy,
+      run: () => void invalidateCut(index),
+    });
+  rows.push({
+    label: "Rename",
+    title: "Rename the selected object",
+    disabled: ctx.busy,
+    run: () => useApp.setState({ renameDialog: { object: index, name: item.name } }),
+  });
+  rows.push(
+    {
+      label: "Clone",
+      title: instance === undefined ? "Clone the selected object" : "Clone the selected instance",
+      shortcut: "CloneSelected",
+      disabled: ctx.busy || index < 0,
+      run: () => ctx.onClone?.(index, instance),
+    },
+    { label: "Instances", title: "Instances", submenu: instancesRows(ctx) },
     "-",
-    { label: "Center", run: () => void centerObject(ctx.objectId) },
-    { label: "Drop", run: () => void dropObjects([[index, ctx.instance ?? 0]]) },
-    { label: "Transform", submenu: transformRows(ctx, true, true) },
-    { label: "Align/Distribute", submenu: alignDistributeRows(ctx) },
-    { label: "Modify", submenu: modifyRows(ctx, true) },
+    {
+      label: "Center",
+      title: "Center the selected object on its plate",
+      disabled: ctx.busy || index < 0,
+      run: () => void centerObject(index),
+    },
+    {
+      label: "Drop",
+      title: "Drop the selected object to the build plate",
+      disabled: ctx.busy || !ctx.drop.dropEnabled || ctx.drop.dropSelection.length === 0,
+      run: () => void dropObjects(ctx.drop.dropSelection),
+    },
+    { label: "Transform", title: "Transform", submenu: transformRows(ctx, true, true) },
+    {
+      label: "Align/Distribute",
+      title: "Align and distribute objects",
+      disabled: ctx.busy,
+      submenu: alignDistributeRows(ctx),
+    },
+    { label: "Modify", title: "Modify", submenu: modifyRows(ctx) },
     "-",
-    { label: "Delete", shortcut: "DeleteSelected", run: () => void deleteObject(ctx.objectId) },
+    {
+      label: "Delete",
+      title: "Delete the selected object",
+      shortcut: "DeleteSelected",
+      disabled: ctx.busy || index < 0,
+      run: () => void (instance === undefined ? deleteObject(index) : deleteInstance(index, instance)),
+    },
     "-",
-    ...[
-      "Add Part",
-      "Add Negative Part",
-      "Add Modifier",
-      "Add Support Blocker",
-      "Add Support Enforcer",
-      "Add Precise Seam",
-    ].map((label, i) => ({
+    ...ADD_VOLUME_TYPES.map(({ label, type }) => ({
       label,
-      submenu: addVolumeRows(
-        ctx.objectId,
-        ctx.instance ?? 0,
-        ["ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker", "SupportEnforcer", "PreciseSeam"][i]!,
-        pickFile(
-          ["ModelPart", "NegativeVolume", "ParameterModifier", "SupportBlocker", "SupportEnforcer", "PreciseSeam"][i]!,
-        ),
-      ),
+      title: label,
+      disabled: ctx.busy,
+      submenu: addVolumeRows(ctx.objectId, instance ?? 0, type, ctx.busy),
     })),
-    { label: "Height Range Modifier", run: () => void addHeightRangeModifier(ctx.objectId) },
+    {
+      label: "Height Range Modifier",
+      title: "Height Range Modifier",
+      disabled: ctx.busy || index < 0,
+      run: () => void addHeightRangeModifier(ctx.objectId),
+    },
     ...filamentRows(ctx),
+    ...flushRows(ctx),
     {
       label: "Printable",
-      checked: item.instances[ctx.instance ?? 0]?.printable ?? false,
-      run: () => void togglePrintable({ object: ctx.objectId, instance: ctx.instance }),
+      title: "Toggle printable for the selected object",
+      shortcut: "TogglePrintable",
+      checked: current?.printable ?? false,
+      disabled: ctx.busy || index < 0 || !current,
+      run: () => void togglePrintable({ object: index, instance }),
     },
     {
       label: "Auto Drop",
+      title: "Automatically drops the selected object to the build plate",
+      shortcut: "ToggleAutoDrop",
       checked: item.instances[0]?.auto_drop ?? true,
-      run: () => void toggleAutoDrop([ctx.objectId]),
+      disabled: ctx.busy || index < 0 || !item.instances[0],
+      run: () => void toggleAutoDrop([index]),
     },
     "-",
     ...processRows(ctx),
-    { label: "Edit in Parameter Table", run: () => openObjectTable(ctx.objectId, ctx.volume) },
+    {
+      label: "Edit in Parameter Table",
+      title: "Edit in Parameter Table",
+      disabled: ctx.busy || ctx.selection.length !== 1,
+      run: () => openObjectTable(ctx.objectId, ctx.volume),
+    },
     "-",
-    { label: "More", submenu: moreRows(ctx) },
-  ];
-  void edits;
-  void scaleToFit;
-  void selectedObject;
+  );
+  const more = moreRows(ctx);
+  if (more.length) rows.push({ label: "More", title: "More", submenu: more });
   return rows;
 }

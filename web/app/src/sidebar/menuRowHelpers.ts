@@ -1,6 +1,7 @@
-import type { Scene, SceneObject } from "@ares-slicer/wasm";
+import type { PartVolumeType, PrimitiveShape, ProcessSettingsClipboard, Scene, SceneObject } from "@ares-slicer/wasm";
 import type { MenuRow } from "../shell/MenuRows";
 import { activeFilamentNames, assignFilament, type FilamentSelection } from "../state/filamentAssignment";
+import { slotColours, swatchStyle } from "../state/filamentColours";
 import {
   alignBack,
   alignBottom,
@@ -18,9 +19,9 @@ import {
   mirrorInstance,
   scaleToFit,
 } from "../state/plates";
-import { alignParts, distributeParts } from "../state/partsOps";
+import { alignParts, distributeParts, type AlignType, type DistributeType } from "../state/partsOps";
 import { partsSelection } from "../state/partsSelection";
-import { fillBedWithInstances } from "../state/fillBedOps";
+import { fillBedWithCopies, fillBedWithInstances } from "../state/fillBedOps";
 import { fixModel } from "../state/fixModel";
 import { openSimplify } from "../state/simplify";
 import { smoothMesh } from "../state/smoothMesh";
@@ -34,10 +35,13 @@ import { separateInstances } from "../state/menuCommands";
 import { replace3dFile } from "../state/replace3d";
 import { splitAvailability } from "../state/split";
 import { splitToObjects, splitToParts } from "../state/platerOps";
+import { exportStl, stlSelectionKind } from "../state/exports";
 import { instanceEdits } from "./instanceEdits";
-import { addPart, PRIMITIVE_SHAPES, CHANGE_TYPES, PRECISE_SEAM_TYPES, setPartType } from "../state/parts";
+import { addPart, addPartFiles, PRIMITIVE_SHAPES, CHANGE_TYPES, PRECISE_SEAM_TYPES, setPartType } from "../state/parts";
+import { toggleObjectProcessSettings } from "../state/objectProcessScope";
 import { useApp } from "../state/store";
-import type { ProcessSettingsClipboard } from "@ares-slicer/wasm";
+import { chooseFiles } from "./filePicker";
+import { flushChecked, flushEnabled, toggleFlushOption, type DropMenu, type FlushMenu } from "./objectMenuState";
 
 export type MenuContext = {
   scene: Scene;
@@ -48,9 +52,13 @@ export type MenuContext = {
   instance?: number;
   slicing: boolean;
   busy: boolean;
-  clones?: (object: number, instance?: number) => void;
+  objectIndex: number;
+  onClose: () => void;
+  onClone?: (object: number, instance?: number) => void;
   onCopies?: () => void;
   openReplace?: (object: number, volume: number) => void;
+  flush: FlushMenu | null;
+  drop: DropMenu;
 };
 
 export const selectedObject = (scene: Scene, objectId: number) => scene.objects.find(({ id }) => id === objectId);
@@ -59,8 +67,9 @@ export const targetVolume = (object: SceneObject | undefined, volumeId?: number)
   volumeId === undefined ? undefined : object?.volumes.find(({ id }) => id === volumeId);
 
 export function targetsOf(ctx: MenuContext) {
-  const own = ctx.selection.some((item) => item.object === ctx.objectId && item.volume === ctx.volume);
-  return own ? [...ctx.selection] : [{ object: ctx.objectId, volume: ctx.volume, instance: ctx.instance }];
+  return ctx.selection.length
+    ? [...ctx.selection]
+    : [{ object: ctx.objectId, volume: ctx.volume, instance: ctx.instance }];
 }
 
 export function processTargets(ctx: MenuContext): ProcessSettingsTarget[] {
@@ -84,24 +93,56 @@ export function processRows(ctx: MenuContext): MenuRow[] {
   return [
     {
       label: "Edit Process Settings",
-      run: () => document.querySelector<HTMLButtonElement>('[aria-label="Object process settings"]')?.click(),
+      title: "Edit Process Settings",
+      disabled: ctx.busy,
+      run: toggleObjectProcessSettings,
     },
     {
       label: "Copy Process Settings",
+      title: "Copy Process Settings",
+      disabled: ctx.busy || targets.length !== 1,
       run: () => void copyProcessSettings(targets),
-      reason: targets.length !== 1 ? "Select one object or part." : undefined,
     },
     {
       label: "Paste Process Settings",
+      title: "Paste Process Settings",
+      disabled: ctx.busy || !canPaste,
       run: () => void pasteProcessSettings(targets),
-      reason: canPaste ? undefined : "Copy process settings first.",
+    },
+  ];
+}
+
+export function flushRows(ctx: MenuContext): MenuRow[] {
+  const flush = ctx.flush;
+  if (!flush) return [];
+  const items = [
+    ["flush_into_infill", "Flush into objects' infill"],
+    ["flush_into_objects", "Flush into this object"],
+    ["flush_into_support", "Flush into objects' support"],
+  ] as const;
+  return [
+    {
+      label: "Flush Options",
+      title: "Flush Options",
+      disabled: ctx.busy,
+      submenu: items.map(([key, label]) => {
+        const checked = flushChecked(flush, key);
+        return {
+          label,
+          title: label,
+          checked,
+          disabled: ctx.busy || !flushEnabled(flush),
+          run: () => void toggleFlushOption(ctx.objectIndex, key, checked),
+        };
+      }),
     },
   ];
 }
 
 export function filamentRows(ctx: MenuContext): MenuRow[] {
-  const names = activeFilamentNames(useApp.getState().presetSelection, ctx.scene);
-  if (names.length < 2) return [];
+  const state = useApp.getState();
+  const names = activeFilamentNames(state.presetSelection, ctx.scene);
+  if (!state.plater || names.length < 2) return [];
   const targets = targetsOf(ctx);
   if (targets.every(({ instance, object }) => instance !== undefined && object === targets[0]!.object)) return [];
   const volumes = targets.map(({ object, volume }) => targetVolume(selectedObject(ctx.scene, object), volume));
@@ -113,14 +154,24 @@ export function filamentRows(ctx: MenuContext): MenuRow[] {
     )
   )
     return [];
+  const swatches = slotColours(state.presetSelection, ctx.scene.settings ?? null, ctx.scene.filamentSlots);
   const label = targets.length === 1 ? "Change Filament" : "Set Filament for selected items";
   return [
     {
       label,
+      title: label,
+      disabled: ctx.busy,
       submenu: [
-        ...(modifier ? [{ label: "Default", run: () => void assignFilament({ targets }, 0) }] : []),
+        ...(modifier
+          ? [{ label: "Default", title: "Default", disabled: ctx.busy, run: () => void assignFilament({ targets }, 0) }]
+          : []),
         ...names.map((name, index) => ({
           label: name || `Filament ${index + 1}`,
+          ariaLabel: name ? `Filament ${index + 1}: ${name}` : `Filament ${index + 1}`,
+          title: name || `Filament ${index + 1}`,
+          disabled: ctx.busy,
+          swatch: swatchStyle(swatches[index]),
+          swatchText: String(index + 1),
           run: () => void assignFilament({ targets }, index + 1),
         })),
       ],
@@ -129,9 +180,9 @@ export function filamentRows(ctx: MenuContext): MenuRow[] {
 }
 
 export function instancesRows(ctx: MenuContext): MenuRow[] {
-  const object = objectIndex(ctx.scene, ctx.objectId);
-  const item = ctx.scene.objects[object];
-  if (object < 0 || !item) return [];
+  const index = ctx.objectIndex;
+  const item = ctx.scene.objects[index];
+  if (index < 0 || !item) return [];
   const targets = targetsOf(ctx);
   const own = targets.filter((t) => t.object === ctx.objectId && t.volume === undefined);
   const whole = own.some((t) => t.instance === undefined);
@@ -140,42 +191,55 @@ export function instancesRows(ctx: MenuContext): MenuRow[] {
     : [...new Set(own.flatMap((t) => (typeof t.instance === "number" ? [t.instance] : [])))];
   const all = selected.length === item.instances.length && item.instances.length > 0;
   const edits = instanceEdits(item);
+  const fillDisabled = ctx.busy || !edits.add || item.isCut === true;
   return [
     {
       label: "Add instance",
+      title: "Add one more instance of the selected object",
       shortcut: "AddInstance",
-      run: () => void changeInstances(object, true),
-      reason: edits.add ? undefined : "No more instances.",
+      disabled: ctx.busy || !edits.add,
+      run: () => void changeInstances(index, true),
     },
     {
       label: "Remove instance",
+      title: "Remove one instance of the selected object",
       shortcut: "RemoveInstance",
-      run: () => void changeInstances(object, false),
-      reason: edits.remove ? undefined : "Cannot remove.",
+      disabled: ctx.busy || !edits.remove,
+      run: () => void changeInstances(index, false),
     },
     {
       label: "Set number of instances...",
+      title: "Change the number of instances of the selected object",
+      disabled: ctx.busy || !edits.add,
       run: () => ctx.onCopies?.(),
-      reason: edits.add ? undefined : "No more instances.",
+    },
+    {
+      label: "Fill bed with copies",
+      title: "Fill the remaining area of bed with copies of the selected object",
+      disabled: fillDisabled,
+      run: () => void fillBedWithCopies(index, ctx.instance ?? 0),
     },
     {
       label: "Fill bed with instances...",
-      run: () => void fillBedWithInstances(object, ctx.instance ?? 0),
-      reason: edits.add && !item.isCut ? undefined : "Cannot fill.",
+      title: "Fill the remaining area of bed with instances of the selected object",
+      disabled: fillDisabled,
+      run: () => void fillBedWithInstances(index, ctx.instance ?? 0),
     },
     "-",
     {
       label: all ? "Set as Individual Objects" : "Set as An Individual Object",
-      run: () => void separateInstances(object, selected),
-      reason: edits.separate && selected.length ? undefined : "Cannot separate.",
+      title: all ? "Set as Individual Objects" : "Set as An Individual Object",
+      disabled: ctx.busy || !edits.separate || selected.length === 0,
+      run: () => void separateInstances(index, selected),
     },
   ];
 }
 
 export function transformRows(ctx: MenuContext, showMirror = true, scalable = true): MenuRow[] {
+  const index = ctx.objectIndex;
   const rows: MenuRow[] = [];
   if (showMirror) {
-    rows.push({ label: "Mirror:", reason: "Mirror axis" });
+    rows.push({ heading: "Mirror:" });
     for (const [label, axis] of [
       ["Along X Axis", 0],
       ["Along Y Axis", 1],
@@ -184,7 +248,8 @@ export function transformRows(ctx: MenuContext, showMirror = true, scalable = tr
       rows.push({
         label,
         title: `Mirror along the ${label.split(" ")[1]} axis`,
-        run: () => void mirrorInstance({ object: ctx.objectId, instance: ctx.instance ?? 0 }, axis),
+        disabled: ctx.busy || index < 0,
+        run: () => void mirrorInstance({ object: index, instance: ctx.instance ?? 0 }, axis),
       });
   }
   if (scalable) {
@@ -192,128 +257,168 @@ export function transformRows(ctx: MenuContext, showMirror = true, scalable = tr
     rows.push({
       label: "Scale to build volume",
       title: "Scale an object to fit the build volume",
-      run: () => void scaleToFit({ object: ctx.objectId, instance: ctx.instance ?? 0 }),
+      disabled: ctx.busy || index < 0 || targetsOf(ctx).length !== 1,
+      run: () => void scaleToFit({ object: index, instance: ctx.instance ?? 0 }),
     });
   }
   return rows;
 }
 
-const DISTRIBUTE: readonly [string, "x" | "y" | "z", (objects: readonly number[]) => Promise<void>][] = [
-  ["Distribute left-right", "x", distributeX],
-  ["Distribute front-back", "y", distributeY],
-  ["Distribute top-bottom", "z", distributeZ],
+const DISTRIBUTE: readonly [string, DistributeType, (objects: readonly number[]) => Promise<void>, string][] = [
+  ["Distribute left-right", "x", distributeX, "Distribute the selected objects left-right"],
+  ["Distribute front-back", "y", distributeY, "Distribute the selected objects front-back"],
+  ["Distribute top-bottom", "z", distributeZ, "Distribute the selected objects top-bottom"],
 ];
-const ALIGN: readonly [string, string, (objects: readonly number[]) => Promise<void>, boolean?][] = [
-  ["Align left", "left", alignLeft],
-  ["Align left-right center", "centerX", alignCenterX],
-  ["Align right", "right", alignRight],
-  ["Align front", "front", alignFront],
-  ["Align front-back center", "centerY", alignCenterY],
-  ["Align back", "back", alignBack],
-  ["Align bottom", "bottom", alignBottom, true],
-  ["Align top-bottom center", "centerZ", alignCenterZ, true],
-  ["Align top", "top", alignTop, true],
+const ALIGN: readonly [string, AlignType, (objects: readonly number[]) => Promise<void>, string, boolean?][] = [
+  ["Align left", "left", alignLeft, "Align the selected objects to the left"],
+  ["Align left-right center", "centerX", alignCenterX, "Align the selected objects to the left-right center"],
+  ["Align right", "right", alignRight, "Align the selected objects to the right"],
+  ["Align front", "front", alignFront, "Align the selected objects to the front"],
+  ["Align front-back center", "centerY", alignCenterY, "Align the selected objects to the front-back center"],
+  ["Align back", "back", alignBack, "Align the selected objects to the back"],
+  ["Align bottom", "bottom", alignBottom, "Align the selected objects to the bottom", true],
+  ["Align top-bottom center", "centerZ", alignCenterZ, "Align the selected objects to the top-bottom center", true],
+  ["Align top", "top", alignTop, "Align the selected objects to the top", true],
 ];
 
 export function alignDistributeRows(ctx: MenuContext): MenuRow[] {
   const targets = targetsOf(ctx);
   const parts = partsSelection(ctx.scene, targets);
+  const wholeObjects =
+    ctx.volume === undefined &&
+    targets.length > 1 &&
+    targets.every(({ volume, instance }) => volume === undefined && instance === undefined)
+      ? [
+          ...new Set(
+            targets
+              .map(({ object }) => ctx.scene.objects.findIndex(({ id }) => id === object))
+              .filter((index) => index >= 0),
+          ),
+        ]
+      : [];
   const objects = [...new Set(targets.map((t) => objectIndex(ctx.scene, t.object)).filter((i) => i >= 0))];
   const count = parts
     ? parts.count
-    : targets.reduce((n, t) => n + (selectedObject(ctx.scene, t.object)?.instances.length ?? 0), 0);
-  const disabled = ctx.slicing || (parts?.disabled ?? false);
-  const zAllowed = parts ? true : !objects.some((i) => ctx.scene.objects[i]?.instances[0]?.auto_drop !== false);
-  const rows: MenuRow[] = DISTRIBUTE.map(([label, type, run]) => ({
+    : wholeObjects.reduce((n, index) => n + (ctx.scene.objects[index]?.instances.length ?? 0), 0);
+  const disabled = ctx.busy || (parts?.disabled ?? false);
+  const zAllowed = parts ? true : !wholeObjects.some((i) => ctx.scene.objects[i]?.instances[0]?.auto_drop !== false);
+  const rows: MenuRow[] = DISTRIBUTE.map(([label, type, run, title]) => ({
     label,
-    reason: disabled || count < 3 || (type === "z" && !zAllowed) ? "Select at least three." : undefined,
+    title: parts ? title.replace("objects", "parts") : title,
+    disabled: disabled || count < 3 || (type === "z" && !zAllowed),
     run: () => {
       if (parts) void distributeParts(parts.object, parts.instance, parts.volumes, parts.mode, type, "world");
       else void run(objects);
     },
   }));
   rows.push("-");
-  for (const [label, type, run, z] of ALIGN)
+  for (const [label, type, run, title, z] of ALIGN)
     rows.push({
       label,
-      reason: disabled || count < 2 || (!!z && !zAllowed) ? "Select at least two." : undefined,
+      title: parts ? title.replace("objects", "parts") : title,
+      disabled: disabled || count < 2 || (!!z && !zAllowed),
       run: () => {
-        if (parts)
-          void alignParts(parts.object, parts.instance, parts.volumes, parts.mode, type as never, "selection", "world");
+        if (parts) void alignParts(parts.object, parts.instance, parts.volumes, parts.mode, type, "selection", "world");
         else void run(objects);
       },
     });
   return rows;
 }
 
-export function modifyRows(ctx: MenuContext, meshBoolean = false): MenuRow[] {
-  void meshBoolean;
-  const target = targetsOf(ctx)[0];
+export function modifyRows(ctx: MenuContext): MenuRow[] {
+  const targets = targetsOf(ctx);
+  const target = targets.length === 1 ? targets[0] : undefined;
   const split = target ? splitAvailability(ctx.scene, [target]) : null;
-  const volume = targetVolume(selectedObject(ctx.scene, ctx.objectId), ctx.volume);
-  const item = selectedObject(ctx.scene, ctx.objectId);
+  const item = ctx.scene.objects[ctx.objectIndex];
   if (!item) return [];
-  const rows: MenuRow[] = [
-    { label: "Split:", reason: "Split mode" },
-    {
+  const rows: MenuRow[] = [];
+  if (target) {
+    rows.push({ heading: "Split:" });
+    rows.push({
       label: "To Objects",
       title: "Split the selected object into multiple objects",
-      reason: split?.toObjects ? undefined : "Cannot split.",
+      disabled: ctx.busy || !split?.toObjects,
       run: () => split && void splitToObjects(split.object),
-    },
-    {
+    });
+    rows.push({
       label: "To Parts",
       title: "Split the selected object into multiple parts",
-      reason: split?.toParts ? undefined : "Cannot split.",
+      disabled: ctx.busy || !split?.toParts,
       run: () => split && void splitToParts(split.object, split.volumeIndex),
-    },
-  ];
-  rows.push("-");
-  rows.push({
-    label: "Simplify Model",
-    reason: ctx.busy || !item ? "Cannot simplify." : undefined,
-    run: () => openSimplify(ctx.objectId, volume?.id),
-  });
-  rows.push({
-    label: "Subdivision mesh (Lost color)",
-    reason: ctx.busy || !item || item.openEdges > 0 ? "Cannot subdivide." : undefined,
-    run: () => void smoothMesh(ctx.objectId, volume?.id),
-  });
-  rows.push("-");
-  rows.push({
-    label: "Fix Model",
-    reason: ctx.busy || !item ? "Cannot fix." : undefined,
-    run: () => {
-      if (ctx.volume !== undefined)
-        void fixModel({
-          kind: "volumes",
-          object: objectIndex(ctx.scene, ctx.objectId),
-          volumes: [
-            Math.max(
-              0,
-              item.volumes.findIndex(({ id }) => id === ctx.volume),
-            ),
-          ],
-        });
-      else void fixModel({ kind: "objects", objects: [objectIndex(ctx.scene, ctx.objectId)] });
-    },
-  });
+    });
+    rows.push("-");
+    const open = useApp.getState().simplify !== null;
+    rows.push({
+      label: "Simplify Model",
+      title: "Simplify the selected object",
+      disabled: ctx.busy || open,
+      run: () => openSimplify(ctx.objectId, ctx.volume),
+    });
+    const targetExists = ctx.volume === undefined || item.volumes.some(({ id }) => id === ctx.volume);
+    rows.push({
+      label: "Subdivision mesh (Lost color)",
+      title: "Subdivision mesh (Lost color)",
+      disabled: ctx.busy || !targetExists || item.openEdges > 0,
+      run: () => void smoothMesh(ctx.objectId, ctx.volume),
+    });
+    rows.push("-");
+  }
+  const volumeIndices =
+    targets.length > 0 && targets.every((t) => t.volume !== undefined && t.object === ctx.objectId)
+      ? [...new Set(targets.map((t) => item.volumes.findIndex(({ id }) => id === t.volume)))].filter((i) => i >= 0)
+      : [];
+  let fix: (() => Promise<void>) | null = null;
+  if (volumeIndices.length > 0) {
+    fix = () => fixModel({ kind: "volumes", object: ctx.objectIndex, volumes: volumeIndices });
+  } else if (ctx.volume !== undefined) {
+    const volumeIndex = item.volumes.findIndex(({ id }) => id === ctx.volume);
+    if (volumeIndex >= 0) fix = () => fixModel({ kind: "volumes", object: ctx.objectIndex, volumes: [volumeIndex] });
+  } else if (targets.length > 1) {
+    fix = () => fixModel({ kind: "objects", objects: objectsOf(ctx, targets) });
+  } else {
+    fix = () => fixModel({ kind: "objects", objects: [ctx.objectIndex] });
+  }
+  if (fix) {
+    rows.push({
+      label: "Fix Model",
+      title: "Fix Model",
+      disabled: ctx.busy,
+      run: () => void fix!(),
+    });
+  }
   return rows;
 }
 
-export function addVolumeRows(objectId: number, instance: number, typeName: string, load: () => void): MenuRow[] {
-  const rows: MenuRow[] = [
-    { label: "Load...", run: load },
+function objectsOf(ctx: MenuContext, targets: readonly FilamentSelection[]) {
+  return [...new Set(targets.map((t) => objectIndex(ctx.scene, t.object)).filter((i) => i >= 0))];
+}
+
+export function addVolumeRows(
+  objectId: number,
+  instance: number,
+  volumeType: PartVolumeType,
+  disabled: boolean,
+): MenuRow[] {
+  return [
+    {
+      label: "Load...",
+      title: "Load a part from a file",
+      disabled,
+      run: () =>
+        chooseFiles(
+          ".stl,.oltp,.obj,.amf,.drc",
+          true,
+          (files) => void addPartFiles(objectId, instance, volumeType, files),
+        ),
+    },
     "-",
-    ...PRIMITIVE_SHAPES.map((shape) => ({
+    ...PRIMITIVE_SHAPES.map((shape: PrimitiveShape) => ({
       label: shape,
-      run: () => void addPart(objectId, instance, shape, typeName as never),
+      title: shape,
+      disabled,
+      run: () => void addPart(objectId, instance, shape, volumeType),
     })),
-    "-",
-    { label: "Add Text", reason: "Text tools are not available in this branch." },
-    { label: "Add SVG", reason: "SVG tools are not available in this branch." },
   ];
-  return rows;
 }
 
 export function changeTypeRows(ctx: MenuContext): MenuRow[] {
@@ -325,12 +430,13 @@ export function changeTypeRows(ctx: MenuContext): MenuRow[] {
     const checked =
       type === "PreciseSeam"
         ? volumes.some((v) => v?.preciseSeam !== undefined && v?.preciseSeam !== null)
-        : volumes.some((v) => !v?.preciseSeam && (v?.preciseSeam ? "PreciseSeam" : v?.type) === type);
+        : volumes.some((v) => !v?.preciseSeam && v?.type === type);
     return {
       label,
+      title: label,
       checked,
+      disabled: ctx.busy || blocked,
       run: () => void setPartType(targets, type),
-      reason: blocked ? "Not for text or SVG." : undefined,
     };
   });
 }
@@ -340,34 +446,64 @@ export function preciseSeamRows(ctx: MenuContext): MenuRow[] {
   if (!volumes.length || !volumes.every((v) => v?.preciseSeam !== undefined && v?.preciseSeam !== null)) return [];
   return PRECISE_SEAM_TYPES.map(({ label, type, wire }) => ({
     label,
+    title: label,
     checked: volumes.some((v) => v?.preciseSeam === wire),
+    disabled: ctx.busy,
     run: () => void setPartType(targetsOf(ctx), type),
   }));
 }
 
 export function moreRows(ctx: MenuContext): MenuRow[] {
-  if (!ctx.openReplace) return [];
-  const item = selectedObject(ctx.scene, ctx.objectId);
-  const volume = ctx.volume ?? (item?.volumes.length === 1 ? item.volumes[0]?.id : undefined);
-  if (volume === undefined) return [];
-  return [
-    {
+  const rows: MenuRow[] = [];
+  const targets = targetsOf(ctx);
+  const item = ctx.scene.objects[ctx.objectIndex];
+  const replaceVolume =
+    targets.length === 1 && item
+      ? ctx.volume !== undefined
+        ? item.volumes.findIndex(({ id }) => id === ctx.volume)
+        : item.volumes.length === 1
+          ? 0
+          : -1
+      : -1;
+  if (replaceVolume >= 0 && ctx.openReplace) {
+    rows.push({
       label: "Replace 3D file...",
       title: "Replace the selected part with a new 3D file",
-      run: () => ctx.openReplace?.(ctx.objectId, volume),
-    },
-  ];
+      disabled: ctx.busy,
+      run: () => ctx.openReplace?.(ctx.objectIndex, replaceVolume),
+    });
+  }
+  if (ctx.volume === undefined) {
+    const kind = stlSelectionKind(ctx.scene, targets);
+    if (targets.length <= 1) {
+      rows.push({
+        label: "Export as one STL...",
+        title: "Export as one STL",
+        disabled: ctx.busy || kind !== "single",
+        run: () => void exportStl(targets, false),
+      });
+    } else if (targets.every((t) => t.volume === undefined)) {
+      rows.push({
+        label: "Export as one STL...",
+        title: "Export as one STL",
+        disabled: ctx.busy || kind !== "multiple",
+        run: () => void exportStl(targets, false),
+      });
+      rows.push({
+        label: "Export as STLs...",
+        title: "Export as STLs",
+        disabled: ctx.busy || kind !== "multiple",
+        run: () => void exportStl(targets, true),
+      });
+    }
+  }
+  return rows;
 }
 
 export function chooseReplacementFile(object: number, volume: number, onClose: () => void) {
-  const input = document.createElement("input");
-  input.type = "file";
-  input.accept = ".stl,.oltp,.obj,.amf,.drc,.3mf,.step,.stp,.scad,.zip";
-  input.onchange = () => {
-    const file = input.files?.[0];
+  chooseFiles(".stl,.oltp,.obj,.amf,.drc,.3mf,.step,.stp,.scad,.zip", false, ([file]) => {
     if (!file) return;
     onClose();
     void replace3dFile(object, volume, file);
-  };
-  input.click();
+  });
 }

@@ -4,7 +4,12 @@ import type { FilamentSelection } from "../state/filamentAssignment";
 import { separateInstances } from "../state/menuCommands";
 import { instanceEdits } from "./instanceEdits";
 
-export function instanceMenuRows(scene: Scene, objectId: number, selection: readonly FilamentSelection[]): MenuRow[] {
+export function instanceMenuRows(
+  scene: Scene,
+  objectId: number,
+  selection: readonly FilamentSelection[],
+  disabled: boolean,
+): MenuRow[] {
   const index = scene.objects.findIndex(({ id }) => id === objectId);
   const item = scene.objects[index];
   if (index < 0 || !item) return [];
@@ -14,8 +19,9 @@ export function instanceMenuRows(scene: Scene, objectId: number, selection: read
   return [
     {
       label,
+      title: label,
+      disabled: disabled || !instanceEdits(item).separate || instances.length === 0,
       run: () => void separateInstances(index, instances),
-      reason: instanceEdits(item).separate && instances.length ? undefined : "Cannot separate.",
     },
   ];
 }
