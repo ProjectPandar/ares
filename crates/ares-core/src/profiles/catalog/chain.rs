@@ -363,23 +363,23 @@ impl Catalog {
             let preset_spec = crate::profiles::project_selection::spec(kind_name)?;
             let (mut config, filament_id) =
                 crate::profiles::project_selection::load_config(self, record.kind, position)?;
-            config.set_string(&preset_spec.id, record.document.name.clone());
+            config.set_string(preset_spec.id, record.document.name.clone());
             let mut config_for_save = config;
-            let parent = if record.document.inherits.is_some() {
+            let parent_position = if record.document.inherits.is_some() {
                 let chain = self.chain_positions(position)?;
-                if chain.len() >= 2 {
-                    let parent = chain[chain.len() - 2];
-                    Some((
+                chain.len().checked_sub(2).map(|index| chain[index])
+            } else {
+                None
+            };
+            let parent = parent_position
+                .map(|parent| {
+                    Ok::<_, SliceError>((
                         self.document(parent).name.clone(),
                         crate::profiles::project_selection::load_config(self, record.kind, parent)?
                             .0,
                     ))
-                } else {
-                    None
-                }
-            } else {
-                None
-            };
+                })
+                .transpose()?;
             if let Some((parent_name, parent_config)) = parent.as_ref() {
                 let mut raw = crate::project::raw_settings::ProjectSettingsRaw::default();
                 raw.extend(
@@ -395,7 +395,7 @@ impl Catalog {
                     &raw,
                     record.kind,
                 )?;
-                completed.set_string(&preset_spec.id, record.document.name.clone());
+                completed.set_string(preset_spec.id, record.document.name.clone());
                 config_for_save = completed;
             }
             let version = record
