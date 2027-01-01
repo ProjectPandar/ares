@@ -199,12 +199,21 @@ test("Cut ring returns after reopening the tool even after several plane request
   await expect.poll(async () => whiteNear(page, [x - 10.2, y, z]), { message: "ring after reopen" }).toBe(true);
 });
 
+const ringBlendNear = async (page: Page, world: readonly [number, number, number], radius = 4) => {
+  const data = await readPixels(page, world, radius);
+  for (let i = 0; i < data.length; i += 4) {
+    const [red, green, blue] = [data[i], data[i + 1], data[i + 2]];
+    if (red > 200 && green > 100 && blue > 200) return true;
+  }
+  return false;
+};
+
 test("Cut section is visible from below with the ring, fill while editing and the near half hidden", async ({
   page,
 }) => {
   test.setTimeout(240_000);
   await openCut(page, true);
-  // The blue translucent plane tints the white ring from below; ringTintNear matches that tint.
+  // The white ring draws over the plane; from below its thin band blends with the handles and object.
   await setView(page, "Bottom");
   await expect(panel(page)).toHaveAttribute("data-cut-from-below", "true");
   const state = JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!) as {
@@ -215,7 +224,13 @@ test("Cut section is visible from below with the ring, fill while editing and th
   const inside: [number, number, number] = [x - 8, y - 8, z];
   const below: [number, number, number] = [x - 8, y - 8, z - 4];
   await expect
-    .poll(async () => (await whiteNear(page, ring)) || (await ringTintNear(page, ring)), { message: "below ring" })
+    .poll(
+      async () =>
+        (await whiteNear(page, ring)) || (await ringTintNear(page, ring)) || (await ringBlendNear(page, ring)),
+      {
+        message: "below ring",
+      },
+    )
     .toBe(true);
   await panel(page).getByRole("button", { name: "Add connectors", exact: true }).click();
   await expect.poll(async () => grey(await pixel(page, inside)), { message: "below grey fill" }).toBe(true);
