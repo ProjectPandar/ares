@@ -104,8 +104,16 @@ test("Delete on a copy removes one copy, not the object", async ({ page }) => {
 test("while slicing Delete, Clone and Mirror are disabled", async ({ page }) => {
   test.setTimeout(300_000);
   await load(page);
-  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
-  await objectRows(page).nth(1).click({ button: "right" });
+  await page.evaluate(() => {
+    const slice = [...document.querySelectorAll("nav button")].find(
+      (button) => button.textContent?.trim() === "Slice plate",
+    ) as HTMLButtonElement;
+    slice.click();
+    const row = document.querySelectorAll(".object-row[data-object-id]")[1]!;
+    row.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 300, clientY: 300 }),
+    );
+  });
   const menu = objectMenu(page);
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Delete", exact: true })).toBeDisabled();

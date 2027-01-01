@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import { useApp } from "../state/store";
 import { PopupMenu } from "../shell/PopupMenu";
@@ -29,10 +30,12 @@ export function ObjectMenu({
   const scene = useApp((state) => state.scene);
   const selection = useApp((state) => state.filamentSelection);
   const clipboard = useApp((state) => state.processSettingsClipboard);
-  const busy = useApp(
+  const liveBusy = useApp(
     ({ slice, arranging, orienting, loadingFile }) =>
       slice.status === "slicing" || arranging || orienting || loadingFile,
   );
+  // A native menu is built once when it opens; keep the busy state from that moment.
+  const [busy] = useState(liveBusy);
   const data = useObjectMenuState(scene, selection, objectId, instance, volume);
   if (!scene) return null;
   const targets: FilamentSelection[] = data.targets;
