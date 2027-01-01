@@ -21,6 +21,7 @@ import { MeasureTool } from "./measure/MeasureTool";
 import { AssemblyTool } from "./measure/AssemblyTool";
 import { measureTargets } from "./measure/selection";
 import { SimplifyPanel } from "./SimplifyPanel";
+import { EmbossPanel } from "./EmbossPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
 import type { GizmoMode } from "./gizmos";
 import type { Viewport } from "./Viewport";
@@ -55,6 +56,7 @@ const MODES: Record<string, GizmoMode> = {
   "Seam painting": "seamPainting",
   "Paint-on fuzzy skin": "fuzzyPainting",
   "Color Painting": "mmuSegmentation",
+  Emboss: "emboss",
   "Brim Ears": "brimEars",
   Measure: "measure",
   Assemble: "assemble",
@@ -168,6 +170,7 @@ export function PlaterToolbar({
       ? selectedObject.instances.length === 1
       : selectedInstance >= 0 && selectedInstance < selectedObject.instances.length);
   const edits = instanceEdits(selectedObject);
+  const embossKey = `${selected ?? "none"}:${selection.length === 1 ? (selection[0].volume ?? "object") : "multi"}`;
   const plates = scene?.plates.length ?? 0;
   const gizmos =
     activeFilamentNames(presets, scene).length > 1 ? GIZMOS : GIZMOS.filter(([name]) => name !== "Color Painting");
@@ -277,12 +280,13 @@ export function PlaterToolbar({
             const themePair = file !== "toolbar_texture_displacement";
             const enabled =
               !!mode &&
-              (measure
-                ? scene !== null && measured.length > 0
-                : assemble
-                  ? scene !== null && measured.length >= 2
-                  : index >= 0 &&
-                    (transform || (mode === "cut" ? canCut : mode === "brimEars" ? canBrimEars : canFlatten)));
+              (mode === "emboss" ||
+                (measure
+                  ? scene !== null && measured.length > 0
+                  : assemble
+                    ? scene !== null && measured.length >= 2
+                    : index >= 0 &&
+                      (transform || (mode === "cut" ? canCut : mode === "brimEars" ? canBrimEars : canFlatten))));
             return (
               <Item
                 key={name}
@@ -307,6 +311,7 @@ export function PlaterToolbar({
       {gizmo === "mmuSegmentation" && index >= 0 && (
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} onClose={closeGizmo} />
       )}
+      {gizmo === "emboss" && <EmbossPanel key={embossKey} onClose={closeGizmo} />}
       {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={closeGizmo} />}
       {gizmo === "supportPainting" && index >= 0 && (
         <SupportPaintingPanel object={scene!.objects[index]} onClose={closeGizmo} />

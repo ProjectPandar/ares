@@ -5,6 +5,7 @@ mod brims;
 mod cad;
 pub mod config_rules;
 mod downward;
+pub mod emboss;
 mod extrusion_entity;
 mod extrusions;
 mod filament_mixer;

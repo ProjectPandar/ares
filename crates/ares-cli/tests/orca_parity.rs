@@ -4,30 +4,30 @@
 //!
 //! Environment-gated: runs only when `ARES_ORCA_BIN` (or the repository
 //! wrapper `scripts/orca-parity.sh`) names a working OrcaSlicer CLI.
-
-#[path = "orca_parity/gcode_regression_cases.rs"]
-mod gcode_regression_cases;
-#[path = "../../../tests/support/native_environment.rs"]
-mod native_environment;
-#[path = "orca_parity/object_emission_cases.rs"]
-mod object_emission_cases;
-#[path = "support/orca_job_appdir.rs"]
-mod orca_job_appdir;
-#[path = "orca_parity/standalone_thin_gap_fill.rs"]
-mod standalone_thin_gap_fill;
-
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
+#[path = "orca_parity/emboss_svg.rs"]
+mod emboss_svg;
+#[path = "orca_parity/emboss_text.rs"]
+mod emboss_text;
 #[path = "orca_parity/endpoint_contact.rs"]
 mod endpoint_contact;
 #[path = "orca_parity/exhaust_used_extruder.rs"]
 mod exhaust_used_extruder;
 #[path = "orca_parity/fan_mixed_timing.rs"]
 mod fan_mixed_timing;
+#[path = "orca_parity/gcode_regression_cases.rs"]
+mod gcode_regression_cases;
 #[path = "orca_parity/interlocking_base.rs"]
 mod interlocking_base;
 #[path = "orca_parity/inward_displacement.rs"]
 mod inward_displacement;
+#[path = "../../../tests/support/native_environment.rs"]
+mod native_environment;
+#[path = "orca_parity/object_emission_cases.rs"]
+mod object_emission_cases;
+#[path = "support/orca_job_appdir.rs"]
+mod orca_job_appdir;
 #[path = "orca_parity/paint_color.rs"]
 mod paint_color;
 #[path = "orca_parity/paint_color/activity.rs"]
@@ -40,6 +40,8 @@ mod painted_cases;
 mod painted_side_cut;
 #[path = "orca_parity/processor_sloped_seam.rs"]
 mod processor_sloped_seam;
+#[path = "orca_parity/standalone_thin_gap_fill.rs"]
+mod standalone_thin_gap_fill;
 #[path = "orca_parity/thin_safezone.rs"]
 mod thin_safezone;
 #[path = "orca_parity/used_extruder_case.rs"]

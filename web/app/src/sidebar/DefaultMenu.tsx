@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { requestEmbossOpen } from "../state/embossController";
+import { addEmbossObjectFromMenu } from "../state/embossText";
 import { useApp } from "../state/store";
 import { AddModelsItem } from "./AddModelsItem";
 import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
@@ -29,6 +31,18 @@ export function DefaultMenu({ position, onClose }: { position: [number, number];
     >
       <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
       <AddModelsItem disabled={slicing} onClose={onClose} />
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onClose();
+          void addEmbossObjectFromMenu().then((target) => {
+            if (target) requestEmbossOpen();
+          });
+        }}
+      >
+        Text
+      </button>
     </div>
   );
 }
