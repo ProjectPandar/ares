@@ -29,6 +29,7 @@
 using namespace Slic3r;
 using Json = nlohmann::json;
 using json = nlohmann::json;
+#undef BOOST_LOG_TRIVIAL
 #define BOOST_LOG_TRIVIAL(level) if (false) std::cerr
 #define _L(x) wxString(x)
 #define FromDIP(x) (x)
@@ -150,7 +151,7 @@ static void generate_process_presets_data(std::vector<Preset const *> presets, f
 #include "CreateProcess.inc"
 }
 
-struct ProbeFilaments : PresetCollection {
+struct ProbeFilaments final : PresetCollection {
     using PresetCollection::PresetCollection;
     void refresh() { update_map_alias_to_profile_name(); }
 };
