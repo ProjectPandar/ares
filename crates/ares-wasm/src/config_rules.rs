@@ -8,7 +8,7 @@ use ares_core::config_rules::{
     ConfigRuleOutcome, DialogAnswer, DialogButtons, DialogMessage, PRINTER_RULE_KEYS, RuleRun,
     ValueChangeResult, ValueChangeState, change_print_fff_config, config_from_option_map,
     fields_print_fff_config, filament_change, filament_toggle_options, filament_update,
-    open_print_fff_config, plate_filament_selector_defaults,
+    open_print_fff_config, plate_filament_selector_defaults, printer_toggle_options,
 };
 use serde_json::{Map, Value, json};
 use wasm_bindgen::prelude::*;
@@ -80,6 +80,7 @@ struct FieldState {
     visible: Option<bool>,
     label: Option<String>,
     reason: Option<String>,
+    values: Option<Vec<String>>,
 }
 
 fn field_json(state: FieldState) -> Value {
@@ -96,6 +97,12 @@ fn field_json(state: FieldState) -> Value {
     if let Some(reason) = state.reason {
         map.insert("reason".to_owned(), Value::String(reason));
     }
+    if let Some(values) = state.values {
+        map.insert(
+            "values".to_owned(),
+            Value::Array(values.into_iter().map(Value::String).collect()),
+        );
+    }
     Value::Object(map)
 }
 
@@ -110,10 +117,16 @@ fn fold_fields(calls: &[ConfigRuleCall]) -> BTreeMap<String, FieldState> {
             ConfigRuleCallKind::Field => {
                 state.enabled = call.enabled;
                 state.reason = (!call.reason.is_empty()).then(|| call.reason.to_owned());
+                if !call.values.is_empty() {
+                    state.values = Some(call.values.clone());
+                }
             }
             ConfigRuleCallKind::Line => {
                 state.visible = call.enabled;
                 state.reason = (!call.reason.is_empty()).then(|| call.reason.to_owned());
+                if !call.values.is_empty() {
+                    state.values = Some(call.values.clone());
+                }
             }
             ConfigRuleCallKind::Label => state.label = Some(call.label.to_owned()),
             ConfigRuleCallKind::Override => {}
@@ -265,6 +278,7 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
                 .ok_or_else(|| "filament change evaluation requires optKey".to_owned())?;
             filament_change(&mut config, &facts, opt_key, &answers, &request.checkboxes).into()
         }
+        "printer_toggle" => printer_toggle_options(&mut config, &facts).into(),
         other => return Err(format!("unknown config rules call {other}")),
     };
     Ok(value_outcome(output, &state).to_string())

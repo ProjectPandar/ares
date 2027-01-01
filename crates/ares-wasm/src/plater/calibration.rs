@@ -542,16 +542,6 @@ pub fn validate_input_shaping(request_json: String) -> Result<String, JsValue> {
     serde_json::to_string(&message).map_err(js_error)
 }
 
-/// `Tab.cpp:6649-6684` (`input_shaper_types_for_flavor`): the shaper values
-/// for the printer settings page / dialog.
-#[wasm_bindgen(js_name = inputShapingTypeValues)]
-pub fn input_shaping_type_values(flavor: String, include_disable: bool) -> Result<String, JsValue> {
-    let flavor: ares_core::GCodeFlavor = serde_json::from_value(serde_json::Value::String(flavor))
-        .map_err(|error| js_error(format!("invalid gcode flavor: {error}")))?;
-    let values = ares_core::input_shaper_type_names(flavor, include_disable);
-    serde_json::to_string(&values).map_err(js_error)
-}
-
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CorneringCalibrationRequest {

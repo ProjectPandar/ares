@@ -3,6 +3,7 @@
 pub(crate) mod facts;
 mod filament;
 mod print_toggle;
+mod printer;
 mod value_change;
 
 pub use facts::{
@@ -12,6 +13,7 @@ pub use facts::{
 };
 pub use filament::{filament_change, filament_toggle_options, filament_update};
 pub use print_toggle::{ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleOutcome};
+pub use printer::printer_toggle_options;
 pub use value_change::{
     AppConfigWrite, ConfigChangeOutcome, DialogAnswer, DialogButtons, DialogChoice, DialogMessage,
     RuleRun, ValueChangeOutcome, ValueChangeResult, ValueChangeState, change_print_fff_config,

@@ -38,6 +38,7 @@ pub struct ConfigRuleCall {
     pub reason: &'static str,
     pub label: &'static str,
     pub checked: bool,
+    pub values: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +137,7 @@ impl Toggle<'_> {
             reason,
             label: "",
             checked: false,
+            values: Vec::new(),
         });
     }
 
@@ -154,6 +156,7 @@ impl Toggle<'_> {
             reason,
             label: "",
             checked: false,
+            values: Vec::new(),
         });
     }
 
@@ -166,6 +169,7 @@ impl Toggle<'_> {
             reason: "",
             label,
             checked: false,
+            values: Vec::new(),
         });
     }
 
