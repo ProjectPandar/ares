@@ -36,6 +36,8 @@ test("plain Preview uses the 2.5.5 lighting, specular and saturation formula", a
     timeout: 180_000,
   });
   await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
+  const preview = page.getByRole("link", { name: "Preview", exact: true });
+  if (await preview.isVisible()) await preview.click();
   await expect(viewport(page)).toHaveAttribute("data-segment-sizes", /^\d+:/, { timeout: 120_000 });
   await settle(page);
   await waitForFrame(page, () => setView(page, "Top"));
