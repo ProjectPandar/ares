@@ -1,4 +1,4 @@
-import type { ConfigOverrides, PresetKind } from "@ares-slicer/wasm";
+import type { ConfigOverrides, InstalledPrinters, PresetKind } from "@ares-slicer/wasm";
 import { presetNameContext, presetSaveContext } from "../sidebar/presetSaveContext";
 import { presetCatalog } from "./presetCatalog";
 import { saveFilamentPreset, saveProcessAs } from "./presets";
@@ -144,8 +144,15 @@ export interface WizardKeep {
  * (`GUI_App.cpp:9410-9488`): the constructor-1 dialog with the package caption, generic line,
  * Transfer/Discard/Save and no Remember. Transfer caches selected whole values for after the wizard.
  */
-export async function wizardPresetPrompt(changed: boolean): Promise<{ proceed: boolean; keep?: WizardKeep }> {
-  if (!changed) return { proceed: true };
+export async function wizardPresetPrompt(next: {
+  printers?: InstalledPrinters;
+  filaments: readonly string[];
+}): Promise<{ proceed: boolean; keep?: WizardKeep }> {
+  const state = useApp.getState();
+  const printersChanged =
+    next.printers !== undefined && JSON.stringify(next.printers) !== JSON.stringify(state.installedPrinters);
+  const filamentsChanged = [...next.filaments].sort().join("\0") !== [...state.installedFilaments].sort().join("\0");
+  if (!printersChanged && !filamentsChanged) return { proceed: true };
   const sections = await changedSections();
   if (sections.length === 0) return { proceed: true };
   const result = await askUnsavedPresetDialog({

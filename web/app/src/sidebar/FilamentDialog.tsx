@@ -172,10 +172,8 @@ export function FilamentDialog({ printer, onClose }: { printer: string; onClose:
           model={model}
           onDone={(checked) => {
             const installed = installedAfter(useApp.getState().installedFilaments, model.items, checked);
-            const current = useApp.getState().installedFilaments;
-            const changed = [...installed].sort().join("\0") !== [...current].sort().join("\0");
             void (async () => {
-              const prompt = await wizardPresetPrompt(changed);
+              const prompt = await wizardPresetPrompt({ filaments: installed });
               if (!prompt.proceed) return;
               setInstalledFilaments(installed);
               if (prompt.keep) applyWizardKeep(prompt.keep);

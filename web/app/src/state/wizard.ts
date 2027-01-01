@@ -129,11 +129,7 @@ export async function finishWizard(
   filaments: readonly string[],
   models: readonly GuideModel[],
 ) {
-  const previous = useApp.getState();
-  const changed =
-    JSON.stringify(installed) !== JSON.stringify(previous.installedPrinters) ||
-    [...filaments].sort().join("\0") !== [...previous.installedFilaments].sort().join("\0");
-  const prompt = await wizardPresetPrompt(changed);
+  const prompt = await wizardPresetPrompt({ printers: installed, filaments });
   if (!prompt.proceed) return false;
   const initial = wizardInitialSelection();
   const preferred = preferredPrinter(installed, useApp.getState().installedPrinters, models);
