@@ -22,6 +22,9 @@ async function openCut(page: Page, cube = false, secondCube = false) {
   );
   if (secondCube) {
     await importAppFixture(page, "cube20.stl", new Uint8Array(readFileSync(cubeFixture)));
+    const positionX = page.getByLabel("Position X", { exact: true });
+    await positionX.fill("165");
+    await positionX.press("Enter");
   }
   await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
@@ -251,12 +254,18 @@ test("Dovetail shows its two halves in place of every object", async ({ page }) 
   await width.fill("4");
   await width.press("Enter");
   await expect.poll(async () => new Set(await colours()).size).toBe(1);
-  expect(await side([x - 6, y - 10.2, z + 6])).toBe("upper");
-  expect(await side([x - 6, y - 10.2, z - 6])).toBe("lower");
+  expect(await side([x - 8, y - 10.2, z + 4])).toBe("upper");
+  expect(await side([x - 8, y - 10.2, z - 4])).toBe("lower");
   const probe = await uiProbe(page);
-  const first = probe.objects[0].instances[0].matrix;
-  const second = probe.objects[1].instances[0].matrix;
-  const secondPoint = [x + second[12] - first[12], y + second[13] - first[13] - 10.2, z] as const;
+  const cut = probe.objects.find(
+    (object) => Math.abs(object.instances[0].matrix[12] - x) < 1 && Math.abs(object.instances[0].matrix[13] - y) < 1,
+  )!;
+  const other = probe.objects.find((object) => object !== cut)!;
+  const secondPoint = [
+    x + other.instances[0].matrix[12] - cut.instances[0].matrix[12],
+    y + other.instances[0].matrix[13] - cut.instances[0].matrix[13] - 10.2,
+    z,
+  ] as const;
   const secondColour = await pixel(page, secondPoint);
   expect(cyan(secondColour) || magenta(secondColour)).toBe(false);
   await mode.selectOption("planar");
