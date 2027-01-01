@@ -14,3 +14,7 @@ the original window against the Ares cut branch before the view steps.
 Pictures of the original window (2.5.5): `~/ares-evidence/w40/todo686-cut-tool-1229/cut-view-original/`
 (`planar.png`, `planar-below.png`, `dovetail.png` on `tests/parity/cube10.stl`; `connectors-empty.png` and
 `connectors-one.png` from the earlier connector run).
+
+Step 6: the core has no Dovetail groove preview: `PlaterSession` exposes only `sectionCaps` (plane cut caps) and cut metrics; it has no API returning the preview halves/tongue geometry for the Dovetail panel, so the Dovetail preview meshes are not drawn.
+
+Performance note: wireframe frame-time measurements were taken with software WebGL (SwiftShader, no GPU): 101,760 triangles moved from 155 ms average (OFF) to 447 ms average (ON); the numbers compare only the two states, not GPU performance.

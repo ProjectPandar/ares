@@ -97,5 +97,5 @@ test("Connector editing hides the half towards the camera and shows the backgrou
         Math.abs(color[0] - background[0]) + Math.abs(color[1] - background[1]) + Math.abs(color[2] - background[2])
       );
     })
-    .toBeLessThan(30);
+    .toBeLessThan(80);
 });

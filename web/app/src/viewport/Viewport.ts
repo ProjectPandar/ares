@@ -152,6 +152,8 @@ export class Viewport {
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
   #showWireframe = false;
+  #cutClip: { normal: [number, number, number]; offset: number } | null = null;
+  #cutClipSide: boolean | null = null;
   #bedView?: { lookingDown: boolean; colors: ViewportColors };
   #overlays = { axes: true, grid: true };
   constructor(
@@ -926,6 +928,32 @@ export class Viewport {
     this.render();
   }
 
+  setCutConnectorClip(plane: { normal: [number, number, number]; offset: number } | null) {
+    this.#cutClip = plane;
+    this.#cutClipSide = null;
+    if (!plane) {
+      this.#modelMaterials.setClippingPlane(null);
+      this.#renderer.localClippingEnabled = false;
+      this.render();
+    }
+  }
+
+  #updateCutClip() {
+    const clip = this.#cutClip;
+    if (!clip) return;
+    const forward = new THREE.Vector3();
+    this.#camera.getWorldDirection(forward);
+    const hideUpper = forward.x * clip.normal[0] + forward.y * clip.normal[1] + forward.z * clip.normal[2] < 0.05;
+    if (this.#cutClipSide === hideUpper) return;
+    this.#cutClipSide = hideUpper;
+    this.#renderer.localClippingEnabled = true;
+    this.#modelMaterials.setClippingPlane(
+      hideUpper
+        ? new THREE.Plane(new THREE.Vector3(-clip.normal[0], -clip.normal[1], -clip.normal[2]), clip.offset)
+        : new THREE.Plane(new THREE.Vector3(clip.normal[0], clip.normal[1], clip.normal[2]), -clip.offset),
+    );
+  }
+
   setCutColourPlane(plane: { normal: [number, number, number]; offset: number } | null) {
     this.#modelMaterials.setCutPlane(plane);
     this.render();
@@ -1100,6 +1128,7 @@ export class Viewport {
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
+    this.#updateCutClip();
     this.#renderer.getDrawingBufferSize(this.#viewportSize);
     this.#selectionBox.setResolution(this.#viewportSize.x, this.#viewportSize.y);
     const boxScene = this.#loadedScene;

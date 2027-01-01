@@ -7,6 +7,7 @@ export type SectionCapMesh = Float32Array;
 /** Applies the section plane to model materials, keeps section caps and answers the picking test. */
 export class ViewportSection {
   readonly #caps = new THREE.Group();
+  readonly #contour = new THREE.Group();
   readonly #renderer: THREE.WebGLRenderer;
   readonly #materials: ModelMaterials;
   readonly #camera: THREE.PerspectiveCamera;
@@ -23,7 +24,8 @@ export class ViewportSection {
     this.#camera = camera;
     this.#materials = materials;
     this.#caps.name = "section-caps";
-    scene.add(this.#caps);
+    this.#contour.name = "section-contour";
+    scene.add(this.#caps, this.#contour);
   }
 
   setWheelHandler(handler: ((delta: number) => void) | undefined) {
@@ -54,11 +56,13 @@ export class ViewportSection {
   }
 
   setCaps(positions: Float32Array | null) {
-    for (const child of [...this.#caps.children]) {
-      this.#caps.remove(child);
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        (child.material as THREE.Material).dispose();
+    for (const group of [this.#caps, this.#contour]) {
+      for (const child of [...group.children]) {
+        group.remove(child);
+        if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
+          child.geometry.dispose();
+          (child.material as THREE.Material).dispose();
+        }
       }
     }
     if (!positions || positions.length < 9) return;
@@ -74,6 +78,12 @@ export class ViewportSection {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.matrixAutoUpdate = false;
     this.#caps.add(mesh);
+    const contour = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geometry, 1),
+      new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 0.4 }),
+    );
+    contour.matrixAutoUpdate = false;
+    this.#contour.add(contour);
   }
 
   dispose() {
