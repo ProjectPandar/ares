@@ -26,7 +26,7 @@
   padding: 0 4px;
   border: 0;
   background: none;
-  color: #009687;
+  color: var(--accent);
   cursor: pointer;
   font: inherit;
 }
@@ -40,14 +40,23 @@
 .dependency-option {
   min-height: 28px;
 }
-@media (max-width: 1024px) {
-  .dependency-dialog .dependency-option,
-  .dependency-dialog .dependency-link,
-  .dependency-dialog .dialog-footer .button {
-    min-height: 44px;
-  }
-  .dependency-dialog .dependency-option {
-    display: flex;
-    align-items: center;
-  }
+.dependency-menu {
+  position: relative;
+}
+.dependency-menu-button {
+  padding: 4px;
+  min-height: 24px;
+  border: 0;
+  background: none;
+}
+.context-menu.dependency-filter-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 10;
+  min-width: 160px;
+}
+.process-tab.edited,
+.dialog-heading p.edited {
+  color: var(--modified);
 }

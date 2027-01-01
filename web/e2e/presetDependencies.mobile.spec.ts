@@ -25,7 +25,7 @@ async function openDependencies(page: Page) {
   const widget = settings.locator('[data-option="compatible_printers"]');
   const all = widget.getByRole("checkbox", { name: "All", exact: true });
   if (await all.isChecked()) await all.uncheck();
-  await widget.getByRole("button", { name: "Set...", exact: true }).click();
+  await widget.getByRole("button", { name: "Set …", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Compatible printers", exact: true });
   await expect(dialog).toBeVisible();
   return dialog;

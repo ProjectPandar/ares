@@ -14,30 +14,30 @@ and its dialog are built.
     `compatible_prints` widget followed by the full-width `compatible_prints_condition`
     option.
 - `Tab::compatible_widget_create` (`Tab.cpp:8593-8720`) builds one row:
-  - a check box with title "All" and a button labelled `Set...` (`_("Set") + " " + dots`);
-  - initial state from the option (`:8649-8656`): `All` is checked and `Set...` is disabled
+  - a check box with title "All" and a button labelled `Set …` (`_("Set") + " " + dots`);
+  - initial state from the option (`:8649-8656`): `All` is checked and `Set …` is disabled
     when `compatible_printers` / `compatible_prints` is empty; a non-empty list unchecks
-    `All` and enables `Set...`.
+    `All` and enables `Set …`.
 - Toggling the check box or its "All" label (`:8614-8646`):
   - turning `All` on sets the list option to an empty list through `load_key_value`
-    (`:8619`), disables `Set...`, and enables the condition field through
+    (`:8619`), disables `Set …`, and enables the condition field through
     `toggle_compatible_condition` (`:8586-8591`), whose reason is "Select \"All\" to edit
     the compatibility condition instead of using an explicit profile list." The field is
     toggled by `Tab::toggle_option` (`:1984-1993`).
   - turning `All` off keeps the current list (it does not clear or open the dialog),
-    enables `Set...`, and disables the condition field. The condition can only be edited
+    enables `Set …`, and disables the condition field. The condition can only be edited
     while `All` is on; an explicit list takes precedence over the condition
     (`Preset.cpp:936-950` and `:888-902`).
   - `update_changed_ui()` runs after either toggle.
 - `Tab::compatible_widget_reload` (`Tab.cpp:9566-9577`) recomputes the same state from
-  the option: `has_any = !list.empty()`, `Set...` enabled iff `has_any`, `All` checked iff
+  the option: `has_any = !list.empty()`, `Set …` enabled iff `has_any`, `All` checked iff
   `!has_any`, condition enabled iff `!has_any`. It runs after loading a preset
   (`TabFilament::reload_config`, `:5160-5161`) and whenever the list option changes
   (`Tab::on_value_change`, `:2194-2197`).
 
-## Set... dialog
+## Set … dialog
 
-- Clicking `Set...` (`Tab.cpp:8658-8720`) opens `MultiChoiceDialog`:
+- Clicking `Set …` (`Tab.cpp:8658-8720`) opens `MultiChoiceDialog`:
   - The entries are the non-default presets of the depending collection, in collection
     order (`PresetCollection::size()` / `preset(idx)`):
     - for `compatible_printers`: `Preset::TYPE_PRINTER`, keeping only presets whose
@@ -61,7 +61,7 @@ and its dialog are built.
   - On OK (`:8707-8719`): collect the ticked indices; if the count equals the number of
     choices, the new list is empty; otherwise the list is the ticked preset names in
     choice order. Therefore both "all ticked" and "none ticked" store an empty list and
-    make `All` checked with `Set...` disabled (`:8711-8716`). Cancel closes without
+    make `All` checked with `Set …` disabled (`:8711-8716`). Cancel closes without
     calling `load_key_value`. `load_key_value` writes the list, updates compatibility and
     the dirty UI, then `update_changed_ui()` runs.
 
@@ -151,8 +151,23 @@ and its dialog are built.
   technology; plus the save path when an explicit `compatible_printers` list is written
   and when a new system-derived filament with `All` gets the active printer name.
 - Browser test: open a filament preset, set two printers through the dependency dialog
-  (the "Set..." dialog's title, label, All/None links, OK/Cancel), save as a user preset,
+  (the "Set …" dialog's title, label, All/None links, OK/Cancel), save as a user preset,
   verify the exported preset has the `compatible_printers` list as the original does,
   reopen the Dependencies page and return to `All`; verify the condition field is
   disabled while a list is set and enabled with `All`. Phone viewport: dialog list and
   buttons at least 44 px high.
+
+
+## Pictures beside the 2.5.5 window
+
+The window pictures are `~/ares-evidence/w41/todo816/original-dependencies.png` and
+`original-dialog.png`; the Ares pictures, light theme at the original 1360x900 width, are
+`ares-dependencies.png` and `ares-dialog.png` in the same folder.
+
+- Page pair (`original-dependencies.png` / `ares-dependencies.png`): both show the
+  "Dependencies" page with "Compatible printers" and "Compatible process profiles", the
+  row labels "Select printers" / "Select profiles", the "All" checkbox, the "Set …" button
+  and the disabled condition fields.
+- Dialog pair (`original-dialog.png` / `ares-dialog.png`): both show the "Compatible
+  printers" dialog with "Select printers", the focused "Type to filter..." box, the
+  All/None links, the filter button and the printer checkbox list with OK and Cancel.

@@ -33,6 +33,8 @@ interface RowContext {
   supportReset?: boolean;
   /** The active printer name for the dependency dialog's printer technology filter. */
   printer?: string;
+  /** The edited preset name, so the dependency All state is per preset and slot. */
+  presetName?: string;
 }
 
 /**
@@ -183,11 +185,23 @@ function Row({
         const def = defs.get(row.key);
         const kind = row.key === "compatible_printers" ? "printers" : "prints";
         const all = compatibilityAll(values, row.key, compatAll);
+        const edited = context.overrides?.[row.key] !== undefined;
         return (
-          <div className="option-row" data-option={row.key}>
+          <div className={`option-row${edited ? " edited" : ""}`} data-option={row.key}>
             <span className="option-label" title={def?.tooltip ?? undefined}>
               {def?.label ?? row.key}
             </span>
+            {edited && !readOnly && (
+              <button
+                className="option-reset"
+                type="button"
+                title="Revert to original value"
+                aria-label={`Revert ${row.key}`}
+                onClick={() => context.onWrite?.(row.key, undefined)}
+              >
+                ↺
+              </button>
+            )}
             <CompatiblePresets
               kind={kind}
               value={values[row.key]}
@@ -354,7 +368,12 @@ export function SettingsPages({
   const overrides = context?.overrides;
   const values = useMemo(() => (baseValues ? { ...baseValues, ...(overrides ?? {}) } : {}), [baseValues, overrides]);
   const [title, setTitle] = useState(pages[0].title);
-  const compatKey = JSON.stringify([values.compatible_printers, values.compatible_prints]);
+  const presetSlot = context?.slot ?? 0;
+  const filamentIds = values.filament_settings_id ?? context?.values.filament_settings_id;
+  const presetName =
+    context?.presetName ??
+    (Array.isArray(filamentIds) ? String(filamentIds[presetSlot] ?? "") : String(filamentIds ?? ""));
+  const compatKey = JSON.stringify([presetName, presetSlot, values.compatible_printers, values.compatible_prints]);
   const [compatState, setCompatState] = useState<{ key: string; values: Record<string, boolean> }>({
     key: "",
     values: {},
@@ -438,7 +457,14 @@ export function SettingsPages({
             key={page.title}
             role="tab"
             aria-selected={page === current}
-            className={page === current ? "process-tab active" : "process-tab"}
+            className={`process-tab${page === current ? " active" : ""}${
+              context?.overrides &&
+              page.groups.some((group) =>
+                group.rows.some((row) => rowKeys(row).some((key) => context.overrides![key] !== undefined)),
+              )
+                ? " edited"
+                : ""
+            }`}
             onClick={() => {
               setTitle(page.title);
               if (focusToken !== undefined) clearOptionJump(focusToken);

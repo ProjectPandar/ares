@@ -167,7 +167,7 @@ export function SettingsDialog({
       <header className="dialog-header">
         <div className="dialog-heading">
           <h1 id="settings-title">{title}</h1>
-          {name && <p>{String(name)}</p>}
+          {name && <p className={modified > 0 ? "edited" : undefined}>{String(name)}</p>}
         </div>
         <ModeSwitch />
         <button
@@ -282,6 +282,7 @@ export function SettingsDialog({
                 values: printer ? values : { ...values, ...ruleEdits },
                 slot: printer ? undefined : slot,
                 printer: selection?.printer ?? undefined,
+                presetName: typeof name === "string" ? name : undefined,
                 ...(editable
                   ? {
                       overrides: printer ? draft : { ...(project ? overrides : {}), ...draft },
