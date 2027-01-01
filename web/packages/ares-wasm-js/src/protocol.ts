@@ -309,6 +309,13 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerSourceFilename"; sessionId: number }
+  | {
+      id: number;
+      kind: "platerSelectionCatalogJson";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+    }
   | { id: number; kind: "platerEnableSliceHandOver"; sessionId: number }
   | {
       id: number;

@@ -22,6 +22,7 @@ mod printer_admission;
 mod printer_models;
 #[allow(unused_imports)]
 mod raw;
+mod selection_catalog;
 pub(super) use raw::applies as applies_loaded_option;
 mod source_records;
 mod store;
@@ -111,10 +112,10 @@ pub(in crate::profiles) struct Record {
 }
 
 #[derive(Deserialize)]
-struct SelectionInput {
-    machine: String,
-    process: String,
-    filaments: Vec<String>,
+pub(crate) struct SelectionInput {
+    pub(crate) machine: String,
+    pub(crate) process: String,
+    pub(crate) filaments: Vec<String>,
 }
 
 /// One selectable printer for the listing API: `PresetComboBoxes.cpp:1170-1186`

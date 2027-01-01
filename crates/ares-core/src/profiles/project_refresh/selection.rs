@@ -101,6 +101,23 @@ pub(crate) fn select_imported_project_presets(
 }
 
 impl OpenedSelection {
+    pub(crate) fn selected_names(&self) -> (String, String, Vec<String>) {
+        let filaments = if self.selection.filaments.is_empty() {
+            vec![self.selection.filament.selected.name.clone()]
+        } else {
+            self.selection
+                .filaments
+                .iter()
+                .map(|state| state.selected.name.clone())
+                .collect()
+        };
+        (
+            self.selection.printer.selected.name.clone(),
+            self.selection.process.selected.name.clone(),
+            filaments,
+        )
+    }
+
     pub(super) fn apply(
         &self,
         project: &mut Project,
