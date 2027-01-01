@@ -55,7 +55,7 @@ fn exported_object(
     source_objects: &[crate::ProjectObject],
     original_objects: &[super::super::geometry::Object],
     original_ids: &BTreeMap<u32, usize>,
-    (reset_restored, _bbl_family): (bool, bool),
+    reset_restored: bool,
 ) -> Option<(u32, super::super::geometry::Object)> {
     let source = original_ids
         .get(&object.id())
@@ -86,7 +86,7 @@ pub(super) fn organized_objects(
     project: &crate::Project,
     source_objects: &[crate::ProjectObject],
     original_objects: &[super::super::geometry::Object],
-    flags: (bool, bool),
+    reset_restored: bool,
 ) -> (
     Vec<super::super::geometry::Object>,
     std::collections::BTreeSet<u32>,
@@ -104,7 +104,7 @@ pub(super) fn organized_objects(
             source_objects,
             original_objects,
             &original_ids,
-            flags,
+            reset_restored,
         ) else {
             continue;
         };
