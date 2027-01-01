@@ -297,6 +297,52 @@ back-to-back with the same Playwright spec and files:
 | `w25-1m.3mf` | 8102 / 7880 / 8021 | 8021 | 4614 / 4076 / 3825 | 4076 |
 | `sphere-1m.3mf` | 10222 / 11596 / 10712 | 10712 | 4854 / 5669 / 4111 | 4854 |
 
+## STL measurement (part C)
+
+Files: `sphere-1m.stl` (binary, 50.0 MB) and `sphere-1m-ascii.stl` (ASCII
+conversion of the same 1,000,000 facets, 201 MB). Three runs each, medians,
+CPUs 32-35. Original is OrcaSlicer 2.5.5 `load_files: normal_paths` →
+`finished load_model_objects`: **3406 ms** binary, **9453 ms** ASCII.
+
+Native core, ms: `read` is reading the file bytes; `parse` and
+`repair/neighbours` are the two parts of `stl::load` inside
+`read_model_file`; `finish` is `finish_model_file`; `scene transfer` is
+`load_scene` minus its core `load_model`; total is `load_scene` (core load +
+scene pack).
+
+| file | read | parse | repair/neighbours | finish | scene transfer | total | original |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| binary `sphere-1m.stl` | 49 | 58 | 491 | 24 | 599 | 1246 | 3406 |
+| ASCII `sphere-1m-ascii.stl` | 197 | 1658 | 475 | 22 | 1585 | 3800 | 9453 |
+
+Browser release, ms, `?probes=0`, same method (3 cold opens per file, page
+reload each): `read` is `File.arrayBuffer()` (first read plus the state copy);
+`parse+repair` is `readModelFileGeometry`; `session` is
+`prepareGeometryFiles` + `addGeometryFiles`; `scene` is the final
+`plater.scene()` + layout; `first frame` is the first animation frame after
+the scene commit; `Ready` is the status. Browser timing keeps parse and repair
+inside one worker call.
+
+| file | read | parse+repair | session | scene | first frame | Ready | original |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| binary `sphere-1m.stl` | 195 | 1852 | 147 | 461 | 3211 | 3377 | 3406 |
+| ASCII `sphere-1m-ascii.stl` | 659 | 6520 | 186 | 510 | 8329 | 8480 | 9453 |
+
+Largest parts:
+
+1. ASCII parsing (`stl/ascii.rs`): **1658 ms native / 6520 ms browser**, 72%
+   of the ASCII browser open. `Cursor::line` allocates a `Vec` for every
+   `endloop` and `endfacet` line (2 million allocations per file), and
+   `facet_count` scans the whole file once more. Removing the per-facet
+   allocations and checking markers in place is a pure calculation change;
+   expected saving 300–500 ms native and 1.5–2.5 s browser.
+2. STL repair/neighbours (`stl/repair/connectivity.rs::exact`): **491 ms
+   native**, the larger part of the binary browser `parse+repair` 1852 ms.
+   `connect_exact_edges` builds a `HashMap` with capacity `facets*3/2` for
+   `facets*3` edge entries, so it resizes and rehashes once; pre-sizing to
+   the edge count (and packing the key) is a pure calculation change;
+   expected saving 100–200 ms native and 0.3–0.5 s browser.
+
 ## Plan: streaming 3MF `<vertices>` and `<triangles>` (repair 3)
 
 The present reader stays for the document skeleton: relationships, metadata,
