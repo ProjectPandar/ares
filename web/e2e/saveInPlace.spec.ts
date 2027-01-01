@@ -113,24 +113,30 @@ test("Save as starts a new file and leaves the first one as it was", async ({ pa
   expect(await positions(page, "saved.3mf")).toContain(140);
   expect((await read(page, "opened.3mf")).equals(PROJECT)).toBe(true);
 });
-test("a closed dialog and a refused permission save nothing", async ({ page }) => {
+test("a closed dialog saves nothing", async ({ page }) => {
   await start(page, null);
   await importCube(page);
   await file(page, "Save Project");
   await expect.poll(() => suggested(page)).toHaveLength(1);
   await expect(title(page)).toHaveText(/^\*/);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
-  await page.reload();
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+});
+
+test("a refused permission is reported like a file that cannot be written", async ({ page }) => {
+  await start(page);
   await open(page);
   await page.evaluate(() => {
     FileSystemHandle.prototype.requestPermission = async () => "denied";
   });
   await move(page, 130);
   await file(page, "Save Project");
+  const message = page.getByRole("dialog", { name: "Save project", exact: true });
+  await expect(message).toContainText("Failed to save the project.");
+  await message.getByRole("button", { name: "OK", exact: true }).click();
   await expect(title(page)).toHaveText("*opened.3mf - Ares");
   expect((await read(page, "opened.3mf")).equals(PROJECT)).toBe(true);
 });
+
 test("a file that cannot be written is reported and stays as it was", async ({ page }) => {
   await start(page);
   await open(page);
