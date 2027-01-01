@@ -189,6 +189,23 @@ fn cases() -> Vec<Case> {
     ]);
     h.resting_drop = 5.0;
     result.push(h);
+    for (name, fast) in [("i", true), ("j", false)] {
+        let mut view = case_a();
+        view.name = name;
+        view.volume_to_world = rotated_scaled();
+        let mut layer = gray_layer(0);
+        layer.projection_method = TextureProjectionMethod::ViewProjected;
+        layer.view_project_right = [0.8, 0.6, 0.0];
+        layer.view_project_up = [-0.6, 0.8, 0.0];
+        layer.tile_enabled = false;
+        view.layers = vec![layer];
+        if fast {
+            view.options.v2_max_triangles_k = 0;
+        } else {
+            view.options.v2_max_triangles_k = 5;
+        }
+        result.push(view);
+    }
     result
 }
 
