@@ -72,3 +72,24 @@ test("the Position and Rotate fields of the assembly view show and change only t
   expect(now!.assemble["4"]!.slice(0, 9)).toEqual([0, 1, 0, -1, 0, 0, 0, 0, 1]);
   expect(now!.assemble["4"]![9]).toBeCloseTo(125, 1);
 });
+
+test("the group fields of the assembly view move only the assembly", async ({ page }, info) => {
+  test.setTimeout(240_000);
+  await openProject(page, TWO_GAP);
+  const before = info.outputPath("before.3mf");
+  await downloadProjectFile(page, before);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  const rows = tree(page).locator("[data-object-id]");
+  await rows.first().click();
+  await rows.last().click({ modifiers: ["ControlOrMeta"] });
+  await expect(row(page, "Translate")).toBeVisible();
+  for (const name of ["Scale", "Size"]) await expect(row(page, name)).toHaveCount(0);
+  await type(page, "Translate X", "10");
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  const after = info.outputPath("after.3mf");
+  await downloadProjectFile(page, after);
+  const [old, now] = [before, after].map(transforms);
+  expect(now!.build).toEqual(old!.build);
+  for (const id of ["4", "6"]) expect(now!.assemble[id]![9]! - old!.assemble[id]![9]!).toBeCloseTo(10, 1);
+});
