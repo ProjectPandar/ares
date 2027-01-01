@@ -57,3 +57,8 @@ Inventory of every modal, popup and tool panel reachable from the page. "Tested"
 | Setup wizard | sidebar → Printer preset → Select/Remove printers → Next → Finish | wizard/SetupWizard.tsx, FilamentPage.tsx | yes |
 | Layer tick dialogs | preview layer tick | preview/LayerTickDialogs.tsx | no |
 | All plates stats | preview stats | preview/AllPlatesStats.tsx | no |
+
+## Tool windows and long press
+
+Below 640 px a tool's window stands at the bottom edge so that the finger still reaches the model above it; touch drags move the model, not the window.
+iOS sends no context menu event on a long press, so the app sends `contextmenu` itself after 600 ms of a resting finger and keeps the menu open until the finger leaves.
