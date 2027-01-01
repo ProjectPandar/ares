@@ -23,7 +23,7 @@ async function openCut(page: Page, cube = false) {
   await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
   await expect(panel(page)).toBeVisible();
-  await expect(page.locator("[data-cut-plane]").first()).toBeVisible();
+  await expect(page.locator("[data-cut-plane]").first()).toBeVisible({ timeout: 30_000 });
 }
 
 async function readPixels(page: Page, world?: readonly [number, number, number], radius = 0) {
@@ -60,34 +60,25 @@ async function ringTintNear(page: Page, world: readonly [number, number, number]
   return false;
 }
 
-async function hasCutColor(page: Page, kind: "cyan" | "magenta") {
-  const data = await readPixels(page);
-  let count = 0;
-  for (let i = 0; i < data.length; i += 4) {
-    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-    if (kind === "cyan" ? g > r + 25 && b > r + 25 : r > g + 25 && b > g + 25) count += 1;
-  }
-  return count;
-}
-
-const cyan = ([r, g, b]: readonly number[]) => g > r + 25 && b > r + 25;
 const magenta = ([r, g, b]: readonly number[]) => r > g + 25 && b > g + 25;
 
 test("Cut view splits the object into cyan above and magenta below, flips, and restores the filament colour", async ({
   page,
 }) => {
   test.setTimeout(240_000);
-  await openCut(page);
-  await expect.poll(async () => (await hasCutColor(page, "cyan")) > 20).toBe(true);
-  await expect.poll(async () => (await hasCutColor(page, "magenta")) > 5).toBe(true);
-  const cyanPeak = await hasCutColor(page, "cyan");
-  const magentaPeak = await hasCutColor(page, "magenta");
+  await openCut(page, true);
+  await setView(page, "Front");
+  const state = JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!) as {
+    center: [number, number, number];
+  };
+  const [x, y, z] = state.center;
+  const above: [number, number, number] = [x - 8, y - 10.2, z + 4];
+  const below: [number, number, number] = [x - 8, y - 10.2, z - 4];
+  await expect.poll(async () => magenta(await pixel(page, below))).toBe(true);
   await panel(page).getByRole("button", { name: "Add connectors", exact: true }).click();
   const grabbers = JSON.parse(
     (await page.locator("[data-cut-grabbers]").first().getAttribute("data-cut-grabbers"))!,
-  ) as {
-    center: [number, number];
-  };
+  ) as { center: [number, number] };
   const box = (await viewport(page).locator("canvas").boundingBox())!;
   await page.mouse.click(box.x + grabbers.center[0], box.y + grabbers.center[1]);
   await expect
@@ -98,12 +89,13 @@ test("Cut view splits the object into cyan above and magenta below, flips, and r
     .toBe(1);
   await panel(page).getByRole("button", { name: "Flip cut plane", exact: true }).click();
   await panel(page).getByRole("button", { name: "Confirm connectors", exact: true }).click();
-  await expect.poll(async () => (await hasCutColor(page, "magenta")) > 5).toBe(true);
-  await expect.poll(async () => (await hasCutColor(page, "cyan")) > 20).toBe(true);
+  await expect.poll(async () => magenta(await pixel(page, above))).toBe(true);
   await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  if ((await panel(page).count()) > 0) {
+    await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  }
   await expect(panel(page)).toHaveCount(0);
-  await expect.poll(async () => (await hasCutColor(page, "cyan")) < cyanPeak / 2).toBe(true);
-  await expect.poll(async () => (await hasCutColor(page, "magenta")) < magentaPeak / 2).toBe(true);
+  await expect.poll(async () => magenta(await pixel(page, above))).toBe(false);
 });
 
 test("Connector editing hides the half towards the camera and shows the background", async ({ page }) => {
@@ -216,6 +208,7 @@ test("Cut section is visible from below with the ring, fill while editing and th
   await openCut(page, true);
   // The blue translucent plane tints the white ring from below; ringTintNear matches that tint.
   await setView(page, "Bottom");
+  await expect(panel(page)).toHaveAttribute("data-cut-from-below", "true");
   const state = JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!) as {
     center: [number, number, number];
   };

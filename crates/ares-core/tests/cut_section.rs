@@ -223,6 +223,11 @@ fn sunk_cube_tilted_from_below_has_no_fill_below_the_bed() {
     for degrees in [[90.0, 0.0, 0.0], [45.0, 0.0, 0.0]] {
         session.cut_plane_set_rotation(degrees).unwrap();
         let section = session.cut_section(true, true).unwrap();
+        assert!(!section.fill.is_empty(), "no fill at {degrees:?}");
+        if degrees[0] == 90.0 {
+            let area = area_of(&section.fill);
+            assert!((area - 300.0).abs() < 1.0, "90 degree fill area {area}");
+        }
         for p in section
             .fill
             .as_chunks::<9>()
