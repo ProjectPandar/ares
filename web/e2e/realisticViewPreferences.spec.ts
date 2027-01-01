@@ -36,7 +36,8 @@ test("Graphics has the S1 Realistic View rows with the 2.5.5 defaults and no ine
   await expect(phong).toBeChecked();
   await expect(fxaa).not.toBeChecked();
   await expect(ssao).not.toBeChecked();
-  await expect(dialog.getByRole("checkbox", { name: "Enable in Preview", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox", { name: "Enable in Preview", exact: true })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "Glossy toolpaths", exact: true })).toBeChecked();
   await expect(dialog.getByRole("heading", { name: "Realistic View", exact: true })).toBeVisible();
 });
 
@@ -79,11 +80,19 @@ test("Smooth normals and Phong shading persist in preferences and malformed valu
         smoothNormals: prefs.smoothNormals,
         phongShading: prefs.phongShading,
         realisticPreview: prefs.realisticPreview,
+        realisticGloss: prefs.realisticGloss,
         fxaaEnabled: prefs.fxaaEnabled,
         phongSsao: prefs.phongSsao,
       };
     }),
-  ).toEqual({ smoothNormals: true, phongShading: false, realisticPreview: false, fxaaEnabled: true, phongSsao: true });
+  ).toEqual({
+    smoothNormals: true,
+    phongShading: false,
+    realisticPreview: false,
+    realisticGloss: true,
+    fxaaEnabled: true,
+    phongSsao: true,
+  });
   await page.reload();
   await ready(page);
   dialog = await openGraphics(page);
