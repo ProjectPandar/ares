@@ -6,13 +6,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::BoundingBoxf3;
 use crate::geometry::{Polygon, intersection_polygons_paths};
 use crate::{DynamicPrintConfig, OrcaInt, Transform3d};
+use serde::{Deserialize, Serialize};
 
 /// `MAXIMUM_EXTRUDER_NUMBER` (`libslic3r.h:70`).
 const MAXIMUM_EXTRUDER_NUMBER: i32 = 64;
 
 /// `ImexRole` with its on-disk letters (`IMEXHelpers.hpp:345-372`).
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum ImexRole {
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImexRole {
     Primary,
     Copy,
     Mirror,
