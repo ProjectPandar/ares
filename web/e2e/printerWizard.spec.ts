@@ -97,8 +97,9 @@ test("the setup wizard installs printer models with every nozzle and their defau
   await settled(page);
 
   const printer = "MyKlipper 0.4 nozzle";
+  const { preferences: _preferences, ...firstRun } = FIRST_RUN_CONFIG;
   expect(await storedConfig(page)).toEqual({
-    ...FIRST_RUN_CONFIG,
+    ...firstRun,
     printers: {
       ...FIRST_RUN_CONFIG.printers,
       [printer]: {

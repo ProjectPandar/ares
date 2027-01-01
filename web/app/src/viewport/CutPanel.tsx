@@ -4,6 +4,7 @@ import { cutFrame, useCutPlane } from "../state/cutPlane";
 import { cutObject, cutObjectToParts, cutObjectWithConnectors, cutObjectWithGroove } from "../state/cutOps";
 import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import { useApp } from "../state/store";
+import { lengthFromDisplay, lengthToDisplay } from "../state/units";
 import { ConnectorPanel } from "./ConnectorPanel";
 import { NumberField } from "./NumberField";
 import { CutWarnings } from "./CutWarnings";
@@ -127,21 +128,27 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
       void closePlane();
     };
   }, [object, instance, openPlane, closePlane, setPlaneError]);
+  const useInches = useApp((state) => state.useInches);
   const edit = (action: () => Promise<void>) => {
     setError(null);
     setPlaneError(null);
     action().catch((failure: Error) => setError(failure.message));
   };
-  const number = (label: string, value: number, apply: (next: number) => Promise<void>) => (
-    <NumberField
-      label={label}
-      value={value}
-      step={0.01}
-      disabled={busy || !plane}
-      unit={label.startsWith("Cut rotation") ? "°" : "mm"}
-      onChange={(next) => edit(() => apply(next))}
-    />
-  );
+  const number = (label: string, value: number, apply: (next: number) => Promise<void>) => {
+    const length = !label.includes("angle") && label !== "Dovetail count" && !label.startsWith("Cut rotation");
+    return (
+      <NumberField
+        label={label}
+        value={length ? lengthToDisplay(value, useInches) : value}
+        step={0.01}
+        disabled={busy || !plane}
+        unit={
+          length ? (useInches ? "in" : "mm") : label.startsWith("Cut rotation") || label.includes("angle") ? "°" : "mm"
+        }
+        onChange={(next) => edit(() => apply(length ? lengthFromDisplay(next, useInches) : next))}
+      />
+    );
+  };
   const atInitial =
     !plane ||
     (plane.center.every((value, axis) => value === plane.initialCenter[axis]) &&
@@ -308,7 +315,12 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
                 <div className="cut-size">
                   <span>Size</span>
                   <span>
-                    {[0, 1, 2].map((axis) => (plane.boundsMax[axis] - plane.boundsMin[axis]).toFixed(2)).join(" x ")} mm
+                    {[0, 1, 2]
+                      .map((axis) =>
+                        lengthToDisplay(plane.boundsMax[axis] - plane.boundsMin[axis], useInches).toFixed(2),
+                      )
+                      .join(" x ")}{" "}
+                    {useInches ? "in" : "mm"}
                   </span>
                 </div>
                 {number("Cut position", plane.center[2], (value) =>

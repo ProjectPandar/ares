@@ -263,9 +263,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   // A disabled item keeps the menu open and does nothing; a click reaches it although Playwright
   // treats it as not enabled.
   await fileButton.click();
-  await item("File", "Export").hover();
-  await item("Export", "Export Preset Bundle…").click({ force: true });
-  await expect(menu("Export")).toBeVisible();
+  await item("File", "Save Project").click({ force: true });
+  await expect(menu("File")).toBeVisible();
   await status.click();
   expect(downloads).toEqual([button.suggestedFilename(), fromMenu.suggestedFilename()]);
 
@@ -274,6 +273,10 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   expect(await configs.element().getAttribute("data-testid")).toBe("preset-import-input");
   expect(configs.isMultiple()).toBe(true);
   await configs.setFiles(PRESET);
+  const resultNotice = page.getByRole("dialog", { name: "Import result", exact: true });
+  await expect(resultNotice).toBeVisible({ timeout: 30_000 });
+  await resultNotice.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(resultNotice).toHaveCount(0);
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   const userPrinter = page
     .getByRole("listbox", { name: "Printer preset", exact: true })
