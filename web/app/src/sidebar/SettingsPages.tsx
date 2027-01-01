@@ -33,8 +33,6 @@ interface RowContext {
   supportReset?: boolean;
   /** The active printer name for the dependency dialog's printer technology filter. */
   printer?: string;
-  /** The edited preset name, so the dependency All state is per preset and slot. */
-  presetName?: string;
 }
 
 /**
@@ -368,12 +366,7 @@ export function SettingsPages({
   const overrides = context?.overrides;
   const values = useMemo(() => (baseValues ? { ...baseValues, ...(overrides ?? {}) } : {}), [baseValues, overrides]);
   const [title, setTitle] = useState(pages[0].title);
-  const presetSlot = context?.slot ?? 0;
-  const filamentIds = values.filament_settings_id ?? context?.values.filament_settings_id;
-  const presetName =
-    context?.presetName ??
-    (Array.isArray(filamentIds) ? String(filamentIds[presetSlot] ?? "") : String(filamentIds ?? ""));
-  const compatKey = JSON.stringify([presetName, presetSlot, values.compatible_printers, values.compatible_prints]);
+  const compatKey = JSON.stringify([values.compatible_printers, values.compatible_prints]);
   const [compatState, setCompatState] = useState<{ key: string; values: Record<string, boolean> }>({
     key: "",
     values: {},

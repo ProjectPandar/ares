@@ -282,7 +282,6 @@ export function SettingsDialog({
                 values: printer ? values : { ...values, ...ruleEdits },
                 slot: printer ? undefined : slot,
                 printer: selection?.printer ?? undefined,
-                presetName: typeof name === "string" ? name : undefined,
                 ...(editable
                   ? {
                       overrides: printer ? draft : { ...(project ? overrides : {}), ...draft },

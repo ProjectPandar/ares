@@ -1,7 +1,8 @@
 import type { OptionValue } from "@ares-slicer/wasm";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { OrcaIcon } from "../shell/icons";
+import { useMenuDismiss } from "../shell/useMenuDismiss";
 import { presetCatalog } from "../state/presets";
 import "./presetDependencies.css";
 
@@ -33,6 +34,7 @@ function CompatibleDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const menuRoot = useRef<HTMLDivElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const copy = COPY[kind];
   const [choices, setChoices] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,19 +45,8 @@ function CompatibleDialog({
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !menuRoot.current?.contains(event.target as Node))
-        setMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [menuOpen]);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  useMenuDismiss(menuOpen, menuRoot, menuButton, closeMenu);
   useEffect(() => {
     let stale = false;
     void presetCatalog()
@@ -159,6 +150,7 @@ function CompatibleDialog({
           )}
           <div className="dependency-menu" ref={menuRoot}>
             <button
+              ref={menuButton}
               type="button"
               className="dependency-menu-button"
               aria-label="Filter"

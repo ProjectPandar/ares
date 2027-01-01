@@ -127,8 +127,15 @@ test("filter menu Select visible stores only the matching printers", async ({ pa
   await search.fill("P1S");
   await expect(chooser.getByRole("button", { name: "All", exact: true })).toHaveCount(0);
   await expect(chooser.getByRole("button", { name: "None", exact: true })).toHaveCount(0);
-  await chooser.getByRole("button", { name: "Filter", exact: true }).click();
+  const filterButton = chooser.getByRole("button", { name: "Filter", exact: true });
+  await filterButton.click();
   const menu = chooser.getByRole("menu", { name: "Filter", exact: true });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(chooser).toBeVisible();
+  await filterButton.click();
+  await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Select All", exact: true })).toBeDisabled();
   await expect(menu.getByRole("menuitem", { name: "Deselect All", exact: true })).toBeDisabled();
   const selectVisible = menu.getByRole("menuitem", { name: "Select visible", exact: true });
@@ -149,46 +156,4 @@ test("filter menu Select visible stores only the matching printers", async ({ pa
   const printers = document?.compatible_printers as string[];
   expect(printers.length).toBeGreaterThan(0);
   expect(printers.every((name) => name.startsWith("Bambu Lab P1S"))).toBe(true);
-});
-
-test("All is keyed by the filament preset and slot", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("import-input").setInputFiles(cube);
-  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
-  await expertMode(page);
-  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("tab", { name: "Dependencies", exact: true }).click();
-  const all = dialog.locator('[data-option="compatible_printers"]').getByRole("checkbox", {
-    name: "All",
-    exact: true,
-  });
-  await expect(all).toBeChecked();
-  await all.uncheck();
-  await expect(all).not.toBeChecked();
-  await page.evaluate(() => {
-    const button = Array.from(document.querySelectorAll("button")).find(
-      (element) => element.getAttribute("aria-label") === "Filament 1 preset",
-    ) as HTMLElement | undefined;
-    button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-  await page.waitForFunction(
-    () =>
-      Array.from(document.querySelectorAll('[role="option"]')).some(
-        (option) => option.textContent?.trim() === "Generic PETG @System",
-      ),
-    undefined,
-    { timeout: 5000 },
-  );
-  await page.evaluate(() => {
-    const option = Array.from(document.querySelectorAll('[role="option"]')).find(
-      (element) => element.textContent?.trim() === "Generic PETG @System",
-    ) as HTMLElement | undefined;
-    option?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-  await expect(dialog.locator("header p")).toHaveText("Generic PETG @System");
-  await expect(all).toBeChecked();
 });
