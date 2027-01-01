@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { enterAssembly, tree } from "./assemblyPage";
+import { enterAssembly, host, tree } from "./assemblyPage";
 
 const GAP = fileURLToPath(new URL("../../tests/parity/mixed-filament-runtime/multi-gap-control.3mf", import.meta.url));
 const CUBE = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
@@ -18,6 +18,20 @@ test("Assembly Info shows the selected part size and volume and follows the expl
   await expect(info(page)).toContainText("1000.00");
   await expect(info(page)).toContainText("Size:");
   await expect(info(page)).toContainText("10.00 x 10.00 x 10.00");
+  await page.keyboard.press("Escape");
+  await expect(info(page)).toHaveCount(0);
+  // get_bounding_box() is world-aligned (GLCanvas3D.cpp:11920-11927) even with Object coordinates.
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  await tree(page).locator("[data-object-id]").first().click();
+  const rotate = page.getByRole("textbox", { name: "Rotate (relative) Z", exact: true });
+  await rotate.fill("45");
+  await rotate.press("Enter");
+  await page.getByRole("combobox", { name: "Coordinate system" }).selectOption("object");
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await tree(page).locator("[data-object-id]").first().click();
+  await expect(info(page)).toContainText("2000.00");
+  await expect(info(page)).toContainText("14.14 x 14.14 x 10.00");
   await page.keyboard.press("Escape");
   await expect(info(page)).toHaveCount(0);
 

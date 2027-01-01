@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { enterAssembly, picks, tree } from "./assemblyPage";
+import { enterAssembly, host, picks, tree } from "./assemblyPage";
 import { pixel } from "./pixels";
 import { shownTab } from "./shownTab";
 import { expectNoOverlap } from "./touch";
@@ -118,8 +118,9 @@ test("assembly controls keep apart at desktop and phone widths", async ({ page }
     { width: 1200, height: 850 },
     { width: 390, height: 844 },
   ]) {
+    const previous = (await host(page).locator("canvas").boundingBox())!.width;
     await page.setViewportSize(size);
-    await page.waitForTimeout(200);
+    await expect.poll(async () => (await host(page).locator("canvas").boundingBox())!.width).not.toBe(previous);
     await expectNoOverlap(
       page,
       ["menu/toolbar"],

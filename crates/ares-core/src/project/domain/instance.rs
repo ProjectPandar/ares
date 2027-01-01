@@ -1,5 +1,5 @@
 use super::{Project, Transform3d};
-use crate::plater::transformation::{scaling_factor, with_scaling_factor};
+use crate::plater::transformation::{rotation, scaling_factor, with_rotation, with_scaling_factor};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum InstanceLabel {
@@ -260,6 +260,21 @@ impl Project {
             .assemble()
             .unwrap_or((Transform3d::IDENTITY, [0.0; 3]));
         placed.set_assemble((with_scaling_factor(assemble, scaling), offset));
+    }
+
+    /// Rotation edits also turn the assemble frame, so the assembly view shows the turned part.
+    pub(crate) fn update_instance_assemble_rotation(
+        &mut self,
+        object: usize,
+        instance: usize,
+        transform: Transform3d,
+    ) {
+        let angles = rotation(transform);
+        let placed = &mut self.objects[object].instances[instance];
+        let (assemble, offset) = placed
+            .assemble()
+            .unwrap_or((Transform3d::IDENTITY, [0.0; 3]));
+        placed.set_assemble((with_rotation(assemble, angles), offset));
     }
 }
 

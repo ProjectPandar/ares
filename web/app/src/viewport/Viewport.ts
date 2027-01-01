@@ -728,22 +728,19 @@ export class Viewport {
   }
 
   /** The selected volumes' world-aligned box size in the assembly view (`GLCanvas3D.cpp:11920-11934`). */
-  assemblyInfoSize(
-    scene: Scene | null,
-    targets: readonly FilamentSelection[],
-    coordinates: CoordinateType,
-    ratio: number,
-    mode: "object" | "part",
-  ): [number, number, number] | null {
-    if (!this.#assembleView || !scene || !Number.isFinite(ratio) || (mode !== "object" && mode !== "part")) return null;
-    const keys = selectionTransform(scene, targets)?.keys;
+  assemblyInfoSize(): [number, number, number] | null {
+    if (!this.#assembleView) return null;
+    const scene = this.#loadedScene;
+    const keys =
+      this.#selectionTransform?.keys ?? (scene ? selectionTransform(scene, this.#selectionTargets)?.keys : undefined);
     if (!keys || keys.length === 0) return null;
     this.#models.updateMatrixWorld(true);
-    const selected = orientedBox(this.#models, keys, coordinates);
+    const selected = orientedBox(this.#models, keys, "world");
     if (!selected) return null;
     const size = selected.box.max.clone().sub(selected.box.min);
     return [size.x, size.y, size.z];
   }
+
   setSinkingContours(
     contours: readonly { object: number; volume: number; instance: number; vertices: Float32Array }[] | null,
   ) {
