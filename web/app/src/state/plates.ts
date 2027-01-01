@@ -190,6 +190,7 @@ export async function lockPlate(index: number, locked: boolean) {
 }
 
 type Vec3 = [number, number, number];
+const editFrame = () => (useApp.getState().assembleView ? "assemble" : "prepare");
 
 /** One `transformSelection` call for a whole selection (Selection::translate/rotate/scale_and_translate). */
 export async function transformSelection(
@@ -197,7 +198,7 @@ export async function transformSelection(
   keys: readonly number[],
   operation: SelectionTransformOperation,
 ) {
-  await runSnapshottedEdit((plater) => plater.transformSelection(mode, keys, operation));
+  await runSnapshottedEdit((plater) => plater.transformSelection(mode, keys, operation, editFrame()));
 }
 
 /** A Group operations field edit: one snapshot and one `transformSelection` call (`GizmoObjectManipulation.cpp:317-470`). */
@@ -207,12 +208,19 @@ export async function editSelectionTransform(
   operation: SelectionTransformOperation,
   snapshot: string,
 ) {
-  await runPlaterEdit((plater) => plater.transformSelection(mode, keys, operation), { snapshot });
+  await runPlaterEdit((plater) => plater.transformSelection(mode, keys, operation, editFrame()), { snapshot });
 }
 
 /** A canvas drag or move gizmo drag's total (Selection::translate, then GLCanvas3D::do_move). */
 export async function moveInstance(target: InstanceRef, displacement: Vec3, coordinates: CoordinateType = "world") {
-  await runSnapshottedEdit((plater) => plater.translate(target.object, target.instance, displacement, coordinates));
+  await runSnapshottedEdit((plater) =>
+    plater.transformSelection(
+      "instance",
+      [target.object, 0, target.instance],
+      { kind: "translate", displacement, coordinates },
+      editFrame(),
+    ),
+  );
 }
 
 /** The instance's bounding sphere: the rotate gizmo's rings and the pivot of its drags (`Selection::get_bounding_sphere`). */
@@ -222,7 +230,14 @@ export function boundingSphere(target: InstanceRef) {
 
 /** A rotate gizmo drag's total or a relative rotation, about world axes in radians (Selection::rotate, then GLCanvas3D::do_rotate). */
 export async function rotateInstance(target: InstanceRef, radians: Vec3) {
-  await runSnapshottedEdit((plater) => plater.rotate(target.object, target.instance, radians));
+  await runSnapshottedEdit((plater) =>
+    plater.transformSelection(
+      "instance",
+      [target.object, 0, target.instance],
+      { kind: "rotate", radians },
+      editFrame(),
+    ),
+  );
 }
 
 /** One undo snapshot for a keyboard selection move (`GLCanvas3D::apply_selection_move`). */
@@ -233,12 +248,13 @@ export async function translateInstances(
 ) {
   if (!keys.length) return;
   await runPlaterEdit(
-    async (plater) => {
-      let layout: PlaterLayout | null = null;
-      for (const [object, instance] of keys)
-        layout = await plater.translate(object, instance, displacement, coordinates);
-      return layout;
-    },
+    (plater) =>
+      plater.transformSelection(
+        "instance",
+        keys.flatMap(([object, instance]) => [object, 0, instance]),
+        { kind: "translate", displacement, coordinates },
+        editFrame(),
+      ),
     { snapshot: "Tool move" },
   );
 }
@@ -247,11 +263,13 @@ export async function translateInstances(
 export async function rotateInstances(keys: readonly InstanceKey[], radians: Vec3) {
   if (!keys.length) return;
   await runPlaterEdit(
-    async (plater) => {
-      let layout: PlaterLayout | null = null;
-      for (const [object, instance] of keys) layout = await plater.rotate(object, instance, radians);
-      return layout;
-    },
+    (plater) =>
+      plater.transformSelection(
+        "instance",
+        keys.flatMap(([object, instance]) => [object, 0, instance]),
+        { kind: "rotate", radians },
+        editFrame(),
+      ),
     { snapshot: "Tool Rotate" },
   );
 }

@@ -24,6 +24,7 @@ export function NumberField({
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const formatted = Number.isFinite(value) ? value.toFixed(2) : "";
+  // What is being typed stays until Enter or blur, even when an earlier edit's reply arrives.
   const shown = draft ?? formatted;
   return (
     <label className="cut-field">

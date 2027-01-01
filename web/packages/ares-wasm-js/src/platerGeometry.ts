@@ -51,12 +51,14 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     mode: SelectionMode,
     keys: readonly number[],
     operation: SelectionTransformOperation,
+    frame: "prepare" | "assemble" = "prepare",
   ): Promise<PlaterLayout> {
     return this.edit({
       op: "transformSelection",
       mode,
       keys: [...keys],
       operation,
+      frame,
     });
   }
 

@@ -71,6 +71,7 @@ export type PlaterEdit =
       mode: SelectionMode;
       keys: readonly number[];
       operation: SelectionTransformOperation;
+      frame?: "prepare" | "assemble";
     }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
   | { op: "scaleToFit"; object: number; instance: number }
