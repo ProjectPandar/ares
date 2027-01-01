@@ -154,12 +154,9 @@ pub(super) fn finish_selected(
 
 #[cfg(not(target_os = "linux"))]
 pub(super) fn finish_selected(
-    (args_diag, warnings, diagnostics, strict_mode, slicedata): (
+    (args_diag, diagnostics): (
         &mut crate::diagnostics::DiagnosticLog,
-        &mut crate::PositionalWarnings,
         std::cell::RefCell<crate::diagnostics::DiagnosticLog>,
-        bool,
-        Option<&Path>,
     ),
     (timer, output, plate, sliced_plate): (
         Option<crate::direct_stl::time_limit::SliceTimer>,
@@ -168,9 +165,8 @@ pub(super) fn finish_selected(
         &SlicedPlate,
     ),
     (upward_machines, downward_machines): (&[String], &[String]),
-    report_only: bool,
+    slicedata: Option<&Path>,
 ) -> Result<(), CliFailure> {
-    let _ = (warnings, strict_mode, report_only);
     finish_selected_prelude(
         (args_diag, diagnostics),
         (timer, output, plate, sliced_plate),
