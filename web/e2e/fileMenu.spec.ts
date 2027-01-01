@@ -265,8 +265,11 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await fileButton.click();
   await item("File", "Export").hover();
   await item("Export", "Export Preset Bundle…").click({ force: true });
-  await expect(menu("Export")).toBeVisible();
-  await status.click();
+  const bundleDialog = page.getByRole("dialog", { name: "Export Preset Bundle", exact: true });
+  await expect(bundleDialog).toBeVisible();
+  await expect(menu("File")).toHaveCount(0);
+  await bundleDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(bundleDialog).toHaveCount(0);
   expect(downloads).toEqual([button.suggestedFilename(), fromMenu.suggestedFilename()]);
 
   // Import Configs… opens the preset input with its accepted types.

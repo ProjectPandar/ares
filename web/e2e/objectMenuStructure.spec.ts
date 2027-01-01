@@ -173,7 +173,7 @@ test("Instances, Transform, Modify and More open as submenus with the original r
       "Modify",
       ["Split:", "To Objects", "To Parts", "-", "Simplify Model", "Subdivision mesh (Lost color)", "-", "Fix Model"],
     ],
-    ["More", ["Replace 3D file...", "Replace all with 3D files...", "Export as one STL..."]],
+    ["More", ["Replace 3D file...", "Replace all with 3D files...", "Export as one STL...", "Export as one DRC..."]],
   ] as const) {
     await menu.getByRole("menuitem", { name: label, exact: true }).click();
     expect(await rows(page.getByRole("menu", { name: label, exact: true }))).toEqual(expected);

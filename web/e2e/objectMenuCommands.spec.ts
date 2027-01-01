@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { clickCanvas, project, volumeWorldPoint } from "./cameraProjection";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
 
@@ -103,17 +104,12 @@ test("Delete on a copy removes one copy, not the object", async ({ page }) => {
 
 test("while slicing Delete, Clone and Mirror are disabled", async ({ page }) => {
   test.setTimeout(300_000);
+  await page.addInitScript(installReplyHold, "platerSliceWithProfiles");
   await load(page);
-  await page.evaluate(() => {
-    const slice = [...document.querySelectorAll("nav button")].find(
-      (button) => button.textContent?.trim() === "Slice plate",
-    ) as HTMLButtonElement;
-    slice.click();
-    const row = document.querySelectorAll(".object-row[data-object-id]")[1]!;
-    row.dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: 300, clientY: 300 }),
-    );
-  });
+  await holdReplies(page);
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slicing");
+  await objectRows(page).nth(1).click({ button: "right" });
   const menu = objectMenu(page);
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Delete", exact: true })).toBeDisabled();
@@ -124,6 +120,7 @@ test("while slicing Delete, Clone and Mirror are disabled", async ({ page }) => 
       .getByRole("menu", { name: "Transform", exact: true })
       .getByRole("menuitem", { name: "Along X Axis", exact: true }),
   ).toBeDisabled();
+  await releaseReplies(page);
 });
 
 test("Edit Process Settings only switches the Objects scope on", async ({ page }) => {
