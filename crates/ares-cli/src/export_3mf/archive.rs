@@ -50,6 +50,15 @@ pub(super) fn publish(output: &Path, bytes: &[u8], log: &mut DiagnosticLog) -> b
     }
     let Ok(mut file) = fs::File::create_new(staged) else {
         log.error(format_args!(
+            "error_code 65550, description: Failed to detect any supported platform"
+        ));
+        log.error(format_args!(
+            "glfwInit return error, Error code: 65550, Error: Failed to detect any supported platform"
+        ));
+        log.error(format_args!(
+            "OpenGL context unavailable; skip thumbnail generating"
+        ));
+        log.error(format_args!(
             "_save_model_to_file:6460, Unable to open the file"
         ));
         log.error(format_args!("Unable to open the file{}", staged.display()));

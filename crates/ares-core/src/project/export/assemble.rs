@@ -278,6 +278,7 @@ pub fn export_assembled_project_3mf(
             validate_post_process: false,
             validate_config: true,
             validate_loaded_config: true,
+            stop_after_validation: false,
             skip_modified_gcodes: false,
             allow_mix_temp: context.allow_mix_temp(),
             cli: true,

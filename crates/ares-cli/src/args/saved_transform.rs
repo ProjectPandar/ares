@@ -68,29 +68,21 @@ impl SavedTransformArgs {
         })
     }
 
-    /// `OrcaSlicer.cpp:5143-5148`: non-positive or non-finite `--scale` exits with `CLI_INVALID_PARAMS`.
-    pub(crate) fn validate_scale(
-        &self,
-        _report: &std::path::Path,
-    ) -> Result<(), crate::failure::CliFailure> {
-        if self.invalid_scale_ratio().is_some() {
-            return Err(crate::failure::CliFailure::invalid_parameters(
-                #[cfg(target_os = "linux")]
-                _report,
-                String::new(),
-            ));
-        }
-        Ok(())
-    }
-
     fn resolve_order(
         &mut self,
         matches: &ArgMatches,
         ground: Vec<(usize, Result<GroundFace, String>)>,
-        (convert_unit, assemble, repair, orient): (bool, bool, bool, Option<u8>),
+        (convert_unit, assemble, repair, orient, repetitions): (
+            bool,
+            bool,
+            bool,
+            Option<u8>,
+            Option<i32>,
+        ),
     ) {
         use CliSavedProjectTransform::{
-            Assemble, ConvertUnit, Ground, Orient, Repair, RotateX, RotateY, RotateZ, Scale,
+            Assemble, ConvertUnit, Ground, Orient, Repair, Repetitions, RotateX, RotateY, RotateZ,
+            Scale,
         };
         // Config.cpp:1865–1872,1910–1917 keeps the first key position and the last scalar.
         let mut indexed: Vec<_> = [
@@ -121,6 +113,11 @@ impl SavedTransformArgs {
             && let Some(position) = matches.index_of("orient")
         {
             indexed.push((Orient(mode == 1), position));
+        }
+        if let Some(count) = repetitions
+            && let Some(position) = matches.index_of("repetitions")
+        {
+            indexed.push((Repetitions(count), position));
         }
         indexed.sort_unstable_by_key(|&(_, position)| position);
         self.ordered = indexed
@@ -200,6 +197,7 @@ pub(super) fn resolve_route(cli: &mut Cli, matches: &ArgMatches) {
             cli.command.is_none() && args.assemble,
             cli.command.is_none() && args.repair == Some(true),
             cli.command.is_none().then_some(args.orient).flatten(),
+            cli.command.is_none().then_some(args.repetitions).flatten(),
         ),
     );
 }

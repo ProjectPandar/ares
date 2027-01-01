@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
+mod cli;
 mod metadata;
+mod repetitions;
 
 use super::{ImportScope, Project};
 use crate::options::json_deserialize::with_overrides::deserialize_config_values_ref_with_overrides;

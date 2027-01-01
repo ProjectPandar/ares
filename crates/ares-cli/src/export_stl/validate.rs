@@ -122,17 +122,6 @@ impl ExportPresets {
                 .map_err(std::io::Error::other)?);
         }
         let resources = crate::installed_resources::resolve(None)?;
-        diagnostics.project_vendors(
-            Some(&source),
-            (
-                &as_load_settings_files(&self.settings),
-                // Vendor lookup indexes the original slots, including empty labels.
-                &as_load_settings_files(&self.filaments),
-                Some(&self.sources),
-            ),
-            (None, None, false),
-            Some(&resources),
-        );
         let machine = crate::compatible_machine::read_machine_full(Some(&source), &resources)?;
         Ok(source
             .select(UpwardMachineInput::FetchOriginal(machine.as_deref()))
