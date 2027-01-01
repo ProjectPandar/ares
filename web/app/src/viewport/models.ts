@@ -94,10 +94,7 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
       group.matrixAutoUpdate = false;
       group.matrix.fromArray(instance.matrix);
       group.userData.objectId = object.id;
-      group.userData.ref = {
-        object: objectIndex,
-        instance: instanceIndex,
-      } satisfies InstanceRef;
+      group.userData.ref = { object: objectIndex, instance: instanceIndex } satisfies InstanceRef;
       for (const { volume, volumeIndex, geometry } of geometries) {
         const mesh = new THREE.Mesh(geometry, materials.get(volume.type, false, volume.effectiveFilament));
         mesh.matrixAutoUpdate = false;

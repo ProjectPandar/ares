@@ -1,4 +1,4 @@
-use super::{NO_EDITS, PlaterSession};
+use super::{PlaterEdits, PlaterSession};
 use crate::PlatePictures;
 use crate::project::Project;
 use crate::project::export::{ProjectExportMode, ProjectExtras, write_plater_project};
@@ -269,12 +269,20 @@ impl PlaterSession {
             placement: Placement::None,
             ..request.request()
         };
+        let edits = PlaterEdits {
+            slot_changes: self.slot_changes.clone(),
+            ..PlaterEdits::default()
+        };
         crate::profiles::with_edited_profile_source(
             self.source(),
             (request, composition),
-            &NO_EDITS,
+            &edits,
             |source| {
+                let refreshed = source.profile.is_none();
                 let mut project = crate::project_slice::load_profile_project(&source)?;
+                if refreshed {
+                    project.replay_slot_options(&edits.slot_changes)?;
+                }
                 let embedded = crate::profiles::project_embedded_presets(&catalog_json)?;
                 let existing = &mut project.documents_mut().project_presets;
                 for preset in embedded {
@@ -288,7 +296,6 @@ impl PlaterSession {
                         .as_ref()
                         .map(super::nozzle_stats::NozzleStats::wire),
                 );
-                project.replay_slot_options(&self.slot_changes)?;
                 work(&project)
             },
         )

@@ -10,8 +10,8 @@ pub(super) fn drop_compatible_printers(dirty: &mut [String]) -> Result<bool, Sli
     let Some(column) = dirty.first_mut() else {
         return Ok(false);
     };
-    let mut keys =
-        crate::options::unescape_strings_cstyle(column).map_err(SliceError::InvalidInput)?;
+    let (mut keys, _) =
+        crate::options::model_config_deserialize::wire::decode_string_vector_prefix(column);
     let Some(index) = keys.iter().position(|key| key == "compatible_printers") else {
         return Ok(false);
     };

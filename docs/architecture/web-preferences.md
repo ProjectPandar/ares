@@ -36,7 +36,7 @@ Classes: **(a)** already stored in the browser's `StoredConfig` (`web/app/src/st
 | General / Project | Auto backup | `backup_switch`, `backup_interval` | true, `10` sec | `Preferences.cpp:1755,881-1004`; `MainFrame.cpp:786-788`; `AppConfig.cpp:645-650` | (c) no project backup timer in the browser |
 | General / Project | Maximum recent files | `max_recent_count` | `18` | `Preferences.cpp:1758-1764`; `MainFrame.cpp:448`; `AppConfig.cpp:629` | (c) no recent-file menu |
 | General / Project | Add STL/STEP files to recent files list | `recent_models` | `0` | `Preferences.cpp:1765`; `Plater.cpp:19104,19127`; `AppConfig.cpp:633` | (c) no recent-file menu |
-| General / Project | Don't warn when loading 3MF with modified G-code | `no_warn_when_modified_gcodes` | false | `Preferences.cpp:1768`; `Plater.cpp:9590-9607`; `web/app/src/state/actions.ts:127` (`loadWarning` shown by `shell/LoadWarning.tsx:1-15`) | no meaning in browser yet: 3MF open has no modified-G-code preset validation warning; left out |
+| General / Project | Don't warn when loading 3MF with modified G-code | `no_warn_when_modified_gcodes` | false | `Preferences.cpp:1768`; `Plater.cpp:9590-9622`; `docs/architecture/web-project-preset-warning.md`; `web/app/src/state/preferences.ts`; `shell/ProjectPresetWarningDialog.tsx` | (b) wired: suppresses the open-time Modified G-code / Customized Preset question; the dialog's Don't show again checkbox writes the same preference |
 | General / Project | Show options when importing STEP file | `enable_step_mesh_setting` | true | `Preferences.cpp:1771-1776`; `Plater.cpp:9837`; `GUI_ObjectList.cpp:2461`; `web/app/src/state/stepImport.ts:1-46`; `shell/StepMeshDialog.tsx:31-176` | (b) wired: false imports with saved STEP defaults; dialog toggle stored |
 | General / Project | STEP importing: linear deflection | `linear_deflection` | `0.003` mm | `Preferences.cpp:1777`; `Plater.cpp:9806`; `web/app/src/state/stepImport.ts:18-46` | (a) stored in `stepImport` |
 | General / Project | STEP importing: angle deflection | `angle_deflection` | `0.5` | `Preferences.cpp:1780`; `Plater.cpp:9808`; `web/app/src/state/stepImport.ts:18-46` | (a) stored in `stepImport` |
@@ -160,7 +160,7 @@ Classes: **(a)** already stored in the browser's `StoredConfig` (`web/app/src/st
 
 - Graphics / G-code Preview: `preview_dim_previous_layers`, `preview_dim_previous_layers_brightness`, `preview_translucent_filaments`.
 - Control / Camera: `camera_navigation_style`, `camera_orbit_mult`, `zoom_to_mouse`, `use_free_camera`, `reverse_mouse_wheel_zoom`, `left_mouse_drag_action`, `middle_mouse_drag_action`, `right_mouse_drag_action`.
-- Control / Behavior, Slicing and General / Preset, Project `b` items still one-way: `enable_step_mesh_setting`, `no_warn_when_modified_gcodes`, `enable_primitive_size_dialog`, `remember_print_action`, `remember_printer_config`, `group_filament_presets`, `filaments_area_preferred_count`, `use_inches`, `default_page`, `export_sources_full_pathnames`.
+- Control / Behavior, Slicing and General / Preset, Project `b` items still one-way: `enable_step_mesh_setting`, `enable_primitive_size_dialog`, `remember_print_action`, `remember_printer_config`, `group_filament_presets`, `filaments_area_preferred_count`, `use_inches`, `default_page`, `export_sources_full_pathnames`.
 - `keep_painting`: field is `StoredConfig.keepPainting` (`keepPaintingAfterMeshChange()`), wired there to Fix Model; this branch has no Fix Model path, so no switch is shown yet.
 
 ## Units (`use_inches`)

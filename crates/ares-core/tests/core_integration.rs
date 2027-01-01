@@ -248,6 +248,8 @@ mod template_errors_surface_upstream_format;
 mod three_mf_import;
 #[path = "vendor_nameless_include.rs"]
 mod vendor_nameless_include;
+#[path = "vendor_variant_chain.rs"]
+mod vendor_variant_chain;
 #[path = "version_identity.rs"]
 mod version_identity;
 
@@ -286,6 +288,9 @@ mod plate_notices;
 mod print_volume_object_state;
 #[path = "zip_archive_reader.rs"]
 mod zip_archive_reader;
+
+#[path = "opened_mixed_filament_growth.rs"]
+mod opened_mixed_filament_growth;
 
 #[path = "preset_create.rs"]
 mod preset_create;

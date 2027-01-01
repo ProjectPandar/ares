@@ -233,6 +233,53 @@ test("Brim Ears adds, moves, selects, deletes, warns and persists its points", a
   await expect.poll(async () => (await probe(page)).entries.length).toBe(0);
 });
 
+test("Brim Ears drag that leaves the 3D view ends where the button is released", async ({ page }) => {
+  test.setTimeout(300_000);
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const input = `${work}outside.3mf`;
+  writeFileSync(input, prismProject("1 0 0 0 1 0 0 0 1 110 110 0"));
+  await openBrimEars(page, input);
+  const model = await findModelPoint(page);
+  await addEarAt(page, model);
+  const from = await pagePoint(page, (await probe(page)).entries[0]);
+  const box = (await viewport(page).boundingBox())!;
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await expect.poll(async () => (await probe(page)).drag).toBe(0);
+  await page.mouse.move(box.x + box.width + 80, box.y + from[1], { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await probe(page)).drag).toBeNull();
+  const released = (await probe(page)).entries[0];
+  await page.mouse.move(box.x + from[0], box.y + from[1], { steps: 5 });
+  expect((await probe(page)).entries[0]).toEqual(released);
+});
+
+test("Brim Ears rectangle released outside the 3D view disappears and selects the ears inside it", async ({ page }) => {
+  test.setTimeout(300_000);
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
+  const input = `${work}rectangle-outside.3mf`;
+  writeFileSync(input, preloadedProject("-2 -4 5 1 2 -2 5 1"));
+  await openBrimEars(page, input);
+  const both = await probe(page);
+  const xs = both.entries.map(([x]) => x);
+  const ys = both.entries.map(([, y]) => y);
+  const box = (await viewport(page).boundingBox())!;
+  const top = Math.max(2, Math.min(...ys) - 25);
+  const right = Math.min(box.width - 2, Math.max(...xs) + 25);
+  const bottom = Math.min(box.height - 2, Math.max(...ys) + 25);
+  await page.keyboard.down("Shift");
+  await page.mouse.move(box.x + right, box.y + bottom);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 80, Math.max(8, box.y + top - 30), { steps: 6 });
+  await expect.poll(async () => (await probe(page)).rectangle).not.toBeNull();
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await expect.poll(async () => (await probe(page)).rectangle).toBeNull();
+  await expect.poll(async () => (await probe(page)).selected).toEqual([true, true]);
+});
+
 test("Brim Ears rectangle selection and min/max sliders", async ({ page }) => {
   test.setTimeout(300_000);
   rmSync(work, { recursive: true, force: true });

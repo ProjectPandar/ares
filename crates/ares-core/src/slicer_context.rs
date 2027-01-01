@@ -35,6 +35,7 @@ pub enum CliSavedProjectTransform {
     Assemble,
     Repair,
     Orient(bool),
+    Repetitions(i32),
 }
 
 type GCodeFilename<'a> = (
@@ -82,10 +83,12 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_arrange: CliArrangeMode,
     pub(crate) cli_load_placement: bool,
     pub(crate) cli_precheck: bool,
+    pub(crate) cli_stop_after_validation: bool,
     cli_bed_reduction: Option<&'a dyn Fn([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
     pub(crate) cli_skip_objects: &'a [i32],
     pub(crate) cli_repetitions: i32,
+    pub(crate) cli_plate_selection: Option<i32>,
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) cli_orient: bool,
     pub(crate) enable_timelapse: bool,
@@ -137,10 +140,12 @@ impl<'a> SlicerContext<'a> {
             cli_arrange: CliArrangeMode::Auto,
             cli_load_placement: false,
             cli_precheck: false,
+            cli_stop_after_validation: false,
             cli_bed_reduction: None,
             cli_saved_transforms: &[],
             cli_skip_objects: &[],
             cli_repetitions: 1,
+            cli_plate_selection: None,
             cli_ensure_on_bed: false,
             cli_orient: false,
             enable_timelapse: false,
@@ -230,6 +235,13 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_cli_repetitions(mut self, repetitions: i32) -> Self {
         self.cli_repetitions = repetitions;
+        self
+    }
+
+    /// Defers the signed CLI plate-number check until after earlier refusals (`OrcaSlicer.cpp:5354-5362`).
+    #[must_use]
+    pub fn with_cli_plate_selection(mut self, selection: i32) -> Self {
+        self.cli_plate_selection = Some(selection);
         self
     }
 

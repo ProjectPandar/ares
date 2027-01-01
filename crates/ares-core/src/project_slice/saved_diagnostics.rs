@@ -3,6 +3,7 @@ use crate::{ConfigOverrides, Project, SavedProjectDiagnostic};
 pub(super) type LoadCallbacks<'a> = (
     Option<&'a dyn Fn([i32; 3], [i32; 3])>,
     Option<&'a dyn Fn(SavedProjectDiagnostic)>,
+    Option<i32>,
 );
 
 pub(super) fn is_saved_project_input(source: &super::ProjectSource<'_>, saved: bool) -> bool {

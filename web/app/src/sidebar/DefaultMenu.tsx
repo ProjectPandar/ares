@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { requestEmbossOpen } from "../state/embossController";
 import { addEmbossObjectFromMenu } from "../state/embossText";
 import { useApp } from "../state/store";
+import { showToolError } from "../state/toolError";
 import { AddHandyModelsMenu } from "./AddHandyModelsMenu";
 import { AddModelsItem } from "./AddModelsItem";
 import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
@@ -38,9 +39,11 @@ export function DefaultMenu({ position, onClose }: { position: [number, number];
         role="menuitem"
         onClick={() => {
           onClose();
-          void addEmbossObjectFromMenu().then((target) => {
-            if (target) requestEmbossOpen();
-          });
+          void addEmbossObjectFromMenu()
+            .then((target) => {
+              if (target) requestEmbossOpen();
+            })
+            .catch(showToolError);
         }}
       >
         Text

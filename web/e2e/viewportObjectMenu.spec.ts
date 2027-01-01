@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
+import { nextFrame } from "./frame";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/viewport-object-menu/", import.meta.url));
@@ -77,7 +78,7 @@ test("a right click on an object in the canvas shows the object menu, a right dr
   await page.keyboard.press("m");
   await expect(shownTab(page).getByTestId("viewport")).toHaveAttribute("data-gizmo", /"mode":"move"/);
   await page.mouse.click(x, y, { button: "right" });
-  await page.waitForTimeout(500);
+  await nextFrame(page);
   await expect(objectMenu(page)).toHaveCount(0);
   await expect(cube).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("m");
@@ -89,15 +90,14 @@ test("a right click on an object in the canvas shows the object menu, a right dr
   await page.mouse.down({ button: "right" });
   await page.mouse.move(x + 150, y + 60, { steps: 10 });
   await page.mouse.up({ button: "right" });
-  await page.waitForTimeout(500);
-  await expect(objectMenu(page)).toHaveCount(0);
   const panned = await canvasPixels(page);
+  await expect(objectMenu(page)).toHaveCount(0);
   expect(panned).not.toBe(unpanned);
   writeFileSync(`${artifacts}panned.png`, Buffer.from(panned.split(",")[1], "base64"));
 
   // A right click on empty space shows no menu and clears the selection.
   await page.mouse.click(box.x + 20, box.y + 20, { button: "right" });
-  await page.waitForTimeout(500);
+  await nextFrame(page);
   await expect(objectMenu(page)).toHaveCount(0);
   await expect(cube).toHaveAttribute("aria-selected", "false");
   expect(await instances(page)).toBe(copies);
@@ -105,7 +105,7 @@ test("a right click on an object in the canvas shows the object menu, a right dr
   // The Preview tab has no object menu.
   await page.getByRole("link", { name: "Preview" }).click();
   await page.mouse.click(x, y, { button: "right" });
-  await page.waitForTimeout(500);
+  await nextFrame(page);
   await expect(objectMenu(page)).toHaveCount(0);
 
   const events = await prevented();

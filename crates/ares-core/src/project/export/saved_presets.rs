@@ -10,6 +10,24 @@ use crate::{
     project::{ArchiveLimits, LoadedProfileProject, ProjectArchive},
 };
 
+/// CLI options and diagnostic sink for one unsliced saved-project export.
+pub struct SavedExportOptions<'a> {
+    pub uptodate: bool,
+    pub skip_modified_gcodes: bool,
+    pub orient: Option<crate::OrientationDiagnostic<'a>>,
+    pub arrange: orient::ArrangeFlags,
+    pub diagnostics: &'a mut Vec<crate::SavedProjectDiagnostic>,
+    pub on_bed_reduction: Option<&'a dyn Fn([i32; 3], [i32; 3])>,
+}
+
+type ExportOptions<'a> = (
+    bool,
+    bool,
+    Option<crate::OrientationDiagnostic<'a>>,
+    orient::ArrangeFlags,
+    Option<&'a dyn Fn([i32; 3], [i32; 3])>,
+);
+
 #[path = "saved_presets/options.rs"]
 mod options;
 #[path = "saved_presets/orient.rs"]
@@ -22,13 +40,13 @@ pub(in crate::project::export) use plates::saved_plates;
 pub(crate) use plates::sliced_plate_instances;
 pub(super) use plates::{assign_geometric, plate_maps};
 
-/// CLI options and diagnostic sink for one unsliced saved-project export.
-pub struct SavedExportOptions<'a> {
-    pub uptodate: bool,
-    pub skip_modified_gcodes: bool,
-    pub orient: Option<crate::OrientationDiagnostic<'a>>,
-    pub arrange: orient::ArrangeFlags,
-    pub diagnostics: &'a mut Vec<crate::SavedProjectDiagnostic>,
+fn log_bed_reduction(project: &mut crate::Project, callback: Option<&dyn Fn([i32; 3], [i32; 3])>) {
+    let Some((old, new)) = project.take_pending_bed_reduction() else {
+        return;
+    };
+    if let Some(callback) = callback {
+        callback(old, new);
+    }
 }
 
 /// Unsliced export input, with the first positional 3MF loaded before preset selection.
@@ -45,6 +63,8 @@ pub struct CliUnsliced3mf<'a> {
     plate: Option<u32>,
     clone_objects: Vec<i32>,
     load_filament_ids: Vec<i32>,
+    repetitions: i32,
+    stop_after_validation: bool,
 }
 
 fn open_saved<'a>(
@@ -87,6 +107,8 @@ impl<'a> CliUnsliced3mf<'a> {
             plate: None,
             clone_objects: Vec::new(),
             load_filament_ids: Vec::new(),
+            repetitions: 1,
+            stop_after_validation: false,
         })
     }
 
@@ -141,6 +163,8 @@ impl<'a> CliUnsliced3mf<'a> {
             plate: None,
             clone_objects: Vec::new(),
             load_filament_ids: Vec::new(),
+            repetitions: 1,
+            stop_after_validation: false,
         })
     }
 
@@ -183,6 +207,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 refresh_options.1,
                 None,
                 (false, false, false, None, None),
+                None,
             ),
         )
     }
@@ -193,12 +218,7 @@ impl<'a> CliUnsliced3mf<'a> {
         presets: (LoadSettingsRequest<'_>, &ConfigOverrides),
         refresh: Option<&NativeRefreshPresets>,
         catalog: Option<&PresetCatalogHandle>,
-        flags: (
-            bool,
-            bool,
-            Option<crate::OrientationDiagnostic<'_>>,
-            orient::ArrangeFlags,
-        ),
+        flags: ExportOptions<'_>,
     ) -> Result<Vec<u8>, SliceError> {
         let mut diagnostics = Vec::new();
         self.export_with_refresh_and_overrides_diagnostics(
@@ -211,6 +231,7 @@ impl<'a> CliUnsliced3mf<'a> {
                 orient: flags.2,
                 arrange: flags.3,
                 diagnostics: &mut diagnostics,
+                on_bed_reduction: flags.4,
             },
         )
     }
@@ -228,6 +249,7 @@ impl<'a> CliUnsliced3mf<'a> {
             orient,
             arrange,
             diagnostics,
+            on_bed_reduction,
         } = options;
         let catalog = catalog.filter(|_| {
             refresh.is_none() && presets.settings.is_empty() && presets.filaments.is_empty()
@@ -268,6 +290,21 @@ impl<'a> CliUnsliced3mf<'a> {
                 retained,
                 (catalog, uptodate, self.enable_timelapse),
             )?;
+            if let Err(error) = project
+                .settings()
+                .validate_loaded_config(&project.documents().project_settings_raw, true)
+            {
+                log_bed_reduction(&mut project, on_bed_reduction);
+                return Err(error);
+            }
+            if self.stop_after_validation {
+                log_bed_reduction(&mut project, on_bed_reduction);
+                return Err(SliceError::CliValidationComplete);
+            }
+            if let Err(error) = project.admit_cli_repetitions(self.repetitions, self.plate) {
+                log_bed_reduction(&mut project, on_bed_reduction);
+                return Err(error);
+            }
             if self.many.is_none() {
                 return self.finish_single_saved(
                     (archive, project, is_bbl_family),
@@ -300,6 +337,7 @@ impl<'a> CliUnsliced3mf<'a> {
             transforms: &self.transforms,
             ensure_on_bed: self.ensure_on_bed,
             uptodate,
+            repetitions: self.repetitions,
             plate: self.plate,
             clone_objects: &self.clone_objects,
             load_filament_ids: &self.load_filament_ids,
@@ -398,7 +436,14 @@ impl<'a> CliUnsliced3mf<'a> {
             .then(|| plates::saved_plates(&project))
             .flatten();
         diagnostics.extend(project.take_saved_project_load_events());
-        project.apply_cli_saved_transforms(None, &self.transforms)?;
+        project.apply_cli_saved_transforms_checked(self.plate, &self.transforms)?;
+        if !self
+            .transforms
+            .iter()
+            .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
+        {
+            project.admit_cli_repetitions(self.repetitions, self.plate)?;
+        }
         let image_changes = ImageChanges {
             selected: None,
             oriented: orient.is_some(),

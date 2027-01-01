@@ -33,6 +33,7 @@ import { ObjectMenuProcessSettings } from "./ObjectMenuProcessSettings";
 import { ObjectMenuMore } from "./ObjectMenuMore";
 import { shortcutAria } from "../shortcuts/labels";
 import { requestEmbossOpen } from "../state/embossController";
+import { requestSvgOpen } from "../state/svgController";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
   { label: "Along X Axis", tooltip: "Mirror along the X axis" },
@@ -138,19 +139,26 @@ export function ObjectMenu({
   const wholeObject = volume === undefined && instance === undefined && targets.length === 1 && object >= 0;
   const [flush, setFlush] = useState<{ object: number; shown: boolean } | null>(null);
   const [isTextVolume, setIsTextVolume] = useState(false);
+  const [isSvgVolume, setIsSvgVolume] = useState(false);
+  const editVolume =
+    volume ?? (sceneObjects?.[object]?.volumes.length === 1 ? sceneObjects[object].volumes[0]?.id : undefined);
   useEffect(() => {
-    if (volume === undefined || object < 0 || !plater || !sceneObjects?.[object]) return;
-    const volumeIndex = sceneObjects[object].volumes.findIndex(({ id }) => id === volume);
+    if (editVolume === undefined || object < 0 || !plater || !sceneObjects?.[object]) return;
+    const volumeIndex = sceneObjects[object].volumes.findIndex(({ id }) => id === editVolume);
     if (volumeIndex < 0) return;
     let stale = false;
     void plater
       .textVolumeSettings(object, volumeIndex)
       .then((settings) => !stale && setIsTextVolume(settings !== null))
       .catch(() => !stale && setIsTextVolume(false));
+    void plater
+      .svgVolumeSettings(object, volumeIndex)
+      .then((settings) => !stale && setIsSvgVolume(settings !== null))
+      .catch(() => !stale && setIsSvgVolume(false));
     return () => {
       stale = true;
     };
-  }, [plater, sceneObjects, object, volume]);
+  }, [plater, sceneObjects, object, editVolume]);
   useEffect(() => {
     if (!wholeObject || !plater) return;
     let stale = false;
@@ -221,7 +229,7 @@ export function ObjectMenu({
           Rename
         </button>
       )}
-      {volume !== undefined && isTextVolume && (
+      {editVolume !== undefined && isTextVolume && (
         <button
           type="button"
           role="menuitem"
@@ -231,6 +239,18 @@ export function ObjectMenu({
           }}
         >
           Edit text
+        </button>
+      )}
+      {editVolume !== undefined && isSvgVolume && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            requestSvgOpen();
+          }}
+        >
+          Edit SVG
         </button>
       )}
       <FilamentAssignment targets={targets} onClose={onClose} />

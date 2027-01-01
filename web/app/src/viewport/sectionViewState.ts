@@ -49,21 +49,6 @@ export function alignSectionView(forward: Vec3) {
   useSectionView.setState({ normal: [-forward[0] / length, -forward[1] / length, -forward[2] / length] });
 }
 
-/** ClippingPlane from GLCanvas3D::_get_section_view_plane: normal is the camera-facing side. */
-export function sectionPlaneFor(
-  normal: Vec3,
-  ratio: number,
-  bounds: { center: Vec3; radius: number },
-): SectionPlaneData {
-  const offset =
-    normal[0] * bounds.center[0] +
-    normal[1] * bounds.center[1] +
-    normal[2] * bounds.center[2] +
-    bounds.radius -
-    2 * bounds.radius * ratio;
-  return { normal, offset };
-}
-
 /** The kept side of the section plane: ClippingPlane::distance >= 0. */
 export function sectionPointVisible(plane: SectionPlaneData | null, point: readonly [number, number, number]) {
   if (!plane) return true;

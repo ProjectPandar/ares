@@ -8,7 +8,8 @@ import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { loadedObjectsSelection } from "./selection";
 import { setSelectionMode } from "./selectionMode";
-import { currentPreferences } from "./preferenceActions";
+import { currentPreferences, setPreference } from "./preferenceActions";
+import { askProjectPresetWarning } from "./projectPresetWarning";
 import { storedConfig } from "./persistence";
 import { setOverride } from "./overrideEdits";
 import { presetCatalog } from "./presetCatalog";
@@ -69,6 +70,7 @@ Promise.all([configDefs, optionScopes])
 
 const OPEN_AS_PROJECT = 30;
 
+/** Loads a 3MF with the chosen strategy (project or geometry) without reading Load behavior again. */
 export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
   if (!isThreeMfFile(file.name)) {
     await importModelFile(file);
@@ -100,6 +102,16 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       void plater?.free();
       pending = null;
       return;
+    }
+    const warning = imported?.info.preset_warning;
+    if (warning && !currentPreferences().noWarnWhenModifiedGcodes) {
+      const dontShow = await askProjectPresetWarning(warning);
+      if (!isCurrent()) {
+        void plater?.free();
+        pending = null;
+        return;
+      }
+      if (dontShow) setPreference({ noWarnWhenModifiedGcodes: true });
     }
     if (plater) await installVendors(plater);
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);

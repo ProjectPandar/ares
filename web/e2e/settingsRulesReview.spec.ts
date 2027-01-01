@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import { chooseProjectDrop, discardProject } from "./projectDrop";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
+import { nextFrame, installWorkerTraffic, workerSettled } from "./frame";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const SINGLE = `${root}tests/parity/planar-cut/clone-single.3mf`;
@@ -26,6 +27,7 @@ async function installRuleHold(page: Page) {
     const post = Worker.prototype.postMessage;
     const held: [Worker, unknown, unknown[]][] = [];
     let heldCall: string | null = null;
+    let answered = 0;
     const hold = {
       hold(call: string | null) {
         heldCall = call;
@@ -37,8 +39,21 @@ async function installRuleHold(page: Page) {
       pending() {
         return held.length;
       },
+      answered() {
+        return answered;
+      },
     };
     (window as unknown as { ruleHold: typeof hold }).ruleHold = hold;
+    const Base = window.Worker;
+    window.Worker = class extends Base {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (String(url).includes("configRulesWorker"))
+          this.addEventListener("message", ({ data }: MessageEvent<{ id: number; ok: boolean }>) => {
+            if (data.id !== 0 && data.ok) answered += 1;
+          });
+      }
+    } as typeof Worker;
     Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
       const record = message as { kind?: string; request?: string };
       const request =
@@ -63,11 +78,17 @@ const pending = (page: Page) =>
   page.evaluate(() => (window as unknown as { ruleHold: { pending(): number } }).ruleHold.pending());
 const release = (page: Page) =>
   page.evaluate(() => (window as unknown as { ruleHold: { release(): void } }).ruleHold.release());
+const answered = (page: Page) =>
+  page.evaluate(() => (window as unknown as { ruleHold: { answered(): number } }).ruleHold.answered());
 
 async function releaseAll(page: Page) {
-  for (let step = 0; step < 6; step += 1) {
-    if ((await pending(page)) > 0) await release(page);
-    await page.waitForTimeout(200);
+  for (let round = 0; round < 2; round += 1) {
+    while ((await pending(page)) > 0) {
+      const before = await answered(page);
+      await release(page);
+      await expect.poll(() => answered(page)).toBeGreaterThan(before);
+    }
+    await nextFrame(page);
   }
 }
 
@@ -121,11 +142,12 @@ function cylinder(radius: number, height: number, segments: number): Buffer {
 
 test("the newest loaded source wins when another open is already running", async ({ page }) => {
   test.setTimeout(300_000);
+  await installWorkerTraffic(page);
   await installRuleHold(page);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await expertMode(page);
-  await page.waitForTimeout(500);
+  await workerSettled(page);
   await hold(page, "open");
   const a = patched("open-a", { spiral_mode: "1", wall_loops: "2", wall_generator: "classic", detect_thin_wall: "1" });
   const b = patched("open-b", { spiral_mode: "0", wall_loops: "2", wall_generator: "arachne", detect_thin_wall: "1" });

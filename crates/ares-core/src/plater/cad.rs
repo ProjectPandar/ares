@@ -13,6 +13,7 @@ impl PlaterSession {
                     _ => Vec::new(),
                 };
                 let mut project = crate::load_project(&input)?;
+                project.make_instance_labels_unique();
                 project.ensure_window_on_bed(true);
                 Ok(Self::with_project(input, project).with_auxiliary(auxiliary))
             }

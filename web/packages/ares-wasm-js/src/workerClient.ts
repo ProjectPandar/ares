@@ -138,7 +138,13 @@ export class WorkerClient {
     if (request.kind === "platerApplySimplifiedMesh") {
       transfer.push(request.vertices.buffer, request.indices.buffer);
     }
-    if (request.kind === "platerEdit" && request.edit.op === "registerTextFont") {
+    if (
+      request.kind === "platerEdit" &&
+      (request.edit.op === "registerTextFont" ||
+        request.edit.op === "addSvgObject" ||
+        request.edit.op === "addSvgVolume" ||
+        request.edit.op === "changeSvgFile")
+    ) {
       transfer.push(request.edit.data.buffer);
     }
     if (request.kind === "catalogExportPresetBundle") {

@@ -10,6 +10,7 @@ import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
 import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type { TextFontMetadata, TextVolumeSettings, TextVolumeType } from "./textVolume.js";
+import type { SvgMirrorAxis, SvgVolumeSettings, SvgVolumeType, SvgVolumeUpdate } from "./svgVolume.js";
 import type {
   ArrangeSettings,
   CoordinateType,
@@ -459,6 +460,16 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "updateTextVolume", object, volume, settings });
   }
 
+  /** Moves a text volume along its local Z or re-projects per glyph with the new distance. */
+  setTextVolumeFromSurface(
+    object: number,
+    volume: number,
+    distance: number | null,
+    previous: number | null,
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "setTextVolumeFromSurface", object, volume, distance, previous });
+  }
+
   /** Changes the text volume operation; a switch from or into a part re-embosses it. */
   setTextVolumeType(object: number, volume: number, volumeType: TextVolumeType): Promise<PlaterLayout> {
     return this.edit({ op: "setTextVolumeType", object, volume, volumeType });
@@ -467,6 +478,78 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** Closes a text edit, deleting the volume or sole-volume object when `text` is empty. */
   closeTextVolume(object: number, volume: number, text: string): Promise<PlaterLayout> {
     return this.edit({ op: "closeTextVolume", object, volume, text });
+  }
+
+  /** Adds an SVG object; `data` is the SVG file bytes and `path` its file name. */
+  addSvgObject(data: Uint8Array, path: string, bed?: [number, number]): Promise<PlaterLayout> {
+    return this.edit({ op: "addSvgObject", data, path, bed });
+  }
+
+  /** Adds an SVG part, negative part or modifier to an object. */
+  addSvgVolume(object: number, volumeType: SvgVolumeType, data: Uint8Array, path: string): Promise<PlaterLayout> {
+    return this.edit({ op: "addSvgVolume", object, volumeType, data, path });
+  }
+
+  /** Changes depth and/or width/height of an SVG volume. */
+  updateSvgVolume(object: number, volume: number, update: SvgVolumeUpdate): Promise<PlaterLayout> {
+    return this.edit({ op: "updateSvgVolume", object, volume, update });
+  }
+
+  /** Replaces an SVG volume's source file. */
+  changeSvgFile(object: number, volume: number, data: Uint8Array, path: string): Promise<PlaterLayout> {
+    return this.edit({ op: "changeSvgFile", object, volume, data, path });
+  }
+
+  /** Save as: keeps the bytes and replaces the stored source path. */
+  saveSvgAs(object: number, volume: number, path: string): Promise<PlaterLayout> {
+    return this.edit({ op: "saveSvgAs", object, volume, path });
+  }
+
+  /** Clears the stored local path while keeping the 3MF member and bytes. */
+  forgetSvgPath(object: number, volume: number): Promise<PlaterLayout> {
+    return this.edit({ op: "forgetSvgPath", object, volume });
+  }
+
+  /** Clears the SVG metadata; the mesh stays as an ordinary part. */
+  bakeSvgVolume(object: number, volume: number): Promise<PlaterLayout> {
+    return this.edit({ op: "bakeSvgVolume", object, volume });
+  }
+
+  mirrorSvgVolume(object: number, volume: number, axis: SvgMirrorAxis): Promise<PlaterLayout> {
+    return this.edit({ op: "mirrorSvgVolume", object, volume, axis });
+  }
+
+  setSvgVolumeFromSurface(
+    object: number,
+    volume: number,
+    distance: number | null,
+    previous: number | null,
+  ): Promise<PlaterLayout> {
+    return this.edit({ op: "setSvgVolumeFromSurface", object, volume, distance, previous });
+  }
+
+  setSvgVolumeType(object: number, volume: number, volumeType: SvgVolumeType): Promise<PlaterLayout> {
+    return this.edit({ op: "setSvgVolumeType", object, volume, volumeType });
+  }
+
+  /** Stored SVG settings of a volume, or null for a non-SVG volume. */
+  async svgVolumeSettings(object: number, volume: number): Promise<SvgVolumeSettings | null> {
+    return (await this.request({
+      kind: "platerSvgVolumeSettings",
+      sessionId: this.sessionId,
+      object,
+      volume,
+    })) as SvgVolumeSettings | null;
+  }
+
+  /** SVG bytes of an SVG volume (empty for a non-SVG volume). */
+  async svgVolumeFile(object: number, volume: number): Promise<Uint8Array> {
+    return (await this.request({
+      kind: "platerSvgVolumeFile",
+      sessionId: this.sessionId,
+      object,
+      volume,
+    })) as Uint8Array;
   }
 
   /** The stored text settings of a text volume, or null for a non-text volume. */

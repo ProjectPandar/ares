@@ -40,6 +40,8 @@ import type { PrintConfigDef } from "./configDef.js";
 import {
   handlePlaterEdit,
   handlePlaterMisc,
+  handleSvgVolumeFile,
+  handleSvgVolumeSettings,
   handleTextFontMetadata,
   handleTextMissingGlyphs,
   handleTextVolumeSettings,
@@ -449,6 +451,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return handleTextFontMetadata(request, sessions);
     case "platerTextMissingGlyphs":
       return handleTextMissingGlyphs(request, sessions);
+    case "platerSvgVolumeSettings":
+      return handleSvgVolumeSettings(request, sessions);
+    case "platerSvgVolumeFile":
+      return handleSvgVolumeFile(request, sessions);
     case "platerApplySimplifiedMesh":
       return handlePlaterSimplify(request, session(request.sessionId));
     case "platerFixModel":

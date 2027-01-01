@@ -16,8 +16,13 @@ pub(crate) fn check_mixed_load_raw(
     filament_count: usize,
 ) -> Result<(), SliceError> {
     let is_mixed = mixed_slots(raw);
-    if filament_mixer::first_mixed_slot_without_own_filament(&is_mixed, filament_count).is_some() {
-        return Err(SliceError::MixedFilamentInvalid { plate_index: 0 });
+    if let Some(slot) =
+        filament_mixer::first_mixed_slot_without_own_filament(&is_mixed, filament_count)
+    {
+        return Err(SliceError::MixedFilamentInvalid {
+            plate_index: 0,
+            missing_slot: Some((slot + 1, filament_count)),
+        });
     }
     Ok(())
 }

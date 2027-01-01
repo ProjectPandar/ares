@@ -27,7 +27,7 @@ export function findInitialTarget(
   const item = scene.objects[object];
   if (volume < 0 && item.volumes.length === 1) volume = 0;
   if (volume < 0) return null;
-  return { object, volume, objectId: item.id, volumeId: item.volumes[volume].id };
+  return { objectId: item.id, volumeId: item.volumes[volume].id };
 }
 
 export function messageOf(error: unknown) {

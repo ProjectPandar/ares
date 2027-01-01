@@ -48,6 +48,12 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
+    #[must_use]
+    pub fn with_cli_stop_after_validation(mut self, stop: bool) -> Self {
+        self.cli_stop_after_validation = stop;
+        self
+    }
+
     pub fn cli_precheck_enabled(&self) -> bool {
         self.cli_precheck
     }

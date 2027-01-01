@@ -7,6 +7,7 @@ use ares_core::{
 
 mod admission;
 mod downward;
+mod files;
 mod options;
 mod publication;
 mod time_limit;
@@ -16,6 +17,7 @@ use crate::{
     preset_sources::as_load_settings_files,
 };
 
+use files::has_plate_dir;
 pub(super) use options::{PlateOptions, output_directory};
 
 pub(super) fn run(
@@ -151,11 +153,15 @@ pub(super) fn run(
         &result_path,
         selection.saturating_sub(1).max(0),
     )?;
-    let targets = downward::load(
+    let (targets, downward_failure) = match downward::load(
         (&args, &result_path, &admitted),
         (&source, upward_input),
         warnings,
-    )?;
+    ) {
+        Ok(targets) => (targets, None),
+        Err(failure) => (Vec::new(), Some(failure)),
+    };
+    let stop_after_validation = downward_failure.is_some();
     let mut completed = Vec::new();
     let mut timer = crate::direct_stl::time_limit::SliceTimer::start(args.time_limit);
     let (mut publish_failure, mut time_limit_failure) = (None, false);
@@ -181,6 +187,7 @@ pub(super) fn run(
         settings,
         overrides,
         orient: args.orient,
+        stop_after_validation,
         upward: CliUpwardMachine {
             source,
             input: upward_input,
@@ -349,7 +356,11 @@ pub(super) fn run(
                 &result_path,
             ),
             (None, CliPlateFailureKind::Slice(reason))
-                if matches!(*reason, SliceError::RepetitionsOfAllPlates) =>
+                if matches!(
+                    *reason,
+                    SliceError::RepetitionsOfAllPlates
+                        | SliceError::RepetitionsPlateOutOfRange { .. }
+                ) =>
             {
                 diagnostics.error(format_args!("{reason}"));
                 CliFailure::invalid_parameters(
@@ -357,6 +368,19 @@ pub(super) fn run(
                     &result_path,
                     String::new(),
                 )
+            }
+            (None, CliPlateFailureKind::Slice(reason))
+                if matches!(*reason, SliceError::CliValidationComplete) =>
+            {
+                downward_failure.unwrap_or_else(|| {
+                    crate::failure::plate::plate_failure(
+                        *reason,
+                        &result_path,
+                        (error.plate, *error.report, completed),
+                        (diagnostics, directory, output_name.borrow().as_ref()),
+                        (args.no_check, args.strict),
+                    )
+                })
             }
             (None, CliPlateFailureKind::Slice(reason)) => crate::failure::plate::plate_failure(
                 *reason,
@@ -379,19 +403,4 @@ pub(super) fn run(
         warnings,
         (&upward_report, &downward_report, completed),
     ))
-}
-
-fn has_plate_dir(directory: Option<&Path>) -> bool {
-    let Some(dir) = directory else {
-        return false;
-    };
-    fs::read_dir(dir).ok().is_some_and(|entries| {
-        entries.flatten().any(|entry| {
-            entry.path().is_dir()
-                && entry
-                    .file_name()
-                    .to_str()
-                    .is_some_and(|name| name.starts_with("plate_") && name.ends_with(".gcode"))
-        })
-    })
 }

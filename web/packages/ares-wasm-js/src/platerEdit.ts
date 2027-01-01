@@ -250,10 +250,42 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.addTextVolume(edit.object, edit.volumeType, JSON.stringify(edit.settings), edit.transform);
     case "updateTextVolume":
       return session.updateTextVolume(edit.object, edit.volume, JSON.stringify(edit.settings));
+    case "setTextVolumeFromSurface":
+      return session.setTextVolumeFromSurface(
+        edit.object,
+        edit.volume,
+        edit.distance ?? undefined,
+        edit.previous ?? undefined,
+      );
     case "setTextVolumeType":
       return session.setTextVolumeType(edit.object, edit.volume, edit.volumeType);
     case "closeTextVolume":
       return session.closeTextVolume(edit.object, edit.volume, edit.text);
+    case "addSvgObject":
+      return session.addSvgObject(edit.data, edit.path, edit.bed?.[0], edit.bed?.[1]);
+    case "addSvgVolume":
+      return session.addSvgVolume(edit.object, edit.volumeType, edit.data, edit.path);
+    case "updateSvgVolume":
+      return session.updateSvgVolume(edit.object, edit.volume, JSON.stringify(edit.update));
+    case "changeSvgFile":
+      return session.changeSvgFile(edit.object, edit.volume, edit.data, edit.path);
+    case "saveSvgAs":
+      return session.saveSvgAs(edit.object, edit.volume, edit.path);
+    case "forgetSvgPath":
+      return session.forgetSvgPath(edit.object, edit.volume);
+    case "bakeSvgVolume":
+      return session.bakeSvgVolume(edit.object, edit.volume);
+    case "mirrorSvgVolume":
+      return session.mirrorSvgVolume(edit.object, edit.volume, edit.axis);
+    case "setSvgVolumeFromSurface":
+      return session.setSvgVolumeFromSurface(
+        edit.object,
+        edit.volume,
+        edit.distance ?? undefined,
+        edit.previous ?? undefined,
+      );
+    case "setSvgVolumeType":
+      return session.setSvgVolumeType(edit.object, edit.volume, edit.volumeType);
   }
 }
 
@@ -476,6 +508,24 @@ export function handleTextFontMetadata(
 ): [unknown, Transferable[]] {
   const raw = sessionFor(request.sessionId, sessions).textFontMetadata(request.path, request.collection);
   return [JSON.parse(raw), []];
+}
+
+/** Reads an SVG volume's stored settings; null for a non-SVG volume. */
+export function handleSvgVolumeSettings(
+  request: Extract<WorkerRequest, { kind: "platerSvgVolumeSettings" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const raw = sessionFor(request.sessionId, sessions).svgVolumeSettings(request.object, request.volume);
+  return [raw === undefined || raw === null ? null : JSON.parse(raw), []];
+}
+
+/** Current SVG bytes of an SVG volume (empty for a non-SVG volume). */
+export function handleSvgVolumeFile(
+  request: Extract<WorkerRequest, { kind: "platerSvgVolumeFile" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const data = sessionFor(request.sessionId, sessions).svgVolumeFile(request.object, request.volume);
+  return [data, [data.buffer]];
 }
 
 /** Characters of `text` missing from the registered face. */

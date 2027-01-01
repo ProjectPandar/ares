@@ -46,6 +46,44 @@ impl Project {
         Ok(())
     }
 
+    /// After replaying slot edits over an explicit preset selection, join the chosen filaments'
+    /// `filament_dev_*` vectors once for the final slot names (`set_filament_dev_options`,
+    /// `PrintConfig.cpp:11481-11514`).
+    pub(crate) fn compose_selected_filament_device_options(
+        &mut self,
+        selected_names: &[String],
+        selected_configs: &[ProjectSettingsRaw],
+    ) -> Result<(), SliceError> {
+        let by_name: std::collections::BTreeMap<&str, &ProjectSettingsRaw> = selected_names
+            .iter()
+            .map(String::as_str)
+            .zip(selected_configs)
+            .collect();
+        let final_names = match self
+            .documents
+            .project_settings_raw
+            .get("filament_settings_id")
+        {
+            Some(RawConfigValue::List(values)) => values
+                .iter()
+                .filter_map(RawConfigValue::token)
+                .collect::<Vec<_>>(),
+            _ => Vec::new(),
+        };
+        let Some(configs) = final_names
+            .iter()
+            .map(|name| by_name.get(name.as_str()).copied())
+            .collect::<Option<Vec<_>>>()
+        else {
+            return Ok(());
+        };
+        let mut raw = self.documents.project_settings_raw.clone();
+        crate::profiles::set_filament_dev_options(&mut raw, configs.into_iter().map(Some), None)?;
+        self.refresh_slot_settings(&raw)?;
+        self.documents.project_settings_raw = raw;
+        Ok(())
+    }
+
     pub(crate) fn apply_slot_options(&mut self, change: SlotChange) -> Result<(), SliceError> {
         let slots = self.filament_slots();
         let last = match change {

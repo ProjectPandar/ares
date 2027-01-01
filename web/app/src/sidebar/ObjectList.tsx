@@ -59,6 +59,10 @@ function ObjectNode({
   const instances = object.instances.length > 1 ? object.instances : [];
   const hasChildren = parts.length > 0 || instances.length > 0 || ranges.length > 0;
   const open = expanded || layerSelection?.object === object.id;
+  const partInstance = () => {
+    const active = useApp.getState().selectedInstance;
+    return active !== null && active < object.instances.length ? active : 0;
+  };
   return (
     <>
       <div
@@ -67,9 +71,7 @@ function ObjectNode({
         data-object-id={object.id}
         aria-expanded={hasChildren ? open : undefined}
         className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
-        onClick={(event) =>
-          chooseFilamentTarget({ object: object.id }, cmdDown(event) || objectSelected ? "toggle" : "select", "list")
-        }
+        onClick={(event) => chooseFilamentTarget({ object: object.id }, cmdDown(event) ? "toggle" : "select", "list")}
         onContextMenu={(event) => {
           // ObjectList's right click selects the item, then shows its menu.
           event.preventDefault();
@@ -92,9 +94,7 @@ function ObjectNode({
           className="object-name"
           onDoubleClick={(event) => {
             event.stopPropagation();
-            useApp.setState({
-              renameDialog: { object: index, name: object.name },
-            });
+            useApp.setState({ renameDialog: { object: index, name: object.name } });
           }}
         >
           {name}
@@ -127,8 +127,6 @@ function ObjectNode({
       {open &&
         parts.map((volume, volumeIndex) => {
           const partSelected = selection.some((item) => item.object === object.id && item.volume === volume.id);
-          const active = useApp.getState().selectedInstance;
-          const instance = active !== null && active < object.instances.length ? active : 0;
           return (
             <div
               key={volume.id}
@@ -141,27 +139,27 @@ function ObjectNode({
               onDoubleClick={(event) => {
                 event.stopPropagation();
                 useApp.setState({
-                  renameDialog: {
-                    object: index,
-                    volume: volume.id,
-                    name: volume.name,
-                  },
+                  renameDialog: { object: index, volume: volume.id, name: volume.name },
                 });
               }}
               onClick={(event) =>
                 chooseFilamentTarget(
-                  { object: object.id, volume: volume.id, instance },
+                  { object: object.id, volume: volume.id, instance: partInstance() },
                   cmdDown(event) ? "toggle" : "select",
                   "list",
                 )
               }
               onContextMenu={(event) => {
                 event.preventDefault();
-                chooseFilamentTarget({ object: object.id, volume: volume.id, instance }, "context", "list");
+                chooseFilamentTarget(
+                  { object: object.id, volume: volume.id, instance: partInstance() },
+                  "context",
+                  "list",
+                );
                 setMenu({
                   at: [event.clientX, event.clientY],
                   volume: volume.id,
-                  instance,
+                  instance: partInstance(),
                 });
               }}
             >
@@ -287,10 +285,7 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
                 optionJump: null,
               });
               void selectPlate(index);
-              setPlateMenu({
-                plate: index,
-                at: [event.clientX, event.clientY],
-              });
+              setPlateMenu({ plate: index, at: [event.clientX, event.clientY] });
             }}
           >
             <span
@@ -420,9 +415,7 @@ export function ObjectList() {
       const index = current?.objects.findIndex(({ id }) => id === selectedObject) ?? -1;
       if (selectedObject !== null && index >= 0) {
         event.preventDefault();
-        useApp.setState({
-          renameDialog: { object: index, name: current!.objects[index].name },
-        });
+        useApp.setState({ renameDialog: { object: index, name: current!.objects[index].name } });
       }
     };
     window.addEventListener("keydown", onKey);

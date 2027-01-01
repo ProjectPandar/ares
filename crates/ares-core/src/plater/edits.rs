@@ -44,6 +44,8 @@ pub(crate) struct InstanceChange {
 pub struct PlaterEdits {
     /// By `(object_id, instance_id)`.
     pub(crate) transforms: Vec<((u32, u32), Transform3d)>,
+    /// The session's instance numbers by `(object_id, instance_id)`.
+    pub(crate) labels: Vec<((u32, u32), u32)>,
     pub(crate) plates: Option<Vec<EditedPlate>>,
     /// The object ids in model order, which an arrange sorts (`PartPlate.cpp:8389`).
     pub(crate) object_order: Option<Vec<u32>>,
@@ -89,6 +91,7 @@ pub struct PlaterEdits {
 impl PlaterEdits {
     pub(crate) const NONE: Self = Self {
         transforms: Vec::new(),
+        labels: Vec::new(),
         plates: None,
         object_order: None,
         wipe_tower: None,

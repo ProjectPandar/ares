@@ -8,6 +8,9 @@ import { registerShortcutHost } from "../shortcuts/host";
 import { isProjectUpToDate } from "../state/projectDirty";
 import { refreshRecentFiles } from "../state/recentFiles";
 import { extractDroppedPathFiles } from "./dropEntries";
+import { addSvgObject } from "../state/svgText";
+import { requestSvgOpen } from "../state/svgController";
+import { showToolError } from "../state/toolError";
 import { PreparePage } from "../prepare/PreparePage";
 import { PreviewPage } from "../preview/PreviewPage";
 import { Sidebar } from "../sidebar/Sidebar";
@@ -28,6 +31,7 @@ import { PreferencesDialog } from "./PreferencesDialog";
 import { FlowRateCalibrationDialog } from "./FlowRateCalibrationDialog";
 import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
 import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
+import { ProjectPresetWarningDialog } from "./ProjectPresetWarningDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { NotificationHost } from "./NotificationHost";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
@@ -168,7 +172,14 @@ export function Shell() {
           if (!hasFiles(event) || engine !== "ready") return;
           event.preventDefault();
           setDragging(false);
-          void extractDroppedPathFiles(event.dataTransfer).then((items) => importPathFiles(items, "drop"));
+          const files = [...event.dataTransfer.files];
+          if (files.length === 1 && /\.svg$/i.test(files[0].name)) {
+            void addSvgObject(files[0])
+              .then((target) => {
+                if (target) requestSvgOpen();
+              })
+              .catch(showToolError);
+          } else void extractDroppedPathFiles(event.dataTransfer).then((items) => importPathFiles(items, "drop"));
         }}
       >
         <div className="page" hidden={pathname === "/devices"}>
@@ -234,6 +245,7 @@ export function Shell() {
       {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}
       {calibrationDialog === "flowRate" && <FlowRateCalibrationDialog />}
       <MixedSublayerDialog />
+      <ProjectPresetWarningDialog />
       <ObjectTableDialog />
       {plateGroupingDialog && (
         <PlateGroupingDialog

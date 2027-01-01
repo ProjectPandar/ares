@@ -3,6 +3,7 @@
 // `Plater.cpp:15365-15373`, `GLGizmosManager.cpp:1479-1499`).
 import { expect, type Page } from "@playwright/test";
 import { fresh, openPainted, openRemap, saveProject, triangles } from "./colourPaintingProject";
+import { expectNoNewWorkerRequest, installWorkerTraffic } from "./frame";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
 
@@ -31,6 +32,14 @@ async function press(page: Page, [x, y]: Point, erase = false) {
 
 const savedTriangles = (path: string) => triangles(path);
 
+async function undoInTool(page: Page) {
+  await page.keyboard.press("Control+z");
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+  await edit.click();
+  await expect(page.getByRole("menuitem", { name: "Redo", exact: true })).not.toHaveAttribute("aria-disabled", "true");
+  await edit.click();
+}
+
 test("Undo inside a painting tool removes one stroke; closing collapses the row to one step; redo restores it", async ({
   page,
 }) => {
@@ -53,14 +62,10 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   await saveProject(page, three);
 
   // One undo inside the tool removes only the last stroke.
-  await page.keyboard.press("Control+z");
+  await undoInTool(page);
   const two = `${work}two.3mf`;
-  await expect
-    .poll(async () => {
-      await saveProject(page, two);
-      return JSON.stringify(savedTriangles(two));
-    })
-    .not.toBe(JSON.stringify(savedTriangles(three)));
+  await saveProject(page, two);
+  expect(savedTriangles(two)).not.toEqual(savedTriangles(three));
   expect(savedTriangles(two)).not.toEqual(original);
 
   // Leaving the tool keeps the first action snapshot of the row and drops the rest. The next undo
@@ -70,22 +75,14 @@ test("Undo inside a painting tool removes one stroke; closing collapses the row 
   await page.keyboard.press("Control+z");
   await expect(panel(page)).toBeVisible();
   const undone = `${work}undone.3mf`;
-  await expect
-    .poll(async () => {
-      await saveProject(page, undone);
-      return JSON.stringify(savedTriangles(undone));
-    })
-    .toBe(JSON.stringify(original));
+  await saveProject(page, undone);
+  expect(savedTriangles(undone)).toEqual(original);
 
   await page.keyboard.press("Control+y");
   await expect(panel(page)).toBeHidden();
   const redone = `${work}redone.3mf`;
-  await expect
-    .poll(async () => {
-      await saveProject(page, redone);
-      return JSON.stringify(savedTriangles(redone));
-    })
-    .toBe(JSON.stringify(savedTriangles(two)));
+  await saveProject(page, redone);
+  expect(savedTriangles(redone)).toEqual(savedTriangles(two));
 });
 
 test("Undo past the opening closes the tool", async ({ page }) => {
@@ -97,28 +94,20 @@ test("Undo past the opening closes the tool", async ({ page }) => {
   await saveProject(page, `${work}original.3mf`);
   const original = savedTriangles(`${work}original.3mf`);
   await press(page, top[2]);
-  await page.keyboard.press("Control+z");
+  await undoInTool(page);
   await expect(panel(page)).toBeVisible();
-  const first = `${work}first.3mf`;
-  await expect
-    .poll(async () => {
-      await saveProject(page, first);
-      return JSON.stringify(savedTriangles(first));
-    })
-    .toBe(JSON.stringify(original));
+  const one = `${work}one.3mf`;
+  await saveProject(page, one);
+  expect(savedTriangles(one)).toEqual(original);
   await page.keyboard.press("Control+z");
   await expect(panel(page)).toBeHidden();
-  const undone = `${work}undone.3mf`;
-  await expect
-    .poll(async () => {
-      await saveProject(page, undone);
-      return JSON.stringify(savedTriangles(undone));
-    })
-    .toBe(JSON.stringify(original));
+  await saveProject(page, `${work}undone.3mf`);
+  expect(savedTriangles(`${work}undone.3mf`)).toEqual(original);
 });
 
 test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
   test.setTimeout(600_000);
+  await installWorkerTraffic(page);
   await openPainted(page);
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
   const rows = () => page.getByTestId("object-list").getByRole("treeitem").count();
@@ -133,7 +122,11 @@ test("Redo does nothing inside a freshly opened tool", async ({ page }) => {
   await expect.poll(rows).toBe(before);
   await gizmoButton(page).click();
   await expect(panel(page)).toBeVisible();
-  await page.keyboard.press("Control+y");
-  await expect.poll(rows).toBe(before);
+  await expectNoNewWorkerRequest(
+    page,
+    () => page.keyboard.press("Control+y"),
+    "redo in a freshly opened tool posts no worker request",
+  );
+  expect(await rows()).toBe(before);
   await expect(panel(page)).toBeVisible();
 });

@@ -2,8 +2,6 @@ import * as THREE from "three";
 import type { ModelMaterials } from "./models";
 import { type SectionPlaneData, sectionPointVisible } from "./sectionViewState";
 
-export type SectionCapMesh = Float32Array;
-
 /** Applies the section plane to model materials, keeps section caps and answers the picking test. */
 export class ViewportSection {
   readonly #caps = new THREE.Group();

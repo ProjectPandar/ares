@@ -169,6 +169,28 @@ impl Catalog {
         !root || !self.has_children(kind, name)
     }
 
+    /// `PresetCollection::validate_preset` trust test: a selectable preset whose
+    /// exact name matches and is system, default or from a bundle, or the
+    /// current name of a `renamed_from` old system name (`Preset.cpp:2999-3040`).
+    pub(in crate::profiles) fn trusted_preset(&self, kind: ProfileKind, name: &str) -> bool {
+        let trusted = |position: usize| {
+            self.missing_parent(position).is_none()
+                && (self.records[position].scope != Scope::User
+                    || self.records[position].document.from_bundle)
+        };
+        if let Some(position) = self.selectable_position(kind, name)
+            && self.records[position].document.name == name
+            && trusted(position)
+        {
+            return true;
+        }
+        self.system_preset_renames(kind).any(|entry| {
+            entry.is_ok_and(|(position, names)| {
+                names.iter().any(|old| old == name) && trusted(position)
+            })
+        })
+    }
+
     pub(in crate::profiles) fn selectable_position(
         &self,
         kind: ProfileKind,

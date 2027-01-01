@@ -299,7 +299,7 @@ pub(super) fn angle_axis_euler(angle: f64, axis: [f64; 3]) -> [f64; 3] {
 }
 
 /// `Geometry::scale_transform(const Vec3d&)` (`Geometry.cpp:377-392`).
-pub(super) fn scale_transform(scale: [f64; 3]) -> Transform3d {
+pub(crate) fn scale_transform(scale: [f64; 3]) -> Transform3d {
     let mut rows = *Transform3d::IDENTITY.as_matrix();
     for (axis, value) in scale.into_iter().enumerate() {
         rows[axis][axis] = value;
@@ -308,7 +308,7 @@ pub(super) fn scale_transform(scale: [f64; 3]) -> Transform3d {
 }
 
 /// `Geometry::translation_transform` (`Geometry.cpp:335-346`).
-pub(super) fn translation_transform(translation: [f64; 3]) -> Transform3d {
+pub(crate) fn translation_transform(translation: [f64; 3]) -> Transform3d {
     let mut rows = *Transform3d::IDENTITY.as_matrix();
     for (row, value) in translation.into_iter().enumerate() {
         rows[row][3] = value;

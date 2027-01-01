@@ -19,7 +19,7 @@ pub(crate) struct TextVolumeData {
     pub(crate) text_configuration: TextConfiguration,
 }
 
-fn volume_order(volume_type: ProjectVolumeType) -> u8 {
+pub(crate) fn volume_order(volume_type: ProjectVolumeType) -> u8 {
     // `ModelVolumeType` order (`Model.hpp:355-362`): stable sort by type.
     match volume_type {
         ProjectVolumeType::ModelPart => 0,

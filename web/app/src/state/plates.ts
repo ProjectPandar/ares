@@ -38,10 +38,7 @@ export async function selectPlate(index: number) {
   if (useApp.getState().plater !== plater) return;
   applySelectedLayout(layout, index);
   if (sliced) setSliceResult(sliced, sliced.elapsedMs);
-  else
-    useApp.setState({
-      slice: useApp.getState().plateErrors[index] ?? { status: "idle" },
-    });
+  else useApp.setState({ slice: useApp.getState().plateErrors[index] ?? { status: "idle" } });
 }
 
 /**
@@ -91,10 +88,7 @@ function applyLayoutState(
             painted,
             options,
             layerConfigRanges: layerConfigRanges ?? [],
-            volumes: object.volumes.map((volume, index) => ({
-              ...volume,
-              ...volumes[index],
-            })),
+            volumes: object.volumes.map((volume, index) => ({ ...volume, ...volumes[index] })),
           };
         },
       ),
@@ -107,9 +101,7 @@ function applyLayoutState(
     currentPlate,
     ...(layout.spiralVaseNotices?.length ? { spiralVasePrompt: layout.spiralVaseNotices } : {}),
     ...(layout.wipeTowerNotices?.length
-      ? {
-          wipeTowerNotices: mergeWipeTowerNotices(wipeTowerNotices, layout.wipeTowerNotices),
-        }
+      ? { wipeTowerNotices: mergeWipeTowerNotices(wipeTowerNotices, layout.wipeTowerNotices) }
       : {}),
     ...(invalidate ? invalidatedSlices(slice) : {}),
   }));
@@ -390,24 +382,14 @@ export async function changeInstances(object: number, more: boolean) {
 /** "Delete" of one instance (Plater::remove_selected → ObjectList::del_subobject_from_object, GUI_ObjectList.cpp:2998-3073); the selection clears. */
 export async function deleteInstance(object: number, instance: number) {
   await runPlaterEdit((plater) => plater.deleteInstance(object, instance), {
-    beforeApply: () =>
-      useApp.setState({
-        selectedObject: null,
-        selectedInstance: null,
-        filamentSelection: [],
-      }),
+    beforeApply: () => useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] }),
   });
 }
 
 /** The object menu's "Delete" (Plater::priv::delete_object_from_model, Plater.cpp:10750-10791); the selection clears. */
 export async function deleteObject(object: number) {
   await runPlaterEdit((plater) => plater.deleteObject(object), {
-    beforeApply: () =>
-      useApp.setState({
-        selectedObject: null,
-        selectedInstance: null,
-        filamentSelection: [],
-      }),
+    beforeApply: () => useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] }),
   });
 }
 
@@ -497,9 +479,7 @@ export async function distributeZ(objects: readonly number[]) {
 
 /** The object/instance/multi-selection menu's "Drop" over selected instances. */
 export async function dropObjects(selection: readonly InstanceKey[]) {
-  await runPlaterEdit((plater) => plater.dropObjects(selection), {
-    snapshot: "Move object",
-  });
+  await runPlaterEdit((plater) => plater.dropObjects(selection), { snapshot: "Move object" });
 }
 
 /** The Edit menu's "Delete All" (Plater::priv::delete_all_objects_from_model, Plater.cpp:10793-10822); the selection clears. */
@@ -510,23 +490,13 @@ export async function deletePlateObjects(index: number) {
   await selectPlate(index);
   if (useApp.getState().plater !== initial) return;
   await runPlaterEdit((plater) => plater.deletePlateObjects(), {
-    beforeApply: () =>
-      useApp.setState({
-        selectedObject: null,
-        selectedInstance: null,
-        filamentSelection: [],
-      }),
+    beforeApply: () => useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] }),
   });
 }
 
 export async function deleteAllObjects() {
   await runPlaterEdit((plater) => plater.deleteAllObjects(), {
-    beforeApply: () =>
-      useApp.setState({
-        selectedObject: null,
-        selectedInstance: null,
-        filamentSelection: [],
-      }),
+    beforeApply: () => useApp.setState({ selectedObject: null, selectedInstance: null, filamentSelection: [] }),
   });
 }
 

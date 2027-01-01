@@ -87,6 +87,7 @@ pub use domain::process_settings::ProcessSettingsClipboard;
 pub use domain::process_settings::ProcessSettingsTarget;
 pub use domain::replace::ReplaceVolumeOutcome;
 pub(crate) use domain::stl_units::PlainInstance;
+pub(crate) use domain::svg::SvgVolumeData;
 pub(crate) use domain::text::TextVolumeData;
 pub use domain::{
     CliModel, CliModelLoad, CliTransformTarget, ImportedStl, MeshHealth, PaintChannel,

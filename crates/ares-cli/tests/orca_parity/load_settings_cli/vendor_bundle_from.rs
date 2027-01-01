@@ -11,20 +11,29 @@ use crate::{
 
 const VENDOR: &str = "Phrozen";
 const MACHINE: &str = "machine/Phrozen Arco 0.4 nozzle.json";
-const PROCESS: &str = "process/0.20mm Standard @Phrozen Arco 0.4 nozzle.json";
+const PROCESS: &str = "Phrozen/process/0.20mm Standard @Phrozen Arco 0.4 nozzle.json";
+const FOREIGN_VENDOR: &str = "Voxelab";
+const FOREIGN_PROCESS: &str = "Voxelab/process/0.20mm Standard @Voxelab AquilaX2.json";
 const FILAMENT: &str = "filament/Generic PLA @Phrozen Arco 0.4 nozzle.json";
 
 #[test]
 fn vendor_bundle_user_from_inside_data_folder_slices_like_native() {
-    run_pair("phrozen-inside", false, true);
+    run_pair("phrozen-inside", (false, PROCESS), true);
+}
+
+/// The original reads no parent name from such a printer (`OrcaSlicer.cpp:2339`) and an
+/// empty name fits every process (`Preset.cpp:948`).
+#[test]
+fn vendor_bundle_user_printer_accepts_a_foreign_process_like_native() {
+    run_pair("phrozen-foreign-process", (false, FOREIGN_PROCESS), true);
 }
 
 #[test]
 fn vendor_bundle_user_from_outside_data_folder_is_refused_like_native() {
-    run_pair("phrozen-outside", true, false);
+    run_pair("phrozen-outside", (true, PROCESS), false);
 }
 
-fn run_pair(label: &str, outside: bool, expect_success: bool) {
+fn run_pair(label: &str, (outside, process): (bool, &str), expect_success: bool) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -51,7 +60,7 @@ fn run_pair(label: &str, outside: bool, expect_success: bool) {
     } else {
         datadir.join("system").join(VENDOR).join(MACHINE)
     };
-    let vendor = datadir.join("system").join(VENDOR);
+    let system = datadir.join("system");
     let selection = [
         "--datadir".to_owned(),
         datadir.display().to_string(),
@@ -59,10 +68,10 @@ fn run_pair(label: &str, outside: bool, expect_success: bool) {
         format!(
             "{};{}",
             machine_path.display(),
-            vendor.join(PROCESS).display()
+            system.join(process).display()
         ),
         "--load-filaments".to_owned(),
-        vendor.join(FILAMENT).display().to_string(),
+        system.join(VENDOR).join(FILAMENT).display().to_string(),
     ];
     fs::write(
         root.join("cube10.stl"),
@@ -183,7 +192,7 @@ fn stage_system(datadir: &Path) {
     let profiles = repo_root().join("OrcaSlicer/resources/profiles");
     let system = datadir.join("system");
     fs::create_dir_all(&system).unwrap();
-    for vendor in [VENDOR, "OrcaFilamentLibrary"] {
+    for vendor in [VENDOR, FOREIGN_VENDOR, "OrcaFilamentLibrary"] {
         fs::copy(
             profiles.join(format!("{vendor}.json")),
             system.join(format!("{vendor}.json")),
