@@ -61,11 +61,6 @@ export function cancelStepImport(id?: number) {
   resolve?.(null);
 }
 
-export function substitutionsWarning(keys: readonly string[] | undefined) {
-  if (!keys?.length) return undefined;
-  return `Some 3MF settings were replaced while opening this project:\n${keys.map((key) => `- ${key}`).join("\n")}`;
-}
-
 /** Plater.cpp:9474-9479: the warning text of a project's invalid values, if any. */
 export function invalidValuesWarning(values: Record<string, string>) {
   const entries = Object.entries(values);

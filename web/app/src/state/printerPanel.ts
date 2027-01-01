@@ -25,20 +25,6 @@ export interface PrinterPanel {
   options?: OptionMap;
 }
 
-/** Keys of a printer preset `printerPanel` reads. */
-export const PANEL_KEYS = [
-  "printer_model",
-  "printer_variant",
-  "nozzle_diameter",
-  "support_multi_bed_types",
-  "support_fast_purge_mode",
-  "extruder_max_nozzle_count",
-  "default_bed_type",
-  "belt_printer",
-  "extruder_type",
-  "extruder_variant_list",
-  "default_nozzle_volume_type",
-];
 export function printerPanel(
   values: OptionMap,
   info: PrinterModelInfo,

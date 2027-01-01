@@ -6,7 +6,6 @@ import { extruderOverrides } from "./extruders";
 import { editFilamentSlots } from "./filamentAssignment";
 import { queueFilamentEdit } from "./filamentQueue";
 import { presetCatalog } from "./presetCatalog";
-import { applyLayout } from "./plates";
 import { saveProjectSlots, saveSelection } from "./presetPersistence";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
@@ -132,17 +131,6 @@ export async function recalculatedProject(selection: PresetSelection, slot?: num
     slot,
   );
   return { ...project, ...stored };
-}
-
-/**
- * Records the recalculation in a held 3MF session. A filament pick starts it in the same turn as its commit, so the
- * worker applies it before any reload the commit starts.
- */
-export async function recordRecalculation(slot?: number) {
-  const { plater, currentPlate, scene } = useApp.getState();
-  if (!plater || scene?.format !== "3mf") return;
-  const layout = await plater.editFilamentSlots({ kind: "recalculate", slot });
-  if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
 }
 
 /** Opens the flushing volumes dialog from the zero-flush notice's link. */
