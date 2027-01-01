@@ -74,7 +74,7 @@ export function revokePictures() {
 }
 
 /** Loads only the slots whose picture bytes changed; unchanged slots keep their object URL. */
-export async function refreshPictures(object: number, layers: TextureLayerJson[]) {
+export async function refreshPictures(object: number, layers: TextureLayerJson[], layerCrcs: number[]) {
   const { plater } = useApp.getState();
   if (!plater) {
     revokePictures();
@@ -83,8 +83,8 @@ export async function refreshPictures(object: number, layers: TextureLayerJson[]
   }
   const urls: Record<number, string> = {};
   const crcs: Record<number, number> = {};
-  for (const layer of layers) {
-    const crc = layer.image_crc32;
+  for (const [index, layer] of layers.entries()) {
+    const crc = layerCrcs[index] ?? 0;
     const kept = pictureCrcs[layer.slot] === crc;
     if (kept) {
       crcs[layer.slot] = crc;

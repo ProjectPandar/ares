@@ -131,7 +131,6 @@ pub struct TextureDisplacementLayer {
     pub path_in_3mf: String,
     #[serde(skip)]
     pub image_data: Option<Arc<LayerImage>>,
-    pub image_crc32: u32,
     pub depth_mm: f32,
     pub tiling_scale: f32,
     pub rotation_deg: f32,
@@ -193,7 +192,6 @@ impl Default for TextureDisplacementLayer {
             path: String::new(),
             path_in_3mf: String::new(),
             image_data: None,
-            image_crc32: 0,
             depth_mm: 0.4,
             tiling_scale: 12.5,
             rotation_deg: 0.0,

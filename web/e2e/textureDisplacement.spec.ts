@@ -7,6 +7,7 @@ import { test } from "./failureDiagnostics";
 import {
   WINDOW_CASES,
   bakeAndWait,
+  archive,
   expectWindowBakedEqual,
   geometry,
   hasTextureJson,

@@ -113,6 +113,7 @@ struct TextureState<'a> {
     options: &'a TextureDisplacementOptions,
     layers: &'a [TextureDisplacementLayer],
     has_color: Vec<bool>,
+    image_crc32: Vec<u32>,
 }
 
 #[derive(Serialize)]
@@ -136,11 +137,16 @@ impl PlaterSession {
             .iter()
             .map(|layer| height_texture_has_color(layer))
             .collect();
+        let image_crc32 = layers
+            .iter()
+            .map(|layer| layer.image_data.as_ref().map_or(0, |image| image.crc32()))
+            .collect();
         serde_json::to_string(&TextureState {
             version: 1,
             options: &options,
             layers: &layers,
             has_color,
+            image_crc32,
         })
         .map_err(js_error)
     }
@@ -257,7 +263,6 @@ impl PlaterSession {
                 .map_err(js_error)?;
             if let Some(existing) = layers.into_iter().find(|item| item.slot == layer.slot) {
                 layer.image_data = existing.image_data;
-                layer.image_crc32 = existing.image_crc32;
             }
         }
         self.session

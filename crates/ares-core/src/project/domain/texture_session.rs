@@ -93,7 +93,6 @@ impl Project {
         if let Some((name, path, image_data)) = default_texture {
             layer.name = name;
             layer.path = path;
-            layer.image_crc32 = crc32fast::hash(&image_data);
             layer.image_data = Some(LayerImage::new(image_data));
         }
         layers.push(layer);
@@ -115,7 +114,6 @@ impl Project {
             .ok_or_else(|| SliceError::InvalidInput("No such texture displacement layer".into()))?;
         layer.name = name;
         layer.path = path;
-        layer.image_crc32 = crc32fast::hash(&image_data);
         layer.image_data = Some(LayerImage::new(image_data));
         self.save_texture_layers(object_id, &options, &layers)?;
         Ok(Some("Change texture displacement texture"))

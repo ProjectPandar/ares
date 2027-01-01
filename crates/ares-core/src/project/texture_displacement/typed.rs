@@ -47,17 +47,12 @@ impl TextureDisplacement {
                 continue;
             };
             let image = self.images.get(index).and_then(Option::clone);
-            let image_crc32 = image.as_deref().map_or_else(
-                || j.get("image_crc32").and_then(Value::as_u64).unwrap_or(0) as u32,
-                |image| image.crc32(),
-            );
             let mut layer = TextureDisplacementLayer {
                 slot: i64(j, "slot", 0) as i32,
                 name: string(j, "name"),
                 path: string(j, "path"),
                 path_in_3mf: string(j, "path_in_3mf"),
                 image_data: image,
-                image_crc32,
                 depth_mm: f32(j, "depth_mm", 0.4),
                 tiling_scale: f32(j, "tiling_scale", 12.5),
                 rotation_deg: f32(j, "rotation_deg", 0.0),
