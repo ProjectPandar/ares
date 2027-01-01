@@ -129,6 +129,30 @@ test("window sliced-file export reuses the ready plate slice for current and all
   writeFileSync(`${artifacts}members.json`, `${JSON.stringify({ order, bytes: currentBytes.length }, null, 2)}\n`);
 });
 
+// GCodeViewer.cpp:1704 tests each plate's paths against the bed of that plate.
+test("all plates of a project go into one sliced file", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openFile(page, `${repositoryRoot}tests/parity/custom-gcode-overview/two-plates.3mf`);
+  const plates = page.getByRole("navigation", { name: "Plates" });
+  const gcodes: Buffer[] = [];
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  for (const plate of [1, 2]) {
+    await plates.getByRole("button", { name: `Plate ${plate}`, exact: true }).click();
+    await slicePlate(page);
+    await expect(page.getByText("A G-code path goes beyond plate boundaries.")).toHaveCount(0);
+    const [gcode] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
+    ]);
+    gcodes.push(await downloadBytes(gcode));
+  }
+  const all = await pickExport(page, "Export all plate sliced file...");
+  expect(all.suggestedFilename()).toBe("two-plates.gcode.3mf");
+  const members = unzipSync(await downloadBytes(all));
+  for (const [index, gcode] of gcodes.entries())
+    expect(Buffer.from(members[`Metadata/plate_${index + 1}.gcode`]!).equals(gcode)).toBe(true);
+});
+
 // Plater::export_3mf writes the edited presets' full_config_secure into every archive (Plater.cpp:20547), so the
 // exports hold what Save Project holds.
 test("a sliced file holds the presets chosen after the import and their edits", async ({ page }, info) => {
