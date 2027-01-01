@@ -14,6 +14,8 @@ mod flip;
 mod large;
 #[path = "texture_bake/pipeline.rs"]
 mod pipeline;
+#[path = "texture_bake/preview.rs"]
+mod preview;
 #[path = "texture_bake/regularize.rs"]
 mod regularize;
 #[path = "texture_bake/relocate.rs"]

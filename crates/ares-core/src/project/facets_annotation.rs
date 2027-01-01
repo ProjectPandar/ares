@@ -173,7 +173,7 @@ impl FacetsAnnotation {
     }
 
     /// Model.cpp:4112-4134 `FacetsAnnotation::get_triangle_as_string`: the code nibbles in hexadecimal, last first.
-    pub(crate) fn triangle_as_string(&self, triangle: usize) -> Option<String> {
+    pub fn triangle_as_string(&self, triangle: usize) -> Option<String> {
         let index = self
             .mapping
             .binary_search_by_key(&triangle, |entry| entry.0)

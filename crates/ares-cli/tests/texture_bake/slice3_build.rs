@@ -13,30 +13,6 @@ fn transform_rows(rows: [[f64; 4]; 4]) -> Transform3d {
 
 const BRUSH_CIRCLE_80: &str = include_str!("brush-circle-80.json");
 
-fn mesh_bytes(out: &mut Vec<u8>, mesh: &IndexedTriangleSet) {
-    push_u32(out, mesh.vertices.len() as u32);
-    for v in &mesh.vertices {
-        for x in v {
-            push_f32(out, *x);
-        }
-    }
-    push_u32(out, mesh.indices.len() as u32);
-    for t in &mesh.indices {
-        for x in t {
-            push_u32(out, *x);
-        }
-    }
-}
-
-fn push_matrix(out: &mut Vec<u8>, matrix: &Transform3d) {
-    let column_major = matrix.to_column_major();
-    for row in 0..4 {
-        for column in 0..4 {
-            out.extend_from_slice(&column_major[column * 4 + row].to_le_bytes());
-        }
-    }
-}
-
 fn box_mesh(size: f32) -> IndexedTriangleSet {
     let s = size;
     let vertices = vec![
@@ -96,91 +72,6 @@ fn facets_from_paint(paint: &[Vec<(u32, String)>; 8]) -> TextureDisplacementFace
             )
         }),
     }
-}
-
-fn write_layer(out: &mut Vec<u8>, layer: &TextureDisplacementLayer) {
-    let png = layer.image_data.as_ref().expect("layer image");
-    push_u32(out, png.len() as u32);
-    out.extend_from_slice(png);
-    push_i32(out, layer.slot);
-    push_f32(out, layer.depth_mm);
-    push_f32(out, layer.midlevel);
-    push_u32(out, u32::from(layer.invert));
-    push_f32(out, layer.tiling_scale);
-    push_f32(out, layer.rotation_deg);
-    push_f32(out, layer.offset[0]);
-    push_f32(out, layer.offset[1]);
-    push_u32(out, u32::from(layer.tile_enabled));
-    push_u32(out, layer.tile_method as u32);
-    push_u32(out, layer.projection_method as u32);
-    for v in layer.view_project_right {
-        push_f32(out, v);
-    }
-    for v in layer.view_project_up {
-        push_f32(out, v);
-    }
-    push_u32(out, u32::from(layer.view_project_projective));
-    for m in layer.view_project_matrix {
-        push_f32(out, m);
-    }
-    push_u32(out, layer.blend_mode as u32);
-    push_u32(out, u32::from(layer.color_enabled));
-    push_f32(out, layer.smoothing);
-    push_f32(out, layer.preview_adjust.brightness);
-    push_f32(out, layer.preview_adjust.contrast);
-    push_f32(out, layer.preview_adjust.sharpness);
-    push_f32(out, layer.preview_adjust.blur);
-    push_f32(out, layer.preview_adjust.hue_deg);
-}
-
-#[derive(Clone, Copy)]
-struct ProbeCase<'a> {
-    mesh: &'a IndexedTriangleSet,
-    paint: &'a [Vec<(u32, String)>; 8],
-    layers: &'a [TextureDisplacementLayer],
-    options: &'a TextureDisplacementOptions,
-    volume_to_world: &'a Transform3d,
-    anchor: Option<[f64; 3]>,
-    resting_drop: f32,
-}
-
-fn probe_input(case: &ProbeCase<'_>) -> Vec<u8> {
-    let ProbeCase {
-        mesh,
-        paint,
-        layers,
-        options,
-        volume_to_world,
-        anchor,
-        resting_drop,
-    } = *case;
-    let mut out = Vec::new();
-    mesh_bytes(&mut out, mesh);
-    for entries in paint {
-        push_u32(&mut out, entries.len() as u32);
-        for (triangle, text) in entries {
-            push_u32(&mut out, *triangle);
-            push_u32(&mut out, text.len() as u32);
-            out.extend_from_slice(text.as_bytes());
-        }
-    }
-    push_u32(&mut out, layers.len() as u32);
-    for layer in layers {
-        write_layer(&mut out, layer);
-    }
-    push_u32(&mut out, u32::from(options.v2_regularize));
-    push_u32(&mut out, u32::from(options.v2_relocate));
-    push_u32(&mut out, u32::from(options.v2_flip_edges));
-    push_f32(&mut out, options.v2_refine_mm);
-    push_i32(&mut out, options.v2_max_triangles_k);
-    push_f32(&mut out, resting_drop);
-    push_matrix(&mut out, volume_to_world);
-    push_u32(&mut out, u32::from(anchor.is_some()));
-    let anchor = anchor.unwrap_or([0.0; 3]);
-    for v in anchor {
-        out.extend_from_slice(&v.to_le_bytes());
-    }
-    out
 }
 
 struct Case {
@@ -305,7 +196,7 @@ fn cases() -> Vec<Case> {
 fn slice3_build_matches_probe() {
     let Some(probe) = probe() else { return };
     for case in cases() {
-        let input = probe_input(&ProbeCase {
+        let input = probe_input(&ProbeInput {
             mesh: &case.mesh,
             paint: &case.paint,
             layers: &case.layers,
@@ -313,6 +204,7 @@ fn slice3_build_matches_probe() {
             volume_to_world: &case.volume_to_world,
             anchor: case.anchor,
             resting_drop: case.resting_drop,
+            color: None,
         });
         let expected = run_probe(&probe, &["s4_build".into()], &input);
         let facets = facets_from_paint(&case.paint);
@@ -330,7 +222,7 @@ fn slice3_build_matches_probe() {
         };
         let result = build_texture_displacement(&mut request);
         let mut actual = Vec::new();
-        mesh_bytes(&mut actual, &result);
+        write_mesh(&mut actual, &result);
         assert!(
             actual == expected,
             "build {}: mesh differs (actual {} bytes, expected {} bytes)",

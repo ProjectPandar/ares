@@ -304,3 +304,138 @@ pub fn pipeline_result_bytes(result: &ares_core::texture_bake::PipelineResult) -
     push_u32(&mut bytes, u32::from(result.simplified));
     bytes
 }
+
+use ares_core::texture_displacement::{
+    PrintableColor, TextureDisplacementLayer, TextureDisplacementOptions, Transform3d,
+};
+
+/// One `s4_build` probe input; `color` adds the optional colour request fields.
+pub struct ProbeInput<'a> {
+    pub mesh: &'a IndexedTriangleSet,
+    pub paint: &'a [Vec<(u32, String)>; 8],
+    pub layers: &'a [TextureDisplacementLayer],
+    pub options: &'a TextureDisplacementOptions,
+    pub volume_to_world: &'a Transform3d,
+    pub anchor: Option<[f64; 3]>,
+    pub resting_drop: f32,
+    pub color: Option<ProbeColor<'a>>,
+}
+
+pub struct ProbeColor<'a> {
+    pub palette: &'a [PrintableColor],
+    pub palette_pure: &'a [PrintableColor],
+    pub despeckle: i32,
+    pub min_area: f32,
+}
+
+pub fn write_mesh(out: &mut Vec<u8>, mesh: &IndexedTriangleSet) {
+    push_u32(out, mesh.vertices.len() as u32);
+    for v in &mesh.vertices {
+        for x in v {
+            push_f32(out, *x);
+        }
+    }
+    push_u32(out, mesh.indices.len() as u32);
+    for t in &mesh.indices {
+        for x in t {
+            push_u32(out, *x);
+        }
+    }
+}
+
+fn push_palette(out: &mut Vec<u8>, palette: &[PrintableColor]) {
+    push_u32(out, palette.len() as u32);
+    for entry in palette {
+        for x in entry.rgb {
+            push_f32(out, x);
+        }
+        push_i32(out, entry.a);
+        push_i32(out, entry.b);
+        push_i32(out, entry.num);
+        push_i32(out, entry.den);
+    }
+}
+
+pub fn push_matrix(out: &mut Vec<u8>, matrix: &Transform3d) {
+    let column_major = matrix.to_column_major();
+    for row in 0..4 {
+        for column in 0..4 {
+            out.extend_from_slice(&column_major[column * 4 + row].to_le_bytes());
+        }
+    }
+}
+
+pub fn write_layer(out: &mut Vec<u8>, layer: &TextureDisplacementLayer) {
+    let png = layer.image_data.as_ref().expect("layer image");
+    push_u32(out, png.len() as u32);
+    out.extend_from_slice(png);
+    push_i32(out, layer.slot);
+    push_f32(out, layer.depth_mm);
+    push_f32(out, layer.midlevel);
+    push_u32(out, u32::from(layer.invert));
+    push_f32(out, layer.tiling_scale);
+    push_f32(out, layer.rotation_deg);
+    push_f32(out, layer.offset[0]);
+    push_f32(out, layer.offset[1]);
+    push_u32(out, u32::from(layer.tile_enabled));
+    push_u32(out, layer.tile_method as u32);
+    push_u32(out, layer.projection_method as u32);
+    for v in layer.view_project_right {
+        push_f32(out, v);
+    }
+    for v in layer.view_project_up {
+        push_f32(out, v);
+    }
+    push_u32(out, u32::from(layer.view_project_projective));
+    for m in layer.view_project_matrix {
+        push_f32(out, m);
+    }
+    push_u32(out, layer.blend_mode as u32);
+    push_u32(out, u32::from(layer.color_enabled));
+    push_f32(out, layer.smoothing);
+    push_f32(out, layer.preview_adjust.brightness);
+    push_f32(out, layer.preview_adjust.contrast);
+    push_f32(out, layer.preview_adjust.sharpness);
+    push_f32(out, layer.preview_adjust.blur);
+    push_f32(out, layer.preview_adjust.hue_deg);
+}
+
+pub fn probe_input(case: &ProbeInput<'_>) -> Vec<u8> {
+    let mut out = Vec::new();
+    write_mesh(&mut out, case.mesh);
+    for entries in case.paint {
+        push_u32(&mut out, entries.len() as u32);
+        for (triangle, text) in entries {
+            push_u32(&mut out, *triangle);
+            push_u32(&mut out, text.len() as u32);
+            out.extend_from_slice(text.as_bytes());
+        }
+    }
+    push_u32(&mut out, case.layers.len() as u32);
+    for layer in case.layers {
+        write_layer(&mut out, layer);
+    }
+    push_u32(&mut out, u32::from(case.options.v2_regularize));
+    push_u32(&mut out, u32::from(case.options.v2_relocate));
+    push_u32(&mut out, u32::from(case.options.v2_flip_edges));
+    push_f32(&mut out, case.options.v2_refine_mm);
+    push_i32(&mut out, case.options.v2_max_triangles_k);
+    push_f32(&mut out, case.resting_drop);
+    push_matrix(&mut out, case.volume_to_world);
+    push_u32(&mut out, u32::from(case.anchor.is_some()));
+    let anchor = case.anchor.unwrap_or([0.0; 3]);
+    for v in anchor {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    if let Some(color) = &case.color {
+        push_u32(&mut out, 1);
+        push_palette(&mut out, color.palette);
+        push_u32(&mut out, u32::from(!color.palette_pure.is_empty()));
+        if !color.palette_pure.is_empty() {
+            push_palette(&mut out, color.palette_pure);
+        }
+        push_i32(&mut out, color.despeckle);
+        push_f32(&mut out, color.min_area);
+    }
+    out
+}
