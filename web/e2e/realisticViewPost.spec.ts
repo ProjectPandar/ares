@@ -320,3 +320,68 @@ test("SSAO and FXAA share the target and both passes run together", async ({ pag
   const pixel = (await pixelsAt(page, [await projectPoint(page, corner)]))[0];
   expect(pixel[0]).toBeLessThan(180);
 });
+
+test("SSAO is gated by Realistic View, clears when off and survives resizing", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "step-part.3mf", fixture("step-part.3mf"));
+  await setIso(page);
+  const before = await canvasHash(page);
+  await toggleSsao(page, true);
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-post"))!))
+    .toMatchObject({
+      ssao: false,
+      target: false,
+    });
+  expect(await canvasHash(page)).toBe(before);
+  await toggleRealistic(page);
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-post"))!))
+    .toMatchObject({
+      ssao: true,
+      target: true,
+    });
+  await toggleSsao(page, false);
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-post"))!))
+    .toMatchObject({
+      ssao: false,
+      target: false,
+    });
+  const baseline = await canvasHash(page);
+  expect(baseline).not.toBe(before);
+  await toggleSsao(page, true);
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-post"))!))
+    .toMatchObject({
+      ssao: true,
+      target: true,
+    });
+  const background = await pixelsAt(page, [[5, 5]]);
+  const flat: [number, number, number] = [102, 110, 5];
+  expect((await pixelsAt(page, [await projectPoint(page, flat)]))[0]).toEqual([197, 96, 64]);
+  await toggleSsao(page, false);
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-post"))!))
+    .toMatchObject({
+      ssao: false,
+      target: false,
+    });
+  expect(await canvasHash(page)).toBe(baseline);
+  await toggleSsao(page, true);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await viewport(page).getAttribute("data-drawing")) === null).toBe(true);
+  await expect
+    .poll(async () => JSON.parse((await viewport(page).getAttribute("data-post"))!))
+    .toMatchObject({
+      ssao: true,
+      target: true,
+    });
+  expect((await pixelsAt(page, [await projectPoint(page, flat)]))[0]).toEqual([197, 96, 64]);
+  expect((await pixelsAt(page, [[5, 5]]))[0]).toEqual(background[0]);
+  const corner: [number, number, number] = [104.5, 107, 5];
+  const got = (await pixelsAt(page, [await projectPoint(page, corner)]))[0];
+  expect(got[0]).toBeLessThan(190);
+  expect(got[0]).toBeGreaterThan(120);
+});
