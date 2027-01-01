@@ -19,6 +19,10 @@ pub(crate) mod retraction;
 pub(crate) mod temperature;
 pub(crate) mod vfa;
 pub use edits::{CalibrationPresetEdit, CalibrationPresetEdits};
+pub use input_shaping::{
+    InputShapingDialogInfo, InputShapingValidation, dialog_info as input_shaping_dialog_info,
+    validation_message as input_shaping_validation_message,
+};
 pub use vfa::{VfaAdjustment, VfaDialogParams, vfa_adjustment};
 
 /// `Plater::calib_flowrate` arguments (`Plater.cpp:17394`): linear YOLO vs

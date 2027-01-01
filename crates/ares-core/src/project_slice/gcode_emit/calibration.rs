@@ -124,7 +124,7 @@ pub(super) fn append_layer(
         let mut lines = Vec::new();
         if layer.index == 1 {
             if params.mode == CalibMode::InputShapingFreq {
-                lines.push(super::machine::envelope::set_input_shaping_text(
+                lines.push(super::machine::envelope::set_input_shaping(
                     flavor,
                     'A',
                     params.start as f32,
@@ -132,14 +132,14 @@ pub(super) fn append_layer(
                     &params.shaper_type,
                 )?);
             } else {
-                lines.push(super::machine::envelope::set_input_shaping_text(
+                lines.push(super::machine::envelope::set_input_shaping(
                     flavor,
                     'X',
                     0.0,
                     params.freq_start_x as f32,
                     &params.shaper_type,
                 )?);
-                lines.push(super::machine::envelope::set_input_shaping_text(
+                lines.push(super::machine::envelope::set_input_shaping(
                     flavor,
                     'Y',
                     0.0,
@@ -154,7 +154,7 @@ pub(super) fn append_layer(
                 interpolate_input_shaping(start, end, &layer, state.total_layer_count, object_z)
             };
             if same_range {
-                lines.push(super::machine::envelope::set_input_shaping_text(
+                lines.push(super::machine::envelope::set_input_shaping(
                     flavor,
                     'A',
                     0.0,
@@ -162,14 +162,14 @@ pub(super) fn append_layer(
                     "",
                 )?);
             } else {
-                lines.push(super::machine::envelope::set_input_shaping_text(
+                lines.push(super::machine::envelope::set_input_shaping(
                     flavor,
                     'X',
                     0.0,
                     interpolate(params.freq_start_x, params.freq_end_x),
                     "",
                 )?);
-                lines.push(super::machine::envelope::set_input_shaping_text(
+                lines.push(super::machine::envelope::set_input_shaping(
                     flavor,
                     'Y',
                     0.0,
@@ -185,7 +185,7 @@ pub(super) fn append_layer(
                 state.total_layer_count,
                 object_z,
             );
-            lines.push(super::machine::envelope::set_input_shaping_text(
+            lines.push(super::machine::envelope::set_input_shaping(
                 flavor, 'A', damping, 0.0, "",
             )?);
         }

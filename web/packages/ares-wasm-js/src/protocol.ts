@@ -56,6 +56,19 @@ export type WorkerRequest =
   | { id: number; kind: "optionScopes" }
   | { id: number; kind: "resolveDefaultBedType"; hint: string; modelId: string }
   | { id: number; kind: "orcaSlicerVersion" }
+  | { id: number; kind: "inputShapingDialogInfo"; flavor: string; damping: boolean }
+  | {
+      id: number;
+      kind: "validateInputShaping";
+      damping: boolean;
+      reprap: boolean;
+      freqStartX: number | null;
+      freqEndX: number | null;
+      freqStartY: number | null;
+      freqEndY: number | null;
+      start: number | null;
+      end: number | null;
+    }
   | { id: number; kind: "allPlatesStats"; plates: AllPlatesInput[]; useInches?: boolean }
   | LayerRangeWorkerRequest
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }

@@ -1,44 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { InputShapingDialogInfo } from "@ares-slicer/wasm";
 import { startInputShapingCalibration } from "../state/calibration";
+import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { CalibrationDialog } from "./CalibrationDialog";
 import { CalibrationNumber, CalibrationNumberPair } from "./CalibrationNumber";
 import { numeric } from "./calibrationInput";
 
 const WIKI = "https://www.orcaslicer.com/wiki/input_shaping_calib";
-const SHAPER_TYPES: Record<string, string[]> = {
-  klipper: ["Default", "ZV", "MZV", "ZVD", "EI", "2HUMP_EI", "3HUMP_EI"],
-  reprapfirmware: ["Default", "MZV", "ZVD", "ZVDD", "ZVDDD", "EI2", "EI3", "DAA"],
-  marlin2: ["ZV"],
-};
 const NOTE_FREQ = "Recommended: Set Damp to 0.\nThis will use the printer's default or saved value.";
 const NOTE_DAMP = "Note: Use previously calculated frequencies.";
-
-function shaperTypes(flavor: string): string[] {
-  return SHAPER_TYPES[flavor] ?? ["Default"];
-}
-
-function firmwareNote(flavor: string, damping: boolean): string {
-  switch (flavor) {
-    case "marlin":
-    case "marlin2":
-      return "Marlin version => 2.1.2\nFixed-Time motion not yet implemented.";
-    case "klipper":
-      return "Klipper version => 0.9.0";
-    case "reprapfirmware":
-      return "RepRapFirmware version => 3.4.0\nCheck your firmware documentation for supported shaper types.";
-    default:
-      return damping
-        ? "Check firmware compatibility."
-        : "Please ensure the selected type is compatible with your firmware version.";
-  }
-}
 
 /** `Input_Shaping_Freq_Test_Dlg` / `Input_Shaping_Damp_Test_Dlg` (`calib_dlg.cpp:1158-1574`). */
 export function InputShapingCalibrationDialog({ damping }: { damping: boolean }) {
   const flavor = useApp((state) => state.printerPanel?.gcodeFlavor ?? "");
-  const reprap = flavor === "reprapfirmware";
-  const types = shaperTypes(flavor);
+  const [info, setInfo] = useState<InputShapingDialogInfo | null>(null);
   const [model, setModel] = useState(0);
   const [type, setType] = useState(0);
   const [freqStartX, setFreqStartX] = useState("15");
@@ -53,81 +29,67 @@ export function InputShapingCalibrationDialog({ damping }: { damping: boolean })
   const [message, setMessage] = useState<string | null>(null);
   const close = () => useApp.setState({ calibrationDialog: null });
   const title = damping ? "Input shaping Damp test" : "Input shaping Frequency test";
-  const onStart = () => {
+  useEffect(() => {
+    let current = true;
+    void slicer.inputShapingDialogInfo(flavor, damping).then((result) => {
+      if (current) setInfo(result);
+    });
+    return () => {
+      current = false;
+    };
+  }, [flavor, damping]);
+  const reprap = info?.reprapFirmware ?? flavor === "reprapfirmware";
+  const types = info?.shaperTypes ?? [];
+  const onStart = async () => {
+    const x = numeric(damping ? dampFreqX : freqStartX) ?? null;
+    const xEnd = numeric(damping ? dampFreqX : freqEndX) ?? null;
+    const y = numeric(damping ? dampFreqY : freqStartY) ?? null;
+    const yEnd = numeric(damping ? dampFreqY : freqEndY) ?? null;
+    const start = numeric(damping ? dampStart : damp) ?? null;
+    const end = damping ? (numeric(dampEnd) ?? null) : null;
+    const error = await slicer.validateInputShaping({
+      damping,
+      reprap,
+      freqStartX: x,
+      freqEndX: xEnd,
+      freqStartY: reprap ? x : y,
+      freqEndY: reprap ? xEnd : yEnd,
+      start,
+      end,
+    });
+    if (error) {
+      setMessage(error);
+      return;
+    }
+    const selected = types[type] ?? types[0] ?? "Default";
+    close();
     if (damping) {
-      const x = numeric(dampFreqX);
-      const y = reprap ? x : numeric(dampFreqY);
-      const start = numeric(dampStart);
-      const end = numeric(dampEnd);
-      if (x === undefined || y === undefined || start === undefined || end === undefined) {
-        setMessage("Please input valid values:\n(0 < Freq < 500)");
-        return;
-      }
-      if (x < 0 || x > 500 || (!reprap && (y < 0 || y > 500))) {
-        setMessage("Please input valid values:\n(0 < Freq < 500)");
-        return;
-      }
-      if (start < 0 || end > 1 || start >= end) {
-        setMessage("Please input a valid damping factor (0 <= DampingStart < DampingEnd <= 1)");
-        return;
-      }
-      close();
       void startInputShapingCalibration({
         damping: true,
-        start,
-        end,
+        start: start ?? 0,
+        end: end ?? 0,
         step: 0,
-        freqStartX: x,
-        freqEndX: x,
-        freqStartY: y,
-        freqEndY: y,
-        shaperType: types[type] ?? types[0],
+        freqStartX: x ?? 0,
+        freqEndX: x ?? 0,
+        freqStartY: reprap ? (x ?? 0) : (y ?? 0),
+        freqEndY: reprap ? (x ?? 0) : (y ?? 0),
+        shaperType: selected,
         testModel: model,
       });
-      return;
+    } else {
+      void startInputShapingCalibration({
+        damping: false,
+        start: start ?? 0,
+        end: 0,
+        step: 0,
+        freqStartX: x ?? 0,
+        freqEndX: xEnd ?? 0,
+        freqStartY: reprap ? (x ?? 0) : (y ?? 0),
+        freqEndY: reprap ? (xEnd ?? 0) : (yEnd ?? 0),
+        shaperType: selected,
+        testModel: model,
+      });
     }
-    const xStart = numeric(freqStartX);
-    const xEnd = numeric(freqEndX);
-    const yStart = reprap ? xStart : numeric(freqStartY);
-    const yEnd = reprap ? xEnd : numeric(freqEndY);
-    const dampingFactor = numeric(damp);
-    if (
-      xStart === undefined ||
-      xEnd === undefined ||
-      yStart === undefined ||
-      yEnd === undefined ||
-      dampingFactor === undefined
-    ) {
-      setMessage("Please input valid values:\n(0 < FreqStart < FreqEnd < 500)");
-      return;
-    }
-    if (
-      xStart < 0 ||
-      xEnd > 500 ||
-      (!reprap && (yStart < 0 || yEnd > 500)) ||
-      xStart >= xEnd ||
-      (!reprap && yStart >= yEnd)
-    ) {
-      setMessage("Please input valid values:\n(0 < FreqStart < FreqEnd < 500)");
-      return;
-    }
-    if (dampingFactor < 0 || dampingFactor >= 1) {
-      setMessage("Please input a valid damping factor (0 < Damping/zeta factor <= 1)");
-      return;
-    }
-    close();
-    void startInputShapingCalibration({
-      damping: false,
-      start: dampingFactor,
-      end: 0,
-      step: 0,
-      freqStartX: xStart,
-      freqEndX: xEnd,
-      freqStartY: yStart,
-      freqEndY: yEnd,
-      shaperType: types[type] ?? types[0],
-      testModel: model,
-    });
   };
   return (
     <CalibrationDialog
@@ -136,7 +98,7 @@ export function InputShapingCalibrationDialog({ damping }: { damping: boolean })
       wiki={WIKI}
       message={message}
       onMessageClose={() => setMessage(null)}
-      onOk={onStart}
+      onOk={() => void onStart()}
     >
       <fieldset className="calibration-group">
         <legend>Test model</legend>
@@ -171,7 +133,7 @@ export function InputShapingCalibrationDialog({ damping }: { damping: boolean })
             </label>
           ))}
         </div>
-        <p className="notice">{firmwareNote(flavor, damping)}</p>
+        {info && <p className="notice">{info.firmwareNote}</p>}
       </fieldset>
       <fieldset className="calibration-group">
         <legend>Frequency settings</legend>

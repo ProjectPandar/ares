@@ -46,7 +46,8 @@ mod stod;
 pub use cad::CadImportOptions;
 pub use calibration::{
     CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits, FlowRateParams,
-    VfaAdjustment, VfaDialogParams, vfa_adjustment,
+    InputShapingDialogInfo, InputShapingValidation, VfaAdjustment, VfaDialogParams,
+    input_shaping_dialog_info, input_shaping_validation_message, vfa_adjustment,
 };
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,

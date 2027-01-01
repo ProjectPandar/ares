@@ -15,6 +15,8 @@ import init, {
   loadScene,
   optionScopes,
   orcaSlicerVersion,
+  inputShapingDialogInfo,
+  validateInputShaping,
   parseLayerRangeBound,
   parsePresetBundle,
   openZipArchive,
@@ -117,6 +119,26 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [filamentTypeDisplay(request.config, request.slot), []];
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
+    case "inputShapingDialogInfo":
+      return [JSON.parse(inputShapingDialogInfo(request.flavor, request.damping)), []];
+    case "validateInputShaping":
+      return [
+        JSON.parse(
+          validateInputShaping(
+            JSON.stringify({
+              damping: request.damping,
+              reprap: request.reprap,
+              freq_start_x: request.freqStartX,
+              freq_end_x: request.freqEndX,
+              freq_start_y: request.freqStartY,
+              freq_end_y: request.freqEndY,
+              start: request.start,
+              end: request.end,
+            }),
+          ),
+        ),
+        [],
+      ];
     case "allPlatesStats":
       return [JSON.parse(allPlatesStats(JSON.stringify(request.plates), request.useInches ?? false)), []];
     case "parseLayerRangeBound":

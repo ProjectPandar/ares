@@ -71,6 +71,33 @@ export class AresSlicer extends ConfigMethods {
     return this.#client.call({ kind: "orcaSlicerVersion" });
   }
 
+  /** Shaper types, firmware note and accepted limits for the input shaping dialogs. */
+  inputShapingDialogInfo(
+    flavor: string,
+    damping: boolean,
+  ): Promise<import("./calibrationProtocol.js").InputShapingDialogInfo> {
+    return this.#client.call({ kind: "inputShapingDialogInfo", flavor, damping }) as Promise<
+      import("./calibrationProtocol.js").InputShapingDialogInfo
+    >;
+  }
+
+  /** `Input_Shaping_*_Test_Dlg::on_start` validation message, or null when accepted. */
+  validateInputShaping(
+    request: import("./calibrationProtocol.js").InputShapingValidationRequest,
+  ): Promise<string | null> {
+    return this.#client.call({
+      kind: "validateInputShaping",
+      damping: request.damping,
+      reprap: request.reprap,
+      freqStartX: request.freqStartX,
+      freqEndX: request.freqEndX,
+      freqStartY: request.freqStartY,
+      freqEndY: request.freqEndY,
+      start: request.start,
+      end: request.end,
+    }) as Promise<string | null>;
+  }
+
   /** Statistics of All Plates from the core slice results (`GCodeViewer.cpp:3452-3760`). */
   allPlatesStats(plates: AllPlatesInput[], useInches = false): Promise<AllPlatesStats> {
     return this.#client.call({ kind: "allPlatesStats", plates, useInches });

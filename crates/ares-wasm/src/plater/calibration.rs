@@ -511,3 +511,44 @@ pub fn create_input_shaping_calibration_session(
         calibration_edits: Some(calibration_edits),
     })
 }
+
+/// `calib_dlg.cpp:85-127,1191-1211`: shaper types, firmware note and the
+/// accepted limits for the input shaping dialogs.
+#[wasm_bindgen(js_name = inputShapingDialogInfo)]
+pub fn input_shaping_dialog_info(flavor: String, damping: bool) -> Result<String, JsValue> {
+    let flavor: ares_core::GCodeFlavor = serde_json::from_value(serde_json::Value::String(flavor))
+        .map_err(|error| js_error(format!("invalid gcode flavor: {error}")))?;
+    let info = ares_core::input_shaping_dialog_info(flavor, damping);
+    serde_json::to_string(&info).map_err(js_error)
+}
+
+#[derive(serde::Deserialize)]
+struct InputShapingValidationRequest {
+    damping: bool,
+    reprap: bool,
+    freq_start_x: Option<f64>,
+    freq_end_x: Option<f64>,
+    freq_start_y: Option<f64>,
+    freq_end_y: Option<f64>,
+    start: Option<f64>,
+    end: Option<f64>,
+}
+
+/// `Input_Shaping_Freq_Test_Dlg::on_start` / `Input_Shaping_Damp_Test_Dlg::on_start`
+/// checks and messages (`calib_dlg.cpp:1318-1354,1524-1552`).
+#[wasm_bindgen(js_name = validateInputShaping)]
+pub fn validate_input_shaping(request_json: String) -> Result<String, JsValue> {
+    let request: InputShapingValidationRequest =
+        serde_json::from_str(&request_json).map_err(js_error)?;
+    let message = ares_core::input_shaping_validation_message(ares_core::InputShapingValidation {
+        damping: request.damping,
+        reprap: request.reprap,
+        freq_start_x: request.freq_start_x,
+        freq_end_x: request.freq_end_x,
+        freq_start_y: request.freq_start_y,
+        freq_end_y: request.freq_end_y,
+        start: request.start,
+        end: request.end,
+    });
+    serde_json::to_string(&message).map_err(js_error)
+}

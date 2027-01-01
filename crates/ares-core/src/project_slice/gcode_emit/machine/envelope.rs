@@ -147,7 +147,13 @@ pub(super) fn append_machine_envelope(
         let disable = machine.input_shaping_type == InputShaperType::Disable;
         output.extend_from_slice(
             suffix_comment(
-                set_input_shaping(flavor, 'X', x_damp, x_freq, machine.input_shaping_type),
+                set_input_shaping(
+                    flavor,
+                    'X',
+                    x_damp,
+                    x_freq,
+                    machine.input_shaping_type.as_str(),
+                )?,
                 comment,
             )
             .as_bytes(),
@@ -157,11 +163,13 @@ pub(super) fn append_machine_envelope(
             // `SHAPER_TYPE`/`P"..."` params are emitted.
             output.extend_from_slice(
                 suffix_comment(
-                    set_input_shaping_y(
+                    set_input_shaping(
                         flavor,
+                        'Y',
                         machine.input_shaping_damp_y.0 as f32,
                         machine.input_shaping_freq_y.0 as f32,
-                    ),
+                        "",
+                    )?,
                     comment,
                 )
                 .as_bytes(),
@@ -169,36 +177,6 @@ pub(super) fn append_machine_envelope(
         }
     }
     Ok(())
-}
-
-fn set_input_shaping_y(flavor: crate::GCodeFlavor, damp: f32, freq: f32) -> String {
-    let mut params = String::new();
-    match flavor {
-        crate::GCodeFlavor::Klipper => {
-            if freq > 0.0 {
-                params.push_str(&format!(" SHAPER_FREQ_Y={freq:.2}"));
-            }
-            if damp > 0.0 {
-                params.push_str(&format!(" DAMPING_RATIO_Y={damp:.3}"));
-            }
-            if params.is_empty() {
-                String::new()
-            } else {
-                format!("SET_INPUT_SHAPER{params}")
-            }
-        }
-        crate::GCodeFlavor::MarlinFirmware => {
-            params.push_str(" Y");
-            if freq > 0.0 {
-                params.push_str(&format!(" F{freq:.2}"));
-            }
-            if damp > 0.0 {
-                params.push_str(&format!(" D{damp:.3}"));
-            }
-            format!("M593{params}")
-        }
-        _ => String::new(),
-    }
 }
 
 /// `GCodeWriter::set_input_shaping` (`GCodeWriter.cpp:395-481`): one
@@ -222,87 +200,9 @@ fn suffix_comment(line: String, comment: bool) -> String {
     }
 }
 
-fn set_input_shaping(
-    flavor: crate::GCodeFlavor,
-    axis: char,
-    damp: f32,
-    freq: f32,
-    shaper_type: InputShaperType,
-) -> String {
-    let disable = shaper_type == InputShaperType::Disable;
-    let (axis, damp, freq, shaper_type) = if disable {
-        ('A', 0.0, 0.0, InputShaperType::Default)
-    } else {
-        (axis, damp, freq, shaper_type)
-    };
-    let mut params = String::new();
-    match flavor {
-        crate::GCodeFlavor::Klipper => {
-            if shaper_type != InputShaperType::Default {
-                params.push_str(&format!(" SHAPER_TYPE={}", shaper_type.as_str()));
-            }
-            if axis != 'A' {
-                if freq > 0.0 {
-                    params.push_str(&format!(" SHAPER_FREQ_{axis}={freq:.2}"));
-                }
-                if damp > 0.0 {
-                    params.push_str(&format!(" DAMPING_RATIO_{axis}={damp:.3}"));
-                }
-            } else {
-                if freq > 0.0 || disable {
-                    params.push_str(&format!(" SHAPER_FREQ_X={freq:.2} SHAPER_FREQ_Y={freq:.2}"));
-                }
-                if damp > 0.0 || disable {
-                    params.push_str(&format!(
-                        " DAMPING_RATIO_X={damp:.3} DAMPING_RATIO_Y={damp:.3}"
-                    ));
-                }
-            }
-            if params.is_empty() {
-                String::new()
-            } else {
-                format!("SET_INPUT_SHAPER{params}")
-            }
-        }
-        crate::GCodeFlavor::RepRapFirmware => {
-            if shaper_type != InputShaperType::Default && shaper_type != InputShaperType::Daa {
-                params.push_str(&format!(" P\"{}\"", shaper_type.as_str()));
-            }
-            if freq > 0.0 || disable {
-                params.push_str(&format!(" F{freq:.2}"));
-            }
-            if damp > 0.0 || disable {
-                params.push_str(&format!(" S{damp:.3}"));
-            }
-            if params.is_empty() {
-                String::new()
-            } else {
-                format!("M593{params}")
-            }
-        }
-        crate::GCodeFlavor::MarlinFirmware => {
-            if axis != 'A' {
-                params.push_str(&format!(" {axis}"));
-            }
-            if freq > 0.0 || disable {
-                params.push_str(&format!(" F{freq:.2}"));
-            }
-            if damp > 0.0 || disable {
-                params.push_str(&format!(" D{damp:.3}"));
-            }
-            if params.is_empty() {
-                String::new()
-            } else {
-                format!("M593{params}")
-            }
-        }
-        _ => String::new(),
-    }
-}
-
 /// `GCodeWriter::set_input_shaping` (`GCodeWriter.cpp:643-712`) for the
 /// calibration switch's string shaper type and its flavor errors.
-pub(in crate::project_slice::gcode_emit) fn set_input_shaping_text(
+pub(in crate::project_slice::gcode_emit) fn set_input_shaping(
     flavor: crate::GCodeFlavor,
     axis: char,
     damp: f32,

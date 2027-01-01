@@ -130,9 +130,10 @@ as all-axis zeroed `Default`, and appends ` ; Override input shaping` when
   (`cut_calibration`, `apply_belt_calibration_mode`, `CalibrationPresetEdits`,
   `option_token`, `finish_pressure_advance_calibration`) and the web
   `CalibrationDialog`/`CalibrationNumber` scaffolding.
-- Probe has no `input_shaping_freq_prepare` mode yet; the probe needs
-  `Plater::calib_input_shaping_freq` extraction and a mode passing the X/Y
-  frequencies, damping, shaper type and `test_model`.
+- Probe uses one `input_shaping_prepare` mode for both preparations, passing
+  the X/Y frequencies, damping, shaper type and `test_model`; the dialog's
+  shaper types, firmware note and validation limits come from core
+  (`input_shaping_dialog_info`, `input_shaping_validation_message`).
 
 ## Probe parity cases for slice 6
 

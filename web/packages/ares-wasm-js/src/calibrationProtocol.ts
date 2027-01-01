@@ -115,3 +115,24 @@ export interface InputShapingCalibrationRequest {
   testModel: number;
   damping: boolean;
 }
+
+export interface InputShapingDialogInfo {
+  shaperTypes: string[];
+  firmwareNote: string;
+  reprapFirmware: boolean;
+  frequencyMin: number;
+  frequencyMax: number;
+  dampingMin: number;
+  dampingMax: number;
+}
+
+export interface InputShapingValidationRequest {
+  damping: boolean;
+  reprap: boolean;
+  freqStartX: number | null;
+  freqEndX: number | null;
+  freqStartY: number | null;
+  freqEndY: number | null;
+  start: number | null;
+  end: number | null;
+}
