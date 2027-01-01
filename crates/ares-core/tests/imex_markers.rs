@@ -6,7 +6,7 @@ use ares_core::arrangement::imex::BoundingBoxf;
 use ares_core::arrangement::imex_zones::{
     ImexMarkerInput, ImexMarkerPlan, resolve_imex_marker_plan,
 };
-use ares_core::{DynamicPrintConfig, OrcaInt};
+use ares_core::{DynamicPrintConfig, OrcaInt, PlaterSession};
 
 const BED: BoundingBoxf = BoundingBoxf {
     min: [10.0, 0.0],
@@ -97,4 +97,39 @@ fn firmware_managed_and_primary_modes_have_no_marker_carriages() {
     });
     assert!(p.carriages.is_empty());
     assert_eq!(p.box_wx, 0.0);
+}
+
+const COPY_PROJECT: &[u8] =
+    include_bytes!("../../../tests/parity/imex-plate-routing/window-single-copy.3mf");
+
+#[test]
+fn plate_query_markers_follow_mode_changes() {
+    let mut session = PlaterSession::load(COPY_PROJECT.to_vec()).unwrap();
+    let markers = |session: &PlaterSession| {
+        session.plate_imex_modes().unwrap().plates[0]
+            .markers
+            .clone()
+    };
+
+    let copy = markers(&session);
+    assert_eq!(copy.pri_head, 0);
+    assert_eq!(copy.carriages.len(), 1);
+    assert_eq!(copy.carriages[0].phys_head, 1);
+    assert!(!copy.carriages[0].mirror_x);
+    assert_eq!(copy.carriages[0].x_term, 200.0);
+
+    session.set_plate_imex_mode(0, "primary").unwrap();
+    let primary = markers(&session);
+    assert_eq!(primary.pri_head, -1);
+    assert!(primary.carriages.is_empty());
+    assert_eq!(primary.box_wx, 0.0);
+
+    session.set_plate_imex_mode(0, "mirror").unwrap();
+    let mirror = markers(&session);
+    assert_eq!(mirror.carriages.len(), 1);
+    assert!(mirror.carriages[0].mirror_x);
+    assert_eq!(mirror.carriages[0].x_term, 420.0);
+
+    session.set_plate_imex_mode(0, "").unwrap();
+    assert!(markers(&session).carriages.is_empty());
 }
