@@ -179,3 +179,49 @@
 .sd-tab-tile img {
   filter: brightness(0) invert(0.58);
 }
+
+.sd-mode-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+.sd-mode-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 16px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+
+.sd-mode-dialog p {
+  margin: 0 0 14px;
+  line-height: 1.45;
+}
+
+.sd-mode-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.sd-mode-actions button {
+  min-width: 70px;
+  padding: 6px 12px;
+  color: var(--text);
+  cursor: pointer;
+  background: var(--panel-raised);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.sd-mode-actions button.primary {
+  color: var(--accent-text);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+}

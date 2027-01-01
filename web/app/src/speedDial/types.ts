@@ -9,6 +9,7 @@ export interface SearchableAction {
   icon?: string;
   desc?: string;
   input?: "percent" | "tab";
+  mode?: "simple" | "advanced" | "expert" | "develop";
 }
 
 export interface MatchEntry {

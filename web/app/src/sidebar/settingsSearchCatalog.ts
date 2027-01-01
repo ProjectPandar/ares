@@ -9,6 +9,7 @@ import { FILAMENT_PAGES, PRINTER_PAGES } from "./presetLayout";
 import { PROCESS_PAGES } from "./processLayout";
 
 type SearchKind = SettingsSearchMatch["kind"];
+type SearchEntry = SettingsSearchEntry & { icon?: string; row_label?: string };
 
 let cache: { defs: ReadonlyMap<string, ConfigOptionDef>; extruderCount: number; json: string } | undefined;
 
@@ -17,7 +18,7 @@ const rowLabel = (row: LayoutRow) => (row.kind === "separator" ? undefined : row
 const rowOptions = (row: LayoutRow) => (row.kind === "line" ? row.options : row.kind === "separator" ? [] : [row]);
 
 function entries(kind: SearchKind, pages: readonly LayoutPage[], defs: ReadonlyMap<string, ConfigOptionDef>) {
-  const out: SettingsSearchEntry[] = [];
+  const out: SearchEntry[] = [];
   for (const page of pages) {
     for (const group of page.groups) {
       for (const row of group.rows) {
@@ -26,6 +27,8 @@ function entries(kind: SearchKind, pages: readonly LayoutPage[], defs: ReadonlyM
           if (!def) continue;
           const label = def.full_label || def.label || option.label || rowLabel(row) || option.key;
           const line = row.kind === "line" ? row.label : (rowLabel(row) ?? def.label ?? option.key);
+          const row_label =
+            row.kind === "line" ? row.label : row.kind === "separator" ? "" : (row.label ?? option.label ?? "");
           out.push({
             key: option.key,
             kind,
@@ -36,6 +39,8 @@ function entries(kind: SearchKind, pages: readonly LayoutPage[], defs: ReadonlyM
             mode: def.mode,
             tooltip: def.tooltip ?? "",
             extruder: kind === "printer" && page.title === "Extruder",
+            icon: group.icon ?? "",
+            row_label,
           });
         }
       }

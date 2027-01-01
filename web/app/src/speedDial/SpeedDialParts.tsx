@@ -92,6 +92,7 @@ export function ActionRow({
   eyebrow,
   eyebrowRange,
   titleRange,
+  badge,
   pool,
   ctrlPrefix,
   onRun,
@@ -105,6 +106,7 @@ export function ActionRow({
   eyebrow: string;
   eyebrowRange: Range[] | null;
   titleRange: Range[] | null;
+  badge: string;
   pool: readonly SpeedDialAction[];
   ctrlPrefix: string;
   onRun: (action: SpeedDialAction, rowIndex: number) => void;
@@ -130,6 +132,7 @@ export function ActionRow({
         <span className="sd-eyebrow">{marked(eyebrow, eyebrowRange)}</span>
         <span className="sd-row-line">
           <span className="sd-name">{marked(action.title, titleRange)}</span>
+          {badge && <span className="sd-mode">{badge}</span>}
         </span>
       </span>
       <button

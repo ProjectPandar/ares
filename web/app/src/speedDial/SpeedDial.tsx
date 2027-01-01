@@ -1,18 +1,29 @@
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { speedDialPool, type SpeedDialAction } from "./actions";
 import { recentActions, sortByFrecency } from "./config";
+import { ModePrompt } from "./ModePrompt";
+import { speedDialKeyDown } from "./keyboard";
+import {
+  acceptCompletion,
+  jumpToTab,
+  moveFavourite,
+  runJumpToLayer,
+  scrollSelected,
+  toggleFavourite,
+} from "./operations";
+import { setMode } from "../state/appearance";
+import { useApp } from "../state/store";
+import { useSettingsActions } from "./useSettingsActions";
+import { useSpeedDialProbe } from "./useSpeedDialProbe";
 import { aresTabs, plateActions, recentProjectActions } from "./dynamic";
 import {
   clampIndex,
   commandList,
   commandSections,
   completionFor,
-  favDigitFromEvent,
-  favIndexForDigit,
   filterTabs,
-  K_FAV_LIMIT,
   K_ROWS,
-  nextSel,
+  needsModeSwitch,
   phaseClickIgnored,
   phaseCount,
   phasePlaceholder,
@@ -32,7 +43,12 @@ import "./speedDialFavourites.css";
 
 /** SpeedDialWebDialog's HTML page (`resources/web/dialog/SpeedDial`): a centred 540 px launcher. */
 export function SpeedDial({ onClose }: { onClose: () => void }) {
-  const basePool = useMemo(() => [...speedDialPool(), ...plateActions(), ...recentProjectActions()], []);
+  const { actions: settingsActions, ready: settingsReady } = useSettingsActions();
+  const userMode = useApp((state) => state.mode);
+  const basePool = useMemo(
+    () => [...speedDialPool(), ...plateActions(), ...recentProjectActions(), ...settingsActions],
+    [settingsActions],
+  );
   const [openedAt] = useState(() => Math.floor(Date.now() / 1000));
   const [config, setConfig] = useState(readSpeedDialConfig);
   const [phase, setPhase] = useState<SpeedDialPhase>("commands");
@@ -44,6 +60,7 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
   const [renderEnd, setRenderEnd] = useState(K_ROWS);
   const [caretAtEnd, setCaretAtEnd] = useState(true);
   const [favMenu, setFavMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [modePrompt, setModePrompt] = useState<{ action: SpeedDialAction; mode: "advanced" | "expert" } | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const flashTimer = useRef<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -57,6 +74,7 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
     () => recentActions(pool, config.stats, config.recentCount),
     [pool, config.stats, config.recentCount],
   );
+  useSpeedDialProbe(pool, favourites, recents, userMode, config.tooltipExpanded);
   const typed = phase === "commands" && shouldRenderActionList(query);
   const search = useMemo(() => searchActions(pool, phase === "commands" ? query : ""), [pool, phase, query]);
   const list = useMemo(
@@ -137,142 +155,59 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
   const activate = (action: SpeedDialAction) => {
     if (action.input === "percent") enterPhase("percent");
     else if (action.input === "tab") enterPhase("tab");
+    else if (action.mode && action.mode !== "simple" && action.mode !== "develop" && needsModeSwitch(action, userMode))
+      setModePrompt({ action, mode: action.mode });
     else run(action);
   };
 
-  const runJumpToLayer = () => {
-    const text = query.trim();
-    if (!text) return;
-    const pct = Number.parseFloat(text);
-    if (!Number.isFinite(pct) || pct < 0 || pct > 100) return;
-    const action = pool.find((candidate) => candidate.input === "percent");
-    if (action) run(action, String(pct));
+  const confirmMode = () => {
+    if (!modePrompt) return;
+    const { action, mode } = modePrompt;
+    setMode(mode);
+    setModePrompt(null);
+    run(action);
   };
 
-  const jumpToTab = (tab: TabOption) => {
-    const action = pool.find((candidate) => candidate.input === "tab");
-    if (action) run(action, tab.id);
-  };
+  const runLayer = () => runJumpToLayer(query, pool, run);
+  const runTab = (tab: TabOption) => jumpToTab(tab, pool, run);
+  const pin = (id: string) => toggleFavourite(id, favourites, selection, setSelection, setConfig, flashHint);
+  const moveFav = (id: string, direction: -1 | 1) =>
+    moveFavourite(id, direction, favourites, setConfig, setSelection, setFavMenu);
+  const complete = () => acceptCompletion(completion, query, setQuery, setHoverId, setRenderEnd, setCaretAtEnd, listEl);
 
-  const toggleFavourite = (id: string) => {
-    if (favourites.includes(id)) {
-      setConfig(updateSpeedDialConfig({ favourites: favourites.filter((candidate) => candidate !== id) }));
-      if (selection.zone === "fav" && favourites.length === 1) setSelection({ zone: "list", i: 0 });
-    } else if (favourites.length >= K_FAV_LIMIT) {
-      flashHint("Favorites are full (10 max)");
-    } else {
-      setConfig(updateSpeedDialConfig({ favourites: [...favourites, id] }));
-    }
-  };
-
-  const moveFavourite = (id: string, direction: -1 | 1) => {
-    const from = favourites.indexOf(id);
-    const to = from + direction;
-    if (from < 0 || to < 0 || to >= favourites.length) return;
-    const next = [...favourites];
-    [next[from], next[to]] = [next[to]!, next[from]!];
-    setConfig(updateSpeedDialConfig({ favourites: next }));
-    setSelection({ zone: "fav", i: to });
-    setFavMenu(null);
-  };
-
-  const acceptCompletion = () => {
-    if (!completion) return;
-    setQuery(query + completion.suffix);
-    setHoverId(null);
-    setRenderEnd(K_ROWS);
-    setCaretAtEnd(true);
-    if (listEl.current) listEl.current.scrollTop = 0;
-  };
-
-  const scrollSelected = () => {
-    requestAnimationFrame(() => {
-      root.current
-        ?.querySelector(".sd-row.sd-selected, .sd-fav-tile.sd-selected")
-        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) =>
+    speedDialKeyDown(event, {
+      phase,
+      query,
+      completion,
+      selection,
+      favourites,
+      list,
+      tabList,
+      listIndex,
+      tabIndex,
+      favIndex,
+      renderEnd,
+      selectedAction,
+      favMenu,
+      modePrompt,
+      byId,
+      root,
+      setModePrompt,
+      onClose,
+      exitPhase,
+      clear,
+      setFavMenu,
+      complete,
+      pin,
+      activate,
+      runLayer,
+      runTab,
+      setSelection,
+      setHoverId,
+      setRenderEnd,
+      scrollSelected: () => scrollSelected(root),
     });
-  };
-
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" && favMenu) {
-      event.preventDefault();
-      event.stopPropagation();
-      setFavMenu(null);
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      if (phase !== "commands") exitPhase();
-      else if (query) clear();
-      else onClose();
-      return;
-    }
-    if (
-      event.key === "Tab" &&
-      phase === "commands" &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      !event.shiftKey &&
-      completion
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      acceptCompletion();
-      return;
-    }
-    if (
-      phase === "commands" &&
-      (event.ctrlKey || event.metaKey) &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === "b"
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      if (selectedAction) toggleFavourite(selectedAction.id);
-      return;
-    }
-    if (phase === "commands" && event.altKey && !event.ctrlKey && !event.metaKey) {
-      const slot = favIndexForDigit(favDigitFromEvent(event));
-      if (slot >= 0 && slot < favourites.length) {
-        event.preventDefault();
-        event.stopPropagation();
-        const action = byId.get(favourites[slot]!);
-        if (action) activate(action);
-        return;
-      }
-    }
-    const leftRight = event.key === "ArrowLeft" || event.key === "ArrowRight";
-    if (event.key === "ArrowDown" || event.key === "ArrowUp" || (leftRight && selection.zone === "fav")) {
-      if (phase === "percent") return;
-      event.preventDefault();
-      event.stopPropagation();
-      const length = phase === "tab" ? tabList.length : list.length;
-      const currentIndex = phase === "tab" ? tabIndex : listIndex;
-      const next = nextSel(
-        { zone: selection.zone, i: selection.zone === "fav" ? favIndex : currentIndex },
-        event.key,
-        length,
-        phase === "commands" ? favourites.length : 0,
-      );
-      setSelection(next);
-      setHoverId(null);
-      if (next.zone === "list" && next.i >= renderEnd) setRenderEnd(revealTarget(list.length, next.i, K_ROWS));
-      scrollSelected();
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      event.stopPropagation();
-      if (phase === "percent") runJumpToLayer();
-      else if (phase === "tab") {
-        const tab = tabList[tabIndex];
-        if (tab) jumpToTab(tab);
-      } else if (selectedAction) activate(selectedAction);
-    }
-  };
 
   const onInput = (value: string, atEnd: boolean) => {
     resetQuery(value);
@@ -296,7 +231,14 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div ref={root} className="speed-dial" role="dialog" aria-label="Speed Dial" data-testid="speed-dial">
+      <div
+        ref={root}
+        className="speed-dial"
+        role="dialog"
+        aria-label="Speed Dial"
+        data-testid="speed-dial"
+        data-settings-ready={settingsReady ? "true" : "false"}
+      >
         {flash && (
           <div className="sd-flash" role="status" data-testid="speed-dial-flash">
             {flash}
@@ -356,6 +298,7 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
           selectedListIndex={listIndex}
           selectedTabIndex={tabIndex}
           favourites={favourites}
+          userMode={userMode}
           ctrlPrefix={CTRL_PREFIX}
           visibleEnd={visibleEnd}
           spacer={!list.length ? 0 : spacer}
@@ -366,11 +309,11 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
             activate(action);
           }}
           onHover={setHoverId}
-          onTogglePin={toggleFavourite}
+          onTogglePin={pin}
           onRunTab={(tab, index) => {
             if (phaseClickIgnored(Date.now(), phaseEnteredAt.current)) return;
             setSelection({ zone: "list", i: index });
-            jumpToTab(tab);
+            runTab(tab);
           }}
         />
         {detailAction && (
@@ -381,14 +324,26 @@ export function SpeedDial({ onClose }: { onClose: () => void }) {
           />
         )}
       </div>
+      {modePrompt && (
+        <ModePrompt
+          title={modePrompt.action.title}
+          requiredMode={modePrompt.mode}
+          currentMode={userMode}
+          onConfirm={confirmMode}
+          onCancel={() => {
+            setModePrompt(null);
+            onClose();
+          }}
+        />
+      )}
       {favMenu && (
         <FavMenu
           menu={favMenu}
           index={menuIndex}
           length={favourites.length}
-          onMove={moveFavourite}
+          onMove={moveFav}
           onUnpin={(id) => {
-            toggleFavourite(id);
+            pin(id);
             setFavMenu(null);
           }}
           onClose={() => setFavMenu(null)}

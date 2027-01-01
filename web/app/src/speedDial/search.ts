@@ -111,6 +111,23 @@ function mergeRanges(ranges: (Range[] | undefined)[]): Range[] | null {
   return out;
 }
 
+function modeFilterFromQuery(query: string): string[] {
+  const MODE_WORDS: Record<string, string> = {
+    advanced: "advanced",
+    expert: "expert",
+    developer: "develop",
+    develop: "develop",
+  };
+  const found: string[] = [];
+  normText(query.trim(), false)
+    .split(/[^a-z0-9]+/)
+    .forEach((word) => {
+      const mode = MODE_WORDS[word];
+      if (mode && !found.includes(mode)) found.push(mode);
+    });
+  return found;
+}
+
 export function searchActions<T extends SearchableAction>(actions: readonly T[], query: string): SearchResult<T> {
   const q = query.trim();
   const list = [...actions];
@@ -120,8 +137,10 @@ export function searchActions<T extends SearchableAction>(actions: readonly T[],
   const tokenRes = tokens.map(tokenWordRe);
   const wwRe = new RegExp(`\\b${escapeRegExp(needle)}\\b`);
   const tokenPass = tokens.length !== 1 || tokens[0] !== needle;
+  const modes = modeFilterFromQuery(q);
   const matchIndex: Record<string, MatchEntry> = {};
   const scored: { a: T; s: number }[] = [];
+  const seen = new Set<string>();
   for (const action of list) {
     const phrase = matchFields(action, needle, wwRe);
     let score: number;
@@ -158,13 +177,23 @@ export function searchActions<T extends SearchableAction>(actions: readonly T[],
       source: ranges.source ?? null,
     };
     scored.push({ a: action, s: score });
+    seen.add(action.id);
   }
   scored.sort((x, y) => {
     if (x.s !== y.s) return y.s - x.s;
     if (x.a.title !== y.a.title) return x.a.title < y.a.title ? -1 : 1;
     return x.a.id < y.a.id ? -1 : x.a.id > y.a.id ? 1 : 0;
   });
-  return { list: scored.map((entry) => entry.a), matchIndex };
+  let result = scored.map((entry) => entry.a);
+  if (modes.length) {
+    const extras = list.filter((action) => !seen.has(action.id) && modes.includes(action.mode ?? ""));
+    extras.sort((x, y) => {
+      if (x.title !== y.title) return x.title < y.title ? -1 : 1;
+      return x.id < y.id ? -1 : x.id > y.id ? 1 : 0;
+    });
+    result = result.concat(extras);
+  }
+  return { list: result, matchIndex };
 }
 
 function completionWords(text: string | undefined): string[] {

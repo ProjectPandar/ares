@@ -85,13 +85,41 @@ export function prettySource(source: string): string {
   return source.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+interface LabelParts {
+  sig: Record<string, string>;
+  count: Record<string, number>;
+}
+
+const labelCaches = new WeakMap<readonly SearchableAction[], LabelParts>();
+
+function labelParts(actions: readonly SearchableAction[]): LabelParts {
+  const cached = labelCaches.get(actions);
+  if (cached) return cached;
+  const sig: Record<string, string> = {};
+  const count: Record<string, number> = {};
+  for (const action of actions) {
+    const key = foldLabel(action.title) + "|" + foldLabel(action.source || action.group || "");
+    sig[action.id] = key;
+    count[key] = (count[key] ?? 0) + 1;
+  }
+  const parts = { sig, count };
+  labelCaches.set(actions, parts);
+  return parts;
+}
+
 export function actionLabel(action: SearchableAction, actions: readonly SearchableAction[]): string {
   let label = `${action.title} from ${prettySource(action.source || action.group || "")}`;
   if (actions.length) {
-    const mine = foldLabel(action.title) + "|" + foldLabel(action.source || action.group || "");
+    const cache = labelParts(actions);
+    const mine = cache.sig[action.id];
     const clash =
-      actions.filter((other) => foldLabel(other.title) + "|" + foldLabel(other.source || other.group || "") === mine)
-        .length > 1;
+      mine !== undefined
+        ? (cache.count[mine] ?? 0) > 1
+        : actions.filter(
+            (other) =>
+              foldLabel(other.title) + "|" + foldLabel(other.source || other.group || "") ===
+              foldLabel(action.title) + "|" + foldLabel(action.source || action.group || ""),
+          ).length > 1;
     if (clash) label += ` (${action.id})`;
   }
   return label;
@@ -200,4 +228,27 @@ export function phaseCount(
   }
   if (phase === "commands" && query.trim() && shown) return resultCountText(poolCount, shown, query);
   return null;
+}
+
+export const MODE_RANK: Record<string, number> = { simple: 0, advanced: 1, expert: 2, develop: 3 };
+
+export function needsModeSwitch(item: { mode?: string } | undefined, userMode: string): boolean {
+  const need = MODE_RANK[item?.mode || "simple"] || 0;
+  const have = MODE_RANK[userMode || "simple"] || 0;
+  return need > have;
+}
+
+export function modeLabel(mode: string): string {
+  if (mode === "advanced") return "Advanced";
+  if (mode === "expert") return "Expert";
+  if (mode === "develop") return "Developer";
+  return "Simple";
+}
+
+export function modeBadge(item: { mode?: string } | undefined, userMode: string): string {
+  if (!needsModeSwitch(item, userMode)) return "";
+  if (item?.mode === "develop") return "Developer";
+  if (item?.mode === "expert") return "Expert";
+  if (item?.mode === "advanced") return "Advanced";
+  return "";
 }

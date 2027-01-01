@@ -471,8 +471,10 @@ pointer sequence. States marked “hard” may need a stripped config/plugin set
 The S1 table in `web/app/src/speedDial/catalog.ts` has 56 commands with an existing Ares function; `actions.ts` attaches each command's run function from `runs.ts`.
 Commands omitted from that table (no grey rows and no "not available" messages are shown):
 
-- **Deferred to S3:** `go_to_layer` (percent phase), `go_to_tab` (tab phase), and the dynamic settings,
-  plate and recent-project actions.
+- **Added in S3:** `go_to_layer` (percent phase), `go_to_tab` (tab phase), and the dynamic settings,
+  plate and recent-project actions. Settings rows carry their mode; an option above the current mode
+  shows its badge and asks `"<title>" is a <mode> setting. Switch from <current> mode to <mode> mode to
+  edit it?` before switching and jumping. Options whose mode is `develop` are omitted with developer mode.
 - **Not implemented on purpose:** `toggle_developer_mode` (developer mode is not part of this work).
 - **Calibration wizards (other branch):** all nine `calib_*` commands.
 - **Viewport/window gaps:** `view_toggle_perspective` (Ares has one perspective camera, no projection

@@ -1,7 +1,7 @@
 import { Fragment, type RefObject } from "react";
 import type { SpeedDialAction } from "./actions";
 import { ActionRow, TabRow } from "./SpeedDialParts";
-import { actionEyebrow, type MatchEntry, type TabOption } from "./rules";
+import { actionEyebrow, modeBadge, type MatchEntry, type TabOption } from "./rules";
 
 export type SpeedDialPhase = "commands" | "percent" | "tab";
 
@@ -17,6 +17,7 @@ export function SpeedDialList({
   selectedListIndex,
   selectedTabIndex,
   favourites,
+  userMode,
   ctrlPrefix,
   visibleEnd,
   spacer,
@@ -38,6 +39,7 @@ export function SpeedDialList({
   selectedListIndex: number;
   selectedTabIndex: number;
   favourites: readonly string[];
+  userMode: string;
   ctrlPrefix: string;
   visibleEnd: number;
   spacer: number;
@@ -118,6 +120,7 @@ export function SpeedDialList({
                 eyebrow={eyebrow}
                 eyebrowRange={eyebrowRange}
                 titleRange={entry ? entry.title : null}
+                badge={modeBadge(action, userMode)}
                 pool={pool}
                 ctrlPrefix={ctrlPrefix}
                 onRun={onRunAction}
