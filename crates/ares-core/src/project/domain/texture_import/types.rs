@@ -63,6 +63,7 @@ pub struct TexturePaintingSettings {
     pub smooth_weight: f64,
     pub oversampling_iters: usize,
     pub oversampling_min_face_count: usize,
+    pub oversampling_max_face_count: usize,
     pub max_color_distance: f64,
     pub max_cluster_k: usize,
     pub mesh_repair_decision: MeshRepairDecision,
@@ -75,6 +76,7 @@ impl Default for TexturePaintingSettings {
             smooth_weight: 0.5,
             oversampling_iters: 0,
             oversampling_min_face_count: 10000,
+            oversampling_max_face_count: 1_000_000,
             max_color_distance: 25.0,
             max_cluster_k: 32,
             mesh_repair_decision: MeshRepairDecision::ImportWithoutRepair,
@@ -108,4 +110,12 @@ pub struct TexturedMatchState {
     pub hexes: Vec<String>,
     pub matches: Vec<FilamentMatch>,
     pub dropped: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ImageColorscale {
+    pub cols: usize,
+    pub rows: usize,
+    pub bytes_per_pixel: i32,
+    pub buf: Vec<u8>,
 }

@@ -231,7 +231,12 @@ pub fn face_colors_to_painting(
             cluster_colors: centers,
         });
     }
-    Err(SliceError::InvalidInput(
-        "The generic texture import route is not available yet.".into(),
+    let mut vertices = mesh.vertices.clone();
+    let faces = mesh.indices.clone();
+    let colors =
+        super::generic::repair_cluster_smooth(&mut vertices, &faces, &mut face_colors, settings)
+            .ok_or_else(|| SliceError::InvalidInput("Texture color clustering failed.".into()))?;
+    Ok(super::generic::extract_painted_mesh(
+        vertices, faces, colors,
     ))
 }
