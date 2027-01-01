@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { PlateIconAction } from "./plateIcons";
+import { cmdDown } from "../shell/keys";
 
 type PickTarget =
   { object: number; volume: number; instance: number } | { plate: number; icon?: PlateIconAction } | null;
@@ -89,7 +90,10 @@ export function attachPicking(
   models: THREE.Object3D,
   plates: () => THREE.Object3D[],
   handlers: {
-    onPick: (target: { object: number; volume: number } | null) => void;
+    onPick: (
+      target: { object: number; volume: number; instance: number } | null,
+      keys: { toggle: boolean; alt: boolean; shift: boolean },
+    ) => void;
     onPickPlate?: (plate: number) => void;
     onPlateIcon?: (plate: number, action: PlateIconAction) => void;
     onPlateIconMenu?: (plate: number, at: [number, number]) => void;
@@ -165,14 +169,20 @@ export function attachPicking(
       );
       const target = picked.target;
       if (event.button === 0) {
+        const keys = { toggle: cmdDown(event), alt: event.altKey, shift: event.shiftKey };
         if (editing) {
-          if (target && "object" in target) handlers.onPick({ object: target.object, volume: target.volume });
+          if (target && "object" in target) {
+            handlers.onPick(
+              { object: target.object, volume: target.volume, instance: target.instance },
+              { toggle: false, alt: false, shift: false },
+            );
+          }
         } else if (picked.ghost) {
           handlers.onGhostHover?.(null);
           handlers.onGhostClick?.(picked.ghost, [event.clientX, event.clientY]);
         } else if (target && "plate" in target && target.icon) handlers.onPlateIcon?.(target.plate, target.icon);
         else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
-        else handlers.onPick(target && "object" in target ? { object: target.object, volume: target.volume } : null);
+        else handlers.onPick(target && "object" in target ? target : null, keys);
       } else if (event.button === 2 && !editing) {
         if (target && "plate" in target && target.icon === "imexMode" && handlers.onPlateIconMenu) {
           handlers.onPlateIconMenu(target.plate, [event.clientX, event.clientY]);

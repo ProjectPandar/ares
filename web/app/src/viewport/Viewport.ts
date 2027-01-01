@@ -126,7 +126,10 @@ export class Viewport {
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
   readonly #paintOverlay: PaintOverlay;
-  onPick?: (target: { object: number; volume: number } | null) => void;
+  onPick?: (
+    target: { object: number; volume: number; instance: number } | null,
+    keys: { toggle: boolean; alt: boolean; shift: boolean },
+  ) => void;
   onPickPlate?: (plate: number) => void;
   onPlateIcon?: (plate: number, action: PlateIconAction) => void;
   onPlateIconMenu?: (plate: number, at: [number, number]) => void;
@@ -368,7 +371,7 @@ export class Viewport {
       this.#models,
       () => (this.onPickPlate || this.onPlateIcon ? [this.#bed, this.#plateIcons.group] : []),
       {
-        onPick: (target) => this.onPick?.(target),
+        onPick: (target, keys) => this.onPick?.(target, keys),
         onPickPlate: (plate) => this.onPickPlate?.(plate),
         onPlateIcon: (plate, action) => {
           if (this.#plateIcons.setHover(null)) this.render();

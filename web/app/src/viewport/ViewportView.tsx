@@ -32,7 +32,8 @@ import { ObjectMenu } from "../sidebar/ObjectMenu";
 import { ImexFilamentPicker } from "./ImexFilamentPicker";
 import { PlateImexModeMenu } from "./PlateImexModeMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
-import { chooseFilamentTarget, filamentPalette } from "../state/filamentAssignment";
+import { chooseFilamentTarget, filamentPalette, setTargets } from "../state/filamentAssignment";
+import { canvasHit, canvasSelection, canvasTargets, clickCanvas } from "../state/canvasClick";
 import { bedExcludeAreas, bedFromSettings } from "./bedShape";
 import { useBedAssets } from "./useBedAssets";
 import type { ViewPreset, ZoomTarget } from "./camera";
@@ -145,6 +146,37 @@ export function ViewportView({
   const gizmoOpen = useRef(false);
   const measureOpen = useRef(false);
   const openGizmoRef = useRef<(mode: GizmoMode | null) => Promise<void>>(async () => {});
+  const onPick = useCallback(
+    (
+      target: { object: number; volume: number; instance: number } | null,
+      keys: { toggle: boolean; alt: boolean; shift: boolean },
+    ) => {
+      if (measureOpen.current) return;
+      const controller =
+        gizmoRef.current === "emboss" ? embossController() : gizmoRef.current === "svg" ? svgController() : null;
+      if (controller) {
+        void controller
+          .pick(target ? { objectId: target.object, volumeId: target.volume } : null)
+          .then((result) => {
+            if (result === "close") {
+              gizmoRef.current = null;
+              setGizmo(null);
+              selectObject(target?.object ?? null);
+            } else if (result === "select" && target) {
+              chooseFilamentTarget({ object: target.object, volume: target.volume }, "select");
+            }
+          })
+          .catch(showToolError);
+        return;
+      }
+      const state = useApp.getState();
+      const current = canvasTargets(state.filamentSelection, state.scene);
+      const hit = target ? canvasHit(target, state.scene) : null;
+      const next = clickCanvas(current, hit, keys, gizmoRef.current);
+      if (next !== current) setTargets(canvasSelection(next), "canvas");
+    },
+    [],
+  );
   const [menu, setMenu] = useState<{
     objectId: number;
     instance?: number;
@@ -208,26 +240,7 @@ export function ViewportView({
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
       if (editable) {
-        instance.onPick = (hit) => {
-          const controller =
-            gizmoRef.current === "emboss" ? embossController() : gizmoRef.current === "svg" ? svgController() : null;
-          if (controller) {
-            void controller
-              .pick(hit ? { objectId: hit.object, volumeId: hit.volume } : null)
-              .then((result) => {
-                if (result === "close") {
-                  gizmoRef.current = null;
-                  setGizmo(null);
-                  selectObject(hit?.object ?? null);
-                } else if (result === "select" && hit) {
-                  chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
-                }
-              })
-              .catch(showToolError);
-            return;
-          }
-          if (!measureOpen.current) selectObject(hit?.object ?? null);
-        };
+        instance.onPick = onPick;
         instance.onDoublePick = (hit) => {
           if (!hit) return;
           const current = gizmoRef.current;
@@ -345,7 +358,7 @@ export function ViewportView({
       disposed = true;
       instance?.dispose();
     };
-  }, [editable]);
+  }, [editable, onPick]);
 
   const openGizmo = useCallback(async (mode: GizmoMode | null) => {
     const current = gizmoRef.current;
@@ -441,8 +454,10 @@ export function ViewportView({
       return true;
     });
   }, [shown]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     gizmoRef.current = gizmo;
+  }, [gizmo]);
+  useEffect(() => {
     if (!shown) return;
     setOpenGizmo(gizmo, previousGizmoRef.current);
     previousGizmoRef.current = gizmo;
