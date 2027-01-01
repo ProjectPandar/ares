@@ -479,15 +479,15 @@ Each step is a separate commit/slice with the `docs -> RED test -> GREEN fix` ga
 its tests and production edits. "Useful alone" means a user can turn that option on and see the
 named improvement without waiting for a later step.
 
-1. **FXAA post-processing + Graphics preference plumbing.** Add `opengl_fxaa_enabled` (default
-   `false`) to `PreferencesConfig` with validation, add the exact 2.5.5 row **FXAA post-processing**
-   under **Anti-aliasing** in the Graphics dialog, and add the full-viewport `fxaa` pass to the
-   viewport draw after all scene passes (before any future cache capture). All three canvases get it;
-   thumbnails do not. It is immediately visible on every edge, needs no new render targets for
-   experience-dependent depth, and works with or without MSAA. Measured: +10.3 ms on the
-   1M-triangle MSAA-0 frame (54.7 -> 65.0); full-screen cost only, triangle count independent.
-   Test: E2E screenshot/reference on a diagonal-edge fixture and a unit test of the 9-tap shader
-   inputs/outputs against `fxaa.fs` constants; verify disabled path unchanged.
+1. **FXAA post-processing + Graphics preference plumbing (implemented).** `opengl_fxaa_enabled`
+   (default `false`) is in `PreferencesConfig` with validation; the exact 2.5.5 row **FXAA
+   post-processing** is under **Anti-aliasing** in the Graphics dialog. The FXAA pass copies the
+   finished canvas (the window framebuffer, resolving its MSAA) into an RGBA8 texture and draws the
+   9-tap `fxaa.fs` pass over it; FXAA alone allocates no offscreen scene target and keeps the
+   canvas' MSAA. All three canvases get it; thumbnails and plate pictures do not. Measured in the S3
+   section below; full-screen cost only, triangle count independent. Test: diagonal-edge fixture,
+   edge blend pixels and unchanged flat-face colour; both options off leaves draw calls and picture
+   unchanged.
 2. **Smooth normals.** Implement the 5-degree `its_smooth_corner_normals` corner-normal computation
    for the loaded model geometry (or in the geometry builder that owns positions/indices), add
    `opengl_phong_smooth_normals` (default `false`) and the **Smooth normals** row in the **General**
@@ -528,18 +528,15 @@ named improvement without waiting for a later step.
      one full depth pass per frame); MSAA-4 317.4 vs 254.1 (+63.3 ms). Test: rotating camera changes
      light VP and map content; static map hash unchanged across camera movement; selecting Off stops
      all shadow passes.
-5. **SSAO.** Add `opengl_phong_ssao` (default `false`) and the **SSAO ambient occlusion** row;
-   implement the full-screen `ssao` shader with 12 offsets, 2-4 px radius, slope test, floor mix, no
-   blur, and the required offscreen colour+depth target. Decide the MSAA cost explicitly: start with
-   the single-sample offscreen target (matches the measured 86.0 ms MSAA-0 path and pairs with FXAA
-   from step 1); if MSAA must stay enabled, add the separate depth-only prepass into the offscreen
-   depth target while keeping the MSAA default-framebuffer colour copy, and measure that path before
-   choosing. Ensure outline is rendered before SSAO and preview translucent toolpaths/centre of
-   mass after SSAO. Useful alone once Realistic View is on (folded creases/AO). Measured: +21.8 ms
-   over Phong MSAA-0 (64.2 -> 86.0); combined Phong+Static cached+SSAO+FXAA 117.5 ms MSAA-0 (vs
-   64.2 Phong, +53.3 ms). Test: uniform maths and background pass-through; a concave corner fixture
-   darkens while a flat plane stays unchanged; SSAO-off image unchanged; target resize and depth
-   format valid.
+5. **SSAO (implemented).** `opengl_phong_ssao` (default `false`) and the **SSAO ambient occlusion**
+   row with the 2.5.5 tooltip are in the Realistic View group; it is effective only while Realistic
+   View is effective (Prepare and Assembly; Preview waits for S4). The full-screen `ssao.fs` shader
+   uses 12 offsets, 2-4 px radius, slope test, floor mix and no blur. A single-sample colour+depth
+   target exists only while SSAO is on; the pass writes to the canvas and releases the target when
+   SSAO is off. Outline renders before SSAO; centre-of-mass markers render after SSAO; FXAA copies
+   the finished canvas last. Test: concave step corner darkens from the `ssao.fs` factor while flat
+   top and background stay unchanged; SSAO gated by Realistic View; off restores the unchanged
+   picture; window resize keeps the pass correct. Measured in the S3 section below.
 6. **Preview realistic toolpaths and Glossy toolpaths.** Add `opengl_realistic_gloss` (default
    `true`) and the **Glossy toolpaths** row; port the libvgcode segment shader realistic terms into
    the Ares toolpath program (shadow map/light VP/texel/intensity, exposure 1.1 when Realistic
@@ -570,14 +567,16 @@ affect shaders mark the viewport dirty, and smooth normals remains a reload-time
 
 ### S3 implementation and measurement
 
-Ares now shares one single-sample offscreen colour+depth target (`PostProcess`) between FXAA and SSAO.
-The target is allocated only when FXAA or SSAO is on; with both off the scene renders directly to the
-canvas as before (same draw calls, no target). FXAA runs on every canvas and not on plate pictures;
-SSAO runs only with Realistic View effective in Prepare (Assembly shares the same Viewport path;
-Preview waits for S4). The outline pass renders into the scene target before SSAO; centre-of-mass
-markers are hidden from the scene target, drawn after SSAO on the default framebuffer, and FXAA runs
-last. The SSAO pass ports `ssao.fs` (12 offsets, adaptive 2..4 px radius, slope test, floor mix) and
-FXAA ports `fxaa.fs` (5 luma taps, 9 texture taps total).
+Ares uses a single-sample offscreen colour+depth target (`PostProcess`) only while SSAO is on.
+FXAA works on the finished canvas: it copies the window framebuffer (resolving its MSAA) into an
+RGBA8 texture and draws the quad over it, so with FXAA alone no scene target exists and the canvas'
+multisampling is kept. With both options off the scene renders directly to the canvas as before
+(same draw calls, no target). FXAA runs on every canvas and not on plate pictures; SSAO runs only
+with Realistic View effective in Prepare (Assembly shares the same Viewport path; Preview waits for
+S4). The outline pass renders before SSAO; centre-of-mass markers are hidden from the scene target
+and drawn after SSAO on the default framebuffer; FXAA runs last. The SSAO pass ports `ssao.fs`
+(12 offsets, adaptive 2..4 px radius, slope test, floor mix) and FXAA ports `fxaa.fs` (5 luma taps,
+9 texture taps total).
 
 Measured once with the existing 1,000,000-triangle `bench.html` harness (`1280 x 720`, SwiftShader,
 single-sample `ANTIALIAS=0`, Phong, shadows off, two warm-up frames and five timed frames, median):
