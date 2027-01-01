@@ -8,6 +8,8 @@ const handles = new WeakMap<File, FileSystemFileHandle>();
 export const writesFiles = () => window.showSaveFilePicker !== undefined;
 /** The file on disk `file` was picked from. */
 export const projectHandleOf = (file: File) => handles.get(file) ?? null;
+/** Remembers the writable handle a dropped or picked file came from. */
+export const rememberHandle = (file: File, handle: FileSystemFileHandle) => handles.set(file, handle);
 /** Nothing when the user closed the browser's dialog. */
 async function answer<T>(dialog: Promise<T>) {
   try {
@@ -21,7 +23,7 @@ export async function pickProjectFile() {
   const [handle] = (await answer(window.showOpenFilePicker!(DIALOG))) ?? [];
   if (!handle) return;
   const file = await handle.getFile();
-  handles.set(file, handle);
+  rememberHandle(file, handle);
   return file;
 }
 

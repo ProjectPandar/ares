@@ -1,3 +1,4 @@
+import { rememberHandle } from "../state/projectHandle";
 import type { PathFile } from "../state/scadImport";
 
 function readEntryFile(entry: FileSystemFileEntry): Promise<File> {
@@ -32,6 +33,9 @@ async function walkEntry(entry: FileSystemEntry, prefix = ""): Promise<PathFile[
  * Snapshots `DataTransfer` lists synchronously before yielding to async entry readers.
  */
 export async function extractDroppedPathFiles(dataTransfer: DataTransfer): Promise<PathFile[]> {
+  const pendingHandles = [...dataTransfer.items]
+    .filter((item) => item.kind === "file")
+    .map((item) => item.getAsFileSystemHandle?.());
   const fallbackFiles = [...dataTransfer.files].map((file) => ({
     path: file.webkitRelativePath || file.name,
     file,
@@ -40,6 +44,10 @@ export async function extractDroppedPathFiles(dataTransfer: DataTransfer): Promi
     .map((item) => item.webkitGetAsEntry?.())
     .filter((entry): entry is FileSystemEntry => entry !== null && entry !== undefined);
   if (entries.length === 0 || !entries.some((entry) => entry.isDirectory)) {
+    const droppedHandles = await Promise.all(pendingHandles);
+    droppedHandles.forEach((handle, index) => {
+      if (handle?.kind === "file" && fallbackFiles[index]) rememberHandle(fallbackFiles[index].file, handle);
+    });
     return fallbackFiles;
   }
   const collected = (await Promise.all(entries.map((entry) => walkEntry(entry)))).flat();

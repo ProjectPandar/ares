@@ -11,3 +11,7 @@ interface Window {
 interface FileSystemHandle {
   requestPermission(options: { mode: "read" | "readwrite" }): Promise<PermissionState>;
 }
+
+interface DataTransferItem {
+  getAsFileSystemHandle?(): Promise<FileSystemHandle | null>;
+}

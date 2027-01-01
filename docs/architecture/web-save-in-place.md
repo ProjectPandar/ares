@@ -13,10 +13,11 @@ Firefox and Safari cannot write files; Save keeps downloading a copy there.
 | Write fails | `Failed to save the project...` (`Plater.cpp:16385-16388`) | Same notice, file unchanged, project stays changed |
 | Edit during write | Later edit stays unsaved | Later edit stays unsaved; save point taken before writing |
 | Engine crash | Restart reopens the project | Handle kept in recovery; Save asks permission again for the same file |
+| Drop a project | Opens it with its path | Keeps the file in Chrome/Edge |
 | Export | Exports a separate file | Still a download |
 
 The handle lives in the store beside `projectFile` and in the recovery record for an engine restart
 (a `FileSystemFileHandle` can be stored in IndexedDB). A browser restart loses it; the next Save is
 Save As. Permission is requested inside the Save click; the browser asks again after a reload.
 
-Drag and drop, recent files, Import and reload from disk are not part of this slice.
+Recent files, Import and reload from disk are not part of this slice.
