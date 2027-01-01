@@ -33,7 +33,10 @@ test("Replace 3D file replaces one part, keeps the other parts and undoes once",
   await importAppFixture(page, "negative.3mf", new Uint8Array(readFileSync(`${repositoryRoot}${NEGATIVE}`)));
   await list(page).locator(".object-row[data-object-id]").first().click({ button: "right" });
   const objectMenu = page.getByRole("menu", { name: "Object menu" });
-  await expect(objectMenu.getByRole("menuitem", { name: "More", exact: true })).toHaveCount(0);
+  await objectMenu.getByRole("menuitem", { name: "More", exact: true }).click();
+  const more = page.getByRole("menu", { name: "More" });
+  await expect(more.getByRole("menuitem", { name: "Replace 3D file...", exact: true })).toHaveCount(0);
+  await expect(more.getByRole("menuitem", { name: "Export as one STL...", exact: true })).toBeEnabled();
   await page.keyboard.press("Escape");
   const toggle = list(page).getByRole("button", { name: "Toggle parts" }).first();
   if ((await list(page).locator(".object-row.object-part").count()) === 0) await toggle.click();

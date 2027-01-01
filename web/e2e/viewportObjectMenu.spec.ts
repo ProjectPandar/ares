@@ -52,13 +52,21 @@ test("a right click on an object in the canvas shows the object menu, a right dr
 
   // Its items act on the clicked object.
   const before = await instances(page);
-  await objectMenu(page).getByRole("menuitem", { name: "Add instance" }).click();
+  await objectMenu(page).getByRole("menuitem", { name: "Instances", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Instances", exact: true })
+    .getByRole("menuitem", { name: "Add instance" })
+    .click();
   await expect(objectMenu(page)).toHaveCount(0);
   await expect(cube).toContainText("×2");
   const added = await instances(page);
   expect(added).not.toBe(before);
   await page.mouse.click(x, y, { button: "right" });
-  await objectMenu(page).getByRole("menuitem", { name: "Set number of instances..." }).click();
+  await objectMenu(page).getByRole("menuitem", { name: "Instances", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Instances", exact: true })
+    .getByRole("menuitem", { name: "Set number of instances..." })
+    .click();
   const dialog = page.getByRole("dialog", { name: "Copies of the selected object" });
   const field = dialog.getByRole("spinbutton", { name: "Number of copies:" });
   await expect(field).toHaveValue("2");

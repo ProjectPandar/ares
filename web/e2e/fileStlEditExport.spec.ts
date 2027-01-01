@@ -52,7 +52,9 @@ async function objectExport(row: Locator, page: Page, label: string): Promise<Do
     page.waitForEvent("download"),
     (async () => {
       await row.click({ button: "right" });
-      await page.getByRole("menu", { name: "Object menu" }).getByRole("menuitem", { name: label, exact: true }).click();
+      const menu = page.getByRole("menu", { name: "Object menu" });
+      await menu.getByRole("menuitem", { name: "More", exact: true }).click();
+      await page.getByRole("menu", { name: "More" }).getByRole("menuitem", { name: label, exact: true }).click();
     })(),
   ]);
   return download;
@@ -128,8 +130,9 @@ for (const lane of lanes) {
     await rows(page).nth(0).click({ button: "right" });
     await page
       .getByRole("menu", { name: "Object menu" })
-      .getByRole("menuitem", { name: "To Objects", exact: true })
+      .getByRole("menuitem", { name: "Modify", exact: true })
       .click();
+    await page.getByRole("menu", { name: "Modify" }).getByRole("menuitem", { name: "To Objects", exact: true }).click();
     await checkBranches(page, probe!, lane, splitPath, "edit-split", info);
 
     const assemblePath = "tests/parity/window-export/edit-nonzero-three.3mf";

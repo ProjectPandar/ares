@@ -80,7 +80,11 @@ test("Align top-bottom center through the object menu centers all three objects 
   ]);
 
   const menu = await selectAllAndOpenMenu(page);
-  await menu.getByRole("menuitem", { name: "Align top-bottom center", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Align/Distribute", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Align/Distribute", exact: true })
+    .getByRole("menuitem", { name: "Align top-bottom center", exact: true })
+    .click();
   await expect(menu).toHaveCount(0);
   await expect
     .poll(async () => translations(page), { timeout: 30_000 })
@@ -111,7 +115,11 @@ test("Distribute top-bottom through the object menu respaces only the interior o
   ]);
 
   const menu = await selectAllAndOpenMenu(page);
-  await menu.getByRole("menuitem", { name: "Distribute top-bottom", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Align/Distribute", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Align/Distribute", exact: true })
+    .getByRole("menuitem", { name: "Distribute top-bottom", exact: true })
+    .click();
   await expect(menu).toHaveCount(0);
   await expect
     .poll(async () => translations(page), { timeout: 30_000 })

@@ -85,6 +85,8 @@ async function openObjectMenu(page: Page) {
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
   await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Instances", exact: true }).click();
+  await expect(page.getByRole("menu", { name: "Instances", exact: true })).toBeVisible();
 }
 
 test("Fill bed with instances from the object menu fills a 60 mm bed like core", async ({ page, browser }) => {

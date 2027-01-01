@@ -59,7 +59,9 @@ test("a single instance row separates as an individual object, ctrl+z restores i
     .filter({ hasText: /^Instance 2$/ });
   await expect(instance).toBeVisible();
   await instance.click({ button: "right" });
-  const entry = menu(page).getByRole("menuitem", { name: "Set as An Individual Object", exact: true });
+  const entry = page
+    .getByRole("menu", { name: "Instance menu", exact: true })
+    .getByRole("menuitem", { name: "Set as An Individual Object", exact: true });
   await expect(entry).toBeEnabled();
   await entry.click();
   await expect.poll(() => objectRows(page).count()).toBe(2);
@@ -88,7 +90,10 @@ test("b all instances of the object split with the object-row entry in the refer
   test.setTimeout(300_000);
   await open(page, FIXTURE);
   await objectRows(page).first().click({ button: "right" });
-  const entry = menu(page).getByRole("menuitem", { name: "Set as Individual Objects", exact: true });
+  await menu(page).getByRole("menuitem", { name: "Instances", exact: true }).click();
+  const entry = page
+    .getByRole("menu", { name: "Instances", exact: true })
+    .getByRole("menuitem", { name: "Set as Individual Objects", exact: true });
   await expect(entry).toBeEnabled();
   await entry.click();
   await expect.poll(() => objectRows(page).count()).toBe(3);
@@ -107,7 +112,10 @@ test("c the entry is disabled for an object with one instance", async ({ page })
   test.setTimeout(120_000);
   await open(page, SINGLE);
   await objectRows(page).first().click({ button: "right" });
-  const entry = menu(page).getByRole("menuitem", { name: "Set as Individual Objects", exact: true });
+  await menu(page).getByRole("menuitem", { name: "Instances", exact: true }).click();
+  const entry = page
+    .getByRole("menu", { name: "Instances", exact: true })
+    .getByRole("menuitem", { name: "Set as Individual Objects", exact: true });
   await expect(entry).toBeDisabled();
 });
 
@@ -119,7 +127,10 @@ test("d canvas right click on a middle copy separates that individual instance",
   const volume = probe.objects[0].volumes[0].matrix;
   const point = volumeWorldPoint(instance, volume);
   await clickCanvas(page, await project(page, point), "right");
-  const entry = menu(page).getByRole("menuitem", { name: "Set as An Individual Object", exact: true });
+  await menu(page).getByRole("menuitem", { name: "Instances", exact: true }).click();
+  const entry = page
+    .getByRole("menu", { name: "Instances", exact: true })
+    .getByRole("menuitem", { name: "Set as An Individual Object", exact: true });
   await expect(entry).toBeEnabled();
   await entry.click();
   await expect.poll(() => objectRows(page).count()).toBe(2);

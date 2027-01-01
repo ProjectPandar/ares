@@ -10,6 +10,7 @@ const PAINTED = "tests/parity/painted-beam/painted-split-beam-on.3mf";
 const list = (page: Page) => page.getByTestId("object-list");
 
 const OBJECT = [
+  "Rename",
   "Clone",
   "Instances",
   "-",
@@ -39,9 +40,9 @@ const OBJECT = [
   "More",
 ];
 const PART = [
-  "Center",
+  "Rename",
   "Drop",
-  "Transform",
+  "Auto Drop",
   "Align/Distribute",
   "Modify",
   "-",
@@ -81,13 +82,15 @@ const SELECTION = [
 async function rows(menu: Locator) {
   return menu
     .locator(
-      ":scope > [role=menuitem], :scope > [role=menuitemcheckbox], :scope > [role=none] > [role=menuitem], :scope > [role=none] > [role=menuitemcheckbox], :scope > [role=separator]",
+      ":scope > [role=menuitem], :scope > [role=menuitemcheckbox], :scope > .context-menu-label, :scope > [role=none] > [role=menuitem], :scope > [role=none] > [role=menuitemcheckbox], :scope > [role=separator]",
     )
     .evaluateAll((nodes) =>
       nodes.map((node) =>
         node.getAttribute("role") === "separator"
           ? "-"
-          : (node.querySelector(".menu-label")?.textContent ?? node.getAttribute("aria-label") ?? "").trim(),
+          : node.classList.contains("context-menu-label")
+            ? (node.textContent ?? "").trim()
+            : (node.querySelector(".menu-label")?.textContent ?? node.getAttribute("aria-label") ?? "").trim(),
       ),
     );
 }
@@ -146,6 +149,7 @@ test("Instances, Transform, Modify and More open as submenus with the original r
         "Add instance",
         "Remove instance",
         "Set number of instances...",
+        "Fill bed with copies",
         "Fill bed with instances...",
         "-",
         "Set as Individual Objects",
@@ -156,7 +160,7 @@ test("Instances, Transform, Modify and More open as submenus with the original r
       "Modify",
       ["Split:", "To Objects", "To Parts", "-", "Simplify Model", "Subdivision mesh (Lost color)", "-", "Fix Model"],
     ],
-    ["More", ["Replace 3D file..."]],
+    ["More", ["Replace 3D file...", "Export as one STL..."]],
   ] as const) {
     await menu.getByRole("menuitem", { name: label, exact: true }).click();
     expect(await rows(page.getByRole("menu", { name: label, exact: true }))).toEqual(expected);

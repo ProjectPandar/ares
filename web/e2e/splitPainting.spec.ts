@@ -54,7 +54,11 @@ async function splitToObjects(page: Page) {
   const row = page.getByTestId("object-list").getByRole("treeitem").nth(1);
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
-  await menu.getByRole("menuitem", { name: "To Objects", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Modify", exact: true })
+    .getByRole("menuitem", { name: "To Objects", exact: true })
+    .click();
   await expect(menu).toHaveCount(0);
   const dialog = page.getByRole("dialog", { name: "Object with floating parts was detected" });
   await dialog

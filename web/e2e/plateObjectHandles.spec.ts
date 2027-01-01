@@ -217,7 +217,14 @@ test("a mirrored turned copy uses reflected handles and ports the opposite Objec
   const dir = `${artifacts}mirrored/`;
   const project = await openProject(page, dir, CUBE, "cube.3mf");
   await page.getByTestId("object-list").getByRole("treeitem").nth(1).click({ button: "right" });
-  await page.getByRole("menu", { name: "Object menu" }).getByRole("menuitem", { name: "Along X Axis" }).click();
+  await page
+    .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Transform", exact: true })
+    .click();
+  await page
+    .getByRole("menu", { name: "Transform", exact: true })
+    .getByRole("menuitem", { name: "Along X Axis" })
+    .click();
   await setField(page, "Rotate (relative)", "Z", "45");
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");

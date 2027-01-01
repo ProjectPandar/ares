@@ -66,7 +66,11 @@ test("Align front through the object menu moves the plate-2 object across plates
   expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);
 
   const menu = await selectBothAndOpenMenu(page);
-  await menu.getByRole("menuitem", { name: "Align front", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Align/Distribute", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Align/Distribute", exact: true })
+    .getByRole("menuitem", { name: "Align front", exact: true })
+    .click();
   await expect(menu).toHaveCount(0);
   await expect.poll(async () => translations(page), { timeout: 30_000 }).toEqual([[[80, 50, 6]], [[524, 50, 6]]]);
   expect(await plateMembership(page)).toEqual([[[0, 0]], [[1, 0]]]);

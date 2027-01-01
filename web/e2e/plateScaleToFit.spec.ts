@@ -46,6 +46,10 @@ test("Scale to build volume fills the printable height on the plate centre, and 
   await row.click({ button: "right" });
   await page
     .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Transform", exact: true })
+    .click();
+  await page
+    .getByRole("menu", { name: "Transform", exact: true })
     .getByRole("menuitem", { name: "Scale to build volume" })
     .click();
   // fit_rectangle (Selection.cpp:1511-1532): s = (250 + 2 eps) / (200 + 0.02), centred on the bed box

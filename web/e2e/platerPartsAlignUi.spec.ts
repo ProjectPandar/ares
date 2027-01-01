@@ -92,8 +92,11 @@ test("Parts align from the object menu matches core and is gated by selection co
   await volumeRows(page).nth(0).click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Align left-right center", exact: true })).toBeDisabled();
-  await expect(menu.getByRole("menuitem", { name: "Distribute left-right", exact: true })).toBeDisabled();
+  await menu.getByRole("menuitem", { name: "Align/Distribute", exact: true }).click();
+  const sub = page.getByRole("menu", { name: "Align/Distribute", exact: true });
+  await expect(sub.getByRole("menuitem", { name: "Align left-right center", exact: true })).toBeDisabled();
+  await expect(sub.getByRole("menuitem", { name: "Distribute left-right", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 
@@ -105,9 +108,11 @@ test("Parts align from the object menu matches core and is gated by selection co
   await expect(objectList(page).locator(".object-row.object-part[aria-selected='true']")).toHaveCount(2);
   await volumeRows(page).nth(1).click({ button: "right" });
   await expect(menu).toBeVisible();
-  const align = menu.getByRole("menuitem", { name: "Align left-right center", exact: true });
+  await menu.getByRole("menuitem", { name: "Align/Distribute", exact: true }).click();
+  const subAlign = page.getByRole("menu", { name: "Align/Distribute", exact: true });
+  const align = subAlign.getByRole("menuitem", { name: "Align left-right center", exact: true });
   await expect(align).toBeEnabled();
-  await expect(menu.getByRole("menuitem", { name: "Distribute left-right", exact: true })).toBeDisabled();
+  await expect(subAlign.getByRole("menuitem", { name: "Distribute left-right", exact: true })).toBeDisabled();
 
   const oracle = await browser.newPage();
   try {
@@ -143,7 +148,10 @@ test("Parts distribute from the object menu matches core", async ({ page, browse
   await volumeRows(page).nth(2).click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
   await expect(menu).toBeVisible();
-  const distribute = menu.getByRole("menuitem", { name: "Distribute left-right", exact: true });
+  await menu.getByRole("menuitem", { name: "Align/Distribute", exact: true }).click();
+  const distribute = page
+    .getByRole("menu", { name: "Align/Distribute", exact: true })
+    .getByRole("menuitem", { name: "Distribute left-right", exact: true });
   await expect(distribute).toBeEnabled();
 
   const oracle = await browser.newPage();
@@ -175,7 +183,10 @@ test("Parts instance-mode align from the object menu matches core", async ({ pag
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
   await expect(menu).toBeVisible();
-  const align = menu.getByRole("menuitem", { name: "Align left-right center", exact: true });
+  await menu.getByRole("menuitem", { name: "Align/Distribute", exact: true }).click();
+  const align = page
+    .getByRole("menu", { name: "Align/Distribute", exact: true })
+    .getByRole("menuitem", { name: "Align left-right center", exact: true });
   await expect(align).toBeEnabled();
 
   const oracle = await browser.newPage();

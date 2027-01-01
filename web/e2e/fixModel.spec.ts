@@ -63,7 +63,8 @@ test("damaged model warning, (Repair) notice, repair message and one undo row", 
   const objectRow = rows(page).filter({ has: page.locator(".object-warning") });
   await objectRow.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
-  const fix = menu.getByRole("menuitem", { name: "Fix Model", exact: true });
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const fix = page.getByRole("menu", { name: "Modify" }).getByRole("menuitem", { name: "Fix Model", exact: true });
   await expect(fix).toBeEnabled();
   await fix.click();
   await expect(page.getByTestId("fix-model-notice")).toContainText("The following model object has been repaired:");
@@ -83,8 +84,10 @@ test("plate menu Fix All / Fix All Plates and multi-selection Fix Model", async 
 
   await plates.nth(1).click({ button: "right" });
   const plateMenu = page.getByRole("menu", { name: "Plate menu" });
-  const fixAll = plateMenu.getByRole("menuitem", { name: "Fix All", exact: true });
-  const fixAllPlates = plateMenu.getByRole("menuitem", { name: "Fix All Plates", exact: true });
+  await plateMenu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const modify = page.getByRole("menu", { name: "Modify", exact: true });
+  const fixAll = modify.getByRole("menuitem", { name: "Fix All", exact: true });
+  const fixAllPlates = modify.getByRole("menuitem", { name: "Fix All Plates", exact: true });
   await expect(fixAll).toBeEnabled();
   await expect(fixAllPlates).toBeEnabled();
   await fixAllPlates.click();
@@ -120,7 +123,8 @@ test("keep_painting stored value controls whether Fix Model drops painting", asy
     const row = rows(page).filter({ hasText: "cube10.stl" }).first();
     await row.click({ button: "right" });
     const menu = page.getByRole("menu", { name: "Object menu" });
-    await menu.getByRole("menuitem", { name: "Fix Model", exact: true }).click();
+    await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+    await page.getByRole("menu", { name: "Modify" }).getByRole("menuitem", { name: "Fix Model", exact: true }).click();
   };
   await fix();
   await expect(page.getByTestId("fix-model-notice").first()).toContainText(
@@ -175,7 +179,8 @@ test("Fix Model with no mesh change keeps the sliced plate state", async ({ page
   const row = rows(page).filter({ hasText: "cube10.stl" }).first();
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
-  await menu.getByRole("menuitem", { name: "Fix Model", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  await page.getByRole("menu", { name: "Modify" }).getByRole("menuitem", { name: "Fix Model", exact: true }).click();
   await expect(page.getByTestId("fix-model-notice")).toContainText("1 model object needed no repair.");
   await expect(page.getByTestId("status")).toContainText("Slice complete");
   await page.getByRole("link", { name: "Preview", exact: true }).click();

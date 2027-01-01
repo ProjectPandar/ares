@@ -132,8 +132,10 @@ test("Split to objects from the context menu on a multi-volume multi-instance ob
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
   await expect(menu).toBeVisible();
-  const toObjects = menu.getByRole("menuitem", { name: "To Objects", exact: true });
-  const toParts = menu.getByRole("menuitem", { name: "To Parts", exact: true });
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const sub = page.getByRole("menu", { name: "Modify", exact: true });
+  const toObjects = sub.getByRole("menuitem", { name: "To Objects", exact: true });
+  const toParts = sub.getByRole("menuitem", { name: "To Parts", exact: true });
   await expect(toObjects).toBeEnabled();
   await expect(toParts).toBeDisabled();
 
@@ -182,7 +184,10 @@ test("Split to parts from the context menu on a multi-instance splittable object
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "To Parts", exact: true })).toBeEnabled();
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  await expect(
+    page.getByRole("menu", { name: "Modify", exact: true }).getByRole("menuitem", { name: "To Parts", exact: true }),
+  ).toBeEnabled();
 
   const oracle = await browser.newPage();
   try {
@@ -192,7 +197,10 @@ test("Split to parts from the context menu on a multi-instance splittable object
     await callOracle(oracle, "splitToParts", 0, 0);
     const after = normalizedProbe(probeFromScene(await oracleScene(oracle)));
 
-    await menu.getByRole("menuitem", { name: "To Parts", exact: true }).click();
+    await page
+      .getByRole("menu", { name: "Modify", exact: true })
+      .getByRole("menuitem", { name: "To Parts", exact: true })
+      .click();
     await expect(menu).toHaveCount(0);
     await waitProbe(page, after);
     writeFileSync(`${artifacts}split-parts-after.json`, JSON.stringify(await uiProbe(page), null, 2));
@@ -225,8 +233,10 @@ test("Split menu and toolbar items are disabled for a single non-splittable part
   await row.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "To Objects", exact: true })).toBeDisabled();
-  await expect(menu.getByRole("menuitem", { name: "To Parts", exact: true })).toBeDisabled();
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const sub = page.getByRole("menu", { name: "Modify", exact: true });
+  await expect(sub.getByRole("menuitem", { name: "To Objects", exact: true })).toBeDisabled();
+  await expect(sub.getByRole("menuitem", { name: "To Parts", exact: true })).toBeDisabled();
 });
 
 test("Split to objects on a single-volume disconnected object matches core", async ({ page, browser }) => {
@@ -279,8 +289,10 @@ test("Split items on a volume row follow ObjectList volume gating", async ({ pag
   await volumes.first().click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "To Objects", exact: true })).toBeDisabled();
-  const menuToParts = menu.getByRole("menuitem", { name: "To Parts", exact: true });
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const sub = page.getByRole("menu", { name: "Modify", exact: true });
+  await expect(sub.getByRole("menuitem", { name: "To Objects", exact: true })).toBeDisabled();
+  const menuToParts = sub.getByRole("menuitem", { name: "To Parts", exact: true });
   if (splittable) await expect(menuToParts).toBeEnabled();
   else await expect(menuToParts).toBeDisabled();
 });

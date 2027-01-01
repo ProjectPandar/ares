@@ -63,6 +63,10 @@ test("Scale to build volume fills the printable height on a circular bed, and sl
   await row.click({ button: "right" });
   await page
     .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Transform", exact: true })
+    .click();
+  await page
+    .getByRole("menu", { name: "Transform", exact: true })
     .getByRole("menuitem", { name: "Scale to build volume" })
     .click();
   // fit_circle (Selection.cpp:1534-1569): s = min(65 / circle radius, 250 / 200) = 1.25, centred on

@@ -60,7 +60,10 @@ async function openMenu(page: Page) {
 
 async function openSimplify(page: Page) {
   const menu = await openMenu(page);
-  const item = menu.getByRole("menuitem", { name: "Simplify Model", exact: true });
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const item = page
+    .getByRole("menu", { name: "Modify", exact: true })
+    .getByRole("menuitem", { name: "Simplify Model", exact: true });
   await expect(item).toBeEnabled();
   await item.click();
   await expect(panel(page)).toBeVisible();

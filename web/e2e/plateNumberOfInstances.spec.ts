@@ -23,6 +23,10 @@ test('"Set number of instances" reaches the count, and the copies slice like Orc
   await row.click({ button: "right" });
   await page
     .getByRole("menu", { name: "Object menu" })
+    .getByRole("menuitem", { name: "Instances", exact: true })
+    .click();
+  await page
+    .getByRole("menu", { name: "Instances", exact: true })
     .getByRole("menuitem", { name: "Set number of instances..." })
     .click();
   // GetNumberFromUser, preset to the current count (Plater.cpp:19394-19395).

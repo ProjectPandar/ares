@@ -87,9 +87,11 @@ async function objectRows(page: Page) {
 
 async function menuExport(page: Page, label: string): Promise<Download> {
   const menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "More", exact: true }).click();
+  const more = page.getByRole("menu", { name: "More" });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    menu.getByRole("menuitem", { name: label, exact: true }).click(),
+    more.getByRole("menuitem", { name: label, exact: true }).click(),
   ]);
   return download;
 }
@@ -162,7 +164,9 @@ for (const lane of lanes) {
     await rows.nth(1).click({ modifiers: ["Control"] });
     await rows.nth(1).click({ button: "right" });
     menu = page.getByRole("menu", { name: "Object menu" });
-    await expect(menu.getByRole("menuitem", { name: "Export as one STL...", exact: true })).toBeEnabled();
+    await menu.getByRole("menuitem", { name: "More", exact: true }).click();
+    const more = page.getByRole("menu", { name: "More" });
+    await expect(more.getByRole("menuitem", { name: "Export as one STL...", exact: true })).toBeEnabled();
     const multiOne = await menuExport(page, "Export as one STL...");
     const multiOneProbe = runExportStlProbe(probe!, lane, "multi-one:0:1", fixture(multiPath), info);
     expect(multiOne.suggestedFilename()).toBe(multiOneProbe.suggested);
@@ -174,7 +178,9 @@ for (const lane of lanes) {
     await rows.nth(1).click({ modifiers: ["Control"] });
     await rows.nth(1).click({ button: "right" });
     menu = page.getByRole("menu", { name: "Object menu" });
-    await expect(menu.getByRole("menuitem", { name: "Export as STLs...", exact: true })).toBeEnabled();
+    await menu.getByRole("menuitem", { name: "More", exact: true }).click();
+    const moreMulti = page.getByRole("menu", { name: "More" });
+    await expect(moreMulti.getByRole("menuitem", { name: "Export as STLs...", exact: true })).toBeEnabled();
     const multiStls = await menuExport(page, "Export as STLs...");
     expect(multiStls.suggestedFilename()).toBe(`${fixtureStem(multiPath)}_STLs.zip`);
     const multiStlsProbe = runExportStlProbe(probe!, lane, "multi-stls:0:1", fixture(multiPath), info);

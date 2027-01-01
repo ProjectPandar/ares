@@ -24,8 +24,10 @@ test("the object menu adds and removes instances, and the copies slice like Orca
   const menu = page.getByRole("menu", { name: "Object menu" });
   // One instance: "Remove instance" is off (can_decrease_instances).
   await row.click({ button: "right" });
-  await expect(menu.getByRole("menuitem", { name: "Remove instance" })).toBeDisabled();
-  await menu.getByRole("menuitem", { name: "Add instance" }).click();
+  await menu.getByRole("menuitem", { name: "Instances", exact: true }).click();
+  const instances = page.getByRole("menu", { name: "Instances", exact: true });
+  await expect(instances.getByRole("menuitem", { name: "Remove instance" })).toBeDisabled();
+  await instances.getByRole("menuitem", { name: "Add instance" }).click();
   await expect(row).toContainText("×2");
   // The "+" shortcut on the selected object.
   await page.keyboard.press("+");

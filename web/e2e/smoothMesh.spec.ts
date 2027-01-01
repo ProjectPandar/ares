@@ -111,11 +111,13 @@ test("Subdivision mesh subdivides the object, clears painting, undoes one step a
   const objectRow = objectList(page).locator(".object-row[data-object-id]").first();
   await objectRow.click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
-  const names = await menu.getByRole("menuitem").allInnerTexts();
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const modify = page.getByRole("menu", { name: "Modify", exact: true });
+  const names = await modify.getByRole("menuitem").allInnerTexts();
   const smoothIndex = names.findIndex((name) => name.trim() === "Subdivision mesh (Lost color)");
   expect(smoothIndex).toBeGreaterThan(names.findIndex((name) => name.trim() === "Simplify Model"));
   expect(smoothIndex).toBeLessThan(names.findIndex((name) => name.trim() === "Fix Model"));
-  const smooth = menu.getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true });
+  const smooth = modify.getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true });
   await expect(smooth).toBeEnabled();
   await smooth.click();
   await expect.poll(async () => partCounts(await uiProbe(page))).toEqual(initial.map(([id, count]) => [id, count * 4]));
@@ -134,7 +136,10 @@ test("Subdivision mesh subdivides the object, clears painting, undoes one step a
   const part = objectList(page).locator(".object-row.object-part").first();
   await part.click({ button: "right" });
   const partMenu = page.getByRole("menu", { name: "Object menu" });
-  const partSmooth = partMenu.getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true });
+  await partMenu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const partSmooth = page
+    .getByRole("menu", { name: "Modify", exact: true })
+    .getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true });
   await expect(partSmooth).toBeEnabled();
   await partSmooth.click();
   await expect
@@ -151,14 +156,22 @@ test("Subdivision mesh is disabled for an open mesh and keeps cut information", 
   await load(page, OPEN);
   await objectList(page).locator(".object-row[data-object-id]").first().click({ button: "right" });
   let menu = page.getByRole("menu", { name: "Object menu" });
-  await expect(menu.getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true })).toBeDisabled();
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  await expect(
+    page
+      .getByRole("menu", { name: "Modify", exact: true })
+      .getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true }),
+  ).toBeDisabled();
 
   await load(page, CUT);
   const before = partCounts(await uiProbe(page));
   expect((await uiProbe(page)).objects[0].isCut).toBe(true);
   await objectList(page).locator(".object-row[data-object-id]").first().click({ button: "right" });
   menu = page.getByRole("menu", { name: "Object menu" });
-  const smooth = menu.getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true });
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  const smooth = page
+    .getByRole("menu", { name: "Modify", exact: true })
+    .getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true });
   await expect(smooth).toBeEnabled();
   await smooth.click();
   await expect.poll(async () => partCounts(await uiProbe(page))).toEqual(before.map(([id, count]) => [id, count * 4]));
@@ -193,7 +206,11 @@ test("Subdivision mesh asks above one million faces and No changes nothing", asy
   const name = before.objects[0].name;
   await objectList(page).locator(".object-row[data-object-id]").first().click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu" });
-  await menu.getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Modify", exact: true })
+    .getByRole("menuitem", { name: "Subdivision mesh (Lost color)", exact: true })
+    .click();
   const dialog = page.getByRole("dialog", { name: "OrcaSlicer warning" });
   await expect(dialog).toContainText(
     `Object "${name}" will exceed 1 million faces after this subdivision, which may increase slicing time. Do you want to continue?`,
