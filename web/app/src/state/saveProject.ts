@@ -70,12 +70,17 @@ export async function projectBytes(): Promise<
 const WRITE_FAILED =
   "Failed to save the project.\nPlease check whether the folder exists online or if other programs have the project file open.";
 
+async function writeFailed() {
+  await showNotice("Save project", WRITE_FAILED);
+  return false;
+}
+
 async function saveProjectNamed(name?: string, handle: FileSystemFileHandle | null = null) {
   const file = useApp.getState().file;
   useApp.setState({ saveError: undefined });
   try {
     // First, because the browser accepts the question only shortly after the click.
-    if (handle && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") return false;
+    if (handle && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") return writeFailed();
     const project = await projectBytes();
     if (!project) return false;
     const stem = projectStem(handle?.name ?? name ?? useApp.getState().projectName, "Untitled");
@@ -83,8 +88,7 @@ async function saveProjectNamed(name?: string, handle: FileSystemFileHandle | nu
       try {
         await writeProjectFile(handle, project.bytes);
       } catch {
-        await showNotice("Save project", WRITE_FAILED);
-        return false;
+        return writeFailed();
       }
     } else download(project.bytes, `${stem}.3mf`, "model/3mf");
     useApp.setState({ projectFile: stem, projectHandle: handle, ...(name !== undefined ? { projectName: stem } : {}) });

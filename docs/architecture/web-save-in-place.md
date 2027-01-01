@@ -9,10 +9,10 @@ Firefox and Safari cannot write files; Save keeps downloading a copy there.
 | Open Project | Native open dialog | File System Access picker in Chrome/Edge; hidden file input elsewhere |
 | Save with an opened file | Writes the same file | Writes the same file in Chrome/Edge; downloads a copy elsewhere |
 | Save without a file / Save As | Asks for a path | Browser save picker in Chrome/Edge; name dialog and download elsewhere |
-| Permission refused / cancelled | No write | Nothing written, project stays changed |
+| Permission refused / cancelled | No write | Closed dialog: nothing written, project stays changed. Refused permission: same message as a failed write |
 | Write fails | `Failed to save the project...` (`Plater.cpp:16385-16388`) | Same notice, file unchanged, project stays changed |
 | Edit during write | Later edit stays unsaved | Later edit stays unsaved; save point taken before writing |
-| Engine crash | Restart reopens the project | Handle kept in recovery; Save asks permission again for the same file; refusal falls back to Save As |
+| Engine crash | Restart reopens the project | Handle kept in recovery; Save asks permission again for the same file |
 | Export | Exports a separate file | Still a download |
 
 The handle lives in the store beside `projectFile` and in the recovery record for an engine restart
