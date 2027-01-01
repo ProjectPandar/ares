@@ -13,8 +13,11 @@ use crate::{
 mod connector;
 mod dowel;
 mod groove;
+mod groove_piece;
 mod install;
 mod multi;
+mod multi_connectors;
+mod multi_groove;
 mod one_sided;
 mod oriented;
 mod painting;
@@ -118,12 +121,15 @@ impl ProjectObject {
                 CutOutput::Separate(_) | CutOutput::Parts => {
                     self.cut_multi(instance, plane, output, (object_id, volume_id, label))
                 }
-                CutOutput::Groove(_) => Err(SliceError::InvalidInput(
-                    "Dovetail groove requires one solid volume and one instance".into(),
-                )),
-                CutOutput::Connectors(_) => Err(SliceError::InvalidInput(
-                    "connector cuts require one solid volume and one instance".into(),
-                )),
+                CutOutput::Groove(groove) => {
+                    self.cut_groove_multi(instance, plane, groove, (object_id, volume_id, label))
+                }
+                CutOutput::Connectors(connectors) => self.cut_connectors_multi(
+                    instance,
+                    plane,
+                    connectors,
+                    (object_id, volume_id, label),
+                ),
             };
         }
         let [volume] = self.volumes.as_slice() else {

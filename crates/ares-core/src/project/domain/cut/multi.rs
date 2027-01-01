@@ -16,7 +16,16 @@ struct ResultSpec<'a> {
     selected_index: usize,
     plane: &'a CutPlane,
     placement: Option<(usize, CutPlacementChoice)>,
+    prune: bool,
     label: u32,
+}
+
+pub(super) struct CutResultRequest<'a> {
+    pub(super) selected_index: usize,
+    pub(super) plane: &'a CutPlane,
+    pub(super) placement: Option<(usize, CutPlacementChoice)>,
+    pub(super) prune: bool,
+    pub(super) label: u32,
 }
 
 struct CutState {
@@ -137,7 +146,11 @@ fn modifier_sides(
     )
 }
 
-fn modifier_volume(volume: &ProjectVolume, id: u32, transform: Transform3d) -> ProjectVolume {
+pub(super) fn modifier_volume(
+    volume: &ProjectVolume,
+    id: u32,
+    transform: Transform3d,
+) -> ProjectVolume {
     let mut copy = ProjectVolume::new(
         volume.source_model_path.clone(),
         id,
@@ -209,6 +222,7 @@ impl ProjectObject {
                 selected_index,
                 plane,
                 placement: None,
+                prune: false,
                 label,
             };
             return Ok(vec![self.cut_result(object_id, upper, spec)]);
@@ -230,6 +244,7 @@ impl ProjectObject {
                 selected_index,
                 plane,
                 placement: Some((side, choice)),
+                prune: true,
                 label: label + result_index * self.instances.len() as u32,
             };
             results.push(self.cut_result(id, volumes, spec));
@@ -240,6 +255,22 @@ impl ProjectObject {
             ));
         }
         Ok(results)
+    }
+
+    pub(super) fn cut_result_with(
+        &self,
+        object_id: u32,
+        volumes: Vec<ProjectVolume>,
+        request: CutResultRequest<'_>,
+    ) -> Self {
+        let spec = ResultSpec {
+            selected_index: request.selected_index,
+            plane: request.plane,
+            placement: request.placement,
+            prune: request.prune,
+            label: request.label,
+        };
+        self.cut_result(object_id, volumes, spec)
     }
 
     fn cut_result(
@@ -263,7 +294,8 @@ impl ProjectObject {
                 spec.plane,
                 spec.placement,
             );
-            let base = transformation::without_scaling_factor(source_transform);
+            let offset = source_transform.transform_point(Point3d::new(0.0, 0.0, 0.0));
+            let base = Transform3d::IDENTITY.pretranslated(offset);
             result.transform = transformation::with_rotation(base, rotation);
             instances.push(result);
         }
@@ -277,7 +309,7 @@ impl ProjectObject {
                     .pretranslated(Point3d::new(0.0, 0.0, -min_z));
             }
         }
-        if spec.placement.is_some() {
+        if spec.prune {
             prune_extra_modifiers(&instances[spec.selected_index], &mut volumes);
         }
         let import_instances = instances.clone();
