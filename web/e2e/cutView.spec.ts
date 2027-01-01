@@ -251,8 +251,8 @@ test("Dovetail shows its two halves in place of every object", async ({ page }) 
   await width.fill("4");
   await width.press("Enter");
   await expect.poll(async () => new Set(await colours()).size).toBe(1);
-  expect(await side([x - 8, y - 10.2, z + 4])).toBe("upper");
-  expect(await side([x - 8, y - 10.2, z - 4])).toBe("lower");
+  expect(await side([x - 6, y - 10.2, z + 6])).toBe("upper");
+  expect(await side([x - 6, y - 10.2, z - 6])).toBe("lower");
   const probe = await uiProbe(page);
   const first = probe.objects[0].instances[0].matrix;
   const second = probe.objects[1].instances[0].matrix;
