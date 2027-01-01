@@ -567,3 +567,26 @@ verbatim (see table a), in the same group order: **General** (Smooth normals), *
 **Anti-aliasing** (FXAA post-processing; MSAA Multiplier deferred). Persistence uses the existing
 `StoredConfig`/`PreferencesConfig` pattern with clean fallback to each default; option changes that
 affect shaders mark the viewport dirty, and smooth normals remains a reload-time geometry setting.
+
+### S3 implementation and measurement
+
+Ares now shares one single-sample offscreen colour+depth target (`PostProcess`) between FXAA and SSAO.
+The target is allocated only when FXAA or SSAO is on; with both off the scene renders directly to the
+canvas as before (same draw calls, no target). FXAA runs on every canvas and not on plate pictures;
+SSAO runs only with Realistic View effective in Prepare (Assembly shares the same Viewport path;
+Preview waits for S4). The outline pass renders into the scene target before SSAO; centre-of-mass
+markers are hidden from the scene target, drawn after SSAO on the default framebuffer, and FXAA runs
+last. The SSAO pass ports `ssao.fs` (12 offsets, adaptive 2..4 px radius, slope test, floor mix) and
+FXAA ports `fxaa.fs` (5 luma taps, 9 texture taps total).
+
+Measured once with the existing 1,000,000-triangle `bench.html` harness (`1280 x 720`, SwiftShader,
+single-sample `ANTIALIAS=0`, Phong, shadows off, two warm-up frames and five timed frames, median):
+
+| Configuration | Median (ms) |
+| --- | ---: |
+| Phong, SSAO off, FXAA off | 494.3 |
+| Phong, FXAA on | 849.3 (times 379.0..891.7; noisy under host load) |
+| Phong, SSAO on | 588.4 |
+| Phong, SSAO + FXAA on | 638.5 |
+
+The raw run is `bench-s3.json` beside the earlier benchmark JSON files.
