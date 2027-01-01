@@ -128,11 +128,11 @@ fn update_case(
 fn change_case(
     label: &str,
     page: PrinterRulePage,
-    opt_key: &'static str,
-    value: &'static str,
+    change: (&'static str, &'static str),
     overrides: &[(&str, &str)],
     answers: Vec<&'static str>,
 ) -> Case {
+    let (opt_key, value) = change;
     Case {
         label: label.to_owned(),
         config: config(overrides),
@@ -203,32 +203,28 @@ pub(super) fn cases() -> Vec<Case> {
         change_case(
             "change-gcode-flavor-reset",
             PrinterRulePage::BasicInformation,
-            "gcode_flavor",
-            "marlin2",
+            ("gcode_flavor", "marlin2"),
             &[("input_shaping_type", "Default")],
             Vec::new(),
         ),
         change_case(
             "change-wipe-clamp",
             PrinterRulePage::Extruder,
-            "retract_before_wipe#0",
-            "120",
+            ("retract_before_wipe#0", "120"),
             &[("retract_before_wipe", "120"), ("retract_after_wipe", "0")],
             Vec::new(),
         ),
         change_case(
             "change-wipe-limit",
             PrinterRulePage::Extruder,
-            "retract_before_wipe#0",
-            "50",
+            ("retract_before_wipe#0", "50"),
             &[("retract_before_wipe", "50"), ("retract_after_wipe", "60")],
             Vec::new(),
         ),
         change_case(
             "change-bed-exclude-mode",
             PrinterRulePage::BasicInformation,
-            "bed_exclude_volume_mode",
-            "per_extruder",
+            ("bed_exclude_volume_mode", "per_extruder"),
             &[
                 ("bed_exclude_volume_mode", "per_extruder"),
                 ("bed_exclude_volumes", "0x0,10x0,10x10"),
@@ -240,8 +236,7 @@ pub(super) fn cases() -> Vec<Case> {
         change_case(
             "change-single-extruder-off",
             PrinterRulePage::Multimaterial,
-            "single_extruder_multi_material",
-            "0",
+            ("single_extruder_multi_material", "0"),
             &[
                 ("single_extruder_multi_material", "0"),
                 ("purge_in_prime_tower", "0"),
@@ -252,8 +247,7 @@ pub(super) fn cases() -> Vec<Case> {
         change_case(
             "change-parallel-printheads",
             PrinterRulePage::BasicInformation,
-            "parallel_printheads_count",
-            "2",
+            ("parallel_printheads_count", "2"),
             &[
                 ("support_parallel_printheads", "1"),
                 ("parallel_printheads_count", "2"),
@@ -263,8 +257,7 @@ pub(super) fn cases() -> Vec<Case> {
         change_case(
             "change-bbl-layer-height",
             PrinterRulePage::Extruder,
-            "min_layer_height#1",
-            "0.1",
+            ("min_layer_height#1", "0.1"),
             &[
                 ("nozzle_diameter", "0.4,0.4"),
                 ("min_layer_height", "0.05,0.1"),
@@ -274,16 +267,14 @@ pub(super) fn cases() -> Vec<Case> {
         change_case(
             "change-bed-exclude-area-yes",
             PrinterRulePage::BasicInformation,
-            "bed_exclude_area",
-            "0..5;0x0,10x0,10x10",
+            ("bed_exclude_area", "0..5;0x0,10x0,10x10"),
             &[("bed_exclude_volumes", "")],
             vec!["yes"],
         ),
         change_case(
             "change-bed-exclude-area-no",
             PrinterRulePage::BasicInformation,
-            "bed_exclude_area",
-            "0..5;0x0,10x0,10x10",
+            ("bed_exclude_area", "0..5;0x0,10x0,10x10"),
             &[("bed_exclude_volumes", "")],
             vec!["no"],
         ),
