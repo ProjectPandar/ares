@@ -30,6 +30,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const grouping = useApp((state) => state.preferences.groupFilamentPresets);
   const scene = useApp((state) => state.scene);
   const slicing = useApp((state) => state.arranging || state.slice.status === "slicing");
+  const printerPending = useApp((state) => state.printerSelectionPending);
   const [dialog, setDialog] = useState(false);
   const [picker, setPicker] = useState<number | null>(null);
   const [working, setWorking] = useState(false);
@@ -81,7 +82,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
     setPicks((count) => count + 1);
     void selectFilament(slot, filament).finally(() => setPicks((count) => count - 1));
   };
-  const unavailable = working || picks > 0 || slicing;
+  const unavailable = working || picks > 0 || slicing || printerPending || compatible?.status === "filtering";
   return (
     // The title `settings` button, "Set filaments to use": run_wizard(RR_USER, SP_FILAMENTS), the guide/23
     // filament page (Plater.cpp:3379-3387).
