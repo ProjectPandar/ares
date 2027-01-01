@@ -112,12 +112,18 @@ test("Calibration > Flow ratio dialog matches FlowRateCalibrationDialog and prep
   await expect(flow.getByRole("button", { name: "OK", exact: true })).toBeEnabled();
   expect(calibrationRequests).toEqual([]);
 
-  for (const item of cases) {
+  for (const [index, item] of cases.entries()) {
     if (!(await flow.isVisible())) await openDialog(page);
     const current = dialog(page);
     await current.getByRole("radio", { name: item.label, exact: true }).check();
     await current.getByRole("button", { name: "OK", exact: true }).click();
     await expect(current).toBeHidden({ timeout: 60_000 });
+    if (index > 0) {
+      const question = page.getByRole("alertdialog", { name: "Ares - Save" });
+      await expect(question).toBeVisible();
+      await question.getByRole("button", { name: "No", exact: true }).click();
+      await expect(question).toHaveCount(0);
+    }
     await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
     await expect(page.locator(".titlebar-title")).toHaveText(
       new RegExp(`^\\*?${item.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} - Ares$`),
