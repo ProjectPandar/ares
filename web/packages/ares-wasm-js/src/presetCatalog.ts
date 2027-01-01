@@ -18,6 +18,7 @@ import type {
 } from "./types.js";
 import { profilePayload } from "./workerClient.js";
 import type { PresetSaveOptions } from "./presetCatalogTypes.js";
+import type { SyncColumns, SyncVariantRow } from "./extruderSwitch.js";
 export type {
   PresetChangeRow,
   PresetCompare,
@@ -536,15 +537,13 @@ export class PresetCatalog extends PresetCatalogBase {
     })) as FlushData;
   }
 
-  /** Releases the worker's catalog. */
-
   async presetSyncVariantRows(
     kind: PresetKind,
     name: string,
     edits: Record<string, string | string[]>,
     pageOptions: string[],
-    columns: unknown,
-  ): Promise<{ option: string; values: (string | null)[] }[]> {
+    columns: SyncColumns,
+  ): Promise<SyncVariantRow[]> {
     return (await this.call({
       kind: "catalogPresetSyncRows",
       catalogId: this.catalogId,
@@ -559,7 +558,7 @@ export class PresetCatalog extends PresetCatalogBase {
     kind: PresetKind,
     name: string,
     edits: Record<string, string | string[]>,
-    columns: unknown,
+    columns: SyncColumns,
     ticked: [string, number][],
   ): Promise<OptionMap> {
     return (await this.call({
@@ -572,6 +571,8 @@ export class PresetCatalog extends PresetCatalogBase {
       ticked: JSON.stringify(ticked),
     } as never)) as OptionMap;
   }
+
+  /** Releases the worker's catalog. */
 
   async free(): Promise<void> {
     await this.call({ kind: "catalogFree", catalogId: this.catalogId });

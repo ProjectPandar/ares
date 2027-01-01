@@ -38,7 +38,14 @@ export {
   type FilamentSlotState,
   type MixedSlots,
 } from "./amsSync.js";
-export type { ExtruderSwitchTag, ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
+export type {
+  ExtruderSwitchTag,
+  ProcessExtruderSwitch,
+  ProcessExtruderSwitchInput,
+  SyncColumn,
+  SyncColumns,
+  SyncVariantRow,
+} from "./extruderSwitch.js";
 export { DEFAULT_RULE_STATE } from "./configRules.js";
 export type * from "./configRules.js";
 export type { NozzleCountDialog, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";

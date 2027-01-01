@@ -30,6 +30,7 @@ pub struct SyncColumn {
 pub struct SyncColumns {
     pub columns: Vec<SyncColumn>,
     pub source: usize,
+    pub toolheads: bool,
 }
 
 fn values(config: &PresetConfig, key: &str) -> Vec<String> {

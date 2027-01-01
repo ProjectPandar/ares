@@ -1,4 +1,4 @@
-import type { OptionMap, ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "@ares-slicer/wasm";
+import type { OptionMap, ProcessExtruderSwitch, ProcessExtruderSwitchInput, SyncColumns } from "@ares-slicer/wasm";
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { extruderState } from "../state/extruders";
@@ -44,7 +44,19 @@ export function useExtruderSwitch(values: OptionMap | null) {
   const tag = selection.tag < tags.length ? selection.tag : 0;
   const slot = (tags.length ? tags[tag].slot : (model?.slot ?? null)) ?? selection.slot ?? undefined;
   const select = (next: number) => setSelection(({ slot: bound }) => ({ tag: next, slot: tags[next].slot ?? bound }));
-  return { tags, tag, slot, select, input };
+  const syncKey = tags.length > 0 ? `${tag}:${key}` : null;
+  const [sync, setSync] = useState<{ key: string; columns: SyncColumns }>();
+  useEffect(() => {
+    if (syncKey === null) return;
+    let stale = false;
+    void slicer
+      .processExtruderSyncColumns(JSON.parse(key) as ProcessExtruderSwitchInput, tag)
+      .then((columns) => !stale && setSync({ key: syncKey, columns }));
+    return () => {
+      stale = true;
+    };
+  }, [key, syncKey, tag]);
+  return { tags, tag, slot, select, sync: sync !== undefined && sync.key === syncKey ? sync.columns : null };
 }
 
 /** The `MultiSwitchButton` of the print tab (Tab.cpp:560–605). */

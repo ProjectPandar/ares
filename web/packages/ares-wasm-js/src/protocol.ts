@@ -365,12 +365,6 @@ export type WorkerRequest =
     }
   | {
       id: number;
-      kind: "processExtruderSyncColumns";
-      config: string;
-      tagIndex: number;
-    }
-  | {
-      id: number;
       kind: "catalogPresetTransferOptions";
       catalogId: number;
       presetKind: PresetKind;

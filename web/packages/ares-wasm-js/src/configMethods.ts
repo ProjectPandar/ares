@@ -1,7 +1,7 @@
 import type { PrintConfigDef } from "./configDef.js";
 import type { ConfigRulesRequest, ConfigRulesResult } from "./configRules.js";
 import type { SettingsSearchMatch } from "./settingsSearch.js";
-import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
+import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput, SyncColumns } from "./extruderSwitch.js";
 import type { NozzleCountState } from "./nozzleCount.js";
 import type { PurgeModeState } from "./purgeMode.js";
 import type { ConfigValue, OptionMap, OptionScopes } from "./types.js";
@@ -70,10 +70,7 @@ export class ConfigMethods extends ViewerMethods {
     });
   }
 
-  processExtruderSyncColumns(
-    input: ProcessExtruderSwitchInput,
-    tagIndex: number,
-  ): Promise<{ columns: { title: string; name: string; slot: number }[]; source: number }> {
+  processExtruderSyncColumns(input: ProcessExtruderSwitchInput, tagIndex: number): Promise<SyncColumns> {
     return this.#client.call({ kind: "processExtruderSyncColumns", config: JSON.stringify(input), tagIndex } as never);
   }
 

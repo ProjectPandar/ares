@@ -29,6 +29,7 @@ fn columns(source: usize) -> SyncColumns {
             },
         ],
         source,
+        toolheads: false,
     }
 }
 
@@ -81,6 +82,7 @@ fn short_vector_uses_first_value_and_apply_writes_two_values() {
             },
         ],
         source: 0,
+        toolheads: false,
     };
     let rows =
         preset_sync_variant_rows(&input, ref_p(), &edits, &["outer_wall_speed"], &two).unwrap();
@@ -144,6 +146,7 @@ fn hybrid_tag_chooses_the_right_extruder_and_high_flow_targets() {
         vec!["left nozzle", "right nozzle"]
     );
     assert_eq!(columns.source, 1);
+    assert!(columns.toolheads);
     let no_slot = input.replace(
         r#""printExtruderId":[1,1,2,2]"#,
         r#""printExtruderId":[1,1]"#,

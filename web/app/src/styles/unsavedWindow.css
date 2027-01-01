@@ -84,7 +84,7 @@
 }
 
 .sync-source {
-  color: var(--accent, #0b8f7a);
+  color: var(--modified);
   font-weight: 600;
 }
 .sync-target {

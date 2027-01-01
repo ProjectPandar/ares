@@ -19,3 +19,18 @@ export type ProcessExtruderSwitch = { tags: ExtruderSwitchTag[]; slot: number | 
 export type ExtruderSwitchRequest =
   | { id: number; kind: "processExtruderSwitch"; config: string }
   | { id: number; kind: "processExtruderSyncColumns"; config: string; tagIndex: number };
+
+export interface SyncColumn {
+  title: string;
+  name: string;
+  slot: number;
+}
+export interface SyncColumns {
+  columns: SyncColumn[];
+  source: number;
+  toolheads: boolean;
+}
+export interface SyncVariantRow {
+  option: string;
+  values: (string | null)[];
+}

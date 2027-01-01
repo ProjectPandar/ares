@@ -201,5 +201,6 @@ pub fn process_extruder_sync_columns(
     Ok(SyncColumns {
         columns,
         source: source_index,
+        toolheads: count == 2 && input.bbl,
     })
 }
