@@ -236,3 +236,21 @@ test("Orbit shadows follow the camera light and redraw on camera moves", async (
     })
     .toBeLessThan(1e-4);
 });
+
+test("non-printable objects cast no shadow", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openApp(page);
+  await importAppFixture(page, "shapes.3mf", fixture("shapes.3mf"));
+  await setView(page, "Top");
+  await toggleRealistic(page);
+  await setShadows(page, "static");
+  await expectPixel(page, STATIC_PLATE_SHADOW, SHADOWED_BED, "printable cube casts");
+  const row = page.getByTestId("object-list").getByRole("treeitem").nth(1);
+  await row.click();
+  await page.keyboard.press("v");
+  await expect.poll(async () => (await row.getAttribute("class")) ?? "").toMatch(/unprintable/);
+  await expectPixel(page, STATIC_PLATE_SHADOW, BED, "unprintable cube casts no shadow");
+  await page.keyboard.press("v");
+  await expect.poll(async () => (await row.getAttribute("class")) ?? "").not.toMatch(/unprintable/);
+  await expectPixel(page, STATIC_PLATE_SHADOW, SHADOWED_BED, "printable cube casts again");
+});
