@@ -6,6 +6,7 @@ import { test } from "./failureDiagnostics";
 import { choose } from "./lhPresets";
 import { PROJECT_CONFIG } from "./presetSelectOracle";
 import { downloadProjectFile } from "./projectDownload";
+import { openFile } from "./openFile";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/file-sliced-export/", import.meta.url));
@@ -30,13 +31,6 @@ async function pickExport(page: Page, label: string): Promise<Download> {
 
 async function downloadBytes(download: Download): Promise<Buffer> {
   return readFileSync((await download.path())!);
-}
-
-async function openFile(page: Page, path: string) {
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("import-input").setInputFiles(path);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
 async function slicePlate(page: Page) {
