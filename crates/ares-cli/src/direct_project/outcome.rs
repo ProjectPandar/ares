@@ -77,7 +77,7 @@ pub(super) fn finish(
     Ok(())
 }
 
-fn finish_selected_prelude(
+pub(super) fn check_and_export(
     (args_diag, diagnostics): (
         &mut crate::diagnostics::DiagnosticLog,
         std::cell::RefCell<crate::diagnostics::DiagnosticLog>,
@@ -128,7 +128,7 @@ pub(super) fn finish_selected(
     (upward_machines, downward_machines): (&[String], &[String]),
     report_only: bool,
 ) -> Result<Vec<crate::result_json::CliWarning>, CliFailure> {
-    finish_selected_prelude(
+    check_and_export(
         (args_diag, diagnostics),
         (timer, output, plate, sliced_plate),
         (upward_machines, downward_machines),
@@ -150,27 +150,4 @@ pub(super) fn finish_selected(
         success.write(outcome_warnings.clone());
     }
     Ok(outcome_warnings)
-}
-
-#[cfg(not(target_os = "linux"))]
-pub(super) fn finish_selected(
-    (args_diag, diagnostics): (
-        &mut crate::diagnostics::DiagnosticLog,
-        std::cell::RefCell<crate::diagnostics::DiagnosticLog>,
-    ),
-    (timer, output, plate, sliced_plate): (
-        Option<crate::direct_stl::time_limit::SliceTimer>,
-        &Path,
-        u32,
-        &SlicedPlate,
-    ),
-    (upward_machines, downward_machines): (&[String], &[String]),
-    slicedata: Option<&Path>,
-) -> Result<(), CliFailure> {
-    finish_selected_prelude(
-        (args_diag, diagnostics),
-        (timer, output, plate, sliced_plate),
-        (upward_machines, downward_machines),
-        slicedata,
-    )
 }
