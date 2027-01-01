@@ -119,7 +119,10 @@ fn assign_all_objects(
     jobs: Vec<ObjectIslandJob<'_>>,
     scale: CoordinateScale,
 ) -> Vec<Vec<LayerExtrusionIslands>> {
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if jobs.iter().map(|job| job.layers.len()).sum::<usize>() > 1 {
         use rayon::prelude::*;
         return jobs
@@ -138,7 +141,10 @@ fn assign_all_objects(
         .collect()
 }
 
-#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "parallel",
+    any(not(target_arch = "wasm32"), feature = "wasm-threads")
+))]
 fn assign_object_parallel(
     job: ObjectIslandJob<'_>,
     scale: CoordinateScale,

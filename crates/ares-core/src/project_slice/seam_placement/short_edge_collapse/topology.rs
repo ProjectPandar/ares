@@ -3,7 +3,10 @@
 use super::IndexedMesh;
 use crate::project_slice::seam_placement::mesh::Vec3;
 
-#[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "parallel",
+    any(not(target_arch = "wasm32"), feature = "wasm-threads")
+))]
 const PARALLEL_FACE_THRESHOLD: usize = 16_384;
 const PACKED_ORIGIN_LIMIT: usize = 1 << 30;
 const NO_NEIGHBOR: i32 = -1;
@@ -223,7 +226,10 @@ fn nelson_face_term(vertices: &[Vec3], face: [u32; 3]) -> (Vec3, [f32; 3]) {
 pub(super) fn nelson_max_normals(mesh: &IndexedMesh) -> Vec<Vec3> {
     let mut normals = vec![Vec3::new(0.0, 0.0, 0.0); mesh.vertices.len()];
     let mut count = vec![0.0_f32; mesh.vertices.len()];
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if mesh.indices.len() >= PARALLEL_FACE_THRESHOLD && rayon::current_num_threads() > 1 {
         use rayon::prelude::*;
         let face_terms: Vec<(Vec3, [f32; 3])> = mesh

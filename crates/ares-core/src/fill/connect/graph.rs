@@ -91,7 +91,10 @@ fn collect_endpoint_hits(
     paths: &[Option<Vec<Point>>],
     query_chunk: impl Fn(usize, &[Option<Vec<Point>>]) -> Result<Vec<EndpointHit>, ClipperError> + Sync,
 ) -> Result<Vec<EndpointHit>, ClipperError> {
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if paths.len() >= 512 {
         use rayon::prelude::*;
         let chunk_size = (paths.len() / 32).max(64);

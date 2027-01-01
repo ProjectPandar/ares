@@ -14,7 +14,10 @@ where
     F: Fn(T) -> Result<U, SliceError> + Sync + Send,
 {
     cancel.check()?;
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if items.len() > 1 {
         use rayon::prelude::*;
         let results = items
@@ -45,7 +48,10 @@ where
     F: Fn(usize) -> Result<U, SliceError> + Sync + Send,
 {
     cancel.check()?;
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if len > 1 {
         use rayon::prelude::*;
         let results = (0..len)
@@ -90,7 +96,10 @@ where
 {
     cancel.check()?;
     let chunk_size = chunk_size.max(1);
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if items.len() > chunk_size {
         use rayon::prelude::*;
         let results = items
@@ -120,7 +129,10 @@ where
     F: Fn(usize, &mut T) -> Result<(), SliceError> + Sync + Send,
 {
     cancel.check()?;
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if items.len() > 1 {
         use rayon::prelude::*;
         let results = items

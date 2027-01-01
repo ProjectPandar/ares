@@ -209,7 +209,10 @@ fn generate_initial_internal_overhangs(
             infill_area_above,
         )?))
     };
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if layer_outlines.len() > 1 {
         use rayon::prelude::*;
         let results: Vec<Result<Vec<Polygon>, ClipperError>> = (0..layer_outlines.len())

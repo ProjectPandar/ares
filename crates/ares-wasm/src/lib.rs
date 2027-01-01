@@ -61,6 +61,21 @@ pub use zip_archive::{ZipArchiveHandle, open_zip_archive_wasm};
 use ares_core::{SliceError, SliceOptions};
 use wasm_bindgen::prelude::*;
 
+#[cfg(feature = "wasm-threads")]
+pub use wasm_bindgen_rayon::init_thread_pool;
+
+/// Prototype-only deterministic panic on a Rayon pool worker.
+#[cfg(all(target_arch = "wasm32", feature = "wasm-threads"))]
+#[wasm_bindgen(js_name = protoPanicInPoolThread)]
+pub fn proto_panic_in_pool_thread() {
+    rayon::spawn(|| panic!("pool thread panic"));
+}
+
+#[cfg(all(target_arch = "wasm32", feature = "wasm-allocator"))]
+#[global_allocator]
+static GLOBAL_ALLOCATOR: orx_parallel_wasm_allocator::WasmParallelAllocator<64> =
+    orx_parallel_wasm_allocator::WasmParallelAllocator::<64>::new();
+
 pub use model_file::{
     GeometryFileBatch, ModelFileBatch, ModelFileHandle, PreparedGeometry,
     read_model_file_geometry_wasm, read_model_file_wasm, read_step_geometry_wasm,

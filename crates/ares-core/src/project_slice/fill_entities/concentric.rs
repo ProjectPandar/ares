@@ -76,7 +76,10 @@ pub(super) fn append(
         }))
     };
 
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if fill.expolygons.len() > 1 {
         use rayon::prelude::*;
         let results: Vec<Result<Option<FillExtrusionCollection>, SliceError>> =

@@ -289,7 +289,11 @@ pub(crate) fn slice_mesh_slabs(
         edge_count,
     };
     let ranges = triangles.len().div_ceil(FACES_PER_RANGE);
-    if cfg!(all(feature = "parallel", not(target_arch = "wasm32"))) && ranges > 1 {
+    if cfg!(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    )) && ranges > 1
+    {
         let batches = par_range_map_try(ranges, &NO_CANCEL, |range| {
             let first = range * FACES_PER_RANGE;
             let end = (first + FACES_PER_RANGE).min(triangles.len());

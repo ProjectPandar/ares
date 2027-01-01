@@ -8,6 +8,9 @@ autotests = false
 [features]
 default = ["parallel"]
 parallel = ["dep:rayon"]
+# Prototype only (TODO 791): compile the wasm32 engine with Rayon and a
+# wasm-bindgen-rayon pool. Off for the normal wasm release build.
+wasm-threads = ["parallel", "dep:rayon"]
 
 [dependencies]
 crc32fast = "=1.5.0"
@@ -30,6 +33,7 @@ rayon = { workspace = true, optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "=0.3.4", features = ["wasm_js"] }
+rayon = { workspace = true, optional = true, features = ["web_spin_lock"] }
 
 [dev-dependencies]
 proptest = { workspace = true }

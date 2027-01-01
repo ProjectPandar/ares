@@ -26,7 +26,10 @@ pub(super) fn object(
         ordered(&mut output, layer);
         output
     };
-    #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "parallel",
+        any(not(target_arch = "wasm32"), feature = "wasm-threads")
+    ))]
     if layers.len() > 16 {
         use rayon::prelude::*;
         return layers.par_iter().zip(physical).map(build_one).collect();
