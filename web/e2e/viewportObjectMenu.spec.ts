@@ -47,7 +47,9 @@ test("a right click on an object in the canvas shows the object menu, a right dr
   await expect(objectMenu(page)).toBeVisible();
   await expect(cube).toHaveAttribute("aria-selected", "true");
   const menuBox = (await objectMenu(page).boundingBox())!;
-  expect([menuBox.x, menuBox.y]).toEqual([x, y]);
+  const windowSize = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  expect(menuBox.x).toBeCloseTo(Math.min(x, windowSize.width - menuBox.width), 2);
+  expect(menuBox.y).toBeCloseTo(Math.min(y, windowSize.height - menuBox.height), 2);
   await page.screenshot({ path: `${artifacts}menu.png` });
 
   // Its items act on the clicked object.
