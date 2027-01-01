@@ -26,12 +26,17 @@ test("dragging the third object to the front changes list and saved order, undo 
   const first = list.locator('[data-list-row^="object:"]').first();
   await third.dragTo(first, { targetPosition: { x: 20, y: 8 } });
   await expect.poll(() => objectNames(page)).toEqual(["C", "A", "B"]);
+  const inputPath = test.info().outputPath("input.3mf");
+  await downloadProjectFile(page, inputPath);
+  const inputIds = [
+    ...strFromU8(unzipSync(readFileSync(inputPath))["3D/3dmodel.model"]).matchAll(/<item objectid="(\d+)"/g),
+  ].map((m) => m[1]);
+  await expect.poll(() => objectNames(page)).toEqual(["C", "A", "B"]);
   const path = test.info().outputPath("after-drag.3mf");
   await downloadProjectFile(page, path);
   const model = strFromU8(unzipSync(readFileSync(path))["3D/3dmodel.model"]);
   const ids = [...model.matchAll(/<item objectid="(\d+)"/g)].map((m) => m[1]);
-  expect(ids).toHaveLength(3);
-  await expect.poll(() => objectNames(page)).toEqual(["C", "A", "B"]);
+  expect(ids).toEqual([inputIds[2], inputIds[0], inputIds[1]]);
   await page.keyboard.press("Control+z");
   await expect.poll(() => objectNames(page)).toEqual(["A", "B", "C"]);
 });
