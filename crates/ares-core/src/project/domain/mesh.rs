@@ -114,6 +114,14 @@ impl ProjectMesh {
         std::ptr::from_ref(self.geometry.as_ref()) as usize
     }
 
+    pub(crate) fn geometry_vertices_mut(&mut self) -> &mut [Point3d] {
+        Arc::make_mut(&mut self.geometry).vertices_mut()
+    }
+
+    pub(crate) fn geometry_scale(&mut self, factor: f32) {
+        Arc::make_mut(&mut self.geometry).scale(factor);
+    }
+
     pub(crate) fn set_raw_vertices(&mut self, vertices: Vec<[f32; 3]>) {
         Arc::make_mut(&mut self.geometry).set_raw_vertices(vertices);
     }

@@ -4,8 +4,8 @@ use serde::Deserialize;
 
 use crate::SliceError;
 
-use super::shared_mesh::scale_volume_for_conversion;
 use super::{Project, ProjectObject, ProjectVolume};
+use crate::{Point3d, Transform3d};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -113,10 +113,11 @@ impl Project {
             // fills new_objects and reverses them back.
             volume.source_provenance.object_index = reverse_position as i32;
             volume.source_provenance.volume_index = volume_index as i32;
-            if selected_volumes(volume_index) {
-                scale_volume_for_conversion(volume, factor);
+            let converted = selected_volumes(volume_index);
+            if converted {
                 conversion.apply_provenance(volume);
             }
+            convert_volume_for_units(volume, factor, converted);
         }
     }
 
@@ -136,4 +137,52 @@ impl Project {
         }
         (old_id, new_id, object)
     }
+}
+
+/// `ModelObject::convert_units` (`Model.cpp:2013-2077`) builds each volume with
+/// `new_object->add_volume(mesh)` (`:1389-1400`): identity transformation, mesh centered by
+/// `center_geometry_after_creation` (`:2806-2822`), then `scale_geometry_after_creation`
+/// and `set_offset(koef * old_offset)` for converted volumes or the old offset otherwise.
+fn convert_volume_for_units(volume: &mut ProjectVolume, factor: f32, converted: bool) {
+    let matrix = volume.transform.to_column_major();
+    let offset = [matrix[12], matrix[13], matrix[14]];
+    let scale = if converted { f64::from(factor) } else { 1.0 };
+    let mut min = [f64::INFINITY; 3];
+    let mut max = [f64::NEG_INFINITY; 3];
+    for vertex in volume.mesh.vertices() {
+        let values = [vertex.x, vertex.y, vertex.z];
+        for axis in 0..3 {
+            min[axis] = min[axis].min(values[axis]);
+            max[axis] = max[axis].max(values[axis]);
+        }
+    }
+    let shift = [0, 1, 2].map(|axis| 0.5 * (min[axis] + max[axis]));
+    let centered = shift.iter().any(|value| value.abs() > 1e-6);
+    volume.detach_mesh_geometry();
+    volume.mesh.clear_pre_center_hull();
+    if centered {
+        for vertex in volume.mesh.geometry_vertices_mut() {
+            vertex.x -= shift[0];
+            vertex.y -= shift[1];
+            vertex.z -= shift[2];
+        }
+    }
+    if converted {
+        volume.mesh.geometry_scale(factor);
+        volume.mesh.scale_stats_volume(factor);
+    }
+    volume.mesh.clear_own_hull();
+    volume.transform = Transform3d::IDENTITY.pretranslated(Point3d::new(
+        offset[0] * scale,
+        offset[1] * scale,
+        offset[2] * scale,
+    ));
+    volume.source_transform = Transform3d::IDENTITY;
+    volume.cut_connector = None;
+    volume.emboss_shape = None;
+    volume.text_configuration = None;
+    volume.source_provenance.offset = [Some(shift[0]), Some(shift[1]), Some(shift[2])];
+    volume.set_local_mesh_center_shift(shift);
+    volume.mesh_stat_reset = true;
+    volume.reset_live_mesh_preparation();
 }

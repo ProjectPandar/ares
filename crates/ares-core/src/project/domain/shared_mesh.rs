@@ -244,29 +244,3 @@ pub(crate) fn scale_shared_volume(
     volume.mesh_preparation.component = volume.transform;
     volume.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
 }
-
-/// `ModelVolume::scale_geometry_after_creation` and `set_offset(koef * offset)` for one
-/// converted volume (`ModelObject::convert_units`, `Model.cpp:2055-2066`). The new object
-/// owns its meshes, so the converted volume detaches from any shared geometry first.
-pub(crate) fn scale_volume_for_conversion(volume: &mut ProjectVolume, factor: f32) {
-    volume.detach_mesh_geometry();
-    Arc::make_mut(&mut volume.mesh.geometry).scale(factor);
-    volume.mesh.scale_stats_volume(factor);
-    volume.mesh.scale_own_hull(factor);
-    let matrix = volume.transform.to_column_major();
-    let offset = Point3d::new(matrix[12], matrix[13], matrix[14]);
-    let scale = f64::from(factor);
-    volume.transform = volume
-        .transform
-        .without_translation()
-        .pretranslated(Point3d::new(
-            offset.x * scale,
-            offset.y * scale,
-            offset.z * scale,
-        ));
-    volume.mesh_stat_reset = true;
-    let geometry = volume.mesh.geometry.clone();
-    volume.mesh_preparation.set_geometry(geometry);
-    volume.mesh_preparation.component = volume.transform;
-    volume.mesh_preparation.init_shift = Point3d::new(0.0, 0.0, 0.0);
-}
