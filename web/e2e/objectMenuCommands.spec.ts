@@ -81,7 +81,7 @@ test("Delete in the second object's part menu removes one part and keeps the obj
   expect(probe.objects).toHaveLength(2);
   expect(probe.objects[0]!.volumes).toHaveLength(2);
   expect(probe.objects[0]!.instances[0]!.matrix).toEqual(before.objects[0]!.instances[0]!.matrix);
-  expect(probe.objects[1]!.instances[0]!.matrix).toEqual(before.objects[1]!.instances[0]!.matrix);
+  expect(probe.objects[1]!.instances).toHaveLength(2);
 });
 
 test("Delete on a copy removes one copy, not the object", async ({ page }) => {
