@@ -246,6 +246,102 @@ test("several layers: add, select, move, remove, drag reorder and undo names", a
   await expect(add).toHaveAttribute("title", "Maximum number of texture displacement layers reached.");
 });
 
+test("More settings exposes the layer's advanced controls and saves them", async ({ page }) => {
+  test.setTimeout(300_000);
+  const work = fresh("texture-displacement", "more");
+  await openReady(page, `${repositoryRoot}${WINDOW_CASES[0].input}`);
+  await openTextureTool(page, /tetra/i);
+  const panel = texturePanel(page);
+  const more = panel.getByRole("button", { name: "More settings", exact: true });
+  await expect(more).toBeVisible({ timeout: 60_000 });
+  await expect(panel.getByRole("textbox", { name: "Midlevel", exact: true })).toHaveCount(0);
+  await more.click();
+  const fewer = panel.getByRole("button", { name: "Fewer settings", exact: true });
+  await expect(fewer).toBeVisible();
+  for (const label of ["Offset U", "Offset V", "Midlevel", "Smoothing", "Edge fade amount"])
+    await expect(panel.getByRole("textbox", { name: label, exact: true })).toBeVisible();
+  const edge = panel.getByRole("checkbox", { name: "Edge fade", exact: true });
+  const edgeAmount = panel.getByRole("textbox", { name: "Edge fade amount", exact: true });
+  await expect(edge).not.toBeChecked();
+  await expect(edgeAmount).toBeDisabled();
+  await edge.check();
+  await expect(edgeAmount).toBeEnabled();
+  await panel.getByRole("button", { name: "Edit Edge fade amount", exact: true }).click();
+  await edgeAmount.fill("0.3");
+  await edgeAmount.press("Enter");
+  await expect(edgeAmount).toHaveValue("0.30");
+  const invert = panel.getByRole("checkbox", { name: "Invert", exact: true });
+  await invert.check();
+  const tile = panel.getByRole("checkbox", { name: "Tile", exact: true });
+  const repeat = panel.getByRole("button", { name: "Repeat", exact: true });
+  const mirror = panel.getByRole("button", { name: "Mirrored repeat", exact: true });
+  await expect(tile).toBeChecked();
+  await expect(repeat).toHaveAttribute("aria-pressed", "true");
+  await tile.uncheck();
+  await expect(repeat).toBeDisabled();
+  await expect(mirror).toBeDisabled();
+  await expect(repeat).toHaveAttribute("title", "Turn Tile on to choose how the texture repeats.");
+  await tile.check();
+  await mirror.click();
+  await expect(mirror).toHaveAttribute("aria-pressed", "true");
+  const blend = panel.getByRole("combobox", { name: "Blend", exact: true });
+  await expect(blend).toBeDisabled();
+  await expect(blend).toHaveValue("0");
+  await expect(blend).toHaveAttribute(
+    "title",
+    "The base layer has nothing beneath it to combine with, so it always adds.",
+  );
+  const setField = async (label: string, value: string) => {
+    await panel.getByRole("button", { name: `Edit ${label}`, exact: true }).click();
+    const field = panel.getByRole("textbox", { name: label, exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+  };
+  await setField("Offset U", "1.25");
+  await setField("Offset V", "-0.5");
+  await setField("Smoothing", "0.25");
+  await setField("Depth", "1.5");
+  await setField("Midlevel", "2");
+  await expect(panel.getByText("Deep inward displacement may self-intersect.", { exact: true })).toBeVisible();
+  const saved = `${work}advanced.3mf`;
+  await saveProjectAs(page, saved);
+  const layer = textureState(saved).layers[0]! as unknown as {
+    offset: number[];
+    midlevel: number;
+    smoothing: number;
+    edge_smoothing: boolean;
+    edge_smoothing_amount: number;
+    invert: boolean;
+    tile_enabled: boolean;
+    tile_method: number;
+    blend_mode: number;
+    depth_mm: number;
+  };
+  expect(layer.offset[0]).toBeCloseTo(1.25, 4);
+  expect(layer.offset[1]).toBeCloseTo(-0.5, 4);
+  expect(layer.midlevel).toBeCloseTo(2, 4);
+  expect(layer.smoothing).toBeCloseTo(0.25, 4);
+  expect(layer.edge_smoothing).toBe(true);
+  expect(layer.edge_smoothing_amount).toBeCloseTo(0.3, 4);
+  expect(layer.invert).toBe(true);
+  expect(layer.tile_enabled).toBe(true);
+  expect(layer.tile_method).toBe(1);
+  expect(layer.blend_mode).toBe(0);
+  expect(layer.depth_mm).toBeCloseTo(1.5, 4);
+  // A second layer can choose a blend mode; the first layer stays Add.
+  await panel.getByRole("button", { name: "Add layer", exact: true }).click();
+  await expect(panel.locator(".texture-layer-count")).toHaveText("2 / 8", { timeout: 30_000 });
+  await panel.getByRole("button", { name: "More settings", exact: true }).click();
+  const secondBlend = panel.getByRole("combobox", { name: "Blend", exact: true });
+  await expect(secondBlend).toBeEnabled();
+  await secondBlend.selectOption("4");
+  const two = `${work}two.3mf`;
+  await saveProjectAs(page, two);
+  const layers = textureState(two).layers;
+  expect(layers.find((item) => item.name === "Bark")?.slot).toBe(1);
+  expect((layers.find((item) => item.slot === 1) as unknown as { blend_mode: number }).blend_mode).toBe(4);
+});
+
 test("a new cube takes a picture, depth, brush stroke, bakes, and undoes step by step", async ({ page }) => {
   test.setTimeout(600_000);
   page.setDefaultTimeout(30_000);
