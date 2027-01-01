@@ -1,93 +1,28 @@
-import type { PartVolumeType, PrimitiveShape } from "@ares-slicer/wasm";
-import { useRef, useState } from "react";
+import type { MenuRow } from "../shell/MenuRows";
 import { addPart, addPartFiles, PRIMITIVE_SHAPES } from "../state/parts";
 
-/** One Object menu "Add ..." submenu (`GUI_Factories.cpp:790-828`, `append_submenu_add_generic`). */
-export function AddVolumeMenu({
-  label,
-  volumeType,
-  objectId,
-  instance,
-  disabled,
-  onClose,
-}: {
-  label: string;
-  volumeType: PartVolumeType;
-  objectId: number;
-  instance: number;
-  disabled: boolean;
-  onClose: () => void;
-}) {
-  const [submenu, setSubmenu] = useState<{ left: number; top: number } | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const open = () => {
-    const rect = button.current!.getBoundingClientRect();
-    setSubmenu({ left: rect.right, top: rect.top });
+/** One Add ... submenu (`GUI_Factories.cpp:790-828`): rows only. */
+export function addVolumeRows(objectId: number, instance: number, volumeType: string): MenuRow[] {
+  const load = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".stl,.oltp,.obj,.amf,.drc";
+    input.multiple = true;
+    input.onchange = () => {
+      const files = [...(input.files ?? [])];
+      if (files.length) void addPartFiles(objectId, instance, volumeType as never, files);
+    };
+    input.click();
   };
-  return (
-    <div className="file-submenu" role="none">
-      <button
-        ref={button}
-        type="button"
-        role="menuitem"
-        aria-haspopup="menu"
-        aria-expanded={submenu !== null}
-        disabled={disabled}
-        title={label}
-        onClick={(event) => (event.detail === 0 || submenu === null ? open() : undefined)}
-        onPointerEnter={(event) => {
-          if (event.pointerType === "mouse") open();
-        }}
-      >
-        <span className="menu-label">{label}</span>
-        <span className="menu-arrow" aria-hidden>
-          ›
-        </span>
-      </button>
-      {submenu && (
-        <div
-          className="context-menu"
-          role="menu"
-          aria-label={label}
-          data-submenu="true"
-          style={{ position: "fixed", left: submenu.left, top: submenu.top, zIndex: 60 }}
-        >
-          <button type="button" role="menuitem" disabled={disabled} onClick={() => fileInput.current?.click()}>
-            Load...
-          </button>
-          {PRIMITIVE_SHAPES.map((shape: PrimitiveShape) => (
-            <button
-              key={shape}
-              type="button"
-              role="menuitem"
-              disabled={disabled}
-              onClick={() => {
-                setSubmenu(null);
-                onClose();
-                void addPart(objectId, instance, shape, volumeType);
-              }}
-            >
-              {shape}
-            </button>
-          ))}
-        </div>
-      )}
-      <input
-        ref={fileInput}
-        type="file"
-        accept=".stl,.oltp,.obj,.amf,.drc"
-        multiple
-        hidden
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])];
-          event.target.value = "";
-          if (!files.length) return;
-          setSubmenu(null);
-          onClose();
-          void addPartFiles(objectId, instance, volumeType, files);
-        }}
-      />
-    </div>
-  );
+  return [
+    { label: "Load...", run: load },
+    "-",
+    ...PRIMITIVE_SHAPES.map((shape) => ({
+      label: shape,
+      run: () => void addPart(objectId, instance, shape, volumeType as never),
+    })),
+    "-",
+    { label: "Add Text", reason: "Text tools are not available in this branch." },
+    { label: "Add SVG", reason: "SVG tools are not available in this branch." },
+  ];
 }

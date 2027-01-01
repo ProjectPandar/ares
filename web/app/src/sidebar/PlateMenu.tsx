@@ -1,15 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { arrange } from "../state/arrange";
 import { autoOrient, deletePlate, deletePlateObjects, lockPlate, selectPlate } from "../state/plates";
 import { selectAllPlates, selectCurrentPlateAll } from "../state/selection";
 import { fixModel } from "../state/fixModel";
+import { orderObjects } from "../state/menuCommands";
 import { useApp } from "../state/store";
-import { AddHandyModelsMenu } from "./AddHandyModelsMenu";
-import { AddModelsItem } from "./AddModelsItem";
-import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
-import { OrderByMenu } from "./OrderByMenu";
+import { MenuRows, type MenuRow } from "../shell/MenuRows";
+import { addHandyModelRows } from "./AddHandyModelsMenu";
+import { addModelsRow } from "./AddModelsItem";
+import { addPrimitiveRows } from "./AddPrimitiveMenu";
 
-/** MenuFactory::create_plate_menu (`GUI_Factories.cpp:1974-2105`, order of `append_menu_item_*`, `:2347-2353`). */
+const ORDERS = [
+  ["Name", "name"],
+  ["Filament", "filament"],
+  ["Height", "height"],
+  ["Size", "size"],
+] as const;
+
+/** MenuFactory::create_plate_menu (`GUI_Factories.cpp:1974-2105`, `:2347-2353`). */
 export function PlateMenu({
   plate,
   position,
@@ -20,20 +28,12 @@ export function PlateMenu({
   onClose: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
-  // `!plate->get_objects().empty()`: PartPlate::get_objects is the model's objects (PartPlate.hpp:477).
   const hasObjects = useApp((state) => (state.scene?.objects.length ?? 0) > 0);
   const plateCount = useApp((state) => state.scene?.plates.length ?? 0);
   const plateName = useApp((state) => state.scene?.plates[plate]?.name ?? "");
   const locked = useApp((state) => state.scene?.plates[plate]?.locked === true);
   const currentPlateHasObjects = useApp((state) => (state.scene?.plates[plate]?.instances.length ?? 0) > 0);
-  const plateHasObjects = currentPlateHasObjects;
   const slicing = useApp((state) => state.slice.status === "slicing");
-  const busy = useApp(
-    ({ slice, arranging, orienting, loadingFile }) =>
-      slice.status === "slicing" || arranging || orienting || loadingFile,
-  );
-  const [modify, setModify] = useState<{ left: number; top: number } | null>(null);
-  const modifyButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.current?.contains(event.target as Node))
@@ -46,172 +46,75 @@ export function PlateMenu({
       document.removeEventListener("keydown", close);
     };
   }, [onClose]);
+  const rows: MenuRow[] = [
+    { label: "Select All", run: selectCurrentPlateAll, reason: hasObjects ? undefined : "No objects." },
+    {
+      label: "Select All Plates",
+      run: selectAllPlates,
+      reason: hasObjects && plateCount > 1 ? undefined : "One plate.",
+    },
+    "-",
+    { label: "Delete All", run: () => void deletePlateObjects(plate), reason: hasObjects ? undefined : "No objects." },
+    "-",
+    { label: "Arrange", run: () => void arrange(plate), reason: currentPlateHasObjects ? undefined : "Empty plate." },
+    {
+      label: "Auto Rotate",
+      run: () => void autoOrient(true),
+      reason: currentPlateHasObjects ? undefined : "Empty plate.",
+    },
+    {
+      label: "Order By",
+      title: "Order objects by",
+      reason: hasObjects ? undefined : "No objects.",
+      submenu: [
+        ...ORDERS.map(([label, key]) => ({
+          label,
+          run: () => void orderObjects(key, false),
+          reason: currentPlateHasObjects ? undefined : "Empty plate.",
+        })),
+        ...(plateCount > 1
+          ? [
+              {
+                label: "All Plates",
+                submenu: ORDERS.map(([label, key]) => ({ label, run: () => void orderObjects(key, true) })),
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      label: "Modify",
+      submenu: [
+        {
+          label: "Fix All",
+          run: () => void selectPlate(plate).then(() => fixModel({ kind: "all", allPlates: false })),
+          reason: currentPlateHasObjects ? undefined : "Empty plate.",
+        },
+        {
+          label: "Fix All Plates",
+          run: () => void fixModel({ kind: "all", allPlates: true }),
+          reason: hasObjects ? undefined : "No objects.",
+        },
+      ],
+    },
+    "-",
+    { label: "Edit Plate Name", run: () => useApp.setState({ plateNameDialog: { plate, name: plateName } }) },
+    { label: locked ? "Unlock" : "Lock", run: () => void lockPlate(plate, !locked) },
+    "-",
+    { label: "Delete Plate", run: () => void deletePlate(plate), reason: plateCount > 1 ? undefined : "One plate." },
+    "-",
+    { label: "Add Primitive", submenu: addPrimitiveRows(), reason: slicing ? "Slicing." : undefined },
+    { label: "Add Handy models", submenu: addHandyModelRows(), reason: slicing ? "Slicing." : undefined },
+    { ...addModelsRow(), reason: slicing ? "Slicing." : undefined },
+  ];
   return (
-    <div
-      ref={menu}
-      className="context-menu"
-      role="menu"
-      aria-label="Plate menu"
-      style={{ left: position[0], top: position[1] }}
-    >
-      <button
-        type="button"
-        role="menuitem"
-        title="Select all objects on the current plate"
-        disabled={!hasObjects}
-        onClick={() => {
-          onClose();
-          selectCurrentPlateAll();
-        }}
-      >
-        Select All
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        title="Select all objects on all plates"
-        disabled={!hasObjects || plateCount <= 1}
-        onClick={() => {
-          onClose();
-          selectAllPlates();
-        }}
-      >
-        Select All Plates
-      </button>
-      <div role="separator" className="menu-separator" />
-      <button
-        type="button"
-        role="menuitem"
-        title="Delete all objects on the current plate"
-        disabled={busy || !hasObjects}
-        onClick={() => {
-          onClose();
-          void deletePlateObjects(plate);
-        }}
-      >
-        Delete All
-      </button>
-      <div role="separator" className="menu-separator" />
-      <button
-        type="button"
-        role="menuitem"
-        title="Arrange current plate"
-        disabled={busy || !currentPlateHasObjects}
-        onClick={() => {
-          onClose();
-          void arrange(plate);
-        }}
-      >
-        Arrange
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        title="Auto rotate current plate"
-        disabled={busy || !currentPlateHasObjects}
-        onClick={() => {
-          onClose();
-          void autoOrient(true);
-        }}
-      >
-        Auto Rotate
-      </button>
-      <OrderByMenu plate={plate} disabled={busy || !hasObjects} onClose={onClose} />
-      <div className="file-submenu" role="none">
-        <button
-          ref={modifyButton}
-          type="button"
-          role="menuitem"
-          aria-haspopup="menu"
-          aria-expanded={modify !== null}
-          title="Modify objects"
-          onClick={() => {
-            const rect = modifyButton.current!.getBoundingClientRect();
-            setModify({ left: rect.right, top: rect.top });
-          }}
-        >
-          <span className="menu-label">Modify</span>
-          <span className="menu-arrow" aria-hidden>
-            ›
-          </span>
-        </button>
-        {modify && (
-          <div
-            className="context-menu"
-            role="menu"
-            aria-label="Modify"
-            data-submenu="true"
-            style={{ position: "fixed", left: modify.left, top: modify.top, zIndex: 60 }}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              title="Fix all models on the current plate"
-              disabled={busy || !plateHasObjects}
-              onClick={() => {
-                setModify(null);
-                onClose();
-                void selectPlate(plate).then(() => fixModel({ kind: "all", allPlates: false }));
-              }}
-            >
-              Fix All
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              title="Fix all models on all plates"
-              disabled={busy || !hasObjects}
-              onClick={() => {
-                setModify(null);
-                onClose();
-                void fixModel({ kind: "all", allPlates: true });
-              }}
-            >
-              Fix All Plates
-            </button>
-          </div>
-        )}
-      </div>
-      <div role="separator" className="menu-separator" />
-      <button
-        type="button"
-        role="menuitem"
-        title="Edit the plate name"
-        onClick={() => {
-          onClose();
-          useApp.setState({ plateNameDialog: { plate, name: plateName } });
-        }}
-      >
-        Edit Plate Name
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={busy}
-        onClick={() => {
-          onClose();
-          void lockPlate(plate, !locked);
-        }}
-      >
-        {locked ? "Unlock" : "Lock"}
-      </button>
-      <div role="separator" className="menu-separator" />
-      <button
-        type="button"
-        role="menuitem"
-        title="Remove the selected plate"
-        disabled={busy || plateCount <= 1}
-        onClick={() => {
-          onClose();
-          void deletePlate(plate);
-        }}
-      >
-        Delete Plate
-      </button>
-      <div role="separator" className="menu-separator" />
-      <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
-      <AddHandyModelsMenu disabled={slicing} onClose={onClose} />
-      <AddModelsItem disabled={slicing} onClose={onClose} />
+    <div ref={menu}>
+      <MenuRows
+        rows={rows}
+        label="Plate menu"
+        onClose={onClose}
+        style={{ left: position[0], top: position[1], zIndex: 60 }}
+      />
     </div>
   );
 }

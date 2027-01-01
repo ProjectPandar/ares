@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import { useApp } from "../state/store";
-import { AddHandyModelsMenu } from "./AddHandyModelsMenu";
-import { AddModelsItem } from "./AddModelsItem";
-import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
+import { MenuRows, type MenuRow } from "../shell/MenuRows";
+import { addHandyModelRows } from "./AddHandyModelsMenu";
+import { addModelsRow } from "./AddModelsItem";
+import { addPrimitiveRows } from "./AddPrimitiveMenu";
 
 /** The platform's default menu on a right click on empty space (`MenuFactory::create_default_menu`, `GUI_Factories.cpp:1708-1727`). */
 export function DefaultMenu({ position, onClose }: { position: [number, number]; onClose: () => void }) {
@@ -20,17 +21,19 @@ export function DefaultMenu({ position, onClose }: { position: [number, number];
       document.removeEventListener("keydown", close);
     };
   }, [onClose]);
+  const rows: MenuRow[] = [
+    { label: "Add Primitive", submenu: addPrimitiveRows(), reason: slicing ? "Slicing." : undefined },
+    { label: "Add Handy models", submenu: addHandyModelRows(), reason: slicing ? "Slicing." : undefined },
+    { ...addModelsRow(), reason: slicing ? "Slicing." : undefined },
+  ];
   return (
-    <div
-      ref={menu}
-      className="context-menu"
-      role="menu"
-      aria-label="Default menu"
-      style={{ left: position[0], top: position[1] }}
-    >
-      <AddPrimitiveMenu disabled={slicing} onClose={onClose} />
-      <AddHandyModelsMenu disabled={slicing} onClose={onClose} />
-      <AddModelsItem disabled={slicing} onClose={onClose} />
+    <div ref={menu}>
+      <MenuRows
+        rows={rows}
+        label="Default menu"
+        onClose={onClose}
+        style={{ left: position[0], top: position[1], zIndex: 60 }}
+      />
     </div>
   );
 }

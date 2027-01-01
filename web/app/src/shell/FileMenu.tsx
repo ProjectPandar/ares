@@ -1,5 +1,5 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { type KeyboardEvent, type MouseEvent, type RefObject, useId, useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { exportGcode } from "../state/actions";
 import { newProjectWithConfirm, openRecentProject } from "../state/projectClose";
@@ -9,28 +9,13 @@ import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/s
 import { canExportToolpaths, exportToolpathsObj } from "../state/toolpathExport";
 import { useApp } from "../state/store";
 import { OrcaIcon } from "./icons";
-import { shortcutAria, shortcutDisplay } from "../shortcuts/labels";
+import { MenuRows, type MenuRow } from "./MenuRows";
 import { useMenuDismiss } from "./useMenuDismiss";
 
-/** A row: runs `run` when enabled, or shows why the web cannot perform it yet. */
-interface Item {
-  label: string;
-  run?: () => void;
-  reason?: string;
-  /** The registry shortcut bound to `run`. */
-  shortcut?: string;
-  submenu?: Row[];
-}
-type Row = Item | "-";
-
 const DRC = "DRC export is not available yet.";
-
-const items = (menu: HTMLElement) => [
-  ...menu.querySelectorAll<HTMLElement>(":scope > [role=menuitem], :scope > [role=none] > [role=menuitem]"),
-];
 const focusFirst = (menu: HTMLElement) => {
-  const all = items(menu);
-  (all.find((item) => item.getAttribute("aria-disabled") !== "true") ?? all[0]).focus();
+  const all = [...menu.querySelectorAll<HTMLElement>(":scope > [role=menuitem], :scope > [role=menuitemcheckbox]")];
+  (all.find((item) => item.getAttribute("aria-disabled") !== "true") ?? all[0])?.focus();
 };
 
 /**
@@ -55,10 +40,8 @@ export function FileMenu({
   const previewShown = useRouterState({ select: (route) => route.location.pathname === "/preview" });
   const [toolpathsExportable, setToolpathsExportable] = useState(false);
   const [open, setOpen] = useState(false);
-  const [submenu, setSubmenu] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const menuId = useId();
   const ready = engine === "ready";
   const slicing = slice.status === "slicing";
   const saveReason = saveProjectBlocker(state);
@@ -84,14 +67,13 @@ export function FileMenu({
   const close = () => {
     exportQuery.current++;
     setOpen(false);
-    setSubmenu(null);
   };
   const startNewProject = () => {
     void newProjectWithConfirm().then((proceed) => {
       if (proceed) void router.navigate({ to: "/prepare" });
     });
   };
-  const rows: Row[] = [
+  const rows: MenuRow[] = [
     { label: "New Window", run: () => window.open(location.origin + location.pathname, "_blank", "noopener") },
     { label: "New Project", run: slicing ? undefined : startNewProject },
     {
@@ -182,112 +164,16 @@ export function FileMenu({
     { label: "Preset Bundle", reason: "The preset bundle dialog is not available yet." },
   ];
 
-  useMenuDismiss(open, root, button, close, () => {
-    const parent = submenu && root.current!.querySelector<HTMLElement>(`[aria-expanded=true][role=menuitem]`);
-    if (!parent) return false;
-    setSubmenu(null);
-    if (root.current!.contains(document.activeElement)) parent.focus();
-    return true;
-  });
+  useMenuDismiss(open, root, button, close);
 
   const openMenu = () => {
     refreshToolpathsExportable();
     flushSync(() => setOpen(true));
-    focusFirst(root.current!.querySelector<HTMLElement>("[role=menu]")!);
-  };
-  const openSubmenu = (label: string, parent: HTMLElement) => {
-    flushSync(() => setSubmenu(label));
-    focusFirst(parent.nextElementSibling as HTMLElement);
-  };
-  // Arrow keys move within the focused item's own menu; ArrowRight enters a submenu, ArrowLeft leaves it.
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const menu = event.currentTarget;
-    const current = event.target as HTMLElement;
-    const all = items(menu);
-    const index = all.indexOf(current);
-    if (index < 0) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      all[(index + (event.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus();
-    } else if (
-      event.key === "ArrowRight" &&
-      current.getAttribute("aria-haspopup") &&
-      current.getAttribute("aria-disabled") !== "true"
-    ) {
-      openSubmenu(current.getAttribute("aria-label")!, current);
-    } else if (event.key === "ArrowLeft" && menu.dataset.submenu) {
-      setSubmenu(null);
-      (menu.previousElementSibling as HTMLElement).focus();
-    } else {
-      if (event.key === "Tab") close();
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-  };
-
-  const renderRows = (list: Row[], nested: boolean) =>
-    list.map((row, index) => {
-      if (row === "-") return <div key={`-${index}`} role="separator" className="menu-separator" />;
-      const enabled = row.run !== undefined || (row.submenu !== undefined && row.reason === undefined);
-      const expanded = submenu === row.label;
-      const reasonId = row.reason && `${menuId}-${row.label.replace(/\W/g, "")}`;
-      const onClick = (event: MouseEvent<HTMLButtonElement>) => {
-        if (!enabled) return;
-        if (row.submenu) {
-          // Opens, never toggles: a mouse hover has already opened it. A keyboard click (Enter or Space)
-          // focuses its first item.
-          if (event.detail === 0) openSubmenu(row.label, event.currentTarget);
-          else setSubmenu(row.label);
-          return;
-        }
-        close();
-        // A keyboard pick returns the focus to the File button.
-        if (event.detail === 0) button.current!.focus();
-        row.run!();
-      };
-      const control = (
-        <button
-          key={row.label}
-          type="button"
-          role="menuitem"
-          aria-label={row.label}
-          aria-disabled={enabled ? undefined : true}
-          aria-describedby={reasonId}
-          aria-haspopup={row.submenu ? "menu" : undefined}
-          aria-expanded={row.submenu ? expanded : undefined}
-          aria-keyshortcuts={row.shortcut ? shortcutAria(row.shortcut) : undefined}
-          onClick={onClick}
-          onPointerEnter={(event) => {
-            if (!nested && event.pointerType === "mouse") setSubmenu(row.submenu && enabled ? row.label : null);
-          }}
-        >
-          <span className="menu-label">{row.label}</span>
-          {row.shortcut && <span className="menu-shortcut">{shortcutDisplay(row.shortcut)}</span>}
-          {row.submenu && (
-            <span className="menu-arrow" aria-hidden>
-              ›
-            </span>
-          )}
-          {row.reason && (
-            <span className="menu-reason" id={reasonId}>
-              {row.reason}
-            </span>
-          )}
-        </button>
-      );
-      if (!row.submenu) return control;
-      return (
-        <div key={row.label} role="none" className="file-submenu">
-          {control}
-          {expanded && (
-            <div className="context-menu" role="menu" aria-label={row.label} data-submenu="true" onKeyDown={onKeyDown}>
-              {renderRows(row.submenu, true)}
-            </div>
-          )}
-        </div>
-      );
+    requestAnimationFrame(() => {
+      const menu = root.current?.querySelector<HTMLElement>("[role=menu]");
+      if (menu) focusFirst(menu);
     });
-
+  };
   return (
     <div ref={root} className="file-menu">
       <button
@@ -311,11 +197,7 @@ export function FileMenu({
       >
         <OrcaIcon name="topbar_file" /> <span>File</span>
       </button>
-      {open && (
-        <div className="context-menu" role="menu" aria-label="File" onKeyDown={onKeyDown}>
-          {renderRows(rows, false)}
-        </div>
-      )}
+      {open && <MenuRows rows={rows} label="File" onClose={close} />}
     </div>
   );
 }

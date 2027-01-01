@@ -1,34 +1,21 @@
-import { useRef } from "react";
+import type { MenuItem } from "../shell/MenuRows";
 import { addModels } from "../state/loadFiles";
 
-/** The Add Models menu item (`MenuFactory::create_default_menu`, `GUI_Factories.cpp:1717-1719`). */
-export function AddModelsItem({ onClose, disabled }: { onClose: () => void; disabled?: boolean }) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <button
-        type="button"
-        role="menuitem"
-        title="Add model files to the current project"
-        disabled={disabled}
-        onClick={() => input.current?.click()}
-      >
-        <span className="menu-label">Add Models</span>
-      </button>
-      <input
-        ref={input}
-        type="file"
-        accept=".stl,.oltp,.obj,.amf,.drc,.3mf,.step,.stp,.scad,.zip"
-        multiple
-        hidden
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])];
-          event.target.value = "";
-          if (!files.length) return;
-          onClose();
-          void addModels(files);
-        }}
-      />
-    </>
-  );
+/** `MenuFactory::create_default_menu` Add Models (`GUI_Factories.cpp:1717-1719`). */
+export function addModelsRow(): MenuItem {
+  return {
+    label: "Add Models",
+    title: "Add model files to the current project",
+    run: () => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".stl,.oltp,.obj,.amf,.drc,.3mf,.step,.stp,.scad,.zip";
+      input.multiple = true;
+      input.onchange = () => {
+        const files = [...(input.files ?? [])];
+        if (files.length) void addModels(files);
+      };
+      input.click();
+    },
+  };
 }
