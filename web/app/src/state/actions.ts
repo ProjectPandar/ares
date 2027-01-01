@@ -1,12 +1,13 @@
 import { SliceFailureError } from "@ares-slicer/wasm";
 import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
-import { loadArrangeSettings, readArrangeSettings } from "./arrange";
+import { readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
 import { isThreeMfFile } from "./modelFiles";
 import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
 import { setSelectionMode } from "./selectionMode";
+import { mergeWipeTowerNotices } from "./platesNotices";
 import { currentPreferences } from "./preferenceActions";
 import { storedConfig } from "./persistence";
 import { setOverride } from "./overrideEdits";
@@ -102,6 +103,12 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       return;
     }
     if (plater) await installVendors(plater);
+    const selected = plater ? await plater.selectPlate(0) : null;
+    if (!isCurrent()) {
+      void plater?.free();
+      pending = null;
+      return;
+    }
     const scene = plater ? await plater.scene() : await slicer.loadScene(bytes, file.name);
     const loadWarning =
       [substitutionsWarning(scene.substitutedSettings), plater && invalidValuesWarning(await plater.invalidValues())]
@@ -160,7 +167,8 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
       loadWarning,
-      wipeTowerNotices: [],
+      wipeTowerNotices: mergeWipeTowerNotices([], selected?.wipeTowerNotices ?? []),
+      ...(selected?.spiralVaseNotices?.length ? { spiralVasePrompt: selected.spiralVaseNotices } : {}),
       fixModelNotices: [],
       objectInfoLoad: scene?.objects[0]?.id ?? null,
     });
@@ -168,13 +176,6 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     if (strategy === 30) void addRecentProject(file.name, bytes).catch(recentError);
     // Any other file keeps the edited printer's nozzle stats.
     await handOffPreviousSession(plater, previous, Boolean(selection && !projectPresets));
-    if (!isCurrent()) return;
-    if (plater) await loadArrangeSettings(plater);
-    if (!isCurrent()) return;
-    if (plater) {
-      const { selectPlate } = await import("./plates");
-      await selectPlate(0);
-    }
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) {
@@ -333,12 +334,22 @@ async function slicePlates(indices: number[]) {
       };
     });
     const plate = scene.plates[index]?.id;
-    const onStatus = (progress: SlicingStatus) =>
+    // The per-layer statuses arrive in bursts: each frame shows the latest, as the original stores the status and
+    // schedules a frame (`NotificationManager::set_slicing_progress_percentage`, `NotificationManager.cpp:2915-2925`).
+    let latest: SlicingStatus | undefined;
+    const showLatest = () => {
+      const progress = latest;
+      latest = undefined;
       useApp.setState(({ slice: running }) =>
         running.status === "slicing" && running.startedAt === startedAt && !superseded()
           ? { slice: { ...running, progress } }
           : {},
       );
+    };
+    const onStatus = (status: SlicingStatus) => {
+      if (!latest) requestAnimationFrame(showLatest);
+      latest = status;
+    };
     try {
       let result: SliceResult;
       const projectEdits = async () => {

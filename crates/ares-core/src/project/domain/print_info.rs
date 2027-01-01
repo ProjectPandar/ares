@@ -201,7 +201,7 @@ fn mesh_stats(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> MeshStats {
         }
     }
     let size = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
-    let neighbors = crate::mesh_slicer::opposite_face_neighbors(triangles, vertices.len());
+    let neighbors = crate::mesh_slicer::opposite_face_neighbors(triangles);
     MeshStats {
         min,
         max,
@@ -218,14 +218,6 @@ fn open_edges_from_neighbors(neighbors: &[[i32; 3]]) -> usize {
         .flat_map(|slots| slots.iter())
         .filter(|slot| **slot < 0)
         .count()
-}
-
-/// `TriangleMesh.cpp:1575-1583` open edges for `mesh_health`.
-pub(crate) fn open_edges(triangles: &[[u32; 3]], vertex_count: usize) -> usize {
-    open_edges_from_neighbors(&crate::mesh_slicer::opposite_face_neighbors(
-        triangles,
-        vertex_count,
-    ))
 }
 
 /// Patch components over the neighbor relation (`its_number_of_patches`).

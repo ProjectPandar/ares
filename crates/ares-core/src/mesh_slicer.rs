@@ -25,7 +25,10 @@ pub(crate) use intersection::{
 pub(crate) use slabs::{slice_bottom_slabs, slice_mesh_slabs};
 pub(crate) use slicing_mode::{SlicingMode, apply_slicing_mode};
 pub(crate) use topology::{MeshTopology, index_mesh_edges};
-pub(crate) use vertex_face::{has_second_patch, opposite_face_neighbors};
+pub(crate) use vertex_face::{
+    has_second_patch, has_second_patch_from_neighbors, open_edges_from_neighbors,
+    opposite_face_neighbors,
+};
 
 #[derive(Clone, Copy)]
 struct MeshPlaneInput<'a> {
