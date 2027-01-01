@@ -135,6 +135,7 @@ pub fn preset_dirty_options_with_count(
     let original = preset_config(catalog_json, kind, name)?;
     let (edited, count) = draft(&spec, &original, overrides, extruders_count)?;
     let mut result = original.dirty_options_deep(&edited, deep)?;
+    result.retain(|key| key != "inherits");
     if spec.kind == ProfileKind::Machine {
         let reference = nozzle_count(&original);
         let current = count.unwrap_or_else(|| nozzle_count(&edited));
