@@ -213,12 +213,14 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "textureImportLoad":
     case "textureImportCompute":
     case "textureImportMatch":
+    case "textureImportRetarget":
+    case "textureImportPreview":
     case "textureImportClose":
       return handleTextureImport(request, textureImports);
     case "platerApplyTexturedImport": {
-      const result = JSON.parse(
-        session(request.sessionId).applyTexturedMeshImport(request.object, request.painted, request.state),
-      );
+      const textureHandle = textureImports.get(request.textureHandle);
+      if (!textureHandle) throw new Error(`texture import handle ${request.textureHandle} is not open`);
+      const result = JSON.parse(session(request.sessionId).applyTexturedMeshImport(request.object, textureHandle));
       dropPlateViewers(request.sessionId);
       return [result, []];
     }

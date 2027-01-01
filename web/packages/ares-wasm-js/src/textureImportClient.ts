@@ -1,11 +1,12 @@
 import type {
+  ExistingFilamentInput,
   TextureImportComputeResult,
   TextureImportInfo,
-  TextureImportPainted,
+  TextureImportPreview,
   TextureImportRepairDecision,
   TextureImportResource,
-  TexturedMatchState,
   TexturedImportApplied,
+  TexturedMatchState,
 } from "./textureImportProtocol.js";
 import type { RequestBody } from "./protocol.js";
 import type { PlaterLayout } from "./types.js";
@@ -43,7 +44,11 @@ export function createTextureImportClient(nextHandle: () => number, call: Textur
         cancel,
       }) as Promise<TextureImportComputeResult>;
     },
-    match(handleId: number, existing: readonly string[], autoMerge: boolean): Promise<TexturedMatchState> {
+    match(
+      handleId: number,
+      existing: readonly ExistingFilamentInput[],
+      autoMerge: boolean,
+    ): Promise<TexturedMatchState> {
       return call({
         kind: "textureImportMatch",
         handleId,
@@ -51,24 +56,24 @@ export function createTextureImportClient(nextHandle: () => number, call: Textur
         autoMerge,
       }) as Promise<TexturedMatchState>;
     },
+    retarget(handleId: number, cluster: number, filament: number): Promise<TexturedMatchState> {
+      return call({ kind: "textureImportRetarget", handleId, cluster, filament }) as Promise<TexturedMatchState>;
+    },
+    preview(handleId: number, previewKind: "original" | "painted"): Promise<TextureImportPreview> {
+      return call({ kind: "textureImportPreview", handleId, previewKind }) as Promise<TextureImportPreview>;
+    },
     close(handleId: number): Promise<void> {
       return call({ kind: "textureImportClose", handleId }) as Promise<void>;
     },
   };
 }
 
-export function applyTexturedImportRequest(
-  sessionId: number,
-  object: number,
-  painted: TextureImportPainted,
-  state: TexturedMatchState,
-) {
+export function applyTexturedImportRequest(sessionId: number, object: number, textureHandle: number) {
   return {
     kind: "platerApplyTexturedImport" as const,
     sessionId,
     object,
-    painted: JSON.stringify(painted),
-    state: JSON.stringify(state),
+    textureHandle,
   };
 }
 

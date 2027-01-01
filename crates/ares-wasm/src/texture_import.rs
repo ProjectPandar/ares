@@ -1,20 +1,30 @@
-//! Browser coloured-import requests: load a textured model, compute its
-//! painted mesh (cancellable), and match clusters to project filaments.
+//! Browser coloured-import requests: the model handle, computation, matching,
+//! preview arrays and applying the painted mesh.
 
 use std::collections::HashMap;
 
 use ares_core::{
     MtlLookup,
     texture_import::{
-        ExistingFilament, PaintedMesh, TextureComputeOutcome, TexturePaintingSettings,
-        TexturedMesh, compute_texture_painting, do_auto_match, load_model_texture,
-        original_face_colors,
+        ExistingFilament, FilamentKind, PaintedMesh, TextureComputeOutcome,
+        TexturePaintingSettings, TexturedMatchState, TexturedMesh, compact_used_virtual_filaments,
+        compute_texture_painting, decode_texture_rgb, do_auto_match, load_model_texture,
+        original_face_colors, retarget_match,
     },
 };
+use js_sys::{Float32Array, Int32Array, Object, Reflect, Uint8Array, Uint32Array};
+use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 fn js_error(message: impl ToString) -> JsValue {
     JsValue::from_str(&message.to_string())
+}
+
+#[derive(Deserialize)]
+struct ExistingJson {
+    hex: String,
+    #[serde(default)]
+    mixed: bool,
 }
 
 fn resource_name(name: &str) -> String {
@@ -41,8 +51,7 @@ fn parse_resources(resources: js_sys::Array) -> Result<HashMap<String, Vec<u8>>,
     Ok(files)
 }
 
-fn find_resource(files: &HashMap<String, Vec<u8>>, filename: &str, name: &str) -> Option<Vec<u8>> {
-    let _ = filename;
+fn find_resource(files: &HashMap<String, Vec<u8>>, name: &str) -> Option<Vec<u8>> {
     files
         .get(&resource_name(name))
         .or_else(|| files.get(name))
@@ -53,6 +62,7 @@ fn find_resource(files: &HashMap<String, Vec<u8>>, filename: &str, name: &str) -
 pub struct TextureImportHandle {
     mesh: Option<TexturedMesh>,
     painted: Option<PaintedMesh>,
+    state: Option<TexturedMatchState>,
 }
 
 /// Loads the model's texture mesh (`Model.cpp:357-457`) from the file and its
@@ -64,41 +74,154 @@ pub fn load_texture_import(
     resources: js_sys::Array,
 ) -> Result<TextureImportHandle, JsValue> {
     let files = parse_resources(resources)?;
-    let resolve_mtl = |source: &str, name: &str| match find_resource(&files, source, name) {
+    let resolve_mtl = |_source: &str, name: &str| match find_resource(&files, name) {
         Some(bytes) => MtlLookup::Readable(bytes),
         None => MtlLookup::Missing,
     };
-    let resolve_texture = |source: &str, name: &str| find_resource(&files, source, name);
+    let resolve_texture = |_source: &str, name: &str| find_resource(&files, name);
     let mesh = load_model_texture(&input, &filename, &resolve_mtl, &resolve_texture)
         .map_err(|error| js_error(error.to_string()))?;
     Ok(TextureImportHandle {
         mesh,
         painted: None,
+        state: None,
     })
+}
+
+fn set(object: &Object, key: &str, value: &JsValue) {
+    let _ = Reflect::set(object, &JsValue::from_str(key), value);
+}
+
+fn float32_array(values: &[f32]) -> JsValue {
+    Float32Array::from(values).into()
+}
+
+fn uint8_array(values: &[u8]) -> JsValue {
+    Uint8Array::from(values).into()
+}
+
+fn preview_face_uvs(mesh: &TexturedMesh) -> Vec<f32> {
+    let mut values: Vec<f32> = Vec::with_capacity(mesh.indices.len() * 6);
+    for (face_index, face) in mesh.indices.iter().enumerate() {
+        for corner in 0..3 {
+            let uv = if mesh.has_face_uvs() {
+                mesh.uv_indices
+                    .get(face_index)
+                    .and_then(|indices| indices.get(corner))
+                    .and_then(|&index| mesh.uv_coords.get(index as usize))
+                    .copied()
+                    .unwrap_or([0.0, 0.0])
+            } else {
+                face.get(corner)
+                    .and_then(|&index| mesh.uvs.get(index as usize))
+                    .copied()
+                    .unwrap_or([0.0, 0.0])
+            };
+            values.extend_from_slice(&uv);
+        }
+    }
+    values
+}
+
+fn original_preview(mesh: &TexturedMesh) -> Result<Object, JsValue> {
+    let object = Object::new();
+    let positions: Vec<f32> = mesh.vertices.iter().flatten().copied().collect();
+    let indices: Vec<u32> = mesh.indices.iter().flatten().copied().collect();
+    let colors: Vec<u8> = original_face_colors(mesh)
+        .unwrap_or_else(|| vec![[178, 178, 178]; mesh.indices.len()])
+        .into_iter()
+        .flatten()
+        .collect();
+    set(&object, "positions", &float32_array(&positions));
+    set(
+        &object,
+        "indices",
+        &Uint32Array::from(indices.as_slice()).into(),
+    );
+    set(&object, "colors", &uint8_array(&colors));
+    set(&object, "flatShading", &JsValue::TRUE);
+    if !mesh.textures.is_empty() {
+        let textures = js_sys::Array::new();
+        for image in &mesh.textures {
+            let texture = Object::new();
+            match decode_texture_rgb(image) {
+                Some((width, height, pixels)) => {
+                    set(&texture, "width", &JsValue::from_f64(width as f64));
+                    set(&texture, "height", &JsValue::from_f64(height as f64));
+                    set(&texture, "pixels", &uint8_array(&pixels));
+                }
+                None => {
+                    set(&texture, "width", &0.into());
+                    set(&texture, "height", &0.into());
+                    set(&texture, "pixels", &Uint8Array::new_with_length(0).into());
+                }
+            }
+            textures.push(&texture);
+        }
+        set(&object, "textures", &textures.into());
+        set(&object, "uvs", &float32_array(&preview_face_uvs(mesh)));
+        let has_mapping = !mesh.material_texture_map.is_empty();
+        let mut face_ids = Vec::with_capacity(mesh.indices.len());
+        for face_index in 0..mesh.indices.len() {
+            let material = mesh.material_ids.get(face_index).copied().unwrap_or(-1);
+            let texture_id = if has_mapping
+                && material >= 0
+                && (material as usize) < mesh.material_texture_map.len()
+            {
+                mesh.material_texture_map[material as usize]
+            } else if !mesh.textures.is_empty() {
+                0
+            } else {
+                -1
+            };
+            face_ids.push(texture_id);
+        }
+        set(
+            &object,
+            "faceTextureIds",
+            &Int32Array::from(face_ids.as_slice()).into(),
+        );
+    }
+    Ok(object)
+}
+
+fn painted_preview(painted: &PaintedMesh) -> Object {
+    let object = Object::new();
+    let positions: Vec<f32> = painted.vertices.iter().flatten().copied().collect();
+    let indices: Vec<u32> = painted.indices.iter().flatten().copied().collect();
+    let colors: Vec<u8> = painted.face_colors.iter().flatten().copied().collect();
+    set(&object, "positions", &float32_array(&positions));
+    set(
+        &object,
+        "indices",
+        &Uint32Array::from(indices.as_slice()).into(),
+    );
+    set(&object, "colors", &uint8_array(&colors));
+    set(&object, "flatShading", &JsValue::TRUE);
+    object
+}
+
+impl TextureImportHandle {
+    pub(crate) fn parts(&self) -> Option<(&PaintedMesh, &TexturedMatchState)> {
+        Some((self.painted.as_ref()?, self.state.as_ref()?))
+    }
 }
 
 #[wasm_bindgen]
 impl TextureImportHandle {
-    /// The load summary and the Original preview mesh.
+    /// Tiny load summary; geometry arrives through `previewMesh`.
     pub fn info(&self) -> Result<String, JsValue> {
-        let Some(mesh) = &self.mesh else {
-            return serde_json::to_string(&serde_json::json!({
-                "hasImportableTexture": false,
-            }))
-            .map_err(js_error);
-        };
-        let original_colors = original_face_colors(mesh).unwrap_or_default();
         serde_json::to_string(&serde_json::json!({
-            "hasImportableTexture": mesh.has_importable_texture(),
-            "vertices": mesh.vertices,
-            "indices": mesh.indices,
-            "originalColors": original_colors,
+            "hasImportableTexture": self
+                .mesh
+                .as_ref()
+                .is_some_and(|mesh| mesh.has_importable_texture()),
         }))
         .map_err(js_error)
     }
 
-    /// Runs the texture-painting computation. `cancel` is polled periodically;
-    /// cancellation returns `{"status":"cancelled"}`.
+    /// Runs the texture-painting computation and returns only the cluster
+    /// colours; the painted mesh stays in the handle.
     pub fn compute(
         &mut self,
         target_colors: u32,
@@ -133,10 +256,12 @@ impl TextureImportHandle {
         };
         match compute_texture_painting(mesh, &settings, &cancelled) {
             Ok(TextureComputeOutcome::Painted(painted)) => {
-                self.painted = Some(painted.clone());
+                let clusters = painted.cluster_colors.clone();
+                self.painted = Some(painted);
+                self.state = None;
                 serde_json::to_string(&serde_json::json!({
                     "status": "ready",
-                    "painted": painted,
+                    "clusterColors": clusters,
                 }))
                 .map_err(js_error)
             }
@@ -146,22 +271,67 @@ impl TextureImportHandle {
         }
     }
 
-    /// Runs `do_auto_match` for the last painted clusters.
+    /// Stores and returns `do_auto_match` over the last painted clusters.
     #[wasm_bindgen(js_name = matchState)]
-    pub fn match_state(&self, existing_json: &str, auto_merge: bool) -> Result<String, JsValue> {
+    pub fn match_state(
+        &mut self,
+        existing_json: &str,
+        auto_merge: bool,
+    ) -> Result<String, JsValue> {
         let painted = self
             .painted
             .as_ref()
             .ok_or_else(|| js_error("No painted mesh to match."))?;
-        let existing_hexes: Vec<String> = serde_json::from_str(existing_json).map_err(js_error)?;
-        let existing: Vec<ExistingFilament> = existing_hexes
-            .iter()
-            .map(|hex| ExistingFilament {
-                color: crate::plater::parse_hex_color(hex),
-                hex: hex.clone(),
+        let entries: Vec<ExistingJson> = serde_json::from_str(existing_json).map_err(js_error)?;
+        let existing: Vec<ExistingFilament> = entries
+            .into_iter()
+            .map(|entry| ExistingFilament {
+                color: crate::plater::parse_hex_color(&entry.hex),
+                kind: if entry.mixed {
+                    FilamentKind::ExistingMixed
+                } else {
+                    FilamentKind::ExistingPhysical
+                },
+                hex: entry.hex,
             })
             .collect();
-        let state = do_auto_match(&painted.cluster_colors, &existing, auto_merge);
-        serde_json::to_string(&state).map_err(js_error)
+        let mut state = do_auto_match(&painted.cluster_colors, &existing, auto_merge);
+        compact_used_virtual_filaments(&mut state);
+        let result = serde_json::to_string(&state).map_err(js_error)?;
+        self.state = Some(state);
+        Ok(result)
+    }
+
+    /// A filament popup pick; updates the engine state in place.
+    pub fn retarget(&mut self, cluster_index: u32, filament_index: u32) -> Result<String, JsValue> {
+        let state = self
+            .state
+            .as_ref()
+            .ok_or_else(|| js_error("No filament mapping yet."))?;
+        let next = retarget_match(state, cluster_index as usize, filament_index as usize)
+            .map_err(|error| js_error(error.to_string()))?;
+        let result = serde_json::to_string(&next).map_err(js_error)?;
+        self.state = Some(next);
+        Ok(result)
+    }
+
+    /// Typed preview arrays for the requested mesh; buffers are transferable.
+    #[wasm_bindgen(js_name = previewMesh)]
+    pub fn preview_mesh(&self, kind: &str) -> Result<Object, JsValue> {
+        match kind {
+            "original" => {
+                let mesh = self
+                    .mesh
+                    .as_ref()
+                    .ok_or_else(|| js_error("Texture import has no texture."))?;
+                original_preview(mesh)
+            }
+            "painted" => self
+                .painted
+                .as_ref()
+                .map(painted_preview)
+                .ok_or_else(|| js_error("No painted mesh yet.")),
+            other => Err(js_error(format!("unknown preview kind: {other}"))),
+        }
     }
 }

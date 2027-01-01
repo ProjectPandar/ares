@@ -3,7 +3,6 @@ import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FixModelResult, ObjectInfoResult, ObjectInfoSelection, PlaterFixModelEdit } from "./fixModelProtocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import { applyTexturedImportRequest, type AppliedTexturedImport } from "./textureImportClient.js";
-import type { TextureImportPainted, TexturedMatchState } from "./textureImportProtocol.js";
 import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./configRules.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
@@ -127,13 +126,9 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "cut", object, instance, plane, result } as CutEdit);
   }
 
-  applyTexturedImport(
-    object: number,
-    painted: TextureImportPainted,
-    state: TexturedMatchState,
-  ): Promise<AppliedTexturedImport> {
+  applyTexturedImport(object: number, textureHandle: number): Promise<AppliedTexturedImport> {
     return this.request(
-      applyTexturedImportRequest(this.sessionId, object, painted, state),
+      applyTexturedImportRequest(this.sessionId, object, textureHandle),
     ) as Promise<AppliedTexturedImport>;
   }
 

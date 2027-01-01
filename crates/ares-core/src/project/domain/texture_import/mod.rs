@@ -15,14 +15,16 @@ mod smooth;
 mod texture;
 mod types;
 
-pub use apply::{apply_painted_mesh_to_volume, do_auto_match};
+pub use apply::{
+    apply_painted_mesh_to_volume, compact_used_virtual_filaments, do_auto_match, retarget_match,
+};
 pub use glb::load_glb_textured_mesh;
 pub use load::{load_model_texture, load_obj_textured_mesh, load_obj_textured_mesh_with_resources};
 pub use paint::face_colors_to_painting;
-pub use texture::{original_face_colors, texture_to_painting};
+pub use texture::{decode_texture_rgb, original_face_colors, texture_to_painting};
 pub use types::{
-    ExistingFilament, FilamentMatch, MeshRepairDecision, PaintedMesh, TextureComputeOutcome,
-    TextureImage, TexturePaintingSettings, TexturedMatchState, TexturedMesh,
+    ExistingFilament, FilamentKind, FilamentMatch, MeshRepairDecision, PaintedMesh,
+    TextureComputeOutcome, TextureImage, TexturePaintingSettings, TexturedMatchState, TexturedMesh,
 };
 
 /// The dialog's compute request (`TexturePainting.cpp:285-429`): pick the

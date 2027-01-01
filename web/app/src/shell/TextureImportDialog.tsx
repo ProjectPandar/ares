@@ -1,14 +1,8 @@
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import type { TextureImportPainted, TextureImportRepairDecision, TexturedMatchState } from "@ares-slicer/wasm";
+import type { TexturedMatchState, TextureImportPreview, TextureImportRepairDecision } from "@ares-slicer/wasm";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
-import {
-  existingPhysicalHexes,
-  prepareTextureMatchState,
-  retargetMatch,
-  type TextureImportAnswer,
-  type TextureImportDialogState,
-} from "../state/textureImport";
+import type { TextureImportDialogState } from "../state/textureImport";
 import { DialogHeader } from "./DialogHeader";
 import { TextureImportMapping } from "./TextureImportMapping";
 import { TexturePreview } from "./TexturePreview";
@@ -30,10 +24,9 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
   const repairRef = useRef<TextureImportRepairDecision>("ask");
   const autoMergeRef = useRef(true);
   const lastCompute = useRef({ target: 0, smooth: 5, initial: true });
-  const existingHexes = useMemo(() => existingPhysicalHexes(prompt.slots), [prompt.slots]);
   const [busy, setBusy] = useState(true);
-  const [phase, setPhase] = useState<"computing" | "ready" | "error">("computing");
-  const [painted, setPainted] = useState<TextureImportPainted | null>(null);
+  const [original, setOriginal] = useState<TextureImportPreview | null>(null);
+  const [painted, setPainted] = useState<TextureImportPreview | null>(null);
   const [matchState, setMatchState] = useState<TexturedMatchState | null>(null);
   const [count, setCount] = useState(4);
   const [smooth, setSmooth] = useState(5);
@@ -42,19 +35,20 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
   const [autoMerge, setAutoMerge] = useState(true);
   const [tab, setTab] = useState<"original" | "multi">("original");
   const [overlay, setOverlay] = useState<null | "repair" | "error" | "warning">(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const dirty = count !== appliedCount || smooth !== appliedSmooth;
+  const ready = !busy && painted !== null && matchState !== null && overlay === null;
+  const existing = useMemo(
+    () => prompt.slots.map((slot) => ({ hex: slot.colour, mixed: slot.isMixed })),
+    [prompt.slots],
+  );
 
-  useEffect(() => {
-    previousFocus.current = document.activeElement as HTMLElement | null;
-    dialog.current!.showModal();
-    void runCompute(0, 5, "ask", true);
-    return () => {
-      if (cancelFlag.current) Atomics.store(cancelFlag.current, 0, 1);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const showError = (error: unknown) => {
+    setErrorMessage(error instanceof Error ? error.message : String(error));
+    setOverlay("error");
+  };
 
-  const finish = (answer: TextureImportAnswer | null) => {
+  const finish = (answer: Parameters<TextureImportDialogState["resolve"]>[0]) => {
     if (settled.current) return;
     settled.current = true;
     if (cancelFlag.current) Atomics.store(cancelFlag.current, 0, 1);
@@ -67,15 +61,9 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
     if (settled.current) return;
     lastCompute.current = { target, smooth: level, initial };
     repairRef.current = repair;
-    const flag =
-      typeof SharedArrayBuffer === "function"
-        ? new Int32Array(new SharedArrayBuffer(4))
-        : new Int32Array(new ArrayBuffer(4));
+    const flag = new Int32Array(new SharedArrayBuffer(4));
     cancelFlag.current = flag;
     setBusy(true);
-    setPhase("computing");
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    if (settled.current) return;
     try {
       const result = await slicer.textureImport.compute(
         prompt.handleId,
@@ -86,13 +74,14 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
       if (result.status === "cancelled") return;
       if (result.status === "needsRepair") {
         setBusy(false);
-        setPhase(painted ? "ready" : "error");
         setOverlay("repair");
         return;
       }
-      const nextPainted = result.painted;
-      const actual = nextPainted.clusterColors.length;
-      const state = await slicer.textureImport.match(prompt.handleId, existingHexes, autoMergeRef.current);
+      const actual = result.clusterColors.length;
+      const [nextPainted, state] = await Promise.all([
+        slicer.textureImport.preview(prompt.handleId, "painted"),
+        slicer.textureImport.match(prompt.handleId, existing, autoMergeRef.current),
+      ]);
       if (settled.current) return;
       setPainted(nextPainted);
       setMatchState(state);
@@ -100,15 +89,39 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
       setAppliedCount(actual);
       setAppliedSmooth(level);
       setBusy(false);
-      setPhase("ready");
       setOverlay(null);
+      setErrorMessage(null);
     } catch {
       if (settled.current) return;
       setBusy(false);
-      setPhase(painted ? "ready" : "error");
-      setOverlay(initial ? "warning" : "error");
+      if (initial) {
+        setOverlay("warning");
+      } else {
+        setErrorMessage(null);
+        setOverlay("error");
+      }
     }
   };
+
+  useEffect(() => {
+    previousFocus.current = document.activeElement as HTMLElement | null;
+    dialog.current!.showModal();
+    let active = true;
+    void slicer.textureImport.preview(prompt.handleId, "original").then(
+      (preview) => {
+        if (active && !settled.current) setOriginal(preview);
+      },
+      (error) => {
+        if (active && !settled.current) showError(error);
+      },
+    );
+    void runCompute(0, 5, "ask", true);
+    return () => {
+      active = false;
+      if (cancelFlag.current) Atomics.store(cancelFlag.current, 0, 1);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const apply = () => {
     if (busy || !painted) return;
@@ -127,28 +140,28 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
     setAutoMerge(checked);
     if (!painted || busy) return;
     try {
-      const state = await slicer.textureImport.match(prompt.handleId, existingHexes, checked);
+      const state = await slicer.textureImport.match(prompt.handleId, existing, checked);
       if (!settled.current) setMatchState(state);
-    } catch {
-      // Keep the previous mapping when matching fails.
+    } catch (error) {
+      if (!settled.current) showError(error);
+    }
+  };
+
+  const retarget = async (cluster: number, filament: number) => {
+    try {
+      const state = await slicer.textureImport.retarget(prompt.handleId, cluster, filament);
+      if (!settled.current) setMatchState(state);
+    } catch (error) {
+      if (!settled.current) showError(error);
     }
   };
 
   const confirm = () => {
-    if (dirty || busy || !painted || !matchState) return;
-    finish({ kind: "confirmed", painted, state: prepareTextureMatchState(matchState) });
+    if (!ready || dirty) return;
+    finish({ kind: "confirmed" });
   };
 
   const titleId = `texture-import-title-${prompt.id}`;
-  const originalMesh = {
-    vertices: prompt.info.vertices ?? [],
-    indices: prompt.info.indices ?? [],
-    colors: prompt.info.originalColors ?? [],
-  };
-  const multiMesh = painted
-    ? { vertices: painted.vertices, indices: painted.indices, colors: painted.faceColors }
-    : originalMesh;
-  const active = tab === "multi" && painted ? multiMesh : originalMesh;
   return (
     <dialog
       ref={dialog}
@@ -199,7 +212,7 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
                 Multi-Color
               </button>
             </div>
-            <TexturePreview mesh={active} />
+            <TexturePreview original={original} painted={painted} tab={tab} state={matchState} />
           </section>
           <section className="ti-controls">
             <div className="ti-parameter">
@@ -296,11 +309,7 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
                     state={matchState}
                     slots={prompt.slots}
                     disabled={busy}
-                    onSelect={(clusterIndex, filamentIndex) =>
-                      setMatchState((current) =>
-                        current ? retargetMatch(current, clusterIndex, filamentIndex) : current,
-                      )
-                    }
+                    onSelect={(cluster, filament) => void retarget(cluster, filament)}
                   />
                   {matchState.dropped && (
                     <p className="ti-drop-warning" role="status">
@@ -327,7 +336,7 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
           </ModalOverlay>
         )}
         {overlay === "error" && (
-          <ModalOverlay title="Error" message={FAILURE_TEXT}>
+          <ModalOverlay title="Error" message={errorMessage ?? FAILURE_TEXT}>
             <button type="button" className="button primary" onClick={() => setOverlay(null)}>
               OK
             </button>
@@ -342,14 +351,11 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
         )}
       </div>
       <footer className="dialog-footer ti-footer">
-        <button type="button" className="button" onClick={() => finish({ kind: "cancelled" })}>
-          Cancel
-        </button>
         <span className="ti-footer-spacer" />
         <button
           type="button"
           className="button primary"
-          disabled={dirty || busy || !painted || !matchState || phase !== "ready"}
+          disabled={!ready || dirty}
           title={dirty ? "Reminder: parameters changed, click Apply to take effect" : undefined}
           onClick={confirm}
         >
