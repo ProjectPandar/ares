@@ -18,6 +18,7 @@ export function DragNumberField({
   disabled,
   hideLabel,
   onChange,
+  onRelease,
 }: {
   label: string;
   value: number;
@@ -30,6 +31,7 @@ export function DragNumberField({
   disabled?: boolean;
   hideLabel?: boolean;
   onChange: (value: number) => void;
+  onRelease?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -51,6 +53,7 @@ export function DragNumberField({
     const parsed = Number(draft.replace(",", "."));
     setEditing(false);
     if (Number.isFinite(parsed)) onChange(rounded(clamp(parsed)));
+    onRelease?.();
   };
   return (
     <div className={`texture-number${hideLabel ? " compact" : ""}`} title={title}>
@@ -79,6 +82,7 @@ export function DragNumberField({
           if (!drag.current) return;
           drag.current = null;
           event.currentTarget.releasePointerCapture(event.pointerId);
+          onRelease?.();
         }}
         onPointerCancel={() => {
           drag.current = null;

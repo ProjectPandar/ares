@@ -96,6 +96,23 @@
   outline-offset: 1px;
 }
 
+.popup.texture-displacement .texture-row-view .paint-tools {
+  margin-left: 0;
+}
+
+.popup.texture-displacement .texture-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.popup.texture-displacement .texture-auto input {
+  margin: 0;
+}
+
 .popup.texture-displacement .texture-layers-head {
   display: flex;
   align-items: center;

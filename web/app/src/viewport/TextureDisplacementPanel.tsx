@@ -5,8 +5,10 @@ import {
   bakeTextureDisplacement,
   eraseWholeTexture,
   openTexturePanel,
+  refreshTextureHeight,
   refreshTextureState,
   releaseTexturePanel,
+  requestTexturePreview,
   selectWholeTexture,
   stopTextureBake,
   updateTextureLayer,
@@ -23,7 +25,7 @@ import "./textureDisplacement.css";
 /** GLGizmoTextureDisplacement's Standard panel, first vertical slice. */
 export function TextureDisplacementPanel({ object, onClose }: { object: SceneObject; onClose: () => void }) {
   const titleId = useId();
-  const { layers, activeSlot, pictureUrl, loading, baking, progress } = useTexturePanel();
+  const { layers, activeSlot, pictureUrl, loading, baking, progress, view, auto } = useTexturePanel();
   const brush = useTextureBrush();
   const slicing = useApp((state) => state.slice.status === "slicing");
   const scene = useApp((state) => state.scene);
@@ -36,7 +38,10 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
   useEffect(() => {
     if (!scene) return;
     if (useTexturePanel.getState().object === object.id && !useTexturePanel.getState().loading)
-      void refreshTextureState(object.id).catch(showToolError);
+      void refreshTextureState(object.id)
+        .then(() => refreshTextureHeight(object.id, useTexturePanel.getState().activeSlot))
+        .then(() => requestTexturePreview(object.id, true))
+        .catch(showToolError);
   }, [scene, object.id]);
   const layer = layers.find((candidate) => candidate.slot === activeSlot) ?? layers[0];
   const painted = object.texturePainted?.[activeSlot] ?? false;
@@ -159,6 +164,50 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
             </button>
           </div>
         </div>
+        <div className="texture-row texture-row-view">
+          <span className="paint-label">View</span>
+          <div className="paint-tools" role="group" aria-label="Preview view">
+            <button
+              type="button"
+              className="paint-tool"
+              aria-label="Normal"
+              aria-pressed={view === "normal"}
+              title="Normal - the real geometry, exactly what Bake will produce. Slower to update"
+              onClick={() => useTexturePanel.setState({ view: "normal" })}
+            >
+              <OrcaIcon name="texture_displacement_real_preview" size={16} />
+            </button>
+            <button
+              type="button"
+              className="paint-tool"
+              aria-label="Fast"
+              aria-pressed={view === "fast"}
+              title="Fast - the relief is only shaded on, not built, and only for the layer you are editing. Updates instantly while you paint"
+              onClick={() => {
+                useTexturePanel.setState({ view: "fast" });
+                void refreshTextureHeight(object.id, activeSlot).catch(showToolError);
+              }}
+            >
+              <OrcaIcon name="texture_displacement_fast_preview" size={16} />
+            </button>
+          </div>
+          <label
+            className="texture-auto"
+            title="Rebuilds the preview as soon as anything changes. Turn it off on a heavy model if painting or dragging a slider starts to stutter - the preview then waits until you let go."
+          >
+            <input
+              type="checkbox"
+              aria-label="Auto"
+              checked={auto}
+              onChange={(event) => {
+                const next = event.target.checked;
+                useTexturePanel.setState({ auto: next });
+                if (next) run(requestTexturePreview(object.id));
+              }}
+            />
+            Auto
+          </label>
+        </div>
         <div className="texture-layers-head">
           <span className="paint-label">Texture layers</span>
           <span className="texture-layer-count">{layers.length} / 8</span>
@@ -199,6 +248,7 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               title="Height of the relief: how far white in the texture lifts the surface, in millimetres. Black does not move it at all, unless Midlevel says otherwise."
               disabled={baking}
               onChange={(depth_mm) => patch({ depth_mm })}
+              onRelease={() => run(requestTexturePreview(object.id, true))}
             />
             <DragNumberField
               label="Tile size"
@@ -211,6 +261,7 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               title="How wide one copy of the texture is on the model. Smaller repeats the pattern more often and makes its detail finer; with Tile off, this is the size of the single copy."
               disabled={baking || layer.projection_method === 5}
               onChange={(tiling_scale) => patch({ tiling_scale })}
+              onRelease={() => run(requestTexturePreview(object.id, true))}
             />
             <DragNumberField
               label="Rotation"
@@ -223,6 +274,7 @@ export function TextureDisplacementPanel({ object, onClose }: { object: SceneObj
               title="Turns the texture on the surface, in degrees - for lining a pattern up with an edge of the model."
               disabled={baking}
               onChange={(rotation_deg) => patch({ rotation_deg })}
+              onRelease={() => run(requestTexturePreview(object.id, true))}
             />
           </div>
         )}

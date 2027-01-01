@@ -1,4 +1,4 @@
-import type { CoordinateType, PlatePictures, Scene, Toolpaths } from "@ares-slicer/wasm";
+import type { CoordinateType, PlatePictures, Scene, TexturePreview, Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { buildPlates, type PlateMaterials, recolorPlates } from "./bed";
@@ -28,6 +28,8 @@ import { useColorBrush } from "../state/colorPainting";
 import { PaintOverlay } from "./paintOverlay";
 import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
+import { TexturePreviewView } from "./texturePreviewView";
+import type { TextureFastLayer } from "./textureFastPreview";
 import { attachPicking } from "./picking";
 import { PlatePickProbe } from "./platePick";
 import { plateThumbnails } from "./plateThumbnails";
@@ -109,6 +111,7 @@ export class Viewport {
   #preview = false;
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
+  readonly #texturePreview: TexturePreviewView;
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -172,6 +175,7 @@ export class Viewport {
         finalize: (hits, options) => selectByRectangle(hits, options),
       },
     );
+    this.#texturePreview = new TexturePreviewView(this.#models, this.painted);
     this.setColors(colors);
   }
   worldToClient(point: readonly [number, number, number]): [number, number] {
@@ -534,6 +538,7 @@ export class Viewport {
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
+      this.#texturePreview.sceneChanged();
       return;
     }
     disposeGeometries(this.#models);
@@ -545,6 +550,7 @@ export class Viewport {
     this.#models.updateMatrixWorld(true);
     this.#measure.applyVisibility();
     this.setSelected(this.#selection.object);
+    this.#texturePreview.sceneChanged();
   }
   setMeasureSelection(selected: number[] | null) {
     this.#measure.setSelection(selected);
@@ -614,8 +620,18 @@ export class Viewport {
       this.painted,
     );
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
+    this.#texturePreview.refresh();
     this.#selection.refresh(this.#gizmos, this.#edit);
     this.#placeGizmo();
+  }
+  setTexturePreview(
+    preview: TexturePreview | null,
+    view: "normal" | "fast",
+    objectId: number | null,
+    fast: TextureFastLayer | null,
+  ) {
+    this.#texturePreview.set(preview, view, objectId, fast);
+    this.render();
   }
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {
@@ -814,6 +830,7 @@ export class Viewport {
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();
     this.#gizmos.dispose();
+    this.#texturePreview.dispose();
     this.#paintOverlay.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();

@@ -23,6 +23,7 @@ import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
 import { useTexturePainting } from "./useTexturePainting";
+import { useTexturePanel } from "../state/textureDisplacement";
 import { useSupportPainting } from "./useSupportPainting";
 import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
@@ -236,6 +237,24 @@ export function ViewportView({
   const painting = gizmo === "mmuSegmentation" || paintChannel !== "color" || gizmo === "supportPainting";
   useColorPainting(viewport, scene, painting, paintChannel);
   useTexturePainting(viewport, scene, gizmo === "textureDisplacement");
+  const texturePreview = useTexturePanel((state) => state.preview);
+  const textureView = useTexturePanel((state) => state.view);
+  const textureObject = useTexturePanel((state) => state.object);
+  const textureActiveSlot = useTexturePanel((state) => state.activeSlot);
+  const textureLayers = useTexturePanel((state) => state.layers);
+  const textureHeight = useTexturePanel((state) => state.height);
+  const texturePreviewing = useTexturePanel((state) => state.previewing);
+  const texturePreviewMs = useTexturePanel((state) => state.previewMs);
+  const texturePaintWaitMs = useTexturePanel((state) => state.paintWaitMs);
+  const textureLayer = textureLayers.find((layer) => layer.slot === textureActiveSlot) ?? null;
+  useEffect(() => {
+    viewport?.setTexturePreview(
+      texturePreview,
+      textureView,
+      textureObject,
+      textureView === "fast" && textureLayer ? { layer: textureLayer, height: textureHeight } : null,
+    );
+  }, [viewport, texturePreview, textureView, textureObject, textureLayer, textureHeight]);
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
   useCenterOfMassMarkers(viewport, editable, shown, toolpaths);
   // Esc closes an open tool before the selection (GLGizmosManager::on_key, GLGizmosManager.cpp:901-910).
@@ -391,9 +410,26 @@ export function ViewportView({
   }, [viewport, shown]);
 
   const instances = useMemo(() => instancesProbe(scene), [scene]);
+  const textureProbe = useMemo(
+    () =>
+      viewerProbesEnabled() && texturePreview
+        ? JSON.stringify({ palette: texturePreview.palette, parts: texturePreview.parts })
+        : undefined,
+    [texturePreview],
+  );
 
   return (
-    <div className="viewport" data-instances={instances}>
+    <div
+      className="viewport"
+      data-instances={instances}
+      data-texture-preview={textureProbe}
+      data-texture-previewing={texturePreviewing ? "" : undefined}
+      data-texture-preview-ms={
+        viewerProbesEnabled() && texturePreviewMs !== null ? texturePreviewMs.toFixed(1) : undefined
+      }
+      data-texture-paint-ms={viewerProbesEnabled() ? texturePaintWaitMs.toFixed(1) : undefined}
+      data-texture-fast-ready={textureHeight ? "" : undefined}
+    >
       <div className="viewport-canvas" ref={host} data-testid="viewport" />
       <ViewCube
         viewport={viewport}

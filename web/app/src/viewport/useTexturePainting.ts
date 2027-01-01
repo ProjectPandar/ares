@@ -83,7 +83,10 @@ export function useTexturePainting(viewport: Viewport | null, scene: Scene | nul
   useEffect(() => {
     const offPress = viewport?.painted.handlePress(async (target) => {
       try {
+        const started = performance.now();
         const steps = await paintTexturePress(target);
+        const elapsed = performance.now() - started;
+        useTexturePanel.setState((state) => ({ paintWaitMs: Math.max(state.paintWaitMs, elapsed) }));
         for (const step of steps ?? []) viewport.painted.set(target.object, step.volume, "texture", step);
       } catch (error) {
         showToolError(error);
