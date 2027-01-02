@@ -16,13 +16,12 @@ export class SinkingContours extends THREE.Group {
   #hovered: HoverTarget | null = null;
   #hoveredSelected = false;
   #signature: string | null = null;
-  #editedObject: number | null = null;
 
   get size() {
     return this.#meshes.size;
   }
 
-  set(entries: readonly SinkingContourEntry[] | null) {
+  set(entries: readonly SinkingContourEntry[] | null, colour: (entry: SinkingContourEntry) => number = () => 0xffffff) {
     const signature = signatureOf(entries);
     if (signature === this.#signature) return false;
     this.#signature = signature;
@@ -35,26 +34,14 @@ export class SinkingContours extends THREE.Group {
     for (const entry of entries ?? []) {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(entry.vertices, 3));
-      const material = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+      const material = new THREE.MeshBasicMaterial({ color: colour(entry), side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.userData.contour = { object: entry.object, volume: entry.volume, instance: entry.instance };
-      mesh.visible = this.#editedObject === null || entry.object === this.#editedObject;
       mesh.renderOrder = 2;
       this.#meshes.set(`${entry.object}:${entry.volume}:${entry.instance}`, mesh);
       this.add(mesh);
     }
     this.#applyDepth();
-    return true;
-  }
-
-  /** Keeps only the edited object's bed outline while a tool is open; null shows every contour. */
-  setEditedObject(object: number | null) {
-    if (this.#editedObject === object) return false;
-    this.#editedObject = object;
-    for (const mesh of this.#meshes.values()) {
-      const c = mesh.userData.contour as HoverTarget;
-      mesh.visible = object === null || c.object === object;
-    }
     return true;
   }
 
@@ -122,7 +109,6 @@ export class SinkingContours extends THREE.Group {
       if (c.object !== target.object || c.instance !== target.instance) continue;
       if (translationOnly) {
         mesh.position.set(e[12], e[13], 0);
-        mesh.visible = this.#editedObject === null || c.object === this.#editedObject;
       } else {
         mesh.visible = false;
       }
@@ -133,8 +119,7 @@ export class SinkingContours extends THREE.Group {
     if (committed) return;
     for (const mesh of this.#meshes.values()) {
       mesh.position.set(0, 0, 0);
-      const c = mesh.userData.contour as HoverTarget;
-      mesh.visible = this.#editedObject === null || c.object === this.#editedObject;
+      mesh.visible = true;
     }
   }
 }

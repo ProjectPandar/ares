@@ -5,19 +5,12 @@ import { type SectionPlaneData, sectionPointVisible } from "./sectionViewState";
 /** Applies the section plane to model materials, keeps section caps and answers the picking test. */
 export class ViewportSection {
   readonly #caps = new THREE.Group();
-  readonly #renderer: THREE.WebGLRenderer;
   readonly #materials: ModelMaterials;
   readonly #camera: THREE.PerspectiveCamera;
   #data: SectionPlaneData | null = null;
   #onWheel?: (delta: number) => void;
 
-  constructor(
-    renderer: THREE.WebGLRenderer,
-    camera: THREE.PerspectiveCamera,
-    scene: THREE.Scene,
-    materials: ModelMaterials,
-  ) {
-    this.#renderer = renderer;
+  constructor(camera: THREE.PerspectiveCamera, scene: THREE.Scene, materials: ModelMaterials) {
     this.#camera = camera;
     this.#materials = materials;
     this.#caps.name = "section-caps";
@@ -37,7 +30,6 @@ export class ViewportSection {
     const clipped = plane
       ? new THREE.Plane(new THREE.Vector3(-plane.normal[0], -plane.normal[1], -plane.normal[2]), plane.offset)
       : null;
-    this.#renderer.localClippingEnabled = clipped !== null;
     this.#materials.setClippingPlane(clipped);
   }
 

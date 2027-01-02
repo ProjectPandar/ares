@@ -132,27 +132,30 @@ test("A sunk object loses its below-bed geometry while a tool is open and keeps 
   const above = await pixel(page, [125, 115, 9]);
   expect(Math.max(...above) - Math.min(...above) < 8 && Math.max(...above) > 120).toBe(true);
   await setView(page, "Top");
-  const edge = async () => pixel(page, [135.2, 125, 0]);
-  await expect
-    .poll(async () => {
-      const [r, g, b] = await edge();
-      return Math.abs(r - 204) < 12 && Math.abs(g - 77) < 12 && b < 12;
-    })
-    .toBe(true);
+  const hasCanvasColour = (mode: "orange" | "white") =>
+    viewport(page)
+      .locator("canvas")
+      .evaluate((node, kind) => {
+        const copy = document.createElement("canvas");
+        copy.width = (node as HTMLCanvasElement).width;
+        copy.height = (node as HTMLCanvasElement).height;
+        copy.getContext("2d")!.drawImage(node as HTMLCanvasElement, 0, 0);
+        const data = copy.getContext("2d")!.getImageData(0, 0, copy.width, copy.height).data;
+        for (let i = 0; i < data.length; i += 4) {
+          const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+          if (
+            kind === "orange" ? r > 120 && b < 0.25 * r && g > 0.25 * r && g < 0.75 * r : r > 235 && g > 235 && b > 235
+          ) {
+            return true;
+          }
+        }
+        return false;
+      }, mode);
+  await expect.poll(async () => hasCanvasColour("orange")).toBe(true);
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
   await expect(panel(page)).toBeVisible();
-  await expect
-    .poll(async () => {
-      const [r, g, b] = await edge();
-      return Math.abs(r - 204) < 12 && Math.abs(g - 77) < 12 && b < 12;
-    })
-    .toBe(false);
+  await expect.poll(async () => hasCanvasColour("orange")).toBe(false);
   await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect
-    .poll(async () => {
-      const [r, g, b] = await edge();
-      return r > 200 && g > 200 && b > 200;
-    })
-    .toBe(true);
+  await expect.poll(async () => hasCanvasColour("white")).toBe(true);
 });

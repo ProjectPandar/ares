@@ -76,7 +76,7 @@ import { type SharedGl, sharedGl } from "./sharedGl";
 import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
-import { SinkingContours } from "./sinkingContours";
+import { SinkingContours, type SinkingContourEntry } from "./sinkingContours";
 import { CutSectionView } from "./cutSection";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
@@ -113,6 +113,7 @@ export class Viewport {
   #iconTooltipKey = "";
   #iconTooltipAt: [number, number] | null = null;
   readonly #sinkingContours = new SinkingContours();
+  readonly #editedOutline = new SinkingContours();
   #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
@@ -235,8 +236,9 @@ export class Viewport {
       this.#ghosts,
       this.#meshBooleanFrames,
       this.#sinkingContours,
+      this.#editedOutline,
     );
-    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
+    this.section = new ViewportSection(this.#camera, this.#scene, this.#modelMaterials);
     this.cutSection = new CutSectionView(this.#scene);
     this.#iconTooltip = document.createElement("div");
     this.#iconTooltip.className = "plate-icon-tooltip";
@@ -269,6 +271,7 @@ export class Viewport {
     );
     this.#selectionBox = new SelectionBox(this.#scene);
     // The selection frame and plate capture also draw into a linear target; compile both output spaces once.
+    this.#renderer.localClippingEnabled = true;
     this.#renderer.compile(this.#scene, this.#camera);
     const linearTarget = new THREE.WebGLRenderTarget(1, 1);
     const previousTarget = this.#renderer.getRenderTarget();
@@ -1122,13 +1125,17 @@ export class Viewport {
   setEditedClip(enabled: boolean) {
     if (this.#editedClip === enabled) return;
     this.#editedClip = enabled;
-    this.#renderer.localClippingEnabled = enabled;
-    this.#modelMaterials.setClippingPlane(enabled ? new THREE.Plane(new THREE.Vector3(0, 0, -1), 0) : null);
+    this.#modelMaterials.setClippingPlane(enabled ? new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.001) : null, "bed");
+    this.#sinkingContours.visible = !enabled;
     this.render();
   }
-  /** Keeps only the edited object's bed contour while a tool is open. */
-  setEditedSinking(object: number | null) {
-    if (this.#sinkingContours.setEditedObject(object)) this.render();
+  /** Draws the 0.4 mm bed outline of the edited copy while a painting tool is open; null empties it. */
+  setEditedOutline(entries: readonly SinkingContourEntry[] | null) {
+    const colour = (entry: SinkingContourEntry) => {
+      const volume = this.#loadedScene?.objects[entry.object]?.volumes[entry.volume];
+      return volume ? this.#modelMaterials.editedOutlineColour(volume.type) : 0xcc4d00;
+    };
+    if (this.#editedOutline.set(entries, colour)) this.render();
   }
   /** Shows only `{ object, instance }` while an editing tool is open; null restores every model. */
   setEditedInstance(ref: { object: number; instance: number } | null, colour: EditedColour | null = null) {
@@ -1295,8 +1302,7 @@ export class Viewport {
     this.#cutClip = plane;
     this.#cutClipSide = null;
     if (!plane) {
-      this.#modelMaterials.setClippingPlane(null);
-      this.#renderer.localClippingEnabled = false;
+      this.#modelMaterials.setClippingPlane(null, "view");
       this.render();
     }
   }
@@ -1317,13 +1323,13 @@ export class Viewport {
     const hideUpper = !fromBelow;
     if (this.#cutClipSide === hideUpper) return;
     this.#cutClipSide = hideUpper;
-    this.#renderer.localClippingEnabled = true;
     // The section ring is lifted 0.003 along the plane normal (MeshUtils.cpp:322-325); keep it on the shown
     // side by shifting the clip plane 0.01 into the hidden half while connectors are edited (GLGizmoCut.cpp:547-566).
     this.#modelMaterials.setClippingPlane(
       hideUpper
         ? new THREE.Plane(new THREE.Vector3(-clip.normal[0], -clip.normal[1], -clip.normal[2]), clip.offset + 0.01)
         : new THREE.Plane(new THREE.Vector3(clip.normal[0], clip.normal[1], clip.normal[2]), -clip.offset + 0.01),
+      "view",
     );
   }
 

@@ -40,14 +40,19 @@ export class ModelMaterials {
   #xrayEnabled = false;
   #slopeNormalZ: number | null = null;
   #printVolume: PrintVolume = NO_PRINT_VOLUME;
+  #viewClip: THREE.Plane | null = null;
+  #bedClip: THREE.Plane | null = null;
   #clippingPlanes: THREE.Plane[] = [];
   #cutPlane: { normal: [number, number, number]; offset: number } | null = null;
   #edited: EditedColour | null = null;
 
-  setClippingPlane(plane: THREE.Plane | null) {
-    this.#clippingPlanes = plane ? [plane] : [];
+  setClippingPlane(plane: THREE.Plane | null, source: "view" | "bed" = "view") {
+    if (source === "bed") this.#bedClip = plane;
+    else this.#viewClip = plane;
+    this.#clippingPlanes = this.#viewClip ? [this.#viewClip] : [];
     for (const material of [...this.#materials.values(), ...this.#xray.values()]) {
       material.clippingPlanes = this.#clippingPlanes;
+      if (material.uniforms?.uBedClip) material.uniforms.uBedClip.value = this.#bedClip !== null;
       material.needsUpdate = true;
     }
   }
@@ -74,6 +79,7 @@ export class ModelMaterials {
     }
     const material = gouraudMaterial(color, color[3] < 1);
     material.clippingPlanes = this.#clippingPlanes;
+    if (material.uniforms.uBedClip) material.uniforms.uBedClip.value = this.#bedClip !== null;
     this.#applyPrintVolume(material);
     this.#applyCutPlane(material);
     this.#materials.set(key, material);
@@ -158,6 +164,13 @@ export class ModelMaterials {
           uniforms.printVolumeEnabled.value = Boolean(owner.userData.partlyInside) && isModelPart;
       }
     };
+  }
+
+  /** `InstancesHider::render_cut`: orange for model parts, `color_from_model_volume` otherwise. */
+  editedOutlineColour(type: VolumeType): number {
+    if (type === "ModelPart") return 0xcc4d00;
+    const [r, g, b] = VOLUME_STYLE[type];
+    return (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
   }
 
   /** The display colour hex values in filament slot order. */

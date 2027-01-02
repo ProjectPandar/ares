@@ -37,7 +37,7 @@ import { canvasHit, canvasSelection, canvasTargets, clickCanvas } from "../state
 import { bedExcludeAreas, bedFromSettings } from "./bedShape";
 import { useBedAssets } from "./useBedAssets";
 import type { ViewPreset, ZoomTarget } from "./camera";
-import type { GizmoMode } from "./gizmos";
+import { type GizmoMode, PAINTING_TOOLS } from "./gizmos";
 import { instanceEditHandlers } from "./objectEditHandlers";
 import { currentPlateScene } from "./plateScene";
 import { PlaterToolbar } from "./PlaterToolbar";
@@ -211,7 +211,6 @@ export function ViewportView({
   const selectedInstance = useApp((state) => state.selectedInstance);
   const selectedTargets = useApp((state) => state.filamentSelection);
   const simplifyObject = useApp((state) => state.simplify?.objectId ?? null);
-  const [sinkingRefs, setSinkingRefs] = useState<{ object: number; instance: number }[]>([]);
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const layerRangeHint = useApp((state) => state.layerRangeHint);
@@ -698,9 +697,7 @@ export function ViewportView({
     void plater
       .sinkingContours()
       .then((contours) => {
-        if (!live) return;
-        viewport.setSinkingContours(contours);
-        setSinkingRefs(contours.map(({ object, instance }) => ({ object, instance })));
+        if (live) viewport.setSinkingContours(contours);
       })
       .catch((reason: unknown) => {
         if (live) showToolError(reason);
@@ -834,6 +831,7 @@ export function ViewportView({
     gizmo === "meshBoolean" ||
     simplifyObject !== null;
   const editedObject = simplifyObject !== null ? simplifyObject : selected;
+  const editedIndex = scene?.objects.findIndex((object) => object.id === editedObject) ?? -1;
   const editedColour =
     !editedTool || editedObject === null
       ? null
@@ -850,17 +848,35 @@ export function ViewportView({
   useEffect(() => {
     editedToolRef.current = editedTool && editedObject !== null;
     if (!viewport) return;
-    const editedIndex = scene?.objects.findIndex((object) => object.id === editedObject) ?? -1;
     viewport.setEditedInstance(
       editedTool && editedObject !== null && editedIndex >= 0
         ? { object: editedIndex, instance: editedInstance }
         : null,
       editedColour,
     );
-    const sunk = sinkingRefs.some((entry) => entry.object === editedIndex && entry.instance === editedInstance);
-    viewport.setEditedClip(editedTool && editedObject !== null && sunk);
-    viewport.setEditedSinking(editedTool && editedObject !== null && editedIndex >= 0 ? editedIndex : null);
-  }, [viewport, editedTool, editedObject, editedInstance, editedColour, scene, sinkingRefs]);
+    viewport.setEditedClip(editedTool && editedObject !== null && gizmo !== "assemble");
+  }, [viewport, editedTool, editedObject, editedInstance, editedColour, editedIndex, gizmo]);
+  const outlineTool =
+    gizmo !== null && PAINTING_TOOLS.has(gizmo as typeof PAINTING_TOOLS extends Set<infer T> ? T : never);
+  useEffect(() => {
+    if (!viewport || !plater || !outlineTool || editedObject === null || editedIndex < 0) {
+      viewport?.setEditedOutline(null);
+      return;
+    }
+    let live = true;
+    void plater
+      .editedBedOutline(editedIndex, editedInstance)
+      .then((entries) => {
+        if (live) viewport.setEditedOutline(entries);
+      })
+      .catch((reason: unknown) => {
+        if (live) showToolError(reason);
+      });
+    return () => {
+      live = false;
+      viewport.setEditedOutline(null);
+    };
+  }, [viewport, plater, outlineTool, editedObject, editedIndex, editedInstance]);
   useEffect(() => () => viewport?.setEditedInstance(null), [viewport]);
   useEffect(() => {
     if (!viewport) return;
