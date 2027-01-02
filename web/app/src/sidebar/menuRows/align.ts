@@ -34,7 +34,7 @@ export function partKeys(ctx: MenuContext): number[] {
 export function transformRows(ctx: MenuContext, showMirror = true, scalable = true): MenuRow[] {
   const index = ctx.objectIndex;
   const parts = selectedParts(ctx);
-  const keys = parts ? parts.volumes.flatMap((volume) => [parts.object, volume, parts.instance]) : [];
+  const keys = partKeys(ctx);
   const rows: MenuRow[] = [];
   if (showMirror) {
     rows.push({ heading: "Mirror:" });
