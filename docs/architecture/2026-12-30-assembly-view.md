@@ -160,10 +160,10 @@ Full list: `~/ares-evidence/w39/lost-c005.txt` (27 files of 178). Blocks checked
 | `web/app/src/shell/NotificationHost.tsx` | `hidden={assembleView}` restored alongside 10e's class |
 | `web/app/src/viewport/NumberField.tsx` | replaced by 10e's file; our Enter→blur `onKeyDown` restored |
 | `web/app/src/viewport/PlaterToolbar.tsx` | `canOpenAssemblyTool` deliberately replaced by 10e's `state/gizmoAvailability.ts::gizmoActivable` (assembly rule moved there) |
-| `web/app/src/viewport/Viewport.ts` | wireframe switch replaced by 10e's `#syncWireframes`; our `setViewWireframe`/`#rebuildViewWireframe` lines lost |
-| `web/app/src/viewport/ViewportView.tsx` | `setViewWireframe` effect lost; section token effect lost (still open) |
-| `web/app/src/viewport/sectionViewState.ts` | `sectionPlaneFor` lost; assembly section plane selection currently has no caller (still open) |
-| `web/app/src/sidebar/ObjectList.tsx` | instance-qualified part clicks lost (10e replaced by its list); still open |
-| `web/app/src/viewport/bed.ts` | overlays/`setBedView` lost; 10e's bed rebuild owns it (still open) |
-| `web/app/src/project_slice/state/print_volume.rs` | `Rectangle` variant lost; 10e's print volume replaced it (still open) |
+| `web/app/src/viewport/Viewport.ts` | wireframe switch uses 10e's `setShowWireframe` / `#syncWireframes` (ViewportView.tsx:855), driven by our `wireframe` row; equal |
+| `web/app/src/viewport/ViewportView.tsx` | `setViewWireframe` replaced by 10e's `setShowWireframe` (:855); section tokens moved to 10e's `viewport/sectionToken.ts::nextSectionToken` (:75, :820); equal |
+| `web/app/src/viewport/sectionViewState.ts` | `sectionPlaneFor` had no caller in f44b4c5e1f either; removal is right |
+| `web/app/src/sidebar/ObjectList.tsx` | instance-qualified part clicks come with W45 9d67354c46 (`listClick.ts` + `ObjectNode.tsx`); old lines not restored |
+| `web/app/src/viewport/bed.ts` | overlays/`setBedView` live in 10e's `#buildBed` / `setBedView(group, materials, lookingDown, hasModel)`; equal |
+| `crates/ares-core/src/bed_shape/classify.rs:28` | `Rectangle { min, max }` moved here; equal |
 | `web/packages/ares-wasm-js/src/*` | `frame` fields kept; `sectionTokens`/`ScenePrintVolume` present in 10e's lines |
