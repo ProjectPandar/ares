@@ -265,7 +265,7 @@ export function selectObject(id: number | null) {
   setSelectionMode("instance");
   useApp.setState(selectObjectState(id));
 }
-export { openAllPlatesStats, sliceAllPlates, slicePlate } from "./slicePlates";
+export { openAllPlatesStats, sliceAllPlates, slicePlate, startSlice } from "./slicePlates";
 
 export { download, exportAllGcode, exportGcode, setSliceResult } from "./gcodeExport";
 

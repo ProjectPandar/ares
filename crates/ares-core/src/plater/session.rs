@@ -21,6 +21,8 @@ pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
 mod imex_mode;
 pub use imex_mode::{PlateImexGhost, PlateImexModes, PlateImexState, PlateImexZones};
+mod imex_warnings;
+pub use imex_warnings::collect_imex_warnings;
 mod import;
 pub(super) mod menu_commands;
 mod plates;

@@ -1,6 +1,6 @@
 /** Object/part/plate rename, Order By and cut-info invalidation. */
 import type { PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
-import { slicePlate } from "./actions";
+import { startSlice } from "./actions";
 import { refuseWhenGizmoOpen } from "./toolbarConflict";
 import { applyLayout, applyLayoutKeepingSlices, applyReorderedLayout, dropPlateSlice } from "./plates";
 import { applyRefreshed } from "./platerOps";
@@ -74,7 +74,7 @@ export async function renamePlate(plate: number, name: string) {
     applyLayoutKeepingSlices(layout, currentPlate);
     if (invalidates) {
       dropPlateSlice(plate);
-      if (wasValid && plate === currentPlate) void slicePlate();
+      if (wasValid && plate === currentPlate) void startSlice("plate");
     }
     return true;
   } catch (error) {

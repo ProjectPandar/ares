@@ -595,6 +595,8 @@ export type WorkerRequest =
       value: string;
     }
   | { id: number; kind: "customGcodeWarning"; title: string; gcode: string; isBbl: boolean }
+  | { id: number; kind: "imexModeTable"; request: string }
+  | { id: number; kind: "imexModeTableAction"; table: string; action: string }
   | ConfigRuleWorkerRequest
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }
   | { id: number; kind: "encodeConfigValues"; entries: [string, ConfigValue][] }

@@ -318,6 +318,8 @@ export interface AppState {
   confirmDialog: ConfirmDialogState | null;
   /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
   splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
+  /** Pending IDEX/IQEX pre-slice warning question (`Plater.cpp:13787-13880`). */
+  imexWarningPrompt: { message: string; resolve: (answer: { proceed: boolean }) => void } | null;
   /** A split refusal message (`wxMessageBox` / `warning_catcher`). */
   splitMessage: string | null;
   /** The Add Primitive size dialog while open (`PrimitiveSizeDialog`). */
@@ -375,6 +377,8 @@ export interface AppState {
   useInches: boolean;
   /** `show_center_of_mass` (`AppConfig.cpp:427-428`), default off. */
   showCenterOfMass: boolean;
+  /** `imex_pre_slice_warnings` (Tab.cpp:6221-6224), default on. */
+  imexPreSliceWarnings: boolean;
   /** The signed-in Pandar Hub account (GUI_App::is_user_login), if any. */
   cloud: CloudAccount | null;
 }
@@ -479,6 +483,7 @@ export const useApp = create<AppState>(() => ({
   noticeDialog: null,
   confirmDialog: null,
   splitAutoDropPrompt: null,
+  imexWarningPrompt: null,
   splitMessage: null,
   primitiveSizePrompt: null,
   primitiveMessage: null,
@@ -509,6 +514,7 @@ export const useApp = create<AppState>(() => ({
   preferences: { ...DEFAULT_PREFERENCES, ...storedConfig.preferences },
   useInches: storedConfig.useInches ?? false,
   showCenterOfMass: loadShowCenterOfMass(),
+  imexPreSliceWarnings: storedConfig.imexPreSliceWarnings ?? true,
   cloud:
     storedCloud?.session && Date.parse(storedCloud.session.expiresAt) > Date.now()
       ? { hubUrl: storedCloud.hubUrl, ...storedCloud.session }

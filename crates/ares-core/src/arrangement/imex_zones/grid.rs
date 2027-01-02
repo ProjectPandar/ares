@@ -81,7 +81,7 @@ pub(super) fn secondary_cells(
     (grid, active_tools): (&Grid, &str),
     pri_col: i32,
 ) -> (BTreeSet<Cell>, BTreeSet<Cell>) {
-    let groups = group_imex_active_tools_by_gantry(active_tools, grid.n_cols);
+    let groups = group_imex_active_tools_by_gantry(active_tools, grid.n_cols).groups;
     let (mut copy_cells, mut mirror_cells) = (BTreeSet::new(), BTreeSet::new());
     for (&idx, &role) in roles {
         let group = groups

@@ -39,6 +39,7 @@ import { DailyTipsWindow } from "./DailyTipsWindow";
 import { SlicingProgressPanel } from "./SlicingProgressPanel";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
+import { ImexWarningDialog } from "./ImexWarningDialog";
 import { ObjectTableDialog } from "./ObjectTableDialog";
 import { StatusBar } from "./StatusBar";
 import { SplitAutoDropDialog } from "./SplitAutoDropDialog";
@@ -276,6 +277,7 @@ export function Shell() {
       {calibrationDialog === "flowRate" && <FlowRateCalibrationDialog />}
       <MixedSublayerDialog />
       <ProjectPresetWarningDialog />
+      <ImexWarningDialog />
       <ObjectTableDialog />
       {plateGroupingDialog && (
         <PlateGroupingDialog

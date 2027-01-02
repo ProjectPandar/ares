@@ -105,3 +105,24 @@ test("zone overlays draw the core's copy and mirror rectangles and keep the coll
   );
   await expect(page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true })).toBeDisabled();
 });
+
+test("Preview draws the IMEX zone overlays for the current plate", async ({ page }) => {
+  test.setTimeout(300_000);
+  mkdirSync(artifacts, { recursive: true });
+  const input = `${artifacts}preview-hand-calculated.3mf`;
+  handCalculatedBed(input);
+  await developerConfig(page);
+  await openProject(page, input);
+  await clickIcon(page);
+  await expect
+    .poll(async () => await drawnZones(page))
+    .toEqual([{ plate: 0, kind: "copy", min: [210, 0], max: [410, 400] }]);
+
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect(page).toHaveURL(/#\/preview$/);
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 300_000 });
+  await expect(viewport(page)).toHaveAttribute("data-imex-theme", "standard");
+  await expect
+    .poll(async () => await drawnZones(page))
+    .toEqual([{ plate: 0, kind: "copy", min: [210, 0], max: [410, 400] }]);
+});

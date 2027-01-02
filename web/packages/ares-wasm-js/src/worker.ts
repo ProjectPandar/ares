@@ -40,6 +40,8 @@ import init, {
   sliceWithProfilesProcessed,
   slice_stl,
   validateWithProfilesProcessed,
+  imexModeTable,
+  imexModeTableAction,
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
@@ -737,6 +739,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       );
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
+    case "imexModeTable":
+      return [JSON.parse(imexModeTable(request.request)), []];
+    case "imexModeTableAction":
+      return [JSON.parse(imexModeTableAction(request.table, request.action)), []];
     case "configRules":
     case "configRulePrinterKeys":
     case "configRulePlateFilamentSelectors":

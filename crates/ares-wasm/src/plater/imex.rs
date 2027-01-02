@@ -1,4 +1,4 @@
-use ares_core::{GuiProfileSliceRequest, PlateImexModes, ProfileSliceRequest};
+use ares_core::{GuiProfileSliceRequest, ImexMarkerPlan, PlateImexModes, ProfileSliceRequest};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -45,6 +45,8 @@ struct ImexPlateView {
     head_filament_map: std::collections::BTreeMap<i32, i32>,
     zones: ImexZonesView,
     ghosts: Vec<ImexGhostView>,
+    markers: ImexMarkerPlan,
+    warnings: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -87,6 +89,8 @@ fn view(modes: PlateImexModes) -> String {
                         transform: ghost.transform.to_column_major(),
                     })
                     .collect(),
+                markers: plate.markers,
+                warnings: plate.warnings,
             })
             .collect(),
     };

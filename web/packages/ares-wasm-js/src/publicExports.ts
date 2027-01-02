@@ -83,6 +83,7 @@ export type {
   PrinterAssetFile,
 } from "./typesPresets.js";
 export type { DeleteVolumeRefusal, DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
+export type * from "./imexModeTable.js";
 export type {
   FixModelOutcome,
   FixModelResult,

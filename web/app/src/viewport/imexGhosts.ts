@@ -1,5 +1,6 @@
 import type { PlateImexGhost } from "@ares-slicer/wasm";
 import * as THREE from "three";
+import { gouraudMaterial, hexToRgba, parseHex } from "./gouraud";
 
 /** The per-plate ghost heads from `plateImexModes` (`PlateImexState.ghosts`). */
 export type GhostHeadsByPlate = readonly (readonly PlateImexGhost[])[] | null;
@@ -11,7 +12,7 @@ export type GhostTag = {
   instance: number;
   filament: number | null;
   color: string;
-  material: THREE.MeshStandardMaterial;
+  material: THREE.ShaderMaterial;
   headMatrix: THREE.Matrix4;
   source: THREE.Group;
 };
@@ -78,7 +79,7 @@ export function rebuildGhosts(
 
   for (const ghost of heads) {
     const color = filamentColour(ghost.filament, colours);
-    let material: THREE.MeshStandardMaterial | null = null;
+    let material: THREE.ShaderMaterial | null = null;
     for (const [objectId, instanceId] of plate.instances) {
       const source = sources.get(`${objectId}:${instanceId}`);
       if (!source) continue;
@@ -86,16 +87,10 @@ export function rebuildGhosts(
       group.matrixAutoUpdate = false;
       for (const child of source.children) {
         if (!(child instanceof THREE.Mesh) || child.userData.volumeType !== "ModelPart") continue;
-        material ??= new THREE.MeshStandardMaterial({
-          color,
-          transparent: true,
-          opacity: IMEX_GHOST_ALPHA,
-          depthWrite: false,
-          flatShading: true,
-          roughness: 0.75,
-          metalness: 0.05,
-          side: THREE.DoubleSide,
-        });
+        material ??= gouraudMaterial(hexToRgba(parseHex(color, "#000000"), IMEX_GHOST_ALPHA), true);
+        material.depthWrite = false;
+        material.forceSinglePass = true;
+        material.side = THREE.DoubleSide;
         const mesh = new THREE.Mesh(child.geometry, material);
         mesh.matrixAutoUpdate = false;
         mesh.matrix.copy(child.matrix);
@@ -132,7 +127,7 @@ export function syncGhosts(root: THREE.Group, colours: readonly string[]): Ghost
     const color = filamentColour(tag.filament, colours);
     if (tag.color !== color) {
       tag.color = color;
-      tag.material.color.set(color);
+      tag.material.uniforms.uniformColor.value.set(...hexToRgba(parseHex(color, "#000000"), IMEX_GHOST_ALPHA));
     }
     child.matrix.multiplyMatrices(tag.headMatrix, tag.source.matrixWorld);
     child.matrixWorld.copy(child.matrix);

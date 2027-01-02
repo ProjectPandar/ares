@@ -10,7 +10,7 @@ import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { type AppState, useApp } from "./store";
 
-async function imexModeSettings(
+export async function imexModeSettings(
   snapshot: Pick<AppState, "presetSelection" | "processDraft" | "overrides"> & { idexScene?: AppState["scene"] },
 ): Promise<PlateImexModesSettings | undefined> {
   const { file } = useApp.getState();
@@ -101,4 +101,18 @@ export function usePlateImexModes(enabled: boolean) {
     filamentDrafts,
     overrides,
   ]);
+}
+
+/** The current pre-slice IMEX warning lines per plate (`collect_imex_warnings`). */
+export async function imexWarningsForCurrentSettings(): Promise<string[][]> {
+  const initial = useApp.getState();
+  if (!initial.plater || !initial.file || !initial.scene) return [];
+  const settings = await imexModeSettings({
+    presetSelection: initial.presetSelection,
+    processDraft: initial.processDraft,
+    overrides: initial.overrides,
+  });
+  if (useApp.getState().plater !== initial.plater) return [];
+  const modes = await initial.plater.plateImexModes(settings);
+  return modes.plates.map((plate) => plate.warnings);
 }

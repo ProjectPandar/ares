@@ -384,6 +384,31 @@ export interface PlateImexGhost {
   transform: number[];
 }
 
+/** One secondary carriage of the Preview marker plan (`GCodeViewer::ImexMarkerPlan::Carriage`). */
+export interface PlateImexMarkerCarriage {
+  physHead: number;
+  /** 1-based filament slot for the marker/box colour, `null` for the unprintable colour. */
+  filament: number | null;
+  mirrorX: boolean;
+  mirrorY: boolean;
+  xTerm: number;
+  yTerm: number;
+  boxOffsetX: number;
+  boxOffsetY: number;
+}
+
+/** `GCodeViewer::resolve_imex_marker_plan` (`GCodeViewer.cpp:1976-2182`) for one plate. */
+export interface PlateImexMarkerPlan {
+  carriages: PlateImexMarkerCarriage[];
+  priHead: number;
+  /** 1-based filament slot for the primary marker/box, `null` for the unprintable colour. */
+  priFilament: number | null;
+  priBoxOffsetX: number;
+  priBoxOffsetY: number;
+  boxWx: number;
+  boxWy: number;
+}
+
 /** One plate's IDEX/IQEX state from the edited printer/process presets. */
 export interface PlateImexState {
   stored: string;
@@ -396,6 +421,10 @@ export interface PlateImexState {
   zones: PlateImexZones;
   /** Secondary heads to draw as ghosts (`calc_imex_ghosts`). */
   ghosts: PlateImexGhost[];
+  /** Preview secondary marker plan and resolved carriage filament slots. */
+  markers: PlateImexMarkerPlan;
+  /** `collect_imex_warnings` (`Plater.cpp:13650-13785`) lines for this plate. */
+  warnings: string[];
 }
 
 /** `Plater::select_plate_by_hover_id`'s IMEX query answer. */

@@ -75,6 +75,7 @@ pub use geometry::loop_subdivision::smooth_triangle_mesh;
 pub use geometry::quadric_edge_collapse::{IndexedTriangleSet, its_quadric_edge_collapse};
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
+pub use arrangement::imex_zones::{ImexMarkerCarriage, ImexMarkerInput, ImexMarkerPlan};
 pub use bed_shape::{
     BED_FILE_MAX_BYTES, BED_FILE_MAX_SIZE_MB, BedShapeAccept, BedShapeDialog, BedShapeFieldError,
     BedShapeFileError, BedShapePage, bed_file_size_message, bed_file_too_large,
@@ -180,9 +181,10 @@ pub use plater::{
     PlaterSlice, PlaterSnapshot, PlaterValidation, PositionEdit, PreparedGeometry, PrimitiveShape,
     PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit,
     SceneRuleFacts, SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation,
-    SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, closest_facet, create_primitive_mesh,
-    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
-    slice_plater_with_profiles, validate_plater_plate, validate_plater_with_profiles,
+    SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, closest_facet, collect_imex_warnings,
+    create_primitive_mesh, lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes,
+    slice_plater_plate, slice_plater_with_profiles, validate_plater_plate,
+    validate_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{

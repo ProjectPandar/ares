@@ -6,6 +6,8 @@ import { filamentOptionEditable, filamentOptionVisible, isFilamentSelectorKey } 
 import type { LayoutGroup, LayoutPage, LayoutRow } from "./layoutTypes";
 import { lineVisible, pageVisible } from "./modes";
 import { OptionControl, OptionField } from "./OptionField";
+import { ImexModesTable } from "./ImexModesTable";
+import { ImexPreSliceWarnings } from "./ImexPreSliceWarnings";
 import {
   ConfigRulesDialog,
   type FieldRulesState,
@@ -33,6 +35,8 @@ interface RowContext {
   supportReset?: boolean;
   /** Opens the printer bed shape dialog for the `printable_area` widget row. */
   onOpenBedShape?: () => void;
+  /** Resets plates whose stored IMEX mode was just deleted from the mode table to Primary. */
+  onImexModesRemoved?: (modes: string[]) => void;
 }
 
 /**
@@ -124,6 +128,16 @@ function Row({
     case "separator":
       return <hr className="optgroup-separator" />;
     case "line": {
+      if (row.custom && row.options.length === 1 && row.options[0]?.key === "Modes") {
+        return (
+          <ImexModesTable
+            values={values}
+            savedValues={context.values}
+            onWrite={context.onWrite}
+            onModesRemoved={context.onImexModesRemoved}
+          />
+        );
+      }
       const options = row.options.filter(
         ({ key }) => key in context.values && defs.has(key) && (!context.keys || context.keys.has(key)),
       );
@@ -134,7 +148,7 @@ function Row({
             <span className="option-label">{row.label}</span>
             <span className="option-line-fields">
               {key === "imex_pre_slice_warnings" ? (
-                <input type="checkbox" disabled defaultChecked readOnly aria-label={row.label} />
+                <ImexPreSliceWarnings label={row.label} />
               ) : (
                 <span>{row.label}</span>
               )}

@@ -11,7 +11,8 @@ export type ViewMenuKey =
   | "axes"
   | "gridlines"
   | "focusMode"
-  | "labels";
+  | "labels"
+  | "showImexToolheadBoxes";
 
 export interface ViewMenuState {
   navigator: boolean;
@@ -24,6 +25,7 @@ export interface ViewMenuState {
   gridlines: boolean;
   focusMode: boolean;
   labels: boolean;
+  showImexToolheadBoxes: boolean;
 }
 
 /** GUI_App/AppConfig defaults: show_3d_navigator, show_canvas_zoom_button, show_plate_gridlines, focus_mode; runtime defaults for the rest. */
@@ -38,6 +40,7 @@ const initial = (): ViewMenuState => ({
   gridlines: storedConfig.showPlateGridlines ?? true,
   focusMode: storedConfig.focusMode ?? false,
   labels: storedConfig.showLabels ?? false,
+  showImexToolheadBoxes: storedConfig.showImexToolheadBoxes ?? true,
 });
 
 export const useViewMenu = create<ViewMenuState>(initial);
@@ -51,6 +54,7 @@ const persisted: Partial<Record<ViewMenuKey, string>> = {
   focusMode: "focusMode",
   labels: "showLabels",
   axes: "showAxes",
+  showImexToolheadBoxes: "showImexToolheadBoxes",
 };
 
 export function toggleViewMenu(key: ViewMenuKey) {

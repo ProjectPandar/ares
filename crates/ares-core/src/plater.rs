@@ -173,7 +173,7 @@ pub use session::{
     FixModelFailure, FixModelReport, MESH_BOOLEAN_WARNING, MeshBooleanOperation,
     MeshBooleanOutcome, MeshBooleanRequest, ObjectInfoRepair, ObjectInfoReport,
     ObjectInfoSelection, PlateImexGhost, PlateImexModes, PlateImexState, PlateImexZones,
-    PlaterPlate, PlaterSession, TowerMoveNotice,
+    PlaterPlate, PlaterSession, TowerMoveNotice, collect_imex_warnings,
 };
 pub use slice::{
     PlaterSlice, PlaterValidation, slice_plater_plate, slice_plater_with_profiles,

@@ -4,6 +4,7 @@ import { allPlatesState } from "./allPlatesState";
 import { drawTip } from "./dailyTip";
 import { flushEmbossText } from "./embossController";
 import { liveValidationHasError } from "./liveValidation";
+import { confirmImexWarnings } from "./imexWarnings";
 import { currentPreferences } from "./preferenceActions";
 import { presetCatalog } from "./presetCatalog";
 import { filamentPicksCommitted, presetSliceBlocker } from "./presets";
@@ -14,6 +15,13 @@ import { sliceEngines } from "./sliceEngines";
 import { applySliceOutcome } from "./sliceOutcome";
 import { stlSessionOpened } from "./stlSession";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
+
+/** `on_action_slice_plate` / `on_action_slice_all`: asks the question, starts the slice and returns whether it was started. */
+export async function startSlice(scope: "plate" | "all"): Promise<boolean> {
+  if (!(await confirmImexWarnings(scope))) return false;
+  void (scope === "plate" ? slicePlate() : sliceAllPlates());
+  return true;
+}
 
 /** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
 export async function slicePlate() {

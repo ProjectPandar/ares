@@ -29,6 +29,8 @@ mod fan_mixed_timing;
 mod filament_start_pressure_advance;
 #[path = "orca_parity/gcode_regression_cases.rs"]
 mod gcode_regression_cases;
+#[path = "orca_parity/imex_markers.rs"]
+mod imex_markers;
 #[path = "orca_parity/interlocking_base.rs"]
 mod interlocking_base;
 #[path = "orca_parity/inward_displacement.rs"]

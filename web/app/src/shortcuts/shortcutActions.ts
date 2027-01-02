@@ -1,5 +1,5 @@
 import { arrange } from "../state/arrange";
-import { slicePlate } from "../state/actions";
+import { startSlice } from "../state/actions";
 import { flushEmbossText } from "../state/embossController";
 import { canExportSlicedFile, exportSlicedFile } from "../state/exports";
 import {
@@ -200,8 +200,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
     },
     run: () => {
       void flushEmbossText().then(() => {
-        void slicePlate();
-        host().navigate!("/preview");
+        void startSlice("plate").then((started) => host().navigate!(started ? "/preview" : "/prepare"));
       });
     },
   }),

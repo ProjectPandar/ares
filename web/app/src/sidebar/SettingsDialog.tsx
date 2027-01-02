@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { deleteFilamentPreset, importedNames, presetCatalog } from "../state/presets";
 import { resetFilamentDraft, setFilamentOverride } from "../state/filamentDraft";
 import { resetPrinterDraft, setPrinterOverride, setPrinterOverrides } from "../state/printerDraft";
+import { resetPlatesUsingImexModes } from "../state/plates";
 import { deletePrinterPreset } from "../state/printerPresetActions";
 import { useApp } from "../state/store";
 import { decodeOptions, tabValues } from "../state/typedSettings";
@@ -287,7 +288,12 @@ export function SettingsDialog({
                         }
                         setFilamentOverride(presetName, key, stored, original);
                       },
-                      ...(printer ? { onOpenBedShape: () => setBedShape(bedShapeValues(values, draft)) } : {}),
+                      ...(printer
+                        ? {
+                            onOpenBedShape: () => setBedShape(bedShapeValues(values, draft)),
+                            onImexModesRemoved: (modes: string[]) => void resetPlatesUsingImexModes(modes),
+                          }
+                        : {}),
                     }
                   : printer
                     ? {

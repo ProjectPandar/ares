@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::PlaterSession;
+use super::imex_warnings::collect_imex_warnings;
 use crate::SliceError;
 use crate::Transform3d;
 use crate::arrangement::imex::BoundingBoxf;
@@ -15,6 +16,7 @@ use crate::arrangement::imex_zones::{
     imex_primary_tool_for_mode, parse_imex_active_tools, parse_imex_head_filament_map,
     resolve_filament_for_head,
 };
+use crate::arrangement::imex_zones::{ImexMarkerInput, ImexMarkerPlan, resolve_imex_marker_plan};
 use crate::options::ImexVizTheme;
 use crate::options::PrinterGCodeSourceOptions;
 use crate::options::effective_physical_extruder_map;
@@ -74,6 +76,10 @@ pub struct PlateImexState {
     pub zones: PlateImexZones,
     /// Secondary heads rendered as ghosts on this plate (`calc_imex_ghosts`).
     pub ghosts: Vec<PlateImexGhost>,
+    /// Preview marker plan (`GCodeViewer::resolve_imex_marker_plan`), empty when not IMEX.
+    pub markers: ImexMarkerPlan,
+    /// Pre-slice warning lines (`collect_imex_warnings`, `Plater.cpp:13650-13785`).
+    pub warnings: Vec<String>,
 }
 
 /// `Plater::select_plate_by_hover_id`'s IMEX query: `is_imex`, the ordered choices and every
@@ -258,20 +264,39 @@ impl PlaterSession {
                 printer, mixed, &used, &effective,
             );
             let head_filament_map = self.plate_imex_head_filament_map(index)?;
+            let used_1b = self.plates.plate_extruders_with(
+                index,
+                (&self.project, &config, &zones),
+                true,
+                true,
+            )?;
+            let warnings =
+                collect_imex_warnings(project.settings(), &effective, &used_1b, &head_filament_map);
             let origin = self.plates.plates[index].origin;
             let extents = BoundingBoxf {
                 min: [shape.0[0] + origin[0], shape.0[1] + origin[1]],
                 max: [shape.1[0] + origin[0], shape.1[1] + origin[1]],
             };
-            let ghosts = plate_ghosts(
+            let ghosts = plate_ghosts(PlateGhostInput {
                 printer,
                 firmware_managed,
-                &effective,
-                &head_filament_map,
-                &pem.0,
-                layouts.get(index),
-                extents,
-            );
+                active_mode: &effective,
+                plate_map: &head_filament_map,
+                pem: &pem.0,
+                layout: layouts.get(index),
+                bed_extents: extents,
+            });
+            let markers = if printer.is_imex.0 {
+                resolve_imex_marker_plan(ImexMarkerInput {
+                    printer_cfg: &config,
+                    mode: &effective,
+                    bed_extents: extents,
+                    plate_map: &head_filament_map,
+                    pem: &pem.0,
+                })
+            } else {
+                ImexMarkerPlan::default()
+            };
             plates.push(PlateImexState {
                 stored,
                 effective,
@@ -280,6 +305,8 @@ impl PlaterSession {
                 head_filament_map,
                 zones: PlateImexZones::from_layout(layouts.get(index)),
                 ghosts,
+                markers,
+                warnings,
             });
         }
         Ok(PlateImexModes {
@@ -355,16 +382,26 @@ fn head_filaments_for(project: &Project) -> BTreeMap<i32, Vec<i32>> {
     heads
 }
 
-#[allow(clippy::too_many_arguments)]
-fn plate_ghosts(
-    printer: &PrinterGCodeSourceOptions,
+struct PlateGhostInput<'a> {
+    printer: &'a PrinterGCodeSourceOptions,
     firmware_managed: bool,
-    active_mode: &str,
-    plate_map: &BTreeMap<i32, i32>,
-    pem: &[crate::OrcaInt],
-    layout: Option<&ImexZoneLayout>,
+    active_mode: &'a str,
+    plate_map: &'a BTreeMap<i32, i32>,
+    pem: &'a [crate::OrcaInt],
+    layout: Option<&'a ImexZoneLayout>,
     bed_extents: BoundingBoxf,
-) -> Vec<PlateImexGhost> {
+}
+
+fn plate_ghosts(input: PlateGhostInput<'_>) -> Vec<PlateImexGhost> {
+    let PlateGhostInput {
+        printer,
+        firmware_managed,
+        active_mode,
+        plate_map,
+        pem,
+        layout,
+        bed_extents,
+    } = input;
     if !printer.is_imex.0
         || active_mode.is_empty()
         || active_mode == IMEX_PRIMARY_MODE
@@ -385,7 +422,7 @@ fn plate_ghosts(
         return Vec::new();
     }
     let tpg = printer.imex_tools_per_gantry.0.max(1);
-    let groups = group_imex_active_tools_by_gantry(&active_tools, tpg);
+    let groups = group_imex_active_tools_by_gantry(&active_tools, tpg).groups;
     let is_aggregated = |phys: i32| {
         groups
             .iter()

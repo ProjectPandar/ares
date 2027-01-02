@@ -1,5 +1,6 @@
 import type {
   CoordinateType,
+  PlateImexMarkerPlan,
   PlatePictures,
   Scene,
   SelectionGeometry,
@@ -908,6 +909,7 @@ export class Viewport {
     this.#filamentColours = colours;
     this.#modelMaterials.setFilaments(colours);
     this.#modelMaterials.setPrintVolume(printVolumeFromScene(scene?.printVolume));
+    if (this.#toolpaths.setMarkerColours(colours)) this.render();
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
@@ -1115,6 +1117,11 @@ export class Viewport {
   /** Shows the tool marker at vertex `vertex` of `toolpaths`, or hides it. */
   setToolMarker(toolpaths: Toolpaths, vertex: number | null) {
     this.#toolpaths.setMarker(toolpaths, vertex, this.#origin);
+    this.render();
+  }
+  /** The current plate's IMEX marker plan, Preview view type, translucent state and box switch. */
+  setImexMarkers(plan: PlateImexMarkerPlan | null, viewType: string, translucent: boolean, showBoxes: boolean) {
+    this.#toolpaths.setImexMarkers(plan, viewType, this.#filamentColours, translucent, showBoxes);
     this.render();
   }
   setPreviewView(view: ToolpathFilter) {

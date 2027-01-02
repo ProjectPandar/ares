@@ -63,6 +63,33 @@ pub(crate) fn effective_filament_type(
     display(value, shown)
 }
 
+/// `DynamicPrintConfig::get_filament_type` (`PrintConfig.cpp:10733-10800`) over composed
+/// project settings; empty when the filament type option is missing or empty.
+pub(crate) fn filament_type_display_for_settings(
+    settings: &crate::ProjectSettings,
+    id: usize,
+) -> String {
+    let types = &settings.filament.gcode.filament_type.0;
+    let Some(filament_type) = types
+        .get(id)
+        .or_else(|| types.first())
+        .filter(|t| !t.is_empty())
+    else {
+        return String::new();
+    };
+    let support = &settings.filament.gcode.filament_is_support.0;
+    let is_support = support
+        .get(id)
+        .or_else(|| support.first())
+        .is_some_and(|flag| flag.0);
+    let ids = &settings.project.gcode.filament_ids.0;
+    let filament_id = ids
+        .get(id)
+        .or_else(|| ids.first())
+        .filter(|id| !id.is_empty())
+        .map(String::as_str);
+    effective_filament_type(filament_id, filament_type, is_support).displayed
+}
 fn first_string_entry(value: Option<&Value>, key: &str) -> Result<String, SliceError> {
     let Some(value) = value else {
         return Ok(String::new());

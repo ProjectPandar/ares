@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { slicePlate } from "./actions";
+import { startSlice } from "./actions";
 import { liveValidationHasError } from "./liveValidation";
 import { useApp } from "./store";
 
@@ -54,7 +54,7 @@ function triggerAutoReslice() {
     return;
   }
   if (state.liveValidation?.plate === state.currentPlate && liveValidationHasError(state.liveValidation.result)) return;
-  void slicePlate();
+  void startSlice("plate");
 }
 
 /** `Plater::priv::schedule_auto_reslice_if_needed` (`Plater.cpp:11164-11238`). */

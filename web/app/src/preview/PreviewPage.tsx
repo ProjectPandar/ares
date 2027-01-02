@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   EXTRUSION_ROLES,
   type Scene,
@@ -7,7 +7,7 @@ import {
   type ViewerRenderSettings,
 } from "@ares-slicer/wasm";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { setPreview, slicePlate, stepLayers, stepTopLayer } from "../state/actions";
+import { setPreview, startSlice, stepLayers, stepTopLayer } from "../state/actions";
 import { allPlatesState } from "../state/allPlatesState";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
@@ -65,6 +65,7 @@ function useViewColors(
 
 /** The Preview tab pane: mounted for the application, hidden while Prepare is shown. */
 export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene | null }) {
+  const navigate = useNavigate();
   const scene = useApp((state) => state.scene);
   const currentPlate = useApp((state) => state.currentPlate);
   const slice = useApp((state) => state.slice);
@@ -135,6 +136,7 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
         colors={moves ?? colors}
         enabled={moves}
         view={live?.filter ?? view}
+        viewType={view.viewType}
         fit="objects"
       >
         {(scene?.plates.length ?? 0) > 1 && <PlateStrip />}
@@ -194,7 +196,14 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
             ) : (
               <div className="summary-empty">
                 Plate not sliced.{" "}
-                <button className="link-button" onClick={() => void slicePlate()}>
+                <button
+                  className="link-button"
+                  onClick={() =>
+                    void startSlice("plate").then((started) => {
+                      if (!started) void navigate({ to: "/prepare" });
+                    })
+                  }
+                >
                   Slice plate
                 </button>
               </div>

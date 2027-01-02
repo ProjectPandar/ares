@@ -266,6 +266,34 @@ export function nextPlateImexMode(choices: readonly string[], stored: string): s
   return choices[index < 0 ? 0 : (index + 1) % choices.length];
 }
 
+/**
+ * `IMEXModesCtrl::on_mode_removed` (`Tab.cpp:6264-6301`): resets every plate whose stored mode is
+ * one of the removed names to Primary, all under one `reset imex mode` snapshot (`PartPlate::reset_imex_mode`).
+ */
+export async function resetPlatesUsingImexModes(modes: readonly string[]) {
+  const { plater, plateImex, currentPlate } = useApp.getState();
+  if (!plater || modes.length === 0) return;
+  const affected = (plateImex?.plates ?? [])
+    .map((plate, index) => ({ index, stored: plate.stored }))
+    .filter(({ stored }) => stored !== "" && stored !== "primary" && modes.includes(stored));
+  if (affected.length === 0) return;
+  takeSnapshot("reset imex mode");
+  try {
+    let layout: PlaterLayout | null = null;
+    for (const { index } of affected) {
+      if (useApp.getState().plater !== plater) {
+        await discardSnapshot();
+        return;
+      }
+      layout = await plater.setPlateImexMode(index, "primary");
+    }
+    if (layout && useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+  } catch (error) {
+    await discardSnapshot();
+    throw error;
+  }
+}
+
 /** Sets one plate's stored IDEX/IQEX mode; one snapshot per actual change, named like `Plater::select_plate_by_hover_id`. */
 export async function setPlateImexMode(plate: number, mode: string) {
   const state = useApp.getState();

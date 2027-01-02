@@ -1,9 +1,8 @@
-import { type Toolpaths, VERTEX_VALUES } from "@ares-slicer/wasm";
+import { type PlateImexMarkerPlan, type Toolpaths } from "@ares-slicer/wasm";
 import * as THREE from "three";
-import { disposeTree } from "./dispose";
 import { buildOptionMarkers } from "./optionMarkers";
 import type { SharedGl } from "./sharedGl";
-import { buildToolMarker, placeToolMarker } from "./toolMarker";
+import { PreviewMarkers } from "./imexMarkers";
 import {
   applyEnabled,
   applyPreviewView,
@@ -19,7 +18,7 @@ export class ViewportToolpaths {
   readonly #scene: THREE.Scene;
   readonly #container: HTMLElement;
   #mesh: THREE.Mesh | null = null;
-  readonly #toolMarker = buildToolMarker();
+  readonly #markers: PreviewMarkers;
   #colors: Uint8Array | null = null;
   #previewView: ToolpathFilter | null = null;
 
@@ -27,7 +26,7 @@ export class ViewportToolpaths {
     this.#gl = gl;
     this.#scene = scene;
     this.#container = container;
-    scene.add(this.#toolMarker);
+    this.#markers = new PreviewMarkers(scene);
   }
 
   /**
@@ -49,9 +48,12 @@ export class ViewportToolpaths {
 
   /** A plate's G-code is in its own coordinates; the preview draws it on the current plate. */
   place(origin: readonly [number, number]) {
-    if (!this.#mesh) return;
-    this.#mesh.position.set(...origin, 0);
-    this.#mesh.updateMatrix();
+    this.#markers.setOrigin(origin);
+    if (this.#mesh) {
+      this.#mesh.position.set(...origin, 0);
+      this.#mesh.updateMatrix();
+    }
+    this.#markers.sync(this.#container);
   }
 
   set(toolpaths: Toolpaths | null, origin: readonly [number, number]) {
@@ -60,7 +62,8 @@ export class ViewportToolpaths {
       releaseToolpathMesh(this.#mesh);
     }
     this.#mesh = null;
-    this.#toolMarker.visible = false;
+    this.#markers.setToolpaths(toolpaths, origin);
+    this.#markers.sync(this.#container);
     delete this.#container.dataset.optionMarkers;
     delete this.#container.dataset.segmentSizes;
     delete this.#container.dataset.segmentGeometry;
@@ -100,13 +103,32 @@ export class ViewportToolpaths {
     return true;
   }
 
-  /** Shows the tool marker at vertex `vertex` of `toolpaths`, or hides it. */
+  /** Shows the tool marker and the current plate's IMEX secondary markers at vertex `vertex`. */
   setMarker(toolpaths: Toolpaths, vertex: number | null, origin: readonly [number, number]) {
-    this.#toolMarker.visible = vertex !== null;
-    if (vertex !== null) {
-      const [x, y, z] = toolpaths.values.subarray(vertex * VERTEX_VALUES.length);
-      placeToolMarker(this.#toolMarker, x + origin[0], y + origin[1], z);
-    }
+    this.#markers.setVertex(toolpaths, vertex, origin);
+    this.#markers.sync(this.#container);
+  }
+
+  /** The current plate's IMEX marker plan, Preview view type and translucent-toolpath state. */
+  setImexMarkers(
+    plan: PlateImexMarkerPlan | null,
+    viewType: string,
+    colours: readonly string[],
+    translucent: boolean,
+    showBoxes: boolean,
+  ) {
+    this.#markers.setPlan(plan);
+    this.#markers.setView(viewType, translucent);
+    this.#markers.setShowBoxes(showBoxes);
+    this.#markers.setColours(colours);
+    this.#markers.sync(this.#container);
+  }
+
+  /** Live filament colours for the ColorPrint marker colours. */
+  setMarkerColours(colours: readonly string[]): boolean {
+    const changed = this.#markers.setColours(colours);
+    this.#markers.sync(this.#container);
+    return changed;
   }
 
   setPreviewView(view: ToolpathFilter) {
@@ -119,7 +141,7 @@ export class ViewportToolpaths {
   }
 
   dispose() {
-    disposeTree(this.#toolMarker);
+    this.#markers.dispose();
     if (this.#mesh) releaseToolpathMesh(this.#mesh);
   }
 }
