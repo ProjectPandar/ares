@@ -143,7 +143,7 @@ test("e) save after c keeps the choices and reopening shows them", async ({ page
   ]);
 });
 
-test("f) P3 missing printer has empty filament boxes", async ({ page }) => {
+test("f) P3 missing printer names its filaments although none fits", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
@@ -158,7 +158,9 @@ test("f) P3 missing printer has empty filament boxes", async ({ page }) => {
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(combo(page, "Printer preset")).toHaveText("Bambu Lab Not Installed 0.4 nozzle(p3.3mf)");
   await expect(combo(page, "Process preset")).toHaveText("0.20mm Standard @BBL X1C");
-  for (let slot = 1; slot <= 3; slot++) await expect(combo(page, `Filament ${slot} preset`)).toHaveText("");
+  // The original window shows an empty box (or another entry's name); Ares shows the slot's real filtered name.
+  for (let slot = 1; slot <= 3; slot++)
+    await expect(combo(page, `Filament ${slot} preset`)).toHaveText("Bambu PLA Basic @BBL X1C");
   await expect(status(page)).toHaveText("Ready to slice");
 });
 
