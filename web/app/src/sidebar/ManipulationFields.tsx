@@ -23,6 +23,8 @@ export function CoordinateField({
   value,
   unit,
   disabled,
+  hideLabel,
+  hideUnit,
   onCommit,
 }: {
   name: string;
@@ -30,6 +32,8 @@ export function CoordinateField({
   value: number;
   unit: string;
   disabled: boolean;
+  hideLabel?: boolean;
+  hideUnit?: boolean;
   onCommit: (value: number) => void;
 }) {
   // GizmoObjectManipulation shows two decimals (`%.2f`).
@@ -43,7 +47,7 @@ export function CoordinateField({
   };
   return (
     <label className="manipulation-field">
-      <span>{label}</span>
+      {!hideLabel && <span>{label}</span>}
       <input
         className="option-field"
         aria-label={`${name} ${label}`}
@@ -56,7 +60,7 @@ export function CoordinateField({
           if (event.key === "Enter") commit();
         }}
       />
-      <span className="manipulation-unit">{unit}</span>
+      {!hideUnit && <span className="manipulation-unit">{unit}</span>}
     </label>
   );
 }
@@ -117,6 +121,66 @@ export function CoordinatesCombo({
         <option value="world">World</option>
         {!worldOnly && <option value="object">Object</option>}
       </select>
+    </div>
+  );
+}
+
+export type ManipulationRow = {
+  name: string;
+  values: readonly number[];
+  unit: string;
+  disabled: boolean;
+  onCommit: (axis: Axis, value: number) => void;
+  /** Reset button at the end of the row, shown only while it differs from its reset value. */
+  reset?: { label: string; show: boolean; onClick: () => void };
+};
+
+/** The original object-operations table (`GizmoObjectManipulation.cpp:755-1100`): one X/Y/Z header and one row per quantity. */
+export function ManipulationTable({ rows }: { rows: readonly ManipulationRow[] }) {
+  return (
+    <div className="manipulation-table">
+      <div className="manipulation-table-header" aria-hidden="true">
+        <span />
+        {AXES.map((label) => (
+          <span key={label} role="columnheader" className={`axis-${label.toLowerCase()}`}>
+            {label}
+          </span>
+        ))}
+        <span />
+      </div>
+      {rows.map((row) => (
+        <div key={row.name} className="manipulation-table-row" role="group" aria-label={row.name}>
+          <span role="rowheader" className="manipulation-table-name">
+            {row.name}
+          </span>
+          {AXES.map((label, axis) => (
+            <CoordinateField
+              key={label}
+              name={row.name}
+              label={label}
+              value={row.values[axis]}
+              unit={row.unit}
+              disabled={row.disabled}
+              hideLabel
+              hideUnit
+              onCommit={(value) => row.onCommit(axis as Axis, value)}
+            />
+          ))}
+          <span className="manipulation-table-end">
+            {row.reset?.show && (
+              <button
+                type="button"
+                className="side-button manipulation-reset"
+                disabled={row.disabled}
+                onClick={row.reset.onClick}
+              >
+                {row.reset.label}
+              </button>
+            )}
+            <span className="manipulation-unit">{row.unit}</span>
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

@@ -14,7 +14,7 @@ import { setCoordinateType, useApp } from "../state/store";
 import { lengthFromDisplay, lengthToDisplay, lengthUnit } from "../state/units";
 import { takeSnapshot } from "../state/undoRedo";
 import { GroupManipulation } from "./GroupManipulation";
-import { changes, CoordinatesCombo, Fields, type Axis } from "./ManipulationFields";
+import { changes, CoordinatesCombo, ManipulationTable, type Axis } from "./ManipulationFields";
 import { ObjectManipulationAlign } from "./ObjectManipulationAlign";
 import { Section } from "./Section";
 
@@ -86,90 +86,83 @@ export function ObjectManipulation() {
   const radians = (axis: Axis, degrees: number) =>
     [0, 1, 2].map((index) => (index === axis ? (degrees * Math.PI) / 180 : 0)) as [number, number, number];
   const currentFields = fields?.matrix === matrix && fields.coordinates === effective ? fields : null;
-  return (
-    <Section icon={<ObjectIcon />} title="Object operations">
-      <CoordinatesCombo value={effective} worldOnly={false} disabled={slicing} onChange={setCoordinateType} />
-      <div className="manipulation" role="group" aria-label="Rotate coordinates">
-        <span className="manipulation-title">Rotate</span>
-        <span className="manipulation-unit" data-testid="rotate-coordinates">
-          World
-        </span>
-      </div>
-      <Fields
-        name={world ? "Position" : "Relative"}
-        values={currentPosition.map((value) => lengthToDisplay(value, useInches))}
-        unit={unit}
-        disabled={disabled}
-        onCommit={(axis, value) => {
-          const mm = lengthFromDisplay(value, useInches);
-          if (changes(currentPosition[axis], mm)) void setInstancePosition(target, axis, mm, effective);
-        }}
-      />
-      <Fields
-        name="Rotate (relative)"
-        values={[0, 0, 0]}
-        unit="°"
-        disabled={disabled}
-        onCommit={(axis, degrees) => {
-          if (changes(0, degrees)) {
-            takeSnapshot();
-            void rotateInstance(target, radians(axis, degrees));
-          }
-        }}
-      />
-      {currentFields && (
-        <>
-          <Fields
-            name="Rotate (absolute)"
-            values={currentFields.degrees}
-            unit="°"
-            disabled={disabled}
-            onCommit={(axis, degrees) => {
+  const rows = [
+    {
+      name: world ? "Position" : "Relative",
+      values: currentPosition.map((value) => lengthToDisplay(value, useInches)),
+      unit,
+      disabled,
+      onCommit: (axis: Axis, value: number) => {
+        const mm = lengthFromDisplay(value, useInches);
+        if (changes(currentPosition[axis], mm)) void setInstancePosition(target, axis, mm, effective);
+      },
+    },
+    {
+      name: "Rotate (relative)",
+      values: [0, 0, 0],
+      unit: "°",
+      disabled,
+      onCommit: (axis: Axis, degrees: number) => {
+        if (changes(0, degrees)) {
+          takeSnapshot();
+          void rotateInstance(target, radians(axis, degrees));
+        }
+      },
+    },
+    ...(currentFields
+      ? [
+          {
+            name: "Rotate (absolute)",
+            values: currentFields.degrees,
+            unit: "°",
+            disabled,
+            onCommit: (axis: Axis, degrees: number) => {
               if (changes(currentFields.degrees[axis], degrees)) void setInstanceRotation(target, axis, degrees);
-            }}
-          />
-          <Fields
-            name="Scale"
-            values={currentFields.scale}
-            unit="%"
-            disabled={disabled}
-            onCommit={(axis, value) => {
+            },
+          },
+          {
+            name: "Scale",
+            values: currentFields.scale,
+            unit: "%",
+            disabled,
+            onCommit: (axis: Axis, value: number) => {
               if (value > 0 && changes(currentFields.scale[axis], value))
                 void setInstanceScale(target, { axis, value, uniform }, effective);
-            }}
-          />
-          {/* m_show_clear_scale (GizmoObjectManipulation.cpp:299); reset_scale_value sets each axis to 100. */}
-          {Math.hypot(...currentFields.scale.map((value) => value / 100 - 1)) > 0.001 && (
-            <button
-              type="button"
-              className="side-button manipulation-reset"
-              disabled={disabled}
-              onClick={() => void resetInstanceScale(target, uniform, effective)}
-            >
-              Reset scale
-            </button>
-          )}
-          <Fields
-            name="Size"
-            values={currentFields.size.map((value) => lengthToDisplay(value, useInches))}
-            unit={unit}
-            disabled={disabled}
-            onCommit={(axis, value) => {
+            },
+            reset: {
+              label: "Reset scale",
+              show: Math.hypot(...currentFields.scale.map((value) => value / 100 - 1)) > 0.001,
+              onClick: () => void resetInstanceScale(target, uniform, effective),
+            },
+          },
+          {
+            name: "Size",
+            values: currentFields.size.map((value) => lengthToDisplay(value, useInches)),
+            unit,
+            disabled,
+            onCommit: (axis: Axis, value: number) => {
               const mm = lengthFromDisplay(value, useInches);
               if (mm > 0 && changes(currentFields.size[axis], mm))
                 void setInstanceSize(target, { axis, value: mm, uniform }, effective);
-            }}
+            },
+          },
+        ]
+      : []),
+  ];
+  return (
+    <Section icon={<ObjectIcon />} title="Object operations">
+      <CoordinatesCombo value={effective} worldOnly={false} disabled={slicing} onChange={setCoordinateType} />
+      <ManipulationTable rows={rows} />
+      {currentFields && (
+        <label className="manipulation-toggle">
+          <input
+            type="checkbox"
+            checked={uniform}
+            disabled={disabled}
+            onChange={(event) => setUniform(event.target.checked)}
           />
-          <label className="manipulation-toggle">
-            <input
-              type="checkbox"
-              checked={uniform}
-              disabled={disabled}
-              onChange={(event) => setUniform(event.target.checked)}
-            />
-            Uniform scale
-          </label>
-        </>
+          Uniform scale
+        </label>
       )}
       <ObjectManipulationAlign object={object} disabled={slicing} coordinates={effective} />
     </Section>
