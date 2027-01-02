@@ -138,3 +138,39 @@ test("plate print sequence By Object shows the notice and drops only that plate"
   await ok(page);
   await expect(page.getByTestId("seq-print-info-notice")).toHaveCount(0);
 });
+
+test("switching a failed By Object plate to By Layer clears the plate error", async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page, LIST);
+  const rows = page.getByTestId("object-list").locator('.object-row[data-list-row^="object:"]');
+  const positionX = page.getByRole("textbox", { name: "Position X", exact: true });
+  const positionY = page.getByRole("textbox", { name: "Position Y", exact: true });
+  await rows.nth(0).locator(".object-name").click();
+  const aX = Number(await positionX.inputValue());
+  const aY = Number(await positionY.inputValue());
+  await rows.nth(1).locator(".object-name").click();
+  await positionX.fill(String(aX + 8));
+  await positionX.press("Enter");
+  await positionY.fill(String(aY));
+  await positionY.press("Enter");
+
+  await selectPlateRow(page, 1);
+  await openSettings(page, 1);
+  await sequence(page).selectOption("by object");
+  await ok(page);
+  await expect(page.getByTestId("seq-print-info-notice")).toBeVisible();
+  await action(page, "Slicing options").click();
+  await page.getByRole("menuitemradio", { name: "Slice all" }).click();
+  await action(page, "Slice all").click();
+  const statusBar = page.getByTestId("status");
+  await expect(statusBar).toContainText("Slicing failed:", { timeout: 120_000 });
+  await expect(statusBar).toContainText("too close to others");
+
+  await openSettings(page, 1);
+  await sequence(page).selectOption("by layer");
+  await ok(page);
+  await expect(statusBar).not.toContainText("Slicing failed:", { timeout: 20_000 });
+  await selectPlateRow(page, 2);
+  await selectPlateRow(page, 1);
+  await expect(statusBar).not.toContainText("Slicing failed:", { timeout: 20_000 });
+});
