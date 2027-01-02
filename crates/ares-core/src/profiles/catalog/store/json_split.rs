@@ -69,6 +69,10 @@ fn split_vendor_array(input: &str, start: usize) -> Option<(Vec<&str>, usize)> {
     }
 }
 
+pub(super) fn split_object_array(input: &str) -> Option<Vec<&str>> {
+    split_vendor_array(input, 0).map(|(list, _)| list)
+}
+
 pub(super) fn split_top_level_catalog_json(input: &str) -> Option<(Vec<&str>, &str)> {
     let bytes = input.as_bytes();
     let mut pos = skip_ws(bytes, 0);

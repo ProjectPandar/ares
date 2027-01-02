@@ -248,6 +248,33 @@ mod tests {
     }
 
     #[test]
+    fn changed_import_content_is_loaded_fresh() {
+        let vendor = vendor_b();
+        let base = json!({"vendors": [vendor.clone()], "imports": [{"profiles": [{"type": "process", "name": "User", "print_settings_id": "User", "version": "2.5.5.0", "from": "User", "layer_height": "0.2"}]}]}).to_string();
+        loaded_catalog(&base).unwrap();
+        let next = json!({"vendors": [vendor], "imports": [{"profiles": [{"type": "process", "name": "User", "print_settings_id": "User", "version": "2.5.5.0", "from": "User", "layer_height": "0.3"}]}]}).to_string();
+        assert_matches_fresh(&next);
+    }
+
+    #[test]
+    fn removed_import_is_not_kept() {
+        let vendor = vendor_b();
+        let base = json!({"vendors": [vendor.clone()], "imports": [{"profiles": [{"type": "process", "name": "User", "print_settings_id": "User", "version": "2.5.5.0", "from": "User"}]}]}).to_string();
+        loaded_catalog(&base).unwrap();
+        let next = json!({"vendors": [vendor], "imports": []}).to_string();
+        assert_matches_fresh(&next);
+    }
+
+    #[test]
+    fn added_import_child_of_installed_parent_is_loaded() {
+        let vendor = vendor_b();
+        let base = json!({"vendors": [vendor.clone()], "imports": []}).to_string();
+        loaded_catalog(&base).unwrap();
+        let next = json!({"vendors": [vendor], "imports": [{"profiles": [{"type": "process", "name": "User", "print_settings_id": "User", "version": "2.5.5.0", "from": "User", "inherits": "Vendor Process"}]}]}).to_string();
+        assert_matches_fresh(&next);
+    }
+
+    #[test]
     fn refresh_does_not_extend_bundle_of_other_text() {
         let old = catalog(json!([
             {"type": "process", "name": "Old", "print_settings_id": "Old", "version": "2.5.5.0", "from": "User"}

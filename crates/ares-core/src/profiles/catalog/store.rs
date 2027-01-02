@@ -25,21 +25,14 @@ pub(super) fn kind_name(kind: ProfileKind) -> &'static str {
     }
 }
 
-fn append_imports(base: &Catalog, imports_json: &str) -> Result<Catalog, SliceError> {
-    let imports: Vec<super::document::ImportedProfiles> =
-        serde_json::from_str(imports_json).map_err(invalid_json)?;
+fn append_imports(base: &Catalog, packages: &[&str]) -> Result<Catalog, SliceError> {
     let mut catalog = base.clone();
-    for package in imports {
+    for package_json in packages {
+        let package: super::document::ImportedProfiles =
+            serde_json::from_str(package_json).map_err(invalid_json)?;
         let from_bundle = package.bundle.is_some();
         for mut document in package.profiles {
             document.from_bundle = from_bundle;
-            let kind = ProfileKind::parse(&document.kind)?;
-            if catalog
-                .index
-                .contains_key(&(Scope::User, kind, document.name.clone()))
-            {
-                continue;
-            }
             catalog.push_import(document, None)?;
         }
     }
@@ -108,19 +101,27 @@ impl Catalog {
         Ok((resolved, admitted.parent.as_ref()))
     }
 
-    /// Extends a parsed catalog with the imports of a catalog text whose vendor
-    /// section is the same, instead of parsing the vendors again.
+    /// Extends a parsed catalog with the package imports appended to a catalog
+    /// text whose vendor section is the same and whose old imports are an
+    /// unchanged prefix of the new ones.
     pub(in crate::profiles) fn with_added_imports(
         old_json: &str,
         new_json: &str,
         base: &Catalog,
     ) -> Option<Result<Self, SliceError>> {
-        let (old_vendors, _) = json_split::split_top_level_catalog_json(old_json)?;
+        let (old_vendors, old_imports) = json_split::split_top_level_catalog_json(old_json)?;
         let (new_vendors, new_imports) = json_split::split_top_level_catalog_json(new_json)?;
         if old_vendors != new_vendors {
             return None;
         }
-        Some(append_imports(base, new_imports))
+        let old_packages = json_split::split_object_array(old_imports)?;
+        let new_packages = json_split::split_object_array(new_imports)?;
+        if new_packages.len() < old_packages.len()
+            || new_packages[..old_packages.len()] != old_packages[..]
+        {
+            return None;
+        }
+        Some(append_imports(base, &new_packages[old_packages.len()..]))
     }
 
     pub(in crate::profiles) fn from_json(input: &str) -> Result<Self, SliceError> {
