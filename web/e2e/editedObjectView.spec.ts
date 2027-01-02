@@ -2,11 +2,20 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { project, setView } from "./groupTransformPointer";
 import { importAppFixture, openApp } from "./platerOpsOracle";
 import { shownTab } from "./shownTab";
 
 const cube = fileURLToPath(new URL("../../tests/parity/stl-loaded-filament-ids-tower/cube20.stl", import.meta.url));
+const prism = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
+function blackPrism() {
+  const entries = unzipSync(readFileSync(prism));
+  const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"]!)) as Record<string, unknown>;
+  config.filament_colour = ["#000000"];
+  entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
+  return zipSync(entries) as Uint8Array<ArrayBuffer>;
+}
 const panel = (page: Page) => page.locator(".cut-panel");
 const viewport = (page: Page) => shownTab(page).getByTestId("viewport");
 
@@ -88,4 +97,15 @@ test("Support painting draws the edited object in the neutral grey of the origin
       return Math.max(...colour) - Math.min(...colour) < 8 && Math.max(...colour) > 120;
     })
     .toBe(true);
+});
+
+test("Brim ears draws its own near-black colour without the rendering lift or brightening", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "cut-prism.3mf", blackPrism());
+  await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
+  await setView(page, "Front");
+  await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Brim Ears", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Brim Ears", exact: true })).toBeVisible();
+  await expect.poll(async () => Math.max(...(await pixel(page, [135.5, 136, 5])))).toBeLessThan(70);
 });
