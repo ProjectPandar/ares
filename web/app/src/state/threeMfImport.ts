@@ -1,6 +1,6 @@
 import type { ImportedPreset, ProfileSelection, ThreeMfImportInfo } from "@ares-slicer/wasm";
 import { presetCatalog } from "./presetCatalog";
-import { overrideTokens } from "./presetSlice";
+import { overrideTokens, presetEdits } from "./presetSlice";
 import { FILAMENT_LIBRARY } from "./presets";
 import { slicer } from "./slicer";
 import { useApp } from "./store";
@@ -81,7 +81,12 @@ export async function currentThreeMfRequest() {
   let externalProfiles: ImportedPreset[] = [];
   let selection: ProfileSelection | null = null;
   const current = state.presetSelection;
-  const [catalogHandle, overrides] = await Promise.all([presetCatalog(), overrideTokens(state.overrides)]);
+  const edited = current?.process ? state.processDraft : state.overrides;
+  const [catalogHandle, overrides, edits] = await Promise.all([
+    presetCatalog(),
+    overrideTokens(edited),
+    current ? presetEdits() : Promise.resolve([]),
+  ]);
   if (current?.process && current.filaments.length > 0 && current.filaments.every(Boolean)) {
     selection = { machine: current.printer, process: current.process, filaments: current.filaments };
   } else if (!current && state.plater && state.file) {
@@ -134,11 +139,12 @@ export async function currentThreeMfRequest() {
       };
     }
   }
-  return { catalogHandle, overrides, selection, currentCatalog, externalProfiles };
+  return { catalogHandle, overrides, edits, selection, currentCatalog, externalProfiles };
 }
 
 export async function importThreeMf(bytes: Uint8Array, filename: string, strategy: number) {
-  const { catalogHandle, overrides, selection, currentCatalog, externalProfiles } = await currentThreeMfRequest();
+  const { catalogHandle, overrides, edits, selection, currentCatalog, externalProfiles } =
+    await currentThreeMfRequest();
   const imported = await slicer.importThreeMf(
     bytes,
     filename,
@@ -148,6 +154,7 @@ export async function importThreeMf(bytes: Uint8Array, filename: string, strateg
     {
       seed: 0,
       overrides,
+      ...(edits.length ? { preset_edits: edits } : {}),
       placement: "none",
       installed_filaments: [...useApp.getState().installedFilaments],
     },
