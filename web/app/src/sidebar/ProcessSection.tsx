@@ -60,7 +60,19 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
     presets: [...projectNames].map((name) => ({ name })),
   };
   const processGroups = (): PresetGroup[] => {
-    const base = compatibleGroups(compatible, "processes", importedNames(imports, "process"));
+    const base = compatibleGroups(
+      compatible && compatible.status === "done"
+        ? {
+            ...compatible,
+            presets: {
+              ...compatible.presets,
+              processes: compatible.presets.processes.filter((name) => !projectNames.has(name)),
+            },
+          }
+        : null,
+      "processes",
+      importedNames(imports, "process"),
+    );
     return projectGroup.presets.length ? [projectGroup, ...base] : base;
   };
   return (

@@ -63,7 +63,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
     if (!selection) return projectGroup.presets.length ? [projectGroup] : [{ title: "Project presets", presets }];
     if (compatible?.status !== "done") return projectGroup.presets.length ? [projectGroup] : [];
     const base = filamentGroups(
-      compatible.presets.filaments,
+      compatible.presets.filaments.filter((name) => !projectNames.has(name)),
       compatible.filamentInfo,
       user,
       installed,

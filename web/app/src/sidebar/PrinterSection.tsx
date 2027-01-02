@@ -67,7 +67,15 @@ export function PrinterSection({ settings, openTab }: { settings: ProjectSetting
   const printerModels = useApp((state) => state.printerModels);
   const printer =
     firstString(settings?.printer, "printer_settings_id") ?? firstString(settings?.project, "printer_settings_id");
-  const user = [...importedNames(imports, "machine")].map((name) => ({ name }));
+  const projectMachines = new Set<string>();
+  for (const bundle of imports) {
+    for (const profile of bundle.profiles) {
+      if (profile.type === "machine" && profile.from === "project") projectMachines.add(profile.name as string);
+    }
+  }
+  const user = [...importedNames(imports, "machine")]
+    .filter((name) => !projectMachines.has(name))
+    .map((name) => ({ name }));
   // PlaterPresetComboBox::update: system printers as their models (PresetComboBoxes.cpp:1238-1251), a
   // selected one shown by its model with the preset name as the tooltip (:1241-1244, 1265, 1486).
   const system = printerModels.map((name) => ({ name }));
