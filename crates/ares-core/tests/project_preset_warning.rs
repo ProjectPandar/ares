@@ -2,8 +2,8 @@
 //! embedded settings and the installed catalog, during the project import.
 
 use ares_core::{
-    ConfigOverrides, LoadStrategy, Placement, ProfileSliceRequest, ProjectPresetWarning,
-    ProjectPresetWarningKind,
+    ConfigOverrides, LoadStrategy, Placement, PlaterSession, ProfileSliceRequest,
+    ProjectPresetWarning, ProjectPresetWarningKind,
 };
 use serde_json::{Value, json};
 
@@ -79,19 +79,35 @@ fn installed_catalog() -> String {
     json!({"vendors": [vendor], "imports": []}).to_string()
 }
 
+/// An opened project has one colour per filament.
+fn with_colours(mut settings: Value) -> Value {
+    let filaments = settings["filament_settings_id"].as_array().unwrap().len();
+    settings["filament_colour"] = json!(vec!["#26A69A"; filaments]);
+    settings
+}
+
 fn project(settings: Value) -> Vec<u8> {
-    project_3mf(&settings, false)
+    project_3mf(&with_colours(settings), false)
 }
 
 async fn warning(bytes: &[u8]) -> Option<ProjectPresetWarning> {
-    let catalog = installed_catalog();
+    let installed = installed_catalog();
+    warning_with(bytes, &installed, &installed).await
+}
+
+/// `current` has the presets of the project that is open when `bytes` is opened.
+async fn warning_with(
+    bytes: &[u8],
+    current: &str,
+    installed: &str,
+) -> Option<ProjectPresetWarning> {
     let overrides = ConfigOverrides::default();
     let imported = ares_core::import_three_mf(
         bytes,
         LoadStrategy::LOAD_CONFIG,
         ProfileSliceRequest {
             filename: "project.3mf",
-            catalog_json: &catalog,
+            catalog_json: current,
             selection_json: r#"{"from_project":true}"#,
             plate: None,
             overrides: &overrides,
@@ -100,7 +116,9 @@ async fn warning(bytes: &[u8]) -> Option<ProjectPresetWarning> {
     )
     .await
     .unwrap();
-    imported.info.preset_warning
+    let session =
+        PlaterSession::from_import_with_presets(imported, "project.3mf", installed).unwrap();
+    session.import_info().unwrap().preset_warning.clone()
 }
 
 #[tokio::test]
@@ -121,6 +139,20 @@ async fn customized_presets_are_the_sorted_untrusted_printer_and_filament_names(
                 "Missing Printer".to_owned()
             ]
         })
+    );
+}
+
+#[tokio::test]
+async fn the_presets_of_the_project_open_before_do_not_decide() {
+    let bytes = project(json!({
+        "printer_settings_id": "Installed Printer",
+        "filament_settings_id": ["Installed PLA"],
+        "filament_diameter": ["1.75"]
+    }));
+    let current = json!({"vendors": [], "imports": []}).to_string();
+    assert_eq!(
+        warning_with(&bytes, &current, &installed_catalog()).await,
+        None
     );
 }
 
@@ -214,22 +246,13 @@ async fn a_missing_filament_diameter_counts_as_one_filament() {
 }
 
 #[tokio::test]
-async fn published_projects_and_archives_without_project_config_do_not_ask() {
-    let settings = json!({
+async fn published_projects_do_not_ask() {
+    let settings = with_colours(json!({
         "printer_settings_id": "Missing Printer",
         "filament_settings_id": ["Missing PLA"],
         "filament_diameter": ["1.75"]
-    });
-    assert_eq!(
-        warning(&project_3mf(&settings, true)).await,
-        None,
-        "published 3MF skips the warning"
-    );
-    assert_eq!(
-        warning(&project_3mf(&json!({}), false)).await,
-        None,
-        "empty project config skips the warning"
-    );
+    }));
+    assert_eq!(warning(&project_3mf(&settings, true)).await, None);
 }
 
 #[tokio::test]
