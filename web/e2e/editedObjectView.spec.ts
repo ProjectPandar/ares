@@ -145,5 +145,8 @@ test("A sunk object loses its below-bed geometry while a tool is open and keeps 
   await expect(panel(page)).toBeVisible();
   await expect.poll(orange).toBe(false);
   await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(viewport(page)).toHaveAttribute("data-sinking-contours", "1");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
+  await page.screenshot({ path: `${artifacts}sunk-white-band-top.png` });
+  await expect.poll(async () => (await ring()).every((value) => value > 200)).toBe(true);
 });

@@ -23,14 +23,14 @@ void main() {
   vec3 eyeNormal = normalize(normalMatrix * normal);
   float NdotL = max(dot(eyeNormal, LIGHT_TOP_DIR), 0.0);
   float diffuse = INTENSITY_AMBIENT + NdotL * LIGHT_TOP_DIFFUSE;
-  vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
-  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(viewPosition.xyz), reflect(-LIGHT_TOP_DIR, eyeNormal)), 0.0), LIGHT_TOP_SHININESS);
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(mvPosition.xyz), reflect(-LIGHT_TOP_DIR, eyeNormal)), 0.0), LIGHT_TOP_SHININESS);
   NdotL = max(dot(eyeNormal, LIGHT_FRONT_DIR), 0.0);
   diffuse += NdotL * LIGHT_FRONT_DIFFUSE;
   vIntensity = vec2(diffuse, specular);
   vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
   vWorldNormalZ = dot(normalize(worldNormalMatrix * normal), vec3(0.0, 0.0, 1.0));
-  gl_Position = projectionMatrix * viewPosition;
+  gl_Position = projectionMatrix * mvPosition;
   #include <clipping_planes_vertex>
 }
 `;
@@ -39,7 +39,6 @@ void main() {
 export const GOURAUD_FRAGMENT = `
 uniform vec4 uniformColor;
 uniform bool uUseCutColours;
-uniform bool uBedClip;
 uniform vec4 uCutPlane;
 uniform vec3 uCutUpper;
 uniform vec3 uCutLower;
@@ -60,7 +59,6 @@ const float EPSILON = 0.0001;
 
 void main() {
   #include <clipping_planes_fragment>
-  if (uBedClip && vWorldPos.z < -0.001) discard;
   vec4 color = uniformColor;
   if (slopeActive) {
     if (vWorldPos.z < 0.1 && vWorldPos.z > -0.1) {
@@ -164,7 +162,6 @@ export function gouraudMaterial(color: Rgba, transparent: boolean) {
     uniforms: {
       uniformColor: { value: new THREE.Vector4(...color) },
       uUseCutColours: { value: false },
-      uBedClip: { value: false },
       uCutPlane: { value: new THREE.Vector4(0, 0, 1, 0) },
       uCutUpper: { value: new THREE.Vector3(0, 1, 1) },
       uCutLower: { value: new THREE.Vector3(1, 0, 1) },

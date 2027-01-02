@@ -49,10 +49,9 @@ export class ModelMaterials {
   setClippingPlane(plane: THREE.Plane | null, source: "view" | "bed" = "view") {
     if (source === "bed") this.#bedClip = plane;
     else this.#viewClip = plane;
-    this.#clippingPlanes = this.#viewClip ? [this.#viewClip] : [];
+    this.#clippingPlanes = [this.#viewClip, this.#bedClip].filter((clip) => clip !== null);
     for (const material of [...this.#materials.values(), ...this.#xray.values()]) {
       material.clippingPlanes = this.#clippingPlanes;
-      if (material.uniforms?.uBedClip) material.uniforms.uBedClip.value = this.#bedClip !== null;
       material.needsUpdate = true;
     }
   }
@@ -79,7 +78,6 @@ export class ModelMaterials {
     }
     const material = gouraudMaterial(color, color[3] < 1);
     material.clippingPlanes = this.#clippingPlanes;
-    if (material.uniforms.uBedClip) material.uniforms.uBedClip.value = this.#bedClip !== null;
     this.#applyPrintVolume(material);
     this.#applyCutPlane(material);
     this.#materials.set(key, material);
