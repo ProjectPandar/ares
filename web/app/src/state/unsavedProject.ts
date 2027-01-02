@@ -108,7 +108,7 @@ export async function confirmPresetChanges(
     Object.values(filamentDrafts).some((edits) => Object.keys(edits).length > 0);
   const sections = await changedSections();
   if (sections.length === 0) {
-    if (hasDrafts) clearPresetDrafts();
+    if (hasDrafts && leave === "newproject") clearPresetDrafts();
     return true;
   }
   const catalog = await presetCatalog();
@@ -129,6 +129,7 @@ export async function confirmPresetChanges(
     await keepSections(sections, result.selected);
     return true;
   }
-  clearPresetDrafts();
+  // Discard keeps the edits when a project is opened (GUI_App.cpp:9358-9391); New Project resets them (:9410-9453).
+  if (result.action === "save" || leave === "newproject") clearPresetDrafts();
   return true;
 }
