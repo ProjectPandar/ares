@@ -57,6 +57,7 @@ import { ProjectDropDialog } from "./ProjectDropDialog";
 import { TabBar, TitleBar } from "./TopBar";
 
 const SetupWizard = lazy(() => import("../wizard/SetupWizard").then((module) => ({ default: module.SetupWizard })));
+const EditGcodeDialog = lazy(() => import("./EditGcodeDialog").then((module) => ({ default: module.EditGcodeDialog })));
 
 const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
 
@@ -76,6 +77,8 @@ export function Shell() {
   const calibrationDialog = useApp((state) => state.calibrationDialog);
   const flushingVolumesDialog = useApp((state) => state.flushingVolumesDialog);
   const plateSequencesDialog = useApp((state) => state.plateSequencesDialog);
+  const editGcode = useApp((state) => state.editGcode);
+  const gcodeWarning = useApp((state) => state.gcodeWarning);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const tipsOpen = useApp((state) => state.dailyTipsOpen);
@@ -257,6 +260,16 @@ export function Shell() {
       <UnsavedChangesDialog />
       <NoticeDialog />
       <ConfirmDialog />
+      {editGcode && (
+        <Suspense fallback={null}>
+          <EditGcodeDialog key={editGcode.key} />
+        </Suspense>
+      )}
+      <MessageDialog
+        label={gcodeWarning?.title ?? "Reserved keywords"}
+        message={gcodeWarning?.message ?? null}
+        onClose={() => useApp.setState({ gcodeWarning: null })}
+      />
       <SpiralVaseDialog />
       {calibrationDialog === "temperature" && <TemperatureCalibrationDialog />}
       {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}

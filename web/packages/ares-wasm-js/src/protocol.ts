@@ -583,6 +583,18 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerFree"; sessionId: number }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
+  | { id: number; kind: "customGcodePlaceholders"; key: string }
+  | { id: number; kind: "customGcodeOptionPlaceholders"; keys: string }
+  | { id: number; kind: "customGcodePresetOptionKeys"; presetKind: "process" | "filament" | "machine" }
+  | { id: number; kind: "customGcodeFullConfigDefaultKeys" }
+  | {
+      id: number;
+      kind: "insertCustomGcodePlaceholder";
+      text: string;
+      cursor: number;
+      value: string;
+    }
+  | { id: number; kind: "customGcodeWarning"; title: string; gcode: string; isBbl: boolean }
   | ConfigRuleWorkerRequest
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }
   | { id: number; kind: "encodeConfigValues"; entries: [string, ConfigValue][] }

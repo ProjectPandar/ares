@@ -1,0 +1,242 @@
+.edit-gcode-dialog {
+  --width: 1040px;
+  height: min(720px, calc(100% - 36px));
+  display: flex;
+  flex-direction: column;
+}
+.edit-gcode-dialog .edit-gcode-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 12px 16px 8px;
+  overflow: hidden;
+}
+.edit-gcode-caption {
+  flex: none;
+  margin-bottom: 8px;
+  color: var(--text);
+}
+.edit-gcode-panes {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 10px;
+}
+.edit-gcode-side {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 224px;
+  min-width: 0;
+  min-height: 0;
+  gap: 6px;
+}
+.edit-gcode-search {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+.edit-gcode-search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.edit-gcode-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--field);
+  font:
+    12px/1.45 ui-monospace,
+    monospace;
+  color: var(--text);
+  padding: 2px 0;
+}
+.edit-gcode-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 21px;
+  padding-right: 4px;
+  white-space: nowrap;
+  cursor: default;
+  outline: none;
+}
+.edit-gcode-row.selected {
+  background: var(--accent-soft);
+}
+.edit-gcode-row:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.edit-gcode-expander {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  font:
+    10px/1 ui-monospace,
+    monospace;
+  cursor: pointer;
+}
+.edit-gcode-row .orca-icon {
+  flex: none;
+}
+.edit-gcode-row-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.edit-gcode-hit {
+  background: #009688;
+  color: #fff;
+}
+.edit-gcode-add {
+  flex: none;
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--field);
+  color: var(--text-dim);
+  font:
+    15px/1 ui-monospace,
+    monospace;
+  cursor: pointer;
+}
+.edit-gcode-add:not(:disabled):hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.edit-gcode-add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.edit-gcode-editor {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--field);
+  color: var(--text);
+  font:
+    12px/1.45 ui-monospace,
+    monospace;
+  white-space: pre;
+  overflow: auto;
+}
+.edit-gcode-editor:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.edit-gcode-detail {
+  flex: none;
+  min-height: 56px;
+  padding: 8px 2px 0;
+  overflow: hidden;
+}
+.edit-gcode-detail-label {
+  font-weight: 700;
+  line-height: 1.35;
+}
+.edit-gcode-detail-tooltip {
+  margin-top: 6px;
+  color: var(--text);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.option-edit-code {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+.option-row.full > .option-edit-code {
+  align-self: flex-start;
+}
+.dialog .optgroup .option-row:has(> .option-edit-code) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.dialog .optgroup .option-row:has(> .option-edit-code) > .option-edit-code {
+  align-self: flex-start;
+  order: 1;
+}
+.dialog .optgroup .option-row:has(> .option-edit-code) > .option-value {
+  order: 2;
+  width: 100%;
+}
+.dialog .optgroup .option-row:has(> .option-edit-code) > .option-label {
+  order: 0;
+}
+.option-edit-code:not(:disabled):hover {
+  border-color: var(--accent);
+}
+.option-edit-code:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (max-width: 640px) {
+  .edit-gcode-dialog {
+    height: calc(100% - 20px);
+  }
+  .edit-gcode-panes {
+    flex-direction: column;
+  }
+  .edit-gcode-side {
+    flex: 0 1 42%;
+    width: auto;
+  }
+  .edit-gcode-search {
+    height: 44px;
+  }
+  .edit-gcode-row {
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .edit-gcode-expander {
+    height: 44px;
+    width: 24px;
+    font-size: 12px;
+  }
+  .edit-gcode-add {
+    align-self: flex-start;
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
+  }
+  .edit-gcode-editor {
+    flex: 1 1 0;
+    font-size: 13px;
+  }
+  .option-edit-code {
+    width: 44px;
+    height: 44px;
+  }
+}

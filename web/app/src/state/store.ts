@@ -52,6 +52,7 @@ import type { TextureImportDialogState } from "./textureImport";
 import type { PrimitivePrompt } from "./primitiveSize";
 import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 import type { ArchivePrompt } from "./zipArchive";
+import type { EditGcodePrompt, GcodeWarning } from "./editGcode";
 
 export type Theme = "dark" | "light";
 
@@ -328,6 +329,8 @@ export interface AppState {
   textureImportDialog: TextureImportDialogState | null;
   partMessage: string | null;
   listSelectionConflict: string | null;
+  editGcode: EditGcodePrompt | null;
+  gcodeWarning: GcodeWarning | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
   installedPrinters: InstalledPrinters;
@@ -484,6 +487,8 @@ export const useApp = create<AppState>(() => ({
   textureImportDialog: null,
   partMessage: null,
   listSelectionConflict: null,
+  editGcode: null,
+  gcodeWarning: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,
   vendors: installedVendors(storedConfig.installedPrinters),

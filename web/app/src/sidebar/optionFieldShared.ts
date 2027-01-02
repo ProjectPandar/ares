@@ -1,5 +1,6 @@
 import type { ConfigOptionDef, ConfigOptionType, OptionValue } from "@ares-slicer/wasm";
 import { setOverride, showFieldError } from "../state/actions";
+import { notifyGcodeWrite } from "../state/editGcode";
 
 export interface FieldProps {
   def: ConfigOptionDef;
@@ -50,7 +51,12 @@ export function slotElement(value: OptionValue, original: unknown) {
 }
 
 /** Stores `value`, or reverts it with `undefined`; a vector slot edit stores the vector. */
-export function write(
+export function write(props: FieldProps, value: OptionValue | undefined) {
+  writeField(props, value);
+  notifyGcodeWrite(props.def.key, value);
+}
+
+function writeField(
   { def, original, vector, onWrite, onEdit, modelTarget }: FieldProps,
   value: OptionValue | undefined,
 ) {

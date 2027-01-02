@@ -9,9 +9,15 @@ import init, {
   type ZipArchiveHandle,
   allPlatesStats,
   BedShapeSession,
+  customGcodeFullConfigDefaultKeys,
+  customGcodeOptionPlaceholders,
+  customGcodePlaceholders,
+  customGcodePresetOptionKeys,
+  customGcodeWarning,
   exportPlateSlicedFile,
   filamentTypeDisplay,
   guideModels,
+  insertCustomGcodePlaceholder,
   optionScopes,
   orcaSlicerVersion,
   parseLayerRangeBound,
@@ -128,6 +134,20 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "filamentTypeDisplay":
       return [filamentTypeDisplay(request.config, request.slot), []];
+    case "customGcodePlaceholders":
+      return [JSON.parse(customGcodePlaceholders(request.key)), []];
+    case "customGcodeOptionPlaceholders":
+      return [JSON.parse(customGcodeOptionPlaceholders(request.keys)), []];
+    case "customGcodePresetOptionKeys":
+      return [JSON.parse(customGcodePresetOptionKeys(request.presetKind)), []];
+    case "customGcodeFullConfigDefaultKeys":
+      return [JSON.parse(customGcodeFullConfigDefaultKeys()), []];
+    case "insertCustomGcodePlaceholder":
+      return [JSON.parse(insertCustomGcodePlaceholder(request.text, request.cursor, request.value)), []];
+    case "customGcodeWarning": {
+      const warning = customGcodeWarning(request.title, request.gcode, request.isBbl);
+      return [typeof warning === "string" ? JSON.parse(warning) : null, []];
+    }
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
     case "allPlatesStats":

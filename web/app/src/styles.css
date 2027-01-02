@@ -19,6 +19,7 @@
 @import "./styles/previewLegend.css";
 @import "./styles/dialogs.css";
 @import "./styles/dialogPanels.css";
+@import "./styles/editGcode.css";
 @import "./styles/preferences.css";
 
 @import "./styles/calibration.css";

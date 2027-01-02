@@ -14,7 +14,7 @@ mod filament_slots;
 mod guide;
 mod handle;
 mod includes;
-pub(crate) use includes::is_print_option;
+pub(crate) use includes::{is_print_option, preset_option_keys};
 mod installed_printers;
 mod lazy_handle;
 mod model_info;
