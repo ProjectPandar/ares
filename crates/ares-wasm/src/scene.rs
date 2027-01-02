@@ -1,7 +1,7 @@
 //! Scene data for the browser plater (`GLCanvas3D` volumes / `3DBed`):
 //! project or STL meshes as flat buffers plus JSON metadata.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ares_core::{ModelFileInfo, Project, ProjectObject, SliceError};
 mod model;
@@ -154,7 +154,7 @@ pub(super) fn pack_project_scene(
         calibration_edits,
     } = extras;
     let include_settings = format == "3mf" || filament_slots.is_some();
-    let mut counted = BTreeMap::new();
+    let mut counted = BTreeSet::new();
     let mut total_vertices = 0usize;
     let mut total_triangles = 0usize;
     for volume in project.objects().iter().flat_map(|object| object.volumes()) {
@@ -165,7 +165,7 @@ pub(super) fn pack_project_scene(
             mesh.triangles().as_ptr() as usize,
             mesh.triangles().len(),
         );
-        if counted.insert(key, ()).is_none() {
+        if counted.insert(key) {
             total_vertices += mesh.vertices().len();
             total_triangles += mesh.triangles().len();
         }
