@@ -23,6 +23,8 @@ mod object_emission_cases;
 mod orca_job_appdir;
 #[path = "orca_parity/standalone_thin_gap_fill.rs"]
 mod standalone_thin_gap_fill;
+#[path = "orca_parity/zaa_shrink_contour.rs"]
+mod zaa_shrink_contour;
 
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
