@@ -15,16 +15,24 @@ pub(super) fn format_hex([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 
-/// `blend_color_multi` (`FilamentMixer.cpp:124-170`) of two colours: the measured table's colour, else the
+/// `blend_color_multi` (`FilamentMixer.cpp:124-170`): the measured table's colour, else the
 /// polynomial blend accumulated pairwise. A colour that does not parse is 128,128,128.
-pub(crate) fn blend_color_multi(colours: [&str; 2], weights: [i32; 2]) -> String {
-    let names: Vec<String> = colours.iter().map(|colour| (*colour).to_owned()).collect();
-    if let Some(measured) = measured::lookup_measured_blend_color(&names, &weights) {
-        return measured;
+pub(crate) fn blend_color_multi(colours: &[&str], weights: &[i32]) -> String {
+    if colours.len() >= 2 && colours.len() == weights.len() {
+        let names: Vec<String> = colours.iter().map(|colour| (*colour).to_owned()).collect();
+        if let Some(measured) = measured::lookup_measured_blend_color(&names, weights) {
+            return measured;
+        }
+    }
+    if colours.is_empty() {
+        return "#000000".to_owned();
+    }
+    if colours.len() == 1 {
+        return format_hex(parse_hex(colours[0]).unwrap_or([128; 3]));
     }
     let mut rgb = [128; 3];
     let mut accumulated = 0;
-    for (colour, weight) in colours.into_iter().zip(weights) {
+    for (colour, &weight) in colours.iter().zip(weights) {
         if weight <= 0 {
             continue;
         }
@@ -39,9 +47,10 @@ pub(crate) fn blend_color_multi(colours: [&str; 2], weights: [i32; 2]) -> String
         }
     }
     if accumulated == 0 {
-        return "#000000".to_owned();
+        "#000000".to_owned()
+    } else {
+        format_hex(rgb)
     }
-    format_hex(rgb)
 }
 
 /// `format_mixed_components` (`FilamentMixer.cpp:433-442`).

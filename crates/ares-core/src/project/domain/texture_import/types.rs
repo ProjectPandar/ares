@@ -107,6 +107,14 @@ pub enum FilamentKind {
     NewMixed,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AutoMixMode {
+    #[default]
+    Cmyw,
+    Rybw,
+}
+
 /// An existing project filament as the dialog sees it: RGBA colour, the
 /// palette string written by the project and its kind
 /// (`TextureImportDialog.cpp:1755-1774`).
@@ -116,6 +124,9 @@ pub struct ExistingFilament {
     pub color: [f32; 4],
     pub hex: String,
     pub kind: FilamentKind,
+    pub preset: String,
+    pub components: Vec<usize>,
+    pub ratios: Vec<i32>,
 }
 
 /// The dialog's baseline mapping after `do_auto_match`, virtual compaction and
@@ -127,9 +138,15 @@ pub struct TexturedMatchState {
     pub colors: Vec<[f32; 4]>,
     pub hexes: Vec<String>,
     pub kinds: Vec<FilamentKind>,
+    pub names: Vec<String>,
+    pub presets: Vec<String>,
+    pub mixed_components: Vec<Vec<usize>>,
+    pub mixed_ratios: Vec<Vec<i32>>,
     pub display_numbers: Vec<usize>,
     pub matches: Vec<FilamentMatch>,
     pub dropped: bool,
+    pub auto_mix_applied: bool,
+    pub auto_mix_mode: AutoMixMode,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -1,22 +1,16 @@
 //! `TexturePainting.cpp:468-615` and `TextureImportDialog.cpp:3468-3612`:
 //! filament matching, virtual filaments and applying the painted mesh.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use super::{
     ExistingFilament, FilamentKind, FilamentMatch, PaintedMesh, TexturedMatchState,
-    color::calc_rgb_color_difference_by_ciede2000,
+    state::{
+        add_entry, compact_used_virtual_filaments, compute_delta_e, compute_display_numbers,
+        hex_of_rgb, is_physical, normalize_hex, preset_label,
+    },
 };
 use crate::{Point3d, ProjectVolume, project::facets_annotation::FacetsAnnotation};
-
-fn compute_delta_e(rgb: [u8; 3], rgba: [f32; 4]) -> f64 {
-    let other = [
-        (rgba[0] * 255.0_f32) as u8,
-        (rgba[1] * 255.0_f32) as u8,
-        (rgba[2] * 255.0_f32) as u8,
-    ];
-    calc_rgb_color_difference_by_ciede2000(rgb, other)
-}
 
 fn match_clusters_to_filaments(
     cluster_colors: &[[u8; 3]],
@@ -48,10 +42,6 @@ fn match_clusters_to_filaments(
         .collect()
 }
 
-fn hex_of_rgb(color: [u8; 3]) -> String {
-    format!("#{:02X}{:02X}{:02X}", color[0], color[1], color[2])
-}
-
 fn add_virtual(
     state: &mut TexturedMatchState,
     dropped: &mut bool,
@@ -61,16 +51,14 @@ fn add_virtual(
         *dropped = true;
         return None;
     }
-    let index = state.colors.len();
-    state.colors.push([
-        f32::from(color[0]) / 255.0_f32,
-        f32::from(color[1]) / 255.0_f32,
-        f32::from(color[2]) / 255.0_f32,
-        1.0,
-    ]);
-    state.hexes.push(hex_of_rgb(color));
-    state.kinds.push(FilamentKind::NewPhysical);
-    Some(index)
+    Some(add_entry(
+        state,
+        FilamentKind::NewPhysical,
+        hex_of_rgb(color),
+        String::new(),
+        Vec::new(),
+        Vec::new(),
+    ))
 }
 
 fn closest_filament(state: &TexturedMatchState, color: [u8; 3]) -> Option<usize> {
@@ -88,13 +76,16 @@ fn closest_filament(state: &TexturedMatchState, color: [u8; 3]) -> Option<usize>
 
 fn find_virtual_by_color(state: &TexturedMatchState, color: [u8; 3]) -> Option<usize> {
     let hex = hex_of_rgb(color);
-    state
-        .hexes
-        .iter()
-        .enumerate()
-        .skip(state.existing_count)
-        .find(|(_, candidate)| candidate.as_str() == hex)
-        .map(|(index, _)| index)
+    (state.existing_count..state.colors.len()).find(|&index| {
+        state
+            .hexes
+            .get(index)
+            .is_some_and(|candidate| candidate == &hex)
+            && state
+                .kinds
+                .get(index)
+                .is_some_and(|&kind| is_physical(kind))
+    })
 }
 
 fn resolve_filament_index(
@@ -145,9 +136,32 @@ pub fn do_auto_match(
         colors: existing.iter().map(|filament| filament.color).collect(),
         hexes: existing
             .iter()
-            .map(|filament| filament.hex.clone())
+            .map(|filament| normalize_hex(&filament.hex))
             .collect(),
         kinds: existing.iter().map(|filament| filament.kind).collect(),
+        names: existing
+            .iter()
+            .enumerate()
+            .map(|(index, filament)| {
+                if filament.preset.is_empty() {
+                    format!("Filament {}", index + 1)
+                } else {
+                    preset_label(&filament.preset)
+                }
+            })
+            .collect(),
+        presets: existing
+            .iter()
+            .map(|filament| filament.preset.clone())
+            .collect(),
+        mixed_components: existing
+            .iter()
+            .map(|filament| filament.components.clone())
+            .collect(),
+        mixed_ratios: existing
+            .iter()
+            .map(|filament| filament.ratios.clone())
+            .collect(),
         ..TexturedMatchState::default()
     };
     if cluster_colors.is_empty() {
@@ -194,95 +208,6 @@ pub fn do_auto_match(
         .matches
         .sort_by_key(|matching| (matching.filament_index.is_none(), matching.filament_index));
     state
-}
-
-/// `compact_used_virtual_filaments` (`TextureImportDialog.cpp:2801-2976`)
-/// and `compute_display_numbers` (`:2977-3023`) over the subset used here:
-/// existing entries (physical or mixed) are fixed, unused new entries are
-/// removed and matches are remapped.
-pub fn compact_used_virtual_filaments(state: &mut TexturedMatchState) {
-    compact_used_virtuals(state);
-    recompute_match_colors(state);
-    state.display_numbers = compute_display_numbers(state);
-}
-
-fn recompute_match_colors(state: &mut TexturedMatchState) {
-    for matching in &mut state.matches {
-        let Some(index) = matching.filament_index else {
-            continue;
-        };
-        let color = state.colors[index];
-        matching.filament_color = color;
-        matching.delta_e = if index >= state.existing_count {
-            0.0
-        } else {
-            compute_delta_e(matching.cluster_color, color)
-        };
-    }
-}
-
-fn compute_display_numbers(state: &TexturedMatchState) -> Vec<usize> {
-    let mut result = vec![0usize; state.kinds.len()];
-    let mut next = 1usize;
-    for kind in [
-        FilamentKind::ExistingPhysical,
-        FilamentKind::NewPhysical,
-        FilamentKind::ExistingMixed,
-        FilamentKind::NewMixed,
-    ] {
-        for (index, &entry_kind) in state.kinds.iter().enumerate() {
-            if entry_kind != kind {
-                continue;
-            }
-            if let Some(slot) = result.get_mut(index) {
-                *slot = next;
-                next += 1;
-            }
-        }
-    }
-    result
-}
-
-fn compact_used_virtuals(state: &mut TexturedMatchState) {
-    if state.matches.is_empty() {
-        return;
-    }
-    let mut used: BTreeSet<usize> = BTreeSet::new();
-    for matching in &state.matches {
-        if let Some(index) = matching.filament_index
-            && index >= state.existing_count
-            && index < state.colors.len()
-        {
-            used.insert(index);
-        }
-    }
-    if used.len() == state.colors.len().saturating_sub(state.existing_count) {
-        return;
-    }
-    let existing_count = state.existing_count.min(state.colors.len());
-    let mut colors = state.colors[..existing_count].to_vec();
-    let mut hexes = state.hexes[..existing_count].to_vec();
-    let mut kinds = state.kinds.get(..existing_count).map_or_else(
-        || vec![FilamentKind::ExistingPhysical; existing_count],
-        |k| k.to_vec(),
-    );
-    let mut remap = BTreeMap::new();
-    for old_index in used {
-        remap.insert(old_index, colors.len());
-        colors.push(state.colors[old_index]);
-        hexes.push(state.hexes[old_index].clone());
-        kinds.push(state.kinds[old_index]);
-    }
-    for matching in &mut state.matches {
-        if let Some(index) = matching.filament_index
-            && index >= state.existing_count
-        {
-            matching.filament_index = remap.get(&index).copied();
-        }
-    }
-    state.colors = colors;
-    state.hexes = hexes;
-    state.kinds = kinds;
 }
 
 /// A filament popup pick: sets the row target in the engine state.

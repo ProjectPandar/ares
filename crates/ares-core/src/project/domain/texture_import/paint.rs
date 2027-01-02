@@ -252,12 +252,9 @@ pub(super) fn face_colors_to_painting_with_cancel(
                 "Adaptive vertex-color split failed.".into(),
             ));
         };
-        return Ok(TextureComputeOutcome::Painted(PaintedMesh {
-            vertices,
-            indices,
-            face_colors: colors,
-            cluster_colors: centers,
-        }));
+        return Ok(TextureComputeOutcome::Painted(
+            super::generic::extract_painted_mesh(vertices, indices, colors),
+        ));
     }
     let mut vertices = mesh.vertices.clone();
     let mut faces = mesh.indices.clone();

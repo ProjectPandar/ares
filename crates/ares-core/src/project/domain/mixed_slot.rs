@@ -10,9 +10,10 @@ impl Project {
     pub(crate) fn apply_mixed_edit(&mut self, edit: MixedEdit) -> Result<(), SliceError> {
         let slots = self.filament_slots();
         let colour = blend_color_multi(
-            edit.components
+            &edit
+                .components
                 .map(|slot| slots[slot as usize - 1].colour.as_str()),
-            edit.ratios,
+            &edit.ratios,
         );
         let mut raw = self.documents.project_settings_raw.clone();
         for (key, value, grown) in [

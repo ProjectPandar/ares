@@ -5,26 +5,33 @@
 mod aabb;
 mod apply;
 mod color;
+mod decompose;
 mod generic;
 mod glb;
 mod load;
+mod mix;
 mod paint;
 mod png;
 mod projection;
 mod repair;
 mod smooth;
+mod state;
 mod texture;
 mod types;
 
-pub use apply::{
-    apply_painted_mesh_to_volume, compact_used_virtual_filaments, do_auto_match, retarget_match,
+pub use apply::{apply_painted_mesh_to_volume, do_auto_match, retarget_match};
+pub use decompose::{
+    DecomposeComponentState, DecomposeDialogState, DecomposeModeState, DecomposeTypeOption,
+    apply_decomposed_mixed, decompose_dialog_state,
 };
 pub use glb::load_glb_textured_mesh;
 pub use load::{load_model_texture, load_obj_textured_mesh, load_obj_textured_mesh_with_resources};
+pub use mix::{add_material, auto_mix, reset_auto_mix};
 pub use paint::face_colors_to_painting;
+pub use state::compact_used_virtual_filaments;
 pub use texture::{decode_texture_rgba, original_face_colors, texture_to_painting};
 pub use types::{
-    ExistingFilament, FilamentKind, FilamentMatch, MeshRepairDecision, PaintedMesh,
+    AutoMixMode, ExistingFilament, FilamentKind, FilamentMatch, MeshRepairDecision, PaintedMesh,
     TextureComputeOutcome, TextureImage, TexturePaintingSettings, TexturedMatchState, TexturedMesh,
 };
 

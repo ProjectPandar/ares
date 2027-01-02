@@ -116,13 +116,14 @@ pub(crate) enum SlotChange {
         replacement: Option<i32>,
     },
 }
-/// The slot an insert adds: a physical filament of a palette colour, or a mixed filament of two physical slots.
+/// The slot an insert adds: a physical filament of a palette colour, or a mixed filament of two or three physical slots.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum NewSlot {
     Physical(&'static str),
     Mixed {
-        components: [i32; 2],
-        ratios: [i32; 2],
+        components: [i32; 3],
+        ratios: [i32; 3],
+        count: usize,
     },
 }
 impl NewSlot {
@@ -149,22 +150,34 @@ impl NewSlot {
     pub(crate) fn colour(self, slots: &[FilamentSlot]) -> String {
         match self {
             Self::Physical(colour) => colour.to_owned(),
-            Self::Mixed { components, ratios } => blend_color_multi(
-                components.map(|slot| slots[slot as usize - 1].colour.as_str()),
+            Self::Mixed {
+                components,
                 ratios,
-            ),
+                count,
+            } => {
+                let colours: Vec<&str> = components[..count]
+                    .iter()
+                    .map(|slot| slots[*slot as usize - 1].colour.as_str())
+                    .collect();
+                blend_color_multi(&colours, &ratios[..count])
+            }
         }
     }
 
     /// The mixed keys `create_mixed_filament_from_result` writes; the gradient keys keep their defaults.
     pub(crate) fn mixed_value(self, key: &str) -> Option<String> {
-        let Self::Mixed { components, ratios } = self else {
+        let Self::Mixed {
+            components,
+            ratios,
+            count,
+        } = self
+        else {
             return None;
         };
         match key {
             "filament_is_mixed" => Some("1".to_owned()),
-            "filament_mixed_components" => Some(format_mixed_components(&components)),
-            "filament_mixed_sublayer_ratios" => Some(format_mixed_ratios(&ratios)),
+            "filament_mixed_components" => Some(format_mixed_components(&components[..count])),
+            "filament_mixed_sublayer_ratios" => Some(format_mixed_ratios(&ratios[..count])),
             _ => None,
         }
     }
@@ -352,7 +365,11 @@ impl PlaterSession {
                 SlotChange::Insert {
                     at: count,
                     count,
-                    slot: NewSlot::Mixed { components, ratios },
+                    slot: NewSlot::Mixed {
+                        components: [components[0], components[1], 0],
+                        ratios: [ratios[0], ratios[1], 0],
+                        count: 2,
+                    },
                 }
             }
             FilamentSlotEdit::Delete { slot } if view.can_remove && physical(slot) => {

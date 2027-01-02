@@ -51,6 +51,40 @@ impl PlaterSession {
         Ok(())
     }
 
+    fn add_custom_mixed_filament(
+        &mut self,
+        components: &[i32],
+        ratios: &[i32],
+    ) -> Result<(), SliceError> {
+        if components.len() < 2
+            || components.len() > 3
+            || components.len() != ratios.len()
+            || self.filament_slots().slots.len() >= 32
+        {
+            return Err(SliceError::InvalidInput(
+                "The mixed filament does not fit the project.".into(),
+            ));
+        }
+        let mut component_array = [0i32; 3];
+        let mut ratio_array = [0i32; 3];
+        component_array[..components.len()].copy_from_slice(components);
+        ratio_array[..ratios.len()].copy_from_slice(ratios);
+        let count = self.filament_slots().slots.len() as i32 + 1;
+        let change = SlotChange::Insert {
+            at: count,
+            count,
+            slot: NewSlot::Mixed {
+                components: component_array,
+                ratios: ratio_array,
+                count: components.len(),
+            },
+        };
+        self.project.apply_slot_options(change)?;
+        self.remap_slot_change(change);
+        self.slot_changes.push(SlotEdit::Slots(change));
+        Ok(())
+    }
+
     /// Applies the dialog result to model object `object_id`. `state` is the
     /// dialog's post-compaction match table (existing filaments first, then
     /// virtual physical filaments in slot order).
@@ -67,7 +101,12 @@ impl PlaterSession {
             .position(|object| object.id() == object_id)
             .ok_or_else(|| SliceError::InvalidInput("No such object".into()))?;
         let slots = self.filament_slots();
-        let existing_physical = slots.slots.iter().filter(|slot| !slot.is_mixed).count();
+        let existing_physical = state
+            .kinds
+            .iter()
+            .take(state.existing_count)
+            .filter(|&&kind| kind == FilamentKind::ExistingPhysical)
+            .count();
         if state.existing_count > slots.slots.len() {
             return Err(SliceError::InvalidInput(
                 "The filament mapping does not fit the project.".into(),
@@ -97,6 +136,46 @@ impl PlaterSession {
             if kind == FilamentKind::ExistingMixed {
                 dialog_to_final[index] = Some(index + new_physical_count);
             }
+        }
+        for (index, &kind) in state.kinds.iter().enumerate() {
+            if kind != FilamentKind::NewMixed {
+                continue;
+            }
+            let components = state
+                .mixed_components
+                .get(index)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let ratios = state
+                .mixed_ratios
+                .get(index)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            if components.len() < 2 || components.len() != ratios.len() || components.len() > 3 {
+                continue;
+            }
+            let mut final_components = Vec::with_capacity(components.len());
+            let mut valid = true;
+            for &component in components {
+                match dialog_to_final.get(component).copied().flatten() {
+                    Some(slot) => final_components.push(slot as i32 + 1),
+                    None => {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+            if !valid {
+                continue;
+            }
+            let final_index = self.filament_slots().slots.len();
+            if self
+                .add_custom_mixed_filament(&final_components, ratios)
+                .is_err()
+            {
+                continue;
+            }
+            dialog_to_final[index] = Some(final_index);
         }
         let mut remapped: Vec<FilamentMatch> = state.matches.clone();
         for matching in &mut remapped {
