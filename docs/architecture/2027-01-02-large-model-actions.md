@@ -204,7 +204,10 @@ The second profile, with the thumbnail work removed from Prepare, was 75 ms for 
    sphere starts at 500,002 vertices / 1 object; after `cloneObjects(10)`, 11 objects still pack
    500,002 vertices (before: 11 x 500,002 = 5,500,022); `plater.scene()` 29.4 ms (before row
    `clone10`: max engine call 756 ms, scene response ~1,017 ms sum); clone call 870 ms on the
-   loaded host.
+   loaded host. Capacity now counts each shared mesh once: before this commit, wasm memory
+   `memory.buffer.byteLength` after clone10 was 337,248,256 bytes and after `plater.scene()`
+   469,303,296 bytes (+132,055,040); after this commit both are 337,248,256 bytes (+0 bytes)
+   and `plater.scene()` is 23.8 ms (was 35.5 ms in the same setup).
 
 ## List carried forward (not changed in this step)
 

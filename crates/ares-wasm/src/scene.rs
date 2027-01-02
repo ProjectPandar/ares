@@ -154,17 +154,22 @@ pub(super) fn pack_project_scene(
         calibration_edits,
     } = extras;
     let include_settings = format == "3mf" || filament_slots.is_some();
-    let (total_vertices, total_triangles) = project
-        .objects()
-        .iter()
-        .flat_map(|object| object.volumes())
-        .fold((0usize, 0usize), |(vertices, triangles), volume| {
-            let mesh = volume.mesh();
-            (
-                vertices + mesh.vertices().len(),
-                triangles + mesh.triangles().len(),
-            )
-        });
+    let mut counted = BTreeMap::new();
+    let mut total_vertices = 0usize;
+    let mut total_triangles = 0usize;
+    for volume in project.objects().iter().flat_map(|object| object.volumes()) {
+        let mesh = volume.mesh();
+        let key = (
+            mesh.vertices().as_ptr() as usize,
+            mesh.vertices().len(),
+            mesh.triangles().as_ptr() as usize,
+            mesh.triangles().len(),
+        );
+        if counted.insert(key, ()).is_none() {
+            total_vertices += mesh.vertices().len();
+            total_triangles += mesh.triangles().len();
+        }
+    }
     let mut positions = Vec::with_capacity(total_vertices * 3);
     let mut indices = Vec::with_capacity(total_triangles * 3);
     let mut shared = BTreeMap::new();
