@@ -95,7 +95,7 @@ async function sliceRequest(
   };
 }
 
-async function slicePlates(indices: number[]) {
+export async function slicePlates(indices: number[]) {
   await flushEmbossText();
   const initial = useApp.getState();
   if (
