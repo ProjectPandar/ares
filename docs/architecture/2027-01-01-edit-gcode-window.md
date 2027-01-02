@@ -212,3 +212,73 @@ Missing for the window:
   commit on top.
 - Browser/core tests for insertion, search, selection details and the reserved-keyword
   message, plus picture pairs.
+
+## Ares implementation (steps 3–4)
+
+The core, the WASM worker client and the page now implement the window:
+
+- **Core** (`crates/ares-core/src/custom_gcode.rs`, `custom_gcode/definitions.rs`,
+  `custom_gcode/reserved.rs`): the 155-row table and the 16-key specific map
+  (`custom_gcode_placeholders`), option nodes from the bundled `print_config_def`
+  metadata with the four `OtherPresets` entries (`custom_gcode_option_placeholders`),
+  preset-kind key lists (`custom_gcode_preset_option_keys`) and the
+  `FullPrintConfig::defaults()` key list (`custom_gcode_full_config_default_keys`,
+  `OptionDefinition::full_config_default`), the insertion rule
+  (`insert_custom_gcode_placeholder(text, cursor_utf16, value)` returning
+  `{ inserted, selection_start, selection_end }`, with a newline only when the caret is
+  at the end and `[` / `current_extruder` selection positions in UTF-16 units), and the
+  reserved-keyword check (`contains_reserved_tags`, `reserved_keyword_message`). The
+  G-code processor and the check share `ReservedTagSet`.
+- **WASM and client** (`crates/ares-wasm/src/custom_gcode.rs`,
+  `web/packages/ares-wasm-js/src/{types,protocol,configMethods,worker}.ts`):
+  `customGcodePlaceholders`, `customGcodeOptionPlaceholders`,
+  `customGcodePresetOptionKeys`, `customGcodeFullConfigDefaultKeys`,
+  `insertCustomGcodePlaceholder` and `customGcodeWarning`; the first four use no plater
+  session.
+- **Page** (`web/app/src/shell/EditGcodeDialog.tsx`, lazily loaded from `Shell.tsx`,
+  `shell/editGcodeTree.ts`, `state/editGcode.ts`, `styles/editGcode.css`): one modal
+  `Edit Custom G-code (<key>)` with the search field, `role="tree"` placeholder tree
+  (arrow keys, Home/End, Enter, double-click, `+`; a selected group disables `+`),
+  detail lines below, editor, OK/Cancel and the phone layout (list above editor, 44 px
+  rows/controls). The page owns the `Presets` subgroups from `processLayout.ts` and
+  `presetLayout.ts`; page options and page-less options are kept only when the key is
+  in `FullPrintConfig::defaults()` or in the project settings, as
+  `PresetBundle::full_config` holds them (`PresetBundle.cpp:5535-5536`). The 16 rows
+  with an edit callback get the `Edit Custom G-code` button before their field
+  (`OptionsGroup.cpp:124-130`); OK writes the value and then runs the reserved-keyword
+  check, and an in-place field edit runs the same check after its write
+  (`Tab.cpp:4401-4420, 4446-4458`). The warning is the `MessageDialog` alertdialog with
+  the `Reserved keywords found in <group title>` label and `pre-wrap` text. Project
+  printer settings stay read-only for normal fields, but the edit dialog writes the
+  project printer draft through `setPrinterOverride`.
+- **Vendor list check**: `GCodeProcessor::s_IsBBLPrinter` is set for a slice in
+  `GCode.cpp:2893` and `Print.cpp:5825,5875`, and for preview-only G-code in
+  `Plater.cpp:18322`; the custom-G-code check does not read that static at all — it uses
+  `wxGetApp().preset_bundle->is_bbl_vendor()` (`Tab.cpp:4404`). The page passes
+  `printerPanel.bbl`, which is `PresetBundle::is_bbl_vendor` from the printer model's
+  vendor (`state/printer.ts:43-44`, also filled from the project's printer without a
+  preset selection).
+- **Presets comparison**: the original v2.5.5 search screenshots
+  (`~/ares-evidence/w36/todo668/w29-832-presets-orig/screenshots/orig-{print,filament,printer}.png`)
+  show `Print settings > Quality > layer_height`,
+  `Filament settings > Advanced > filament_start_gcode` and
+  `Printer settings > Machine G-code > machine_start_gcode`; the extra screenshots show
+  `filament_extruder_variant` under `Filament settings` and `bed_custom_texture` under
+  `Printer settings`, while `inherits` (not in `full_config`) is absent. The page test
+  `Presets tree has one page from each preset group and appends options without a page`
+  checks the same pages and page-less options (`enforce_support_layers`,
+  `filament_extruder_variant[]`, `bed_custom_texture`) and writes
+  `target/web-e2e/edit-gcode/presets-{print,filament,printer}-settings.png`.
+- **Processor regression** (pinned v2.5.5, CPUs 4–7, `ARES_REQUIRE_ORCA=1`):
+  `print_estimated_stats` 3/3 pass — time-cost actual `normal_time` 7990.792182361316 s
+  vs native 7990.79218 s and unused-filament 5695.553110256299 s vs 5695.55311 s, with
+  prepare time and totals bit-equal after the probe's f32 projection;
+  `gcode_moves_oracle` 7/7 pass (slicer TIME totals 533.355124–534.355124 s on the
+  six small fixtures and 5695.553110 s on `ksr_fdmtest_v4`);
+  `runner::vgcode_heights_widths::native_segment_heights_widths_bits` 1/1 pass;
+  `runner::wipe_tags` 5/5 pass (normal times 154.7821685641067–154.7821690353341 s
+  against native 154.782169 s).
+- **Remaining gap**: the IMEX mode table's small editor is still its own control on
+  this branch; when the 793 branch merges, replacing it with this dialog for
+  `imex_mode_gcode` is one small commit on top. `ParamType::FilamentVector` remains
+  latent (no current definition uses it), matching the original.

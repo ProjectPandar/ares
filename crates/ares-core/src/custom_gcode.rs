@@ -1,9 +1,11 @@
 //! Custom G-code placeholder definitions, tree and insertion (`EditGCodeDialog.cpp`),
 //! plus the reserved-tag check shared with the G-code processor.
-use serde::Serialize;
-
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
 mod definitions;
 pub(crate) mod reserved;
+use definitions::{PLACEHOLDER_DEFINITIONS, definition_for};
 pub use definitions::{
     PlaceholderDefinition, PlaceholderList, PlaceholderType, SpecificPlaceholders,
     custom_gcode_definition_table, custom_gcode_specific_placeholders,
@@ -12,8 +14,6 @@ pub use reserved::{
     BAMBU_RESERVED_TAGS, COMPATIBLE_RESERVED_TAGS, ReservedKeywordMessage, contains_reserved_tags,
     reserved_keyword_message,
 };
-
-use definitions::definition_for;
 
 /// One node of the `EditGCodeDialog` tree: a group or a placeholder.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -56,9 +56,19 @@ impl CustomGcodePlaceholderNode {
     }
 
     fn placeholder(def: &PlaceholderDefinition) -> Self {
-        let type_text = def.kind.display_type();
-        let vector = !def.kind.is_scalar();
-        let mut text = def.key.to_owned();
+        Self::placeholder_parts(def.key, def.kind, def.label, def.full_label, def.tooltip)
+    }
+
+    fn placeholder_parts(
+        key: &str,
+        kind: PlaceholderType,
+        label: &str,
+        full_label: &str,
+        tooltip: &str,
+    ) -> Self {
+        let type_text = kind.display_type();
+        let vector = !kind.is_scalar();
+        let mut text = key.to_owned();
         if vector {
             text.push_str("[]");
         }
@@ -69,27 +79,23 @@ impl CustomGcodePlaceholderNode {
                 "custom-gcode_single".to_owned()
             },
             text,
-            key: Some(def.key.to_owned()),
-            label_line: Some(label_line(def, &type_text)),
+            key: Some(key.to_owned()),
+            label_line: Some(label_line(key, label, full_label, &type_text)),
             type_text: Some(type_text),
-            tooltip: Some(wrap_tooltip(def.tooltip, 120)),
+            tooltip: Some(wrap_tooltip(tooltip, 120)),
             expanded: false,
             children: Vec::new(),
         }
     }
 }
 
-fn label_line(def: &PlaceholderDefinition, type_text: &str) -> String {
-    if def.full_label.is_empty() && def.label.is_empty() {
-        format!("{}\n({type_text})", def.key)
-    } else if !def.full_label.is_empty() && !def.label.is_empty() {
-        format!("{} > {}\n({type_text})", def.full_label, def.label)
+fn label_line(key: &str, label: &str, full_label: &str, type_text: &str) -> String {
+    if full_label.is_empty() && label.is_empty() {
+        format!("{key}\n({type_text})")
+    } else if !full_label.is_empty() && !label.is_empty() {
+        format!("{full_label} > {label}\n({type_text})")
     } else {
-        let label = if def.label.is_empty() {
-            def.full_label
-        } else {
-            def.label
-        };
+        let label = if label.is_empty() { full_label } else { label };
         format!("{label}\n({type_text})")
     }
 }
@@ -239,57 +245,34 @@ pub fn custom_gcode_placeholders(key: &str) -> Vec<CustomGcodePlaceholderNode> {
     groups
 }
 
-/// The result of inserting a placeholder: the new editor text and its selection, both
-/// selection positions in UTF-16 code units (the browser textarea unit).
+/// The result of inserting a placeholder: the text to insert and the selection after it,
+/// both selection positions in UTF-16 code units (the browser textarea unit).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomGcodeInsertion {
-    pub text: String,
+    pub inserted: String,
     pub selection_start: usize,
     pub selection_end: usize,
-}
-
-fn utf16_to_byte(text: &str, offset: usize) -> usize {
-    let mut units = 0;
-    for (byte, ch) in text.char_indices() {
-        if units + ch.len_utf16() > offset {
-            return byte;
-        }
-        units += ch.len_utf16();
-    }
-    text.len()
 }
 
 /// `EditGCodeDialog::add_selected_value_to_gcode` (`EditGCodeDialog.cpp:343-360`).
 ///
 /// `cursor_utf16` is the caret position in UTF-16 code units (the browser's
 /// `HTMLTextAreaElement.selectionStart` unit), and the returned selection positions use the
-/// same unit. A group node leaves the text unchanged with the caret at `cursor_utf16`.
+/// same unit. `value` is the placeholder text (`x`, `x[]` or `x[current_extruder]`); a group is
+/// never inserted by the caller.
 pub fn insert_custom_gcode_placeholder(
     text: &str,
     cursor_utf16: usize,
-    node: &CustomGcodePlaceholderNode,
+    value: &str,
 ) -> CustomGcodeInsertion {
     let total = text.encode_utf16().count();
     let cursor = cursor_utf16.min(total);
-    if node.key.is_none() {
-        return CustomGcodeInsertion {
-            text: text.to_owned(),
-            selection_start: cursor,
-            selection_end: cursor,
-        };
-    }
-    let value = node.text.as_str();
     let inserted = if cursor == total {
         format!("\n{value}")
     } else {
         value.to_owned()
     };
-    let byte = utf16_to_byte(text, cursor);
-    let mut out = String::with_capacity(text.len() + inserted.len());
-    out.push_str(&text[..byte]);
-    out.push_str(&inserted);
-    out.push_str(&text[byte..]);
     let new_cursor = cursor + inserted.encode_utf16().count();
     let (selection_start, selection_end) = if value.ends_with(']') {
         if value.len() >= 2 && value.as_bytes()[value.len() - 2] == b'[' {
@@ -301,8 +284,116 @@ pub fn insert_custom_gcode_placeholder(
         (new_cursor, new_cursor)
     };
     CustomGcodeInsertion {
-        text: out,
+        inserted,
         selection_start,
         selection_end,
     }
+}
+
+#[derive(Deserialize)]
+struct RawOption {
+    key: String,
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    full_label: Option<String>,
+    #[serde(default)]
+    tooltip: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawConfigDef {
+    options: Vec<RawOption>,
+}
+
+struct OptionPresentation {
+    kind: PlaceholderType,
+    label: String,
+    full_label: String,
+    tooltip: String,
+}
+
+fn kind_from_metadata(name: &str) -> PlaceholderType {
+    match name.strip_suffix("_nullable").unwrap_or(name) {
+        "float" => PlaceholderType::Float,
+        "floats" => PlaceholderType::Floats,
+        "int" => PlaceholderType::Int,
+        "ints" => PlaceholderType::Ints,
+        "string" => PlaceholderType::String,
+        "strings" => PlaceholderType::Strings,
+        "percent" => PlaceholderType::Percent,
+        "percents" => PlaceholderType::Percents,
+        "float_or_percent" => PlaceholderType::FloatOrPercent,
+        "floats_or_percents" => PlaceholderType::FloatsOrPercents,
+        "point" => PlaceholderType::Point,
+        "points" => PlaceholderType::Points,
+        "bool" => PlaceholderType::Bool,
+        "bools" => PlaceholderType::Bools,
+        "enum" => PlaceholderType::Enum,
+        "enums" => PlaceholderType::Enums,
+        "points_groups" => PlaceholderType::PointsGroups,
+        "ints_groups" => PlaceholderType::IntsGroups,
+        _ => PlaceholderType::None,
+    }
+}
+
+fn option_presentations() -> &'static BTreeMap<String, OptionPresentation> {
+    static PRESENTATIONS: OnceLock<BTreeMap<String, OptionPresentation>> = OnceLock::new();
+    PRESENTATIONS.get_or_init(|| {
+        let raw: RawConfigDef = serde_json::from_slice(crate::print_config_def_json())
+            .expect("bundled PrintConfigDef JSON is valid");
+        raw.options
+            .into_iter()
+            .map(|option| {
+                (
+                    option.key,
+                    OptionPresentation {
+                        kind: kind_from_metadata(&option.kind),
+                        label: option.label.unwrap_or_default(),
+                        full_label: option.full_label.unwrap_or_default(),
+                        tooltip: option.tooltip.unwrap_or_default(),
+                    },
+                )
+            })
+            .collect()
+    })
+}
+
+/// The option placeholders of the `Presets` tree: nodes for option keys from
+/// `print_config_def` (`EditGCodeDialog.cpp:300-340`), in the given key order. Keys from the
+/// four `OtherPresets` table entries are also answered.
+pub fn custom_gcode_option_placeholders(keys: &[&str]) -> Vec<CustomGcodePlaceholderNode> {
+    let presentations = option_presentations();
+    keys.iter()
+        .filter_map(|&key| {
+            if let Some(option) = presentations.get(key) {
+                return Some(CustomGcodePlaceholderNode::placeholder_parts(
+                    key,
+                    option.kind,
+                    &option.label,
+                    &option.full_label,
+                    &option.tooltip,
+                ));
+            }
+            let def = PLACEHOLDER_DEFINITIONS.iter().find(|def| def.key == key)?;
+            Some(CustomGcodePlaceholderNode::placeholder(def))
+        })
+        .collect()
+}
+
+/// The sorted option keys of one preset kind (`process`, `filament`, `machine`).
+pub fn custom_gcode_preset_option_keys(kind: &str) -> Vec<&'static str> {
+    crate::profiles::preset_option_keys(kind)
+}
+
+/// The option keys in `FullPrintConfig::defaults()` (`OptionDefinition::full_config_default`),
+/// the defaults `PresetBundle::full_config` starts from (`PresetBundle.cpp:5535-5536`).
+pub fn custom_gcode_full_config_default_keys() -> Vec<&'static str> {
+    crate::options::registry::option_definitions()
+        .iter()
+        .filter(|definition| definition.full_config_default)
+        .map(|definition| definition.key)
+        .collect()
 }

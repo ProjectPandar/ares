@@ -353,6 +353,19 @@ const LIMITS: &[&str] = &[
     "resonance_avoidance",
 ];
 
+pub(super) fn keys(kind: ProfileKind) -> Vec<&'static str> {
+    match kind {
+        ProfileKind::Process => PROCESS.to_vec(),
+        ProfileKind::Filament => FILAMENT.to_vec(),
+        ProfileKind::Machine => PRINTER
+            .iter()
+            .chain(LIMITS)
+            .chain(extruder_option_keys())
+            .copied()
+            .collect(),
+    }
+}
+
 pub(super) fn contains(kind: ProfileKind, key: &str) -> bool {
     match kind {
         ProfileKind::Process => PROCESS.binary_search(&key).is_ok(),

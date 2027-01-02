@@ -17,10 +17,14 @@ export function MessageDialog({
   if (!message) return null;
   return (
     <dialog ref={dialog} className="dialog" role="alertdialog" aria-label={label} onClose={onClose}>
-      <div className="dialog-body">{message}</div>
-      <form method="dialog" className="dialog-footer">
-        <button className="button primary">OK</button>
-      </form>
+      <div className="dialog-body" style={{ whiteSpace: "pre-wrap" }}>
+        {message}
+      </div>
+      <div className="dialog-footer">
+        <button type="button" className="button primary" onClick={onClose}>
+          OK
+        </button>
+      </div>
     </dialog>
   );
 }

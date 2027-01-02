@@ -489,6 +489,31 @@ export interface ArrangeSettingsModel {
   showsCalibrationRegion: boolean;
 }
 
+/** One node of the Edit Custom G-code placeholder tree (`EditGCodeDialog.cpp`). */
+export interface CustomGcodePlaceholderNode {
+  icon: string;
+  text: string;
+  key: string | null;
+  typeText: string | null;
+  labelLine: string | null;
+  tooltip: string | null;
+  expanded: boolean;
+  children: CustomGcodePlaceholderNode[];
+}
+
+/** The text and selection of one placeholder insertion, in UTF-16 code units. */
+export interface CustomGcodeInsertion {
+  inserted: string;
+  selectionStart: number;
+  selectionEnd: number;
+}
+
+/** The reserved-keyword warning (`Tab::validate_custom_gcode`). */
+export interface CustomGcodeWarning {
+  title: string;
+  message: string;
+}
+
 /** OrcaSlicer option values keyed by config key, as serialized by ares-core. */
 export type OptionMap = Record<string, unknown>;
 
