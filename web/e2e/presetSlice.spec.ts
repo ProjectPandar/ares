@@ -9,6 +9,8 @@ import { nativeEnv, oraclePath, runParityNextest } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { discardProject } from "./projectDrop";
 import { withDifferences, withoutCliGroups, withPlaterProjectOptions, withPlaterTower } from "./platerExport";
+import { saveProject } from "./mixedFilamentProject";
+import { expectNative } from "./presetDraftNative";
 import { lhModels, nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 import {
   bedCenter,
@@ -348,7 +350,8 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
   await expect(model).toBeVisible();
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
-  const centered = readFileSync(await exportGcode(page, artifacts), "utf8");
+  const centeredPath = await exportGcode(page, artifacts);
+  const centered = readFileSync(centeredPath, "utf8");
   writeFileSync(
     `${artifacts}result-stl.json`,
     `${JSON.stringify(
@@ -364,9 +367,10 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
     )}\n`,
   );
   expect(multiColour(centered), "STL filament_multi_colour config line").toEqual(multiColour(nativeCenter));
-  expect(
-    (await browserGcodeForHeadlessComparison(page, normalize(centered, "Ares"), nativeCenter)) === nativeCenter,
-    "browser STL G-code equals native G-code of the bed-centered model",
-  ).toBe(true);
+  const savedStl = `${artifacts}stl.3mf`;
+  await saveProject(page, savedStl);
+  const capture = `${artifacts}stl.gcode`;
+  writeFileSync(capture, centered.replace(/; THUMBNAIL_BLOCK_START\n[\s\S]*?; THUMBNAIL_BLOCK_END\n\n/g, ""));
+  await expectNative(capture, savedStl, artifacts);
   expect(errors).toEqual([]);
 });
