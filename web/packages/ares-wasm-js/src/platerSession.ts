@@ -281,6 +281,8 @@ export class PlaterSession extends PlaterPrimitiveMethods {
    * model and its plates; later objects move up one index.
    */
   deleteObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "deleteObject", object });
+  splitInstances = (object: number, instances: readonly number[]): Promise<PlaterLayout> =>
+    this.edit({ op: "splitInstances", object, instances });
   splitToObjects = (object: number, keepZ = false, keepPainting = false): Promise<PlaterLayout> =>
     this.edit({ op: "splitToObjects", object, keepZ, keepPainting });
   wouldSplitLeaveFloatingParts = async (object: number): Promise<boolean> =>
