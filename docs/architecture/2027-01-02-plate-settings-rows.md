@@ -21,7 +21,7 @@ invalidates that plate's slice result (`PartPlate.cpp:294-307`, `:334-348`).
 | `Project::plate_bed_type` | `crates/ares-core/src/project/domain/menu_commands.rs:36` | saved plate `bed_type` metadata | no | raw saved reader only; session consumers read `Plate.bed_type` / applied metadata |
 | `Project::saved_plate_sequence` | `crates/ares-core/src/plater/arrange_job/prepare.rs:43` | saved plate `print_sequence` metadata | no | raw saved reader only; session consumers read `Plate.print_sequence` |
 | `real_print_sequence` / `plate_sequence` (arrange, custom G-codes, fill bed, tower fit, CLI saved-plate/assembly arrange) | `prepare.rs:34-65`, callers `arrange_job.rs:209`, `arrange_job/wipe_tower.rs:210`, `arrange_job/cli.rs:284`, `arrange_job/cli/saved_plate.rs:34`, `arrange_job/cli/assembly_list.rs:38,109`, `custom_gcodes.rs:45`, `fill_bed.rs:80`, `slice_tower_fit.rs:183` | plate sequence, else process `print_sequence` | no | yes — reads `Plate.print_sequence` |
-| tower place (`tower_is_printed`, `TowerContext`) | `crates/ares-core/src/plater/placement/tower.rs:43`, constructed in `placement.rs:172` | saved plate sequence, else settings `print_sequence` | no | yes — validation project is the session project after `apply_plater_edits`, whose plate metadata carries the session value |
+| tower place (`tower_is_printed`, `TowerContext`) | `crates/ares-core/src/plater/placement/tower.rs:43`, constructed in `placement.rs:172` | `PlateList` plate's own `print_sequence`, else settings `print_sequence` | no | yes — `TowerContext::print_sequence` comes from the validation `PlateList` |
 | plate flags (`PlaterSession::plates`, `plate_has_settings`) | `crates/ares-core/src/plater/session/plates.rs:124,152-156` | saved `bed_type` and sequence | no | yes — `Plate.bed_type` / `Plate.print_sequence` |
 | plate `plate_keys` copy (`plate_rule_values`) | `crates/ares-core/src/plater/config_rules.rs:200-215` | saved metadata overrides + session spiral mode | no | yes — session bed type and print sequence override the saved row |
 | slicing placement (`prints_by_object`) | `crates/ares-core/src/project_slice/state/placement.rs:18-22` | project plate sequence, else process `print_sequence` | no | yes — slicing loads the session edits into the project before validation |
@@ -50,6 +50,11 @@ invalidates that plate's slice result (`PartPlate.cpp:294-307`, `:334-348`).
 | `Plater.cpp:23269` | `get_print_seq()` | dialog open: `sync_print_seq` | S4 page reads session `print_sequence` | yes |
 | `Plater.cpp:23293` | `get_bed_type()` | OK: only write bed type when choice differs from stored | `set_plate_print_settings` compares real values; stored choice is always written | yes |
 
+## Page icon
+
+The plate settings icon gets class `changed` (accent colour) when the session plate's
+`has_plate_settings` is true, covering all four rows (`PartPlate.cpp:2737-2749`).
+
 ## Session value and file shape (S2)
 
 `Plate` holds `bed_type: Option<ProjectBedType>` and `print_sequence: Option<ProcessPrintSequence>`;
@@ -60,3 +65,9 @@ metadata exactly as `bbs_3mf.cpp:8440-8482` (lowercase `by layer` / `by object`,
 `Supertack Plate` / `High Temp Plate`); reopening loads both
 into the session plate fields. `EditedPlate` carries both for applies; `duplicate_plate` creates a
 fresh plate with no values and `delete_plate` keeps each surviving plate's values attached to it.
+
+The dialog's OK order is bed type, first/other layers sequences, print sequence, spiral mode, then
+name; after OK an own By Object sequence shows the `Print By Object:\nWe suggest using
+auto-arrange to avoid collisions when printing.` notice, own By Layer closes it, and Same as
+Global does nothing. Ares' dialog renames on OK only; Cancel keeps Ares' existing behavior (the
+original renames even on Cancel, `Plater.cpp:23338`).

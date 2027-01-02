@@ -186,3 +186,140 @@ fn duplicate_and_delete_plate_keep_the_right_values() {
     assert_eq!(session.plates()[1].bed_type, None);
     assert_eq!(session.plates()[1].print_sequence, None);
 }
+
+const TWO_FILAMENTS: &str = "tests/parity/print-order-as-obj-list/class-default.3mf";
+const IDEX: &str = "{\"is_imex\": \"1\", \"imex_gantry_count\": \"1\", \"imex_tools_per_gantry\": \"2\", \"imex_nozzle_clearance_x\": \"5\", \"imex_nozzle_clearance_y\": \"5\", \"imex_mode_names\": [\"primary\", \"parallel\"], \"imex_mode_active_tools\": [\"\", \"0:P,1:M\"],";
+
+fn idex_session(sequence: Option<ProcessPrintSequence>) -> PlaterSession {
+    let input = std::fs::read(crate::runner::repo_root().join(TWO_FILAMENTS)).unwrap();
+    let bytes = super::rewrite_archive(&input, |name, text| match name {
+        "Metadata/project_settings.config" => Some(text.replacen(
+            '{',
+            &format!("{IDEX}\"imex_parallel_mode\": \"parallel\","),
+            1,
+        )),
+        "3D/3dmodel.model" => Some(
+            text.replace("110 116 5", "50 116 5")
+                .replace("110 104 5", "50 104 5"),
+        ),
+        _ => None,
+    });
+    let mut session = PlaterSession::load(bytes).unwrap();
+    if let Some(sequence) = sequence {
+        session
+            .set_plate_print_settings(0, None, Some(sequence))
+            .unwrap();
+    }
+    session
+}
+
+#[test]
+fn by_object_plate_with_two_filaments_does_not_count_the_prime_tower() {
+    let validate = |sequence| {
+        let session = idex_session(sequence);
+        let overrides = ConfigOverrides::default();
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(ares_core::validate_plater_plate(
+                &session,
+                ares_core::PlaterValidation {
+                    plate: Some(1),
+                    overrides: &overrides,
+                },
+                ares_core::SlicerContext::new(0),
+            ))
+    };
+    let imex =
+        |result: Result<ares_core::PlateValidationOutcome, ares_core::SliceError>| match result {
+            Ok(outcome) => outcome.placement.imex_error,
+            Err(error) => error
+                .validation_placement()
+                .and_then(|placement| placement.imex_error.clone()),
+        };
+    let by_layer = imex(validate(None));
+    assert!(
+        by_layer
+            .as_deref()
+            .is_some_and(|text| text.contains("prime tower")),
+        "ByLayer prints the tower, which must collide with the mirror zone: {by_layer:?}"
+    );
+    let by_object = imex(validate(Some(ProcessPrintSequence::ByObject)));
+    assert_eq!(by_object, None, "ByObject must not count the tower");
+}
+
+#[test]
+fn saved_plate_bed_type_and_sequence_slice_both_plates_like_native() {
+    use crate::case_support::cli_no_check::{inventory, run};
+    use crate::golden::compare_ordered_bytes_generator_only;
+    let Some(runner) = crate::runner::OrcaRunner::from_env().unwrap() else {
+        crate::native_environment::skipped("plate print settings Native unavailable");
+        return;
+    };
+    let mut session = load(TWO_PLATES);
+    assert!(
+        session
+            .set_plate_print_settings(
+                1,
+                Some(ProjectBedType::TexturedPeiPlate),
+                Some(ProcessPrintSequence::ByObject),
+            )
+            .unwrap()
+    );
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    for plate in ["1", "2"] {
+        let root = tempfile::Builder::new()
+            .prefix(&format!("plate-print-settings-{plate}-"))
+            .tempdir_in(crate::artifacts::root_from_env().unwrap())
+            .unwrap()
+            .keep();
+        let input = root.join("input.3mf");
+        std::fs::write(&input, &saved).unwrap();
+        let argv = [
+            "--debug".into(),
+            "0".into(),
+            "--slice".into(),
+            plate.into(),
+            "--outputdir".into(),
+            "out".into(),
+            input.clone().into_os_string(),
+        ];
+        let native = run(runner.bin(), &root, "native", &argv);
+        let ares = run(
+            std::path::Path::new(env!("CARGO_BIN_EXE_ares")),
+            &root,
+            "ares",
+            &argv,
+        );
+        let native_cwd = root.join("native/cwd");
+        let ares_cwd = root.join("ares/cwd");
+        assert_eq!(
+            native.status.code(),
+            Some(0),
+            "plate {plate}: Native failed: {root:?}"
+        );
+        assert_eq!(
+            ares.status.code(),
+            native.status.code(),
+            "plate {plate}: exit: {root:?}"
+        );
+        assert_eq!(
+            ares.stderr, native.stderr,
+            "plate {plate}: stderr: {root:?}"
+        );
+        assert_eq!(
+            ares.stdout, native.stdout,
+            "plate {plate}: stdout: {root:?}"
+        );
+        assert_eq!(
+            inventory(&ares_cwd),
+            inventory(&native_cwd),
+            "plate {plate}: inventory: {root:?}"
+        );
+        let native_gcode =
+            std::fs::read(native_cwd.join(format!("out/plate_{plate}.gcode"))).unwrap();
+        let ares_gcode = std::fs::read(ares_cwd.join(format!("out/plate_{plate}.gcode"))).unwrap();
+        compare_ordered_bytes_generator_only(&native_gcode, &ares_gcode)
+            .unwrap_or_else(|error| panic!("plate {plate}: G-code differs: {error}: {root:?}"));
+    }
+}

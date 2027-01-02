@@ -39,6 +39,15 @@ pub(in crate::plater) fn plate_sequence(
 }
 
 impl Project {
+    /// The saved plate `print_sequence` as its wire label.
+    pub fn plate_print_sequence(&self, index: usize) -> Option<&'static str> {
+        self.saved_plate_sequence(index)
+            .map(|sequence| match sequence {
+                ProcessPrintSequence::ByLayer => "by layer",
+                ProcessPrintSequence::ByObject => "by object",
+            })
+    }
+
     pub(crate) fn saved_plate_sequence(&self, index: usize) -> Option<ProcessPrintSequence> {
         let plate = self.documents().model_settings.plates.get(index)?;
         plate
