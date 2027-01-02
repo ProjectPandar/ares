@@ -1,7 +1,4 @@
-use ares_core::printer_page2_choices;
 use serde_json::json;
-
-use super::catalog;
 
 #[test]
 fn page2_sort_uses_f32_threshold_and_installed_nozzle_count() {
