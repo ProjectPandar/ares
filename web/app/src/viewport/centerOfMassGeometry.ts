@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { worldUnitsPerPixel } from "./viewCamera";
 
 /** `marker_radii` (`GLCanvas3D.cpp:1027`): plate, object, support, body in screen pixels. */
 export const MARKER_RADII = [9, 7, 6, 5] as const;
@@ -21,9 +22,7 @@ export function projectPoint(
 
 /** World units of one CSS pixel on the plane through `point` (`Camera.cpp:292-331`). */
 export function worldPerPixel(camera: THREE.PerspectiveCamera, point: THREE.Vector3, height: number): number {
-  const depth = point.clone().sub(camera.position).dot(camera.getWorldDirection(new THREE.Vector3()));
-  const visible = (2 * Math.max(depth, camera.near) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / camera.zoom;
-  return visible / Math.max(height, 1);
+  return worldUnitsPerPixel(camera, point, height);
 }
 
 /** The camera's right axis in world space (`Camera::get_dir_right`). */

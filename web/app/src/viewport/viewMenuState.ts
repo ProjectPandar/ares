@@ -9,6 +9,7 @@ export type ViewMenuKey =
   | "wireframe"
   | "xray"
   | "realisticView"
+  | "perspective"
   | "axes"
   | "gridlines"
   | "focusMode"
@@ -22,6 +23,7 @@ export interface ViewMenuState {
   wireframe: boolean;
   xray: boolean;
   realisticView: boolean;
+  perspective: boolean;
   axes: boolean;
   gridlines: boolean;
   focusMode: boolean;
@@ -37,6 +39,7 @@ const initial = (): ViewMenuState => ({
   wireframe: false,
   xray: false,
   realisticView: storedConfig.realisticView ?? false,
+  perspective: storedConfig.usePerspectiveCamera ?? true,
   axes: storedConfig.showAxes ?? true,
   gridlines: storedConfig.showPlateGridlines ?? true,
   focusMode: storedConfig.focusMode ?? false,
@@ -51,6 +54,7 @@ const persisted: Partial<Record<ViewMenuKey, string>> = {
   overhang: "showOverhang",
   outline: "showOutline",
   realisticView: "realisticView",
+  perspective: "usePerspectiveCamera",
   gridlines: "showPlateGridlines",
   focusMode: "focusMode",
   labels: "showLabels",
@@ -62,4 +66,11 @@ export function toggleViewMenu(key: ViewMenuKey) {
   useViewMenu.setState({ [key]: value });
   const field = persisted[key];
   if (field) saveConfig({ [field]: value } as Partial<typeof storedConfig>);
+}
+
+/** Main window View menu radio rows: `use_perspective_camera` (`MainFrame.cpp:3447-3465`). */
+export function setProjectionView(perspective: boolean) {
+  if (useViewMenu.getState().perspective === perspective) return;
+  useViewMenu.setState({ perspective });
+  saveConfig({ usePerspectiveCamera: perspective });
 }

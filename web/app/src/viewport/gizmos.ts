@@ -1,6 +1,7 @@
 import type { CoordinateType, InstanceFrame, SelectionGeometry } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { disposeTree } from "./dispose";
+import { isOrthographic, worldUnitsPerPixel } from "./viewCamera";
 import {
   boxFrame,
   handleFrame,
@@ -257,11 +258,12 @@ export class Gizmos {
     }
     const height = this.container.clientHeight;
     // World length of one screen pixel at the gizmo centre (`GLGizmoBase::INV_ZOOM`, GLCanvas3D.cpp:10477).
-    const pixel =
-      (2 *
-        this.camera.position.distanceTo(center) *
-        Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
-      height;
+    const pixel = isOrthographic(this.camera)
+      ? worldUnitsPerPixel(this.camera, center, height)
+      : (2 *
+          this.camera.position.distanceTo(center) *
+          Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
+        height;
     const handles: Record<string, THREE.Vector3> = {};
     let ring: { center: number[]; radius: number } | undefined;
     if (this.mode === "move") {
@@ -329,11 +331,12 @@ export class Gizmos {
     const size = new THREE.Vector3(...geometry.size);
     const sphere = new THREE.Sphere(new THREE.Vector3(...geometry.sphereCenter), geometry.sphereRadius);
     const height = this.container.clientHeight;
-    const pixel =
-      (2 *
-        this.camera.position.distanceTo(center) *
-        Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
-      height;
+    const pixel = isOrthographic(this.camera)
+      ? worldUnitsPerPixel(this.camera, center, height)
+      : (2 *
+          this.camera.position.distanceTo(center) *
+          Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
+        height;
     const handles: Record<string, THREE.Vector3> = {};
     let ring: { center: number[]; radius: number } | undefined;
     let publishedCenter = center;

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { disposeTree } from "./dispose";
+import { worldUnitsPerPixel } from "./viewCamera";
 
 type Ref = { object: number; instance: number };
 
@@ -32,13 +33,7 @@ export class ViewportMeasure {
   }
   pixelSize(point: readonly [number, number, number]): number {
     const target = new THREE.Vector3(point[0], point[1], point[2]);
-    const forward = new THREE.Vector3();
-    this.camera.getWorldDirection(forward);
-    const depth = target.clone().sub(this.camera.position).dot(forward);
-    return (
-      (2 * Math.max(depth, 0.001) * Math.tan((this.camera.getEffectiveFOV() * Math.PI) / 360)) /
-      this.container.clientHeight
-    );
+    return worldUnitsPerPixel(this.camera, target, this.container.clientHeight);
   }
   applyVisibility() {
     const allowed = this.#allowed;

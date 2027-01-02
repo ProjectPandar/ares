@@ -1,5 +1,6 @@
 import type { BrimEarsView } from "@ares-slicer/wasm";
 import * as THREE from "three";
+import { isOrthographic } from "../viewCamera";
 import {
   selectionRectangleElement,
   type SelectionRectangle,
@@ -278,10 +279,17 @@ export class BrimEarsOverlay {
     if (parts.length === 0) return true;
     const world = local.clone().applyMatrix4(instance.matrixWorld);
     this.#camera.updateMatrixWorld();
-    const toward = this.#camera.position.clone().sub(world);
-    const distance = toward.length();
-    if (distance === 0) return true;
-    const direction = toward.divideScalar(distance);
+    let direction: THREE.Vector3;
+    let distance: number;
+    if (isOrthographic(this.#camera)) {
+      direction = this.#camera.getWorldDirection(new THREE.Vector3()).negate();
+      distance = this.#camera.far;
+    } else {
+      const toward = this.#camera.position.clone().sub(world);
+      distance = toward.length();
+      if (distance === 0) return true;
+      direction = toward.divideScalar(distance);
+    }
     const origin = world.clone().addScaledVector(direction, 1e-4);
     const raycaster = new THREE.Raycaster(origin, direction, 0, distance);
     return raycaster.intersectObjects(parts, false).length === 0;

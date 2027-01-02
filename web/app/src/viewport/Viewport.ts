@@ -83,6 +83,7 @@ import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
 import { SinkingContours } from "./sinkingContours";
 import { CutSectionView } from "./cutSection";
+import { type CameraProjection, ViewCamera } from "./viewCamera";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -92,7 +93,7 @@ export class Viewport {
   readonly #gl: SharedGl;
   readonly #renderer: THREE.WebGLRenderer;
   readonly #scene = new THREE.Scene();
-  readonly #camera = new THREE.PerspectiveCamera(35, 1, 0.5, 20000);
+  readonly #camera = new ViewCamera(35, 1, 0.5, 20000);
   readonly #controls: OrbitControls;
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
@@ -729,6 +730,7 @@ export class Viewport {
 
   /** GLCanvas3D::get_camera_pan_anchor (GLCanvas3D.cpp:12344-12397). */
   #panAnchor(clientX: number, clientY: number) {
+    if (this.#camera.projection === "orthographic") return this.#controls.target.clone();
     const ray = this.#ray(clientX, clientY);
     const hit = this.#models.visible ? ray.intersectObject(this.#models, true)[0] : undefined;
     if (hit) {
@@ -1432,6 +1434,12 @@ export class Viewport {
     this.render();
   }
 
+  /** MainFrame View menu projection switch (`Camera::set_type`, `Camera.cpp:51-60`). */
+  setProjection(projection: CameraProjection) {
+    this.#camera.setProjection(projection, this.#controls.target);
+    this.#placeGizmo();
+  }
+
   setView(preset: camera.ViewPreset) {
     this.#camera.up.set(0, 0, 1);
     camera.selectView(this.#camera, this.#controls.target, preset);
@@ -1727,6 +1735,8 @@ export class Viewport {
         up: this.#camera.up.toArray(),
         viewUp: new THREE.Vector3().setFromMatrixColumn(this.#camera.matrixWorld, 1).normalize().toArray(),
         zoom: this.#camera.zoom,
+        projection: this.#camera.projection,
+        orthoHalfHeight: this.#camera.orthoHalfHeight,
         distance: this.#camera.position.distanceTo(this.#controls.target) / this.#camera.zoom,
       });
     } else delete this.container.dataset.camera;

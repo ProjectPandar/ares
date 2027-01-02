@@ -147,6 +147,7 @@ export function ViewportView({
   const brushWidth = useRef(2);
   const layerHeightControls = useState({ quality: 0.5, radius: 5, keepMin: false });
   const [viewport, setViewport] = useState<Viewport | null>(null);
+  const viewMenu = useViewMenu();
   useCutPlaneOverlay(viewport);
   const [active, setActive] = useState<ViewPreset | null>("plate");
   // The open gizmo (GLGizmosManager::m_current), none at first.
@@ -444,6 +445,9 @@ export function ViewportView({
   useEffect(() => viewport?.setColors(themeColors()), [viewport, theme]);
   useEffect(() => viewport?.setPreferences(preferences), [viewport, preferences]);
   useEffect(() => viewport?.setPreview(!editable), [viewport, editable]);
+  useEffect(() => {
+    viewport?.setProjection(viewMenu.perspective ? "perspective" : "orthographic");
+  }, [viewport, viewMenu.perspective]);
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {
@@ -791,7 +795,6 @@ export function ViewportView({
     };
   }, [viewport, editable, sectionRatio, sectionNormal, plater, scene, toolpaths]);
 
-  const viewMenu = useViewMenu();
   useEffect(() => {
     viewport?.setRealisticView(viewMenu.realisticView);
   }, [viewport, viewMenu.realisticView]);

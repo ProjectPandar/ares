@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { isOrthographic, type ViewCamera, viewHalfHeightAtTarget, zoomToMouseShift } from "./viewCamera";
 
 /** Camera::select_view directions; "plate" is the topfront view of GLCanvas3D key 0. */
 export type ViewPreset = "iso" | "top" | "bottom" | "front" | "rear" | "left" | "right" | "plate";
@@ -38,8 +39,6 @@ export function selectView(camera: THREE.PerspectiveCamera, target: THREE.Vector
  * is included so near corners do not leave the frame. Returns the new target.
  */
 export function zoomToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, target: ZoomTarget): THREE.Vector3 | null {
-  camera.zoom = 1;
-  camera.updateProjectionMatrix();
   const size = box.getSize(new THREE.Vector3());
   if (box.isEmpty() || Math.max(size.x, size.y, size.z) === 0) return null;
   const center = box.getCenter(new THREE.Vector3());
@@ -48,10 +47,36 @@ export function zoomToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, targ
   const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
   const forward = camera.getWorldDirection(new THREE.Vector3());
   const margin = MARGIN[target];
+  const corner = new THREE.Vector3();
+  if (isOrthographic(camera)) {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity;
+    for (let index = 0; index < 8; index++) {
+      corner
+        .set(index & 1 ? box.max.x : box.min.x, index & 2 ? box.max.y : box.min.y, index & 4 ? box.max.z : box.min.z)
+        .sub(center);
+      const x = corner.dot(right);
+      const y = corner.dot(up);
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+    const dx = (maxX - minX) * margin;
+    const dy = (maxY - minY) * margin;
+    if (!(dx > 0) || !(dy > 0)) return null;
+    const halfHeight = Math.max(dy / 2, dx / (2 * Math.max(camera.aspect, 1e-6)));
+    camera.zoom = (camera as ViewCamera).orthoHalfHeight / halfHeight;
+    camera.updateProjectionMatrix();
+    return center;
+  }
+  camera.zoom = 1;
+  camera.updateProjectionMatrix();
   const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const tanX = tanY * camera.aspect;
   let distance = 0;
-  const corner = new THREE.Vector3();
   for (let index = 0; index < 8; index++) {
     corner
       .set(index & 1 ? box.max.x : box.min.x, index & 2 ? box.max.y : box.min.y, index & 4 ? box.max.z : box.min.z)
@@ -175,15 +200,15 @@ export function panCameraByDrag(
 ) {
   camera.updateMatrixWorld();
   const forward = camera.getWorldDirection(new THREE.Vector3());
-  const depth = (anchor ?? target).clone().sub(camera.position).dot(forward);
+  const depth = isOrthographic(camera) ? 1 : (anchor ?? target).clone().sub(camera.position).dot(forward);
   if (!(depth > 1e-6) || viewportHeight <= 0) return;
   const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
   const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-  const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const projection = (viewportHeight * camera.zoom) / tanY;
-  const displacement = up
-    .multiplyScalar((2 * depth * dy) / projection)
-    .addScaledVector(right, (-2 * depth * dx) / projection);
+  const projection = camera.projectionMatrix.elements;
+  const x = Math.abs(projection[0]) * viewportHeight * camera.aspect;
+  const y = Math.abs(projection[5]) * viewportHeight;
+  if (!(x > 0) || !(y > 0)) return;
+  const displacement = up.multiplyScalar((2 * depth * dy) / y).addScaledVector(right, (-2 * depth * dx) / x);
   camera.position.add(displacement);
   target.add(displacement);
   camera.updateMatrixWorld();
@@ -259,10 +284,9 @@ export function clampCameraZoom(
   if (!(dx > 0) || !(dy > 0)) return;
   const fit = Math.min(width / dx, height / dy);
   const minZoom = 0.2 * fit;
-  const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const distance = camera.position.distanceTo(target);
-  if (!(distance > 0)) return;
-  const zoom = (height * camera.zoom) / (2 * distance * tanY);
+  const halfHeight = viewHalfHeightAtTarget(camera, target);
+  if (!(halfHeight > 0)) return;
+  const zoom = height / (2 * halfHeight);
   const clamped = Math.min(250, Math.max(minZoom, zoom));
   if (Math.abs(clamped - zoom) < 1e-9) return;
   camera.zoom *= clamped / zoom;
@@ -291,17 +315,8 @@ export function zoomCameraByWheel(
   if (!(scale > 0)) return;
   camera.updateMatrixWorld();
   if (zoomToMouse) {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
-      const ndcY = -(((clientY - rect.top) / rect.height) * 2 - 1);
-      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
-      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
-      const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      const tanX = tanY * (rect.width / rect.height);
-      const displacement = right
-        .multiplyScalar((ndcX * tanX * nearDepth) / camera.zoom)
-        .addScaledVector(up, (ndcY * tanY * nearDepth) / camera.zoom);
+    const displacement = zoomToMouseShift(camera, target, canvas, clientX, clientY, nearDepth);
+    if (displacement) {
       camera.position.add(displacement);
       target.add(displacement);
       const originZoom = camera.zoom;

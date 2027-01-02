@@ -16,6 +16,7 @@ import { FileMenu } from "./FileMenu";
 import { MoonIcon, OrcaIcon, SunIcon } from "./icons";
 import { SplitAction, type ToolbarAction } from "./SplitAction";
 import { MainMenu } from "./MainMenu";
+import { ViewMenu } from "./ViewMenu";
 import { shortcutDisplay } from "../shortcuts/labels";
 
 /** BBLTopbar: the File and Cloud menus and the project title. */
@@ -51,6 +52,7 @@ export function TitleBar({
         </span>
         <FileMenu importInput={input} zipInput={zipInput} projectInput={projectInput} presetInput={presetInput} />
         <EditMenu />
+        <ViewMenu />
         <MainMenu onPreferences={onPreferences} />
         <CloudMenu onSignIn={onSignIn} />
         <CalibrationMenu />

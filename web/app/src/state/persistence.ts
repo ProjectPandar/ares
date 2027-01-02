@@ -89,6 +89,10 @@ export interface StoredConfig {
   realisticView?: boolean;
   /** `show_labels` (`AppConfig.cpp:419-420`), default false. */
   showLabels?: boolean;
+  /** `use_perspective_camera` (`AppConfig.cpp:262-263`), default true. */
+  usePerspectiveCamera?: boolean;
+  /** `auto_perspective` (`AppConfig.cpp:265-266`), default false. */
+  autoPerspective?: boolean;
   show3dNavigator?: boolean;
   showCanvasZoomButton?: boolean;
   showPlateGridlines?: boolean;
@@ -126,6 +130,8 @@ const DEFAULTS: StoredConfig = {
   // AppConfig.cpp:456-457.
   preferredFilamentMapMode: "Auto For Flush",
   useInches: false,
+  usePerspectiveCamera: true,
+  autoPerspective: false,
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -217,6 +223,8 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
       value.showLabels,
       value.showPlateGridlines,
       value.focusMode,
+      value.usePerspectiveCamera,
+      value.autoPerspective,
     ].every((v) => v === undefined || typeof v === "boolean") &&
     (value.showAxes === undefined || typeof value.showAxes === "boolean") &&
     (value.primitiveSize === undefined ||
