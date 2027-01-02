@@ -11,7 +11,7 @@ test("Object operations is the original table with X/Y/Z header and per-quantity
   test.setTimeout(240_000);
   await openProject(page, MULTI);
   await page.getByTestId("object-list").locator("[data-object-id]").first().click();
-  const panel = page.getByRole("region", { name: "Object operations", exact: true });
+  const panel = page.locator(".side-section").filter({ hasText: "Object operations" });
   await expect(panel).toBeVisible();
   for (const name of ["X", "Y", "Z"]) await expect(page.getByRole("columnheader", { name, exact: true })).toBeVisible();
   for (const name of ["Position", "Rotate (relative)", "Rotate (absolute)", "Scale", "Size"]) {

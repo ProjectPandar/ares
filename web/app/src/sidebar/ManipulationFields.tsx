@@ -139,7 +139,7 @@ export type ManipulationRow = {
 export function ManipulationTable({ rows }: { rows: readonly ManipulationRow[] }) {
   return (
     <div className="manipulation-table">
-      <div className="manipulation-table-header" aria-hidden="true">
+      <div className="manipulation-table-header">
         <span />
         {AXES.map((label) => (
           <span key={label} role="columnheader" className={`axis-${label.toLowerCase()}`}>
