@@ -94,81 +94,6 @@ fn decode_scalar_entry(key: &str, value: RawConfigValue) -> (RawConfigValue, Opt
     }
 }
 
-const LEGACY_KEYS: &[&str] = &[
-    "bridge_fan_speed",
-    "chamber_temperatures",
-    "compatible_printers_condition_cummulative",
-    "compatible_prints_condition_cummulative",
-    "cooling",
-    "counterbole_hole_bridging",
-    "curr_bed_type",
-    "default_nozzle_volume_type",
-    "different_settings_to_system",
-    "draft_shield",
-    "enable_arc_fitting",
-    "enable_power_loss_recovery",
-    "enable_wipe_tower",
-    "ensure_vertical_shell_thickness",
-    "extruder_clearance_max_radius",
-    "extruder_type",
-    "extruder_variant_list",
-    "filament_extruder_variant",
-    "filament_map_mode",
-    "filament_type",
-    "infill_extruder",
-    "inherits_cummulative",
-    "initial_layer_flow_ratio",
-    "initial_layer_print_height",
-    "initial_layer_speed",
-    "internal_solid_infill_pattern",
-    "internal_solid_infill_speed",
-    "ironing_angle",
-    "ironing_direction",
-    "ironing_pattern",
-    "is_ixex",
-    "ixex_carriage_width_x",
-    "ixex_carriage_width_y",
-    "machine_switch_extruder_time",
-    "nozzle_volume_type",
-    "outer_wall_speed",
-    "overhang_fan_threshold",
-    "perimeter_extruder",
-    "prime_tower_extra_rib_length",
-    "prime_tower_fillet_wall",
-    "prime_tower_rib_wall",
-    "prime_tower_rib_width",
-    "printer_extruder_variant",
-    "print_extruder_variant",
-    "rotate_solid_infill_direction",
-    "solid_infill_extruder",
-    "sparse_infill_anchor",
-    "sparse_infill_anchor_max",
-    "sparse_infill_pattern",
-    "support_base_pattern",
-    "support_interface_speed",
-    "support_ironing_pattern",
-    "support_material_angle",
-    "support_material_enforce_layers",
-    "support_material_extruder",
-    "support_material_interface_extruder",
-    "support_object_xy_distance",
-    "support_type",
-    "thumbnail_size",
-    "timelapse_no_toolhead",
-    "timelapse_type",
-    "tool_change_gcode",
-    "top_one_wall_type",
-    "top_surface_pattern",
-    "top_surface_speed",
-    "tree_support_wall_count",
-    "wall_direction",
-    "wall_infill_order",
-    "wipe_tower_brim_width",
-    "wipe_tower_extruder",
-    "wipe_tower_width",
-    "wiping_volume",
-];
-
 fn raw_is(value: &RawConfigValue, expected: &str) -> Option<bool> {
     match value {
         RawConfigValue::Text(text) => Some(text == expected),
@@ -241,14 +166,14 @@ fn apply_legacy_changes(
 }
 
 fn may_change_legacy_entry(key: &str, value: &RawConfigValue) -> bool {
+    if !matches!(value, RawConfigValue::Text(_)) {
+        return true;
+    }
     if key.starts_with("ixex_")
         || crate::options::is_obsolete_input(key)
         || crate::options::find_explicit_rule(key).is_some()
     {
         return true;
-    }
-    if !LEGACY_KEYS.binary_search(&key).is_ok() {
-        return false;
     }
     let is = |expected| raw_is(value, expected).unwrap_or(true);
     let has = |needle| raw_contains(value, needle).unwrap_or(true);
@@ -287,7 +212,6 @@ fn may_change_legacy_entry(key: &str, value: &RawConfigValue) -> bool {
         | "support_ironing_pattern" => is("zig-zag"),
         "filament_map_mode" => is("Auto"),
         "filament_type" => has("ASA-Aero"),
-        "prime_tower_rib_wall" => true,
         "wall_direction" => is("auto"),
         "top_one_wall_type" => !is("none"),
         "initial_layer_print_height"
@@ -297,7 +221,44 @@ fn may_change_legacy_entry(key: &str, value: &RawConfigValue) -> bool {
         | "support_interface_speed"
         | "outer_wall_speed"
         | "support_object_xy_distance" => has("%"),
-        _ => true,
+        "bridge_fan_speed"
+        | "chamber_temperatures"
+        | "compatible_printers_condition_cummulative"
+        | "compatible_prints_condition_cummulative"
+        | "cooling"
+        | "counterbole_hole_bridging"
+        | "different_settings_to_system"
+        | "enable_wipe_tower"
+        | "extruder_clearance_max_radius"
+        | "infill_extruder"
+        | "inherits_cummulative"
+        | "initial_layer_flow_ratio"
+        | "ironing_direction"
+        | "is_ixex"
+        | "ixex_carriage_width_x"
+        | "ixex_carriage_width_y"
+        | "machine_switch_extruder_time"
+        | "perimeter_extruder"
+        | "prime_tower_extra_rib_length"
+        | "prime_tower_fillet_wall"
+        | "prime_tower_rib_wall"
+        | "prime_tower_rib_width"
+        | "rotate_solid_infill_direction"
+        | "solid_infill_extruder"
+        | "sparse_infill_anchor"
+        | "sparse_infill_anchor_max"
+        | "support_material_angle"
+        | "support_material_enforce_layers"
+        | "support_material_extruder"
+        | "support_material_interface_extruder"
+        | "thumbnail_size"
+        | "timelapse_no_toolhead"
+        | "tool_change_gcode"
+        | "wipe_tower_brim_width"
+        | "wipe_tower_extruder"
+        | "wipe_tower_width"
+        | "wiping_volume" => true,
+        _ => false,
     }
 }
 
@@ -371,6 +332,15 @@ impl ProjectSettingsRaw {
             }
             return Vec::new();
         }
+        self.handle_legacy_full(normalize_bookkeeping, overrides, decode_scalar_strings)
+    }
+
+    fn handle_legacy_full(
+        &mut self,
+        normalize_bookkeeping: bool,
+        overrides: Option<&crate::ConfigOverrides>,
+        decode_scalar_strings: bool,
+    ) -> Vec<crate::ConfigSubstitution> {
         let mut normalized = BTreeMap::new();
         let mut derived = Vec::new();
         let mut preserved = Vec::new();
@@ -442,5 +412,73 @@ impl ProjectSettingsRaw {
             self.2 = Some(key);
         }
         substitutions
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::options::registry::option_definitions;
+
+    #[test]
+    fn fast_path_matches_full_legacy_for_every_option_and_special_value() {
+        let values = [
+            "SuperTack Plate",
+            "0",
+            "1",
+            "2",
+            "normal",
+            "tree",
+            "hybrid(auto)",
+            "none",
+            "-1",
+            "5%",
+            "normal(manual)",
+            "tree(manual)",
+            "zig-zag",
+            "auto",
+            "limited",
+            "Auto",
+            "Auto For Flush",
+            "ASA-Aero",
+            "true",
+            "TRUE",
+            "false",
+            "FALSE",
+            "Normal",
+            "Big Traffic",
+            "DirectDrive",
+            "rib",
+            "enabled",
+            "disabled",
+            "ensure_all",
+            "ensure_moderate",
+            "0,90",
+            "10%",
+            "infill/inner wall/outer wall",
+            "outer wall/inner wall/infill",
+            "inner-outer-inner wall/infill",
+            "",
+        ];
+        for definition in option_definitions() {
+            for value in values {
+                for raw in [
+                    RawConfigValue::Text(value.to_owned()),
+                    RawConfigValue::List(vec![RawConfigValue::Text(value.to_owned())]),
+                    RawConfigValue::List(vec![
+                        RawConfigValue::Text(value.to_owned()),
+                        RawConfigValue::Text(value.to_owned()),
+                    ]),
+                ] {
+                    let mut fast = ProjectSettingsRaw::default();
+                    fast.insert(definition.key.to_owned(), raw.clone());
+                    let mut full = fast.clone();
+                    let fast_result = fast.handle_legacy_entries(true, None, false);
+                    let full_result = full.handle_legacy_full(true, None, false);
+                    assert_eq!(fast_result, full_result, "{}", definition.key);
+                    assert_eq!(fast.0, full.0, "{} value {value:?}", definition.key);
+                }
+            }
+        }
     }
 }
