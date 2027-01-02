@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HOME = Path.home()
 WORKSPACE = Path('/workspace')
-EVIDENCE = WORKSPACE / 'ares-evidence/w43/todo861'
+EVIDENCE = WORKSPACE / 'ares-evidence/w43/todo871'
 CASES = EVIDENCE / 'cases'
 CONFIG_ROOT = WORKSPACE / 'ares-evidence/w43/todo809/window-case-i-final4'
 PROFILES = WORKSPACE / 'ares-coord/orca-source-255/resources/profiles'
@@ -29,12 +29,12 @@ HANDY = WORKSPACE / 'ares-coord/orca-source-255/resources/handy_models'
 ARES = Path(os.environ.get('ARES_BIN', str(ROOT / 'target/release/ares')))
 SEEDED = WORKSPACE / 'ares-coord/gcroots/orca-seed-launcher-255'
 REPLAY = WORKSPACE / 'ares-coord/gcroots/orca-seed-replay-qhull8-255/bin/orca-slicer'
-TMP = Path('/tmp/w43-861')
-SEED = 20270105
+TMP = Path('/tmp/w43-871')
+SEED = 20270106
 MODEL_SEED = 20270106
-COUNT = 600
+COUNT = 300
 DEFS = ROOT / 'crates/ares-core/src/options/registry/definitions'
-MODELS = ['mixed', 'OrcaCube_v2', 'thin_wall', 'overhang_wedge', 'two_part_modifier']
+MODELS = ['mixed', 'OrcaCube_v2', 'thin_wall', 'overhang_wedge', 'two_part_modifier', 'painted_color', 'painted_supports']
 REAL_DRCS = {
     'OrcaCube_v2': 'OrcaCube_v2.drc',
 }
@@ -52,6 +52,7 @@ EXCLUDE_SUBSTR = [
 EXCLUDE_EXACT = {
     'type', 'name', 'from', 'instantiation', 'inherits', 'inherits_group',
     'different_settings_to_system', 'print_settings_id', 'printer_settings_id',
+    'filament_is_mixed',
     'filament_settings_id', 'filament_ids', 'filament_self_index',
     'filament_extruder_variant', 'printer_extruder_id', 'printer_extruder_variant',
     'print_extruder_id', 'print_extruder_variant', 'default_filament_colour',
@@ -420,6 +421,11 @@ def decode_models():
         'thin_wall': thin_wall_mesh(),
         'overhang_wedge': overhang_wedge_mesh(),
         'two_part_modifier': two_part_modifier_mesh(),
+        'painted_color': {'parts': fixture_parts(
+            'saved-painted/pdiffer.3mf', '3D/Objects/cube10.stl_2.model', ['paint_color'])},
+        'painted_supports': {'parts': fixture_parts(
+            'painted-fuzzy/stock-fuzzy-painted-support-painted-blocker.3mf',
+            '3D/Objects/half.stl_1.model', ['paint_supports'])},
     }
     cache = EVIDENCE / 'models'
     cache.mkdir(parents=True, exist_ok=True)
@@ -578,95 +584,121 @@ MODEL_SETTINGS = ('<?xml version="1.0" encoding="UTF-8"?>\n<config>\n'
                   '      <metadata key="identify_id" value="1"/>\n    </model_instance>\n  </plate>\n  <assemble>\n  </assemble>\n</config>\n')
 
 
-def project_bytes(config_bytes, verts, tris, cx, cy, name):
-    vx = ''.join(f'<vertex x="{base.fmt(x)}" y="{base.fmt(y)}" z="{base.fmt(z)}"/>' for x, y, z in verts)
-    tx = ''.join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in tris)
-    sub = (SUB_OPEN + ' <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n'
-           '  <object id="1" p:UUID="00010000-81cb-4c03-9d28-80fed5dfa1dc" type="model">\n   <mesh>\n'
-           f'    <vertices>{vx}</vertices>\n    <triangles>{tx}</triangles>\n'
-           '   </mesh>\n  </object>\n </resources>\n</model>\n')
-    main = (XML_DECL + MODEL_OPEN +
-            ' <metadata name="Application">BambuStudio-02.08.01.55</metadata>\n'
-            ' <metadata name="OrcaSlicer">2.5.5</metadata>\n'
-            ' <metadata name="BambuStudio:3mfVersion">1</metadata>\n'
-            ' <metadata name="CreationDate"></metadata>\n <metadata name="ModificationDate"></metadata>\n'
-            ' <resources>\n  <object id="2" p:UUID="00000001-61cb-4c03-9d28-80fed5dfa1dc" type="model">\n'
-            '   <components>\n    <component p:path="/3D/Objects/model_1.model" objectid="1" '
-            'p:UUID="00010000-b206-40ff-9872-83e8017abed1" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n'
-            '   </components>\n  </object>\n </resources>\n <build p:UUID="2c7c17d8-22b5-4d84-8835-1976022ea369">\n'
-            f'  <item objectid="2" p:UUID="00000002-b1ec-4553-aec9-835e5b724bb4" transform="1 0 0 0 1 0 0 0 1 {base.fmt(cx)} {base.fmt(cy)} 0" printable="1"/>\n'
-            ' </build>\n</model>\n')
-    ms = MODEL_SETTINGS.replace('value="model"', f'value="{quick_name(name)}"')
-    import io
-    bio = io.BytesIO()
-    with zipfile.ZipFile(bio, 'w', zipfile.ZIP_DEFLATED) as z:
-        z.writestr('[Content_Types].xml', CONTENT_TYPES)
-        z.writestr('_rels/.rels', ROOT_RELS)
-        z.writestr('3D/3dmodel.model', main)
-        z.writestr('3D/_rels/3dmodel.model.rels', MODEL_RELS)
-        z.writestr('3D/Objects/model_1.model', sub)
-        z.writestr('Metadata/project_settings.config', config_bytes)
-        z.writestr('Metadata/model_settings.config', ms)
-        z.writestr('Metadata/slice_info.config', SLICE_INFO)
-        z.writestr('Metadata/filament_sequence.json', '{"plate_1":{"nozzle_sequence":[],"optimal_assignment":[],"sequence":[]}}')
-    return bio.getvalue()
+def build_box(x0, x1, y0, y1, z0, z1):
+    verts = []
+    tris = []
+    base.add_box(verts, None, tris, x0, x1, y0, y1, z0, z1)
+    return verts, tris
 
 
-def multi_part_project_bytes(config_bytes, parts, cx, cy):
-    parts_xml = []
-    component_xml = []
+def fixture_parts(rel_path, member_name, keep_attrs):
+    import re
+    path = ROOT / 'tests' / 'parity' / rel_path
+    with zipfile.ZipFile(path) as z:
+        xml = z.read(member_name).decode()
+    verts = [tuple(float(v) for v in m) for m in re.findall(
+        r'<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"', xml)]
+    tris = []
+    for m in re.finditer(r'<triangle\b([^>]*)/>', xml):
+        attrs = m.group(1)
+        v1 = int(re.search(r'\bv1="(\d+)"', attrs).group(1))
+        v2 = int(re.search(r'\bv2="(\d+)"', attrs).group(1))
+        v3 = int(re.search(r'\bv3="(\d+)"', attrs).group(1))
+        paints = []
+        for key in keep_attrs:
+            mm = re.search(rf'\b{key}="([^"]+)"', attrs)
+            if mm:
+                paints.append(f' {key}="{mm.group(1)}"')
+        tris.append((v1, v2, v3, ''.join(paints)))
+    return [{'name': member_name.rsplit('/', 1)[-1].split('.')[0], 'subtype': 'normal_part',
+             'verts': verts, 'tris': tris, 'attrs': [t[3] for t in tris], 'meta': {}}]
+
+
+def extract_mesh_parts(part):
+    return {
+        'name': part.get('name', 'part'),
+        'subtype': part.get('subtype', 'normal_part'),
+        'verts': [tuple(float(c) for c in v) for v in part['verts']],
+        'tris': [(int(t[0]), int(t[1]), int(t[2])) for t in part['tris']],
+        'attrs': list(part.get('attrs') or [''] * len(part['tris'])),
+        'meta': {str(k): str(v) for k, v in (part.get('meta') or {}).items()},
+    }
+
+
+def scene_project_bytes(config_bytes, objects):
+    """Build a multi-object/multi-part 3mf with per-part triangles, meta and height ranges."""
+    objects_xml = []
     rel_xml = []
-    settings_parts = []
-    for index, part in enumerate(parts):
-        object_id = 1 + index
-        path = f'/3D/Objects/model_{object_id}.model'
-        vx = ''.join(f'<vertex x="{base.fmt(x)}" y="{base.fmt(y)}" z="{base.fmt(z)}"/>'
-                     for x, y, z in part['verts'])
-        tx = ''.join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in part['tris'])
-        parts_xml.append((f'3D/Objects/model_{object_id}.model', (
-            SUB_OPEN + ' <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n'
-            f'  <object id="{object_id}" p:UUID="000{object_id}0000-81cb-4c03-9d28-80fed5dfa1dc" type="model">\n   <mesh>\n'
-            f'    <vertices>{vx}</vertices>\n    <triangles>{tx}</triangles>\n'
-            '   </mesh>\n  </object>\n </resources>\n</model>\n')))
-        uuid = f'000{object_id}0000-b206-40ff-9872-83e8017abed1'
-        component_xml.append(
-            f'    <component p:path="{path}" objectid="{object_id}" p:UUID="{uuid}" '
-            'transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n')
-        rel_xml.append(
-            f' <Relationship Target="{path}" Id="rel-{object_id}" '
-            'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n')
-        meta = ''.join(f'<metadata key="{k}" value="{v}"/>' for k, v in part['meta'].items())
-        settings_parts.append(
-            f'    <part id="{object_id}" subtype="{part["subtype"]}">'
-            f'<metadata key="name" value="{quick_name(part["name"])}"/>'
-            '<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>'
-            f'{meta}</part>\n')
+    part_files = []
+    settings_objects = []
+    build_items = []
+    instances = []
+    gid = 0
+    for oi, obj in enumerate(objects):
+        obj_id = 2 + oi
+        components = []
+        parts_xml = []
+        for pi, part in enumerate(obj['parts'], 1):
+            gid += 1
+            path = f'/3D/Objects/object_{gid}_part_{pi}.model'
+            vx = ''.join(f'<vertex x="{base.fmt(x)}" y="{base.fmt(y)}" z="{base.fmt(z)}"/>'
+                         for x, y, z in part['verts'])
+            tx = ''.join(
+                f'<triangle v1="{a}" v2="{b}" v3="{c}"{attr}/>'
+                for (a, b, c), attr in zip(part['tris'], part['attrs']))
+            part_files.append((path[1:],
+                SUB_OPEN + ' <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n'
+                f'  <object id="{gid}" p:UUID="0001{gid:04x}-81cb-4c03-9d28-80fed5dfa1dc" type="model">\n   <mesh>\n'
+                f'    <vertices>{vx}</vertices>\n    <triangles>{tx}</triangles>\n'
+                '   </mesh>\n  </object>\n </resources>\n</model>\n'))
+            comp_uuid = f'0001{gid:04x}-b206-40ff-9872-83e8017abed1'
+            components.append(
+                f'    <component p:path="{path}" objectid="{gid}" p:UUID="{comp_uuid}" '
+                'transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n')
+            rel_xml.append(
+                f' <Relationship Target="{path}" Id="rel-{gid}" '
+                'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n')
+            meta = ''.join(f'<metadata key="{k}" value="{v}"/>' for k, v in part['meta'].items())
+            parts_xml.append(
+                f'    <part id="{pi}" subtype="{part["subtype"]}">'
+                f'<metadata key="name" value="{quick_name(part["name"])}"/>'
+                f'{meta}<metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>'
+                '<mesh_stat edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>'
+                '</part>\n')
+        objects_xml.append(
+            f'  <object id="{obj_id}" p:UUID="0002{oi:04x}-61cb-4c03-9d28-80fed5dfa1dc" type="model">\n'
+            '   <components>\n' + ''.join(components) + '   </components>\n  </object>\n')
+        build_items.append(
+            f'  <item objectid="{obj_id}" p:UUID="0003{oi:04x}-b1ec-4553-aec9-835e5b724bb4" '
+            f'transform="1 0 0 0 1 0 0 0 1 {base.fmt(obj["cx"])} {base.fmt(obj["cy"])} 0" printable="1"/>\n')
+        instances.append(
+            '    <model_instance>\n'
+            f'      <metadata key="object_id" value="{obj_id}"/>\n'
+            '      <metadata key="instance_id" value="0"/>\n'
+            f'      <metadata key="identify_id" value="{oi + 1}"/>\n'
+            '    </model_instance>\n')
+        settings_objects.append(
+            f'  <object id="{obj_id}" auto_drop="1">\n'
+            f'    <metadata key="name" value="{quick_name(obj["name"])}"/>\n'
+            f'    <metadata key="extruder" value="{obj.get("extruder", 1)}"/>\n' +
+            ''.join(parts_xml) + '  </object>\n')
     main = (XML_DECL + MODEL_OPEN +
             ' <metadata name="Application">BambuStudio-02.08.01.55</metadata>\n'
             ' <metadata name="OrcaSlicer">2.5.5</metadata>\n'
             ' <metadata name="BambuStudio:3mfVersion">1</metadata>\n'
             ' <metadata name="CreationDate"></metadata>\n <metadata name="ModificationDate"></metadata>\n'
-            ' <resources>\n  <object id="2" p:UUID="00000001-61cb-4c03-9d28-80fed5dfa1dc" type="model">\n'
-            '   <components>\n' + ''.join(component_xml) +
-            '   </components>\n  </object>\n </resources>\n'
-            ' <build p:UUID="2c7c17d8-22b5-4d84-8835-1976022ea369">\n'
-            f'  <item objectid="2" p:UUID="00000002-b1ec-4553-aec9-835e5b724bb4" '
-            f'transform="1 0 0 0 1 0 0 0 1 {base.fmt(cx)} {base.fmt(cy)} 0" printable="1"/>\n'
-            ' </build>\n</model>\n')
-    ms = ('<?xml version="1.0" encoding="UTF-8"?>\n<config>\n'
-          '  <object id="2" auto_drop="1">\n'
-          '    <metadata key="name" value="two_part_modifier"/>\n' +
-          ''.join(settings_parts) +
-          '  </object>\n  <plate>\n'
+            ' <resources>\n' + ''.join(objects_xml) + ' </resources>\n'
+            ' <build p:UUID="2c7c17d8-22b5-4d84-8835-1976022ea369">\n' +
+            ''.join(build_items) + ' </build>\n</model>\n')
+    ms = ('<?xml version="1.0" encoding="UTF-8"?>\n<config>\n' +
+          ''.join(settings_objects) +
+          '  <plate>\n'
           '    <metadata key="plater_id" value="1"/>\n'
           '    <metadata key="plater_name" value=""/>\n'
           '    <metadata key="locked" value="false"/>\n'
-          '    <metadata key="filament_map_mode" value="Auto For Flush"/>\n'
-          '    <model_instance>\n'
-          '      <metadata key="object_id" value="2"/>\n'
-          '      <metadata key="instance_id" value="0"/>\n'
-          '      <metadata key="identify_id" value="1"/>\n'
-          '    </model_instance>\n  </plate>\n  <assemble>\n  </assemble>\n</config>\n')
+          '    <metadata key="filament_map_mode" value="Auto For Flush"/>\n' +
+          ''.join(instances) +
+          '  </plate>\n  <assemble>\n  </assemble>\n</config>\n')
     import io
     bio = io.BytesIO()
     with zipfile.ZipFile(bio, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -677,27 +709,81 @@ def multi_part_project_bytes(config_bytes, parts, cx, cy):
                    '<?xml version="1.0" encoding="UTF-8"?>\n'
                    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n' +
                    ''.join(rel_xml) + '</Relationships>')
-        for path, data in parts_xml:
+        for path, data in part_files:
             z.writestr(path, data)
         z.writestr('Metadata/project_settings.config', config_bytes)
         z.writestr('Metadata/model_settings.config', ms)
         z.writestr('Metadata/slice_info.config', SLICE_INFO)
-        z.writestr('Metadata/filament_sequence.json',
-                   '{"plate_1":{"nozzle_sequence":[],"optimal_assignment":[],"sequence":[]}}')
+        z.writestr('Metadata/filament_sequence.json', '{"plate_1":{"nozzle_sequence":[],"optimal_assignment":[],"sequence":[]}}')
+        ranges = []
+        for oi, obj in enumerate(objects):
+            for rng in obj.get('ranges', []):
+                opts = ''.join(f'\n   <option opt_key="{k}">{v}</option>' for k, v in rng['options'].items())
+                ranges.append(
+                    f'\n <object id="{oi + 1}">\n  <range min_z="{rng["min_z"]}" max_z="{rng["max_z"]}">' +
+                    opts + '\n  </range>\n </object>')
+        if ranges:
+            z.writestr('Metadata/layer_config_ranges.xml',
+                       '<?xml version="1.0" encoding="utf-8"?>\n<objects>' + ''.join(ranges) +
+                       '\n</objects>')
     return bio.getvalue()
 
 
-def fit_and_build_parts(mesh_data, cfg):
-    parts = mesh_data['parts']
-    all_verts = [v for part in parts for v in part['verts']]
-    fitted_all, _, scale = fit_mesh((all_verts, []), cfg)
+def fit_parts(parts, cfg, frac_x, frac_y, frac_z):
+    verts = [v for part in parts for v in part['verts']]
+    cx0, cy0, cx1, cy1 = parse_area(cfg)
+    bw, bh = cx1 - cx0, cy1 - cy0
+    try:
+        ph = float(cfg.get('printable_height', 200))
+    except Exception:
+        ph = 200.0
+    xs = [v[0] for v in verts]; ys = [v[1] for v in verts]; zs = [v[2] for v in verts]
+    dx = max(xs) - min(xs); dy = max(ys) - min(ys); dz = max(zs) - min(zs)
+    scale = 1.0
+    if dx > 0 and dy > 0 and dz > 0:
+        scale = min(scale, frac_x * max(bw, 1.0) / dx, frac_y * max(bh, 1.0) / dy,
+                    frac_z * max(ph, 1.0) / dz)
+    scale = max(scale, 1e-6)
+    mx = (max(xs) + min(xs)) / 2.0
+    my = (max(ys) + min(ys)) / 2.0
+    mz = min(zs)
     out = []
-    offset = 0
     for part in parts:
-        count = len(part['verts'])
-        out.append({**part, 'verts': fitted_all[offset:offset + count]})
-        offset += count
-    return out, scale
+        out.append({**part,
+                    'verts': [((x - mx) * scale, (y - my) * scale, (z - mz) * scale)
+                              for x, y, z in part['verts']]})
+    return out, scale, (dx * scale, dy * scale, dz * scale)
+
+
+def add_generated_modifier(parts, bounds, plan, slot):
+    W, D, H = bounds
+    existing = [p for p in parts if p['subtype'] == 'modifier_part']
+    opts = plan['scene']['modifier']
+    meta = {str(k): str(v) for k, v in opts.items()}
+    meta['extruder'] = str(slot + 1)
+    if existing:
+        existing[0]['meta'].update(meta)
+        return
+    hw = max(0.5, W * 0.28)
+    hd = max(0.5, D * 0.28)
+    z0 = max(0.2, H * 0.28)
+    z1 = max(z0 + 0.4, H * 0.66)
+    verts, tris = build_box(-hw, hw, -hd, hd, z0, z1)
+    parts.append({'name': 'modifier', 'subtype': 'modifier_part', 'verts': verts,
+                  'tris': tris, 'attrs': [''] * len(tris), 'meta': meta})
+
+
+def add_generated_accent(parts, bounds, slot):
+    W, D, H = bounds
+    x0 = W * 0.5 - 0.15
+    x1 = W * 0.5 + max(1.4, W * 0.22)
+    y0 = -max(0.8, D * 0.12)
+    y1 = max(0.8, D * 0.12)
+    z1 = max(1.2, H * 0.22)
+    verts, tris = build_box(x0, x1, y0, y1, 0.0, z1)
+    parts.append({'name': 'accent', 'subtype': 'normal_part', 'verts': verts,
+                  'tris': tris, 'attrs': [''] * len(tris),
+                  'meta': {'extruder': str(slot + 1)}})
 
 
 def quick_name(name):
@@ -826,6 +912,18 @@ def model_choices():
     return MODELS
 
 
+TARGET_MULTI_PRINTERS = [
+    ('BBL', 'Bambu Lab H2D 0.4 nozzle', 4),
+    ('BBL', 'Bambu Lab H2C 0.4 nozzle', 4),
+    ('BBL', 'Bambu Lab X1 Carbon 0.4 nozzle', 4),
+    ('BBL', 'Bambu Lab A1 0.4 nozzle', 4),
+    ('Snapmaker', 'Snapmaker U1 (0.4 nozzle)', 4),
+    ('Prusa', 'Prusa XL 5T 0.4 nozzle', 4),
+    ('Ratrig', 'RatRig V-Core 4 IDEX 300 0.4 nozzle', 2),
+    ('Vivedino', 'Xplorer IQEX 0.4 nozzle', 4),
+]
+
+
 def make_plans(rows, options):
     rng = random.Random(SEED)
     model_rng = random.Random(MODEL_SEED)
@@ -833,11 +931,26 @@ def make_plans(rows, options):
     cfg_cache = {}
     support_flags = [True] * (COUNT // 2) + [False] * (COUNT - COUNT // 2)
     rng.shuffle(support_flags)
-    multi_flags = [True] * (COUNT // 4) + [False] * (COUNT - COUNT // 4)
+    multi_flags = [True] * (COUNT // 2) + [False] * (COUNT - COUNT // 2)
     rng.shuffle(multi_flags)
+    row_index = {(r['vendor'], r['machine']): r for r in rows}
+    target_rows = []
+    for vendor, machine, max_n in TARGET_MULTI_PRINTERS:
+        row = row_index.get((vendor, machine))
+        if row is None:
+            raise RuntimeError(f'missing target printer {vendor}/{machine}')
+        target_rows.append((row, max_n))
     plans = []
+    multi_ordinal = 0
     for index in range(COUNT):
-        row = rng.choice(rows)
+        model = model_rng.choice(MODELS)
+        multi_row_max = None
+        if multi_flags[index]:
+            row, max_n = target_rows[multi_ordinal % len(target_rows)]
+            multi_row_max = max_n
+            multi_ordinal += 1
+        else:
+            row = rng.choice(rows)
         cfg_path = row['config']
         if cfg_path not in cfg_cache:
             cfg_cache[cfg_path] = json.loads(Path(cfg_path).read_text(encoding='utf-8-sig'))
@@ -855,8 +968,6 @@ def make_plans(rows, options):
             if not tokens:
                 continue
             if domain == 'enum':
-                if not any(str(t) != str(opt['enum'][0]) for t in tokens) or len(opt['enum']) < 2:
-                    pass
                 cur = str(tokens[0])
                 alt = [v for v in opt['enum'] if str(v) != cur]
                 if not alt:
@@ -882,9 +993,8 @@ def make_plans(rows, options):
                 alt_f = [x for x in factors if x != f]
                 specs.append({'key': key, 'mode': 'number', 'factor': f,
                               'alt_factor': rng.choice(alt_f)})
-        model = model_rng.choice(MODELS)
         support = None
-        if support_flags[index]:
+        if support_flags[index] or model == 'painted_supports':
             st = options.get('support_type')
             ss = options.get('support_style')
             stv = rng.choice(st['enum']) if st and st['enum'] else 'normal(auto)'
@@ -894,22 +1004,56 @@ def make_plans(rows, options):
         if multi_flags[index]:
             choices = CATALOG.choices(row['vendor'])
             types = sorted(choices)
-            k = min(2, len(types))
-            chosen_types = rng.sample(types, k)
-            filaments = []
-            for t in chosen_types:
-                filaments.append(rng.choice(choices[t]))
-            n = len(filaments)
-            if n == 2:
-                wall, infill = rng.sample(range(2), 2)
-                support_slot = rng.choice(range(2))
-            else:
-                wall = infill = support_slot = 0
+            n = min(multi_row_max, len(types))
+            # Cycle 2..max_n per target printer so 2, 3 and 4 filament cases all occur.
+            turn = multi_ordinal // len(target_rows)
+            if multi_row_max > 2:
+                n = min(n, 2 + (turn % (multi_row_max - 1)))
+            if n < 2:
+                raise RuntimeError(f'{row["vendor"]}/{row["machine"]} has too few filaments {len(types)}')
+            chosen_types = rng.sample(types, n)
+            filaments = [rng.choice(choices[t]) for t in chosen_types]
+            slots = list(range(n))
+            rng.shuffle(slots)
             multi = {'n': n, 'filaments': filaments, 'prime_tower': '1',
-                     'wall': wall, 'infill': infill, 'support': support_slot}
+                     'wall': slots[0], 'infill': slots[1], 'support': slots[2 % n]}
+        two_objects = rng.random() < 0.32
+        accent = (multi is not None and model not in ('two_part_modifier', 'painted_supports')
+                  and rng.random() < 0.55)
+        modifier = {
+            'sparse_infill_density': rng.choice(['0%', '30%', '50%']),
+            'wall_loops': rng.choice(['1', '2']),
+        }
+        hr_min, hr_max = rng.choice([(0.20, 0.45), (0.30, 0.62), (0.42, 0.78)])
+        hr_key, hr_value = rng.choice([
+            ('sparse_infill_density', '35%'),
+            ('sparse_infill_density', '60%'),
+            ('wall_loops', '1'),
+            ('wall_loops', '3'),
+        ])
+        scene = {
+            'two_objects': two_objects,
+            'accent': accent,
+            'sequence': 'by object' if rng.random() < 0.38 else 'by layer',
+            'switch_sequence': rng.random() < 0.5,
+            'modifier': modifier,
+            'height_range': {'min_fraction': hr_min, 'max_fraction': hr_max,
+                             'key': hr_key, 'value': hr_value},
+            'tower_dx': rng.choice([-6.0, -5.0, -4.0, -3.0, 3.0, 4.0, 5.0, 6.0]),
+            'tower_dy': rng.choice([-6.0, -5.0, -4.0, -3.0, 3.0, 4.0, 5.0, 6.0]),
+            'map_mode': rng.choice(['Auto For Flush', 'Auto For Match']),
+            'purge': {
+                'wipe_tower_rotation_angle': rng.choice(['0', '30', '60']),
+                'prime_tower_width': rng.choice(['35', '45', '60']),
+                'purge_in_prime_tower': rng.choice(['0', '1']),
+                'flush_into_support': rng.choice(['0', '1']),
+                'flush_into_infill': rng.choice(['0', '1']),
+                'flush_multiplier': rng.choice(['0.25', '0.3', '0.5']),
+            },
+        }
         plans.append({'index': index, 'vendor': row['vendor'], 'machine': row['machine'],
                       'config': cfg_path, 'model': model, 'options': specs,
-                      'support': support, 'multi': multi,
+                      'support': support, 'multi': multi, 'scene': scene,
                       'support_flag': support_flags[index], 'multi_flag': multi_flags[index]})
     return plans
 
@@ -929,6 +1073,14 @@ def compose_filaments(plan, row, config, project, cpu, work):
     inter['filament_ids'] = [first_id] * n
     # use the same normalized mesh as this case; caller passes project with current mesh? rebuild below
     return inter, project
+
+
+def set_like(config, key, value):
+    old = config.get(key)
+    if isinstance(old, list):
+        config[key] = [str(value)] * len(old)
+    else:
+        config[key] = str(value)
 
 
 def apply_plan(config, plan, options):
@@ -958,9 +1110,52 @@ def apply_plan(config, plan, options):
             config[key] = str(infill); applied[key] = str(infill)
         for key in ('support_filament', 'support_interface_filament'):
             config[key] = str(support_slot); applied[key] = str(support_slot)
+        scene = plan['scene']
+        config['print_sequence'] = scene['sequence']
+        applied['print_sequence'] = scene['sequence']
+        config['filament_map_mode'] = scene['map_mode']
+        applied['filament_map_mode'] = scene['map_mode']
+        for key, value in scene['purge'].items():
+            set_like(config, key, value)
+            applied[key] = config[key]
+        if scene['switch_sequence']:
+            config['print_extruder_id'] = config.get('printer_extruder_id', config.get('print_extruder_id'))
+        # Move the prime tower by a few millimetres inside the printable area.
+        cx0, cy0, cx1, cy1 = parse_area(config)
+        tw = 35.0
+        try:
+            raw_tw = config.get('prime_tower_width', 35)
+            if isinstance(raw_tw, list): raw_tw = raw_tw[0]
+            tw = float(raw_tw)
+        except Exception:
+            pass
+        raw_x = config.get('wipe_tower_x', [(cx0 + cx1) / 2.0])
+        raw_y = config.get('wipe_tower_y', [(cy0 + cy1) / 2.0])
+        base_x = float(raw_x[0] if isinstance(raw_x, list) else raw_x)
+        base_y = float(raw_y[0] if isinstance(raw_y, list) else raw_y)
+        x = max(cx0 + tw / 2.0 + 1.0, min(cx1 - tw / 2.0 - 1.0, base_x + scene['tower_dx']))
+        y = max(cy0 + tw / 2.0 + 1.0, min(cy1 - tw / 2.0 - 1.0, base_y + scene['tower_dy']))
+        config['wipe_tower_x'] = [base.fmt(x)]
+        config['wipe_tower_y'] = [base.fmt(y)]
+        applied['wipe_tower_x'] = config['wipe_tower_x']
+        applied['wipe_tower_y'] = config['wipe_tower_y']
         applied['filament_settings_id'] = config.get('filament_settings_id')
         applied['filament_ids'] = config.get('filament_ids')
+    else:
+        scene = plan['scene']
+        config['print_sequence'] = scene['sequence']
+        applied['print_sequence'] = scene['sequence']
     return applied
+
+
+def mesh_parts(mesh_data, model_name):
+    if isinstance(mesh_data, dict):
+        return [extract_mesh_parts(p) for p in mesh_data['parts']]
+    verts, tris = mesh_data
+    return [{'name': model_name, 'subtype': 'normal_part',
+             'verts': [tuple(float(c) for c in v) for v in verts],
+             'tris': [(int(a), int(b), int(c)) for a, b, c in tris],
+             'attrs': [''] * len(tris), 'meta': {}}]
 
 
 def build_case_project(plan, row, mesh_data, options, cpu):
@@ -970,30 +1165,69 @@ def build_case_project(plan, row, mesh_data, options, cpu):
     project = None
     try:
         base_cfg = json.loads(Path(plan['config']).read_text(encoding='utf-8-sig'))
-        # fit mesh to this printer's bed/config
-        cfg_for_bed = base_cfg
-        special = isinstance(mesh_data, dict)
-        if special:
-            parts_mesh, scale = fit_and_build_parts(mesh_data, cfg_for_bed)
-            verts = tris = None
+        raw_parts = mesh_parts(mesh_data, plan['model'])
+        scene = plan['scene']
+        nobj = 2 if scene['two_objects'] else 1
+        fx = 0.28 if nobj == 2 else 0.56
+        fy = 0.62 if nobj == 2 else 0.62
+        fz = 0.52 if nobj == 2 else 0.66
+        parts, scale, bounds = fit_parts(raw_parts, base_cfg, fx, fy, fz)
+        multi = plan['multi']
+        n = multi['n'] if multi else 1
+        wall = multi['wall'] if multi else 0
+        infill = multi['infill'] if multi else 0
+        support_slot = multi['support'] if multi else 0
+        if multi:
+            other = next((i for i in range(n) if i not in (wall, infill)), support_slot)
         else:
-            verts, tris, scale = fit_mesh(mesh_data, cfg_for_bed)
-            parts_mesh = None
+            other = 0
+        add_generated_modifier(parts, bounds, plan, support_slot)
+        normal_idx = [i for i, part in enumerate(parts) if part['subtype'] == 'normal_part']
+        if scene['accent'] and len(normal_idx) == 1:
+            add_generated_accent(parts, bounds, other)
+        # Assign part filaments: split normal parts get distinct slots, painted faces
+        # keep their triangle states and the rest follows the part slot.
+        normal_idx = [i for i, part in enumerate(parts) if part['subtype'] == 'normal_part']
+        if plan['model'] == 'two_part_modifier' and len(normal_idx) >= 2:
+            for k, pi in enumerate(normal_idx):
+                parts[pi]['meta']['extruder'] = str((wall if k == 0 else infill) + 1)
+        else:
+            for k, pi in enumerate(normal_idx):
+                slot = wall if k == 0 else infill
+                parts[pi]['meta']['extruder'] = str(slot + 1)
+        W, D, H = bounds
+        hr = scene['height_range']
+        zmin = round(max(0.02, H * hr['min_fraction']), 4)
+        zmax = round(min(max(zmin + 0.04, H * hr['max_fraction']), max(zmin + 0.04, H - 0.01)), 4)
+        raw_lh = base_cfg.get('layer_height', '0.2')
+        if isinstance(raw_lh, list):
+            raw_lh = raw_lh[0] if raw_lh else '0.2'
+        range_xml = {'min_z': zmin, 'max_z': zmax,
+                     'options': {'layer_height': str(raw_lh), hr['key']: hr['value']}}
+        cx0, cy0, cx1, cy1 = parse_area(base_cfg)
+        bw, bh = cx1 - cx0, cy1 - cy0
+        objects = []
+        for oi in range(nobj):
+            if nobj == 1:
+                cx, cy = cx0 + bw / 2.0, cy0 + bh / 2.0
+            else:
+                cx = cx0 + bw * (0.25 if oi == 0 else 0.75)
+                cy = cy0 + bh / 2.0
+            obj_slot = wall if oi == 0 else infill
+            obj = {'name': f'{plan["model"]}_{oi}', 'extruder': obj_slot + 1,
+                   'parts': parts, 'cx': cx, 'cy': cy,
+                   'ranges': [range_xml] if oi == 0 else []}
+            objects.append(obj)
+
         def make_project(config_bytes):
-            if special:
-                return multi_part_project_bytes(config_bytes, parts_mesh, cx, cy)
-            return project_bytes(config_bytes, verts, tris, cx, cy, plan['model'])
-        cx0, cy0, cx1, cy1 = parse_area(cfg_for_bed)
-        cx, cy = (cx0 + cx1) / 2.0, (cy0 + cy1) / 2.0
+            return scene_project_bytes(config_bytes, objects)
+
         if plan['multi'] is None:
             config = base_cfg
             applied = apply_plan(config, plan, options)
             cfg_bytes = json.dumps(config, indent=4).encode()
             project = make_project(cfg_bytes)
             return project, applied, scale, config
-        # multi: expand filament slots so CLI accepts N loaded filaments, then compose.
-        multi = plan['multi']
-        n = multi['n']
         inter = dict(base_cfg)
         default_name = row['filaments'][0] if row.get('filaments') else str(base_cfg.get('filament_settings_id', [''])[0])
         ids = base_cfg.get('filament_ids', [])
@@ -1041,7 +1275,7 @@ def process_case(plan, row, mesh_data, options, outdir, keep_left, lock_state, s
     cpu = plan['index'] % 4
     result = {'index': plan['index'], 'vendor': plan['vendor'], 'machine': plan['machine'],
               'model': plan['model'], 'support': plan['support'], 'multi': plan['multi'],
-              'options': plan['options'], 'config': plan['config']}
+              'scene': plan['scene'], 'options': plan['options'], 'config': plan['config']}
     try:
         project, applied, scale, final_cfg = build_case_project(plan, row, mesh_data, options, cpu)
         save = plan['index'] in save_cases
@@ -1113,7 +1347,9 @@ def main():
     ap.add_argument('--fresh', action='store_true')
     ap.add_argument('--keep-gcode', type=int, default=0)
     ap.add_argument('--save-cases', default='')
+    ap.add_argument('--indices', default='')
     args = ap.parse_args()
+    wanted = {int(x) for x in args.indices.split(',') if x.strip()}
     save_cases = {int(x) for x in args.save_cases.split(',') if x.strip()}
     outdir = Path(args.out)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -1139,6 +1375,8 @@ def main():
                 except Exception:
                     pass
     todo = [p for p in plans if p['index'] not in done]
+    if wanted:
+        todo = [p for p in todo if p['index'] in wanted]
     if save_cases:
         todo = [p for p in todo if p['index'] in save_cases]
     if args.filter:
