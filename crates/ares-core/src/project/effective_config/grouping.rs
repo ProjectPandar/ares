@@ -30,7 +30,7 @@ fn transform_order(left: &Transform3d, right: &Transform3d) -> Ordering {
 
 pub(crate) fn group_print_object_transforms(
     objects: &[ProjectObject],
-    belt_shrinkage: Option<f64>,
+    belt_shrinkage: Option<(f64, f64)>,
 ) -> GroupedPrintObjects {
     let mut effective_print_object_count = 0;
     let mut printable_instance_count = 0;
@@ -46,9 +46,9 @@ pub(crate) fn group_print_object_transforms(
             .map(|(ordinal, (index, instance))| {
                 let transform = instance.transform().without_xy_translation();
                 // PrintApply.cpp:200–218 separates belt copies and retains bed-drop Z.
-                let transform = belt_shrinkage.map_or(transform, |factor| {
+                let transform = belt_shrinkage.map_or(transform, |(xy, z)| {
                     transform
-                        .with_z_shrinkage_compensation(factor)
+                        .with_shrinkage_compensation((xy, z))
                         .pretranslated(Point3d::new(0., 0., 1e-10 * (ordinal + 1) as f64))
                 });
                 (transform, index)

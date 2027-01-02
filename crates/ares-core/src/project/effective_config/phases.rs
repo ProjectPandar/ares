@@ -151,7 +151,7 @@ fn resolve_with_observer(
     let given = crate::options::default_tolerance::keep_print_defaults(&mut first)?;
     let first_validated = validate_materialized_project(&first, project)?;
     let belt = first.printer.remaining.belt_printer.0;
-    let grouped = group_print_object_transforms(project.objects(), belt.then_some(1.0));
+    let grouped = group_print_object_transforms(project.objects(), belt.then_some((1.0, 1.0)));
     observer.validate_and_group(MaterializationPass::First, &grouped);
 
     let first_shells = resolve_project_objects(
@@ -196,7 +196,7 @@ fn resolve_with_observer(
         &process_variant_indices,
     );
     let grouped = if belt {
-        group_print_object_transforms(project.objects(), Some(compensation.1))
+        group_print_object_transforms(project.objects(), Some((compensation.0, compensation.1)))
     } else {
         let mut grouped = grouped;
         for group in grouped
