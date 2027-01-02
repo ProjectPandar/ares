@@ -173,6 +173,18 @@ async fn h2d_project_small_catalog_slices_like_full() {
 async fn user_preset_two_filaments_small_catalog_slices_like_full() {
     let full_json = catalog_json(true);
     let full_catalog = PresetCatalogHandle::from_json(&full_json).unwrap();
+    let input = renamed_project();
+    assert_catalog_slices_like_full(
+        "user-preset",
+        input,
+        &full_catalog,
+        &full_json,
+        USER_SELECTION,
+    )
+    .await;
+}
+
+fn renamed_project() -> Vec<u8> {
     let input = fs::read(repo_root().join("web/e2e/fixtures/sliceAll/small-plates.3mf")).unwrap();
     let mut input_bytes = Vec::new();
     {
@@ -206,15 +218,7 @@ async fn user_preset_two_filaments_small_catalog_slices_like_full() {
         }
         writer.finish().unwrap();
     }
-    let input = input_bytes;
-    assert_catalog_slices_like_full(
-        "user-preset",
-        input,
-        &full_catalog,
-        &full_json,
-        USER_SELECTION,
-    )
-    .await;
+    input_bytes
 }
 
 fn handover_request<'a>(
@@ -271,40 +275,7 @@ async fn handed_over_session_keeps_the_session_preset_names() {
     }
     catalog["imports"] = serde_json::json!([{"profiles": imports}]);
     let catalog = catalog.to_string();
-    let input = fs::read(repo_root().join("web/e2e/fixtures/sliceAll/small-plates.3mf")).unwrap();
-    let mut input_bytes = Vec::new();
-    {
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&input)).unwrap();
-        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut input_bytes));
-        let options = zip::write::SimpleFileOptions::default();
-        for index in 0..archive.len() {
-            let mut entry = archive.by_index(index).unwrap();
-            let name = entry.name().to_owned();
-            let mut data = Vec::new();
-            std::io::Read::read_to_end(&mut entry, &mut data).unwrap();
-            if name == "Metadata/project_settings.config" {
-                let text = String::from_utf8(data).unwrap();
-                let text = text
-                    .replace(
-                        "\"Bambu PLA Basic @BBL X1C\"",
-                        "\"Bambu PLA Basic @BBL X1C(handover.3mf)\"",
-                    )
-                    .replace(
-                        "\"0.20mm Standard @BBL X1C\"",
-                        "\"0.20mm Standard @BBL X1C(handover.3mf)\"",
-                    )
-                    .replace(
-                        "\"Bambu Lab X1 Carbon 0.4 nozzle\"",
-                        "\"Bambu Lab X1 Carbon 0.4 nozzle(handover.3mf)\"",
-                    );
-                data = text.into_bytes();
-            }
-            writer.start_file(name, options).unwrap();
-            std::io::Write::write_all(&mut writer, &data).unwrap();
-        }
-        writer.finish().unwrap();
-    }
-    let input = input_bytes;
+    let input = renamed_project();
     let overrides = ConfigOverrides::default();
     let explicit = r#"{"machine":"Bambu Lab X1 Carbon 0.4 nozzle(handover.3mf)","process":"0.20mm Standard @BBL X1C(handover.3mf)","filaments":["Bambu PLA Basic @BBL X1C(handover.3mf)","Bambu PLA Basic @BBL X1C(handover.3mf)","Bambu PLA Basic @BBL X1C(handover.3mf)"]}"#;
     let imported = import_three_mf(
