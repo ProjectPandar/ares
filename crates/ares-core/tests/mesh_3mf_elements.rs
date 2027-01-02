@@ -1,6 +1,8 @@
 use std::io::{Cursor, Read};
 
-use ares_core::{PaintChannel, load_project};
+use ares_core::{
+    ConfigOverrides, LoadSettingsRequest, PaintChannel, SliceError, export_3mf, load_project,
+};
 
 const BASE: &[u8] = include_bytes!("../../../tests/parity/fix-model/damaged-painted.3mf");
 
@@ -121,4 +123,28 @@ fn mesh_elements_on_supported_parents_attach_all_geometry_and_paint() {
     let mesh = second.volumes()[0].mesh();
     assert_eq!(mesh.vertices().len(), 5);
     assert_eq!(mesh.triangles(), &[[0, 1, 0], [2, 3, 4]]);
+}
+
+/// Relief layers (`bbs_3mf.cpp:7800-7812`) have no field yet: an export must fail instead of
+/// dropping their painting.
+#[test]
+fn an_export_with_relief_painting_is_refused() {
+    let export = |model: &str| -> Result<Vec<u8>, SliceError> {
+        export_3mf(
+            &archive_with_model(model),
+            "model.3mf",
+            LoadSettingsRequest {
+                loaded_sources: None,
+                settings: &[],
+                filaments: &[],
+                overrides: &ConfigOverrides::default(),
+            },
+        )
+    };
+    let relief = MODEL.replace(
+        r#"face_property="custom-property""#,
+        r#"paint_texture_0="4""#,
+    );
+    export(MODEL).unwrap();
+    assert!(export(&relief).is_err());
 }
