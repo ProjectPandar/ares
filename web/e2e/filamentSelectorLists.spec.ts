@@ -313,6 +313,25 @@ test("choosing a process preset and deleting a filament leaves Default and nothi
   await expect(page.getByTestId("process-edited")).toHaveCount(0);
 });
 
+// `DynamicFilamentList::update` (Plater.cpp:1319-1419) lists the selected filament presets, and another
+// printer brings its own (`PresetBundle::update_selections`), fewer than the opened project had.
+test("another printer chosen for an opened project leaves only its filaments in the lists", async ({ page }) => {
+  test.setTimeout(300_000);
+  await installBambuPrinters(page);
+  await page.getByTestId("import-input").setInputFiles(fixture("type1-compacted-exit/x1c-two-slots.3mf"));
+  await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("filament-swatch-2")).toBeVisible();
+  const printer = page.getByRole("button", { name: "Printer preset", exact: true });
+  await printer.click();
+  await page.getByRole("option", { name: "Bambu Lab P1S", exact: true }).click();
+  await expect(printer).toHaveAttribute("title", "Bambu Lab P1S 0.4 nozzle", { timeout: 60_000 });
+  await expect(page.getByTestId("filament-swatch-2")).toHaveCount(0);
+  await expertMode(page);
+  await featureTab(page);
+  const wall = await menu(page, "outer_wall_filament_id");
+  await expect(wall.list.getByRole("menuitemradio")).toHaveCount(2);
+});
+
 test("slicing and saving clamp support selectors and reset feature selectors for one filament", async ({
   page,
 }, info) => {
