@@ -33,35 +33,42 @@ pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
     SystemNames, apply_retained_preset_defaults, filament_definition_default_value,
     filament_preset_default_value, full_config_value, is_connection_option, is_filament_dev_key,
-    loaded_filament_ordinary_values, preset_owns_option, select_imported_project_presets,
-    set_filament_dev_options,
+    is_filament_override_placeholder, loaded_filament_ordinary_values, preset_owns_option,
+    select_imported_project_presets, set_filament_dev_options,
 };
 pub use project_selection::{
     CloneFilamentPresetsRequest, CloneFilamentPresetsResult, ClonePresetsResult,
-    CreatePrinterPresetsRequest, CustomFilament, FilamentBaseChoice, FilamentCloneRow,
-    FilamentCloneRowResult, FilamentCreateChoices, FilamentCreateInput, FilamentCreatePlan,
-    FilamentEditGroup, FilamentEditInfo, FilamentIdEntry, GeneratedPreset,
-    NO_TRANSFER_VARIANT_MESSAGE, PROJECT_UNSAVED_QUESTION, PresetChangeRow, PresetCollectionState,
-    PresetConfig, PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext,
-    PresetNameStatus, PresetOutcome, PresetRecord, PresetRef, PresetSaveOptions, PresetSelection,
-    PresetTransfer, PrinterCreateInput, PrinterCreatePlan, PrinterFilamentChoice, PrinterPresetRow,
+    CreatePrinterPresetsRequest, CreatePrinterPresetsResult, CustomFilament, FilamentBaseChoice,
+    FilamentCloneRow, FilamentCloneRowResult, FilamentCreateChoices, FilamentCreateInput,
+    FilamentCreatePlan, FilamentEditGroup, FilamentEditInfo, FilamentIdEntry, GeneratedPreset,
+    NO_TRANSFER_VARIANT_MESSAGE, PRINTER_NAME_EXISTS_MESSAGE, PROJECT_UNSAVED_QUESTION,
+    PresetChangeRow, PresetCollectionState, PresetConfig, PresetDeletePrompt, PresetInfo,
+    PresetNameCheck, PresetNameContext, PresetNameStatus, PresetOutcome, PresetRecord, PresetRef,
+    PresetSaveOptions, PresetSelection, PresetTransfer, PrinterCreateChoice, PrinterCreateChoices,
+    PrinterCreateInput, PrinterCreateOptions, PrinterCreatePlan, PrinterFilamentChoice,
+    PrinterPage2Choices, PrinterPage2Model, PrinterPage2Presets, PrinterPresetRow,
     ProjectPresetPrompt, RowVariant, SAVE_PRESET_CHOICE_KEY, SAVE_PROJECT_CHOICE_KEY,
-    TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave, add_process_columns_for_new_tools,
-    all_digits, clone_presets_for_filament, create_printer_presets, filament_alias_exists,
-    filament_blocked_keys, filament_create_choices, filament_create_id, filament_create_id_step,
-    filament_create_name, filament_create_plan, filament_edit_groups, filament_vendors_sorted,
-    generate_process_presets_data, load_preset_bundle, preset_can_delete, preset_change_rows,
-    preset_check_name, preset_config, preset_delete_prompt, preset_dirty_options,
-    preset_dirty_options_deep, preset_dirty_options_with_count, preset_info, preset_keep_config,
-    preset_name_taken, preset_save_as, preset_save_as_with_options, preset_saved_config,
-    preset_temperature_warning, preset_transfer, printer_create_plan, process_config,
-    process_dirty_options, process_save_as, process_save_as_with_options, project_preset_prompt,
-    remembered_preset_action, remove_special_key, save_needs_name_dialog, unsaved_header,
-    update_custom_filaments,
+    SystemPresetRefusal, TransferSwitch, TransferTarget, UnsavedAction, UnsavedLeave,
+    add_process_columns_for_new_tools, all_digits, clone_presets_for_filament,
+    create_printer_presets, filament_alias_exists, filament_blocked_keys, filament_create_choices,
+    filament_create_id, filament_create_id_step, filament_create_name, filament_create_plan,
+    filament_edit_groups, filament_vendors_sorted, generate_process_presets_data,
+    load_preset_bundle, preset_can_delete, preset_change_rows, preset_check_name, preset_config,
+    preset_delete_prompt, preset_dirty_options, preset_dirty_options_deep,
+    preset_dirty_options_with_count, preset_info, preset_keep_config, preset_name_taken,
+    preset_save_as, preset_save_as_with_options, preset_saved_config, preset_temperature_warning,
+    preset_transfer, printer_create_choices, printer_create_filament_failed_message,
+    printer_create_missing_filament_message, printer_create_missing_process_message,
+    printer_create_name_exists, printer_create_options, printer_create_plan,
+    printer_create_process_failed_message, printer_page2_choices, printer_page2_presets,
+    process_config, process_dirty_options, process_save_as, process_save_as_with_options,
+    project_preset_prompt, remembered_preset_action, remove_special_key, save_needs_name_dialog,
+    unsaved_header, update_custom_filaments,
 };
 pub(crate) use project_selection::{
     FullFffGroups, loaded_catalog, number_filament_columns, project_embedded_presets,
 };
+
 mod filament_slots;
 pub use filament_slots::{FilamentSlotState, MixedSlots};
 mod fragment;
@@ -73,6 +80,7 @@ pub(crate) fn window_ams_counts() -> [String; 2] {
 }
 
 pub use catalog::LoadedPresetSources;
+pub(crate) use catalog::SelectionInput;
 pub use catalog::{
     CurrentPrinter, GuideFilament, GuideModel, InstalledPrinters, PresetCatalogHandle,
     PresetInheritanceSource, PresetValues, PrinterModelInfo, SelectablePrinter,

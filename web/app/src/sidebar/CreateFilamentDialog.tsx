@@ -41,7 +41,8 @@ export function CreateFilamentDialog({ onClose }: { onClose: () => void }) {
         setVendors(result.vendors);
         setTypes(result.types);
         setChoices(result);
-      });
+      })
+      .catch((cause: unknown) => setError((cause as Error).message));
   }, []);
 
   useEffect(() => {
@@ -52,6 +53,9 @@ export function CreateFilamentDialog({ onClose }: { onClose: () => void }) {
       .then((catalog) => catalog.filamentCreateChoices(filamentType, installed))
       .then((result) => {
         if (!stale) setChoices(result);
+      })
+      .catch((cause: unknown) => {
+        if (!stale) setError((cause as Error).message);
       });
     return () => {
       stale = true;

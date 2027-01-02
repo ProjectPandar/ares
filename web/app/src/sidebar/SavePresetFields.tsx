@@ -41,7 +41,7 @@ export function SavePresetFields({
       </label>
       {message && <p role="alert">{message}</p>}
       <fieldset className="option-radio-group">
-        <label className="option-check-target">
+        <label className="check">
           <input
             type="radio"
             name={radioName}
@@ -51,7 +51,7 @@ export function SavePresetFields({
           />
           <span>User Preset</span>
         </label>
-        <label className="option-check-target">
+        <label className="check">
           <input
             type="radio"
             name={radioName}
@@ -64,7 +64,7 @@ export function SavePresetFields({
       </fieldset>
       {info && developerMode() && (
         <div className="save-parent">
-          <label className="option-check-target">
+          <label className="check">
             <input
               type="checkbox"
               checked={detach}

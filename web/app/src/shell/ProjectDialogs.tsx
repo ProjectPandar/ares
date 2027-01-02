@@ -26,8 +26,9 @@ export function CloseProjectDialog() {
       <DialogHeader id="close-project-title" title="Ares - Save" />
       <div className="dialog-body">
         <p>The current project has unsaved changes. Would you like to save before continuing?</p>
-        <label>
-          <input type="checkbox" onChange={(event) => (remember.current = event.target.checked)} /> Remember my choice.
+        <label className="check">
+          <input type="checkbox" onChange={(event) => (remember.current = event.target.checked)} />
+          <span>Remember my choice.</span>
         </label>
       </div>
       <div className="dialog-footer">
@@ -85,8 +86,8 @@ function SaveProjectAsDialogOpen({
     >
       <DialogHeader id="save-as-title" title="Save file as" />
       <div className="dialog-body">
-        <label>
-          Project name
+        <label className="field">
+          <span>Project name</span>
           <input
             type="text"
             value={name}

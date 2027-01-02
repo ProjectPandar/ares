@@ -1,4 +1,5 @@
 export * from "./toolpaths.js";
+export { sliceAll, type SliceAllAnswer, type SliceAllOptions, type SliceAllRequest } from "./slicePool.js";
 export type { CenterOfMassMarkers } from "./centerOfMass.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
@@ -16,8 +17,19 @@ export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";
 export type {
   CloneFilamentPresetsRequest,
+  CloneFilamentPresetsResult,
   ClonePresetsResult,
+  CreatePrinterPresetsRequest,
   CustomFilament,
+  GeneratedPreset,
+  PrinterCreateChoice,
+  PrinterCreateChoices,
+  PrinterCreateInput,
+  PrinterCreateOptions,
+  PrinterCreatePlan,
+  PrinterPage2Choices,
+  PrinterPage2Model,
+  PrinterPage2Presets,
   FilamentBaseChoice,
   FilamentCloneRow,
   FilamentCloneRowResult,

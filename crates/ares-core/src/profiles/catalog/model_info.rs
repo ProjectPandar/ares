@@ -170,3 +170,22 @@ fn text(value: &RawConfigValue) -> &str {
         _ => "",
     }
 }
+
+impl super::Catalog {
+    pub(in crate::profiles) fn vendor_models_for_id(
+        &self,
+        vendor_id: &str,
+    ) -> Option<&[super::vendor_models::PrinterModelProfile]> {
+        let scope = self.vendor_ids.iter().position(|id| id == vendor_id)?;
+        Some(&self.vendor_models[scope])
+    }
+
+    pub(in crate::profiles) fn vendor_model_ids(&self) -> Vec<String> {
+        self.vendor_ids
+            .iter()
+            .enumerate()
+            .filter(|(scope, id)| !id.is_empty() && !self.vendor_models[*scope].is_empty())
+            .map(|(_, id)| id.clone())
+            .collect()
+    }
+}

@@ -29,7 +29,9 @@
 using namespace Slic3r;
 using Json = nlohmann::json;
 using json = nlohmann::json;
+#ifdef BOOST_LOG_TRIVIAL
 #undef BOOST_LOG_TRIVIAL
+#endif
 #define BOOST_LOG_TRIVIAL(level) if (false) std::cerr
 #define _L(x) wxString(x)
 #define FromDIP(x) (x)
@@ -131,6 +133,16 @@ namespace Slic3r {
 using namespace Slic3r;
 #include "OriginalChoices.inc"
 #include "CustomFilaments.inc"
+namespace page2probe {
+static bool is_decimal_separator_point() { return true; }
+class CreatePrinterPresetDialog {
+public:
+    std::unordered_map<std::string, std::shared_ptr<Preset>> m_printer_name_to_preset;
+    ComboBox *m_select_printer = new ComboBox;
+    wxArrayString printer_preset_sort_with_nozzle_diameter(const VendorProfile &vendor_profile, float nozzle_diameter);
+};
+#include "PrinterPage2.inc"
+}
 
 static DynamicPrintConfig load_config(const Json &object) {
     static int serial = 0;
@@ -153,6 +165,7 @@ static void generate_process_presets_data(std::vector<Preset const *> presets, f
 
 struct ProbeFilaments final : PresetCollection {
     using PresetCollection::PresetCollection;
+    ~ProbeFilaments() = default;
     void refresh() { update_map_alias_to_profile_name(); }
 };
 static Json probe_clone(const Json &input) {
@@ -287,6 +300,41 @@ static Json probe_custom_filaments(const Json &input) {
     return Json::parse(update_custom_filaments());
 }
 
+static Json probe_printer_page2(const Json &input) {
+    set_data_dir(input.at("data_dir").get<std::string>());
+    set_resources_dir(input.at("resources_dir").get<std::string>());
+    wxGetApp().storage.set("preset_folder", input.value("user_dir", "default"));
+    PresetBundle models_bundle;
+    models_bundle.load_system_models_from_json(ForwardCompatibilitySubstitutionRule::EnableSystemSilent);
+    VendorProfile profile;
+    bool found = false;
+    const std::string vendor_id = input.at("vendor").get<std::string>();
+    for (const auto &entry : models_bundle.vendors) {
+        if (entry.second.id == vendor_id) { profile = entry.second; found = true; break; }
+    }
+    if (!found) return Json{{"error", "vendor not found"}};
+    PresetBundle bundle;
+    bundle.load_presets(wxGetApp().storage, ForwardCompatibilitySubstitutionRule::EnableSilent);
+    bundle.load_installed_printers(wxGetApp().storage);
+    for (auto it = bundle.printers.begin(); it != bundle.printers.end(); ++it) it->is_visible = true;
+    wxGetApp().preset_bundle = &bundle;
+    auto dialog = std::make_unique<page2probe::CreatePrinterPresetDialog>();
+    for (auto it = bundle.printers.begin(); it != bundle.printers.end(); ++it) {
+        const Preset &preset = *it;
+        if (!preset.is_visible) continue;
+        if (!(preset.is_system || preset.is_default || preset.inherits().empty())) continue;
+        auto *model = dynamic_cast<const ConfigOptionString *>(const_cast<Preset &>(preset).config.option("printer_model", false));
+        if (!model) continue;
+        if (dialog->m_printer_name_to_preset.find(model->value) == dialog->m_printer_name_to_preset.end())
+            dialog->m_printer_name_to_preset[model->value] = std::make_shared<Preset>(preset);
+    }
+    dialog->m_select_printer->selection = input.value("selected_printer", "");
+    wxArrayString labels = dialog->printer_preset_sort_with_nozzle_diameter(profile, input.at("nozzle").get<float>());
+    Json list = Json::array();
+    for (const auto &label : labels.v) list.push_back(std::string(label));
+    return Json{{"models", list}};
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     Json input = Json::parse(std::ifstream(argv[1]));
@@ -310,6 +358,7 @@ int main(int argc, char **argv) {
         else if (command == "clone") output = probe_clone(input);
         else if (command == "bundle-clone") output = probe_bundle_clone(input);
         else if (command == "custom-filaments") output = probe_custom_filaments(input);
+        else if (command == "printer-page2") output = probe_printer_page2(input);
         else if (command == "process") {
             std::vector<Preset> owned;
             std::vector<Preset const *> presets;

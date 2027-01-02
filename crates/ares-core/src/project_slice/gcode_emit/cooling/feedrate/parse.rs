@@ -162,21 +162,6 @@ fn classify_motion_comment(gcode: &[u8], c_abs: usize, end: usize) -> (bool, boo
     )
 }
 
-#[inline]
-fn scan_comment_to_eol(gcode: &[u8], comment_start: usize) -> (usize, Option<usize>, bool) {
-    let mut has_underscore = false;
-    let mut i = comment_start + 1;
-    while i < gcode.len() {
-        let c = gcode[i];
-        if c == b'\n' {
-            return (i + 1, Some(comment_start), has_underscore);
-        }
-        has_underscore |= c == b'_';
-        i += 1;
-    }
-    (gcode.len(), Some(comment_start), has_underscore)
-}
-
 fn tool_id(line: &[u8], prefix: &[u8]) -> Option<usize> {
     let suffix = line.strip_prefix(prefix)?;
     let length = suffix
@@ -207,8 +192,10 @@ fn command_type(line: &[u8]) -> u32 {
 }
 
 /// Single-pass scanner for a `G0`/`G1`/`G2`/`G3`/`G92` line starting at `start`
-/// in `gcode`, finding line `end`, optional `;` comment start, and whether the
-/// comment contains `b'_'` without separate `\n` or `_` passes.
+/// in `gcode`. Mirrors `CoolingBuffer.cpp:395-436`: the parser only breaks on
+/// `;` at the start of a word; a semicolon attached to a value is consumed by
+/// the word skipper, so words after spaces inside a comment are still parsed
+/// (e.g. `F` from `; Filament gcode` sets feedrate 0).
 #[inline]
 fn parse_position_line(
     gcode: &[u8],
@@ -218,35 +205,37 @@ fn parse_position_line(
     kind: &mut u32,
 ) -> (usize, Option<usize>, bool) {
     let len = gcode.len();
-    let mut i = (start + 3).min(len);
-    while i < len {
+    let mut content_end = (start + 3).min(len);
+    while content_end < len && gcode[content_end] != b'\n' {
+        content_end += 1;
+    }
+    let end = if content_end < len {
+        content_end + 1
+    } else {
+        content_end
+    };
+    let comment_start = gcode[start..content_end]
+        .iter()
+        .position(|byte| *byte == b';')
+        .map(|offset| start + offset);
+    let comment_has_underscore =
+        comment_start.is_some_and(|comment| gcode[comment..content_end].contains(&b'_'));
+    let mut i = (start + 3).min(content_end);
+    while i < content_end {
+        while i < content_end && (gcode[i] == b' ' || gcode[i] == b'\t') {
+            i += 1;
+        }
+        if i >= content_end || gcode[i] == b';' {
+            break;
+        }
         let axis = gcode[i];
-        if axis == b'\n' {
-            return (i + 1, None, false);
+        let value_start = i + 1;
+        let mut word_end = value_start;
+        while word_end < content_end && gcode[word_end] != b' ' && gcode[word_end] != b'\t' {
+            word_end += 1;
         }
-        if axis == b' ' || axis == b'\t' || axis == b'\r' {
-            i += 1;
-            continue;
-        }
-        if axis == b';' {
-            return scan_comment_to_eol(gcode, i);
-        }
-        let val_start = i + 1;
-        i += 1;
-        while i < len {
-            let c = gcode[i];
-            if c == b' ' || c == b'\n' || c == b';' || c == b'\r' || c == b'\t' {
-                break;
-            }
-            i += 1;
-        }
-        if matches!(axis, b'X' | b'Y' | b'Z' | b'E' | b'F' | b'I' | b'J')
-            && let Some(value) = crate::project_slice::gcode_emit::emit_helpers::parse_f64_fast(
-                &gcode[val_start..i],
-                true,
-            )
-        {
-            let value = value as f32;
+        if matches!(axis, b'X' | b'Y' | b'Z' | b'E' | b'F' | b'I' | b'J') {
+            let value = parse_atof_prefix(&gcode[value_start..content_end]) as f32;
             match axis {
                 b'X' => position[0] = value,
                 b'Y' => position[1] = value,
@@ -262,8 +251,25 @@ fn parse_position_line(
                 _ => position[6] = value + current_position[1],
             }
         }
+        i = word_end;
     }
-    (len, None, false)
+    (end, comment_start, comment_has_underscore)
+}
+
+/// `atof_decimal_point` (`LocalesUtils.cpp:95-106`) over the remainder of the
+/// source line: skip leading whitespace and one `+`, returning 0 for `+-`.
+fn parse_atof_prefix(bytes: &[u8]) -> f64 {
+    let mut index = 0;
+    while index < bytes.len() && (bytes[index] == b' ' || (b'\t'..=b'\r').contains(&bytes[index])) {
+        index += 1;
+    }
+    if bytes.get(index) == Some(&b'+') {
+        index += 1;
+        if bytes.get(index) == Some(&b'-') {
+            return 0.0;
+        }
+    }
+    crate::project::parse_decimal_prefix_bytes(&bytes[index..]).0
 }
 
 fn measure_and_aggregate(

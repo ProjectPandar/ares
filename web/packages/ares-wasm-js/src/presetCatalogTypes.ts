@@ -111,10 +111,95 @@ export interface FilamentCloneRowResult {
   taken: string | null;
   skipped: boolean;
 }
-export interface ClonePresetsResult {
+export interface CloneFilamentPresetsResult {
   rows: FilamentCloneRowResult[];
 }
 export interface CustomFilament {
   name: string;
   id: string;
+}
+
+export interface PrinterCreateOptions {
+  vendors: string[];
+  models: [string, string[]][];
+  nozzles: string[];
+  bed_x: string;
+  bed_y: string;
+  origin_x: string;
+  origin_y: string;
+  max_height: string;
+}
+export interface PrinterCreateChoice {
+  name: string;
+  model: string;
+  variant: string;
+  nozzles: string[];
+  root: boolean;
+  template_allowed: boolean;
+  default_template: boolean;
+}
+export interface PrinterCreateChoices {
+  printers: PrinterCreateChoice[];
+  nozzle_models: string[];
+  template_filaments: string[];
+  template_processes: string[];
+}
+export interface PrinterCreateInput {
+  create_nozzle: boolean;
+  vendor: string;
+  model: string;
+  source_printer: string;
+  nozzle: string;
+  bed_x: string;
+  bed_y: string;
+  origin_x: string;
+  origin_y: string;
+  max_height: string;
+  bed_custom_model?: string;
+  bed_custom_texture?: string;
+}
+export interface PrinterCreatePlan {
+  model_name: string;
+  nozzle: string;
+  printer_name: string;
+  nozzle_diameter: number;
+  source_printer: string;
+  printable_area: string[] | null;
+  printable_height: number | null;
+  system_preset: { message: string; preset: string } | null;
+}
+export interface CreatePrinterPresetsRequest {
+  input: PrinterCreateInput;
+  base_printer: string;
+  filament_sources: string[];
+  process_sources: string[];
+  process_template: boolean;
+  force_rewritten: boolean;
+  force_filament?: boolean;
+  force_process?: boolean;
+  timestamp: string;
+}
+export interface GeneratedPreset {
+  kind: "process" | "machine" | "filament";
+  name: string;
+  document: Record<string, unknown>;
+}
+export interface ClonePresetsResult {
+  presets: GeneratedPreset[];
+  filament_failures: string[];
+  process_failures: string[];
+  printer_failures: string[];
+}
+
+export interface PrinterPage2Model {
+  label: string;
+  preset: string;
+}
+export interface PrinterPage2Choices {
+  vendors: string[];
+  models: PrinterPage2Model[];
+}
+export interface PrinterPage2Presets {
+  filaments: string[];
+  processes: string[];
 }

@@ -19,25 +19,6 @@ fn canonical(v: &Value) -> String {
     }
 }
 
-fn differing_keys(
-    a: &serde_json::Map<String, Value>,
-    e: &serde_json::Map<String, Value>,
-) -> Vec<String> {
-    let keys: std::collections::BTreeSet<_> = a.keys().chain(e.keys()).cloned().collect();
-    keys.into_iter()
-        .filter(|k| a.get(k) != e.get(k))
-        .map(|k| {
-            let av = serde_json::to_string(a.get(&k).unwrap()).unwrap();
-            let ev = serde_json::to_string(e.get(&k).unwrap()).unwrap();
-            format!(
-                "{k}: ares={} probe={}",
-                &av[..av.len().min(80)],
-                &ev[..ev.len().min(80)]
-            )
-        })
-        .collect()
-}
-
 #[test]
 fn clone_documents_match_upstream() {
     let Some(bin) = super::probe_bin() else {
@@ -92,7 +73,11 @@ fn clone_documents_match_upstream() {
         if canonical(actual_doc) != canonical(expected_doc) {
             let a = actual_doc.as_object().unwrap();
             let e = expected_doc.as_object().unwrap();
-            let bad = differing_keys(a, e);
+            let keys: std::collections::BTreeSet<_> = a.keys().chain(e.keys()).cloned().collect();
+            let mut bad = Vec::new();
+            for k in keys {
+                compare_clone_key(a, e, &k, &mut bad);
+            }
             diffs.push(format!(
                 "{name} | {} keys differ: {}",
                 bad.len(),
@@ -104,4 +89,29 @@ fn clone_documents_match_upstream() {
         eprintln!("DIFF {d}");
     }
     assert!(diffs.is_empty(), "clone differences: {}", diffs.len());
+}
+
+fn compare_clone_key(
+    a: &serde_json::Map<String, serde_json::Value>,
+    e: &serde_json::Map<String, serde_json::Value>,
+    k: &str,
+    bad: &mut Vec<String>,
+) {
+    let Some(av) = a.get(k) else {
+        bad.push(format!("{k}: missing in ares"));
+        return;
+    };
+    let Some(ev) = e.get(k) else {
+        bad.push(format!("{k}: missing in probe"));
+        return;
+    };
+    if av != ev {
+        let av = serde_json::to_string(av).unwrap();
+        let ev = serde_json::to_string(ev).unwrap();
+        bad.push(format!(
+            "{k}: ares={} probe={}",
+            &av[..av.len().min(80)],
+            &ev[..ev.len().min(80)]
+        ));
+    }
 }

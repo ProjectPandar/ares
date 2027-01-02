@@ -34,6 +34,8 @@ mod role_filament_usage;
 mod scene_matrix_precision;
 #[path = "simplify_model.rs"]
 mod simplify_model;
+#[path = "slice_handover.rs"]
+mod slice_handover;
 #[path = "../../../tests/support/slice_project_plate_processed.rs"]
 pub(crate) mod slice_project_plate_processed_support;
 #[path = "viewer_250_exposure.rs"]

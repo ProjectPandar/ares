@@ -91,6 +91,9 @@
     color: var(--text-dim);
     font-size: 11px;
   }
+  & .vendor-select {
+    display: none;
+  }
   & .models {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -327,8 +330,10 @@
       min-height: 38px;
     }
     & .vendor-nav {
-      grid-auto-flow: column;
-      overflow-x: auto;
+      display: none;
+    }
+    & .vendor-select {
+      display: block;
     }
     & .models {
       grid-template-columns: repeat(2, minmax(0, 1fr));

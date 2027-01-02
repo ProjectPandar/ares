@@ -25,12 +25,12 @@ pub(in crate::project_slice::perimeters) fn apply(
     flows: &PreparedObjectFlows,
     scale: CoordinateScale,
     groups: &mut [PerimeterGroup],
+    cancel: &CancelToken,
 ) -> Result<(), SliceError> {
     let (post, lslices) = object.as_parts();
     let (plan, _, regions) = post.as_parts();
     let layer_count = plan.layers.len();
-    let cancel = CancelToken::new();
-    par_for_each_mut_try(groups, &cancel, |_, group| {
+    par_for_each_mut_try(groups, cancel, |_, group| {
         let Some(first) = group.members.first() else {
             group.clipped.clear();
             return Ok(());
