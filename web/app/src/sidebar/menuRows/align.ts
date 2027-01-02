@@ -21,14 +21,19 @@ import { partsSelection } from "../../state/partsSelection";
 import { availableConversions, convertUnits } from "../../state/convertUnits";
 import { objectIndex, targetsOf, type MenuContext } from "./context";
 
-export function partKeys(ctx: MenuContext): number[] {
+/** The selected part rows; an object or instance row is not a part selection (`Selection::Volume`). */
+function selectedParts(ctx: MenuContext) {
   const parts = partsSelection(ctx.scene, targetsOf(ctx));
+  return parts?.mode === "volume" ? parts : null;
+}
+export function partKeys(ctx: MenuContext): number[] {
+  const parts = selectedParts(ctx);
   return parts ? parts.volumes.flatMap((volume) => [parts.object, volume, parts.instance]) : [];
 }
 
 export function transformRows(ctx: MenuContext, showMirror = true, scalable = true): MenuRow[] {
   const index = ctx.objectIndex;
-  const parts = partsSelection(ctx.scene, targetsOf(ctx));
+  const parts = selectedParts(ctx);
   const keys = parts ? parts.volumes.flatMap((volume) => [parts.object, volume, parts.instance]) : [];
   const rows: MenuRow[] = [];
   if (showMirror) {
