@@ -58,7 +58,8 @@ test("@ares-slicer/profiles mirrors OrcaSlicer resources/profiles as lazy per-ve
   expect(typeof data.loadBedTypeAsset).toBe("function");
   expect(data.vendors.map((vendor: { id: string }) => vendor.id)).toEqual(ids);
   const vendorFiles = packedFiles.filter((path) => path.startsWith("dist/vendors/"));
-  expect(vendorFiles).toHaveLength(ids.length);
+  expect(vendorFiles).toHaveLength(ids.length + 1);
+  expect(vendorFiles).toContain("dist/vendors/Template.js");
   const expectedBedFiles = new Set<string>();
   for (const id of ids) {
     const source = readJson(`${profilesDir}${id}.json`) as VendorIndex;
