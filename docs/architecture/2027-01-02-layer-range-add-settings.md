@@ -1,5 +1,7 @@
 # Layer range context menu: Add Settings (TODO 865)
 
+Not reachable in 2.5.5, so Ares adds nothing.
+
 Inventory row: `docs/architecture/2026-12-31-window-function-inventory.md` line 124 on
 `origin/w29/todo832-edit-gcode-0101` (`Layer range: Add Settings`, `:2204-2210`).
 
