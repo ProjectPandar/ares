@@ -133,7 +133,14 @@ fn vertex_colour_obj_loads_paints_matches_and_saves_like_the_window() {
         ratios: Vec::new(),
     }];
     let state = do_auto_match(&painted.cluster_colors, &existing, true);
-    assert_eq!(state.hexes, vec!["#26A69A", "#0000FF", "#FF0000"]);
+    assert_eq!(
+        state
+            .filaments
+            .iter()
+            .map(|filament| filament.hex.as_str())
+            .collect::<Vec<_>>(),
+        vec!["#26A69A", "#0000FF", "#FF0000"]
+    );
     assert_eq!(
         state
             .matches
@@ -142,7 +149,16 @@ fn vertex_colour_obj_loads_paints_matches_and_saves_like_the_window() {
             .collect::<Vec<_>>(),
         vec![(0, Some(1)), (1, Some(2))]
     );
-    assert_eq!(paint["match"]["hexes"], serde_json::json!(state.hexes));
+    assert_eq!(
+        paint["match"]["hexes"],
+        serde_json::json!(
+            state
+                .filaments
+                .iter()
+                .map(|filament| filament.hex.clone())
+                .collect::<Vec<_>>()
+        )
+    );
 
     let mut session =
         PlaterSession::load(std::fs::read(format!("{ROOT}vertex_plain.3mf")).unwrap()).unwrap();
@@ -269,7 +285,14 @@ fn auto_match_keeps_a_close_existing_filament_and_creates_new_ones_when_merge_is
     }];
     let clusters = [[255, 0, 0], [0, 0, 255]];
     let merged = do_auto_match(&clusters, &existing, true);
-    assert_eq!(merged.hexes, vec!["#FF0000", "#0000FF"]);
+    assert_eq!(
+        merged
+            .filaments
+            .iter()
+            .map(|filament| filament.hex.as_str())
+            .collect::<Vec<_>>(),
+        vec!["#FF0000", "#0000FF"]
+    );
     assert_eq!(
         merged
             .matches
@@ -279,7 +302,14 @@ fn auto_match_keeps_a_close_existing_filament_and_creates_new_ones_when_merge_is
         vec![(0, Some(0)), (1, Some(1))]
     );
     let separate = do_auto_match(&clusters, &existing, false);
-    assert_eq!(separate.hexes, vec!["#FF0000", "#FF0000", "#0000FF"]);
+    assert_eq!(
+        separate
+            .filaments
+            .iter()
+            .map(|filament| filament.hex.as_str())
+            .collect::<Vec<_>>(),
+        vec!["#FF0000", "#FF0000", "#0000FF"]
+    );
     assert_eq!(
         separate
             .matches

@@ -56,13 +56,21 @@ fn auto_mix_four_colours_produces_the_reference_entries() {
     assert!(state.auto_mix_applied);
     assert_eq!(state.auto_mix_mode, AutoMixMode::Cmyw);
     assert_eq!(
-        state.hexes,
+        state
+            .filaments
+            .iter()
+            .map(|filament| filament.hex.as_str())
+            .collect::<Vec<_>>(),
         vec![
             "#0086D6", "#F4EE2A", "#FFFFFF", "#EC008C", "#8A68AA", "#93C241", "#D17C55", "#78BFDC"
         ]
     );
     assert_eq!(
-        state.kinds,
+        state
+            .filaments
+            .iter()
+            .map(|filament| filament.kind)
+            .collect::<Vec<_>>(),
         vec![
             FilamentKind::ExistingPhysical,
             FilamentKind::ExistingPhysical,
@@ -75,7 +83,11 @@ fn auto_mix_four_colours_produces_the_reference_entries() {
         ]
     );
     assert_eq!(
-        state.mixed_components,
+        state
+            .filaments
+            .iter()
+            .map(|filament| filament.components.clone())
+            .collect::<Vec<_>>(),
         vec![
             vec![],
             vec![],
@@ -88,7 +100,11 @@ fn auto_mix_four_colours_produces_the_reference_entries() {
         ]
     );
     assert_eq!(
-        state.mixed_ratios,
+        state
+            .filaments
+            .iter()
+            .map(|filament| filament.ratios.clone())
+            .collect::<Vec<_>>(),
         vec![
             vec![],
             vec![],
@@ -100,7 +116,14 @@ fn auto_mix_four_colours_produces_the_reference_entries() {
             vec![20, 80],
         ]
     );
-    assert_eq!(state.display_numbers, vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    assert_eq!(
+        state
+            .filaments
+            .iter()
+            .map(|filament| filament.number)
+            .collect::<Vec<_>>(),
+        vec![1, 2, 3, 4, 5, 6, 7, 8]
+    );
     assert_eq!(
         state
             .matches
@@ -124,8 +147,30 @@ fn reset_auto_mix_restores_the_baseline_match() {
     assert!(auto_mix(&mut state, AutoMixMode::Cmyw));
     let reset = reset_auto_mix(&state, &painted.cluster_colors, &existing, true);
     assert!(!reset.auto_mix_applied);
-    assert_eq!(reset.hexes, baseline.hexes);
-    assert_eq!(reset.kinds, baseline.kinds);
+    assert_eq!(
+        reset
+            .filaments
+            .iter()
+            .map(|filament| filament.hex.as_str())
+            .collect::<Vec<_>>(),
+        baseline
+            .filaments
+            .iter()
+            .map(|filament| filament.hex.as_str())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        reset
+            .filaments
+            .iter()
+            .map(|filament| filament.kind)
+            .collect::<Vec<_>>(),
+        baseline
+            .filaments
+            .iter()
+            .map(|filament| filament.kind)
+            .collect::<Vec<_>>()
+    );
     assert_eq!(reset.matches.len(), baseline.matches.len());
     assert_eq!(reset.auto_mix_mode, AutoMixMode::Cmyw);
 }
@@ -170,11 +215,11 @@ fn decompose_material_list_uses_the_physical_filaments() {
         dialog.modes[0].mode,
         "PLA Basic"
     ));
-    let mixed = state.kinds.len() - 1;
-    assert_eq!(state.kinds[mixed], FilamentKind::NewMixed);
-    assert_eq!(state.hexes[mixed], "#139E78");
-    assert_eq!(state.mixed_components[mixed], vec![0, 1]);
-    assert_eq!(state.mixed_ratios[mixed], vec![80, 20]);
+    let mixed = state.filaments.len() - 1;
+    assert_eq!(state.filaments[mixed].kind, FilamentKind::NewMixed);
+    assert_eq!(state.filaments[mixed].hex, "#139E78");
+    assert_eq!(state.filaments[mixed].components, vec![0, 1]);
+    assert_eq!(state.filaments[mixed].ratios, vec![80, 20]);
     let matching = state
         .matches
         .iter()
@@ -199,9 +244,9 @@ fn add_material_adds_a_virtual_physical_and_retargets_the_row() {
         .unwrap()
         .cluster_index;
     assert!(add_material(&mut state, blue, "#123456"));
-    let added = state.kinds.len() - 1;
-    assert_eq!(state.kinds[added], FilamentKind::NewPhysical);
-    assert_eq!(state.hexes[added], "#123456");
+    let added = state.filaments.len() - 1;
+    assert_eq!(state.filaments[added].kind, FilamentKind::NewPhysical);
+    assert_eq!(state.filaments[added].hex, "#123456");
     let matching = state
         .matches
         .iter()
@@ -227,12 +272,12 @@ fn auto_mix_at_the_filament_limit_drops_without_changing_the_mapping() {
         .collect();
     let mut state = do_auto_match(&painted.cluster_colors, &existing, true);
     assert!(state.dropped);
-    assert_eq!(state.colors.len(), 32);
+    assert_eq!(state.filaments.len(), 32);
     let before = state.clone();
     assert!(!auto_mix(&mut state, AutoMixMode::Cmyw));
     assert!(!state.auto_mix_applied);
     assert!(state.dropped);
-    assert_eq!(state.colors, before.colors);
+    assert_eq!(state.filaments, before.filaments);
     assert_eq!(state.matches, before.matches);
 }
 
