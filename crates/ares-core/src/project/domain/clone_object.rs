@@ -75,10 +75,15 @@ impl Project {
     /// object/volume/identify ids, instances copied field-for-field, and imported copies keeping
     /// each instance's loaded frame.
     pub(crate) fn append_fill_object(&mut self, source: usize, identify_base: u32) -> usize {
+        // `Model::add_object` (Model.cpp:656-668): the copy takes over the source's backup id, the
+        // source gets the next free one when it is saved.
+        self.number_object_backups();
+        let backup_id = self.objects[source].backup_id.take();
         let source_instances = self.objects[source].instances.clone();
         let source_imports = self.objects[source].import_instances.clone();
         let source_id = self.objects[source].id;
         let mut clone = self.objects[source].clone();
+        clone.backup_id = backup_id;
         let object_id = self.allocate_object_id();
         let first_volume_id = self.allocate_volume_ids(clone.volumes.len());
         for (index, volume) in clone.volumes.iter_mut().enumerate() {

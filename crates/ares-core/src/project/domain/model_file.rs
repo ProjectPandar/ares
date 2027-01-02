@@ -302,6 +302,7 @@ impl Project {
                 ));
             }
             let mut new_object = object.clone();
+            new_object.backup_id = None;
             new_object.id = object_id;
             new_object.volumes = std::mem::take(&mut object.volumes);
             new_object.instances = instances;

@@ -225,7 +225,9 @@ impl Project {
                 // object (already in its current state) replaces the reload.
                 self.objects[existing] = object.clone();
             } else {
-                self.objects.push(object.clone());
+                let mut added = object.clone();
+                added.backup_id = None;
+                self.objects.push(added);
             }
         }
         if !edits.added_objects.is_empty()
