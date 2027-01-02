@@ -1,5 +1,6 @@
 import { type Toolpaths, VERTEX_VALUES } from "@ares-slicer/wasm";
 import * as THREE from "three";
+import type { SectionPlaneData } from "./sectionViewState";
 import { disposeTree } from "./dispose";
 import { buildOptionMarkers } from "./optionMarkers";
 import type { SharedGl } from "./sharedGl";
@@ -182,6 +183,15 @@ export class ViewportToolpaths {
     if (this.#mesh) applyPreviewView(this.#mesh, view);
   }
 
+  /** GCodeViewer::set_clipping_plane (`GCodeViewer.cpp:2494-2501`): flipped for the shader discard. */
+  setClippingPlane(plane: SectionPlaneData | null) {
+    const value = plane
+      ? ([-plane.normal[0], -plane.normal[1], -plane.normal[2], plane.offset] as const)
+      : ([0, 0, 0, 1] as const);
+    (this.#gl.toolpaths.uniforms.clipping_plane.value as THREE.Vector4).set(...value);
+    (this.#gl.optionMarkers.uniforms.clipping_plane.value as THREE.Vector4).set(...value);
+  }
+
   /** Preview uniforms (`GLCanvas3D.cpp:10082-10098`, `ViewerImpl.cpp:2265-2274`). */
   setRealistic(options: {
     gloss: number;
@@ -209,7 +219,7 @@ export class ViewportToolpaths {
         glslVersion: THREE.GLSL3,
         vertexShader: CASTER_VERTEX,
         fragmentShader: CASTER_FRAGMENT,
-        uniforms: { ...this.#gl.toolpaths.uniforms, clipping_plane: { value: new THREE.Vector4() } },
+        uniforms: { ...this.#gl.toolpaths.uniforms },
         colorWrite: false,
         depthWrite: true,
         depthTest: true,

@@ -10,9 +10,10 @@ const WIDTH = VERTEX_VALUES.indexOf("width");
 /** ORCA marker scale on Windows and Linux (libvgcode `Shaders.hpp:163-169`). */
 const SCALING = 1.5;
 
-// libvgcode `Options_Vertex_Shader` (`Shaders.hpp:199-205`): the diamond is
+// libvgcode `Options_Vertex_Shader` (`Shaders.hpp:546-603`): the diamond is
 // scaled by the vertex width across and its height up, centred half a height
-// below the vertex. The ORCA z-fighting eye-space bias is not ported.
+// below the vertex. The ORCA z-fighting eye-space bias is not ported. Section
+// view cuts markers whole by their centres.
 const vertexShader = /* glsl */ `
 in vec3 aCenter;
 in vec2 aSize;
@@ -22,8 +23,10 @@ in float aOption;
 in float aEnabled;
 uniform vec2 uLayers;
 uniform int uOptions;
+uniform vec4 clipping_plane;
 out vec3 vColor;
 out vec3 vNormal;
+out float clipping_plane_dot;
 
 void main() {
   if (aEnabled == 0.0 || aLayer < uLayers.x || aLayer > uLayers.y || ((uOptions >> int(aOption)) & 1) == 0) {
@@ -32,6 +35,7 @@ void main() {
   }
   vNormal = normalize(normalMatrix * normal);
   vColor = aColor;
+  clipping_plane_dot = dot(modelMatrix * vec4(aCenter, 1.0), clipping_plane);
   vec3 local = aCenter + vec3(position.xy * aSize.y, position.z * aSize.x);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(local, 1.0);
 }
@@ -40,10 +44,12 @@ void main() {
 const fragmentShader = /* glsl */ `
 in vec3 vColor;
 in vec3 vNormal;
+in float clipping_plane_dot;
 out vec4 outColor;
 const vec3 LIGHT = normalize(vec3(-0.3, 0.4, 1.0));
 
 void main() {
+  if (clipping_plane_dot < 0.0) discard;
   float diffuse = max(dot(normalize(vNormal), LIGHT), 0.0);
   outColor = vec4(vColor * (0.45 + 0.55 * diffuse), 1.0);
 }
@@ -55,7 +61,11 @@ export function optionMarkerMaterial() {
     glslVersion: THREE.GLSL3,
     vertexShader,
     fragmentShader,
-    uniforms: { uLayers: { value: new THREE.Vector2(0, 0) }, uOptions: { value: 0 } },
+    uniforms: {
+      uLayers: { value: new THREE.Vector2(0, 0) },
+      uOptions: { value: 0 },
+      clipping_plane: { value: new THREE.Vector4(0, 0, 0, 1) },
+    },
   });
 }
 

@@ -44,6 +44,7 @@ export function toolpathMaterial() {
       uHiddenRoles: { value: 0 },
       uOptions: { value: 0 },
       uPass: { value: 1 },
+      clipping_plane: { value: new THREE.Vector4(0, 0, 0, 1) },
       light_top_dir: { value: new THREE.Vector3(-0.4574957, 0.4574957, 0.7624929) },
       gloss_strength: { value: 0 },
       shadow_map: { value: null },

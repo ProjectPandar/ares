@@ -30,6 +30,7 @@ import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
 import { showToolError } from "../state/toolError";
+import { nextSectionToken } from "./sectionToken";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
 import { useViewMenu } from "./viewMenuState";
 import { sceneSmoothNormals } from "./smoothNormals";
@@ -438,7 +439,6 @@ export function ViewportView({
 
   const sectionRatio = useSectionView((state) => state.ratio);
   const sectionNormal = useSectionView((state) => state.normal);
-  const sectionToken = useRef(0);
   useEffect(() => {
     if (!viewport) return;
     viewport.section.setWheelHandler((delta) => setSectionRatio(useSectionView.getState().ratio + delta));
@@ -447,8 +447,8 @@ export function ViewportView({
     };
   }, [viewport]);
   useEffect(() => {
-    if (!viewport || !editable) return;
-    if (!scene) return;
+    if (!viewport) return;
+    if (editable && !scene) return;
     if (sectionRatio === 0) {
       viewport.section.setPlane(null);
       viewport.section.setCaps(null);
@@ -462,12 +462,13 @@ export function ViewportView({
       setSectionNormal(normal);
       return;
     }
-    const token = ++sectionToken.current;
+    const token = nextSectionToken();
+    const toolpathBox = editable ? undefined : toolpaths ? (viewport.toolpathBox() ?? undefined) : undefined;
     let cancelled = false;
     void (async () => {
       if (!plater) return;
-      const output = await plater.sectionCaps(normal, sectionRatio, token);
-      if (cancelled || token !== sectionToken.current) return;
+      const output = await plater.sectionCaps(normal, sectionRatio, token, toolpathBox);
+      if (cancelled) return;
       if (!output || output.length === 0) {
         viewport.section.setPlane(null);
         viewport.section.setCaps(null);
@@ -476,7 +477,7 @@ export function ViewportView({
       }
       const offset = output[0];
       viewport.section.setPlane({ normal, offset });
-      viewport.section.setCaps(output.length >= 10 ? output.subarray(1) : null);
+      viewport.section.setCaps(editable && output.length >= 10 ? output.subarray(1) : null);
       viewport.render();
     })().catch((reason: unknown) => {
       if (!cancelled) showToolError(reason);
@@ -484,7 +485,7 @@ export function ViewportView({
     return () => {
       cancelled = true;
     };
-  }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
+  }, [viewport, editable, sectionRatio, sectionNormal, plater, scene, toolpaths]);
 
   const viewMenu = useViewMenu();
   useEffect(() => {

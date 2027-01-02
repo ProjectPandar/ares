@@ -27,12 +27,15 @@ const vec3 UP = vec3(0, 0, 1);
 uniform sampler2D position_tex;
 uniform sampler2D height_width_angle_tex;
 uniform sampler2D color_tex;
+// ORCA: section view (Shaders.hpp:40,60,235-237)
+uniform vec4 clipping_plane;
 in uint aSegment;
 uniform vec2 uLayers;
 uniform int uHiddenRoles;
 uniform int uOptions;
 out vec3 color;
 out vec3 color_direct;
+out vec3 cut_color_direct;
 out vec3 world_position;
 out vec3 shadow_normal;
 flat out int segment_id;
@@ -206,6 +209,9 @@ void main() {
   vec3 color_base = fetch(color_tex, color_id).rgb;
   color = color_base * (ambient + emission);
   color_direct = color_base * ((alpha_out < 1.0 || gloss_strength > 0.0) ? diffuse_lighting(eye_normal) : direct_lighting(eye_position, eye_normal));
+  cut_color_direct = clipping_plane.xyz == vec3(0.0) ? vec3(0.0) :
+    color_base * ((alpha_out < 1.0 || gloss_strength > 0.0) ? diffuse_lighting(mat3(viewMatrix) * -clipping_plane.xyz) :
+                                direct_lighting(eye_position, mat3(viewMatrix) * -clipping_plane.xyz));
   world_position = pos;
   shadow_normal = eye_normal;
   segment_id = id_a;
@@ -218,7 +224,10 @@ void main() {
 // both modes; the caller's uniforms (tone, shadow, gloss) only change its input.
 export const fragmentShader = /* glsl */ `
 precision highp sampler2D;
+// ORCA: section view - only camera-facing faces are drawn, so cut faces are ray cast
+// (Shaders.hpp:320,378-450).
 uniform int uPass;
+uniform vec4 clipping_plane;
 uniform vec3 light_top_dir;
 uniform float gloss_strength;
 uniform sampler2D shadow_map;
@@ -234,6 +243,7 @@ const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 const float GLOSS_SHININESS = 80.0;
 in vec3 color;
 in vec3 color_direct;
+in vec3 cut_color_direct;
 in vec3 world_position;
 in vec3 shadow_normal;
 flat in int segment_id;
@@ -265,6 +275,27 @@ vec4 fetch(sampler2D sampler, int id) {
   return texelFetch(sampler, (tex_size.y == 1) ? ivec2(id, 0) : ivec2(id % tex_size.x, id / tex_size.x), 0);
 }
 
+// ORCA: section view - where the view ray meets the plane, if inside the extrusion's diamond section
+bool find_cut(out vec3 cut) {
+  // parallel rays for an orthographic projection
+  vec3 ray = isOrthographic ? -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(world_position - cameraPosition);
+  float approach = dot(clipping_plane.xyz, ray);
+  if (approach <= 0.0)
+    return false;
+  cut = world_position - dot(vec4(world_position, 1.0), clipping_plane) / approach * ray;
+  vec3 pos_a = fetch(position_tex, segment_id).xyz;
+  vec3 line = fetch(position_tex, segment_id + 1).xyz - pos_a;
+  float length_sq = dot(line, line);
+  float along = length_sq < 1e-8 ? -1.0 : dot(cut - pos_a, line) / length_sq;
+  if (along < 0.0 || along > 1.0)
+    return false;
+  vec3 line_dir = line * inversesqrt(length_sq);
+  vec3 right_dir = abs(dot(line_dir, UP)) > 0.9 ? normalize(cross(vec3(1, 0, 0), line_dir)) : normalize(cross(line_dir, UP));
+  vec3 offset = cut - pos_a - along * line;
+  vec2 half_height_width = 0.5 * mix(fetch(height_width_angle_tex, segment_id).xy, fetch(height_width_angle_tex, segment_id + 1).xy, along);
+  return abs(dot(offset, right_dir)) / half_height_width.y + abs(dot(offset, cross(right_dir, line_dir))) / half_height_width.x <= 1.0;
+}
+
 bool beyond_joint(int id, vec3 pos, vec3 line_dir, int step) {
   int size = textureSize(position_tex, 0).x * textureSize(position_tex, 0).y;
   if (id + step < 0 || id + step >= size || fract(fetch(position_tex, id).w) <= 0.25)
@@ -286,25 +317,39 @@ void main() {
     if (beyond_joint(segment_id, pos_a, line_dir, -1) || beyond_joint(segment_id + 1, pos_b, line_dir, 1))
       discard;
   }
-  float shade = shadow_shade(world_position, shadow_normal);
-  vec3 c = color + color_direct * shade;
+  vec3 c;
+  vec3 position = world_position;
+  vec3 normal = shadow_normal;
+  bool cut_face = false;
+  float shade;
+  if (dot(vec4(world_position, 1.0), clipping_plane) >= 0.0) {
+    shade = shadow_shade(position, normal);
+    c = color + color_direct * shade;
+  } else {
+    if (!find_cut(position))
+      discard;
+    cut_face = true;
+    normal = mat3(viewMatrix) * -clipping_plane.xyz;
+    shade = shadow_shade(position, normal);
+    c = color + cut_color_direct * shade;
+  }
   c *= exposure;
   c = mix(vec3(dot(c, LUMA)), c, saturation);
   float gloss = 0.0;
   if (gloss_strength > 0.0) {
-    vec3 across = normalize(shadow_normal);
+    vec3 across = normalize(normal);
     vec3 start = fetch(position_tex, segment_id).xyz;
     vec3 line = fetch(position_tex, segment_id + 1).xyz - start;
     float length_sq = dot(line, line);
-    if (length_sq > 1e-8) {
-      float t = clamp(dot(world_position - start, line) / length_sq, 0.0, 1.0);
+    if (!cut_face && length_sq > 1e-8) {
+      float t = clamp(dot(position - start, line) / length_sq, 0.0, 1.0);
       vec2 half_height_width = 0.5 * mix(fetch(height_width_angle_tex, segment_id).xy, fetch(height_width_angle_tex, segment_id + 1).xy, t);
-      vec3 radial = world_position - start - t * line;
+      vec3 radial = position - start - t * line;
       vec3 n = vec3(radial.xy / (half_height_width.y * half_height_width.y), radial.z / (half_height_width.x * half_height_width.x));
       n = dot(n, n) > 1e-12 ? normalize(n) : UP;
       across = mat3(viewMatrix) * (n - dot(n, line) / length_sq * line);
     }
-    vec3 v = isOrthographic ? vec3(0.0, 0.0, 1.0) : -normalize((viewMatrix * vec4(world_position, 1.0)).xyz);
+    vec3 v = isOrthographic ? vec3(0.0, 0.0, 1.0) : -normalize((viewMatrix * vec4(position, 1.0)).xyz);
     gloss = dot(across, across) > 1e-8 ? gloss_strength * dot(across, across) * pow(max(dot(v, reflect(-light_top_dir, normalize(across))), 0.0), GLOSS_SHININESS) * shade : 0.0;
   }
   if (alpha == 1.0) {

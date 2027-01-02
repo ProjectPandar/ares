@@ -1,27 +1,32 @@
 import * as THREE from "three";
 import type { ModelMaterials } from "./models";
+import type { ViewportToolpaths } from "./viewportToolpaths";
 import { type SectionPlaneData, sectionPointVisible } from "./sectionViewState";
 
 export type SectionCapMesh = Float32Array;
 
-/** Applies the section plane to model materials, keeps section caps and answers the picking test. */
+/** Applies the section plane to model and toolpath materials, keeps caps and answers picking. */
 export class ViewportSection {
   readonly #caps = new THREE.Group();
   readonly #renderer: THREE.WebGLRenderer;
   readonly #materials: ModelMaterials;
+  readonly #toolpaths: ViewportToolpaths;
   readonly #camera: THREE.PerspectiveCamera;
   #data: SectionPlaneData | null = null;
   #onWheel?: (delta: number) => void;
+  #onPlane?: (plane: SectionPlaneData | null) => void;
 
   constructor(
     renderer: THREE.WebGLRenderer,
     camera: THREE.PerspectiveCamera,
     scene: THREE.Scene,
     materials: ModelMaterials,
+    toolpaths: ViewportToolpaths,
   ) {
     this.#renderer = renderer;
     this.#camera = camera;
     this.#materials = materials;
+    this.#toolpaths = toolpaths;
     this.#caps.name = "section-caps";
     scene.add(this.#caps);
   }
@@ -34,6 +39,10 @@ export class ViewportSection {
     this.#onWheel?.(delta);
   }
 
+  setPlaneListener(listener: ((plane: SectionPlaneData | null) => void) | undefined) {
+    this.#onPlane = listener;
+  }
+
   setPlane(plane: SectionPlaneData | null) {
     this.#data = plane;
     const clipped = plane
@@ -41,6 +50,8 @@ export class ViewportSection {
       : null;
     this.#renderer.localClippingEnabled = clipped !== null;
     this.#materials.setClippingPlane(clipped);
+    this.#toolpaths.setClippingPlane(plane);
+    this.#onPlane?.(plane);
   }
 
   visible(point: THREE.Vector3): boolean {

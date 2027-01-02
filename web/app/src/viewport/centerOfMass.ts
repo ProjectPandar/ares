@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { markerCenter, detailsPayload, fillDetails } from "./centerOfMassDetails";
 import { markerRadius, projectPoint, projectedRadius, worldPerPixel } from "./centerOfMassGeometry";
 import { buildOctantSpheres, MARKER_COLORS, markerMaterial, type OctantSpheres } from "./centerOfMassShaders";
+import { type SectionPlaneData, sectionPointVisible } from "./sectionViewState";
 
 export type CenterOfMassSum = {
   mass: number;
@@ -52,6 +53,8 @@ export class CenterOfMassOverlay {
     [[], [], [], []],
   ];
   #view: CenterOfMassView | null = null;
+  #sourceView: CenterOfMassView | null = null;
+  #sectionPlane: SectionPlaneData | null = null;
   #visible = false;
   #sceneHidden = false;
   #layerHeightEditing = false;
@@ -179,12 +182,26 @@ export class CenterOfMassOverlay {
   }
 
   setView(view: CenterOfMassView | null) {
-    this.#view = view;
+    this.#sourceView = view;
+    this.#applyView();
+  }
+  /** `GLCanvas3D.cpp:1196-1200`: the section view cuts markers away by their centres. */
+  setSectionPlane(plane: SectionPlaneData | null) {
+    if (this.#sectionPlane === plane) return;
+    this.#sectionPlane = plane;
+    this.#applyView();
+  }
+  #applyView() {
+    const source = this.#sourceView;
+    const markers = (source?.markers ?? []).filter((marker) =>
+      sectionPointVisible(this.#sectionPlane, markerCenter(marker)),
+    );
+    this.#view = source ? { ...source, markers } : null;
     this.#lists = [
       [[], [], [], []],
       [[], [], [], []],
     ];
-    for (const marker of view?.markers ?? []) {
+    for (const marker of markers) {
       this.#lists[marker.set][marker.kind].push(marker);
     }
     if (this.#picked && this.#lists[this.#picked.set][this.#picked.kind].length !== this.#picked.count) {

@@ -184,8 +184,14 @@ export class Viewport {
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
     this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#viewWireframe, this.#sinkingContours);
-    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
+    this.section = new ViewportSection(
+      this.#renderer,
+      this.#camera,
+      this.#scene,
+      this.#modelMaterials,
+      this.#toolpaths,
+    );
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
@@ -199,6 +205,7 @@ export class Viewport {
     this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, this.#controls.target, container, () =>
       this.render(),
     );
+    this.section.setPlaneListener((plane) => this.#centerOfMass.setSectionPlane(plane));
     this.#selectionBox = new SelectionBox(this.#scene);
     this.#objectLabels = new ObjectLabels(container);
     this.#selectionRectangle = new SelectionRectangleTool(
@@ -228,6 +235,12 @@ export class Viewport {
   }
   worldToClient(point: readonly [number, number, number]): [number, number] {
     return this.#measure.worldToClient(point);
+  }
+
+  /** Toolpath bounds in world space: the G-code-only fallback for `_get_section_view_plane` (`GLCanvas3D.cpp:12257-12261`). */
+  toolpathBox(): [number, number, number, number, number, number] | null {
+    const box = this.#toolpaths.boundingBox();
+    return box ? [box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z] : null;
   }
   measureRay(clientX: number, clientY: number) {
     return this.#measure.ray(clientX, clientY);
