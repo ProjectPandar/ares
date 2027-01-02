@@ -25,6 +25,44 @@ fn remap_mixed_components(
     Some(final_components)
 }
 
+fn remap_matches(
+    state: &TexturedMatchState,
+    dialog_to_final: &[Option<usize>],
+) -> Vec<FilamentMatch> {
+    let mut remapped: Vec<FilamentMatch> = state.matches.clone();
+    for matching in &mut remapped {
+        let Some(index) = matching.filament_index else {
+            continue;
+        };
+        matching.filament_color = state.filaments[index].color;
+        matching.filament_index = dialog_to_final[index];
+    }
+    remapped
+}
+
+fn minimum_extruder(painted: &PaintedMesh, matches: &[FilamentMatch]) -> Option<i32> {
+    let mut color_to_filament: BTreeMap<[u8; 3], i32> = BTreeMap::new();
+    for matching in matches {
+        if matching.cluster_index < painted.cluster_colors.len()
+            && let Some(index) = matching.filament_index
+        {
+            color_to_filament.insert(
+                painted.cluster_colors[matching.cluster_index],
+                (index + 1) as i32,
+            );
+        }
+    }
+    let mut min_extruder: Option<i32> = None;
+    for color in &painted.face_colors {
+        if let Some(&slot) = color_to_filament.get(color)
+            && min_extruder.is_none_or(|current| slot < current)
+        {
+            min_extruder = Some(slot);
+        }
+    }
+    min_extruder
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TexturedImportApplied {
@@ -97,6 +135,55 @@ impl PlaterSession {
         Ok(())
     }
 
+    fn add_new_physical_filaments(
+        &mut self,
+        state: &TexturedMatchState,
+        existing_physical: usize,
+        dialog_to_final: &mut [Option<usize>],
+    ) -> Result<Vec<String>, SliceError> {
+        let mut added_filaments = Vec::new();
+        for (index, filament) in state.filaments.iter().enumerate() {
+            match filament.kind {
+                FilamentKind::ExistingPhysical => dialog_to_final[index] = Some(index),
+                FilamentKind::NewPhysical => {
+                    let hex = &filament.hex;
+                    self.add_custom_physical_filament(hex)?;
+                    dialog_to_final[index] = Some(existing_physical + added_filaments.len());
+                    added_filaments.push(hex.clone());
+                }
+                FilamentKind::ExistingMixed | FilamentKind::NewMixed => {}
+            }
+        }
+        Ok(added_filaments)
+    }
+
+    fn add_new_mixed_filaments(
+        &mut self,
+        state: &TexturedMatchState,
+        dialog_to_final: &mut [Option<usize>],
+    ) {
+        for (index, filament) in state.filaments.iter().enumerate() {
+            if filament.kind != FilamentKind::NewMixed {
+                continue;
+            }
+            let components = filament.components.as_slice();
+            let ratios = filament.ratios.as_slice();
+            if components.len() < 2 || components.len() != ratios.len() || components.len() > 3 {
+                continue;
+            }
+            let Some(final_components) = remap_mixed_components(dialog_to_final, components) else {
+                continue;
+            };
+            let final_index = self.filament_slots().slots.len();
+            if self
+                .add_custom_mixed_filament(&final_components, ratios)
+                .is_ok()
+            {
+                dialog_to_final[index] = Some(final_index);
+            }
+        }
+    }
+
     /// Applies the dialog result to model object `object_id`. `state` is the
     /// dialog's post-compaction match table (existing filaments first, then
     /// virtual physical filaments in slot order).
@@ -113,91 +200,31 @@ impl PlaterSession {
             .position(|object| object.id() == object_id)
             .ok_or_else(|| SliceError::InvalidInput("No such object".into()))?;
         let slots = self.filament_slots();
+        if state.existing_count > slots.slots.len() {
+            return Err(SliceError::InvalidInput(
+                "The filament mapping does not fit the project.".into(),
+            ));
+        }
         let existing_physical = state
             .filaments
             .iter()
             .take(state.existing_count)
             .filter(|filament| filament.kind == FilamentKind::ExistingPhysical)
             .count();
-        if state.existing_count > slots.slots.len() {
-            return Err(SliceError::InvalidInput(
-                "The filament mapping does not fit the project.".into(),
-            ));
-        }
         let mut state = state.clone();
         compact_used_virtual_filaments(&mut state);
-        let mut added_filaments = Vec::new();
-        let mut new_physical_order = 0usize;
         let mut dialog_to_final: Vec<Option<usize>> = vec![None; state.filaments.len()];
-        for (index, filament) in state.filaments.iter().enumerate() {
-            match filament.kind {
-                FilamentKind::ExistingPhysical => dialog_to_final[index] = Some(index),
-                FilamentKind::ExistingMixed => {}
-                FilamentKind::NewPhysical => {
-                    let hex = &filament.hex;
-                    self.add_custom_physical_filament(hex)?;
-                    added_filaments.push(hex.clone());
-                    dialog_to_final[index] = Some(existing_physical + new_physical_order);
-                    new_physical_order += 1;
-                }
-                FilamentKind::NewMixed => {}
-            }
-        }
+        let added_filaments =
+            self.add_new_physical_filaments(&state, existing_physical, &mut dialog_to_final)?;
         let new_physical_count = added_filaments.len();
         for (index, filament) in state.filaments.iter().enumerate() {
             if filament.kind == FilamentKind::ExistingMixed {
                 dialog_to_final[index] = Some(index + new_physical_count);
             }
         }
-        for (index, filament) in state.filaments.iter().enumerate() {
-            if filament.kind != FilamentKind::NewMixed {
-                continue;
-            }
-            let components = filament.components.as_slice();
-            let ratios = filament.ratios.as_slice();
-            if components.len() < 2 || components.len() != ratios.len() || components.len() > 3 {
-                continue;
-            }
-            let Some(final_components) = remap_mixed_components(&dialog_to_final, components)
-            else {
-                continue;
-            };
-            let final_index = self.filament_slots().slots.len();
-            if self
-                .add_custom_mixed_filament(&final_components, ratios)
-                .is_err()
-            {
-                continue;
-            }
-            dialog_to_final[index] = Some(final_index);
-        }
-        let mut remapped: Vec<FilamentMatch> = state.matches.clone();
-        for matching in &mut remapped {
-            let Some(index) = matching.filament_index else {
-                continue;
-            };
-            matching.filament_color = state.filaments[index].color;
-            matching.filament_index = dialog_to_final[index];
-        }
-        let mut color_to_filament: BTreeMap<[u8; 3], i32> = BTreeMap::new();
-        for matching in &remapped {
-            if matching.cluster_index < painted.cluster_colors.len()
-                && let Some(index) = matching.filament_index
-            {
-                color_to_filament.insert(
-                    painted.cluster_colors[matching.cluster_index],
-                    (index + 1) as i32,
-                );
-            }
-        }
-        let mut min_extruder: Option<i32> = None;
-        for color in &painted.face_colors {
-            if let Some(&slot) = color_to_filament.get(color)
-                && min_extruder.is_none_or(|current| slot < current)
-            {
-                min_extruder = Some(slot);
-            }
-        }
+        self.add_new_mixed_filaments(&state, &mut dialog_to_final);
+        let remapped = remap_matches(&state, &dialog_to_final);
+        let min_extruder = minimum_extruder(painted, &remapped);
         let object = &mut self.project.objects[object_index];
         let target_index = object
             .volumes
