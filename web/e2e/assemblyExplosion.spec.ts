@@ -107,6 +107,7 @@ test("a part is picked at its exploded place", async ({ page }) => {
 test("Color Painting hides the bar and the parts stay exploded", async ({ page }) => {
   test.setTimeout(120_000);
   await enterAssembly(page);
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
   await tree(page).locator('[data-object-id="500"]').click();
   await explode(page, "2");
   const exploded = await parts(page);
