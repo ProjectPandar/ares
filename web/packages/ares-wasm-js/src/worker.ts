@@ -434,6 +434,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerTakeCalibrationEdits":
     case "platerTakeCalibrationNotices":
     case "platerLayOnFacePlanes":
+    case "platerListDropTargets":
     case "platerInvalidValues":
     case "platerArrangeSettings":
       return handlePlaterQueries(request, sessions);

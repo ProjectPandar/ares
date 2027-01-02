@@ -16,6 +16,7 @@ mod config_change;
 mod edit_state;
 mod fix_model;
 mod object_info;
+mod object_order;
 pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
 mod imex_mode;

@@ -299,7 +299,15 @@ fn dovetail_preview_matches_perform_and_leaves_the_session_alone() {
     let name = session.project().objects()[0].name().to_owned();
     let parts = session.cut_groove_preview(frame, groove).unwrap();
     assert_eq!(parts.len(), 2);
-    assert!(parts[0].upper && !parts[1].upper);
+    assert_ne!(parts[0].upper, parts[1].upper);
+    let upper = parts.iter().find(|part| part.upper).unwrap();
+    let z = upper.positions.chunks_exact(3).map(|p| p[2]).sum::<f32>()
+        / (upper.positions.len() / 3) as f32;
+    assert!(
+        z > frame.center[2] as f32,
+        "upper part z {z} vs {}",
+        frame.center[2]
+    );
     assert!(parts.iter().all(|part| part.model_part));
     assert_eq!(session.project().objects().len(), before);
     assert_eq!(session.project().objects()[0].name(), name);

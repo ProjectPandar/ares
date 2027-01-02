@@ -161,7 +161,11 @@ fn read_archive(
             &graph,
             &metadata,
             &model_settings,
-            (settings::saved_filament_limit(&loaded_raw), filename),
+            (
+                settings::saved_filament_limit(&loaded_raw),
+                filename,
+                matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca),
+            ),
             &mut config_substitutions,
         )?;
         assemble::record_split_copies(&objects, &mut model_settings);
