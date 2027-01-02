@@ -6,6 +6,7 @@ import { fresh } from "./colourPaintingProject";
 import { test } from "./failureDiagnostics";
 import {
   WINDOW_CASES,
+  addCube,
   bakeAndWait,
   archive,
   expectWindowBakedEqual,
@@ -18,7 +19,6 @@ import {
   openTextureTool,
   repositoryRoot,
   saveProjectAs,
-  selectObject,
   texturePanel,
   textureState,
   viewport,
@@ -30,24 +30,6 @@ async function deleteAllObjects(page: Page) {
   await expect(remove).toBeEnabled();
   await remove.click();
   await expect(page.getByTestId("object-count")).toHaveText("0");
-}
-
-async function addCube(page: Page) {
-  const canvas = (await viewport(page).locator("canvas").boundingBox())!;
-  await page.mouse.click(canvas.x + canvas.width * 0.25, canvas.y + canvas.height * 0.25, { button: "right" });
-  const menu = page.getByRole("menu", { name: "Default menu", exact: true });
-  await expect(menu).toBeVisible();
-  await menu.getByRole("menuitem", { name: "Add Primitive", exact: true }).click();
-  await page
-    .getByRole("menu", { name: "Add Primitive", exact: true })
-    .getByRole("menuitem", { name: "Cube", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", { name: "Cube", exact: true });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByTestId("object-list")).toContainText("Cube");
-  await selectObject(page, /Cube/);
 }
 
 async function saveWhen(page: Page, path: string, ready: (path: string) => boolean) {
