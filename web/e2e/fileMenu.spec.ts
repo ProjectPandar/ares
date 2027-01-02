@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Download, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { importPresets } from "./importPresets";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/file-menu/", import.meta.url));
@@ -276,7 +277,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   const configs = await chooser(["Import", "Import Configs…"]);
   expect(await configs.element().getAttribute("data-testid")).toBe("preset-import-input");
   expect(configs.isMultiple()).toBe(true);
-  await configs.setFiles(PRESET);
+  await importPresets(page, PRESET);
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   const userPrinter = page
     .getByRole("listbox", { name: "Printer preset", exact: true })
