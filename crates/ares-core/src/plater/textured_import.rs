@@ -157,13 +157,11 @@ impl PlaterSession {
             let mut final_components = Vec::with_capacity(components.len());
             let mut valid = true;
             for &component in components {
-                match dialog_to_final.get(component).copied().flatten() {
-                    Some(slot) => final_components.push(slot as i32 + 1),
-                    None => {
-                        valid = false;
-                        break;
-                    }
-                }
+                let Some(slot) = dialog_to_final.get(component).copied().flatten() else {
+                    valid = false;
+                    break;
+                };
+                final_components.push(slot as i32 + 1);
             }
             if !valid {
                 continue;

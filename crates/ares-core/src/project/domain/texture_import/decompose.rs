@@ -148,8 +148,7 @@ pub(super) fn add_virtual_physical(
         FilamentKind::NewPhysical,
         normalize_hex(color_hex),
         String::new(),
-        Vec::new(),
-        Vec::new(),
+        (Vec::new(), Vec::new()),
     ))
 }
 
@@ -177,8 +176,7 @@ pub(super) fn add_virtual_mixed(
         FilamentKind::NewMixed,
         normalize_hex(color_hex),
         String::new(),
-        components.to_vec(),
-        ratios.to_vec(),
+        (components.to_vec(), ratios.to_vec()),
     ))
 }
 

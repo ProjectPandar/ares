@@ -81,8 +81,7 @@ pub(super) fn add_entry(
     kind: FilamentKind,
     hex: String,
     preset: String,
-    components: Vec<usize>,
-    ratios: Vec<i32>,
+    (components, ratios): (Vec<usize>, Vec<i32>),
 ) -> usize {
     let index = state.colors.len();
     state.colors.push(rgba_from_hex(&hex));
@@ -218,12 +217,9 @@ fn compact_used_virtuals(state: &mut TexturedMatchState) {
                 continue;
             }
             for &component in old_components.get(index).map(Vec::as_slice).unwrap_or(&[]) {
-                if component >= existing_count
+                added_dependency |= component >= existing_count
                     && component < old_kinds.len()
-                    && used.insert(component)
-                {
-                    added_dependency = true;
-                }
+                    && used.insert(component);
             }
         }
     }

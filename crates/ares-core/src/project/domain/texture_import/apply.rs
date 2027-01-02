@@ -56,8 +56,7 @@ fn add_virtual(
         FilamentKind::NewPhysical,
         hex_of_rgb(color),
         String::new(),
-        Vec::new(),
-        Vec::new(),
+        (Vec::new(), Vec::new()),
     ))
 }
 
