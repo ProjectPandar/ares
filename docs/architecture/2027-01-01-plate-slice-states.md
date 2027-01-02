@@ -65,3 +65,10 @@ Counts: **8 same, 11 different, 7 missing**.
 8. Remove the `Slicing…` busy label from the Slice split button, or change both labels to match the original (`TopBar.tsx:270`, `SplitAction.tsx:59`).
 9. Match toolbar sizing/colour constants: 100 px icons, 4 px margins, 8 px padding, window/hover/selected colours, 18 px plate number (`preview.css:7-63,367-390`).
 10. Restore the failed plate's 3D view in Preview instead of an empty canvas (`PlateStrip.tsx`, `preview/`).
+
+## Page part (implemented)
+
+- `.state/plateSliceState.ts` (`plateSliceState`) decides one plate's state from `plate.instances`, `plateErrors`, `plateSlices`, `slice` and `currentPlate`: `empty`, `unsliced`, `slicing { percent }`, `sliced`, `failed` (`GLCanvas3D.cpp:10594-10618`, `IMToolbar.hpp:18-23`).
+- `preview/PlateStrip.tsx` draws only that state: `data-plate-state`, `data-plate-percent`, the `Slice` / `NN%` / `Review` pill, failed red tint/exclamation mark, `aria-description` from `plateStateText` (one switch), stats item icon/bar from `state/allPlatesState.ts`. `state/sliceRules.ts` is the single rule function for Slice plate / Slice all / Export G-code / Print plate / Export all, from `MainFrame.cpp:2528-2660` and `PartPlate.cpp:8293-8336`.
+- Lock while slicing comes from `slice.status === "slicing"` in `PlateStrip.tsx` (`disabled` on the stats and non-failed plate buttons) and from `sliceRules.ts` in `TopBar.tsx`; the failed plate remains clickable and its click selects the plate and navigates to Prepare (`PlateStrip.tsx`).
+- `web/e2e/plateSliceStates.spec.ts` proves: unsliced → sliced through Slice all; buttons locked while a slice request is held with `replyHold.ts`; failed plate click returns to Prepare with plate 2 selected (`tests/parity/plate-slice-states/one-fails.3mf`).
