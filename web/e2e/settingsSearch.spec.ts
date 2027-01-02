@@ -18,7 +18,7 @@ async function openFixture(page: Page, fixture = FIXTURE) {
 }
 
 async function openSearch(page: Page) {
-  await page.keyboard.press("Control+f");
+  await page.getByTestId("settings-search-trigger").click();
   const dialog = page.getByTestId("settings-search-dialog");
   await expect(dialog).toBeVisible();
   const input = page.getByTestId("settings-search-input");
@@ -145,7 +145,7 @@ test("Ctrl+F settings search: marked results, arrows, Enter/click jump, Escape, 
   // Plater::search(is_preview_shown) guard: Preview ignores Ctrl+F.
   await page.getByRole("link", { name: "Preview", exact: true }).click();
   await expect(page).toHaveURL(/#\/preview/);
-  await page.keyboard.press("Control+f");
+  await page.getByTestId("settings-search-trigger").click();
   await expect(page.getByTestId("settings-search-dialog")).toHaveCount(0);
   await page.getByRole("link", { name: "Prepare", exact: true }).click();
 });

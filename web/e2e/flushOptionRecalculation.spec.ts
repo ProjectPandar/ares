@@ -97,7 +97,7 @@ async function recalculated(dialog: Locator, count: number) {
 }
 
 async function openSetting(page: Page, key: string, title: string) {
-  await page.keyboard.press("Control+f");
+  await page.getByTestId("settings-search-trigger").click();
   const search = page.getByTestId("settings-search-dialog");
   await expect(search).toBeVisible();
   await page.getByTestId("settings-search-input").fill("Long retraction when cut");

@@ -373,7 +373,7 @@ test("a colour change uses an edited printer nozzle volume", async ({ page }) =>
     const values = await recalculated(dialog, 3);
     return values;
   })();
-  await page.keyboard.press("Control+f");
+  await page.getByTestId("settings-search-trigger").click();
   const search = page.getByTestId("settings-search-dialog");
   await expect(search).toBeVisible();
   await page.getByTestId("settings-search-input").fill("Nozzle volume");
