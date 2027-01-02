@@ -57,15 +57,15 @@ impl PresetCatalogHandle {
         };
         let mut choices = Vec::new();
         for position in catalog.selectable_positions(kind) {
-            if catalog.missing_parent(position).is_some() || catalog.is_default(position) {
+            if catalog.missing_parent(*position).is_some() || catalog.is_default(*position) {
                 continue;
             }
             let keep = match technology.as_deref() {
-                Some(technology) => preset_printer_technology(catalog, position)? == technology,
+                Some(technology) => preset_printer_technology(catalog, *position)? == technology,
                 None => true,
             };
             if keep {
-                choices.push(catalog.document(position).name.clone());
+                choices.push(catalog.document(*position).name.clone());
             }
         }
         Ok(choices)
