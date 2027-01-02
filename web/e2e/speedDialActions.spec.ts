@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
-import { dialog, input, openSpace } from "./speedDialSupport";
+import { dialog, input, openSpace, rows } from "./speedDialSupport";
+import { shownTab } from "./shownTab";
 
 test("Split to Parts from the launcher splits the selected part and matches the toolbar", async ({ page }) => {
   test.setTimeout(180_000);
@@ -77,4 +78,25 @@ test("Mirror X from the launcher mirrors the selected copy, not copy one", async
   for (const [index, values] of expected.entries()) {
     for (let i = 0; i < 12; i++) expect(after[index]![i], `copy ${index + 1} linear ${i}`).toBeCloseTo(values[i]!, 9);
   }
+});
+
+test("Toggle Perspective from the launcher switches projection and persists", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  const viewport = shownTab(page).getByTestId("viewport");
+  await expect(viewport).toHaveAttribute("data-camera", /"projection":"perspective"/);
+  await openSpace(page);
+  await input(page).fill("Toggle Perspective");
+  await expect(rows(page).first()).toContainText("Toggle Perspective");
+  await expect(rows(page).first()).toContainText("View");
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(viewport).toHaveAttribute("data-camera", /"projection":"orthographic"/);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).usePerspectiveCamera)).toBe(false);
+  await openSpace(page);
+  await input(page).fill("Toggle Perspective");
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(viewport).toHaveAttribute("data-camera", /"projection":"perspective"/);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).usePerspectiveCamera)).toBe(true);
 });
