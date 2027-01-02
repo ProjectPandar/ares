@@ -27,7 +27,9 @@ mod source_records;
 mod store;
 pub use source_records::LoadedPresetSources;
 pub(in crate::profiles) use source_records::{generic_library_name, resolved_fields};
-pub(in crate::profiles) use vendor_chain::{VendorChainHooks, resolve_vendor_chain};
+pub(in crate::profiles) use vendor_chain::{
+    LevelContext, VendorChainHooks, apply_vendor_level, resolve_vendor_chain,
+};
 mod vendor_chain;
 mod vendor_install;
 mod vendor_models;
@@ -229,12 +231,12 @@ impl PresetCatalogHandle {
         })
     }
 
-    /// Installed printer catalog from BBLPrinterAgent.cpp:36–65. An unreadable
-    /// mapping leaves the print-job projection in Orca's ID space.
     pub fn load_preset_bundle_from_catalog(&self, json: &str) -> Result<(), SliceError> {
         super::project_selection::loaded::load_preset_bundle_catalog(json, self.catalog_arc())
     }
 
+    /// Installed printer catalog from BBLPrinterAgent.cpp:36–65. An unreadable
+    /// mapping leaves the print-job projection in Orca's ID space.
     pub fn load_bambu_filament_ids(&mut self, input: &[u8]) {
         self.bambu_filament_ids = serde_json::from_slice(input).unwrap_or_default();
     }

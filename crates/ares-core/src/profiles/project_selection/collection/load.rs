@@ -71,49 +71,53 @@ fn system_chain(
             filament_id = value.token().unwrap_or_default();
         }
         let machine = kind == ProfileKind::Machine;
-        let instantiation = document.instantiation.clone();
         let legacy_normalized = document.legacy_normalized;
+        let instantiation = document.instantiation.clone();
         let mut authored = ProjectSettingsRaw::default();
         match document {
             std::borrow::Cow::Owned(document) => authored.extend(document.fields),
             std::borrow::Cow::Borrowed(document) => authored.extend(document.fields.clone()),
         }
-        if !legacy_normalized {
-            authored.handle_legacy();
-        }
-        authored
-            .normalize_authored_preset_vectors()
-            .map_err(SliceError::InvalidInput)?;
-        if machine {
-            authored.normalize_loaded_composites();
-        }
-        let drop: Vec<String> = authored
-            .entries()
-            .filter(|(key, _)| !allowed.contains_key(*key))
-            .map(|(key, _)| key.clone())
-            .collect();
-        for key in drop {
-            authored.remove(&key);
-        }
-        crate::profiles::preset_normalization::replace_nil_from_defaults(&mut authored, &raw)?;
-        let extend_keys: Vec<String> = authored
-            .entries()
-            .filter(|(key, _)| crate::profiles::preset_normalization::is_extend_group_key(key))
-            .map(|(key, _)| key.clone())
-            .collect();
-        let sizes_before = crate::profiles::preset_normalization::extend_sizes(&raw);
-        raw.extend(authored.into_entries());
-        if extended
-            && crate::profiles::preset_normalization::extend_sizes(&raw) == sizes_before
-            && crate::profiles::preset_normalization::extend_selected_keys(&mut raw, &extend_keys)?
-        {
+        let fast_extend = extended
+            && !authored
+                .entries()
+                .any(|(key, _)| crate::profiles::preset_normalization::changes_extend_sizes(key));
+        let extend_keys: Vec<String> = if fast_extend {
+            authored
+                .entries()
+                .filter(|(key, _)| crate::profiles::preset_normalization::is_extend_group_key(key))
+                .map(|(key, _)| key.clone())
+                .collect()
         } else {
-            crate::profiles::preset_normalization::extend_default_config_length(&mut raw)?;
-            extended = true;
-        }
-        if machine && instantiation.as_deref() != Some("false") {
-            crate::profiles::preset_normalization::normalize_machine(&mut raw)?;
-        }
+            Vec::new()
+        };
+        let mut after = |authored: &mut ProjectSettingsRaw, _: &ProjectSettingsRaw| {
+            if machine {
+                authored.normalize_loaded_composites();
+            }
+            let drop: Vec<String> = authored
+                .entries()
+                .filter(|(key, _)| !allowed.contains_key(*key))
+                .map(|(key, _)| key.clone())
+                .collect();
+            for key in drop {
+                authored.remove(&key);
+            }
+            Ok(())
+        };
+        crate::profiles::catalog::apply_vendor_level(
+            crate::profiles::catalog::LevelContext {
+                legacy_normalized,
+                instantiation: instantiation.as_deref(),
+                kind,
+            },
+            &mut raw,
+            &mut authored,
+            &mut after,
+            true,
+            fast_extend.then_some(extend_keys.as_slice()),
+        )?;
+        extended = true;
         if catalog.is_parent_position(member) {
             catalog.store_chain_state(
                 member,

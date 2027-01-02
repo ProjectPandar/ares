@@ -85,65 +85,8 @@ fn default_raw_member(key: &str) -> Result<RawConfigValue, SliceError> {
     crate::options::vector_resize::default_array_member(key).map(raw_from_json)
 }
 
-pub(super) fn extend_sizes(raw: &ProjectSettingsRaw) -> (usize, usize, usize) {
-    let len = |key: &str, default: usize| {
-        raw.get(key)
-            .and_then(|value| match value {
-                RawConfigValue::List(values) => Some(values.len()),
-                _ => None,
-            })
-            .unwrap_or(default)
-    };
-    let nozzle = len("nozzle_diameter", 1);
-    (
-        len("print_extruder_variant", 1),
-        len("filament_extruder_variant", 1),
-        len("printer_extruder_variant", nozzle),
-    )
-}
-
-pub(super) fn is_extend_group_key(key: &str) -> bool {
-    EXTEND_GROUP.contains_key(key)
-}
-
-pub(super) fn extend_selected_keys(
-    raw: &mut ProjectSettingsRaw,
-    keys: &[String],
-) -> Result<bool, SliceError> {
-    let (process, filament, machine) = extend_sizes(raw);
-    let mut updates = Vec::new();
-    for key in keys {
-        let Some(&group) = EXTEND_GROUP.get(key.as_str()) else {
-            continue;
-        };
-        let size = match group {
-            0 => process,
-            1 => filament,
-            2 => machine,
-            _ => machine * 2,
-        };
-        let Some(RawConfigValue::List(values)) = raw.get(key) else {
-            return Ok(false);
-        };
-        if values.len() == size {
-            continue;
-        }
-        let fill = match values.first() {
-            Some(first) => first.clone(),
-            None => default_raw_member(key)?,
-        };
-        let mut next = values.clone();
-        if size <= next.len() {
-            next.truncate(size);
-        } else {
-            next.resize(size, fill);
-        }
-        updates.push((key.clone(), RawConfigValue::List(next)));
-    }
-    for (key, value) in updates {
-        raw.insert(key, value);
-    }
-    Ok(true)
+pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
+    extend_config_length(raw, None).map(drop)
 }
 
 // Preset.cpp:338-350: replace a whole nil vector against the unchanged parent/default
@@ -215,8 +158,25 @@ pub(super) fn replace_nil_from_defaults(
     Ok(())
 }
 
+pub(super) fn changes_extend_sizes(key: &str) -> bool {
+    matches!(
+        key,
+        "print_extruder_variant"
+            | "filament_extruder_variant"
+            | "printer_extruder_variant"
+            | "nozzle_diameter"
+    )
+}
+
+pub(super) fn is_extend_group_key(key: &str) -> bool {
+    EXTEND_GROUP.contains_key(key)
+}
+
 // Preset.cpp:301-357: extended_preset_variants only reads variant and length keys.
-pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
+pub(super) fn extend_config_length(
+    raw: &mut ProjectSettingsRaw,
+    keys: Option<&[String]>,
+) -> Result<bool, SliceError> {
     let len = |key: &str, default: usize| {
         raw.get(key)
             .and_then(|value| match value {
@@ -228,9 +188,13 @@ pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Resu
     let process = len("print_extruder_variant", 1);
     let filament = len("filament_extruder_variant", 1);
     let machine = len("printer_extruder_variant", len("nozzle_diameter", 1));
+    let all_keys: Vec<String> = match keys {
+        Some(keys) => keys.to_vec(),
+        None => raw.entries().map(|(key, _)| key.clone()).collect(),
+    };
     let mut updates = Vec::new();
     let mut fallback = false;
-    for (key, value) in raw.entries() {
+    for key in all_keys {
         let Some(&group) = EXTEND_GROUP.get(key.as_str()) else {
             continue;
         };
@@ -240,7 +204,10 @@ pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Resu
             2 => machine,
             _ => machine * 2,
         };
-        let RawConfigValue::List(values) = value else {
+        let Some(RawConfigValue::List(values)) = raw.get(&key) else {
+            if keys.is_some() {
+                return Ok(false);
+            }
             fallback = true;
             break;
         };
@@ -249,7 +216,7 @@ pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Resu
         }
         let fill = match values.first() {
             Some(first) => first.clone(),
-            None => default_raw_member(key)?,
+            None => default_raw_member(&key)?,
         };
         let mut next = values.clone();
         if size <= next.len() {
@@ -257,13 +224,13 @@ pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Resu
         } else {
             next.resize(size, fill);
         }
-        updates.push((key.clone(), RawConfigValue::List(next)));
+        updates.push((key, RawConfigValue::List(next)));
     }
     if !fallback {
         for (key, value) in updates {
             raw.insert(key, value);
         }
-        return Ok(());
+        return Ok(true);
     }
     let mut variants = ProjectSettingsRaw::default();
     variants.extend(
@@ -272,7 +239,7 @@ pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Resu
             .map(|(key, value)| (key.clone(), value.clone())),
     );
     if variants.as_map().is_empty() {
-        return Ok(());
+        return Ok(true);
     }
     let options =
         json_deserialize::deserialize_preset_config::<SliceOptions>(variants.into_object())
@@ -280,7 +247,7 @@ pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Resu
     for (key, value) in options.extended_preset_variants()? {
         raw.insert(key, serde_json::from_value(value).unwrap());
     }
-    Ok(())
+    Ok(true)
 }
 
 // PresetBundle.cpp:8174-8183 lays a file's own vectors over its parent's as a whole, so a vendor
