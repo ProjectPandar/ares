@@ -12,7 +12,7 @@ export interface ShortcutHost {
   openAbout: () => void;
   openProjectDialog: () => void;
   openImportDialog: () => void;
-  navigate: (path: "/prepare" | "/preview") => void;
+  navigate: (path: "/prepare" | "/preview" | "/devices") => void;
   zoomBy: (delta: number) => void;
   setView: (preset: ViewPreset) => void;
   fitBed: () => void;
@@ -25,6 +25,8 @@ export interface ShortcutHost {
   moveSlider: (key: SliderKey, increment: number) => void;
   openGoToLayer: () => void;
   isPrepare: () => boolean;
+  cycleTab: (step: 1 | -1) => void;
+  toggleSidebar: () => void;
 }
 
 const host: Partial<ShortcutHost> = {};

@@ -80,6 +80,7 @@ function goToLayer(param = "") {
 function goToTab(id = "") {
   if (id === "prepare") shortcutHost().navigate!("/prepare");
   else if (id === "preview") shortcutHost().navigate!("/preview");
+  else if (id === "devices") shortcutHost().navigate!("/devices");
 }
 
 function mirror(axis: 0 | 1 | 2) {

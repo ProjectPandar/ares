@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ObjectIcon } from "../shell/icons";
 import { useApp } from "../state/store";
+import { registerShortcutHost } from "../shortcuts/host";
+import { shortcutRegistry } from "../shortcuts/registryInstance";
 import { clearOptionJump } from "../state/warningLinks";
 import { confirmFilamentSwitch } from "../state/presetSwitch";
 import { currentFilamentDraft } from "../state/unsavedChanges";
@@ -24,10 +26,17 @@ export function Sidebar() {
   const settings = scene?.settings ?? (selection ? sessionSettings : null);
   const [tab, setTab] = useState<SettingsTab | null>(null);
   const optionJump = useApp((state) => state.optionJump);
-  // Phones show the sidebar as a drawer over the viewport; wider layouts always show it.
+  // Phones show the sidebar as a drawer over the viewport; wider layouts collapse it to the edge.
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchTrigger = useRef<HTMLButtonElement>(null);
+  const toggleSidebar = useCallback(() => {
+    setOpen((value) => !value);
+    setCollapsed((value) => !value);
+  }, []);
+  useEffect(() => registerShortcutHost({ toggleSidebar }), [toggleSidebar]);
+  const collapseLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   useEffect(() => {
     const openSearch = () => setSearchOpen(true);
     window.addEventListener("ares:open-settings-search", openSearch);
@@ -70,7 +79,7 @@ export function Sidebar() {
       >
         <span aria-hidden>{open ? "\u2715" : "\u2630"}</span>
       </button>
-      <aside className="sidebar" id="sidebar" data-open={open} data-testid="sidebar">
+      <aside className="sidebar" id="sidebar" data-open={open} data-collapsed={collapsed} data-testid="sidebar">
         <button
           ref={searchTrigger}
           type="button"
@@ -109,6 +118,16 @@ export function Sidebar() {
           </Suspense>
         )}
       </aside>
+      <button
+        type="button"
+        className="sidebar-collapse"
+        aria-label={collapseLabel}
+        title={shortcutRegistry.withKey(collapseLabel, "CollapseSidebar")}
+        aria-expanded={!collapsed}
+        onClick={toggleSidebar}
+      >
+        <span aria-hidden>{collapsed ? "\u203a" : "\u2039"}</span>
+      </button>
       {searchOpen && (
         <SettingsSearchDialog
           onClose={(focusTrigger) => {

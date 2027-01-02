@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { requestEmbossOpen } from "../state/embossController";
 import { addEmbossObjectFromMenu } from "../state/embossText";
 import { useApp } from "../state/store";
+import { toggleViewMenu, useViewMenu } from "../viewport/viewMenuState";
 import { showToolError } from "../state/toolError";
 import { AddHandyModelsMenu } from "./AddHandyModelsMenu";
 import { AddModelsItem } from "./AddModelsItem";
@@ -11,6 +12,7 @@ import { AddPrimitiveMenu } from "./AddPrimitiveMenu";
 export function DefaultMenu({ position, onClose }: { position: [number, number]; onClose: () => void }) {
   const menu = useRef<HTMLDivElement>(null);
   const slicing = useApp((state) => state.slice.status === "slicing");
+  const labels = useViewMenu((state) => state.labels);
   useEffect(() => {
     const close = (event: Event) => {
       if (event instanceof KeyboardEvent ? event.key === "Escape" : !menu.current?.contains(event.target as Node))
@@ -47,6 +49,20 @@ export function DefaultMenu({ position, onClose }: { position: [number, number];
         }}
       >
         Text
+      </button>
+      <div role="separator" className="menu-separator" />
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        aria-label="Show Labels"
+        aria-checked={labels}
+        onClick={() => {
+          toggleViewMenu("labels");
+          onClose();
+        }}
+      >
+        <span className="menu-label">Show Labels</span>
+        <span className="menu-check">{labels ? "✓" : ""}</span>
       </button>
     </div>
   );

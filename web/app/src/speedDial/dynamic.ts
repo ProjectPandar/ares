@@ -5,11 +5,15 @@ import { useApp } from "../state/store";
 import type { SpeedDialAction } from "./actions";
 import type { TabOption } from "./rules";
 
-/** Ares notebook pages shown by the tab phase: only the two routes the app has. */
-export const aresTabs = (): TabOption[] => [
-  { id: "prepare", title: "Prepare", icon: "tab_3d_active" },
-  { id: "preview", title: "Preview", icon: "tab_preview_active" },
-];
+/** Ares notebook pages shown by the tab phase: Prepare, Preview, and Devices when signed in. */
+export const aresTabs = (): TabOption[] => {
+  const tabs: TabOption[] = [
+    { id: "prepare", title: "Prepare", icon: "tab_3d_active" },
+    { id: "preview", title: "Preview", icon: "tab_preview_active" },
+  ];
+  if (useApp.getState().cloud) tabs.push({ id: "devices", title: "Devices", icon: "tab_monitor_active" });
+  return tabs;
+};
 
 /** One Gate/Plate action per plate of the open project (`ActionRegistry.cpp:849-894`). */
 export function plateActions(): SpeedDialAction[] {

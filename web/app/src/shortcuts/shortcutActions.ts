@@ -18,6 +18,7 @@ import { autoOrient, changeInstances, deleteAllObjects, rotateInstances, transla
 import { toggleAutoDrop, togglePrintableSelection } from "../state/printable";
 import { toggleGcodeWindow, toggleOneLayer } from "../state/previewActions";
 import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
+import { newProjectWithConfirm } from "../state/projectClose";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
@@ -86,17 +87,17 @@ const gizmo = (entry: ImplementedShortcutId) =>
     run: () => host().toggleGizmo!(GIZMOS[entry]!),
   });
 
-type PaintToolKey = "circle" | "sphere" | "fill" | "gapFill" | "triangle";
+type PaintToolKey = "circle" | "sphere" | "fill" | "gapFill" | "triangle" | "heightRange";
 
 function paintSetter(tool: PaintToolKey): (() => void) | null {
   const mode = host().currentGizmo?.();
-  if (mode === "supportPainting" && tool !== "triangle")
+  if (mode === "supportPainting" && ["circle", "sphere", "fill", "gapFill"].includes(tool))
     return () => useSupportBrush.setState({ tool: tool as SupportTool });
   if (mode === "seamPainting" && (tool === "circle" || tool === "sphere"))
     return () => useSeamBrush.setState({ tool: tool as SeamTool });
-  if (mode === "fuzzyPainting" && tool !== "gapFill") return () => useFuzzyBrush.setState({ tool: tool as FuzzyTool });
-  if (mode === "mmuSegmentation" && tool !== "circle" && tool !== "sphere")
-    return () => useColorBrush.setState({ tool: tool as PaintTool });
+  if (mode === "fuzzyPainting" && tool !== "gapFill" && tool !== "heightRange")
+    return () => useFuzzyBrush.setState({ tool: tool as FuzzyTool });
+  if (mode === "mmuSegmentation") return () => useColorBrush.setState({ tool: tool as PaintTool });
   return null;
 }
 
@@ -435,6 +436,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   PaintToolFill: paint("fill"),
   PaintToolGapFill: paint("gapFill"),
   PaintToolTriangle: paint("triangle"),
+  PaintToolHeightRange: paint("heightRange"),
   MoveSelectionLeft: moveAction("MoveSelectionLeft"),
   MoveSelectionRight: moveAction("MoveSelectionRight"),
   MoveSelectionUp: moveAction("MoveSelectionUp"),
@@ -467,5 +469,37 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
       return slice.status === "done" && sliceReadyForPrint(slice.gcodeCheckResult) && !!host().sendToPrinter;
     },
     run: () => host().sendToPrinter!(),
+  }),
+  NewProject: action({
+    available: () => state().slice.status !== "slicing",
+    run: () => {
+      void newProjectWithConfirm().then((proceed) => {
+        if (proceed) void host().navigate!("/prepare");
+      });
+    },
+  }),
+  CollapseSidebar: action({
+    available: () => !!host().toggleSidebar && (path() === "/prepare" || path() === "/preview"),
+    run: () => host().toggleSidebar!(),
+  }),
+  GoToPrepare: action({
+    available: () => !!host().navigate,
+    run: () => host().navigate!("/prepare"),
+  }),
+  GoToPreview: action({
+    available: () => !!host().navigate,
+    run: () => host().navigate!("/preview"),
+  }),
+  GoToDevice: action({
+    available: () => !!host().navigate && state().cloud !== null,
+    run: () => host().navigate!("/devices"),
+  }),
+  TabNext: action({
+    available: () => !!host().cycleTab,
+    run: () => host().cycleTab!(1),
+  }),
+  TabPrevious: action({
+    available: () => !!host().cycleTab,
+    run: () => host().cycleTab!(-1),
   }),
 };

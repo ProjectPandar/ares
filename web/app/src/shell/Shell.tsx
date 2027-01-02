@@ -143,6 +143,13 @@ export function Shell() {
         openImportDialog: () => importInput.current?.click(),
         sendToPrinter: () => setCloudDialog(useApp.getState().cloud ? "send" : "sign-in-to-send"),
         navigate: (target) => void router.navigate({ to: target }),
+        cycleTab: (step) => {
+          const tabs: ("/prepare" | "/preview" | "/devices")[] = ["/prepare", "/preview"];
+          if (useApp.getState().cloud) tabs.push("/devices");
+          const current = tabs.indexOf(router.state.location.pathname as (typeof tabs)[number]);
+          const next = tabs[(Math.max(current, 0) + step + tabs.length) % tabs.length]!;
+          void router.navigate({ to: next });
+        },
       }),
     [router],
   );

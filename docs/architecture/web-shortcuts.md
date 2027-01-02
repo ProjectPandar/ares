@@ -43,7 +43,7 @@ Only customized rows are written; Reset deletes the key. `cleanShortcutOverrides
 
 Slice B wires Global and canvas rows through one dispatcher; `Redo` keeps the existing `Ctrl+Shift+Z` browser alias in addition to its source default `Ctrl+Y`. Escape stays a fixed canvas/object-list key (`selectObject(null)`) because it is not a registry row.
 
-Slice C wires ObjectList keys, Preview sliders and painting tool setters, and selection move/rotate keys (Shift = 1 mm, Ctrl = camera-space direction for move; PageUp/PageDown = 45 degrees). `Height Range` remains a gap until its painting channel exists. `Backspace` on non-macOS remains a Delete Selected compatibility alias like `Ctrl+Shift+Z` for Redo.
+Slice C wires ObjectList keys, Preview sliders and painting tool setters, and selection move/rotate keys (Shift = 1 mm, Ctrl = camera-space direction for move; PageUp/PageDown = 45 degrees). `Height Range` is wired to Color Painting’s existing tool (`mmuSegmentation`). `Backspace` on non-macOS remains a Delete Selected compatibility alias like `Ctrl+Shift+Z` for Redo.
 
 Slice D replaces the static shortcut list with the editor: pages Global/Prepare/Painting/Objects list/Preview, admissible rows only, Edit/Reset/Unbind, capture refusals and conflict questions, and the browser note from `shortcuts/browserKeys.ts`. Capture uses `chordFromEvent` (event.key then event.code fallback and numpad folding); the dispatcher is not consulted while a dialog is open. The Preferences dialog accepts the Control tab so fixed mouse-action rows can open it.
 
@@ -51,25 +51,17 @@ Slice E takes menu labels and tooltips from the registry and wires the remaining
 
 ## Gap list
 
-- `NewProject` (`new_project`) — not wired in the browser yet.
 - `Publish3mf` (`publish_3mf`) — not wired in the browser yet.
 - `PrintHostQueue` (`print_host_queue`) — not wired in the browser yet.
 - `ReloadFromDisk` (`reload_from_disk`) — not wired in the browser yet.
 - `GizmoDisplacement` (`gizmo_displacement`) — not wired in the browser yet.
-- `PaintToolHeightRange` (`paint_tool_height_range`) — awaits the height-range painting channel.
 - `Mouse3DSettings` (`mouse3d_settings`) — not wired in the browser yet.
 - `ShowCollisionVolumes` (`show_collision_volumes`) — not wired in the browser yet.
 - `ToggleBeltRawGcode` (`toggle_belt_raw_gcode`) — not wired in the browser yet.
-- `CollapseSidebar` (`collapse_sidebar`) — not wired in the browser yet.
 - `GoToHome` (`go_to_home`) — not wired in the browser yet.
 - `GoToDesign` (`go_to_design`) — not wired in the browser yet.
-- `GoToPrepare` (`go_to_prepare`) — not wired in the browser yet.
-- `GoToPreview` (`go_to_preview`) — not wired in the browser yet.
-- `GoToDevice` (`go_to_device`) — not wired in the browser yet.
 - `GoToMultiDevice` (`go_to_multi_device`) — not wired in the browser yet.
 - `GoToProject` (`go_to_project`) — not wired in the browser yet.
 - `GoToCalibration` (`go_to_calibration`) — not wired in the browser yet.
-- `TabNext` (`tab_next`) — not wired in the browser yet.
-- `TabPrevious` (`tab_previous`) — not wired in the browser yet.
 - `ReloadDevicePage` (`reload_device_page`) — not wired in the browser yet.
 - `Quit` (`quit`) — not wired in the browser yet.

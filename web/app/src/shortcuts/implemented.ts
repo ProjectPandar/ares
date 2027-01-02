@@ -6,6 +6,7 @@
 export const IMPLEMENTED_SHORTCUTS = [
   "Preferences",
   "SpeedDial",
+  "NewProject",
   "OpenProject",
   "ImportModel",
   "SlicePlate",
@@ -68,6 +69,7 @@ export const IMPLEMENTED_SHORTCUTS = [
   "PaintToolFill",
   "PaintToolGapFill",
   "PaintToolTriangle",
+  "PaintToolHeightRange",
   "MoveSelectionLeft",
   "MoveSelectionRight",
   "MoveSelectionUp",
@@ -80,6 +82,12 @@ export const IMPLEMENTED_SHORTCUTS = [
   "ToggleAutoDrop",
   "ViewPlate",
   "PrintPlate",
+  "CollapseSidebar",
+  "GoToPrepare",
+  "GoToPreview",
+  "GoToDevice",
+  "TabNext",
+  "TabPrevious",
 ] as const;
 
 export type ImplementedShortcutId = (typeof IMPLEMENTED_SHORTCUTS)[number];
