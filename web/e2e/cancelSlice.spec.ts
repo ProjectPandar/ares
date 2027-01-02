@@ -1,3 +1,4 @@
+import { heldReplies, holdReplies, installReplyHold, releaseReplies } from "./replyHold";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { loadVendor } from "@ares-slicer/profiles";
@@ -108,4 +109,72 @@ test("a setting change during a slice cancels it quickly and the next result mat
     return gcode.slice(at);
   };
   expect(executable(browser)).toBe(executable(native));
+});
+
+const starts = (page: import("@playwright/test").Page) =>
+  page.evaluate(() => (window as unknown as { sliceStarts: number[] }).sliceStarts.length);
+const cancelPanel = (page: import("@playwright/test").Page) =>
+  page.getByRole("region", { name: "Slicing progress", exact: true });
+const cubeFile = fileURLToPath(new URL("../../tests/parity/cube10.stl", import.meta.url));
+const smallPlates = fileURLToPath(new URL("./fixtures/sliceAll/small-plates.3mf", import.meta.url));
+
+test("Cancel starts no slice by itself and the next change does", async ({ page }) => {
+  test.setTimeout(180_000);
+  await seedCancel(page);
+  await page.addInitScript(installReplyHold, "platerSliceWithProfiles");
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(cubeFile);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await page.getByRole("link", { name: "Preview", exact: true }).click();
+  const panel = cancelPanel(page);
+  await holdReplies(page);
+  await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
+  await expect.poll(() => heldReplies(page)).toBe(1);
+  await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+  await releaseReplies(page);
+  await expect(panel.getByText("Slicing Canceled", { exact: true })).toBeVisible();
+  await expect(panel).toHaveCount(0, { timeout: 6_000 });
+  expect(await starts(page)).toBe(1);
+  const field = page.getByTestId("process-settings").getByRole("textbox", { name: "layer_height", exact: true });
+  await field.fill("0.24");
+  await field.press("Enter");
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  expect(await starts(page)).toBe(2);
+});
+
+test("Cancel ends both engines of Slice all and nothing more starts", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "hardwareConcurrency", { configurable: true, get: () => 4 }),
+  );
+  await seedCancel(page);
+  await page.addInitScript(installReplyHold, ["platerSliceWithProfiles", "platerSliceWithProfilesHandOver"]);
+  const engines = new Set<unknown>();
+  page.on("worker", (worker) => {
+    engines.add(worker);
+    worker.on("close", () => engines.delete(worker));
+  });
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("import-input").setInputFiles(smallPlates);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const panel = cancelPanel(page);
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("button", { name: "Slicing options", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Slice all", exact: true }).click();
+  const before = engines.size;
+  await holdReplies(page);
+  await nav.getByRole("button", { name: "Slice all", exact: true }).click();
+  await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBe(2);
+  expect(engines.size).toBe(before + 1);
+  await panel.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect.poll(() => engines.size).toBe(before);
+  await releaseReplies(page);
+  await expect(panel.getByText("Slicing Canceled", { exact: true })).toBeVisible();
+  await expect(panel).toHaveCount(0, { timeout: 6_000 });
+  expect(await starts(page)).toBe(2);
+  await nav.getByRole("button", { name: "Slice all", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 120_000 });
+  expect(await starts(page)).toBe(6);
 });

@@ -149,3 +149,35 @@ test("after Cancel a new Slice plate finishes normally", async ({ page }) => {
   await slice.click();
   await expect(panel.getByText("Slice complete", { exact: true })).toBeVisible({ timeout: 60_000 });
 });
+
+const iconOf = (button: import("@playwright/test").Locator) =>
+  button.evaluate((element) => decodeURIComponent(getComputedStyle(element).backgroundImage));
+
+test("the panel shows the octagon while slicing and the theme's cross at the end", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openCube(page);
+  const panel = page.getByRole("region", { name: "Slicing progress", exact: true });
+  const slice = page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
+  for (const [theme, cross, toggle] of [
+    ["dark", "#54545a", "Light theme"],
+    ["light", "#e9e9e9", "Dark theme"],
+  ] as const) {
+    const body = page.locator("html");
+    for (let attempt = 0; attempt < 2 && (await body.getAttribute("data-theme")) !== theme; attempt += 1)
+      await page.getByRole("button", { name: toggle, exact: true }).click();
+    await expect(body).toHaveAttribute("data-theme", theme);
+    await holdReplies(page);
+    await slice.click();
+    await expect.poll(() => heldReplies(page)).toBe(1);
+    const cancel = panel.getByRole("button", { name: "Cancel", exact: true });
+    expect(await iconOf(cancel)).toContain("#ff6f00");
+    await page.screenshot({ path: `${pictures}cancel-${theme}.png` });
+    await cancel.click();
+    await releaseReplies(page);
+    const close = panel.getByRole("button", { name: "Close", exact: true });
+    await expect(close).toBeVisible();
+    expect(await iconOf(close)).toContain(cross);
+    await page.screenshot({ path: `${pictures}canceled-${theme}.png` });
+    await expect(panel).toHaveCount(0, { timeout: 6_000 });
+  }
+});
