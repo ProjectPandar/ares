@@ -110,7 +110,7 @@ pub(super) fn project_scene(project: &Project) -> Result<SceneData, SliceError> 
             id: plate.id(),
             name: project.plate_name(index).to_owned(),
             bed_type: project.plate_bed_type(index).map(str::to_owned),
-            print_sequence: project.plate_print_sequence(index).map(str::to_owned),
+            print_sequence: project.saved_plate_sequence(index),
             origin: None,
             locked: None,
             instances: plate.instances().to_vec(),

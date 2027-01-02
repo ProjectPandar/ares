@@ -1,32 +1,19 @@
 //! Plate Settings window's bed type and print sequence rows
 //! (`Plater.cpp:23296-23334`, `PartPlate.cpp:286-358`).
 
-use ares_core::{ProcessPrintSequence, ProjectBedType};
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
 use super::{PlaterSession, js_error};
 
-fn bed_type(value: Option<String>) -> Result<Option<ProjectBedType>, JsValue> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    serde_json::from_value::<ProjectBedType>(Value::String(value))
-        .map(Some)
-        .map_err(|error| JsValue::from_str(&format!("unknown bed type: {error}")))
-}
-
-fn print_sequence(value: Option<String>) -> Result<Option<ProcessPrintSequence>, JsValue> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    match value.as_str() {
-        "by layer" => Ok(Some(ProcessPrintSequence::ByLayer)),
-        "by object" => Ok(Some(ProcessPrintSequence::ByObject)),
-        _ => Err(JsValue::from_str(&format!(
-            "unknown print sequence: {value}"
-        ))),
-    }
+fn wire<T: serde::de::DeserializeOwned>(
+    value: Option<String>,
+    name: &str,
+) -> Result<Option<T>, JsValue> {
+    value
+        .map(|value| serde_json::from_value(Value::String(value)))
+        .transpose()
+        .map_err(|error| JsValue::from_str(&format!("unknown {name}: {error}")))
 }
 
 #[wasm_bindgen]
@@ -40,8 +27,8 @@ impl PlaterSession {
         bed_type_value: Option<String>,
         sequence: Option<String>,
     ) -> Result<String, JsValue> {
-        let bed_type = bed_type(bed_type_value)?;
-        let sequence = print_sequence(sequence)?;
+        let bed_type = wire(bed_type_value, "bed type")?;
+        let sequence = wire(sequence, "print sequence")?;
         let changed = self
             .session
             .set_plate_print_settings(plate, bed_type, sequence)

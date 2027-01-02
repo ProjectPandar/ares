@@ -161,7 +161,7 @@ pub(crate) struct ScenePlate {
     pub(crate) bed_type: Option<String>,
     /// The plate's own `print_sequence` metadata, else None (process print sequence).
     #[serde(rename = "printSequence", skip_serializing_if = "Option::is_none")]
-    pub(crate) print_sequence: Option<String>,
+    pub(crate) print_sequence: Option<ares_core::ProcessPrintSequence>,
     /// The plate's origin in the plater scene; plater sessions only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<[f64; 2]>,

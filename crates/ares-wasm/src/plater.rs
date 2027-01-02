@@ -409,10 +409,7 @@ impl PlaterSession {
                 id,
                 name: plate.name.clone(),
                 bed_type: plate.bed_type.clone(),
-                print_sequence: plate.print_sequence.map(|sequence| match sequence {
-                    ares_core::ProcessPrintSequence::ByLayer => "by layer".to_owned(),
-                    ares_core::ProcessPrintSequence::ByObject => "by object".to_owned(),
-                }),
+                print_sequence: plate.print_sequence,
                 origin: Some(plate.origin),
                 locked: Some(
                     self.session
