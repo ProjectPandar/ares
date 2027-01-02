@@ -298,8 +298,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await userPrinter.click();
   await expect(printer).toHaveText(USER_PRINTER);
 
-  // New Project asks first: Cancel keeps the project; Discard empties the plate, keeps the selected
-  // presets and shows Prepare.
+  // New Project asks first: Cancel keeps the project; Discard empties the plate, falls back to the
+  // stored printer when the selected printer has no full selection, and shows Prepare.
   await page.getByRole("link", { name: "Preview" }).click();
   await expect(page).toHaveURL(/#\/preview$/);
   const discard = page.getByRole("alertdialog", { name: "Ares - Save" });
@@ -317,7 +317,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await expect(status).toHaveText("Import a 3MF project or STL model to begin");
   await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate 1/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Export G-code file", exact: true })).toBeDisabled();
-  await expect(printer).toHaveText(USER_PRINTER);
+  await expect(printer).toHaveText("Generic Klipper Printer");
 
   // Open Project… takes one 3MF and loads it as the input path did.
   const open = await chooser(["Open Project…"]);
