@@ -6,6 +6,8 @@ mod compare;
 mod filament_cases;
 #[path = "filament_random.rs"]
 mod filament_random;
+#[path = "filament_variant_cases.rs"]
+mod filament_variant_cases;
 #[path = "printer_cases.rs"]
 mod printer_cases;
 #[path = "printer_value_cases.rs"]
@@ -14,6 +16,8 @@ mod printer_value_cases;
 mod probe;
 #[path = "probe_case.rs"]
 mod probe_case;
+#[path = "probe_filaments.rs"]
+mod probe_filaments;
 #[path = "probe_sequences.rs"]
 mod probe_sequences;
 #[path = "tokens.rs"]

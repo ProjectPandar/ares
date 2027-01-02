@@ -367,5 +367,7 @@ pub fn targeted_cases() -> Vec<Case> {
         facts(FilamentRulePage::SettingOverrides),
         change("filament_long_retractions_when_cut", "0", &[]),
     ));
+
+    cases.extend(super::filament_variant_cases::cases());
     cases
 }

@@ -105,6 +105,8 @@ pub(super) fn case_json(case: &Case) -> Value {
         .iter()
         .map(|filament| filament.filament_is_support)
         .collect();
+    let (filament_presets, filament_configs) =
+        super::probe_filaments::fields(&case.facts.filaments);
     let plate_config: serde_json::Map<String, Value> = case
         .facts
         .plate_filament_ids
@@ -131,6 +133,8 @@ pub(super) fn case_json(case: &Case) -> Value {
         "filament_types": filament_types,
         "filament_soluble": filament_soluble,
         "filament_is_support": filament_is_support,
+        "filament_presets": filament_presets,
+        "filament_configs": filament_configs,
         "mixed_filaments": case.facts.mixed_filaments,
         "model_materials": case.facts.model_materials,
         "has_variable_layer": case.facts.has_variable_layer,
