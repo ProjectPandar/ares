@@ -193,15 +193,16 @@ impl PlaterSession {
             CutOutput::Groove(groove, placements),
             ((source.id(), volume_id, 0), false),
         )?;
+        let offset =
+            selected_transform.transform_point(crate::project::Point3d::new(0.0, 0.0, 0.0));
+        let base = Transform3d::IDENTITY.pretranslated(offset);
         let mut parts = Vec::new();
         for (side, object) in replacements.iter().enumerate() {
             for volume in object.volumes() {
-                let center = volume
-                    .paint_origin()
-                    .unwrap_or(crate::project::Point3d::new(0.0, 0.0, 0.0));
-                let world = selected_transform
-                    .then(Transform3d::IDENTITY.pretranslated(center))
-                    .then(volume.transform());
+                let world = match volume.paint_origin() {
+                    Some(center) => base.then(Transform3d::IDENTITY.pretranslated(center)),
+                    None => base.then(volume.transform()),
+                };
                 parts.push(CutGroovePreviewPart {
                     positions: volume_positions(volume, world),
                     upper: side == 0,
