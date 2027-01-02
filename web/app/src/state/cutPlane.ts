@@ -71,6 +71,7 @@ interface CutPlaneStore {
   connectors: CutConnector[];
   validation: CutConnectorValidation | null;
   editing: boolean;
+  dragging: boolean;
   selected: boolean[];
   settings: ConnectorSettings;
   error: string | null;
@@ -111,7 +112,6 @@ const reconcile = (selected: boolean[], count: number) =>
 
 /** The open cut-plane frame (`GLGizmoCut3D::m_plane_center`, `m_rotation_m`) and connectors. */
 export const useCutPlane = create<CutPlaneStore>((set, get) => {
-  let gesture = false;
   const apply = (response: CutPlaneResponse) => {
     set({
       state: response.state,
@@ -144,6 +144,7 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
     connectors: [],
     validation: null,
     editing: false,
+    dragging: false,
     selected: [],
     settings: DEFAULT_CONNECTOR_SETTINGS,
     error: null,
@@ -249,12 +250,12 @@ export const useCutPlane = create<CutPlaneStore>((set, get) => {
       }
     },
     startGesture: (name) => {
-      if (gesture) return;
-      gesture = true;
+      if (get().dragging) return;
+      set({ dragging: true });
       takeSnapshot(name, true);
     },
     complete: () => {
-      gesture = false;
+      set({ dragging: false });
     },
     setEditing: async (editing) => {
       set({ editing, selected: editing ? get().connectors.map(() => false) : [] });

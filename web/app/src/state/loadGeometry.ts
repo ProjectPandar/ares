@@ -150,6 +150,7 @@ export async function addGeometryBatch(
         } else {
           const chosen = await openStepImport(resolved.file as File);
           if (!chosen) continue;
+          useApp.setState({ loadingFile: true });
           resolved = { ...resolved, options: chosen };
         }
       }
@@ -169,7 +170,7 @@ export async function addGeometryBatch(
       const fileObjectCount = decisions.mergeMultipart ? 1 : Math.max(info.objectNames.length, 1);
       handles.push({ handleId, decisions, objectCount: fileObjectCount });
       objectCount += fileObjectCount;
-      if (!recovery && resolved.kind === "model") {
+      if (!recovery && resolved.kind === "model" && /\.(obj|glb)$/i.test(resolved.file.name)) {
         const bytes =
           resolved.file instanceof File ? new Uint8Array(await resolved.file.arrayBuffer()) : resolved.file.bytes;
         textureCandidates.push({
