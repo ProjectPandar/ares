@@ -14,6 +14,7 @@
 use crate::slice_project_plate_support as direct_project;
 
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use ares_core::{CancelToken, ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
 
@@ -24,6 +25,7 @@ const TWO_CUBES: &[u8] =
 const ARACHNE: &[u8] = include_bytes!("../../../tests/parity/arachne/default-prisms.3mf");
 const FUZZY: &[u8] =
     include_bytes!("../../../tests/parity/arachne-fuzzy-f1/classic-displacement.3mf");
+const SPHERE: &[u8] = include_bytes!("fixtures/sphere-1m.3mf");
 
 async fn slice_with_context(
     project: &[u8],
@@ -186,4 +188,27 @@ async fn repeated_slices_produce_byte_identical_gcode() {
             "{label} repeated slices diverged in G-code output"
         );
     }
+}
+
+#[tokio::test]
+async fn cancel_answers_quickly_during_a_large_model_prelude() {
+    let token = CancelToken::new();
+    let trigger = token.clone();
+    let (cancelled, cancelled_rx) = mpsc::channel();
+    let canceller = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(6000));
+        cancelled.send(Instant::now()).unwrap();
+        trigger.cancel();
+    });
+    let mut context = SlicerContext::new(0).with_cancel_token(token);
+    let result = slice_with_context(SPHERE, context).await;
+    let answered = Instant::now();
+    canceller.join().unwrap();
+    let cancelled_at = cancelled_rx.recv().unwrap();
+    let latency = answered.saturating_duration_since(cancelled_at);
+    assert_eq!(result, Err(SliceError::Canceled));
+    assert!(
+        latency < Duration::from_millis(1000),
+        "cancel was answered after {latency:?}"
+    );
 }

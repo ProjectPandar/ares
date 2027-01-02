@@ -219,6 +219,7 @@ pub fn slice_with_profiles_processed(
     catalog: &PresetCatalog,
     selection_json: String,
     options_json: String,
+    cancel: Option<js_sys::SharedArrayBuffer>,
 ) -> Result<crate::SliceOutput, JsValue> {
     let (output, custom_gcodes) =
         crate::poll_ready(slice_with_profiles_processed_with_custom_gcodes_bytes(
@@ -227,6 +228,7 @@ pub fn slice_with_profiles_processed(
             catalog.catalog_json(),
             &selection_json,
             &options_json,
+            cancel,
         ))
         .map_err(SliceFailure::from)
         .and_then(|res| res)
@@ -240,6 +242,7 @@ async fn slice_with_profiles_processed_with_custom_gcodes_bytes(
     catalog_json: &str,
     selection_json: &str,
     options_json: &str,
+    cancel: Option<js_sys::SharedArrayBuffer>,
 ) -> Result<
     (
         ares_core::gcode_processor::ProcessedGCode,
@@ -262,11 +265,14 @@ async fn slice_with_profiles_processed_with_custom_gcodes_bytes(
         input,
         request,
         ares_core::GenerationMetadata::default(),
-        SlicerContext::new(options.seed)
-            .with_gui_path_conflict_check()
-            .with_render_thumbnails(options.render_thumbnails)
-            .with_allow_mix_temp(options.allow_mix_temp)
-            .with_validation_warning(&mut collect),
+        crate::status::with_cancel(
+            SlicerContext::new(options.seed)
+                .with_gui_path_conflict_check()
+                .with_render_thumbnails(options.render_thumbnails)
+                .with_allow_mix_temp(options.allow_mix_temp)
+                .with_validation_warning(&mut collect),
+            cancel,
+        ),
     )
     .await
     .map_err(|error| collected.failure(error))

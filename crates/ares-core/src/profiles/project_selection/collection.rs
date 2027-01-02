@@ -307,7 +307,8 @@ impl Collection {
         } else {
             &original
         };
-        let basename = filename.rsplit(['/', '\\']).next().unwrap_or(filename);
+        let basename =
+            filename.map(|filename| filename.rsplit(['/', '\\']).next().unwrap_or(filename));
         let mut suffix = 0;
         loop {
             let number = if suffix == 0 {
@@ -317,7 +318,10 @@ impl Collection {
             } else {
                 format!("-{suffix}")
             };
-            let name = format!("{prefix}{number}({basename})");
+            let name = match basename {
+                Some(basename) => format!("{prefix}{number}({basename})"),
+                None => format!("{prefix}{number}"),
+            };
             let found = self.exact(&name);
             if let Some(index) = found
                 && self.records[index].config.same(&config)?

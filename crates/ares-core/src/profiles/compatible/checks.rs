@@ -167,6 +167,47 @@ impl Candidate {
     }
 }
 
+/// Non-library filament presets that share an alias with a selected library
+/// filament whose `compatible_printers` is empty: the Orca Filament Library
+/// exclusions need their documents.
+pub(in crate::profiles) fn selection_library_exclusion_positions(
+    catalog: &Catalog,
+    selected_filaments: &[usize],
+) -> Vec<usize> {
+    let aliases: BTreeSet<String> = selected_filaments
+        .iter()
+        .filter_map(|&position| {
+            let candidate = Candidate::load(catalog, position).ok()?;
+            (candidate.vendor == ORCA_FILAMENT_LIBRARY
+                && candidate
+                    .compatible
+                    .compatible_printers
+                    .as_ref()
+                    .is_none_or(|values| values.is_empty()))
+            .then_some(candidate.alias)
+        })
+        .collect();
+    if aliases.is_empty() {
+        return Vec::new();
+    }
+    catalog
+        .selectable_positions(ProfileKind::Filament)
+        .into_iter()
+        .filter(|&position| {
+            let Ok(candidate) = Candidate::load(catalog, position) else {
+                return false;
+            };
+            candidate.vendor != ORCA_FILAMENT_LIBRARY
+                && candidate
+                    .compatible
+                    .compatible_printers
+                    .as_ref()
+                    .is_some_and(|values| !values.is_empty())
+                && aliases.contains(&candidate.alias)
+        })
+        .collect()
+}
+
 /// `Preset.cpp:3705-3736`: Orca Filament Library presets with an empty
 /// `compatible_printers` list are excluded from the printers claimed by a
 /// same-alias preset in a concrete vendor.

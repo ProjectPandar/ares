@@ -138,7 +138,7 @@ fn slice_info_with(
         let volume = if info.nozzle.volume.is_empty() {
             vectors.configured_volume(head)
         } else {
-            info.nozzle.volume
+            info.nozzle.volume.as_ref()
         };
         filament_lines.push_str(&format!(
             "    <filament id=\"{}\" tray_info_idx=\"{tray_id}\" type=\"{}\" color=\"{}\" used_m=\"{:.2}\" used_g=\"{:.2}\" group_id=\"{groups}\" nozzle_diameter=\"{diameter:.2}\" volume_type=\"{volume}\" used_for_object=\"{}\" used_for_support=\"{}\"/>\n",

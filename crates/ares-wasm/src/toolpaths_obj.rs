@@ -22,12 +22,57 @@ impl VertexBuffers {
         filename: &str,
         on_chunk: &js_sys::Function,
     ) -> Result<JsValue, JsError> {
+        let result = self
+            .write_toolpaths_obj(filename, |bytes| {
+                let array = js_sys::Uint8Array::from(bytes);
+                on_chunk
+                    .call1(&JsValue::NULL, array.as_ref())
+                    .map_err(|error| callback_error(&error))?;
+                Ok(())
+            })
+            .map_err(|error| JsError::new(&error))?;
+        let object = js_sys::Object::new();
+        let names = js_sys::Array::new();
+        let size = match result {
+            None => 0,
+            Some((obj_name, mtl_name, size)) => {
+                names.push(&JsValue::from_str(&obj_name));
+                names.push(&JsValue::from_str(&mtl_name));
+                size
+            }
+        };
+        set(&object, "names", &names)?;
+        set(&object, "size", &JsValue::from_f64(size as f64))?;
+        Ok(object.into())
+    }
+
+    /// The same ZIP as `exportToolpathsObj`, returned as bytes for native callers.
+    pub fn export_toolpaths_obj_bytes(&mut self, filename: &str) -> Result<Vec<u8>, String> {
+        let mut bytes = Vec::new();
+        let result = self.write_toolpaths_obj(filename, |chunk| {
+            bytes.extend_from_slice(chunk);
+            Ok(())
+        })?;
+        Ok(if result.is_some() { bytes } else { Vec::new() })
+    }
+
+    /// `GCodeViewer::can_export_toolpaths` (`GCodeViewer.cpp:2589-2598`) over the current
+    /// viewer visible range.
+    #[wasm_bindgen(js_name = canExportToolpaths)]
+    pub fn can_export_toolpaths(&self) -> bool {
+        self.viewer.can_export_toolpaths()
+    }
+}
+
+impl VertexBuffers {
+    fn write_toolpaths_obj(
+        &mut self,
+        filename: &str,
+        on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
+    ) -> Result<Option<(String, String, u64)>, String> {
         let (obj_name, mtl_name) = split_names(filename);
         if !self.viewer.can_export_toolpaths() {
-            let object = js_sys::Object::new();
-            set(&object, "names", &js_sys::Array::new())?;
-            set(&object, "size", &JsValue::from_f64(0.0))?;
-            return Ok(object.into());
+            return Ok(None);
         }
         let mut mtl = Vec::new();
         let mut zip = ZipWriter::new_stream(ChunkWriter::new(on_chunk));
@@ -36,7 +81,7 @@ impl VertexBuffers {
             .compression_method(CompressionMethod::Deflated)
             .compression_level(Some(1));
         zip.start_file(&obj_name, options.large_file(true))
-            .map_err(js_error)?;
+            .map_err(|error| error.to_string())?;
         ares_vgcode::export_toolpaths_obj(
             &mut self.viewer,
             filename,
@@ -47,29 +92,17 @@ impl VertexBuffers {
                 Ok::<(), io::Error>(())
             },
         )
-        .map_err(js_error)?;
-        zip.start_file(&mtl_name, options).map_err(js_error)?;
-        zip.write_all(&mtl).map_err(js_error)?;
+        .map_err(|error| error.to_string())?;
+        zip.start_file(&mtl_name, options)
+            .map_err(|error| error.to_string())?;
+        zip.write_all(&mtl).map_err(|error| error.to_string())?;
         let size = zip
             .finish()
-            .map_err(js_error)?
+            .map_err(|error| error.to_string())?
             .into_inner()
             .finish()
-            .map_err(js_error)?;
-        let object = js_sys::Object::new();
-        let names = js_sys::Array::new();
-        names.push(&JsValue::from_str(&obj_name));
-        names.push(&JsValue::from_str(&mtl_name));
-        set(&object, "names", &names)?;
-        set(&object, "size", &JsValue::from_f64(size as f64))?;
-        Ok(object.into())
-    }
-
-    /// `GCodeViewer::can_export_toolpaths` (`GCodeViewer.cpp:2589-2598`) over the current
-    /// viewer visible range.
-    #[wasm_bindgen(js_name = canExportToolpaths)]
-    pub fn can_export_toolpaths(&self) -> bool {
-        self.viewer.can_export_toolpaths()
+            .map_err(|error| error.to_string())?;
+        Ok(Some((obj_name, mtl_name, size)))
     }
 }
 
@@ -85,18 +118,14 @@ fn set(object: &js_sys::Object, key: &str, value: &JsValue) -> Result<(), JsErro
         .map_err(|_| JsError::new("failed to build the export result object"))
 }
 
-fn js_error(error: impl std::fmt::Display) -> JsError {
-    JsError::new(&error.to_string())
-}
-
-struct ChunkWriter<'a> {
-    on_chunk: &'a js_sys::Function,
+struct ChunkWriter<F: FnMut(&[u8]) -> Result<(), String>> {
+    on_chunk: F,
     buffer: Vec<u8>,
     total: u64,
 }
 
-impl<'a> ChunkWriter<'a> {
-    fn new(on_chunk: &'a js_sys::Function) -> Self {
+impl<F: FnMut(&[u8]) -> Result<(), String>> ChunkWriter<F> {
+    fn new(on_chunk: F) -> Self {
         Self {
             on_chunk,
             buffer: Vec::with_capacity(ZIP_CHUNK_SIZE + 4096),
@@ -108,10 +137,7 @@ impl<'a> ChunkWriter<'a> {
         if self.buffer.is_empty() {
             return Ok(());
         }
-        let array = js_sys::Uint8Array::from(self.buffer.as_slice());
-        self.on_chunk
-            .call1(&JsValue::NULL, array.as_ref())
-            .map_err(|error| io::Error::other(callback_error(&error)))?;
+        (self.on_chunk)(&self.buffer).map_err(io::Error::other)?;
         self.total += self.buffer.len() as u64;
         self.buffer.clear();
         Ok(())
@@ -123,7 +149,7 @@ impl<'a> ChunkWriter<'a> {
     }
 }
 
-impl Write for ChunkWriter<'_> {
+impl<F: FnMut(&[u8]) -> Result<(), String>> Write for ChunkWriter<F> {
     fn write(&mut self, mut data: &[u8]) -> io::Result<usize> {
         let len = data.len();
         while !data.is_empty() {

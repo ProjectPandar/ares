@@ -73,6 +73,7 @@ pub(crate) fn window_ams_counts() -> [String; 2] {
 }
 
 pub use catalog::LoadedPresetSources;
+pub(crate) use catalog::SelectionInput;
 pub use catalog::{
     CurrentPrinter, GuideFilament, GuideModel, InstalledPrinters, PresetCatalogHandle,
     PresetInheritanceSource, PresetValues, PrinterModelInfo, SelectablePrinter,

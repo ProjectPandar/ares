@@ -11,7 +11,7 @@ pub(super) struct FinishArgs {
 
 pub(in super::super) struct SelectionArgs<'a> {
     pub(in super::super) config: PresetConfig,
-    pub(in super::super) filename: &'a str,
+    pub(in super::super) filename: Option<&'a str>,
     pub(in super::super) project_version: &'a str,
     pub(in super::super) filament_id: &'a str,
     pub(in super::super) select: LoadAndSelect,

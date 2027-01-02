@@ -15,6 +15,7 @@ use entities::collect as collect_entities;
 
 pub(in crate::project_slice) fn capture(
     ordered: &PreparedPostIslandPrintOrder,
+    cancel: &crate::CancelToken,
 ) -> Result<Vec<SliceDataObject>, SliceError> {
     let traversal = &ordered
         .predecessor
@@ -66,8 +67,12 @@ pub(in crate::project_slice) fn capture(
             .filter(|&id| id > 0)
             .map(u64::from)
             .unwrap_or_else(|| u64::from(instance.labeled_id()));
-        let overhangs =
-            crate::project_slice::gcode_emit::motion::overhang_expolygons(traversal, object_index)?;
+        cancel.check()?;
+        let overhangs = crate::project_slice::gcode_emit::motion::overhang_expolygons(
+            traversal,
+            object_index,
+            cancel,
+        )?;
         let groups = crate::project_slice::gcode_emit::first_layer_groups(traversal, object_index)?;
         let records = &horizontal.objects[object_index].records;
         let layer_count = plan.layers.len();
