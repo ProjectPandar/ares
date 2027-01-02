@@ -48,6 +48,7 @@ import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import {
   applySelectionMaterials,
   buildInstances,
+  type EditedColour,
   type ModelMaterials,
   printVolumeFromScene,
   updateInstances,
