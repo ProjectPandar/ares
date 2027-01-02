@@ -34,7 +34,7 @@ pub(super) fn prepare_object(
         return crate::parallel::par_range_map_try(records.len(), cancel, |index| {
             match (&records[index], &validated.records[index]) {
                 (Some(record), Some(config)) => {
-                    prepare_record_shared(object, record, *config, scale, Vec::new(), cancel)
+                    prepare_record_shared(object, record, (*config, scale), Vec::new(), cancel)
                         .map(Some)
                 }
                 (None, None) => Ok(None),
@@ -92,8 +92,7 @@ fn prepare_record(
         object,
         record,
         (config, scale),
-        printable_lower_slices,
-        counterbore_fill,
+        (printable_lower_slices, counterbore_fill),
         cancel,
     )
 }
@@ -101,8 +100,7 @@ fn prepare_record(
 fn prepare_record_shared(
     object: &PostPerimeterInputPrintObject,
     record: &PerimeterInputRecord,
-    config: ValidatedClassicConfig,
-    scale: CoordinateScale,
+    (config, scale): (ValidatedClassicConfig, CoordinateScale),
     counterbore_fill: Vec<ExPolygon>,
     cancel: &crate::CancelToken,
 ) -> Result<ClassicPreludeRecord, SliceError> {
@@ -123,8 +121,7 @@ fn prepare_record_shared(
         object,
         record,
         (config, scale),
-        printable_lower_slices,
-        counterbore_fill,
+        (printable_lower_slices, counterbore_fill),
         cancel,
     )
 }
@@ -133,8 +130,7 @@ fn finish_record(
     object: &PostPerimeterInputPrintObject,
     record: &PerimeterInputRecord,
     (config, scale): (ValidatedClassicConfig, CoordinateScale),
-    printable_lower_slices: Option<Vec<ExPolygon>>,
-    counterbore_fill: Vec<ExPolygon>,
+    (printable_lower_slices, counterbore_fill): (Option<Vec<ExPolygon>>, Vec<ExPolygon>),
     cancel: &crate::CancelToken,
 ) -> Result<ClassicPreludeRecord, SliceError> {
     cancel.check()?;

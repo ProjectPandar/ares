@@ -97,7 +97,7 @@ async fn assert_catalog_slices_like_full(
     selection: &str,
 ) {
     let overrides = ConfigOverrides::default();
-    let full_session = PlaterSession::load_with_profiles(
+    let mut full_session = PlaterSession::load_with_profiles(
         input.clone(),
         GuiProfileSliceRequest(request(full_json, selection, None, &overrides)),
     )
@@ -111,7 +111,7 @@ async fn assert_catalog_slices_like_full(
         "{label}: small catalog is {} bytes",
         small_json.len()
     );
-    let small_session = PlaterSession::load_with_profiles(
+    let mut small_session = PlaterSession::load_with_profiles(
         input,
         GuiProfileSliceRequest(request(&small_json, selection, None, &overrides)),
     )
@@ -126,7 +126,7 @@ async fn assert_catalog_slices_like_full(
     assert!(!plates.is_empty());
     for plate in plates {
         let full = slice_plater_with_profiles(
-            &full_session,
+            &mut full_session,
             GuiProfileSliceRequest(request(full_json, selection, Some(plate), &overrides)),
             false,
             GenerationMetadata::default(),
@@ -135,7 +135,7 @@ async fn assert_catalog_slices_like_full(
         .await
         .unwrap();
         let small = slice_plater_with_profiles(
-            &small_session,
+            &mut small_session,
             GuiProfileSliceRequest(request(&small_json, selection, Some(plate), &overrides)),
             false,
             GenerationMetadata::default(),
@@ -237,41 +237,38 @@ fn handover_request<'a>(
     })
 }
 
+fn handover_import(file: &mut serde_json::Value) -> Option<serde_json::Value> {
+    let name = file["name"].as_str()?.to_owned();
+    let identity = match file["type"].as_str() {
+        Some("machine") => "printer_settings_id",
+        Some("process") => "print_settings_id",
+        Some("filament") => "filament_settings_id",
+        _ => return None,
+    };
+    if !matches!(
+        name.as_str(),
+        "Bambu Lab X1 Carbon 0.4 nozzle" | "0.20mm Standard @BBL X1C" | "Bambu PLA Basic @BBL X1C"
+    ) {
+        return None;
+    }
+    if name == "0.20mm Standard @BBL X1C" {
+        file["layer_height"] = serde_json::json!("0.21");
+    }
+    let mut renamed = file.clone();
+    let new_name = format!("{name}(handover.3mf)");
+    renamed["name"] = serde_json::json!(new_name);
+    renamed[identity] = serde_json::json!(new_name);
+    renamed.as_object_mut()?.remove("inherits");
+    Some(renamed)
+}
+
 #[tokio::test]
 async fn handed_over_session_keeps_the_session_preset_names() {
     let mut catalog: serde_json::Value = serde_json::from_str(&catalog_json(false)).unwrap();
     let mut imports = Vec::new();
     for vendor in catalog["vendors"].as_array_mut().unwrap() {
-        for file in vendor["files"].as_object_mut().unwrap().values_mut() {
-            let Some(name) = file["name"].as_str().map(str::to_owned) else {
-                continue;
-            };
-            let identity = match file["type"].as_str() {
-                Some("machine") => "printer_settings_id",
-                Some("process") => "print_settings_id",
-                Some("filament") => "filament_settings_id",
-                _ => continue,
-            };
-            if !matches!(
-                name.as_str(),
-                "Bambu Lab X1 Carbon 0.4 nozzle"
-                    | "0.20mm Standard @BBL X1C"
-                    | "Bambu PLA Basic @BBL X1C"
-            ) {
-                continue;
-            }
-            if name == "0.20mm Standard @BBL X1C" {
-                file["layer_height"] = serde_json::json!("0.21");
-            }
-            let mut renamed = file.clone();
-            let new_name = format!("{name}(handover.3mf)");
-            renamed["name"] = serde_json::json!(new_name);
-            renamed[identity] = serde_json::json!(new_name);
-            if let Some(object) = renamed.as_object_mut() {
-                object.remove("inherits");
-            }
-            imports.push(renamed);
-        }
+        let files = vendor["files"].as_object_mut().unwrap();
+        imports.extend(files.values_mut().filter_map(handover_import));
     }
     catalog["imports"] = serde_json::json!([{"profiles": imports}]);
     let catalog = catalog.to_string();
@@ -292,9 +289,10 @@ async fn handed_over_session_keeps_the_session_preset_names() {
     )
     .await
     .unwrap();
-    let main = PlaterSession::from_import_with_presets(imported, "handover.3mf", &catalog).unwrap();
+    let mut main =
+        PlaterSession::from_import_with_presets(imported, "handover.3mf", &catalog).unwrap();
     let main_slice = slice_plater_with_profiles(
-        &main,
+        &mut main,
         handover_request(&catalog, FROM_PROJECT, Some(1), &overrides),
         false,
         GenerationMetadata::default(),
@@ -305,14 +303,14 @@ async fn handed_over_session_keeps_the_session_preset_names() {
     let saved = main
         .save_project_with_profiles(handover_request(&catalog, FROM_PROJECT, None, &overrides))
         .unwrap();
-    let helper = PlaterSession::load_with_profiles(
+    let mut helper = PlaterSession::load_with_profiles(
         saved,
         handover_request(&catalog, FROM_PROJECT, None, &overrides),
     )
     .await
     .unwrap();
     let helper_slice = slice_plater_with_profiles(
-        &helper,
+        &mut helper,
         handover_request(&catalog, FROM_PROJECT, Some(1), &overrides),
         false,
         GenerationMetadata::default(),

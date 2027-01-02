@@ -32,11 +32,12 @@ pub(super) struct EntryBuilder<'a> {
     pub(super) boundary_slices: std::rc::Rc<[ExPolygon]>,
 }
 
+type EntryLayers<'a> = (&'a [Vec<Vec<ExPolygon>>], &'a [Vec<Vec<CurledLine>>]);
+
 impl<'a> EntryBuilder<'a> {
     pub(super) fn new(
         traversal: &'a PreparedPostClassicTraversal,
-        top_surfaces: &'a [Vec<Vec<ExPolygon>>],
-        curled_lines: &'a [Vec<Vec<CurledLine>>],
+        (top_surfaces, curled_lines): EntryLayers<'a>,
         nearest_seam_plans: &'a [Vec<NearestSeamLayer>],
         island_predecessor: &'a PreparedPostExtrusionIslands,
         cancel: &crate::CancelToken,

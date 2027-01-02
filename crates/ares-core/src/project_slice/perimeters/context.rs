@@ -49,8 +49,7 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
             let records = prepare_object_contexts(
                 &object,
                 &flows,
-                resolved,
-                transform_index,
+                (resolved, transform_index),
                 spiral_mode,
                 cancel,
             )?;
@@ -80,8 +79,7 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
 fn prepare_object_contexts(
     object: &PostCompensationPrintObject,
     flows: &PreparedObjectFlows,
-    resolved: &ResolvedProjectObject,
-    transform_index: usize,
+    (resolved, transform_index): (&ResolvedProjectObject, usize),
     global_spiral_mode: bool,
     cancel: &crate::CancelToken,
 ) -> Result<Vec<Option<PerimeterInputRecord>>, crate::SliceError> {

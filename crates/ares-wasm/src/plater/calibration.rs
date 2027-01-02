@@ -206,5 +206,6 @@ pub fn create_flow_rate_calibration_session(
         session,
         filename,
         calibration_edits: Some(calibration_edits),
+        hand_over: None,
     })
 }

@@ -125,8 +125,7 @@ pub(in crate::project_slice) fn build_slot(
     let flows = crate::project_slice::perimeters::preflight::preflight_perimeter_flows(
         std::slice::from_ref(&compensated),
         std::slice::from_ref(&filtered_object),
-        initial_layer_width,
-        nozzle_diameters,
+        (initial_layer_width, nozzle_diameters),
         false,
         cancel,
     )?;

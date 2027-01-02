@@ -12,8 +12,7 @@ use super::{
 pub(in crate::project_slice) fn preflight_perimeter_flows(
     objects: &[PostCompensationPrintObject],
     resolved_objects: &[ResolvedProjectObject],
-    initial_layer_width: FloatOrPercent,
-    nozzle_diameters: NozzleDiameters<'_>,
+    (initial_layer_width, nozzle_diameters): (FloatOrPercent, NozzleDiameters<'_>),
     reuse_shared: bool,
     cancel: &crate::CancelToken,
 ) -> Result<Vec<PreparedObjectFlows>, SliceError> {

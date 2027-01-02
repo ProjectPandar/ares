@@ -213,6 +213,7 @@ pub async fn slice_with_profiles_bytes(
 }
 
 #[wasm_bindgen(js_name = sliceWithProfilesProcessed)]
+#[allow(clippy::too_many_arguments)]
 pub fn slice_with_profiles_processed(
     input: Vec<u8>,
     filename: String,
@@ -236,6 +237,7 @@ pub fn slice_with_profiles_processed(
     Ok(crate::SliceOutput::from_processed(output).with_custom_gcodes(&custom_gcodes))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn slice_with_profiles_processed_with_custom_gcodes_bytes(
     input: Vec<u8>,
     filename: &str,
