@@ -23,6 +23,7 @@ mod filament;
 mod flushing_volumes;
 mod grouping;
 mod imex;
+mod print_settings;
 mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
 mod export;
@@ -408,6 +409,10 @@ impl PlaterSession {
                 id,
                 name: plate.name.clone(),
                 bed_type: plate.bed_type.clone(),
+                print_sequence: plate.print_sequence.map(|sequence| match sequence {
+                    ares_core::ProcessPrintSequence::ByLayer => "by layer".to_owned(),
+                    ares_core::ProcessPrintSequence::ByObject => "by object".to_owned(),
+                }),
                 origin: Some(plate.origin),
                 locked: Some(
                     self.session

@@ -2,6 +2,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
 import { renamePlate } from "../state/menuCommands";
 import { applyPlateSequences, layer, type SequenceInput, valid } from "../state/plateSequences";
+import { applyPlatePrintSettings } from "../state/platePrintSettings";
+import { bedTypeOptions, showsBedTypes } from "../state/printerPanel";
+import { useApp } from "../state/store";
 import { applyPlateSpiralMode } from "../state/spiralVase";
 import { FilamentOrder } from "./FilamentOrder";
 import { LayerRanges } from "./LayerRanges";
@@ -110,6 +113,12 @@ export function PlateSettingsDialog({ input, onClose }: { input: SequenceInput; 
   const [othersCustom, setOthersCustom] = useState(input.othersCustom);
   const [ranges, setRanges] = useState(input.ranges);
   const [plateName, setPlateName] = useState(input.name);
+  const panel = useApp((state) => state.printerPanel);
+  const bedDef = useApp((state) => state.configDefs.get("curr_bed_type"));
+  const bedOptions = panel && bedDef ? bedTypeOptions(bedDef, panel) : [];
+  const bedEnabled = panel ? showsBedTypes(panel) : false;
+  const [bedType, setBedType] = useState(input.bedType ?? "");
+  const [printSequence, setPrintSequence] = useState<"" | "by layer" | "by object">(input.printSequence ?? "");
   const [spiralChoice, setSpiralChoice] = useState<SequenceInput["spiralChoice"]>(input.spiralChoice);
   const [asking, setAsking] = useState(false);
   const [invalid, setInvalid] = useState(false);
@@ -126,7 +135,9 @@ export function PlateSettingsDialog({ input, onClose }: { input: SequenceInput; 
   // Native applies the sequences before set_spiral_vase_mode; `null` is its No answer (no spiral change).
   const apply = (spiral: boolean | undefined | null) => {
     setApplying(true);
-    void applyPlateSequences(input.plate, sequences)
+    const chosenBed = bedOptions.some(({ value }) => value === bedType) ? bedType : undefined;
+    void applyPlatePrintSettings(input.plate, chosenBed, printSequence || undefined)
+      .then(() => applyPlateSequences(input.plate, sequences))
       .then(() => (spiral === null ? undefined : applyPlateSpiralMode(input.plate, spiral)))
       .then(() => renamePlate(input.plate, plateName))
       .finally(close);
@@ -164,6 +175,34 @@ export function PlateSettingsDialog({ input, onClose }: { input: SequenceInput; 
               value={plateName}
               onChange={(event) => setPlateName(event.target.value)}
             />
+          </div>
+          <div className="plate-settings-row">
+            <label htmlFor="plate-bed-type">Bed type</label>
+            <select
+              id="plate-bed-type"
+              value={bedOptions.some(({ value }) => value === bedType) ? bedType : ""}
+              disabled={!bedEnabled}
+              onChange={(event) => setBedType(event.target.value)}
+            >
+              <option value="">Same as Global Plate Type</option>
+              {bedOptions.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="plate-settings-row">
+            <label htmlFor="plate-print-sequence">Print sequence</label>
+            <select
+              id="plate-print-sequence"
+              value={printSequence}
+              onChange={(event) => setPrintSequence(event.target.value as "" | "by layer" | "by object")}
+            >
+              <option value="">Same as Global Print Sequence</option>
+              <option value="by layer">By Layer</option>
+              <option value="by object">By Object</option>
+            </select>
           </div>
           <div className="plate-settings-row">
             <label htmlFor="plate-spiral-mode">Spiral vase</label>

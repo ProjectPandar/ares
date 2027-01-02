@@ -715,6 +715,16 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       if (changed) dropPlateViewer(sessionId, index + 1);
       return [changed, []];
     }
+    case "platerSetPlatePrintSettings": {
+      const plater = sessionFor(request.sessionId, sessions);
+      if (request.globalOverrides) plater.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
+      const result = JSON.parse(plater.setPlatePrintSettings(request.index, request.bedType, request.sequence)) as {
+        changed: boolean;
+        layout: unknown;
+      };
+      if (result.changed) dropPlateViewer(request.sessionId, request.index + 1);
+      return [result, []];
+    }
     case "platerPlateSpiralMode":
     case "platerSetPlateSpiralMode":
       return handleSpiralVase(request, sessions, dropPlateViewer);

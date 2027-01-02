@@ -41,6 +41,10 @@ export interface SequenceInput {
   /** Customize for a plate with its own other-layers ranges (Plater.cpp:23208-23213). */
   othersCustom: boolean;
   ranges: LayerRange[];
+  /** The plate's own bed type, undefined when Same as Global (`Plater.cpp:23267`). */
+  bedType?: string;
+  /** The plate's own print sequence, undefined when Same as Global (`Plater.cpp:23269`). */
+  printSequence?: "by layer" | "by object";
   /** The plate's spiral-vase choice and effective mode (`PlateSettingsDialog.cpp:455-459,629-640`). */
   spiralChoice: "Same as Global" | "Enable" | "Disable";
   spiralEffective: boolean;
@@ -95,6 +99,8 @@ export async function openPlateSequences(plate: number): Promise<SequenceInput> 
     othersCustom: otherLayers.length > 0,
     // The panel is built with its first range, which an Auto plate keeps (OtherLayersSeqPanel constructor).
     ranges: ranges.length > 0 ? ranges : [appendedRange(filaments, true)],
+    bedType: scene?.plates[plate]?.bedType,
+    printSequence: scene?.plates[plate]?.printSequence,
     spiralChoice: spiral.choice === "enable" ? "Enable" : spiral.choice === "disable" ? "Disable" : "Same as Global",
     spiralEffective: spiral.effective,
     notice: spiral.notice,

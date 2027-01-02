@@ -3,6 +3,9 @@
 .plate-settings-icon::before {
   content: "\2699";
 }
+.plate-settings-icon.changed {
+  color: var(--warning);
+}
 /* A plate's PlateSettingsDialog: its two filament sequence rows, their drag lists and the other layers' ranges. */
 .plate-settings .dialog-body {
   display: flex;

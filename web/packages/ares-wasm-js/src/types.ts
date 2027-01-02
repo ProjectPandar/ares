@@ -243,6 +243,8 @@ export interface ScenePlate {
   name?: string;
   /** The plate's own `bed_type` metadata, else undefined (project bed type). */
   bedType?: string;
+  /** The plate's own `print_sequence` metadata, else undefined (process print sequence). */
+  printSequence?: "by layer" | "by object";
   /** The plate's origin in the plater scene (`PartPlateList` grid); plater session scenes only. */
   origin?: [number, number];
   /** Whether the plate is locked (`PartPlate::is_locked`); plater session scenes only. */
@@ -310,6 +312,11 @@ export interface ScenePrintVolume {
   zData: [number, number];
   /** First two `extruder_printable_height` values, when at least two exist. */
   extruderPrintableHeights?: [number, number] | null;
+}
+
+export interface PlatePrintSettingsResult {
+  changed: boolean;
+  layout: PlaterLayout;
 }
 
 export interface PlateSpiralMode {

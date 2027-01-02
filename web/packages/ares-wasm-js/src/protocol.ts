@@ -510,6 +510,15 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerSetPlatePrintSettings";
+      sessionId: number;
+      index: number;
+      bedType?: string;
+      sequence?: "by layer" | "by object";
+      globalOverrides?: Record<string, string | string[]>;
+    }
+  | {
+      id: number;
       kind: "platerPlateSpiralMode";
       sessionId: number;
       index: number;

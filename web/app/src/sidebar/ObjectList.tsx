@@ -99,7 +99,7 @@ function PlateNodes({ scene, object }: { scene: Scene; object: (object: SceneObj
             )}
             {/* PartPlate plate settings icon (PartPlate.cpp:2736-2749): makes the plate current and opens its settings. */}
             <button
-              className="plate-settings-icon"
+              className={`plate-settings-icon${plate.hasPlateSettings ? " changed" : ""}`}
               aria-label={`Customize plate ${plate.id}`}
               title="Customize current plate"
               disabled={slicing || arranging}
