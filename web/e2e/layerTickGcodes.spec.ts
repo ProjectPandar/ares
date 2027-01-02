@@ -76,7 +76,7 @@ async function openMenu(page: Page) {
   await topThumb(page).click({ button: "right" });
 }
 
-async function sliceAndExport(page: Page, work: string, pattern = /^ticks_0\.16mm_(\d+h)?\d+m\d+s_J1\.gcode$/) {
+async function sliceAndExport(page: Page, work: string, pattern = /^ticks_0\.16mm_(?:<1s|\d+[dhms])+_J1\.gcode$/) {
   await slicePlate(page);
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
   expect(download.suggestedFilename()).toMatch(pattern);

@@ -63,6 +63,7 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
     const createdPlaters = [];
     const readGeometry = [];
     const discardedGeometry = [];
+    let nextEmptyTag = null;
     let failKeepNozzle = false;
 
     const makePlater = (tag, gateMap) => {
@@ -102,7 +103,7 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
         discardedGeometry.push(handleId);
       },
       async createPlaterSessionEmptyWithProfiles() {
-        return makePlater(readGeometry.at(-1), stlGates);
+        return makePlater(nextEmptyTag ?? readGeometry.at(-1), stlGates);
       },
       async createPlaterSessionFromStep(_bytes, name) {
         return makePlater(name, stepGates);
@@ -317,10 +318,15 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
     store.setState({ plater: null, scene: null });
     const cancelledStl = importStl("cancelled.stl");
     await new Promise((resolve) => setTimeout(resolve, 10));
+    nextEmptyTag = "empty";
     await newProject();
+    nextEmptyTag = null;
+    const emptyAfterCancel = createdPlaters.at(-1);
+    expect(emptyAfterCancel.tag).toBe("empty");
+    expect(store.getState().plater).toBe(emptyAfterCancel);
     releaseCancelledStl();
     await cancelledStl;
-    expect(store.getState().plater).toBeNull();
+    expect(store.getState().plater).toBe(emptyAfterCancel);
     expect(store.getState().loadingFile).toBe(false);
     expect(createdPlaters.find((p) => p.tag === "cancelled.stl").freed).toBe(1);
 
@@ -334,12 +340,16 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
     );
     const cancelledImport = importStepFile({ name: "cancelled.step", bytes: new Uint8Array([7]) }, {});
     await new Promise((resolve) => setTimeout(resolve, 10));
+    nextEmptyTag = "empty";
     await newProject();
-    expect(store.getState().plater).toBeNull();
+    nextEmptyTag = null;
+    const emptyAfterStep = createdPlaters.at(-1);
+    expect(emptyAfterStep.tag).toBe("empty");
+    expect(store.getState().plater).toBe(emptyAfterStep);
     releaseCancelledStep();
     await cancelledImport;
     const cancelledPlater = createdPlaters.find((p) => p.tag === "cancelled.step");
-    expect(store.getState().plater).toBeNull();
+    expect(store.getState().plater).toBe(emptyAfterStep);
     expect(cancelledPlater.freed).toBe(1);
 
     // 2c. keepNozzleCount throwing during import handoff still frees previous PlaterSession.

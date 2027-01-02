@@ -27,7 +27,7 @@ export function usePlacedScene(): Scene | null {
   useEffect(() => {
     const state = useApp.getState();
     const model = state.scene;
-    if (!file || !model || (selection ? presetSliceBlocker(selection, model) : !model.settings)) return;
+    if (!model || (selection ? presetSliceBlocker(selection, model) : !model.settings)) return;
     let stale = false;
     const current = () => {
       const now = useApp.getState();
@@ -43,7 +43,7 @@ export function usePlacedScene(): Scene | null {
       const isCurrent = () =>
         !stale && current() && useApp.getState().plater === openPlater && useApp.getState().file === file;
       void applySessionConfig(openPlater, model, selection, overrides, isCurrent).catch(() => undefined);
-    } else if (selection) {
+    } else if (file && selection) {
       void openStlSession(file, model, selection).catch(() => undefined);
     }
     return () => {

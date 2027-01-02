@@ -191,7 +191,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
       const s = state();
       return (
         s.engine === "ready" &&
-        !!s.scene &&
+        !!s.scene?.objects.length &&
         !s.loadingFile &&
         !s.printerSelectionPending &&
         s.slice.status !== "slicing" &&

@@ -137,7 +137,7 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
         view={live?.filter ?? view}
         fit="objects"
       >
-        {(scene?.plates.length ?? 0) > 1 && <PlateStrip />}
+        {scene && (scene.plates.length > 1 || scene.objects.length === 0) && <PlateStrip />}
         {showStats && <AllPlatesStats nonempty={nonempty} />}
         <div className="preview-right">
           <section className="slice-result" aria-label="Slicing Result" tabIndex={0} data-testid="slice-summary">
@@ -194,7 +194,7 @@ export function PreviewPage({ shown, placed }: { shown: boolean; placed: Scene |
             ) : (
               <div className="summary-empty">
                 Plate not sliced.{" "}
-                <button className="link-button" onClick={() => void slicePlate()}>
+                <button className="link-button" disabled={!scene.objects.length} onClick={() => void slicePlate()}>
                   Slice plate
                 </button>
               </div>

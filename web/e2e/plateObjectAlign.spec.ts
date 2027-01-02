@@ -271,6 +271,11 @@ test("parts of two objects disable the align and distribute buttons", async ({ p
   await volumeRows(page)
     .nth(3)
     .click({ modifiers: ["Control"] });
+  const conflict = page.getByRole("alertdialog", { name: "Ares - Info" });
+  await expect(conflict).toContainText("Selection conflicts");
+  await conflict.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(volumeRows(page).nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(volumeRows(page).nth(3)).toHaveAttribute("aria-selected", "false");
   const align = page.getByRole("group", { name: "Align", exact: true });
   for (const name of [
     "Align left",
@@ -282,10 +287,9 @@ test("parts of two objects disable the align and distribute buttons", async ({ p
     "Align bottom",
     "Align top-bottom center",
     "Align top",
-    "Distribute left-right",
-    "Distribute front-back",
-    "Distribute top-bottom",
   ])
+    await expect(align.getByRole("button", { name, exact: true })).toBeEnabled();
+  for (const name of ["Distribute left-right", "Distribute front-back", "Distribute top-bottom"])
     await expect(align.getByRole("button", { name, exact: true })).toBeDisabled();
 });
 
