@@ -271,7 +271,7 @@ fn missing_mixed_ratio_takes_the_even_distribution() {
         config["filament_colour"][2] = json!(STORED);
         config["filament_mixed_sublayer_ratios"][2] = json!("0.8");
     });
-    let mut session = open(&catalog_json, &project);
+    let session = open(&catalog_json, &project);
     assert_eq!(session.filament_slots().slots[2].colour, BLEND);
 }
 
@@ -285,7 +285,7 @@ fn broken_type_mixed_slot_keeps_its_stored_colour() {
         config["filament_colour"][2] = json!(STORED);
         config["filament_settings_id"][1] = json!("Bambu PETG Basic @BBL X1C");
     });
-    let mut session = open(&catalog_json, &project);
+    let session = open(&catalog_json, &project);
     assert_eq!(session.filament_slots().slots[2].colour, STORED);
 }
 
@@ -300,7 +300,7 @@ fn three_component_mixed_slot_blends_all_components() {
         config["filament_mixed_components"][2] = json!("1,2,1");
         config["filament_mixed_sublayer_ratios"][2] = json!("1,0,0");
     });
-    let mut session = open(&catalog_json, &project);
+    let session = open(&catalog_json, &project);
     assert_eq!(session.filament_slots().slots[2].colour, "#F2754E");
 }
 
@@ -323,7 +323,7 @@ fn three_component_tie_uses_gcc_partial_sort_order() {
         config["filament_mixed_components"] = json!(["", "", "", "1,2,3"]);
         config["filament_mixed_sublayer_ratios"] = json!(["", "", "", "0.21,0.35,0.44"]);
     });
-    let mut session = open(&catalog_json, &project);
+    let session = open(&catalog_json, &project);
     let slots = session.filament_slots().slots;
     assert_eq!(slots.len(), 4);
     assert_eq!(slots[3].colour, "#907F5A");
