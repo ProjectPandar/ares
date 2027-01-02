@@ -1123,7 +1123,7 @@ export class Viewport {
     if (this.#editedClip === enabled) return;
     this.#editedClip = enabled;
     this.#renderer.localClippingEnabled = enabled;
-    this.#modelMaterials.setClippingPlane(enabled ? new THREE.Plane(new THREE.Vector3(0, 0, 1), 0) : null);
+    this.#modelMaterials.setClippingPlane(enabled ? new THREE.Plane(new THREE.Vector3(0, 0, -1), 0) : null);
     this.render();
   }
   /** Keeps only the edited object's bed contour while a tool is open. */

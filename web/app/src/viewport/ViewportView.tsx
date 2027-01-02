@@ -211,6 +211,7 @@ export function ViewportView({
   const selectedInstance = useApp((state) => state.selectedInstance);
   const selectedTargets = useApp((state) => state.filamentSelection);
   const simplifyObject = useApp((state) => state.simplify?.objectId ?? null);
+  const [sinkingRefs, setSinkingRefs] = useState<{ object: number; instance: number }[]>([]);
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const layerRangeHint = useApp((state) => state.layerRangeHint);
@@ -697,7 +698,9 @@ export function ViewportView({
     void plater
       .sinkingContours()
       .then((contours) => {
-        if (live) viewport.setSinkingContours(contours);
+        if (!live) return;
+        viewport.setSinkingContours(contours);
+        setSinkingRefs(contours.map(({ object, instance }) => ({ object, instance })));
       })
       .catch((reason: unknown) => {
         if (live) showToolError(reason);
@@ -854,9 +857,10 @@ export function ViewportView({
         : null,
       editedColour,
     );
-    viewport.setEditedClip(editedTool && editedObject !== null);
+    const sunk = sinkingRefs.some((entry) => entry.object === editedIndex && entry.instance === editedInstance);
+    viewport.setEditedClip(editedTool && editedObject !== null && sunk);
     viewport.setEditedSinking(editedTool && editedObject !== null && editedIndex >= 0 ? editedIndex : null);
-  }, [viewport, editedTool, editedObject, editedInstance, editedColour, scene]);
+  }, [viewport, editedTool, editedObject, editedInstance, editedColour, scene, sinkingRefs]);
   useEffect(() => () => viewport?.setEditedInstance(null), [viewport]);
   useEffect(() => {
     if (!viewport) return;
