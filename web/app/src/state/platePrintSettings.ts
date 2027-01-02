@@ -4,7 +4,7 @@
  * either REAL value changed, and updates the By Object notice.
  */
 import { notifications } from "../notifications/center";
-import { applyLayoutKeepingSlices } from "./plates";
+import { applyLayoutKeepingSlices, dropPlateSlice } from "./plates";
 import { sessionConfigApplied } from "./sessionConfig";
 import { useApp } from "./store";
 
@@ -16,19 +16,13 @@ export async function applyPlatePrintSettings(
   sequence: "by layer" | "by object" | undefined,
 ): Promise<boolean> {
   await sessionConfigApplied();
-  const { plater, currentPlate } = useApp.getState();
+  const { plater } = useApp.getState();
   if (!plater) return false;
   const result = await plater.setPlatePrintSettings(plate, bedType, sequence);
   if (useApp.getState().plater !== plater) return false;
+  const { currentPlate } = useApp.getState();
   applyLayoutKeepingSlices(result.layout, currentPlate);
-  if (result.changed) {
-    useApp.setState(({ plateSlices, slice, currentPlate: current }) => {
-      const kept = { ...plateSlices };
-      delete kept[plate];
-      const idle = plate === current && slice.status !== "slicing";
-      return { plateSlices: kept, ...(idle ? { slice: { status: "idle" as const } } : {}) };
-    });
-  }
+  if (result.changed) dropPlateSlice(plate);
   if (sequence === "by object") {
     notifications.publish({
       type: "seq-print-info",
