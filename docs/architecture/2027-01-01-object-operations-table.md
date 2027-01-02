@@ -14,7 +14,13 @@ One header row `X / Y / Z` (axis colours: X red, Y green, Z blue, `GizmoObjectMa
 | Rotate | Rotate (absolute) | X, Y, Z | ° | Reset to real zeros button |
 | Scale | Scale | X, Y, Z | % | Reset scale button, Uniform scale |
 | Scale | Size | X, Y, Z | mm/in | Uniform scale |
+| Move | Reset rotation / Drop | (buttons) | – | Reset current rotation, Drop, Done (Move window) |
 
 ## Ares today
 
 `sidebar/ObjectManipulation.tsx` and `sidebar/GroupManipulation.tsx` render each group as `Fields` (a label line followed by three fields on separate lines: `ManipulationFields.tsx`), so with an imported object selected the "Object operations" panel stands between Objects and Process and is five blocks tall (Position, Rotate relative, Rotate absolute, Scale, Size); on an iPad 1080 px screen Process starts around 1996 px. Field names for tests are `Position X` … and must stay. Touch screens keep 44 px field height and 16 px text; the original's table puts one header `X / Y / Z` row and one row per quantity with three fields side by side and unit at the end.
+
+
+## Page implementation (2027-01-02)
+
+`ManipulationFields.tsx::ManipulationTable` renders the X/Y/Z header and one row per quantity; `ObjectManipulation.tsx` builds rows from the same core calls (`setInstancePosition`, `setInstanceRotation`, `setInstanceScale`, `setInstanceSize`, `resetInstanceScale`) and keeps `CoordinateField` for the draft rule. The phone rule below 640 px makes the table a bottom sheet (bottom 10px, max-height 44%, overflow-y auto); coarse pointers use 44 px fields. Known red from batch 10e, not this table: a clicked part of an object with two copies selects parts of both copies (`groupOperations`, `groupTransform` two-parts cases); W45 repair 9d67354c46 arrives as row 16.
