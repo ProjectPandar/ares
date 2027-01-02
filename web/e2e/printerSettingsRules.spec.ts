@@ -174,6 +174,7 @@ test("extruder count 1 -> 2 -> 1 keeps the first extruder values", async ({ page
   await semm.uncheck();
   await count.fill("2");
   await count.press("Enter");
+  await expect(dialog.getByRole("tab", { name: "Extruder 2", exact: true })).toBeVisible();
   await count.fill("1");
   await count.press("Enter");
   await expect(dialog.getByRole("tab", { name: "Extruder 2", exact: true })).toHaveCount(0);
