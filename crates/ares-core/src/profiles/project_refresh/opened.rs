@@ -171,6 +171,9 @@ impl OpenedSelection {
             }
             _ => Vec::new(),
         };
+        // The page sends process values as plain overrides; `inherits` travels only in the group.
+        let mut process = preset(&self.selection.process, None);
+        process.values.remove("inherits");
         let filaments = self
             .selection
             .filaments
@@ -197,7 +200,7 @@ impl OpenedSelection {
             .collect();
         OpenedPresets {
             printer: preset(&self.selection.printer, None),
-            process: preset(&self.selection.process, None),
+            process,
             filaments,
             project_presets: self.project_presets.clone(),
             documents: self.documents.clone(),
