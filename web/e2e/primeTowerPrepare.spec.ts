@@ -86,6 +86,7 @@ test("The prime tower turns about its corner", async ({ page }) => {
   test.setTimeout(300_000);
   const bytes = edited((config) => {
     config.wipe_tower_rotation_angle = "30";
+    config.prime_tower_brim_width = "0";
     config.filament_colour = ["#ff0000", "#0000ff"];
   });
   await openTop(page, bytes);
