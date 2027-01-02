@@ -59,10 +59,10 @@ impl CliSavedSlicedProject<'_> {
             PlateWriter<'_>,
         ),
     ) -> Result<Vec<u8>, CliPlateFailure> {
-        let context = context.with_cli_load_placement(true);
-        let selected =
-            u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
-        let selected = (selected != 0).then_some(selected);
+        let context = context
+            .with_cli_load_placement(true)
+            .with_cli_plate_selection(selection);
+        let selected = u32::try_from(selection).ok().filter(|&plate| plate != 0);
         let mut cover_targets = super::super::saved_assets::cover_targets(&mut self.archive)?;
         let model_metadata = context.model_metadata().to_vec();
         let full = self.loaded.project();

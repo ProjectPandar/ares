@@ -18,9 +18,19 @@ pub enum MtlLookup {
 pub(crate) type MtlResolver<'a> = &'a dyn Fn(&str, &str) -> MtlLookup;
 
 #[derive(Clone, Debug, Default)]
+pub(crate) struct ObjMaterial {
+    pub(crate) kd: [f32; 3],
+    pub(crate) tr: f32,
+    pub(crate) map_kd: String,
+}
+
+#[derive(Clone, Debug, Default)]
 pub(crate) struct ObjInfo {
     pub(crate) vertex_colors: Vec<[f32; 4]>,
     pub(crate) face_colors: Vec<[f32; 4]>,
+    pub(crate) uvs: Vec<[[f32; 2]; 3]>,
+    pub(crate) material_ids: Vec<i32>,
+    pub(crate) materials: Vec<ObjMaterial>,
     pub(crate) lost_material_name: String,
     pub(crate) has_uv_png: bool,
 }
@@ -62,6 +72,29 @@ fn face_color(material: &mtl::Material) -> [f32; 4] {
     [rgb[0], rgb[1], rgb[2], 1.0]
 }
 
+fn record_face_material(
+    info: &mut ObjInfo,
+    data: &parser::ObjData,
+    mtl_data: &mtl::MtlData,
+    face_index: usize,
+    uv: Option<[[f32; 2]; 3]>,
+) {
+    let Some(name) = usage_material(data, face_index) else {
+        return;
+    };
+    let Some(material) = mtl_data.materials.get(name) else {
+        if info.lost_material_name.is_empty() {
+            info.lost_material_name = name.to_owned();
+        }
+        return;
+    };
+    info.face_colors.push(face_color(material));
+    if let Some(uv) = uv {
+        info.uvs.push(uv);
+    }
+    info.has_uv_png |= !material.map_kd.is_empty();
+}
+
 pub(crate) fn load(
     input: &[u8],
     filename: &str,
@@ -87,6 +120,7 @@ pub(crate) fn load(
     }
 
     let mut triangles = Vec::new();
+    let mut all_uvs: Vec<Option<[[f32; 2]; 3]>> = Vec::new();
     let mut index = 0;
     while index < data.vertices.len() {
         if data.vertices[index] == -1 {
@@ -97,6 +131,16 @@ pub(crate) fn load(
         while index < data.vertices.len() && data.vertices[index] != -1 {
             index += 1;
         }
+        let uv_at = |corner: usize| -> [f32; 2] {
+            let index = data.uv_vertices[start + corner];
+            if index < 0 {
+                return [0.0, 0.0];
+            }
+            data.texture_coordinates
+                .get(index as usize)
+                .copied()
+                .unwrap_or([0.0, 0.0])
+        };
         let face = &data.vertices[start..index];
         if face.len() > 4 {
             return Err(invalid(
@@ -114,8 +158,18 @@ pub(crate) fn load(
             }
         }
         triangles.push([face[0] as u32, face[1] as u32, face[2] as u32]);
+        if data.texture_coordinates.is_empty() {
+            all_uvs.push(None);
+        } else {
+            all_uvs.push(Some([uv_at(0), uv_at(1), uv_at(2)]));
+        }
         if face.len() == 4 {
             triangles.push([face[0] as u32, face[2] as u32, face[3] as u32]);
+            if data.texture_coordinates.is_empty() {
+                all_uvs.push(None);
+            } else {
+                all_uvs.push(Some([uv_at(0), uv_at(2), uv_at(3)]));
+            }
         }
     }
 
@@ -140,16 +194,31 @@ pub(crate) fn load(
 
     let exist_mtl = data.mtllibs.iter().any(|name| !name.is_empty());
     if exist_mtl {
-        for (face_index, _) in triangles.iter().enumerate() {
-            let Some(name) = usage_material(&data, face_index) else {
-                continue;
-            };
-            if let Some(material) = mtl_data.materials.get(name) {
-                info.face_colors.push(face_color(material));
-                info.has_uv_png |= !material.map_kd.is_empty();
-            } else if info.lost_material_name.is_empty() {
-                info.lost_material_name = name.to_owned();
+        for order in &mtl_data.orders {
+            if let Some(material) = mtl_data.materials.get(order) {
+                info.materials.push(ObjMaterial {
+                    kd: material.kd,
+                    tr: material.tr,
+                    map_kd: material.map_kd.clone(),
+                });
             }
+        }
+        let material_index = |name: &str| -> i32 {
+            mtl_data
+                .orders
+                .iter()
+                .position(|order| order == name)
+                .map_or(-1, |index| index as i32)
+        };
+        info.material_ids = vec![-1; triangles.len()];
+        for (face_index, slot) in info.material_ids.iter_mut().enumerate() {
+            if let Some(name) = usage_material(&data, face_index) {
+                *slot = material_index(name);
+            }
+        }
+        for face_index in 0..triangles.len() {
+            let uv = all_uvs.get(face_index).copied().flatten();
+            record_face_material(&mut info, &data, &mtl_data, face_index, uv);
         }
     }
 

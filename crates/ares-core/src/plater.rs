@@ -86,6 +86,7 @@ pub(crate) use physical_slots::{NewSlot, SlotChange};
 mod flushing_volumes;
 mod mixed_slot;
 mod slot_colour;
+mod slot_remap;
 mod slot_selection;
 pub(crate) use flushing_volumes::FlushEdit;
 pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes, recalculate_flushing_volumes};
@@ -140,7 +141,9 @@ mod snapshot;
 mod spiral_vase;
 mod split;
 mod stl_files;
+mod textured_import;
 pub use stl_files::{StlFile, StlImportOptions};
+pub use textured_import::TexturedImportApplied;
 pub(crate) mod transformation;
 
 pub use arrange_job::{ArrangeScope, ArrangeSettings};

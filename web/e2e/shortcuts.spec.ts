@@ -156,3 +156,52 @@ test("OrcaSlicer keyboard shortcuts drive import, camera, slicing, export and pr
   );
   expect(errors).toEqual([]);
 });
+
+test("Color Painting opens by key only with a second filament", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}tests/parity/cube10.stl`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const row = page.getByTestId("object-list").getByRole("treeitem").nth(1);
+  await row.click();
+  await page.keyboard.press("n");
+  await expect(
+    page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Color Painting" }),
+  ).toHaveCount(0);
+  expect(JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-gizmo")) ?? "{}").mode).not.toBe(
+    "mmuSegmentation",
+  );
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+  await row.click();
+  await page.keyboard.press("n");
+  await expect
+    .poll(async () => JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-gizmo"))!).mode)
+    .toBe("mmuSegmentation");
+});
+
+test("Lay on Face opens by key on one clicked copy", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(`${repositoryRoot}tests/parity/cube10.stl`);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const tree = page.getByTestId("object-list");
+  const row = tree.getByRole("treeitem").nth(1);
+  await row.click();
+  await page.keyboard.press("+");
+  await expect(row).toContainText("×2");
+  const lay = page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Lay on Face" });
+  await expect(lay).toBeDisabled();
+  await page.keyboard.press("f");
+  expect(JSON.parse((await shownTab(page).getByTestId("viewport").getAttribute("data-gizmo")) ?? "{}").mode).not.toBe(
+    "flatten",
+  );
+  await tree.getByRole("button", { name: "Toggle parts" }).click();
+  const instance = tree
+    .getByRole("treeitem")
+    .filter({ hasText: /Instance 1|cube10\.stl #1/ })
+    .last();
+  await instance.click();
+  await expect(lay).toBeEnabled();
+  await page.keyboard.press("f");
+  await expect(lay).toHaveAttribute("aria-pressed", "true");
+});

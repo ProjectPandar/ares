@@ -10,6 +10,7 @@ const READ_SIZE: usize = 65_536;
 pub(super) struct Material {
     pub(super) ka: [f32; 3],
     pub(super) kd: [f32; 3],
+    pub(super) tr: f32,
     pub(super) map_kd: String,
 }
 
@@ -18,6 +19,7 @@ impl Default for Material {
         Self {
             ka: [0.0; 3],
             kd: [0.0; 3],
+            tr: 1.0,
             map_kd: String::new(),
         }
     }
@@ -26,6 +28,7 @@ impl Default for Material {
 #[derive(Debug, Default)]
 pub(super) struct MtlData {
     pub(super) materials: HashMap<String, Material>,
+    pub(super) orders: Vec<String>,
     current: Option<String>,
 }
 
@@ -70,6 +73,9 @@ fn parse_line(raw: &[u8], data: &mut MtlData) -> bool {
             pos += 5;
             skip_ws(line, &mut pos);
             let name = String::from_utf8_lossy(&line[pos..]).into_owned();
+            if !data.materials.contains_key(&name) {
+                data.orders.push(name.clone());
+            }
             data.materials.insert(name.clone(), Material::default());
             data.current = Some(name);
             true
@@ -85,7 +91,17 @@ fn parse_line(raw: &[u8], data: &mut MtlData) -> bool {
             }
             true
         }
-        b'N' | b'd' => true,
+        b'N' => true,
+        b'd' => {
+            skip_ws(line, &mut pos);
+            let Some(value) = take_float(line, &mut pos, true) else {
+                return false;
+            };
+            if let Some(material) = current_material(data) {
+                material.tr = value as f32;
+            }
+            true
+        }
         b'K' => {
             let Some(&kind) = line.get(pos) else {
                 return true;

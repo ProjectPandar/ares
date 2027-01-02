@@ -16,11 +16,11 @@ use super::estimate::options_z::Corrector;
 use super::motion::MotionState;
 use super::motion_util::MMMIN_TO_MMSEC;
 use crate::ExtrusionRole;
+use crate::custom_gcode::reserved::ReservedTagSet;
 use crate::gcode_processor::printable_area::TagChange;
 use crate::gcode_processor::{CustomGCodeItem, EMoveType, GCodeProcessorResult, MoveVertex};
 use crate::options::GCodeFlavor;
 use dynamics::PreviewMachine;
-use tags::Tags;
 pub(super) use timing::RecordMode;
 
 const DEFAULT_TOOLPATH_WIDTH: f32 = 0.4;
@@ -63,7 +63,7 @@ pub(super) struct MoveRecorder<'a> {
     /// The `custom_gcode_per_print_z` item of a pending `set()`.
     pending_option: Option<usize>,
     options_z: Corrector,
-    tags: &'static Tags,
+    tags: ReservedTagSet,
     role: ExtrusionRole,
     processing_start_custom_gcode: bool,
     layer_id: u32,

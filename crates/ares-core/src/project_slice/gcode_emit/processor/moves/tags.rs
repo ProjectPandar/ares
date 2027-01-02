@@ -3,39 +3,9 @@
 
 use super::MoveRecorder;
 use crate::ExtrusionRole;
+use crate::custom_gcode::reserved::{BAMBU_TAGS, COMPATIBLE_TAGS};
 use crate::gcode_processor::printable_area::{TagChange, parse_object_label_id, parse_print_z};
 use crate::gcode_processor::{CustomGCodeItem, CustomGCodeType, EMoveType};
-
-pub(super) struct Tags {
-    role: &'static str,
-    height: &'static str,
-    width: &'static str,
-    layer_change: &'static str,
-    color_change: &'static str,
-    pause_print: &'static str,
-    custom_code: &'static str,
-}
-
-/// `Reserved_Tags` / `Reserved_Tags_compatible` (`GCodeProcessor.cpp:57-102`).
-pub(super) const BBL_TAGS: Tags = Tags {
-    role: " FEATURE: ",
-    height: " LAYER_HEIGHT: ",
-    width: " LINE_WIDTH: ",
-    layer_change: " CHANGE_LAYER",
-    color_change: " COLOR_CHANGE",
-    pause_print: " PAUSE_PRINTING",
-    custom_code: " CUSTOM_GCODE",
-};
-
-pub(super) const COMPATIBLE_TAGS: Tags = Tags {
-    role: "TYPE:",
-    height: "HEIGHT:",
-    width: "WIDTH:",
-    layer_change: "LAYER_CHANGE",
-    color_change: "COLOR_CHANGE",
-    pause_print: "PAUSE_PRINT",
-    custom_code: "CUSTOM_GCODE",
-};
 
 /// One parse shared by move recording and timing, including unrecorded slices.
 #[derive(Clone, Copy)]
@@ -85,19 +55,23 @@ impl<'a> ParsedLine<'a> {
 
 fn parse_wipe_tag(line: &str, bbl: bool) -> Option<bool> {
     let line = line.trim_start_matches([' ', '\t']);
+    let tags = if bbl { BAMBU_TAGS } else { COMPATIBLE_TAGS };
     if bbl {
-        return match line.trim() {
-            "; WIPE_START" | ";WIPE_START" => Some(true),
-            "; WIPE_END" | ";WIPE_END" => Some(false),
-            _ => None,
-        };
+        let comment = line.strip_prefix(';')?.trim_end();
+        if comment == tags.wipe_start().trim_start() || comment == tags.wipe_start() {
+            return Some(true);
+        }
+        if comment == tags.wipe_end().trim_start() || comment == tags.wipe_end() {
+            return Some(false);
+        }
+        return None;
     }
     // GCodeProcessor.hpp:375 selects compatible tokens (cpp:81-84);
     // cpp:3146-3155 prefix-matches without stripping comment-leading spaces.
     let comment = line.strip_prefix(';')?;
-    if comment.starts_with("WIPE_START") {
+    if comment.starts_with(tags.wipe_start()) {
         Some(true)
-    } else if comment.starts_with("WIPE_END") {
+    } else if comment.starts_with(tags.wipe_end()) {
         Some(false)
     } else {
         None
@@ -155,8 +129,8 @@ fn line_at_underscore_has_custom_tag(text: &str, u: usize, off: usize, bbl: bool
 fn parse_custom_tag(line: &str, bbl: bool) -> Option<CustomTag<'_>> {
     let line = line.trim_start_matches([' ', '\t']);
     let comment = line.strip_prefix(';')?;
-    let tags = if bbl { &BBL_TAGS } else { &COMPATIBLE_TAGS };
-    if comment.starts_with(tags.color_change) {
+    let tags = if bbl { BAMBU_TAGS } else { COMPATIBLE_TAGS };
+    if comment.starts_with(tags.color_change()) {
         // boost::split(token_compress_on) retains the final empty token.
         let mut tokens = comment
             .split(',')
@@ -173,9 +147,9 @@ fn parse_custom_tag(line: &str, bbl: bool) -> Option<CustomTag<'_>> {
             filament,
             color: tokens.next(),
         })
-    } else if comment == tags.pause_print {
+    } else if comment == tags.pause_print() {
         Some(CustomTag::PausePrint)
-    } else if comment == tags.custom_code {
+    } else if comment == tags.custom_code() {
         Some(CustomTag::Custom)
     } else {
         None
@@ -207,7 +181,7 @@ impl MoveRecorder<'_> {
             }
             return true;
         }
-        if let Some(role) = comment.strip_prefix(tags.role) {
+        if let Some(role) = comment.strip_prefix(tags.role()) {
             self.role = ExtrusionRole::from_name(role);
             self.processing_start_custom_gcode =
                 self.role == ExtrusionRole::Custom && g1_line_id == 0;
@@ -225,11 +199,11 @@ impl MoveRecorder<'_> {
         {
             self.print_z = parse_print_z(z);
             self.record_tag_change(source);
-        } else if let Some(height) = comment.strip_prefix(tags.height) {
+        } else if let Some(height) = comment.strip_prefix(tags.height()) {
             if let Some(height) = parse_tag_number(height) {
                 self.forced_height = height;
             }
-        } else if let Some(width) = comment.strip_prefix(tags.width) {
+        } else if let Some(width) = comment.strip_prefix(tags.width()) {
             if let Some(width) = parse_tag_number(width) {
                 self.forced_width = width;
             }
@@ -243,7 +217,7 @@ impl MoveRecorder<'_> {
             if let Ok(angle) = angle.parse::<f32>() {
                 self.belt_tilt_angle = angle.abs();
             }
-        } else if comment == tags.layer_change {
+        } else if comment == tags.layer_change() {
             self.layer_id += 1;
         } else {
             return false;

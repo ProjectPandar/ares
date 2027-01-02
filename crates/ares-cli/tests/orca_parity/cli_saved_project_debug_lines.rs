@@ -113,7 +113,7 @@ fn run_side(
     let work = root.join(side);
     let cwd = work.join("cwd");
     let tmp = work.join("tmp");
-    let appdir = work.join("app");
+    let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
     fs::create_dir_all(cwd.join("out")).unwrap();
     fs::create_dir_all(&tmp).unwrap();
     fs::create_dir_all(&appdir).unwrap();

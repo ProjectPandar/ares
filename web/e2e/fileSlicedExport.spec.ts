@@ -6,6 +6,7 @@ import { test } from "./failureDiagnostics";
 import { choose } from "./lhPresets";
 import { PROJECT_CONFIG } from "./presetSelectOracle";
 import { downloadProjectFile } from "./projectDownload";
+import { openFile } from "./openFile";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/file-sliced-export/", import.meta.url));
@@ -30,13 +31,6 @@ async function pickExport(page: Page, label: string): Promise<Download> {
 
 async function downloadBytes(download: Download): Promise<Buffer> {
   return readFileSync((await download.path())!);
-}
-
-async function openFile(page: Page, path: string) {
-  await page.goto("/");
-  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("import-input").setInputFiles(path);
-  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
 }
 
 async function slicePlate(page: Page) {
@@ -83,7 +77,7 @@ test("window sliced-file export reuses the ready plate slice for current and all
   ]);
   const gcodeBytes = await downloadBytes(gcode);
   const gcodeName = gcode.suggestedFilename();
-  expect(gcodeName).toMatch(/^one-part_[A-Z]+_[\d.]+g_\d+m\d+s\.gcode$/);
+  expect(gcodeName).toMatch(/^one-part_PETG_[\d.]+g_(?:<1s|\d+[dhms])+\.gcode$/);
   const slicedName = gcodeName.replace(/\.gcode$/, ".gcode.3mf");
   const exportNotice = page.getByTestId("export-finished-notice");
   await expect(exportNotice).toContainText(`Exported successfully\n${gcodeName}`);

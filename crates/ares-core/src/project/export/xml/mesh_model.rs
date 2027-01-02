@@ -1,5 +1,7 @@
 use std::fmt::Write;
 
+use crate::project::numeric::{atof, atoi};
+
 use super::super::ObjectEntry;
 use super::{DECL, MODEL_OPEN, f32_number};
 
@@ -81,7 +83,38 @@ pub(super) fn write_mesh_object(
         if let Some(codes) = part.mesh.paint_fuzzy_skin.triangle_as_string(index) {
             write!(out, " paint_fuzzy_skin=\"{codes}\"").unwrap();
         }
+        if let Some(property) = part
+            .mesh
+            .face_properties
+            .get(index)
+            .and_then(|raw| face_property(raw))
+        {
+            write!(out, " face_property=\"{property}\"").unwrap();
+        }
         out.push_str("/>\n");
     }
     out.push_str("    </triangles>\n   </mesh>\n  </object>\n");
+}
+
+/// `FaceProperty::from_string`/`to_string` (`deps_src/admesh/stl.h:171-217`,
+/// `bbs_3mf.cpp:7827-7833`): only types 1..=3 are written; `0` (eNormal) and
+/// invalid or out-of-range types are left out; a non-zero area follows the
+/// type as `%f` with six decimals.
+fn face_property(raw: &str) -> Option<String> {
+    if raw.is_empty() {
+        return None;
+    }
+    let kind = atoi(raw);
+    if kind <= 0 || kind >= 4 {
+        return None;
+    }
+    let area = raw
+        .find(' ')
+        .map(|space| atof(&raw[space + 1..]))
+        .unwrap_or(0.0);
+    if area != 0.0 {
+        Some(format!("{kind} {area:.6}"))
+    } else {
+        Some(kind.to_string())
+    }
 }
