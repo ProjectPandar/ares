@@ -29,6 +29,7 @@ function compatibleGroups(
 
 export function ProcessSection({ settings }: { settings: ProjectSettings | null }) {
   const scene = useApp((state) => state.scene);
+  const publishedOpen = useApp((state) => Boolean(state.publishedOpen));
   const imports = useApp((state) => state.presetImports);
   const selection = useApp((state) => state.presetSelection);
   const compatible = useApp((state) => state.compatible);
@@ -102,7 +103,7 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
           <PresetCombo
             label="Process preset"
             value={selection.process}
-            changed={Object.keys(processDraft).length > 0}
+            changed={!publishedOpen && Object.keys(processDraft).length > 0}
             placeholder="Select a process preset"
             groups={processGroups()}
             onSelect={(name) => void selectProcess(name)}
