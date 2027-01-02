@@ -116,3 +116,35 @@
     grid-area: up;
   }
 }
+
+@media (max-width: 640px) {
+  .ramming-dialog .dialog-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: var(--panel);
+  }
+  .ramming-body {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .ramming-body > :first-child {
+    flex: 0 0 auto;
+    max-width: 100%;
+    width: 100%;
+    overflow-x: auto;
+  }
+  .ramming-chart {
+    min-width: 480px;
+  }
+  .ramming-spin-box {
+    height: 44px;
+  }
+  .ramming-spin-box button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .ramming-spin-box input {
+    min-height: 44px;
+  }
+}
