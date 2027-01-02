@@ -53,3 +53,6 @@ The table is observational; no repair is made here. Slice 2 will use the same `O
 3. **Requests and project save**: send the explicit opened selection with preset edits for slice/settings/placement; project save writes project presets and `different_settings_to_system` from the edited records; cover P1/P2/P3, including missing-parent printer and project-embedded process/filament.
 4. **Questions and actions**: use the same selection/dirty rows for New/Open/Close (Save/Discard/Transfer), Save As (user vs Project Inside Project), Delete (user only; project preset rules), and compare; P2 changed process/own filament and P3 missing printer get tests.
 5. **Regression/E2E**: fixtures for P1, P2, P3; compare browser selection/group/`*` state and save/slice behavior against OrcaSlicer screenshots and the core opened selection; no change to the current core `FROM_PROJECT` path until slices 1-3 are green.
+
+
+When an opened slot names a filament that does not fit the active printer, the original window displays the first list entry instead (`PresetComboBoxes.cpp::update_selection`, `m_last_selected == INT_MAX`), hiding the real preset. Ares shows the real slot name under the developer-only "Unsupported presets" group instead of masking it with another filament.

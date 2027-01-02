@@ -10,7 +10,7 @@ export interface PresetEntry {
 
 /** A labelled group of the list (PlaterPresetComboBox::update `add_presets`). */
 export interface PresetGroup {
-  title: "Project presets" | "User presets" | "System presets";
+  title: "Project presets" | "User presets" | "System presets" | "Unsupported presets";
   presets: PresetEntry[];
 }
 

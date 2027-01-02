@@ -82,5 +82,8 @@ export function filamentGroups(
       title: "System presets",
       presets: systems.map((name): PresetEntry => ({ name, subgroup: vendorOf(info.get(name)) })),
     },
+    ...(selected !== undefined && !compatible.includes(selected)
+      ? [{ title: "Unsupported presets" as const, presets: [{ name: selected }] }]
+      : []),
   ];
 }
