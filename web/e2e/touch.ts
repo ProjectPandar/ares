@@ -163,7 +163,7 @@ export async function expectFits(page: Page, controls: Locator[]) {
 }
 
 /** The 3D view overlays a touch layout must keep apart (GCodeViewer stacks its windows, never overlapping them). */
-const OVERLAYS = ["view-cube-nav", "slice-result", "moves-slider", "layer-slider", "gcode-panel"];
+const OVERLAYS = ["view-cube-nav", "slice-result", "tool-position", "moves-slider", "layer-slider", "gcode-panel"];
 
 /**
  * Every preview overlay is shown, lies inside the 3D view, no two overlap except the pairs in
