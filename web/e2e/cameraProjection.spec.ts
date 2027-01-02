@@ -200,6 +200,85 @@ test("Parallel bed edges stay parallel in orthogonal plate view and converge in 
   expect(orthoLeft[0] * orthoRight[0] + orthoLeft[1] * orthoRight[1]).toBeGreaterThan(0.9999);
 });
 
+const viewDirection = (probe: CameraProbe) => normalize(sub(probe.target, probe.position));
+
+async function expectDirectionKept(page: Page, action: () => Promise<void>) {
+  const before = viewDirection(await camera(page));
+  await action();
+  await poll(async () => await viewport(page).getAttribute("data-drawing")).toBe(null);
+  const after = viewDirection(await camera(page));
+  for (let axis = 0; axis < 3; axis++) expect(Math.abs(after[axis] - before[axis])).toBeLessThan(1e-6);
+}
+
+async function expectBoxInside(page: Page, min: [number, number, number], max: [number, number, number]) {
+  const size = (await fixtureViewport(page).locator("canvas").boundingBox())!;
+  for (let index = 0; index < 8; index++) {
+    const point: [number, number, number] = [
+      index & 1 ? max[0] : min[0],
+      index & 2 ? max[1] : min[1],
+      index & 4 ? max[2] : min[2],
+    ];
+    const [x, y] = await project(page, point);
+    expect(x, `corner ${index} x`).toBeGreaterThanOrEqual(-1);
+    expect(x, `corner ${index} x`).toBeLessThanOrEqual(size.width + 1);
+    expect(y, `corner ${index} y`).toBeGreaterThanOrEqual(-1);
+    expect(y, `corner ${index} y`).toBeLessThanOrEqual(size.height + 1);
+  }
+}
+
+test("Fit to objects, Fit to plate and zoom to selection keep the orthographic view direction", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openFixture(page);
+  await setProjection(page, "orthographic");
+  await plateView(page);
+  const objectsBox = {
+    min: [110, 105, 0] as [number, number, number],
+    max: [145, 115, 10] as [number, number, number],
+  };
+  await expectDirectionKept(page, async () => {
+    await page.getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
+  });
+  await expectBoxInside(page, objectsBox.min, objectsBox.max);
+
+  const corners = await bedCorners(page);
+  const bedMin = corners[0] as [number, number, number];
+  const bedMax = [corners[2][0], corners[2][1], 0] as [number, number, number];
+  await expectDirectionKept(page, async () => {
+    await page.getByTestId("view-toolbar").getByRole("button", { name: "Fit to plate" }).click();
+  });
+  await expectBoxInside(page, bedMin, bedMax);
+
+  const cube = page.getByTestId("object-list").locator('.object-row[data-object-id="3"]');
+  await cube.click();
+  await expect(cube).toHaveAttribute("aria-selected", "true");
+  await expectDirectionKept(page, async () => {
+    await cube.locator(".object-name").dblclick();
+  });
+  await expectBoxInside(page, [135, 105, 0], [145, 115, 10]);
+});
+
+test("Returning to perspective after an orthographic fit and wheel zoom keeps the target-plane size", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await openFixture(page);
+  await plateView(page);
+  await setProjection(page, "orthographic");
+  await page.getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
+  await poll(async () => await viewport(page).getAttribute("data-drawing")).toBe(null);
+  const box = (await fixtureViewport(page).locator("canvas").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let step = 0; step < 3; step++) {
+    await page.mouse.wheel(0, -100);
+    await poll(async () => await viewport(page).getAttribute("data-drawing")).toBe(null);
+  }
+  const orthoSize = await targetPlaneSize(page);
+  await setProjection(page, "perspective");
+  const perspectiveSize = await targetPlaneSize(page);
+  expect(Math.abs(perspectiveSize[0] - orthoSize[0])).toBeLessThan(0.5);
+  expect(Math.abs(perspectiveSize[1] - orthoSize[1])).toBeLessThan(0.5);
+});
+
 const selectedRows = (page: Page) =>
   page
     .getByTestId("object-list")
