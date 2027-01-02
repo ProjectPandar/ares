@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "ares-cad"
-version = "0.1.125"
+version = "0.1.126"
 dependencies = [
  "cadmpeg-codec-step",
  "cadmpeg-core",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "ares-core"
-version = "0.1.125"
+version = "0.1.126"
 dependencies = [
  "ares-cad",
  "boostvoronoi",
