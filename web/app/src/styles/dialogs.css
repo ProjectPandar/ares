@@ -89,7 +89,7 @@
   & .dialog-body > :first-child {
     margin-top: 0;
   }
-  & .dialog-body > :last-child {
+  & .dialog-body > :last-child:not(dialog) {
     margin-bottom: 0;
   }
   & .confirm-dialog-text {
