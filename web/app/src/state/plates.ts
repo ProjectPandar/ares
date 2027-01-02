@@ -12,7 +12,7 @@ import type {
 import type { InstanceRef } from "../viewport/instanceDrag";
 import { setSliceResult } from "./actions";
 import { invalidatedSlices, useApp } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 import { mergeWipeTowerNotices } from "./platesNotices";
 
 /** `PartPlateList::MAX_PLATES_COUNT` (PartPlate.hpp:36, 682): "Add plate" stops there (Plater.cpp:11413-11416). */
@@ -164,7 +164,7 @@ export async function addPlate() {
 export async function duplicatePlate() {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
-  const { layout, scene: refreshed } = await plater.duplicatePlate();
+  const { layout, scene: refreshed } = await structuralEdit(plater.duplicatePlate());
   if (useApp.getState().plater !== plater) return;
   applyLayout(layout, currentPlate, refreshed.objects, refreshed);
 }

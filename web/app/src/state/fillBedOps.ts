@@ -1,6 +1,6 @@
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 function sameIdentity(identity: readonly number[], target: readonly number[]) {
   return identity.length === target.length && identity.every((value, index) => value === target[index]);
@@ -17,8 +17,8 @@ async function fillBed(kind: "copies" | "instances", object: number, instance: n
   try {
     const { layout, scene: refreshed } =
       kind === "copies"
-        ? await plater.fillBedWithCopies(object, instance, settings)
-        : await plater.fillBedWithInstances(object, instance, settings);
+        ? await structuralEdit(plater.fillBedWithCopies(object, instance, settings))
+        : await structuralEdit(plater.fillBedWithInstances(object, instance, settings));
     if (useApp.getState().plater !== plater) return;
     const plate = target
       ? layout.plates.findIndex(({ instances }) => instances.some((identity) => sameIdentity(identity, target)))

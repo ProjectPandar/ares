@@ -80,6 +80,20 @@ useApp.subscribe(({ plater }, previous) => {
 });
 
 /** The state the engine saves now: after a load on its way, otherwise the shown one. */
+/** Structural edits on their way; snapshots taken meanwhile belong to the scene their reply brings. */
+const structural: Snapshot[][] = [];
+export async function structuralEdit<T extends { scene: Scene }>(request: Promise<T>): Promise<T> {
+  const waiting: Snapshot[] = [];
+  structural.push(waiting);
+  try {
+    const result = await request;
+    for (const snapshot of waiting) snapshot.scene = result.scene;
+    return result;
+  } finally {
+    structural.splice(structural.indexOf(waiting), 1);
+  }
+}
+
 function capture(name?: string, gizmoAction = false): Snapshot {
   const {
     plater,
@@ -102,7 +116,9 @@ function capture(name?: string, gizmoAction = false): Snapshot {
     scene: scene!,
     gizmo: currentGizmo,
   };
-  return { ...state, id: plater!.takeSnapshot(), name, gizmoAction };
+  const snapshot = { ...state, id: plater!.takeSnapshot(), name, gizmoAction };
+  structural.at(-1)?.push(snapshot);
+  return snapshot;
 }
 
 function captureEntering(name?: string): Snapshot {
@@ -265,6 +281,7 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
   try {
     const layout = await plater.loadSnapshot(snapshot.id);
     if (loading !== snapshot) return;
+    const scene = snapshots[index].scene;
     loading = null;
     setSelectionMode(snapshot.selectionMode);
     useApp.setState({
@@ -275,7 +292,7 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
       layerRangeHint: snapshot.layerRangeHint,
       spiralVasePrompt: null,
     });
-    applyLayout(layout, snapshot.currentPlate, snapshot.scene.objects, snapshot.scene);
+    applyLayout(layout, snapshot.currentPlate, scene.objects, scene);
     restoredGizmo = undefined;
     // A tool opened or closed after the request stays as it is.
     if (currentGizmo === tool && restoreGizmo?.(snapshot.gizmo)) restoredGizmo = snapshot.gizmo;

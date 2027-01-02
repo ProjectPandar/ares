@@ -29,7 +29,7 @@ import {
   type TextureCandidate,
 } from "./textureImportLoad";
 import { readBatchFiles, sceneFormat } from "./geometryBatch";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 type GeometryKind = "model" | "step" | "threeMf";
 export const loadJobs = { current: 0 };
@@ -267,14 +267,14 @@ export async function addGeometryBatch(
     if (handles.length > 1 && inputs.some(({ kind }) => kind === "threeMf")) {
       for (const handle of handles) {
         const prepared = await activePlater.prepareGeometryFiles([handle], false, true);
-        edit = await activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
+        edit = await structuralEdit(activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions)));
       }
       discardHandles = false;
     } else {
       const prepared = await activePlater.prepareGeometryFiles(handles, merged, auto);
       discardHandles = false;
       try {
-        edit = await activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
+        edit = await structuralEdit(activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions)));
       } catch (error) {
         await activePlater.discardGeometryFiles(prepared);
         throw error;
@@ -291,7 +291,7 @@ export async function addGeometryBatch(
         cursor += handle.objectCount;
         const textureHandle = pendingPaints.get(handle.handleId);
         if (textureHandle === undefined || !object) continue;
-        const applied = await activePlater.applyTexturedImport(object.id, textureHandle);
+        const applied = await structuralEdit(activePlater.applyTexturedImport(object.id, textureHandle));
         openTextureHandles.delete(textureHandle);
         await slicer.textureImport.close(textureHandle);
         const nextScene = applyRefreshed(activePlater, applied, currentPlate);

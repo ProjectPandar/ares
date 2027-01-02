@@ -4,7 +4,7 @@ import { refuseWhenGizmoOpen } from "./toolbarConflict";
 import { applyLayout, applyLayoutKeepingSlices } from "./plates";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 /** `Plater::has_illegal_filename_characters` (`Plater.cpp:428-436`). */
 export const ILLEGAL_NAME_CHARACTERS = /[<>:/\\|?*"]/;
@@ -19,7 +19,7 @@ export async function renameObject(object: number, name: string) {
   if (!plater || !scene || scene.objects[object]?.name === name) return;
   takeSnapshot("Rename Object");
   try {
-    const edit = await plater.renameObject(object, name);
+    const edit = await structuralEdit(plater.renameObject(object, name));
     if (useApp.getState().plater !== plater) return;
     applyRefreshed(plater, edit, currentPlate);
   } catch (error) {
@@ -35,7 +35,7 @@ export async function renamePart(object: number, volumeId: number, name: string)
   if (volume < 0 || scene.objects[object].volumes[volume].name === name) return;
   takeSnapshot("Rename Part");
   try {
-    const edit = await plater.renamePart(object, volume, name);
+    const edit = await structuralEdit(plater.renamePart(object, volume, name));
     if (useApp.getState().plater !== plater) return;
     applyRefreshed(plater, edit, currentPlate);
   } catch (error) {
@@ -82,7 +82,7 @@ export async function orderObjects(order: "name" | "filament" | "height" | "size
   const before = scene.objects.map(({ id }) => id);
   takeSnapshot("Object order changed");
   try {
-    const { layout, scene: refreshed } = await plater.orderObjects(order, allPlates);
+    const { layout, scene: refreshed } = await structuralEdit(plater.orderObjects(order, allPlates));
     if (useApp.getState().plater !== plater) return;
     const changed =
       refreshed.objects.length !== before.length || refreshed.objects.some(({ id }, index) => id !== before[index]);
@@ -102,7 +102,7 @@ export async function invalidateCut(object: number) {
   if (!plater || !scene || scene.objects[object]?.isCut !== true) return;
   takeSnapshot("Invalidate cut info");
   try {
-    const edit = await plater.invalidateCut(object);
+    const edit = await structuralEdit(plater.invalidateCut(object));
     if (useApp.getState().plater !== plater) return;
     applyRefreshed(plater, edit, currentPlate);
   } catch (error) {

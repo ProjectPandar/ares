@@ -2,7 +2,7 @@ import type { InstanceKey } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyLayout } from "./plates";
 import { useApp, type AppState } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 /**
  * The selected whole instances as `(object, instance)` pairs in scene order. An object row
@@ -144,7 +144,7 @@ export function pasteClipboard() {
     const before = new Set(scene?.objects.map(({ id }) => id) ?? []);
     takeSnapshot("Paste From Clipboard");
     try {
-      const { layout, scene: refreshed } = await plater!.pasteClipboard();
+      const { layout, scene: refreshed } = await structuralEdit(plater!.pasteClipboard());
       if (useApp.getState().plater !== plater) return;
       applyLayout(layout, currentPlate, refreshed.objects, refreshed);
       selectObjects(refreshed.objects.filter(({ id }) => !before.has(id)).map(({ id }) => id));
@@ -167,7 +167,9 @@ export function cloneObjects(selection?: readonly InstanceKey[], count = 1, arra
     const before = new Set(scene.objects.map(({ id }) => id));
     takeSnapshot("Selection-clone");
     try {
-      const { layout, scene: refreshed } = await plater.cloneObjects(keys, count, arrangeAfter, settings);
+      const { layout, scene: refreshed } = await structuralEdit(
+        plater.cloneObjects(keys, count, arrangeAfter, settings),
+      );
       if (useApp.getState().plater !== plater) return;
       applyLayout(layout, currentPlate, refreshed.objects, refreshed);
       useApp.setState({ clipboardKind: "objects" });

@@ -59,6 +59,7 @@ export function ObjectManipulation() {
       plater.scaleAndSize(object, instance, effective),
     ]).then(
       ([degrees, scaleAndSize]) => !stale && setFields({ matrix, coordinates: effective, degrees, ...scaleAndSize }),
+      () => undefined,
     );
     return () => {
       stale = true;

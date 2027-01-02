@@ -1,6 +1,6 @@
 import { applyRefreshed } from "./platerOps";
 import { keepPaintingAfterMeshChange } from "./persistence";
-import { takeSnapshot, discardSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 import { useApp } from "./store";
 import { refuseWhenGizmoOpen } from "./toolbarConflict";
 
@@ -29,10 +29,10 @@ export async function fixModel(target: FixModelTarget) {
   takeSnapshot("Repairing model object");
   try {
     let result;
-    if (target.kind === "objects") result = await plater.fixModel(target.objects, keepPainting);
+    if (target.kind === "objects") result = await structuralEdit(plater.fixModel(target.objects, keepPainting));
     else if (target.kind === "volumes")
-      result = await plater.fixModelVolumes(target.object, target.volumes, keepPainting);
-    else result = await plater.fixAllModels(target.allPlates, keepPainting);
+      result = await structuralEdit(plater.fixModelVolumes(target.object, target.volumes, keepPainting));
+    else result = await structuralEdit(plater.fixAllModels(target.allPlates, keepPainting));
     if (useApp.getState().plater !== plater) return;
     if (result.outcome.modifiedObjects.length > 0) {
       const refreshed = applyRefreshed(plater, result, currentPlate);

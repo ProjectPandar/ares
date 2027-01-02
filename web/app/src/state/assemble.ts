@@ -2,7 +2,7 @@ import type { Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 /** `ObjectList::can_merge_to_multipart_object` (`GUI_ObjectList.cpp:3757-3776`). */
 export function assembleAvailability(scene: Scene | null, targets: readonly FilamentSelection[]) {
@@ -32,7 +32,7 @@ export async function assembleSelection() {
   const before = new Set(scene.objects.map(({ id }) => id));
   takeSnapshot("Assemble");
   try {
-    const { layout, scene: refreshed } = await plater.assemble(objects, instances);
+    const { layout, scene: refreshed } = await structuralEdit(plater.assemble(objects, instances));
     if (useApp.getState().plater !== plater) return;
     applyLayout(layout, currentPlate, refreshed.objects, refreshed);
     const created = refreshed.objects.filter(({ id }) => !before.has(id));
