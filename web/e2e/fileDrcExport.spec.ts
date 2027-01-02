@@ -18,7 +18,7 @@ const fixtures = [
   { name: "several-instances", path: "tests/parity/window-export/several-instances.3mf" },
   { name: "negative-volume", path: "tests/parity/window-export/negative-volume.3mf" },
 ];
-const bitsCases = [0, 8, 30];
+const bitsCases = [0, 8, 24];
 
 async function ready(page: Page, bits: number) {
   await page.addInitScript((drcBits) => {
@@ -93,9 +93,10 @@ for (const lane of ["official"] as const) {
     test.skip(probe === null, `The ${lane} export-DRC probe was not provisioned`);
     mkdirSync(artifacts, { recursive: true });
     const results: unknown[] = [];
-    for (const bits of bitsCases) {
+    for (const bits of [...bitsCases, 30]) {
       await ready(page, bits);
-      for (const item of fixtures) {
+      // At the upper limit the original's encoder needs 21 GB for several parts: one part covers it.
+      for (const item of bits === 30 ? fixtures.slice(0, 1) : fixtures) {
         const path = fixture(item.path);
         await load(page, item.path);
         for (const multi of [false, true]) {
