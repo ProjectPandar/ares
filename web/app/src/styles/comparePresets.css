@@ -139,9 +139,11 @@
   align-items: center;
   gap: 4px;
 }
-.side-section-extra .compare-trigger {
-  width: 20px;
-  height: 20px;
+@media (pointer: fine) {
+  .side-section-extra .compare-trigger {
+    width: 20px;
+    height: 20px;
+  }
 }
 
 .compare-tree .unsaved-swatch {
