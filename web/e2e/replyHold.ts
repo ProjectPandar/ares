@@ -8,7 +8,8 @@ type Hold = {
 };
 
 /** An init script that can hold the worker's replies to `kind` requests at the browser's onmessage seam. */
-export function installReplyHold(kind: string) {
+export function installReplyHold(kinds: string | string[]) {
+  const heldKinds = [kinds].flat();
   const heldByWorker = new WeakMap<Worker, Set<number>>();
   const hold: Hold = { on: false, deliveries: [], held: new Set(), workers: [] };
   const of = (worker: Worker) => {
@@ -25,7 +26,7 @@ export function installReplyHold(kind: string) {
   Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: [never]) {
     const request = message as { id?: number; kind?: string } | null;
     const set = of(this);
-    if (request?.id !== undefined && hold.on && request.kind === kind) {
+    if (request?.id !== undefined && hold.on && heldKinds.includes(request.kind!)) {
       set.add(request.id);
       hold.held.add(request.id);
     }
