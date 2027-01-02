@@ -49,16 +49,14 @@ fn fresh(catalog: &str) -> PlaterSession {
 fn snapshot_recomputes_outside_after_a_bed_switch_and_keeps_it_without_one() {
     let catalog = catalog();
 
-    // No bed switch: the stored outside flag comes back even when the current
-    // geometry would clear it.
+    // No bed switch: a snapshot taken while the object really is outside comes
+    // back with its stored outside flag after the object moved inside.
     let mut session = fresh(&catalog);
     move_x(&mut session, 178.0);
     assert!(apply(&mut session, &catalog, "small-machine"));
     assert_eq!(session.plates()[0].outside, vec![(0, 0)]);
-    move_x(&mut session, 50.0);
     let stored = session.snapshot();
-    assert!(apply(&mut session, &catalog, "large-machine"));
-    assert!(apply(&mut session, &catalog, "small-machine"));
+    move_x(&mut session, 50.0);
     assert!(session.plates()[0].outside.is_empty());
     session.load_snapshot(&stored);
     assert_eq!(session.plates()[0].outside, vec![(0, 0)]);
@@ -76,4 +74,42 @@ fn snapshot_recomputes_outside_after_a_bed_switch_and_keeps_it_without_one() {
     assert_eq!(undone[0].size, (256, 256, 256));
     assert_eq!(undone[0].shape, ([0.0, 0.0], [180.0, 180.0]));
     assert_eq!(undone[0].outside, vec![(0, 0)]);
+}
+
+fn move_to(session: &mut PlaterSession, x: f64, y: f64) {
+    let offset = session.instance_transform(0, 0).unwrap().to_column_major();
+    session
+        .translate_instance(0, 0, [x - offset[12], y - offset[13], 0.0])
+        .unwrap();
+}
+
+fn plate_of(session: &PlaterSession, key: (usize, usize)) -> Option<usize> {
+    session
+        .plates()
+        .iter()
+        .position(|plate| plate.instances.contains(&key))
+}
+
+#[test]
+fn moving_an_instance_refreshes_its_outside_flag_and_plate() {
+    let catalog = catalog();
+    let mut session = fresh(&catalog);
+
+    move_to(&mut session, 255.0, 100.0);
+    assert_eq!(session.plates()[0].outside, vec![(0, 0)]);
+    move_to(&mut session, 100.0, 100.0);
+    assert!(session.plates()[0].outside.is_empty());
+    move_to(&mut session, 255.0, 100.0);
+    assert_eq!(session.plates()[0].outside, vec![(0, 0)]);
+
+    move_to(&mut session, 100.0, 100.0);
+    session.add_plate().unwrap();
+    let origin = session.plates()[1].origin;
+    move_to(&mut session, origin[0] + 100.0, origin[1] + 100.0);
+    assert_eq!(plate_of(&session, (0, 0)), Some(1));
+    assert!(session.plates()[0].outside.is_empty());
+    assert!(session.plates()[1].outside.is_empty());
+    move_to(&mut session, origin[0] + 255.0, origin[1] + 100.0);
+    assert_eq!(plate_of(&session, (0, 0)), Some(1));
+    assert_eq!(session.plates()[1].outside, vec![(0, 0)]);
 }
