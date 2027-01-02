@@ -117,6 +117,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     if (plater) await installVendors(plater);
     const [publishedOpen, opened] = await publishedProject.readPublishedOpen(plater);
     const published = Boolean(publishedOpen && opened);
+    const loadWarning = publishedProject.publishedNotice(publishedOpen) ?? undefined;
     const selected = plater ? await plater.selectPlate(0) : null;
     if (!isCurrent()) {
       void plater?.free();
@@ -163,7 +164,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     useApp.setState({
       presetSelection: publishedPatch?.presetSelection ?? (projectPresets ? null : selection),
       ...(publishedPatch
-        ? { publishedPending }
+        ? { ...publishedPatch, publishedPending }
         : {
             publishedOpen: geometry ? useApp.getState().publishedOpen : null,
             publishedPending: geometry && useApp.getState().publishedOpen ? useApp.getState().publishedPending : null,
@@ -193,7 +194,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       optionJump: null,
       overrides: geometry ? useApp.getState().overrides : {},
       slice: { status: "idle" },
-      loadWarning: undefined,
+      loadWarning,
       invalidValues,
       plateInfoNotice: undefined,
       exportFinishedNotice: undefined,
