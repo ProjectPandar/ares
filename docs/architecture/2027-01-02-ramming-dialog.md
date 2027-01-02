@@ -22,12 +22,14 @@ Opens from Filament settings → Multimaterial → Ramming parameters → "Set�
   The chart width/height is `0.25 * speed_count` × 60 (`RammingChart.hpp:28`).
 - **Write** (`WipeTowerDialog.cpp:222-235`): width and spacing, then
   `get_ramming_speed(0.25f)` speeds, `|`, then every button `x y`.
-- **recalculate_line** (`RammingChart.cpp:211-310`): buttons are converted to screen points,
-  duplicate x and points past the right edge are dropped; sorted by x. Cubic spline with
-  zero first derivative at both ends through the remaining points. Left of the first button
-  the line is flat at the first y; right of the last flat at the last y; screen y is clamped
-  to the chart (`top-1 .. bottom-1`, i.e. 0..60 math speed). Cumulative volume is integrated
-  from the drawn columns using the visible width/height scale.
+- **recalculate_line** (`RammingChart.cpp:211-310`): buttons are converted to integer
+  screen points on the fixed 430×310 chart grid (x 50..=479, y 0..=309 at 100 % scale;
+  `math_to_screen` truncates to int before the sign change), duplicate x and points past
+  the right edge are dropped; sorted by x. Cubic spline with zero first derivative at both
+  ends through the remaining points. Values are cut to int (`m_line_to_draw` is
+  `vector<int>`), left of the first button flat at the first y, right of the last flat at
+  the last y, then clamped to -1..=308. Cumulative volume integrates the drawn columns
+  using the visible width/height scale.
 - **recalculate_volume**: volume is recomputed inside `recalculate_line`
   (`m_total_volume`, `:213`, `:302`); there is no separate body.
 - **get_ramming_speed** (`:312-325`): `round(visible_width / sampling)` segments; each speed
@@ -37,8 +39,8 @@ Opens from Filament settings → Multimaterial → Ramming parameters → "Set�
   changes only that button's y (`fixed_x` keeps x); double click and right-click deletion are
   disabled; leaving the chart ends the drag; drag y moves the button in math units.
 - **Ctrl** (`RammingChart.cpp:154-191`): `m_uniform` is true only when Ctrl is held at
-  left-down; dragging then moves ALL buttons vertically together by the same delta y
-  (x unchanged by `fixed_x`).
+  left-down; every point moves to the SAME height as the dragged one
+  (`b.move(0, new_y - b.get_pos().m_y)`), i.e. constant flow rate, not a common delta.
 - **Time change** (`RammingChart.hpp:35-40`, `WipeTowerDialog.cpp:205-207`): x is rounded
   DOWN to a multiple of 0.25 s (`int(x/0.25)*0.25`); visible width becomes that time and the
   line/volume are recomputed. Points beyond the new right edge are left in `m_buttons` but
@@ -60,6 +62,7 @@ space before every pair; read with `operator>>` float.
 - One WASM function takes the parameter text, moved point (index + y, Ctrl flag) and the
   time and returns `{ line, speeds, volume, parameters }`; the page only draws an SVG chart
   and sends the drag.
-- Tests compare with original reference texts for the five cases: default text of
-  "Generic PLA @BBL X1C" unchanged through read/write; one point dragged up; same with Ctrl;
-  Time 3000 → 2000; Width 120.
+- OK always rewrites the text from the sampled line, even without an edit; there is no
+  byte-for-byte round trip of the legacy default text. Tests compare with original reference
+  texts: OK without change; one point dragged up; same with Ctrl; Time 2500 → 2000 and
+  2500 → 3000 ms; Width 120 → 121.
