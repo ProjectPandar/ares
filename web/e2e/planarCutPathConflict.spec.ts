@@ -10,7 +10,7 @@ import { planeRequest, runCut } from "./cutProbe";
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const prism = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
 const names = ["cut-prism.stl", "cut-prism.stl"];
-const noticePattern = /path conflict/i;
+const noticePattern = /Conflicts of G-code paths/;
 const extrusion = /^G1 [^;\n]*\b[XY]-?\d[^;\n]*\bE\d/m;
 
 type Case = "both" | "separated";
@@ -180,10 +180,10 @@ test("shows the path conflict without blocking a G-code download", async ({ page
 });
 
 test("slices and downloads the separated halves without a path conflict", async ({ page }, info) => {
-  const { receipt, project } = nativeSlice("separated", info);
+  const { project } = nativeSlice("separated", info);
   const slice = await browserSlice(page, project);
   expect(slice.gcode).toMatch(extrusion);
-  expect(slice.pathConflict).toMatchObject(receipt.pathConflict!);
+  expect(slice.pathConflict).toBeNull();
   await sliceAndDownload(page, project, info);
   await expect(page.getByRole("status").filter({ hasText: noticePattern })).toHaveCount(0);
 });
