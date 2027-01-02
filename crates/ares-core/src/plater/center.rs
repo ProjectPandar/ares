@@ -5,6 +5,7 @@
 
 use super::PlaterSession;
 use super::selection;
+use crate::plater::{CoordinateType, SelectionKey, SelectionMode, SelectionOperation};
 use crate::{Point3d, SliceError};
 
 impl PlaterSession {
@@ -62,6 +63,21 @@ impl PlaterSession {
     pub fn center_objects(&mut self, objects: &[usize]) -> Result<(), SliceError> {
         let instances = self.selected_instances(objects)?;
         self.center_on_plate(&instances, self.current_plate)
+    }
+
+    /// `Selection::center` in Volume mode (`Selection.cpp:543-555, 1250-1281`): the chosen parts move together until
+    /// their box centre lies on the current plate's centre; z and the instances stay.
+    pub fn center_parts(&mut self, keys: &[SelectionKey]) -> Result<(), SliceError> {
+        let center = self.selection_geometry(keys)?.center;
+        let target = self.plates.center_origin(self.current_plate);
+        self.transform_selection(
+            SelectionMode::Volume,
+            keys,
+            SelectionOperation::Translate {
+                displacement: [target[0] - center[0], target[1] - center[1], 0.0],
+                coordinates: CoordinateType::World,
+            },
+        )
     }
 
     /// A whole-object selection as instance keys: duplicates collapse,
