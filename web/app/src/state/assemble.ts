@@ -32,8 +32,7 @@ export async function assembleSelection() {
   const before = new Set(scene.objects.map(({ id }) => id));
   takeSnapshot("Assemble");
   try {
-    const layout = await plater.assemble(objects, instances);
-    const refreshed = await plater.scene();
+    const { layout, scene: refreshed } = await plater.assemble(objects, instances);
     if (useApp.getState().plater !== plater) return;
     applyLayout(layout, currentPlate, refreshed.objects, refreshed);
     const created = refreshed.objects.filter(({ id }) => !before.has(id));

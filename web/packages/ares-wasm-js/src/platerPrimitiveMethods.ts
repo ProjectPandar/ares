@@ -3,6 +3,7 @@ import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type {
   ModelFileDecisions,
   PartVolumeType,
+  PlaterEditScene,
   PlaterLayout,
   PreparedGeometry,
   PrimitiveShape,
@@ -26,8 +27,8 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
     })) as PrimitiveSizeField[];
   }
 
-  addPrimitive = (shape: PrimitiveShape, size: readonly number[], selectionActive: boolean): Promise<PlaterLayout> =>
-    this.edit({ op: "addPrimitive", shape, size: [...size], selectionActive });
+  addPrimitive = (shape: PrimitiveShape, size: readonly number[], selectionActive: boolean): Promise<PlaterEditScene> =>
+    this.editScene({ op: "addPrimitive", shape, size: [...size], selectionActive });
 
   async checkPrimitiveSize(shape: PrimitiveShape, size: readonly number[]): Promise<void> {
     await this.edit({ op: "checkPrimitiveSize", shape, size: [...size] });
@@ -39,7 +40,8 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
     shape: PrimitiveShape,
     size: readonly number[],
     volumeType: PartVolumeType,
-  ): Promise<PlaterLayout> => this.edit({ op: "addPart", object, instance, shape, size: [...size], volumeType });
+  ): Promise<PlaterEditScene> =>
+    this.editScene({ op: "addPart", object, instance, shape, size: [...size], volumeType });
 
   addModelFiles(
     handles: readonly { handleId: number; decisions: ModelFileDecisions }[],
@@ -70,13 +72,13 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
     }) as Promise<PreparedGeometry>;
   }
 
-  addGeometryFiles(prepared: PreparedGeometry, answers: readonly boolean[]): Promise<PlaterLayout> {
+  addGeometryFiles(prepared: PreparedGeometry, answers: readonly boolean[]): Promise<PlaterEditScene> {
     return this.request({
       kind: "platerAddGeometryFiles",
       sessionId: this.sessionId,
       preparedId: prepared.preparedId,
       answers: [...answers],
-    }) as Promise<PlaterLayout>;
+    }) as Promise<PlaterEditScene>;
   }
 
   discardGeometryFiles(prepared: PreparedGeometry): Promise<void> {
@@ -93,7 +95,7 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
     filename: string,
     input: Uint8Array,
     volumeType: PartVolumeType,
-  ): Promise<PlaterLayout> {
+  ): Promise<PlaterEditScene> {
     return this.request({
       kind: "platerLoadPartFile",
       sessionId: this.sessionId,
@@ -102,7 +104,7 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
       filename,
       input: input.slice(),
       volumeType,
-    }) as Promise<PlaterLayout>;
+    }) as Promise<PlaterEditScene>;
   }
 
   async checkPartType(selection: readonly (readonly [number, number])[], target: PartVolumeType): Promise<boolean> {
@@ -118,12 +120,12 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
   async setPartType(
     selection: readonly (readonly [number, number])[],
     target: PartVolumeType,
-  ): Promise<{ changed: boolean; layout: PlaterLayout }> {
+  ): Promise<{ changed: boolean; layout: PlaterLayout; scene: import("./types.js").Scene }> {
     return (await this.request({
       kind: "platerSetPartType",
       sessionId: this.sessionId,
       selection,
       target,
-    })) as { changed: boolean; layout: PlaterLayout };
+    })) as { changed: boolean; layout: PlaterLayout; scene: import("./types.js").Scene };
   }
 }

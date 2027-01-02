@@ -164,9 +164,7 @@ export async function addPlate() {
 export async function duplicatePlate() {
   const { plater, currentPlate } = useApp.getState();
   if (!plater) return;
-  const layout = await plater.duplicatePlate();
-  if (useApp.getState().plater !== plater) return;
-  const refreshed = await plater.scene();
+  const { layout, scene: refreshed } = await plater.duplicatePlate();
   if (useApp.getState().plater !== plater) return;
   applyLayout(layout, currentPlate, refreshed.objects, refreshed);
 }

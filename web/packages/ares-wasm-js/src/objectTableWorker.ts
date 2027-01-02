@@ -2,6 +2,7 @@ import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
 import { sessionFor } from "./platerEdit.js";
 import type { PlaterSession } from "./wasm/ares_wasm.js";
 import { dropPlateViewers } from "./workerViewer.js";
+import { sceneResult } from "./workerScene.js";
 
 export function handleObjectTable(
   request: ObjectTableWorkerRequest,
@@ -16,7 +17,8 @@ export function handleObjectTable(
     case "platerObjectTableEdit": {
       const outcome = JSON.parse(active.objectTableRequest(request.request));
       dropPlateViewers(request.sessionId);
-      return [{ outcome, layout: JSON.parse(active.layout()) }, []];
+      const [scene, transfers] = sceneResult(active.scene());
+      return [{ outcome, layout: JSON.parse(active.layout()), scene }, transfers];
     }
     case "platerObjectTablePastePlan":
       return [JSON.parse(active.objectTablePastePlan(request.request)), []];

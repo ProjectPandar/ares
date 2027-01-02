@@ -249,6 +249,13 @@ export type WorkerRequest =
       edit: PlaterEdit;
       globalOverrides?: Record<string, string | string[]>;
     }
+  | {
+      id: number;
+      kind: "platerEditScene";
+      sessionId: number;
+      edit: PlaterEdit;
+      globalOverrides?: Record<string, string | string[]>;
+    }
   | PlaterFixModelRequest
   | CutPlaneRequest
   | {

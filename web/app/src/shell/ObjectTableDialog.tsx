@@ -54,7 +54,7 @@ export function ObjectTableDialog() {
   const applyResult = async (result: ObjectTableEditResult, refreshScene: boolean) => {
     const state = useApp.getState();
     if (state.plater !== plater) return;
-    if (refreshScene) await applyRefreshed(plater!, result.layout, state.currentPlate);
+    if (refreshScene) applyRefreshed(plater!, result, state.currentPlate);
     else applyLayout(result.layout, state.currentPlate);
     if (result.outcome.warning) setWarning(result.outcome.warning);
   };

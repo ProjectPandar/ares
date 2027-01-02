@@ -50,8 +50,8 @@ export async function alignParts(
   if (!plater) return;
   takeSnapshot(alignSnapshot(alignType, parent));
   try {
-    const layout = await plater.alignParts(object, instance, volumes, mode, alignType, parent, coordinates);
-    await applyRefreshed(plater, layout, currentPlate);
+    const edit = await plater.alignParts(object, instance, volumes, mode, alignType, parent, coordinates);
+    applyRefreshed(plater, edit, currentPlate);
   } catch {
     await discardSnapshot();
   }
@@ -70,8 +70,8 @@ export async function distributeParts(
   if (!plater) return;
   takeSnapshot(`Distribute ${distributeType.toUpperCase()}`);
   try {
-    const layout = await plater.distributeParts(object, instance, volumes, mode, distributeType, coordinates);
-    await applyRefreshed(plater, layout, currentPlate);
+    const edit = await plater.distributeParts(object, instance, volumes, mode, distributeType, coordinates);
+    applyRefreshed(plater, edit, currentPlate);
   } catch {
     await discardSnapshot();
   }
@@ -83,8 +83,8 @@ export async function dropParts(parts: readonly [number, number, number][]) {
   if (!plater) return;
   takeSnapshot("Move object");
   try {
-    const layout = await plater.dropParts(parts);
-    await applyRefreshed(plater, layout, currentPlate);
+    const edit = await plater.dropParts(parts);
+    applyRefreshed(plater, edit, currentPlate);
   } catch {
     await discardSnapshot();
   }

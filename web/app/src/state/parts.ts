@@ -1,4 +1,4 @@
-import type { PartVolumeType, PlaterLayout, PrimitiveShape } from "@ares-slicer/wasm";
+import type { PartVolumeType, PlaterEditScene, PrimitiveShape } from "@ares-slicer/wasm";
 import { storedConfig, saveConfig } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { applySavedPrimitiveSize, askPrimitiveSize, formatSavedSize, PRIMITIVE_SHAPES } from "./primitiveSize";
@@ -61,9 +61,9 @@ export async function addPart(objectId: number, instance: number, shape: Primiti
   const previous = new Set(scene.objects[object].volumes.map(({ id }) => id));
   takeSnapshot("Add primitive");
   try {
-    const layout = await plater.addPart(object, instance, shape, values, volumeType);
+    const edit = await plater.addPart(object, instance, shape, values, volumeType);
     if (useApp.getState().plater !== plater) return;
-    const refreshed = await applyRefreshed(plater, layout, currentPlate);
+    const refreshed = applyRefreshed(plater, edit, currentPlate);
     if (!refreshed) return;
     const updated = refreshed.objects.find(({ id }) => id === objectId);
     const created = updated?.volumes.find(({ id }) => !previous.has(id));
@@ -105,7 +105,11 @@ export async function setPartType(targets: readonly { object: number; volume?: n
   }
   if (useApp.getState().plater !== plater) return;
   takeSnapshot("Change part type");
-  let result: { changed: boolean; layout: import("@ares-slicer/wasm").PlaterLayout };
+  let result: {
+    changed: boolean;
+    layout: import("@ares-slicer/wasm").PlaterLayout;
+    scene: import("@ares-slicer/wasm").Scene;
+  };
   try {
     result = await plater.setPartType(selection, target);
   } catch (error) {
@@ -119,7 +123,7 @@ export async function setPartType(targets: readonly { object: number; volume?: n
     await discardSnapshot();
     return;
   }
-  await applyRefreshed(plater, result.layout, currentPlate);
+  await applyRefreshed(plater, result, currentPlate);
 }
 
 /** Object menu "Load..." for a part (`ObjectList::load_subobject` / `load_modifier`). */
@@ -135,14 +139,14 @@ export async function addPartFiles(
   if (object < 0) return;
   const previous = new Set(scene.objects[object].volumes.map(({ id }) => id));
   takeSnapshot(volumeType === "ModelPart" ? "Load Part" : "Load Modifier");
-  let layout: PlaterLayout | undefined;
+  let edit: PlaterEditScene | undefined;
   try {
     for (const file of files) {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      layout = await plater.loadPartFile(object, instance, file.name, bytes, volumeType);
+      edit = await plater.loadPartFile(object, instance, file.name, bytes, volumeType);
     }
-    if (!layout || useApp.getState().plater !== plater) return;
-    const refreshed = await applyRefreshed(plater, layout, currentPlate);
+    if (!edit || useApp.getState().plater !== plater) return;
+    const refreshed = applyRefreshed(plater, edit, currentPlate);
     if (!refreshed) return;
     const updated = refreshed.objects.find(({ id }) => id === objectId);
     const created = updated?.volumes.filter(({ id }) => !previous.has(id)) ?? [];
@@ -152,7 +156,7 @@ export async function addPartFiles(
       filamentSelection: created.map(({ id }) => ({ object: objectId, volume: id })),
     });
   } catch {
-    if (!layout) await discardSnapshot();
+    if (!edit) await discardSnapshot();
     if (useApp.getState().plater === plater)
       useApp.setState({ partMessage: "Error! Failed to get the model data in the current file." });
   }

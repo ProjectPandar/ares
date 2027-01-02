@@ -1,5 +1,5 @@
 import type {
-  PlaterLayout,
+  PlaterEditScene,
   PlaterSession,
   TextEmbossStyle,
   TextVolumeSettings,
@@ -58,9 +58,8 @@ export function resolveEmbossTarget(
   return volume >= 0 ? { object, volume } : null;
 }
 
-async function refresh(plater: PlaterSession, layout: PlaterLayout) {
-  const { currentPlate } = useApp.getState();
-  return applyRefreshed(plater, layout, currentPlate);
+function refresh(plater: PlaterSession, edit: PlaterEditScene) {
+  return applyRefreshed(plater, edit, useApp.getState().currentPlate);
 }
 
 function selectVolume(objectId: number, volumeId: number) {

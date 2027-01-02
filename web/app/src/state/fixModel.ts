@@ -1,4 +1,3 @@
-import type { PlaterLayout } from "@ares-slicer/wasm";
 import { applyRefreshed } from "./platerOps";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { takeSnapshot, discardSnapshot } from "./undoRedo";
@@ -36,7 +35,7 @@ export async function fixModel(target: FixModelTarget) {
     else result = await plater.fixAllModels(target.allPlates, keepPainting);
     if (useApp.getState().plater !== plater) return;
     if (result.outcome.modifiedObjects.length > 0) {
-      const refreshed = await applyRefreshed(plater, result.layout as PlaterLayout, currentPlate);
+      const refreshed = applyRefreshed(plater, result, currentPlate);
       if (!refreshed) return;
     }
     useApp.setState({

@@ -1,4 +1,4 @@
-import type { PlaterLayout, PlaterSession, SvgMirrorAxis, SvgVolumeType, SvgVolumeUpdate } from "@ares-slicer/wasm";
+import type { PlaterEditScene, PlaterSession, SvgMirrorAxis, SvgVolumeType, SvgVolumeUpdate } from "@ares-slicer/wasm";
 import { resolveEmbossTarget, type EmbossTarget } from "./embossText";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
@@ -6,9 +6,8 @@ import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 export type SvgTarget = EmbossTarget;
 
-async function refresh(plater: PlaterSession, layout: PlaterLayout) {
-  const { currentPlate } = useApp.getState();
-  return applyRefreshed(plater, layout, currentPlate);
+function refresh(plater: PlaterSession, edit: PlaterEditScene) {
+  return applyRefreshed(plater, edit, useApp.getState().currentPlate);
 }
 
 function selectVolume(objectId: number, volumeId: number) {

@@ -1,4 +1,4 @@
-import type { PlaterLayout } from "./types.js";
+import type { PlaterLayout, Scene } from "./types.js";
 
 export type ObjectTableColumnType = "bool" | "string" | "enum" | "int" | "float" | "percent";
 export type ObjectTableValue = boolean | number | string;
@@ -63,6 +63,7 @@ export interface ObjectTableOutcome {
 export interface ObjectTableEditResult {
   outcome: ObjectTableOutcome;
   layout: PlaterLayout;
+  scene: Scene;
 }
 
 export interface ObjectTablePasteCell {
