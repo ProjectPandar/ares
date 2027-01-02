@@ -50,8 +50,33 @@ export class PaintedVolumes {
   #onRelease?: (targets: PaintPressTarget[]) => Promise<void> | void;
   #onHover?: (target: PaintPressTarget | null) => void;
   #active: PaintToolChannel = "color";
+  readonly #listeners = new Set<() => void>();
 
   constructor(readonly changed: () => void) {}
+
+  subscribe(listener: () => void) {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  #emit() {
+    this.changed();
+    for (const listener of this.#listeners) listener();
+  }
+
+  /** Triangles of the painted ENFORCER overlay of the active channel. */
+  triangleCount() {
+    let triangles = 0;
+    for (const [id, entry] of this.#painted) {
+      if (!id.startsWith(`${this.#active}:`) || !entry.geometry) continue;
+      for (const group of entry.geometry.groups) {
+        if (group.materialIndex === 1) triangles += group.count / 3;
+      }
+    }
+    return triangles;
+  }
 
   get active() {
     return this.#active;
@@ -60,7 +85,7 @@ export class PaintedVolumes {
   setActive(channel: PaintToolChannel) {
     if (this.#active === channel) return;
     this.#active = channel;
-    this.changed();
+    this.#emit();
   }
 
   /** Sends the presses to `handler` until the returned call. */
@@ -108,7 +133,7 @@ export class PaintedVolumes {
     } else {
       this.#painted.delete(id);
     }
-    this.changed();
+    this.#emit();
   }
 
   /** The painted geometry of the model mesh `mesh` on the active channel. */

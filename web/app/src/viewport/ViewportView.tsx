@@ -1,5 +1,14 @@
 import type { MovesView, Scene, Toolpaths, ViewColors } from "@ares-slicer/wasm";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { ToolpathFilter } from "./toolpathMesh";
 import { cutAvailability } from "../state/cutOps";
 import { selectObject } from "../state/actions";
@@ -407,6 +416,10 @@ export function ViewportView({
     return () => viewport.detach();
   }, [viewport, shown]);
 
+  const paintedCount = useSyncExternalStore(
+    (notify) => (viewport ? viewport.painted.subscribe(notify) : () => undefined),
+    () => (viewport && viewerProbesEnabled() ? viewport.painted.triangleCount() : 0),
+  );
   const instances = useMemo(() => instancesProbe(scene), [scene]);
   const textureProbe = useMemo(
     () =>
@@ -429,6 +442,7 @@ export function ViewportView({
       data-texture-preview={textureProbe}
       data-texture-previewing={texturePreviewing ? "" : undefined}
       data-texture-fast-ready={textureHeight ? "" : undefined}
+      data-painted={viewerProbesEnabled() && paintedCount > 0 ? String(paintedCount) : undefined}
     >
       <div className="viewport-canvas" ref={host} data-testid="viewport" />
       <ViewCube
