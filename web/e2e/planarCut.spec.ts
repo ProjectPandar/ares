@@ -321,7 +321,14 @@ for (const [half, choice, mode, placement] of tiltedCases) {
           ),
         ).toEqual([[nativeVolume.mesh_sha1_f32le_indices_u32le]]);
         await loadSolid(page, saved);
-        sliceReferences = lanes.map((lane) => orcaPlate(saved, 1, lane));
+        // The window grounds the objects of an opened project (`ensure_on_bed(true)`, Plater.cpp:10019,
+        // Model.cpp:1909-1934) and the command line does not, so it gets the project the reopened session saves.
+        const grounded = info.outputPath("ares-grounded.3mf");
+        writeFileSync(grounded, Uint8Array.from(await call<number[]>(page, "saveProject")));
+        const [{ buildMatrix, volumes: groundedVolumes }] = await exportedGeometry(page, grounded);
+        const [{ positions, matrix }] = groundedVolumes;
+        expect(cutZBounds(positions, matrix, buildMatrix, cutFrame).bed[0]).toBeCloseTo(0, 6);
+        sliceReferences = lanes.map((lane) => orcaPlate(grounded, 1, lane));
       }
       const gcode = await call<string>(page, "slice", 1);
       writeFileSync(info.outputPath("ares.gcode"), gcode);
