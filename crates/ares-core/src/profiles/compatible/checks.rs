@@ -192,7 +192,8 @@ pub(in crate::profiles) fn selection_library_exclusion_positions(
     }
     catalog
         .selectable_positions(ProfileKind::Filament)
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|&position| {
             let Ok(candidate) = Candidate::load(catalog, position) else {
                 return false;
