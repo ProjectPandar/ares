@@ -219,20 +219,8 @@ impl Rgba {
         let r = f64::from(self.r) / 255.0;
         let g = f64::from(self.g) / 255.0;
         let b = f64::from(self.b) / 255.0;
-        let maxc = if r >= g && r >= b {
-            r
-        } else if g >= b {
-            g
-        } else {
-            b
-        };
-        let minc = if r <= g && r <= b {
-            r
-        } else if g <= b {
-            g
-        } else {
-            b
-        };
+        let maxc = r.max(g).max(b);
+        let minc = r.min(g).min(b);
         let delta = maxc - minc;
         let mut h = 0.0;
         let mut s = 0.0;
