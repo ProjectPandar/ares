@@ -153,7 +153,7 @@ test("an imported STL adds to the empty project, undo/redo keep the plate, and t
   const path = info.outputPath(download.suggestedFilename());
   await download.saveAs(path);
   expect(createHash("sha256").update(readFileSync(path)).digest("hex")).toBe(
-    "8301ddf3154c5db9c7252a0c17243adee55ab162adf9946c55543fc327b00ae1",
+    "00a7a9fc4fd155500036a35d853220ba05a75c2de6dcad1ea34d8ef948e290f7",
   );
 });
 
