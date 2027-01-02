@@ -40,6 +40,10 @@ tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [[test]]
+name = "texture_visible"
+path = "tests/texture_visible.rs"
+
+[[test]]
 name = "model_file"
 path = "tests/model_file.rs"
 
