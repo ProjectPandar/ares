@@ -161,6 +161,8 @@ own G-code carries, which is the command line's answer for the project the plate
 recorded beside it as the session's own answer, which for an all-empty project is not the same text and is not the
 oracle (`OrcaSlicer.cpp:2775-2779`, applied at `:3190-3193`).
 
+A probe project entry may carry `path` instead of `options`/`version`: the probe then reads the file with the original's `Model::read_from_archive` and calls `PresetBundle::load_project_embedded_presets` with the loader's `project_presets` before `load_config_model`, in the window's `Plater::priv::load_files` order, so the project's own presets are present when the session steps run.
+
 The declared adjustments:
 
 - `web/e2e/platerExport.ts:94-109` `withoutCliGroups` drops the group lines the Native CLI prints for a config that

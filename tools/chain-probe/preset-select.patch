@@ -62,12 +62,15 @@
      if (filament_color) {
 --- /dev/null
 +++ b/src/PresetSelectProbe.hpp
-@@ -0,0 +1,350 @@
+@@ -0,0 +1,380 @@
 +#ifndef ARES_PRESET_SELECT_PROBE_HPP
 +#define ARES_PRESET_SELECT_PROBE_HPP
 +
 +#include "PresetSelectAmsProbe.hpp"
 +#include "libslic3r/AppConfig.hpp"
++#include "libslic3r/Format/ProjectStrategy.hpp"
++#include "libslic3r/Format/bbs_3mf.hpp"
++#include "libslic3r/Model.hpp"
 +#include "libslic3r/PresetBundle.hpp"
 +#include "libslic3r/Utils.hpp"
 +#include "libslic3r_version.h"
@@ -345,16 +348,42 @@
 +        set_resources_dir(request.at("resources_directory").get<std::string>());
 +    active = true;
 +    for (const Json &project : request.at("projects")) {
-+        DynamicPrintConfig combined = DynamicPrintConfig::full_print_config();
-+        for (auto it = project.at("options").begin(); it != project.at("options").end(); ++it)
-+            combined.set_deserialize_strict(it.key(), it.value().get<std::string>());
-+        const std::string filename = project.at("filename").get<std::string>();
++        const bool from_path = project.contains("path");
++        const std::string filename = from_path ? project.at("path").get<std::string>()
++                                               : project.at("filename").get<std::string>();
++        DynamicPrintConfig combined;
++        Semver             version;
++        if (from_path) {
++            DynamicPrintConfig config_loaded;
++            ConfigSubstitutionContext config_substitutions{ForwardCompatibilitySubstitutionRule::Enable};
++            En3mfType                 file_type = En3mfType::From_BBS;
++            PlateDataPtrs             plate_data;
++            std::vector<Preset *>     project_presets;
++            Model model = Model::read_from_archive(
++                filename, &config_loaded, &config_substitutions, file_type,
++                LoadStrategy::LoadModel | LoadStrategy::LoadConfig | LoadStrategy::CheckVersion |
++                    LoadStrategy::LoadAuxiliary,
++                &plate_data, &project_presets, &version, nullptr);
++            (void) model;
++            if (!project_presets.empty())
++                presets.load_project_embedded_presets(project_presets, ForwardCompatibilitySubstitutionRule::Enable);
++            for (Preset *preset : project_presets)
++                delete preset;
++            for (PlateData *plate : plate_data)
++                delete plate;
++            combined.apply(static_cast<const ConfigBase &>(FullPrintConfig::defaults()));
++            combined += std::move(config_loaded);
++        } else {
++            combined = DynamicPrintConfig::full_print_config();
++            for (auto it = project.at("options").begin(); it != project.at("options").end(); ++it)
++                combined.set_deserialize_strict(it.key(), it.value().get<std::string>());
++            version = Semver(project.at("version").get<std::string>());
++        }
 +        if (!boost::algorithm::iends_with(filename, ".3mf"))
 +            throw std::runtime_error("preset-select probe requires a 3MF filename");
 +        const Json imported = config(combined);
 +        materialized = Json::array();
-+        presets.load_config_model(filename, std::move(combined),
-+                                  Semver(project.at("version").get<std::string>()));
++        presets.load_config_model(filename, std::move(combined), version);
 +        GUI::sync_loaded_project_filament_config(presets.project_config);
 +        on_printer_loaded(presets);
 +        Json record = {{"filename", filename}, {"imported", imported},
@@ -386,6 +415,7 @@
 +        Json request;
 +        input >> request;
 +        set_data_dir(request.at("data_directory").get<std::string>());
++        set_temporary_dir(request.at("data_directory").get<std::string>() + "/tmp");
 +        Json result = {{"upstream", "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a"}};
 +        if (request.contains("ams_sync")) {
 +            if (request.contains("projects"))
