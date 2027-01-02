@@ -14,7 +14,8 @@ const packageSpecs =
 const desktop = {
   browserName: "chromium" as const,
   viewport: { width: 1600, height: 900 },
-  launchOptions: chromium,
+  // Chrome reads and suggests file names in the locale's encoding, and the CI image runs with LC_ALL=C.
+  launchOptions: { ...chromium, env: { ...process.env, LC_ALL: "C.UTF-8" } },
 };
 
 export default defineConfig({
