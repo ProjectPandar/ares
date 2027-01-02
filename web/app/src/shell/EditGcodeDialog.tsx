@@ -57,19 +57,15 @@ export function EditGcodeDialog() {
     if (!prompt || !defs) return;
     let stale = false;
     void (async () => {
-      try {
-        const loaded = await loadEditGcodeTree(prompt.key, defs, configKeys);
-        if (stale) return;
-        setTree(loaded);
-        const next: Record<string, boolean> = {};
-        initialExpanded(loaded, next);
-        setExpanded(next);
-        setSelectedId(null);
-        setSearch("");
-        savedExpanded.current = null;
-      } catch {
-        if (!stale) setTree([]);
-      }
+      const loaded = await loadEditGcodeTree(prompt.key, defs, configKeys);
+      if (stale) return;
+      setTree(loaded);
+      const next: Record<string, boolean> = {};
+      initialExpanded(loaded, next);
+      setExpanded(next);
+      setSelectedId(null);
+      setSearch("");
+      savedExpanded.current = null;
     })();
     return () => {
       stale = true;
@@ -103,9 +99,7 @@ export function EditGcodeDialog() {
     const result = await slicer.insertCustomGcodePlaceholder(editor.value, cursor, node.text);
     editor.focus();
     editor.setSelectionRange(cursor, cursor);
-    if (!document.execCommand("insertText", false, result.inserted)) {
-      editor.setRangeText(result.inserted, cursor, cursor, "end");
-    }
+    document.execCommand("insertText", false, result.inserted);
     setEditorValue(editor.value);
     editor.setSelectionRange(result.selectionStart, result.selectionEnd);
   };

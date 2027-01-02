@@ -83,6 +83,9 @@
   & .dialog-body.project-preset-warning {
     white-space: pre-wrap;
   }
+  & .dialog-body.message-text {
+    white-space: pre-wrap;
+  }
   & .dialog-body > :first-child {
     margin-top: 0;
   }
