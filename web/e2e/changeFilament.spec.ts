@@ -104,6 +104,18 @@ test("Prepare offers Default for a parameter modifier but not for a normal part"
   await page.getByRole("menuitem", { name: "Change Filament", exact: true }).click();
   await page.getByRole("menuitem", { name: "Default", exact: true }).click();
   await expect(page.getByRole("menu", { name: "Object menu" })).toHaveCount(0);
+
+  const rows = tree.getByRole("treeitem");
+  await rows.filter({ hasText: "epsilon-modifier" }).click();
+  await rows
+    .filter({ hasText: "cube10.stl" })
+    .last()
+    .click({ modifiers: ["Control"] });
+  await tree.getByText("epsilon-modifier", { exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set Filament for selected items", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Filament 2:/ }).click();
+  await expect(rows.filter({ hasText: "cube10.stl" }).last().getByRole("img", { name: "Filament 2" })).toBeVisible();
+  await expect(rows.filter({ hasText: "epsilon-modifier" }).getByRole("img", { name: "Filament 2" })).toBeVisible();
 });
 
 test("the filament cell edits only its row and slices like the assigned project", async ({ page }, info) => {
