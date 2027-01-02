@@ -74,6 +74,8 @@ mod plate_delete_all;
 mod plate_filament_edits;
 #[path = "plater_plate_offset.rs"]
 mod plate_offset;
+#[path = "plate_print_settings.rs"]
+mod plate_print_settings;
 #[path = "plater_primitives.rs"]
 mod primitives;
 #[path = "plater_primitives_parts.rs"]
