@@ -275,6 +275,9 @@
     background: var(--panel-raised);
   }
 }
+.object-row.drop-target {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
 .object-row.selected {
   background: var(--accent-checked);
   color: var(--text);
@@ -796,4 +799,32 @@
 }
 .object-layer-range {
   padding-left: 60px;
+}
+.object-variable-height {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+.object-variable-height .orca-icon {
+  width: 16px;
+  height: 16px;
+}
+@media (hover: hover) {
+  .object-variable-height:hover {
+    background: var(--panel-sunken);
+  }
+}
+@media (pointer: coarse) {
+  .object-variable-height {
+    width: 44px;
+    height: 44px;
+  }
 }

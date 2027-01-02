@@ -226,7 +226,7 @@ async fn idex_reserved_zone_blocks_validation_and_slice() {
     );
 
     let slice = slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: None,
             overrides: &overrides,
@@ -253,7 +253,7 @@ async fn idex_tower_is_not_printed_for_a_one_colour_plate() {
 
 #[tokio::test]
 async fn prime_tower_outside_comes_from_the_finished_slice() {
-    let session = PlaterSession::load(one_instance_two_extruder()).unwrap();
+    let mut session = PlaterSession::load(one_instance_two_extruder()).unwrap();
     let overrides = ConfigOverrides::from_json(
         br#"{"print_sequence":"by layer","wipe_tower_x":"200","wipe_tower_y":"50","wipe_tower_rotation_angle":"0","extruder_printable_area":["0x0,10x0"],"extruder_printable_height":["200"]}"#,
     )
@@ -261,7 +261,7 @@ async fn prime_tower_outside_comes_from_the_finished_slice() {
     let live = validate_plater_outcome(&session, &overrides).await;
     assert!(live.placement.is_empty(), "{:?}", live.placement);
     let sliced = slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: None,
             overrides: &overrides,

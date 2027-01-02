@@ -100,6 +100,8 @@ test("the Preferences dialog stores theme, STEP defaults and Control values", as
   await dialog.getByRole("spinbutton", { name: "STEP importing: linear deflection" }).fill("0.02");
   await dialog.getByRole("spinbutton", { name: "STEP importing: angle deflection" }).fill("0.3");
   await dialog.getByRole("checkbox", { name: "STEP importing: Split into multiple objects" }).check();
+  await expect(dialog.getByLabel("Quality level for Draco export", { exact: true })).toHaveValue("0");
+  await dialog.getByLabel("Quality level for Draco export", { exact: true }).fill("8");
   await dialog.getByRole("tab", { name: "Control", exact: true }).click();
   await dialog.getByRole("combobox", { name: "Auto flush after changing..." }).selectOption({ label: "Color" });
   await page.keyboard.press("Escape");
@@ -109,9 +111,14 @@ test("the Preferences dialog stores theme, STEP defaults and Control values", as
       const config = JSON.parse(localStorage.getItem("ares.config")!) as {
         theme: string;
         stepImport: { linearDeflection: number; angleDeflection: number; splitCompound: boolean };
-        preferences: { autoCalculateFlush: string };
+        preferences: { autoCalculateFlush: string; drcBits: number };
       };
-      return { ...config.stepImport, theme: config.theme, autoFlush: config.preferences.autoCalculateFlush };
+      return {
+        ...config.stepImport,
+        theme: config.theme,
+        autoFlush: config.preferences.autoCalculateFlush,
+        drcBits: config.preferences.drcBits,
+      };
     }),
   ).toEqual({
     linearDeflection: 0.02,
@@ -119,6 +126,7 @@ test("the Preferences dialog stores theme, STEP defaults and Control values", as
     splitCompound: true,
     theme: "light",
     autoFlush: "color change",
+    drcBits: 8,
   });
   await page.reload();
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
@@ -128,8 +136,36 @@ test("the Preferences dialog stores theme, STEP defaults and Control values", as
   await expect(dialog.getByRole("spinbutton", { name: "STEP importing: linear deflection" })).toHaveValue("0.02");
   await expect(dialog.getByRole("spinbutton", { name: "STEP importing: angle deflection" })).toHaveValue("0.3");
   await expect(dialog.getByRole("checkbox", { name: "STEP importing: Split into multiple objects" })).toBeChecked();
+  await expect(dialog.getByLabel("Quality level for Draco export", { exact: true })).toHaveValue("8");
   await dialog.getByRole("tab", { name: "Control", exact: true }).click();
   await expect(dialog.getByRole("combobox", { name: "Auto flush after changing..." })).toHaveValue("color change");
+});
+
+test("Draco export quality accepts typed digits, clamps on Enter and keeps 0 lossless", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  const dialog = await openPreferences(page);
+  const draco = dialog.getByLabel("Quality level for Draco export", { exact: true });
+  const stored = () =>
+    page.evaluate(
+      () =>
+        (JSON.parse(localStorage.getItem("ares.config")!) as { preferences: { drcBits: number } }).preferences.drcBits,
+    );
+  await expect(draco).toHaveValue("0");
+  await draco.fill("");
+  await draco.pressSequentially("12");
+  await expect(draco).toHaveValue("12");
+  await expect.poll(stored).toBe(12);
+  await draco.fill("");
+  await draco.pressSequentially("5");
+  await draco.press("Enter");
+  await expect(draco).toHaveValue("8");
+  await expect.poll(stored).toBe(8);
+  await draco.fill("");
+  await draco.pressSequentially("0");
+  await expect(draco).toHaveValue("0");
+  await expect.poll(stored).toBe(0);
 });
 
 test("Auto flush Color recalculates colours but not printer or filament changes", async ({ page }) => {

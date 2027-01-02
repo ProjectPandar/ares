@@ -135,7 +135,7 @@ fn box_mesh(sx: f64, sy: f64, sz: f64) -> MeshData {
     MeshData { verts, tris }
 }
 
-fn build_two_plate_overhang_3mf() -> Vec<u8> {
+pub(crate) fn build_two_plate_overhang_3mf() -> Vec<u8> {
     let mut base = zip::ZipArchive::new(Cursor::new(BASE_3MF)).unwrap();
     let mut settings_bytes = Vec::new();
     base.by_name("Metadata/project_settings.config")

@@ -109,9 +109,8 @@ pub(crate) fn load_input(
     let mut project = match input {
         Input::Bytes(bytes, filename) => match crate::InputFormat::detect(bytes) {
             crate::InputFormat::Step => {
-                let meshes =
-                    crate::step::load_step_meshes(bytes, crate::CadImportOptions::default())
-                        .map_err(SliceError::model_read)?;
+                let meshes = crate::step::read_step(bytes, crate::CadImportOptions::default())
+                    .map_err(SliceError::model_read)?;
                 let (volumes, ground_z) = crate::cad::build_cad_volumes(filename, meshes)
                     .map_err(SliceError::model_read)?;
                 Project::from_cad_volumes(filename, volumes, ground_z, settings, raw)

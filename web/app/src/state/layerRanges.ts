@@ -1,7 +1,7 @@
 import { mixedSublayerWarningSuppressed } from "../shell/MixedSublayerDialog";
 import { applyLayout } from "./plates";
+import { editedProcessValue } from "./editedProcess";
 import { useApp } from "./store";
-import { tabValues } from "./typedSettings";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 export type LayerRangeSelection =
@@ -74,18 +74,12 @@ export function clearLayerRangeHint() {
 }
 
 /** Object menu Add -> Height Range Modifier (`ObjectList::layers_editing`). */
-function mixedSublayerEnabled() {
-  const { scene, typedSettings, overrides, processDraft } = useApp.getState();
-  const settings = scene?.settings;
-  if (!settings) return false;
-  const values = typedSettings ? tabValues(settings, typedSettings, "process") : settings.process;
-  const value =
-    overrides.enable_mixed_color_sublayer ??
-    processDraft.enable_mixed_color_sublayer ??
-    values.enable_mixed_color_sublayer;
+export function mixedSublayerEnabled() {
+  const value = editedProcessValue(useApp.getState(), "enable_mixed_color_sublayer");
   return value === true || value === 1 || value === "1" || value === "true";
 }
 
+/** Object menu Add -> Height Range Modifier (`ObjectList::layers_editing`). */
 export async function addHeightRangeModifier(objectId: number) {
   const { plater, scene, currentPlate, slice } = useApp.getState();
   const index = objectIndex(objectId);

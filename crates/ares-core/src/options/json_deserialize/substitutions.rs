@@ -13,9 +13,7 @@ mod metadata;
 mod nested;
 mod nil_vector;
 pub(crate) use error::EmbeddedLoadError;
-use interrupted::{
-    interrupted_floats_or_percents_value, interrupted_numeric_value, interrupted_vector_value,
-};
+use interrupted::{interrupted_numeric_value, interrupted_vector_value};
 use nested::{
     NestedOutcome, has_mixed_element_types, nested_array_outcome, normalize_valid_vector,
     valid_str_array,
@@ -97,11 +95,6 @@ pub(crate) fn load_embedded_values(
         }
         if let Some(prefix) = interrupted_vector_value(definition, value)? {
             *value = prefix;
-            interrupted_at = Some(definition.key);
-            break;
-        }
-        if let Some(partial) = interrupted_floats_or_percents_value(definition, value)? {
-            *value = partial;
             interrupted_at = Some(definition.key);
             break;
         }

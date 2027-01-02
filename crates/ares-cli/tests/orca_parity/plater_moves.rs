@@ -22,7 +22,7 @@ fn plater_move_with_drop_slices_like_native() {
         )
         .unwrap();
     assert_eq!(offset(&session, 0), [145.0, 95.5, 5.0]);
-    assert_plate_like_native("move", &session, 1);
+    assert_plate_like_native("move", &mut session, 1);
 }
 
 #[test]
@@ -34,7 +34,7 @@ fn plater_move_to_second_plate_slices_like_native() {
     let plates = session.plates();
     assert!(plates[0].instances.is_empty());
     assert_eq!(plates[1].instances, vec![(0, 0), (1, 0)]);
-    assert_plate_like_native("second-plate", &session, 2);
+    assert_plate_like_native("second-plate", &mut session, 2);
 }
 
 #[test]
@@ -52,7 +52,7 @@ fn plater_add_and_delete_plates_slices_like_native() {
     assert_eq!(plates.len(), 2);
     assert_eq!(plates[0].instances, vec![(0, 0)]);
     assert_eq!(offset(&session, 0), [110.0, 110.0, 5.0]);
-    assert_plate_like_native("plates", &session, 1);
+    assert_plate_like_native("plates", &mut session, 1);
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn plater_delete_plate_keeps_custom_gcodes_by_index_like_native() {
     assert!(session.delete_plate(0));
     assert_eq!(session.plates()[0].instances, vec![(1, 0)]);
     assert_eq!(offset(&session, 1), [110.0, 110.0, 5.0]);
-    assert_plate_like_native("custom-gcodes-by-index", &session, 1);
+    assert_plate_like_native("custom-gcodes-by-index", &mut session, 1);
 }
 
 #[test]
@@ -78,5 +78,5 @@ fn plater_center_across_plates_slices_like_native() {
     session.center_objects(&[0]).unwrap();
     assert!(session.plates()[0].instances.is_empty());
     assert_eq!(session.plates()[1].instances, vec![(0, 0), (1, 0)]);
-    assert_plate_like_native("center-across-plates", &session, 2);
+    assert_plate_like_native("center-across-plates", &mut session, 2);
 }

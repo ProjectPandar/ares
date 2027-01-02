@@ -31,7 +31,7 @@ pub(super) fn duration(seconds: f64) -> String {
 
 /// `Utils.hpp:573–642`: shorten `get_time_dhms`; round to minutes only
 /// when the duration already contains days or hours.
-pub(super) fn short_duration(seconds: f64) -> String {
+pub(in crate::project_slice::gcode_emit) fn short_duration(seconds: f64) -> String {
     if !seconds.is_finite() {
         return format!("{}", i32::MIN);
     }

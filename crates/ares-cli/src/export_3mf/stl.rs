@@ -120,6 +120,15 @@ pub(super) async fn export_stl(
     slice_options: ExportSliceOptions<'_>,
 ) -> Result<Result<Vec<u8>, SliceError>, CliFailure> {
     let log = std::cell::RefCell::new(log);
+    match ares_core::Project::cli_palette_diagnostics_for_settings(
+        presets.settings,
+        presets.filaments,
+        presets.loaded_sources,
+        overrides,
+    ) {
+        Ok(events) => log.borrow_mut().saved_project_diagnostics(events),
+        Err(error) => return Ok(Err(error)),
+    }
     let directory = gate.directory;
     let log_gcode =
         |event: ares_core::GCodeDiagnostic<'_>| log.borrow_mut().gcode_diagnostic(directory, event);
@@ -277,11 +286,14 @@ pub(super) async fn export_stl(
         )?;
     }
     crate::slice_cache::export(
-        slice_options.export_slicedata,
-        1,
-        slice_options.report,
-        sliced_plate,
-        slice_options.tab_slicedata,
+        (
+            slice_options.export_slicedata,
+            1,
+            slice_options.report,
+            sliced_plate,
+            slice_options.tab_slicedata,
+        ),
+        *log.borrow_mut(),
     )?;
     slice_options.pipe.plate_finished();
     let repair_offset = processed

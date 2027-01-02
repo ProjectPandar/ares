@@ -68,22 +68,14 @@ impl PlaterSession {
         clipboard: &mut Clipboard,
     ) -> Result<(), SliceError> {
         self.copy_objects(selection, clipboard)?;
-        self.delete_selection(selection)
-    }
-
-    /// `Selection::erase` (`Selection.cpp:1893-1996`) for whole instances: remove every selected
-    /// instance highest index first; an object whose every instance is selected goes whole.
-    pub fn delete_selection(&mut self, selection: &[(usize, usize)]) -> Result<(), SliceError> {
-        let selected = self.selected_instance_groups(selection)?;
-        for (object, instances) in selected.into_iter().rev() {
-            if instances.len() == self.project.objects()[object].instances().len() {
-                self.delete_object(object)?;
-                continue;
-            }
-            for instance in instances.into_iter().rev() {
-                self.delete_instance(object, instance)?;
+        let mut triples = Vec::new();
+        for &(object, instance) in selection {
+            let volumes = self.project.objects()[object].volumes().len();
+            for volume in 0..volumes {
+                triples.push((object, instance, volume));
             }
         }
+        self.delete_selection(&triples)?;
         Ok(())
     }
 

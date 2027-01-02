@@ -291,7 +291,7 @@ test("saved project and exported G-code names drop the new endings", async ({ pa
     page.waitForEvent("download"),
     page.getByRole("navigation").getByRole("button", { name: "Export G-code file", exact: true }).click(),
   ]);
-  expect(gcode.suggestedFilename()).toBe("my.model_plate_1.gcode");
+  expect(gcode.suggestedFilename()).toMatch(/^my\.model_0\.2mm_PLA_Generic Klipper Printer_(?:<1s|\d+[dhms])+\.gcode$/);
 });
 
 test("damaged, empty and unknown files report the original errors and leave the plate empty", async ({ page }) => {

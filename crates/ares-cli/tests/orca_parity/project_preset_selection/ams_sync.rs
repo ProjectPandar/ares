@@ -68,7 +68,12 @@ fn compare(label: &str, catalog: &Value, fixture: &Value) -> Result<(), String> 
         .expect("observer must support the AMS action");
     let result = invoke(catalog, fixture);
     write_json(&root.join("ares.json"), &json!(result));
-    let result = result?;
+    let mut result = result?;
+    // The page uses the slots to recalculate; the native AMS state has no such field.
+    result
+        .as_object_mut()
+        .unwrap()
+        .remove("flush_recalculation_slots");
     let notices: Vec<_> = native["notices"]
         .as_array()
         .unwrap()

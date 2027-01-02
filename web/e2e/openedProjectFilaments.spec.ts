@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { downloadProject } from "./saveProjectSupport";
+import { importPresets } from "./importPresets";
 
 test.use({ firstRunConfig: false });
 
@@ -385,7 +386,7 @@ test("opening an X2D project under a user copy of its base printer keeps the pro
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   await expect(printer).toHaveAttribute("title", "Bambu Lab X2D 0.4 nozzle", { timeout: 60_000 });
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
-  await page.getByTestId("preset-import-input").setInputFiles(user);
+  await importPresets(page, user);
   await printer.click();
   await page
     .getByRole("listbox", { name: "Printer preset", exact: true })

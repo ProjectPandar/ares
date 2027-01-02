@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { customOnlyLane } from "./customOnlyOracle";
 import { oraclePath } from "./oracleEnv";
-import { normalize } from "./orcaGcode";
+import { normalize, WINDOW_AMS_COUNTS } from "./orcaGcode";
 import { withoutCliGroups } from "./platerExport";
 import { type NativeSelection, nativeSelection, PROJECT_CONFIG, presetSelectProbe } from "./presetSelectOracle";
 import {
@@ -212,8 +212,14 @@ export function runOrcaPlate(
   leg: "official" | "seeded",
   work: string,
   lane: Record<string, string> = {},
+  ensureOnBed = false,
 ) {
-  runOrca(["--slice", String(plate), "--outputdir", work, project], leg, work, lane);
+  runOrca(
+    ["--slice", String(plate), "--outputdir", work, ...(ensureOnBed ? ["--ensure-on-bed"] : []), project],
+    leg,
+    work,
+    lane,
+  );
 }
 
 /**
@@ -337,6 +343,7 @@ export function orcaPlate(
   leg: "official" | "seeded",
   opened?: string,
   installed: "all" | "custom" = "all",
+  ensureOnBed = false,
 ): string | null {
   const official = orcaPlateReference("official");
   const replay = orcaPlateReference("seeded");
@@ -357,10 +364,14 @@ export function orcaPlate(
     leg,
     work,
     installed === "custom" ? customOnlyLane(leg, (leg === "official" ? official : replay)!) : {},
+    ensureOnBed,
   );
   const gcode = readFileSync(`${work}plate_${plate}.gcode`, "utf8");
   writeFileSync(oracleGcode(project, plate, leg), gcode);
-  const native = normalize(gcode, "OrcaSlicer");
+  const native = normalize(gcode, "OrcaSlicer").replace(
+    /^; extruder_ams_count = .*$/m,
+    `; extruder_ams_count = ${WINDOW_AMS_COUNTS}`,
+  );
   return selection ? withoutCliGroups(withSelectedPresets(native, selection), selection) : native;
 }
 

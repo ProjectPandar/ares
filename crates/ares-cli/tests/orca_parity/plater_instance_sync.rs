@@ -95,7 +95,7 @@ fn plater_turned_copy_tilts_about_its_own_axis_like_native() {
         &[LONG_X, about_y(90.0), about_z(90.0)],
         [130.0, 110.0, 10.0],
     );
-    assert_plate_like_native("sync-tilt-turned-copy", &session, 1);
+    assert_plate_like_native("sync-tilt-turned-copy", &mut session, 1);
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn plater_tilting_a_turned_copy_tilts_the_unturned_one_like_native() {
         [90.0, 110.0, 10.0],
     );
     assert_copy(&session, 1, &[LONG_X, about_y(-90.0)], [130.0, 110.0, 10.0]);
-    assert_plate_like_native("sync-tilt-from-turned-copy", &session, 1);
+    assert_plate_like_native("sync-tilt-from-turned-copy", &mut session, 1);
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn plater_lowering_one_copy_lowers_the_other_like_native() {
     session.translate_instance(0, 0, [0.0, 0.0, -2.0]).unwrap();
     assert_copy(&session, 0, &[], [90.0, 110.0, 3.0]);
     assert_copy(&session, 1, &[], [130.0, 110.0, 3.0]);
-    assert_plate_like_native("sync-lower", &session, 1);
+    assert_plate_like_native("sync-lower", &mut session, 1);
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn plater_moving_two_of_three_copies_keeps_the_third_at_their_height_like_native
     assert_copy(&session, 0, &[], [95.0, 110.0, 3.0]);
     assert_copy(&session, 1, &[], [135.0, 110.0, 3.0]);
     assert_copy(&session, 2, &[], [110.0, 150.0, 3.0]);
-    assert_plate_like_native("sync-lower-two-of-three", &session, 1);
+    assert_plate_like_native("sync-lower-two-of-three", &mut session, 1);
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn plater_turning_two_of_three_copies_leaves_the_third_like_native() {
     assert_copy(&session, 0, &[about_z(90.0)], [110.0, 90.0, 5.0]);
     assert_copy(&session, 1, &[about_z(90.0)], [110.0, 130.0, 5.0]);
     assert_copy(&session, 2, &[], [110.0, 150.0, 5.0]);
-    assert_plate_like_native("sync-turn-two-of-three", &session, 1);
+    assert_plate_like_native("sync-turn-two-of-three", &mut session, 1);
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn plater_tilting_two_of_three_copies_tilts_the_third_like_native() {
         &[LONG_Y, about_x(90.0), about_z(90.0)],
         [110.0, 150.0, 10.0],
     );
-    assert_plate_like_native("sync-tilt-two-of-three", &session, 1);
+    assert_plate_like_native("sync-tilt-two-of-three", &mut session, 1);
 }
 
 #[test]
@@ -194,7 +194,7 @@ fn plater_mirroring_one_copy_mirrors_a_turned_one_like_native() {
         &[LONG_X, MIRROR_X, about_z(90.0)],
         [130.0, 110.0, 5.0],
     );
-    assert_plate_like_native("sync-mirror-turned-copy", &session, 1);
+    assert_plate_like_native("sync-mirror-turned-copy", &mut session, 1);
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn plater_laying_one_copy_on_a_face_lays_the_other_like_native() {
         &[LONG_X, about_y(90.0), about_z(90.0)],
         [130.0, 110.0, 10.0],
     );
-    assert_plate_like_native("sync-lay-on-face", &session, 1);
+    assert_plate_like_native("sync-lay-on-face", &mut session, 1);
 }
 
 #[test]

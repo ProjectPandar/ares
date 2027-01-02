@@ -48,8 +48,8 @@ fn duplicate_current_plate_copies_objects_shifts_them_and_slices_like_native() {
         assert!((copied[2] - before[2]).abs() < 1e-6);
     }
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reopened = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native("duplicate-plate", &reopened, saved, 3);
+    let mut reopened = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native("duplicate-plate", &mut reopened, saved, 3);
 }
 
 #[test]
@@ -128,13 +128,13 @@ fn rename_object_and_part_update_names_and_saved_project() {
     );
     assert!(!session.rename_part(0, 0, "Renamed Part").unwrap());
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reopened = PlaterSession::load(saved.clone()).unwrap();
+    let mut reopened = PlaterSession::load(saved.clone()).unwrap();
     assert_eq!(reopened.project().objects()[0].name(), "Renamed Object");
     assert_eq!(
         reopened.project().objects()[0].volumes()[0].name(),
         "Renamed Part"
     );
-    assert_oracle_like_native("rename-object-part", &reopened, saved, 1);
+    assert_oracle_like_native("rename-object-part", &mut reopened, saved, 1);
 
     let mut multi = load(COMPOUND);
     assert!(multi.rename_object(0, "Multi").unwrap());
@@ -273,7 +273,10 @@ fn invalidate_cut_clears_cut_identity_and_saved_cut_information() {
     );
 }
 
-fn slice_plate_with_plate_name_templates(session: &PlaterSession, plate: u32) -> (String, String) {
+fn slice_plate_with_plate_name_templates(
+    session: &mut PlaterSession,
+    plate: u32,
+) -> (String, String) {
     let overrides = ConfigOverrides::from_json(
         br#"{"machine_start_gcode":"G90\nM83\nG28\n; PLATE={plate_name}\n","filename_format":"plate_{plate_name}.gcode"}"#,
     )
@@ -306,7 +309,7 @@ fn renamed_added_and_moved_plates_slice_with_their_names() {
     added.select_plate(2).unwrap();
     add_cube(&mut added, "added.stl", [4.0, 4.0, 4.0]);
     assert!(added.rename_plate(2, "Added Plate"));
-    let (gcode, filename) = slice_plate_with_plate_name_templates(&added, 3);
+    let (gcode, filename) = slice_plate_with_plate_name_templates(&mut added, 3);
     assert!(gcode.contains("; PLATE=Added Plate"), "{gcode}");
     assert_eq!(filename, "plate_Added Plate.gcode");
 
@@ -315,11 +318,11 @@ fn renamed_added_and_moved_plates_slice_with_their_names() {
     assert!(moved.rename_plate(0, "Removed Plate"));
     assert!(moved.rename_plate(1, "Moved Plate"));
     assert!(moved.delete_plate(0));
-    let (gcode, filename) = slice_plate_with_plate_name_templates(&moved, 1);
+    let (gcode, filename) = slice_plate_with_plate_name_templates(&mut moved, 1);
     assert!(gcode.contains("; PLATE=Moved Plate"), "{gcode}");
     assert_eq!(filename, "plate_Moved Plate.gcode");
     assert!(moved.rename_plate(0, "Moved Again"));
-    let (gcode, filename) = slice_plate_with_plate_name_templates(&moved, 1);
+    let (gcode, filename) = slice_plate_with_plate_name_templates(&mut moved, 1);
     assert!(gcode.contains("; PLATE=Moved Again"), "{gcode}");
     assert_eq!(filename, "plate_Moved Again.gcode");
 }

@@ -6,6 +6,20 @@ export type MouseDragAction = 0 | 1 | 2;
 export interface PreferencesConfig {
   /** `keep_painting` ("Keep painted feature after mesh change", Preferences.cpp:2376-2377). */
   keepPainting: boolean;
+  /** `auto_slice_after_change` (`AppConfig.cpp:143-147`), default false. */
+  autoSliceAfterChange: boolean;
+  /** `auto_slice_change_delay_seconds`, default 1 second; 0 slices immediately. */
+  autoSliceChangeDelaySeconds: number;
+  /** `remember_print_action` (`AppConfig.cpp:556-557`), default false. */
+  rememberPrintAction: boolean;
+  /** `max_recent_count` (`AppConfig.cpp:628-630`), default 18, clamped 0..999. */
+  maxRecentCount: number;
+  /** `recent_models` (`AppConfig.cpp:632-634`), default off. */
+  recentModels: boolean;
+  /** Indices of the tips already shown (hints.cereal). */
+  shownTips: number[];
+  /** show_hints (AppConfig.cpp:388). */
+  showHints: boolean;
   /** `auto_calculate_flush` (`AppConfig.cpp:536-538`). */
   autoCalculateFlush: AutoCalculateFlush;
   /** `auto_arrange` (`AppConfig.cpp:512-513`). */
@@ -16,6 +30,10 @@ export interface PreferencesConfig {
   enableHighLowTempMixedPrinting: boolean;
   /** `enable_step_mesh_setting` (`AppConfig.cpp:699-706`), default true. */
   enableStepMeshSetting: boolean;
+  /** `drc_bits` (`AppConfig.cpp:394-395`, `Preferences.cpp:1786-1795`): 0 lossless, 8..30 lossy. */
+  drcBits: number;
+  /** `no_warn_when_modified_gcodes` (`Plater.cpp:9590-9607`, `Preferences.cpp:1768`), default false. */
+  noWarnWhenModifiedGcodes: boolean;
   /** `remember_printer_config` (`AppConfig.cpp:544-545`), default true. */
   rememberPrinterConfig: boolean;
   /** `group_filament_presets` (`AppConfig.cpp:548-550`): 0 All, 1 None, 2 By type, 3 By vendor. */
@@ -49,11 +67,20 @@ export interface PreferencesConfig {
 /** `AppConfig::set_defaults` values (`AppConfig.cpp:512-538`). */
 export const DEFAULT_PREFERENCES: PreferencesConfig = {
   keepPainting: false,
+  autoSliceAfterChange: false,
+  autoSliceChangeDelaySeconds: 1,
+  rememberPrintAction: false,
+  maxRecentCount: 18,
+  recentModels: false,
+  shownTips: [],
+  showHints: false,
   autoCalculateFlush: "all",
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
   enableHighLowTempMixedPrinting: false,
   enableStepMeshSetting: true,
+  drcBits: 0,
+  noWarnWhenModifiedGcodes: false,
   rememberPrinterConfig: true,
   groupFilamentPresets: "1",
   previewDefaultViewType: "auto",
@@ -108,6 +135,25 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
       ? (value.autoCalculateFlush as AutoCalculateFlush)
       : DEFAULT_PREFERENCES.autoCalculateFlush;
   if ("keepPainting" in value && typeof value.keepPainting === "boolean") clean.keepPainting = value.keepPainting;
+  if ("autoSliceAfterChange" in value && typeof value.autoSliceAfterChange === "boolean")
+    clean.autoSliceAfterChange = value.autoSliceAfterChange;
+  if ("rememberPrintAction" in value && typeof value.rememberPrintAction === "boolean")
+    clean.rememberPrintAction = value.rememberPrintAction;
+  if ("maxRecentCount" in value)
+    clean.maxRecentCount =
+      Number.isInteger(value.maxRecentCount) &&
+      (value.maxRecentCount as number) >= 0 &&
+      (value.maxRecentCount as number) <= 999
+        ? (value.maxRecentCount as number)
+        : DEFAULT_PREFERENCES.maxRecentCount;
+  if ("recentModels" in value && typeof value.recentModels === "boolean") clean.recentModels = value.recentModels;
+  if ("autoSliceChangeDelaySeconds" in value)
+    clean.autoSliceChangeDelaySeconds =
+      Number.isInteger(value.autoSliceChangeDelaySeconds) &&
+      (value.autoSliceChangeDelaySeconds as number) >= 0 &&
+      (value.autoSliceChangeDelaySeconds as number) <= 2_147_483
+        ? (value.autoSliceChangeDelaySeconds as number)
+        : DEFAULT_PREFERENCES.autoSliceChangeDelaySeconds;
   if ("autoArrange" in value && typeof value.autoArrange === "boolean") clean.autoArrange = value.autoArrange;
   if ("projectLoadBehaviour" in value)
     clean.projectLoadBehaviour = ["load_all", "ask_when_relevant", "always_ask", "load_geometry_only"].includes(
@@ -115,10 +161,22 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
     )
       ? (value.projectLoadBehaviour as ProjectLoadBehaviour)
       : "load_all";
-  for (const key of ["enableHighLowTempMixedPrinting", "enableStepMeshSetting", "rememberPrinterConfig"] as const)
+  for (const key of [
+    "enableHighLowTempMixedPrinting",
+    "enableStepMeshSetting",
+    "rememberPrinterConfig",
+    "noWarnWhenModifiedGcodes",
+  ] as const)
     if (key in value) {
       if (typeof value[key] === "boolean") clean[key] = value[key] as boolean;
     }
+  if ("drcBits" in value) {
+    const bits = value.drcBits;
+    clean.drcBits =
+      Number.isInteger(bits) && (bits === 0 || ((bits as number) >= 8 && (bits as number) <= 30))
+        ? (bits as number)
+        : DEFAULT_PREFERENCES.drcBits;
+  }
   if ("groupFilamentPresets" in value)
     clean.groupFilamentPresets = ["0", "1", "2", "3"].includes(value.groupFilamentPresets as string)
       ? (value.groupFilamentPresets as PreferencesConfig["groupFilamentPresets"])
@@ -161,5 +219,7 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
       clean[key] = [0, 1, 2].includes(value[key] as number)
         ? (value[key] as MouseDragAction)
         : DEFAULT_PREFERENCES[key];
+  if (Array.isArray(value.shownTips))
+    clean.shownTips = value.shownTips.filter((tip): tip is number => Number.isInteger(tip) && (tip as number) >= 0);
   return clean;
 }

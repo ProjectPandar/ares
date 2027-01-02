@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::measure::{Measuring, SurfaceFeature, Vec3};
 use crate::{Point3d, SliceError, Transform3d};
 
-use crate::plater::SelectionScaleMode;
+use crate::plater::SelectionMode;
 
 use super::PlaterSession;
 
@@ -55,7 +55,7 @@ pub(crate) struct MeasureState {
     pub(super) caches: BTreeMap<VolumeKey, VolumeCache>,
     pub(super) selected: [Option<Selection>; 2],
     pub(super) use_inches: bool,
-    pub(super) selection_mode: SelectionScaleMode,
+    pub(super) selection_mode: SelectionMode,
     pub(super) mode: MeasureMode,
     pub(super) assembly_mode: AssemblyMode,
     pub(super) wrong_feature: bool,
@@ -153,7 +153,7 @@ impl PlaterSession {
         &mut self,
         selected: &[u32],
         use_inches: bool,
-        mode: SelectionScaleMode,
+        mode: SelectionMode,
     ) -> Result<String, SliceError> {
         let allowed = parse_selection(&self.project, selected)?;
         self.measure.clear_all();
@@ -169,7 +169,7 @@ impl PlaterSession {
     pub fn measure_set_selection(
         &mut self,
         selected: &[u32],
-        mode: SelectionScaleMode,
+        mode: SelectionMode,
     ) -> Result<String, SliceError> {
         let allowed = parse_selection(&self.project, selected)?;
         self.measure.caches.retain(|key, _| allowed.contains(key));
@@ -182,7 +182,7 @@ impl PlaterSession {
         &mut self,
         selected: &[u32],
         use_inches: bool,
-        mode: SelectionScaleMode,
+        mode: SelectionMode,
     ) -> Result<String, SliceError> {
         let allowed = parse_selection(&self.project, selected)?;
         self.measure.clear_all();
@@ -198,7 +198,7 @@ impl PlaterSession {
     pub fn assemble_set_selection(
         &mut self,
         selected: &[u32],
-        mode: SelectionScaleMode,
+        mode: SelectionMode,
     ) -> Result<String, SliceError> {
         let allowed = parse_selection(&self.project, selected)?;
         self.measure.caches.retain(|key, _| allowed.contains(key));

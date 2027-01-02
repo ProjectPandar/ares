@@ -40,7 +40,7 @@ pub(super) fn validate(
                     }
                     _ => panic!("O14 input record alignment is invariant"),
                 })
-                .collect::<Result<Vec<_>, _>>()?;
+                .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(ValidatedObject { records })
         })
         .collect()

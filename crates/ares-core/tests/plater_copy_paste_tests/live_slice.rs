@@ -20,7 +20,7 @@ use super::*;
 const COMPONENT_OFFSET_PROJECT: &[u8] =
     include_bytes!("../../../../tests/parity/mixed-filament-runtime/painted-gradient.3mf");
 
-fn slice_live(session: &PlaterSession) -> Vec<u8> {
+fn slice_live(session: &mut PlaterSession) -> Vec<u8> {
     tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()
@@ -38,11 +38,11 @@ fn slice_live(session: &PlaterSession) -> Vec<u8> {
         .gcode
 }
 
-fn assert_live_matches_saved(session: &PlaterSession) {
+fn assert_live_matches_saved(session: &mut PlaterSession) {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reloaded = PlaterSession::load(saved).unwrap();
+    let mut reloaded = PlaterSession::load(saved).unwrap();
     let live = slice_live(session);
-    let from_saved = slice_live(&reloaded);
+    let from_saved = slice_live(&mut reloaded);
     assert_eq!(
         live, from_saved,
         "live session slice must match slicing the saved project"
@@ -55,7 +55,7 @@ fn copy_and_paste_of_component_offset_project_slices_live_like_saved() {
     let mut clipboard = Clipboard::default();
     session.copy_objects(&[(0, 0)], &mut clipboard).unwrap();
     session.paste_objects(&clipboard).unwrap();
-    assert_live_matches_saved(&session);
+    assert_live_matches_saved(&mut session);
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn cut_and_paste_of_component_offset_project_slices_live_like_saved() {
     let mut clipboard = Clipboard::default();
     session.cut_objects(&[(0, 0)], &mut clipboard).unwrap();
     session.paste_objects(&clipboard).unwrap();
-    assert_live_matches_saved(&session);
+    assert_live_matches_saved(&mut session);
 }
 
 #[test]
@@ -75,5 +75,5 @@ fn clone_and_arrange_of_component_offset_project_slices_live_like_saved() {
     session
         .clone_objects(&[(0, 0)], 1, Some(arrange), &mut clipboard)
         .unwrap();
-    assert_live_matches_saved(&session);
+    assert_live_matches_saved(&mut session);
 }

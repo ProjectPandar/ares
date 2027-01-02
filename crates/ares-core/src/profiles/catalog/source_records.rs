@@ -82,6 +82,7 @@ impl LoadedPresetSources {
                 source_identity: Some(identity.clone()),
                 direct: true,
                 vendor_parent: None,
+                stored_document: None,
             },
             parent: None,
         });
@@ -253,6 +254,7 @@ impl LoadedPresetSources {
                     source_identity: Some(identity.clone()),
                     direct: true,
                     vendor_parent: None,
+                    stored_document: None,
                 },
                 parent: None,
             });
@@ -299,7 +301,6 @@ pub(in crate::profiles) fn resolved_fields(
     }
     Ok(raw)
 }
-
 impl Default for LoadedPresetSources {
     fn default() -> Self {
         Self::new()

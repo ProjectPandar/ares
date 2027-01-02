@@ -153,6 +153,7 @@ impl PlaterSession {
         &mut self,
         prepared: PreparedGeometry,
     ) -> Result<Vec<usize>, SliceError> {
+        self.clear_calibration();
         if !prepared.questions().is_empty() {
             return Err(SliceError::InvalidInput(
                 "Object too large questions require answers".to_owned(),
@@ -173,6 +174,7 @@ impl PlaterSession {
             auto_drop,
             keep_relative,
         } = batch;
+        self.clear_calibration();
         let build_volume = clipboard_grid::build_volume(self);
         let center = clipboard_grid::center(&build_volume);
         let plate_empty = self

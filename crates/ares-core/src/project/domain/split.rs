@@ -1,7 +1,8 @@
 //! Native `ModelObject::split` and `ModelVolume::split` model mutations.
 
 use super::{
-    Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume, ProjectVolumeType,
+    Point3d, Project, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
+    ProjectVolumeType,
     painting::{SavedPainting, restore_painting},
 };
 use crate::{SliceError, options::OrcaInt};
@@ -18,6 +19,15 @@ use helpers::{
 };
 use instances::shifted_instances;
 pub(crate) use preview::SplitPreview;
+
+/// Connected mesh islands with their local bounding-box centres (`TriangleMesh::split`).
+pub(crate) fn split_islands(mesh: &ProjectMesh) -> Result<Vec<(ProjectMesh, Point3d)>, SliceError> {
+    Ok(split_mesh(mesh)?
+        .into_iter()
+        .filter(|component| component.mesh.triangles().len() >= 3)
+        .map(|component| (component.mesh, component.center))
+        .collect())
+}
 
 impl Project {
     /// `Plater::priv::split_object` answer handling (`Plater.cpp:10382-10391`):
@@ -91,19 +101,19 @@ impl Project {
                 let (new_volume, shift) =
                     split_volume_geometry(volume, component, volume_id, false, false);
                 let mut instances = shifted_instances(&source.instances, shift, object_id)?;
-                let mut import_instances = instances.clone();
-                let mut result = source.clone();
-                result.id = object_id;
-                result.name = name;
-                result.brim_points.clear();
-                result.origin_translation = Point3d::new(0.0, 0.0, 0.0);
-                result.volumes = vec![new_volume];
                 set_split_auto_drop(&mut instances, true);
-                set_split_auto_drop(&mut import_instances, true);
-                result.instances = instances;
-                result.import_instances = import_instances;
-                result.cut_identity = None;
-                result.config_edits.clear();
+                let mut result = ProjectObject::new(
+                    source.source_model_path.clone(),
+                    object_id,
+                    (
+                        name,
+                        String::new(),
+                        source.object_overrides.clone(),
+                        source.region_overrides.clone(),
+                    ),
+                    vec![new_volume],
+                    instances,
+                );
                 apply_split_metadata(&mut result, &source_metadata, &volume_overrides)?;
                 results.push(result);
             }
@@ -156,6 +166,7 @@ impl Project {
                 saved_painting.as_ref(),
                 component.center,
                 None,
+                false,
             )?;
         }
         // `ModelVolume::split` (`Model.cpp:3018`) sets every part's extruder
@@ -276,7 +287,7 @@ fn restore_component_paintings(
         return Ok(());
     }
     for component in components {
-        restore_painting(&mut component.mesh, saved, component.center, None)?;
+        restore_painting(&mut component.mesh, saved, component.center, None, false)?;
     }
     Ok(())
 }

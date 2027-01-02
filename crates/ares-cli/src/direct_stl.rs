@@ -117,6 +117,8 @@ pub(super) async fn run(
     let log_slicedata = validation_warnings.slicedata_fallback();
     let gcode = crate::diagnostics::GcodeRecorder::new(args.outputdir.clone());
     let log_gcode = gcode.callback();
+    let saved_diagnostics = std::cell::RefCell::new(Vec::new());
+    let log_saved = |event| saved_diagnostics.borrow_mut().push(event);
     let ordered_transforms = args.saved_transform.ordered().to_vec();
     let context = crate::custom_gcodes::load_direct_stl(
         context::base(args).with_cli_saved_transforms(&ordered_transforms),
@@ -126,6 +128,7 @@ pub(super) async fn run(
     .with_validation_warning(&mut log_validation_warning)
     .with_cli_slicedata_fallback(&log_slicedata)
     .with_gcode_diagnostic(&log_gcode)
+    .with_saved_project_diagnostic(&log_saved)
     .with_cli_path_conflict_check();
     let mut completed = Vec::new();
     let output_name = std::cell::RefCell::new(None);
@@ -140,6 +143,15 @@ pub(super) async fn run(
         && !mesh
         && args.export_settings.is_none()
     {
+        args.diagnostics.log_cli_palette_diagnostics(
+            crate::diagnostics::CliPaletteDiagnostics {
+                settings: &[],
+                filaments: &[],
+                loaded_sources: None,
+                report: &output,
+            },
+            &args.print_overrides,
+        )?;
         crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if selection > 1 {
             Vec::new()
@@ -170,6 +182,9 @@ pub(super) async fn run(
             }
             gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
+            for event in saved_diagnostics.borrow_mut().drain(..) {
+                args.diagnostics.saved_project_diagnostic(event);
+            }
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
@@ -208,6 +223,17 @@ pub(super) async fn run(
         if args.uptodate && !settings.is_empty() {
             let files = (&*settings, Some(&loaded_sources));
             args.diagnostics.variant_misses(None, files);
+        }
+        if admission.project().is_none() {
+            args.diagnostics.log_cli_palette_diagnostics(
+                crate::diagnostics::CliPaletteDiagnostics {
+                    settings: &settings,
+                    filaments: &filaments,
+                    loaded_sources: Some(&loaded_sources),
+                    report: &output,
+                },
+                &args.print_overrides,
+            )?;
         }
         crate::downward::reject_stl_targets(&args.project_actions, &output, warnings)?;
         if let Some(destination) = args.export_settings.clone() {
@@ -305,6 +331,9 @@ pub(super) async fn run(
             }
             gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
+            for event in saved_diagnostics.borrow_mut().drain(..) {
+                args.diagnostics.saved_project_diagnostic(event);
+            }
             let processed = processed.map_err(|error| {
                 plates::slice_failure(
                     (&args.inputs[0], &output),
@@ -339,7 +368,7 @@ pub(super) async fn run(
                 ),
                 (models, request, system_catalog.as_ref(), selection, context),
                 limit,
-                &mut completed,
+                (&mut completed, &saved_diagnostics),
             );
             gcode.flush(&mut args.diagnostics);
             validation_warnings.flush(&mut args.diagnostics);
@@ -356,7 +385,7 @@ pub(super) async fn run(
             (&mut args.diagnostics, no_check, strict_mode),
             plate,
             (args.export_statistics, timer),
-            &mut completed,
+            (&mut completed, &saved_diagnostics),
         )?;
     }
     plates::export_slicedata(args, &output, &completed)?;

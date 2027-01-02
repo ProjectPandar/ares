@@ -174,7 +174,14 @@ export interface LiveValidationFailure {
 /** True when the live check blocks slicing (`can_slice` / `model_fits`). */
 export function liveValidationHasError(result: ValidationOutcome | undefined): boolean {
   const placement = result?.placement;
-  return Boolean(result?.error || placement?.objectClashed || placement?.leftExtruder || placement?.rightExtruder);
+  return Boolean(
+    result?.error ||
+    placement?.objectClashed ||
+    placement?.leftExtruder ||
+    placement?.rightExtruder ||
+    placement?.plate?.filamentPrintable ||
+    placement?.plate?.mixedFilamentBrokenUsed,
+  );
 }
 
 export interface LiveValidationState {

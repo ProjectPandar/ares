@@ -195,3 +195,15 @@ test("syncSource updates stable keys, removes missing keys and leaves other sour
   center.syncSource("one", []);
   expect(center.getSnapshot().some((notice) => notice.text === "A2" || notice.text === "C")).toBe(false);
 });
+
+test("sources synchronize into the one stack ordered by level", () => {
+  const center = new NotificationCenter(fakeTimers());
+  center.syncSource("export-notice", [
+    input({ type: "export-notice", key: "export", level: "warning", text: "export" }),
+  ]);
+  center.syncSource("tool-error", [input({ type: "tool-error", key: "tool-error", level: "error", text: "tool" })]);
+  center.syncSource("simplify", [
+    input({ type: "simplify-suggestion", key: "s1", level: "regular", text: "simplify" }),
+  ]);
+  expect(center.getSnapshot().map((notice) => notice.text)).toEqual(["simplify", "export", "tool"]);
+});

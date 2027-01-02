@@ -18,7 +18,7 @@ pub(crate) use system_names::SystemNames;
 pub(super) use system_names::printable_size;
 
 pub(crate) use code_keys::connection;
-pub(super) use code_keys::{bookkeeping, is_gcode_key};
+pub(crate) use code_keys::{bookkeeping, is_gcode_key};
 pub(in crate::profiles) use columns::strings;
 pub(in crate::profiles) use resolved::{resolved_preset_config, system_config};
 
@@ -299,9 +299,9 @@ pub(super) fn authored_dirty_keys(
     slot: usize,
 ) -> Result<BTreeSet<String>, SliceError> {
     let token = dirty.get(slot).map(String::as_str).unwrap_or("");
-    crate::options::unescape_strings_cstyle(token)
-        .map(|keys| keys.into_iter().collect())
-        .map_err(SliceError::InvalidInput)
+    let (keys, _) =
+        crate::options::model_config_deserialize::wire::decode_string_vector_prefix(token);
+    Ok(keys.into_iter().collect())
 }
 
 pub(in crate::profiles) fn dirty_keys(

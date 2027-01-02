@@ -99,6 +99,8 @@ function ModelSettings({
         </button>
       </div>
       <SettingsPages
+        key={target.kind}
+        rememberAs={`object-${target.kind}`}
         pages={pages}
         empty=""
         context={{

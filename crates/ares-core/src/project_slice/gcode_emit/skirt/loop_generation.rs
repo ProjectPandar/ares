@@ -40,10 +40,16 @@ pub(super) fn make_loops(
         let Some(loop_polygon) = offset.first() else {
             break;
         };
-        let simplified = simplify_closed_points(
-            loop_polygon.points().to_vec(),
-            checked_scale(scale, 0.05)? as f64,
-        );
+        let tolerance = checked_scale(scale, 0.05)? as f64;
+        let simplified_polygons = crate::geometry::simplification::polygons_simplify(
+            vec![loop_polygon.clone()],
+            tolerance,
+        )
+        .map_err(|_| SliceError::InvalidInput("skirt offset failed".into()))?;
+        let Some(simplified) = simplified_polygons.first() else {
+            break;
+        };
+        let simplified = simplified.points().to_vec();
         if simplified.len() < 3 {
             break;
         }

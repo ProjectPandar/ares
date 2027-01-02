@@ -91,5 +91,5 @@ fn web_object_coordinate_bindings_match_core_and_native() {
         saved_core(&core),
         expect(wasm.save_project(None, None, None))
     );
-    assert_plate_like_native("web-object-coordinates", &core, 1);
+    assert_plate_like_native("web-object-coordinates", &mut core, 1);
 }

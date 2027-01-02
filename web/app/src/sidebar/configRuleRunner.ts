@@ -15,12 +15,14 @@ import {
   loadRuleFacts,
   ruleCorrections,
   saveAppConfig,
+  writePrinterChanges,
   writeProcessChanges,
   type RuleChangeWriter,
   type RuleEdit,
   type RuleKind,
 } from "./configRuleFacts";
 import { evaluateRulesInWorker } from "./configRulesWorkerClient";
+import { slotElement } from "./optionFieldShared";
 
 export interface PendingDialog {
   message: RuleMessage;
@@ -41,6 +43,9 @@ export interface RunnerLatest {
   variantSlot?: number;
   filamentPage?: RuleFilamentPage;
   writer?: RuleChangeWriter;
+  printerPage?: string;
+  activeExtruder?: number;
+  autoCalculateFlush?: boolean;
 }
 
 interface Token {
@@ -56,6 +61,7 @@ interface EvaluateArgs {
   edit?: RuleEdit;
   writer?: RuleChangeWriter;
   source: string;
+  extruderCount?: number;
 }
 
 // `s_mixed_sublayer_warned` is function-static upstream: shared by every settings page.
@@ -167,16 +173,29 @@ export class RuleRunner {
       current.plater,
     );
     if (movedOn()) return null;
+    const defs = current.configDefs;
+    const config =
+      defs && defs.size > 0
+        ? Object.fromEntries(Object.entries(args.config).filter(([key]) => defs.has(key)))
+        : args.config;
     const answers: RuleDialogAnswer[] = [];
     const checkboxes: boolean[] = [];
     let outcome: ConfigRulesResult;
     for (;;) {
       outcome = await evaluateRulesInWorker({
         call: args.call,
-        config: args.config,
+        config,
         facts,
         state: { ...this.#state, mixedSublayerWarned: sharedMixedSublayerWarned },
         ...(args.optKey ? { optKey: args.optKey } : {}),
+        ...(latest.kind === "printer"
+          ? {
+              printerPage: latest.printerPage,
+              activeExtruder: latest.activeExtruder,
+              autoCalculateFlush: latest.autoCalculateFlush,
+            }
+          : {}),
+        ...(args.extruderCount !== undefined ? { extruderCount: args.extruderCount } : {}),
         answers,
         checkboxes,
       });
@@ -203,7 +222,10 @@ export class RuleRunner {
       // A value typed while the rules ran stays: its own run follows.
       const now = this.#currentDraft();
       const changes = corrections.filter(({ key }) => Object.is(now[key], draft[key]));
-      if (changes.length > 0) writeProcessChanges(changes);
+      if (changes.length > 0) {
+        if (this.#latest.kind === "printer") writePrinterChanges(changes);
+        else writeProcessChanges(changes);
+      }
     }
     if (!movedOn()) this.#sink.setFields(outcome.fields);
     return outcome;
@@ -218,8 +240,14 @@ export class RuleRunner {
     const values = this.#latest.values;
     if (!values) return;
     const config = { ...values, ...this.#currentDraft() };
+    const call =
+      this.#latest.kind === "filament"
+        ? "filament_update"
+        : this.#latest.kind === "printer"
+          ? "printer_update"
+          : "open";
     void this.#evaluate(token, {
-      call: this.#latest.kind === "filament" ? "filament_update" : "open",
+      call,
       config,
       baseValues: values,
       writer: this.#latest.writer,
@@ -265,13 +293,15 @@ export class RuleRunner {
   }
 
   /** `values` with the page's draft and `edit`. */
-  #configWith(values: OptionMap, { key, value }: RuleEdit, writer?: RuleChangeWriter): OptionMap {
+  #configWith(values: OptionMap, { key, value, original }: RuleEdit, writer?: RuleChangeWriter): OptionMap {
     const config = { ...values, ...this.#currentDraft(writer) };
     if (!writer) return config;
     const shown = values[key];
     if (value === undefined) config[key] = shown;
-    else if (modelRule(this.#latest.kind) && Array.isArray(shown) && !Array.isArray(value))
-      config[key] = (shown as unknown[]).map((item, index) => (index === 0 ? value : item)) as OptionValue;
+    else if (Array.isArray(shown) && !Array.isArray(value))
+      config[key] = (shown as unknown[]).map((item, index) =>
+        index === 0 ? slotElement(value, original ?? shown[0]) : item,
+      ) as OptionValue;
     else config[key] = value;
     return config;
   }
@@ -297,16 +327,28 @@ export class RuleRunner {
       this.#editTokens.add(token);
       try {
         const values = this.#latest.sourceKey === source ? this.#latest.values : null;
+        const printerKey = kind === "printer" ? `${key}#${this.#latest.activeExtruder ?? 0}` : key;
         const outcome =
           values &&
           (await this.#evaluate(token, {
-            call: kind === "filament" ? "filament_change" : "change",
+            call:
+              kind === "filament"
+                ? "filament_change"
+                : kind === "printer" && key === "extruders_count"
+                  ? "printer_extruder_count"
+                  : kind === "printer"
+                    ? "printer_change"
+                    : "change",
             config: this.#configWith(values, edit, writer),
-            optKey: key,
+            optKey: printerKey,
             baseValues: values,
             edit,
             writer,
             source,
+            extruderCount:
+              kind === "printer" && key === "extruders_count"
+                ? Number(Array.isArray(value) ? value[0] : value)
+                : undefined,
           }));
         if (!outcome) await writer?.([edit]);
         else if (!token.cancelled && this.#latest.sourceKey === source) this.#sink.setError(null);

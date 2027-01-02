@@ -39,6 +39,7 @@ async function closeDialog(page: Page) {
 
 async function saveProject(page: Page, info: TestInfo, name: string) {
   const path = info.outputPath(`${name}.3mf`);
+  // Save Project is disabled while the project is clean (Plater.cpp:1983-2008, can_save); Save As is not.
   await downloadProjectFile(page, path);
   return path;
 }

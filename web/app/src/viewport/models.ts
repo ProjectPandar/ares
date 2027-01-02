@@ -1,22 +1,28 @@
-import type { Scene, VolumeType } from "@ares-slicer/wasm";
+import type { Scene, ScenePrintVolume, VolumeType } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { InstanceRef } from "./instanceDrag";
 import type { PaintedVolumes } from "./paintedVolumes";
+import { xrayMaterial } from "./xray";
+import {
+  gouraudMaterial,
+  hexToRgba,
+  NO_PRINT_VOLUME,
+  parseHex,
+  renderColor,
+  type PrintVolume,
+  type Rgba,
+} from "./gouraud";
 
-// GLVolume::render colours for non-part volumes (3DScene.cpp).
-const VOLUME_STYLE: Record<Exclude<VolumeType, "ModelPart">, [number, number]> = {
-  NegativeVolume: [0x606060, 0.45],
-  ParameterModifier: [0xffff00, 0.25],
-  SupportEnforcer: [0x4d80ff, 0.45],
-  SupportBlocker: [0xff4d4d, 0.45],
+// GLVolume::MODEL_* colours and alphas for non-part volumes (`3DScene.cpp:195-203`).
+const VOLUME_STYLE: Record<Exclude<VolumeType, "ModelPart">, Rgba> = {
+  NegativeVolume: [0.3, 0.3, 0.3, 0.4],
+  ParameterModifier: [1, 1, 0, 0.6],
+  SupportEnforcer: [0.3, 0.3, 1, 0.4],
+  SupportBlocker: [1, 0.3, 0.3, 0.4],
 };
 
-const SELECTED = new THREE.Color(0xffa040);
-
-/** A volume colour, blended towards the selection colour when its object is selected. */
-const shade = (color: number, selected: boolean) =>
-  selected ? new THREE.Color(color).lerp(SELECTED, 0.65) : new THREE.Color(color);
+const FALLBACK = "#29b2a3";
 
 /**
  * The instance materials, one per volume type and selection state, built on first use and kept for the
@@ -24,34 +30,119 @@ const shade = (color: number, selected: boolean) =>
  * (GLCanvas3D.cpp:9677-9679), which GLShadersManager::init compiles once (GLShadersManager.cpp:22).
  */
 export class ModelMaterials {
-  readonly #materials = new Map<string, THREE.MeshStandardMaterial>();
+  readonly #materials = new Map<string, THREE.ShaderMaterial>();
+  readonly #xray = new Map<string, THREE.ShaderMaterial>();
   #filaments: number[] = [];
+  #xrayEnabled = false;
+  #slopeNormalZ: number | null = null;
+  #printVolume: PrintVolume = NO_PRINT_VOLUME;
+  #clippingPlanes: THREE.Plane[] = [];
+  #cutPlane: { normal: [number, number, number]; offset: number } | null = null;
+
+  setClippingPlane(plane: THREE.Plane | null) {
+    this.#clippingPlanes = plane ? [plane] : [];
+    for (const material of [...this.#materials.values(), ...this.#xray.values()]) {
+      material.clippingPlanes = this.#clippingPlanes;
+      material.needsUpdate = true;
+    }
+  }
 
   get(type: VolumeType, selected: boolean, slot: number) {
-    const color = this.#filaments[slot - 1] ?? this.#filaments[0] ?? 0x29b2a3;
-    const [tint, opacity] = type === "ModelPart" ? [color, 1] : VOLUME_STYLE[type];
+    const hex = this.#filaments[slot - 1] ?? this.#filaments[0] ?? parseHex(FALLBACK, FALLBACK);
+    const base = type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
+    const color = renderColor(base, selected);
     const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}`;
     const kept = this.#materials.get(key);
     if (kept) {
-      kept.color.copy(shade(tint, selected));
+      kept.uniforms.uniformColor.value.set(...color);
       return kept;
     }
-    const material = new THREE.MeshStandardMaterial({
-      opacity,
-      transparent: opacity < 1,
-      depthWrite: opacity === 1,
-      flatShading: true,
-      roughness: 0.75,
-      metalness: 0.05,
-      side: THREE.DoubleSide,
-    });
-    material.color.copy(shade(tint, selected));
+    const material = gouraudMaterial(color, color[3] < 1);
+    material.clippingPlanes = this.#clippingPlanes;
+    this.#applyPrintVolume(material);
+    this.#applyCutPlane(material);
     this.#materials.set(key, material);
     return material;
   }
 
+  setXray(enabled: boolean) {
+    this.#xrayEnabled = enabled;
+  }
+
+  get xrayEnabled() {
+    return this.#xrayEnabled;
+  }
+
+  xray(type: VolumeType, selected: boolean, slot: number) {
+    const hex = this.#filaments[slot - 1] ?? this.#filaments[0] ?? parseHex(FALLBACK, FALLBACK);
+    const base = type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
+    const color = renderColor(base, selected);
+    const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}`;
+    const kept = this.#xray.get(key);
+    if (kept) {
+      kept.uniforms.uniformColor.value.set(...color);
+      kept.clippingPlanes = this.#clippingPlanes;
+      return kept;
+    }
+    const material = xrayMaterial(color);
+    material.clippingPlanes = this.#clippingPlanes;
+    this.#xray.set(key, material);
+    return material;
+  }
+
   setFilaments(colours: readonly string[]) {
-    this.#filaments = colours.map((colour) => new THREE.Color(colour || "#29b2a3").getHex());
+    this.#filaments = colours.map((colour) => parseHex(colour, FALLBACK));
+  }
+
+  /** `slope.normal_z`; null turns the overhang highlight off. */
+  setSlopeNormalZ(normalZ: number | null) {
+    this.#slopeNormalZ = normalZ;
+  }
+
+  setPrintVolume(volume: PrintVolume) {
+    this.#printVolume = volume;
+    for (const material of this.#materials.values()) this.#applyPrintVolume(material);
+  }
+
+  setCutPlane(plane: { normal: [number, number, number]; offset: number } | null) {
+    this.#cutPlane = plane;
+    for (const material of this.#materials.values()) this.#applyCutPlane(material);
+  }
+
+  #applyCutPlane(material: THREE.ShaderMaterial) {
+    material.uniforms.uUseCutColours.value = this.#cutPlane !== null;
+    if (this.#cutPlane) material.uniforms.uCutPlane.value.set(...this.#cutPlane.normal, this.#cutPlane.offset);
+  }
+
+  #applyPrintVolume(material: THREE.ShaderMaterial) {
+    material.uniforms.printVolumeType.value = this.#printVolume.type;
+    material.uniforms.printVolumeXY.value.set(...this.#printVolume.xy);
+    material.uniforms.printVolumeZ.value.set(...this.#printVolume.z);
+    material.uniforms.extruderPrintableHeights.value.set(
+      this.#printVolume.heights ? 2 : 0,
+      this.#printVolume.heights?.[0] ?? 0,
+      this.#printVolume.heights?.[1] ?? 0,
+    );
+  }
+
+  /** Per-mesh `gouraud` uniforms that depend on the volume transform and state. */
+  bind(mesh: THREE.Mesh, owner: THREE.Mesh = mesh) {
+    const normal = new THREE.Matrix3();
+    mesh.onBeforeRender = (_renderer, _scene, _camera, _geometry, material) => {
+      normal.getNormalMatrix(owner.matrixWorld);
+      const volumeType = owner.userData.volumeType as VolumeType | undefined;
+      const isModelPart = volumeType === "ModelPart";
+      const list = Array.isArray(material) ? material : [material];
+      for (const item of list) {
+        const uniforms = (item as THREE.ShaderMaterial).uniforms;
+        if (!uniforms) continue;
+        if (uniforms.worldNormalMatrix) uniforms.worldNormalMatrix.value.copy(normal);
+        if (uniforms.slopeActive) uniforms.slopeActive.value = this.#slopeNormalZ !== null && isModelPart;
+        if (uniforms.slopeNormalZ) uniforms.slopeNormalZ.value = this.#slopeNormalZ ?? -1;
+        if (uniforms.printVolumeEnabled)
+          uniforms.printVolumeEnabled.value = Boolean(owner.userData.partlyInside) && isModelPart;
+      }
+    };
   }
 
   /** The display colour hex values in filament slot order. */
@@ -65,18 +156,20 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
   const groups: THREE.Group[] = [];
   for (const [objectIndex, object] of scene.objects.entries()) {
     const geometries = object.volumes.map((volume, volumeIndex) => {
-      const geometry = new THREE.BufferGeometry();
+      const indexed = new THREE.BufferGeometry();
       const start = volume.vertexOffset * 3;
-      geometry.setAttribute(
+      indexed.setAttribute(
         "position",
         new THREE.BufferAttribute(scene.positions.subarray(start, start + volume.vertexCount * 3), 3),
       );
-      geometry.setIndex(
+      indexed.setIndex(
         new THREE.BufferAttribute(
           scene.indices.subarray(volume.indexOffset, volume.indexOffset + volume.indexCount),
           1,
         ),
       );
+      const geometry = indexed.toNonIndexed();
+      geometry.computeVertexNormals();
       return { volume, volumeIndex, geometry };
     });
     for (const [instanceIndex, instance] of object.instances.entries()) {
@@ -94,7 +187,10 @@ export function buildInstances(scene: Scene, materials: ModelMaterials): THREE.G
         mesh.userData.volumeId = volume.id;
         mesh.userData.volumeIndex = volumeIndex;
         mesh.userData.filament = volume.effectiveFilament;
+        mesh.userData.partlyInside = Boolean(instance.partlyInside?.[volumeIndex]);
         mesh.userData.baseGeometry = geometry;
+        mesh.renderOrder = 1;
+        materials.bind(mesh);
         group.add(mesh);
       }
       groups.push(group);
@@ -112,12 +208,25 @@ export function updateInstances(models: THREE.Group, scene: Scene): boolean {
   models.updateMatrixWorld(true);
   const objects = new Map(scene.objects.map((object) => [object.id, object]));
   models.traverse((node) => {
-    if (!(node instanceof THREE.Mesh)) return;
+    if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay") return;
     const object = objects.get(node.userData.objectId as number);
     const volume = object?.volumes.find(({ id }) => id === node.userData.volumeId);
-    if (volume) node.userData.filament = volume.effectiveFilament;
+    if (volume) {
+      const ref = node.parent?.userData.ref as InstanceRef | undefined;
+      const instance = object?.instances[ref?.instance ?? 0];
+      node.userData.filament = volume.effectiveFilament;
+      node.userData.partlyInside = Boolean(instance?.partlyInside?.[node.userData.volumeIndex as number]);
+      node.matrix.fromArray(volume.matrix);
+      node.updateMatrixWorld(true);
+    }
   });
   return true;
+}
+
+/** The core's `print_volume` JSON (`GLCanvas3D.cpp:9719-9745`) for the shader uniforms. */
+export function printVolumeFromScene(volume: ScenePrintVolume | undefined): PrintVolume {
+  if (!volume) return NO_PRINT_VOLUME;
+  return { type: volume.type, xy: volume.xyData, z: volume.zData, heights: volume.extruderPrintableHeights ?? null };
 }
 
 /** Color Painting's states: NONE, then filaments 1 to `EnforcerBlockerType::ExtruderMax` (32). */
@@ -137,8 +246,8 @@ export function applySelectionMaterials(
   painted?: PaintedVolumes,
 ) {
   models.traverse((node) => {
-    if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay") return;
-    const instance = (node.parent?.userData.ref as { instance?: number } | undefined)?.instance ?? 0;
+    if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay" || node.name === "wireframe-overlay") return;
+    const instance = (node.parent?.userData.ref as InstanceRef | undefined)?.instance ?? 0;
     const selected = selection.some(
       (target) =>
         target.object === node.userData.objectId &&
@@ -155,8 +264,9 @@ export function applySelectionMaterials(
         overlay = new THREE.Mesh(paint, materials.get(type, selected, filament));
         overlay.name = "paint-overlay";
         overlay.matrixAutoUpdate = false;
-        overlay.renderOrder = 1;
+        overlay.renderOrder = 2;
         overlay.raycast = () => {};
+        materials.bind(overlay, node);
         node.add(overlay);
       }
       overlay.geometry = paint;
@@ -168,12 +278,13 @@ export function applySelectionMaterials(
               materials.get("SupportEnforcer", selected, 1),
               materials.get("SupportBlocker", selected, 2),
             ];
-      overlay.visible = true;
+      overlay.visible = !materials.xrayEnabled;
     } else if (overlay) {
       overlay.visible = false;
     }
-    node.material =
-      node.userData.objectId === objectId && type === "ModelPart" && layerHeight
+    node.material = materials.xrayEnabled
+      ? materials.xray(type, selected, filament)
+      : node.userData.objectId === objectId && type === "ModelPart" && layerHeight
         ? layerHeight
         : materials.get(type, selected, filament);
   });

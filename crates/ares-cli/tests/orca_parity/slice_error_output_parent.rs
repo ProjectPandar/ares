@@ -49,7 +49,7 @@ fn inventory(root: &Path) -> Vec<String> {
 
 fn run_engine(executable: &Path, row: &Row<'_>, base: &Path) -> (Output, PathBuf) {
     let cwd = base.join("cwd");
-    let appdir = base.join("appdir");
+    let appdir = crate::orca_job_appdir::job_appdir(base.join("appdir"));
     let tmpdir = base.join("tmp");
     for dir in [&cwd, &appdir, &tmpdir] {
         fs::create_dir_all(dir).unwrap();

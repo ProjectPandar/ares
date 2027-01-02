@@ -361,8 +361,27 @@ use crate::{
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 
+#[path = "option_coverage/bridge_flow_coverage.rs"]
+mod bridge_flow_coverage;
+#[cfg(target_os = "linux")]
+#[path = "option_coverage/clearance.rs"]
+mod clearance;
+#[path = "option_coverage/filament_flow_coverage.rs"]
+mod filament_flow_coverage;
+#[derive(Clone, Debug)]
+pub(in crate::option_coverage) struct OptionCase {
+    pub(in crate::option_coverage) value: Option<Value>,
+}
+
+#[path = "option_coverage/bounds.rs"]
+mod bounds;
 #[path = "option_coverage/outcome.rs"]
 mod outcome;
+#[cfg(target_os = "linux")]
+#[path = "option_coverage/printable_height.rs"]
+mod printable_height;
+#[path = "option_coverage/wrapping_exclude_coverage.rs"]
+mod wrapping_exclude_coverage;
 
 use outcome::{profiles_root, strict_comparator_ran};
 

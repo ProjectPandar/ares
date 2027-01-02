@@ -4,6 +4,8 @@ use crate::{GenerationMetadata, SliceError};
 pub(crate) mod adaptive_pa;
 mod archive;
 mod brim;
+mod calibration;
+mod calibration_pa_line;
 pub(in crate::project_slice) use brim::{first_layer_groups, first_layer_groups_for_volumes};
 mod chamber;
 mod close_fan;
@@ -21,13 +23,13 @@ pub(super) mod footprint;
 pub(crate) use footprint::instance_name;
 mod header;
 mod hybrid;
-mod klipper_acceleration;
+pub(crate) mod klipper_acceleration;
 mod layer_filaments;
 mod layer_gcode;
 mod layers;
 pub(crate) mod lexer;
 mod machine;
-pub(in crate::project_slice) mod motion;
+pub(crate) mod motion;
 mod nil_admission;
 mod object;
 mod object_mass;
@@ -35,7 +37,7 @@ mod offset;
 mod pipeline;
 pub(in crate::project_slice) mod placeholders;
 mod preamble;
-mod pressure_advance;
+pub(crate) mod pressure_advance;
 pub(crate) mod processor;
 mod progress;
 mod retained_output;
@@ -47,7 +49,7 @@ mod skirt;
 pub use skirt::{ObservedBrim, ObservedSkirtBrim, SkirtBrimGroup};
 mod small_area;
 mod spiral_vase;
-mod tags;
+pub(crate) mod tags;
 mod temperature;
 mod template;
 mod template_failure;
@@ -59,6 +61,12 @@ mod tool_transition;
 
 mod orchestration;
 mod orchestration_finish;
+
+/// `Plater::export_gcode_3mf`'s filename (`Plater.cpp:19696`): the finished
+/// G-code name with `.gcode.3mf` replacing its extension.
+pub fn sliced_export_filename(gcode_filename: &str) -> String {
+    filename::sliced_name(gcode_filename)
+}
 pub(super) use orchestration_finish::{FinalAnalysis, final_gcode_replacement};
 
 pub(crate) mod value;

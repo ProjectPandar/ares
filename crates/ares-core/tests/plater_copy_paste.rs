@@ -132,19 +132,19 @@ fn selected_instances_are_copied_cut_and_pasted_alone() {
 #[test]
 fn delete_selection_removes_only_the_selected_instances() {
     let mut session = load(TWO_INSTANCE);
-    session.delete_selection(&[(0, 1)]).unwrap();
+    session.delete_selection(&[(0, 1, 0)]).unwrap();
     assert_eq!(session.project().objects().len(), 1);
     assert_eq!(session.project().objects()[0].instances().len(), 1);
     assert_eq!(offset(&session, 0, 0), [80.0, 50.0, 6.0]);
 
     let mut first = load(TWO_INSTANCE);
-    first.delete_selection(&[(0, 0)]).unwrap();
+    first.delete_selection(&[(0, 0, 0)]).unwrap();
     assert_eq!(first.project().objects()[0].instances().len(), 1);
     // The remaining instance moved down one index and keeps its transform.
     assert_eq!(offset(&first, 0, 0), [200.0, 80.0, 6.0]);
 
     let mut all = load(TWO_INSTANCE);
-    all.delete_selection(&[(0, 0), (0, 1)]).unwrap();
+    all.delete_selection(&[(0, 0, 0), (0, 1, 0)]).unwrap();
     assert!(all.project().objects().is_empty());
     assert!(all.plates()[0].instances.is_empty());
 }
@@ -330,7 +330,7 @@ fn copy_paste_clone_and_cut_refuse_invalid_input() {
         Err(SliceError::InvalidInput(_))
     ));
     assert!(matches!(
-        session.delete_selection(&[(0, 9)]),
+        session.delete_selection(&[(0, 9, 0)]),
         Err(SliceError::InvalidInput(_))
     ));
     assert!(matches!(

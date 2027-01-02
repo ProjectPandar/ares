@@ -1,7 +1,7 @@
 use crate::{FloatOrPercent, Nullable, OrcaFloat};
 
 /// `GCodeWriter.cpp:32-33`: flavors using machine limits in the writer cache.
-pub(super) fn use_mach_limits(flavor: crate::GCodeFlavor) -> bool {
+pub(crate) fn use_mach_limits(flavor: crate::GCodeFlavor) -> bool {
     matches!(
         flavor,
         crate::GCodeFlavor::MarlinLegacy
@@ -14,7 +14,7 @@ pub(super) fn use_mach_limits(flavor: crate::GCodeFlavor) -> bool {
 /// `GCodeWriter::apply_print_config` (`GCodeWriter.cpp:113-158,423-425`) caps
 /// print acceleration by the active physical extruder's normal-mode limit;
 /// Klipper also clamps each extruder slot against its X/Y axis limits.
-pub(super) fn machine_acceleration_limit(
+pub(crate) fn machine_acceleration_limit(
     full: &crate::options::ProjectSettings,
     extruder_id: usize,
 ) -> u32 {
@@ -65,7 +65,7 @@ pub(in crate::project_slice::gcode_emit::motion) fn rounded_acceleration(value: 
 /// `GCodeWriter.cpp:113-128,423-425`: `printer_options_with_variant_2` normal
 /// entry at `extruder_id * 2`, returning `0.0` when `extruder_id` exceeds the
 /// available slots.
-pub(super) fn extruder_limit_float(values: &crate::OrcaFloats, extruder_id: usize) -> f64 {
+pub(crate) fn extruder_limit_float(values: &crate::OrcaFloats, extruder_id: usize) -> f64 {
     extruder_id
         .checked_mul(2)
         .and_then(|index| values.0.get(index))

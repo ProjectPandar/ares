@@ -1,6 +1,6 @@
 // The @ares-slicer/wasm PlaterSession client driven from the test: each call is one session
 // method, and edits return the session layout (instance matrices and plates).
-import { AresSlicer, type InstanceKey, type PlaterSession } from "@ares-slicer/wasm";
+import { AresSlicer, type InstanceKey, type PlaterSession, type VolumeKey } from "@ares-slicer/wasm";
 import AresWorker from "@ares-slicer/wasm/worker?worker";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
 
@@ -47,6 +47,8 @@ const plater = {
     const { positions, indices, ...scene } = await session.scene();
     return { ...scene, positions: Array.from(positions), indices: Array.from(indices) };
   },
+  smoothMesh: (object: number, volume: number | null, keepPainting: boolean) =>
+    session.smoothMesh(object, volume, keepPainting),
   cut: (...args: CutArgs) => (session as unknown as { cut: (...args: CutArgs) => Promise<unknown> }).cut(...args),
   alignParts: (
     object: number,
@@ -203,7 +205,10 @@ const plater = {
     ).cloneObjects(selection, count, arrange, settings),
   copySelection: (selection: InstanceKey[]) => session.copySelection(selection),
   cutSelection: (selection: InstanceKey[]) => session.cutSelection(selection),
-  deleteSelection: (selection: InstanceKey[]) => session.deleteSelection(selection),
+  deleteSelection: (selection: VolumeKey[]) => session.deleteSelection(selection),
+  deleteVolumeRows: (object: number, volumeIds: number[]) => session.deleteVolumeRows(object, volumeIds),
+  deleteAllConnectors: (object: number) =>
+    (session as unknown as { deleteAllConnectors: (object: number) => Promise<unknown> }).deleteAllConnectors(object),
   pasteClipboard: () => session.pasteClipboard(),
   defaultArrangeSettings: async () => (await session.arrangeSettings()).defaults,
   translate: (object: number, instance: number, displacement: [number, number, number]) =>

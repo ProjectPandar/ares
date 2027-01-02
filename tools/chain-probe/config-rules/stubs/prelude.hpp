@@ -17,3 +17,7 @@
 #include "GUI.hpp"
 #include "BeltBrim.hpp"
 #include "GUI_App.hpp"
+
+
+
+enum class ImexToolLayout { FrontLeft, FrontRight, RearLeft, RearRight };

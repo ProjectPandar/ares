@@ -95,7 +95,18 @@ function usedOptions(options: Uint8Array, types: number): number[] {
 /** A plain STL slice records no moves, so it has neither preview data nor a printable-area check. */
 export function stlResult(gcode: Uint8Array<ArrayBuffer>): [SliceResult, Transferable[]] {
   const gcodeCheckResult = emptyGCodeCheckResult();
-  return [{ gcode, toolpaths: null, gcodeCheckResult, primeTowerOutside: false, warnings: [] }, [gcode.buffer]];
+  return [
+    {
+      gcode,
+      filename: "",
+      slicedFilename: "",
+      toolpaths: null,
+      gcodeCheckResult,
+      primeTowerOutside: false,
+      warnings: [],
+    },
+    [gcode.buffer],
+  ];
 }
 
 export function processedResult(output: SliceOutput): [SliceResult, Transferable[]] {
@@ -109,11 +120,17 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
     let checkJson: string;
     let warnings: SlicingWarning[];
     let customGcodeOverview: Toolpaths["customGcodeOverview"];
+    let filename: string;
+    let slicedFilename: string;
+    let filenameError: string | undefined;
     try {
       gcode = owned(output.takeGcode());
+      filename = output.filename;
+      slicedFilename = output.slicedFilename;
+      filenameError = output.filenameError;
+      conflictJson = output.pathConflict;
       vertices = output.takeVertices();
       estimation = JSON.parse(output.estimation);
-      conflictJson = output.pathConflict;
       primeTowerOutside = output.primeTowerOutside;
       checkJson = output.gcodeCheckResult;
       warnings = JSON.parse(output.warnings) as SlicingWarning[];
@@ -188,7 +205,17 @@ export function processedResult(output: SliceOutput): [SliceResult, Transferable
       ? [heightsWidths.buffer, segmentPositions.buffer, segmentAngles.buffer]
       : [];
     const result: [SliceResult, Transferable[]] = [
-      { gcode, toolpaths, pathConflict, gcodeCheckResult, primeTowerOutside, warnings },
+      {
+        gcode,
+        filename,
+        slicedFilename,
+        ...(filenameError === undefined ? {} : { filenameError }),
+        toolpaths,
+        pathConflict,
+        gcodeCheckResult,
+        primeTowerOutside,
+        warnings,
+      },
       [
         gcode.buffer,
         values.buffer,

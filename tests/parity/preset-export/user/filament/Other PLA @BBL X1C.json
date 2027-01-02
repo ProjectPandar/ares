@@ -1,0 +1,12 @@
+{
+  "type": "filament",
+  "from": "User",
+  "name": "Other PLA @BBL X1C",
+  "version": "2.5.0.0",
+  "instantiation": "true",
+  "inherits": "Bambu PETG Basic @BBL X1C",
+  "filament_settings_id": "Other PLA @BBL X1C",
+  "filament_max_volumetric_speed": [
+    "9"
+  ]
+}

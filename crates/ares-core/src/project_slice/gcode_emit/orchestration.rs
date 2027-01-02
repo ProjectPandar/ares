@@ -177,15 +177,17 @@ pub(in crate::project_slice) fn emit_to_sink(
     } else {
         sliced_layer_count
     };
-    let first_layer_hull = observed_hull.unwrap_or_else(|| {
-        footprint::first_layer_convex_hull(
-            traversal,
-            skirt.as_ref(),
-            &brim,
-            &tower_corners,
-            &islands.plate,
-        )
-    });
+    let first_layer_hull = super::calibration::pa_first_layer_hull(traversal)
+        .or(observed_hull)
+        .unwrap_or_else(|| {
+            footprint::first_layer_convex_hull(
+                traversal,
+                skirt.as_ref(),
+                &brim,
+                &tower_corners,
+                &islands.plate,
+            )
+        });
     let first_layer_bounds = footprint::first_layer_bounds(&first_layer_hull, traversal.scale);
     let initial_filaments = machine::first_filaments::resolve(traversal, &schedule)?;
     let nozzle_groups = std::mem::take(&mut schedule.tool_ordering.nozzle_groups);
@@ -212,7 +214,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         sliced_layer_count,
         tail_layer_count,
     })?;
-    let mut saved_diagnostics = std::mem::take(&mut schedule.tool_ordering.saved_diagnostics);
+    let saved_diagnostics = std::mem::take(&mut schedule.tool_ordering.saved_diagnostics);
     state.auto_lift.observe(traversal, context)?;
     let output_capacity = sliced_layer_count
         .saturating_mul(24_576)
@@ -225,7 +227,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         layer_count: sliced_layer_count,
     };
     if let Some((input_file, name)) = context.gcode_filename {
-        name.replace(Some(filename::render(&start, &state, input_file)));
+        name.replace(Some(filename::placeholder_name(&start, &state, input_file)));
     }
     let mode_gcode = file_start::append(&mut startup, start, &mut state)?;
     let tags = preamble::append(
@@ -380,16 +382,19 @@ pub(in crate::project_slice) fn emit_to_sink(
         (limits, &processor_config, precomputed, &hybrid),
         ((record_moves, tower_statistics), context, sink),
     )?;
-    result.result.path_conflict = path_conflict;
-    result.result.traditional_timelapse_unsupported = state.traditional_timelapse_unsupported;
-    archive::attach_result_archive(
-        &mut result,
+    let inputs = (
+        &state,
+        &**traversal,
+        metadata,
+        first_layer_bounds,
+        tower_statistics,
+    );
+    let archive = (
+        path_conflict,
         archive_facts,
-        traversal,
-        &used_filaments,
-        context.export_statistics,
-    )?;
-    saved_diagnostics.append(&mut state.saved_diagnostics);
-    result.saved_diagnostics = saved_diagnostics;
+        used_filaments.as_slice(),
+        saved_diagnostics,
+    );
+    super::orchestration_finish::finish_export(&mut result, inputs, archive, context)?;
     Ok(result)
 }

@@ -11,8 +11,10 @@ use super::{PlaterSession, js_error};
 mod align;
 mod coordinates;
 mod cut;
+mod cut_plane;
 mod handles;
 mod parts;
+mod selection;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

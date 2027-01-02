@@ -105,6 +105,24 @@ export class PlaterPrimitiveMethods extends PlaterMeasureMethods {
     }) as Promise<PlaterLayout>;
   }
 
+  replaceVolumeWithModelFile(
+    object: number,
+    volume: number,
+    handleId: number,
+    filename: string,
+    keepPainting: boolean,
+  ): Promise<{ outcome: "replaced" | "tooManyVolumes"; layout: PlaterLayout }> {
+    return this.request({
+      kind: "platerReplaceVolumeWithModelFile",
+      sessionId: this.sessionId,
+      object,
+      volume,
+      handleId,
+      filename,
+      keepPainting,
+    }) as Promise<{ outcome: "replaced" | "tooManyVolumes"; layout: PlaterLayout }>;
+  }
+
   async checkPartType(selection: readonly (readonly [number, number])[], target: PartVolumeType): Promise<boolean> {
     return (await this.request({
       kind: "platerSetPartType",

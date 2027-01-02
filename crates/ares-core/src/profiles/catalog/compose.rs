@@ -17,7 +17,6 @@ use super::{Catalog, ComposedSelection, resolved_fields};
 use crate::{
     SliceError, options::ProjectRuntimeOptionsBuilder, project::raw_settings::ProjectSettingsRaw,
 };
-
 mod helpers;
 use helpers::{
     FILAMENT_GCODE_KEYS, PRINTER_GCODE_KEYS, apply_edit, apply_thumbnail_override, filter_applied,

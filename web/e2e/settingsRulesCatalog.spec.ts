@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { importPresets } from "./importPresets";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const CUBE = `${root}tests/parity/cube10.stl`;
@@ -68,7 +69,7 @@ test("a catalog change refreshes the cached selected filament facts", async ({ p
     return names;
   };
   const filament1 = page.getByRole("button", { name: "Filament 1 preset", exact: true });
-  await page.getByTestId("preset-import-input").setInputFiles(filamentPreset("Cache Probe", "PETG"));
+  await importPresets(page, filamentPreset("Cache Probe", "PETG"));
   await expect.poll(() => presetOptions(filament1, "Filament 1 preset"), { timeout: 30_000 }).toContain("Cache Probe");
   await page.getByRole("button", { name: "Add one filament", exact: true }).click();
   const filament2 = page.getByRole("button", { name: "Filament 2 preset", exact: true });
@@ -97,7 +98,7 @@ test("a catalog change refreshes the cached selected filament facts", async ({ p
   );
   expect(baseline).toBeGreaterThan(0);
 
-  await page.getByTestId("preset-import-input").setInputFiles(filamentPreset("Cache Marker", "PLA"));
+  await importPresets(page, filamentPreset("Cache Marker", "PLA"));
   await expect.poll(() => presetOptions(filament1, "Filament 1 preset"), { timeout: 30_000 }).toContain("Cache Marker");
   await expect
     .poll(

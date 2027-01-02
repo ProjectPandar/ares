@@ -76,3 +76,78 @@ pub(super) fn finish(
     }
     Ok(())
 }
+
+pub(super) fn check_and_export(
+    (args_diag, diagnostics): (
+        &mut crate::diagnostics::DiagnosticLog,
+        std::cell::RefCell<crate::diagnostics::DiagnosticLog>,
+    ),
+    (timer, output, plate, sliced_plate): (
+        Option<crate::direct_stl::time_limit::SliceTimer>,
+        &Path,
+        u32,
+        &SlicedPlate,
+    ),
+    (upward_machines, downward_machines): (&[String], &[String]),
+    slicedata: Option<&Path>,
+) -> Result<(), CliFailure> {
+    let mut log = diagnostics.borrow_mut();
+    super::time_limit::check(timer, output, &mut log, plate, sliced_plate)?;
+    drop(log);
+    let tab_slicedata = diagnostics.borrow().debug_level() >= 4;
+    let mut export_log = diagnostics.borrow_mut();
+    let exported = crate::slice_cache::export(
+        (slicedata, plate, output, sliced_plate, tab_slicedata),
+        &mut export_log,
+    );
+    drop(export_log);
+    exported.map_err(|failure| {
+        failure
+            .with_upward_report(upward_machines.to_vec())
+            .with_downward_report(downward_machines.to_vec())
+    })?;
+    *args_diag = diagnostics.into_inner();
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn finish_selected(
+    (args_diag, warnings, diagnostics, strict_mode, slicedata): (
+        &mut crate::diagnostics::DiagnosticLog,
+        &mut crate::PositionalWarnings,
+        std::cell::RefCell<crate::diagnostics::DiagnosticLog>,
+        bool,
+        Option<&Path>,
+    ),
+    (timer, output, plate, sliced_plate): (
+        Option<crate::direct_stl::time_limit::SliceTimer>,
+        &Path,
+        u32,
+        &SlicedPlate,
+    ),
+    (upward_machines, downward_machines): (&[String], &[String]),
+    report_only: bool,
+) -> Result<Vec<crate::result_json::CliWarning>, CliFailure> {
+    check_and_export(
+        (args_diag, diagnostics),
+        (timer, output, plate, sliced_plate),
+        (upward_machines, downward_machines),
+        slicedata,
+    )?;
+    let outcome_warnings = warnings.take();
+    let success = crate::result_json::Success {
+        strict_mode,
+        output,
+        plate,
+        plate_index: plate,
+        sliced_plate: sliced_plate.clone(),
+        upward_machines,
+        downward_machines,
+    };
+    if report_only {
+        success.write_report_only(outcome_warnings.clone());
+    } else {
+        success.write(outcome_warnings.clone());
+    }
+    Ok(outcome_warnings)
+}

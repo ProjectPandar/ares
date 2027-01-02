@@ -20,7 +20,7 @@ pub(super) use export::{
     ExportPresets, PresetReadContext, read_filament_files, read_setting_files,
     read_stl_preset_files,
 };
-pub(crate) use mtl::resolve_obj_mtl;
+pub(crate) use mtl::{resolve_obj_mtl, resolve_obj_mtl_logged};
 pub(super) use resolve::{load, sources_for_slice};
 
 pub(crate) struct ReadPresetFile {

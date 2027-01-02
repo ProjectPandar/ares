@@ -1,7 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { type LayerHeightBrushStamp, type LayerHeightReset, openLayerHeightBrush } from "../state/layerHeight";
 import { useApp } from "../state/store";
-import "../styles/layerHeight.css";
 import { decodeLayerHeightTexture, drawThicknessStrip } from "./layerHeightTexture";
 
 type Draft = NonNullable<Awaited<ReturnType<typeof openLayerHeightBrush>>>;
@@ -11,6 +11,7 @@ type Stroke = {
   z: number;
   failed: boolean;
 };
+type BarPosition = { left: number; top: number; height: number };
 
 function brushZ(clientY: number, bounds: DOMRect, top: number) {
   return Math.fround(Math.fround(Math.fround(top) * Math.fround(bounds.bottom - clientY - 1)) / bounds.height);
@@ -34,6 +35,15 @@ function brushAction(shift: boolean, right: boolean): Stroke["action"] {
   return right ? "increase" : "decrease";
 }
 
+function placeBar(): BarPosition | null {
+  const canvas = [...document.querySelectorAll<HTMLElement>(".viewport-canvas")].find(
+    (node) => node.getBoundingClientRect().width > 0,
+  );
+  if (!canvas) return null;
+  const rect = canvas.getBoundingClientRect();
+  return { left: rect.right - 70, top: rect.top, height: rect.height };
+}
+
 export function LayerHeightBrush({
   revision,
   disabled,
@@ -47,11 +57,13 @@ export function LayerHeightBrush({
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLCanvasElement>(null);
+  const [position, setPosition] = useState<BarPosition | null>(() => placeBar());
   const [texture, setTexture] = useState<ReturnType<typeof decodeLayerHeightTexture>>();
   const active = useRef<Stroke>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [band, setBand] = useState(width.current);
   const [hoverZ, setHoverZ] = useState<number>();
+  const [pointer, setPointer] = useState<{ x: number; y: number }>();
   const [error, setError] = useState<string>();
   const [view, setView] = useState<{ draft: Draft; revision: number }>();
   const plot = view?.revision === revision ? view.draft : undefined;
@@ -59,6 +71,18 @@ export function LayerHeightBrush({
   const [finishing, setFinishing] = useState(false);
   const draft = useRef<Draft>(null);
   const requests = useRef(Promise.resolve());
+
+  useEffect(() => {
+    const place = () => setPosition(placeBar());
+    place();
+    window.addEventListener("resize", place);
+    const observer = new ResizeObserver(place);
+    for (const canvas of document.querySelectorAll<HTMLElement>(".viewport-canvas")) observer.observe(canvas);
+    return () => {
+      window.removeEventListener("resize", place);
+      observer.disconnect();
+    };
+  }, []);
 
   const enqueue = useCallback((run: () => Promise<void>) => {
     requests.current = requests.current.then(run).catch((failure: unknown) => setError(String(failure)));
@@ -84,6 +108,7 @@ export function LayerHeightBrush({
         setProfile(undefined);
         setTexture(undefined);
         setHoverZ(undefined);
+        setPointer(undefined);
         setError(undefined);
         const opened = await openLayerHeightBrush();
         if (!opened) return;
@@ -191,10 +216,10 @@ export function LayerHeightBrush({
     }, 100);
   };
 
-  const finish = (pointer: number, accept: boolean) => {
+  const finish = (pointerId: number, accept: boolean) => {
     const stroke = active.current;
     const current = draft.current;
-    if (!stroke || pointer !== stroke.pointer || !current) return;
+    if (!stroke || pointerId !== stroke.pointer || !current) return;
     clearTimeout(timer.current);
     active.current = null;
     setFinishing(true);
@@ -231,22 +256,29 @@ export function LayerHeightBrush({
   const bandStart = plot && hoverZ !== undefined ? Math.max(0, 100 * (1 - (hoverZ + band / 2) / plot.top)) : 0;
   const bandEnd = plot && hoverZ !== undefined ? Math.min(100, 100 * (1 - (hoverZ - band / 2) / plot.top)) : 0;
   const thickness = plot && profile && hoverZ !== undefined ? thicknessAt(profile, hoverZ) : 0;
-
-  return (
-    <div className="layer-height-brush-layout">
+  const tooltip =
+    hoverZ !== undefined && pointer && thickness > 0 ? (
+      <div className="layer-height-tooltip" role="tooltip" style={{ left: pointer.x + 12, top: pointer.y - 12 }}>
+        {thickness.toFixed(3)}
+      </div>
+    ) : null;
+  const content = (
+    <>
       <div
         ref={bar}
-        className="layer-height-brush"
+        className="layer-height-bar"
         role="group"
         aria-label="Layer height brush"
-        aria-describedby="layer-height-brush-help"
         aria-busy={!plot || finishing}
+        data-band-width={band.toFixed(1)}
+        style={position ? { left: position.left, top: position.top, width: 70, height: position.height } : undefined}
         onContextMenu={(event) => event.preventDefault()}
         onPointerDown={(event) => {
           if (disabled || finishing || !plot || active.current || (event.button !== 0 && event.button !== 2)) return;
           event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
           setError(undefined);
+          setPointer({ x: event.clientX, y: event.clientY });
           const z = brushZ(event.clientY, event.currentTarget.getBoundingClientRect(), plot.top);
           const stroke = {
             pointer: event.pointerId,
@@ -266,6 +298,7 @@ export function LayerHeightBrush({
           const inside =
             bounds.left <= clientX && clientX <= bounds.right && bounds.top <= clientY && clientY <= bounds.bottom;
           setHoverZ(inside ? z : undefined);
+          setPointer({ x: clientX, y: clientY });
           const stroke = active.current;
           if (stroke?.pointer !== event.pointerId) return;
           stroke.z = z;
@@ -275,7 +308,10 @@ export function LayerHeightBrush({
         onPointerUp={(event) => finish(event.pointerId, true)}
         onPointerCancel={(event) => finish(event.pointerId, false)}
         onLostPointerCapture={(event) => finish(event.pointerId, false)}
-        onPointerLeave={() => setHoverZ(undefined)}
+        onPointerLeave={() => {
+          setHoverZ(undefined);
+          setPointer(undefined);
+        }}
       >
         {plot && texture && (
           <canvas ref={strip} role="img" aria-label="Layer thickness texture" width={1} height={256} />
@@ -294,31 +330,10 @@ export function LayerHeightBrush({
             <polyline points={points.join(" ")} />
           </svg>
         )}
-      </div>
-      <div id="layer-height-brush-help" className="layer-height-brush-help">
-        <strong>Brush width</strong>
-        <output aria-label="Brush width">{band.toFixed(1)} mm</output>
-        <span>Scroll to adjust width.</span>
-        {thickness > 0 && (
-          <>
-            <strong>Layer thickness</strong>
-            <output aria-label="Layer thickness at cursor" aria-live="off">
-              {thickness.toFixed(3)} mm
-            </output>
-          </>
-        )}
-        <dl>
-          <dt>Left drag</dt>
-          <dd>Add detail</dd>
-          <dt>Right drag</dt>
-          <dd>Remove detail</dd>
-          <dt>Shift + left drag</dt>
-          <dd>Reset to base</dd>
-          <dt>Shift + right drag</dt>
-          <dd>Smoothing</dd>
-        </dl>
         {error && <span role="alert">{error}</span>}
       </div>
-    </div>
+      {tooltip && createPortal(tooltip, document.body)}
+    </>
   );
+  return createPortal(content, document.body);
 }

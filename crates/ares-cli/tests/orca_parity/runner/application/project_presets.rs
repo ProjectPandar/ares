@@ -123,7 +123,7 @@ pub(crate) async fn slice_project_plate_processed_validated(
 }
 
 pub(crate) async fn slice_plater_plate(
-    session: &ares_core::PlaterSession,
+    session: &mut ares_core::PlaterSession,
     slice: ares_core::PlaterSlice<'_>,
     metadata: GenerationMetadata,
     context: SlicerContext<'_>,

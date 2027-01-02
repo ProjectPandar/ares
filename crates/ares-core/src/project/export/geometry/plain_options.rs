@@ -8,6 +8,7 @@ pub(crate) struct PlainLoadOptions<'a> {
     pub(crate) transforms: &'a [crate::CliSavedProjectTransform],
     pub(crate) ensure_on_bed: bool,
     pub(crate) uptodate: bool,
+    pub(crate) repetitions: i32,
     pub(crate) plate: Option<u32>,
     pub(crate) clone_objects: &'a [i32],
     pub(crate) load_filament_ids: &'a [i32],

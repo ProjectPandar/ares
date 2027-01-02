@@ -10,6 +10,19 @@ impl PlaterSession {
                 transforms.push(((object.id(), instance.instance_id()), instance.transform()));
             }
         }
+        let labels = self
+            .project
+            .objects()
+            .iter()
+            .flat_map(|object| {
+                object.instances().iter().map(move |instance| {
+                    (
+                        (object.id(), instance.instance_id()),
+                        instance.identify_id(),
+                    )
+                })
+            })
+            .collect();
         let plates = self
             .plates
             .plates
@@ -20,6 +33,8 @@ impl PlaterSession {
                 grouping: plate.grouping.clone(),
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,
+                imex_mode: plate.imex_mode.clone(),
+                imex_head_filament_map: plate.imex_head_filament_map.clone(),
                 instances: plate
                     .instances
                     .iter()
@@ -38,6 +53,7 @@ impl PlaterSession {
             .collect();
         PlaterEdits {
             transforms,
+            labels,
             plates: Some(plates),
             object_order: Some(
                 self.project
@@ -46,6 +62,17 @@ impl PlaterSession {
                     .map(|object| object.id())
                     .collect(),
             ),
+            volume_order: self
+                .project
+                .objects()
+                .iter()
+                .map(|object| {
+                    (
+                        object.id(),
+                        object.volumes().iter().map(|v| v.id()).collect(),
+                    )
+                })
+                .collect(),
             wipe_tower: self.wipe_tower.clone(),
             instances: self.instance_changes(),
             deleted_objects: self.deleted_objects(),

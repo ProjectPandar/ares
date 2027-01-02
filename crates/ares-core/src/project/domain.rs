@@ -3,11 +3,17 @@ mod assemble;
 pub(crate) mod assembly;
 mod auto_orient;
 mod cad;
+mod calibration;
+pub(crate) mod calibration_marks;
 mod cli_transform;
 mod clipboard_object;
 mod clone_object;
 mod cut;
+pub(crate) use cut::connector_unit_bounds;
+pub(crate) use cut::{ContourCut, PartSelection};
 mod import_slice;
+mod pressure_advance_calibration;
+mod pressure_advance_pattern;
 pub(crate) use archive_import::finish_bambu_import;
 mod documents;
 mod facet_paint;
@@ -16,6 +22,7 @@ pub(crate) use fix_model::{FixSelection, ProjectFix};
 mod filament;
 mod filament_remap;
 mod filament_selectors;
+mod flow_rate_calibration;
 mod flushing_volumes;
 mod layer_height_profile;
 mod menu_commands;
@@ -23,6 +30,7 @@ pub(crate) use menu_commands::uses_plate_name;
 mod layer_range_clipboard;
 mod layer_ranges;
 mod mesh;
+mod mesh_boolean;
 mod mesh_health;
 pub use mesh_health::MeshHealth;
 pub(crate) mod mixed_filament;
@@ -31,22 +39,28 @@ mod multipart;
 mod paint_channel;
 pub(crate) mod painting;
 pub(crate) mod placement;
+pub(crate) mod process_settings;
 mod repair;
+pub(crate) mod replace;
 mod shared_mesh;
 mod sharing;
 mod simplify;
 mod slot_colour;
 mod slot_grow;
+mod smooth_mesh;
 pub(crate) use slot_grow::{expand_filament_options, grow_opened_project_filaments};
 mod slot_options;
 mod slot_references;
 mod slot_view;
 pub(crate) mod split;
+pub(crate) mod svg;
+pub(crate) mod text;
 pub mod texture_import;
 pub use mesh::ProjectMesh;
-pub(crate) use shared_mesh::{center_vertices, materialize_meshes};
+pub(crate) use shared_mesh::{center_vertices, materialize_meshes, raw_stl_mesh_vertices};
 mod import_scope;
 mod instance;
+mod instance_labels;
 pub(crate) mod model_file;
 pub(crate) use instance::InstancePvs;
 pub use instance::ProjectInstance;
@@ -311,7 +325,7 @@ pub enum ProjectVolumeType {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectVolume {
     source_model_path: String,
-    id: u32,
+    pub(crate) id: u32,
     mesh: ProjectMesh,
     transform: Transform3d,
     name: String,
@@ -323,6 +337,8 @@ pub struct ProjectVolume {
     mesh_preparation: shared_mesh::MeshPreparation,
     /// Simplify replaced this volume's mesh; its 3MF `mesh_stat` follows the current mesh.
     mesh_stat_reset: bool,
+    /// Mesh centre used only to remap cut paintings onto the centred mesh.
+    pub(in crate::project) paint_origin: Option<Point3d>,
     stl_conversion: Option<(StlUnit, [f32; 3])>,
     pub(in crate::project) source_provenance: super::model_settings::SourceProvenance,
     /// Known options that `region_overrides` has no field for, as loaded.

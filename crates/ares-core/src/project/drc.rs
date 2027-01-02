@@ -1,7 +1,8 @@
 //! Geometry subset of OrcaSlicer's `Format/DRC.cpp`.
 
 use draco_core::{
-    DataType, DecoderBuffer, FaceIndex, GeometryAttributeType, Mesh, MeshDecoder, PointAttribute,
+    DataType, DecoderBuffer, EncoderBuffer, EncoderOptions, FaceIndex, GeometryAttributeType, Mesh,
+    MeshDecoder, MeshEncoder, PointAttribute, PointIndex,
 };
 
 use crate::{ProjectVolume, SliceError};
@@ -119,4 +120,48 @@ fn triangles(
 
 fn failed() -> SliceError {
     SliceError::InvalidInput("Loading of a model file failed.".to_owned())
+}
+
+/// Writes the Draco mesh of `vertices`/`faces` with the same encoder settings
+/// as `Format/DRC.cpp:127-177`: speed 0 and POSITION quantization `bits`
+/// (`drc_bits`, 0 = lossless, 8..30 lossy).
+pub(crate) fn write(
+    vertices: &[[f32; 3]],
+    faces: &[[usize; 3]],
+    bits: i32,
+) -> Result<Vec<u8>, SliceError> {
+    let mut mesh = Mesh::new();
+    let mut positions = PointAttribute::new();
+    positions.init(
+        GeometryAttributeType::Position,
+        3,
+        DataType::Float32,
+        false,
+        vertices.len(),
+    );
+    for (index, vertex) in vertices.iter().enumerate() {
+        for (component, value) in vertex.iter().enumerate() {
+            positions
+                .buffer_mut()
+                .write((index * 3 + component) * 4, &value.to_le_bytes());
+        }
+    }
+    mesh.add_attribute(positions);
+    mesh.set_num_points(vertices.len());
+    mesh.set_num_faces(faces.len());
+    for (index, face) in faces.iter().enumerate() {
+        let [a, b, c] = face.map(|vertex| PointIndex(vertex as u32));
+        mesh.set_face(FaceIndex(index as u32), [a, b, c]);
+    }
+    let mut options = EncoderOptions::new();
+    options.set_global_int("encoding_speed", 0);
+    options.set_global_int("decoding_speed", 0);
+    options.set_attribute_quantization(0, bits);
+    let mut encoder = MeshEncoder::new();
+    encoder.set_mesh(mesh);
+    let mut buffer = EncoderBuffer::new();
+    encoder
+        .encode(&options, &mut buffer)
+        .map_err(|error| SliceError::InvalidInput(format!("Failed to encode DRC file: {error}")))?;
+    Ok(buffer.data().to_vec())
 }

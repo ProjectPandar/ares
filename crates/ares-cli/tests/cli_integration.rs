@@ -1,5 +1,3 @@
-#[path = "support/configdef_dump_cache.rs"]
-pub(crate) mod configdef_dump_cache;
 pub(crate) mod enum_declarations_support;
 #[path = "support/orca_job_appdir.rs"]
 pub(crate) mod orca_job_appdir;
@@ -30,12 +28,8 @@ mod cli_overrides;
 mod cli_progress;
 #[path = "cli_system_catalog.rs"]
 mod cli_system_catalog;
-#[path = "configdef_context_metadata.rs"]
-mod configdef_context_metadata;
 #[path = "enum_admission_controls.rs"]
 mod enum_admission_controls;
-#[path = "enum_metadata.rs"]
-mod enum_metadata;
 #[path = "enum_unsupported.rs"]
 mod enum_unsupported;
 #[path = "filament_sequence_import.rs"]

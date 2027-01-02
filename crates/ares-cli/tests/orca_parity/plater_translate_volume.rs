@@ -28,7 +28,12 @@ fn align_parts_on_component_shifted_painted_3mf_slices_live_like_native() {
             },
         )
         .unwrap();
-    assert_oracle_like_native("align-parts-component-painted-live", &session, original, 1);
+    assert_oracle_like_native(
+        "align-parts-component-painted-live",
+        &mut session,
+        original,
+        1,
+    );
 }
 
 #[test]
@@ -38,7 +43,12 @@ fn drop_parts_on_component_shifted_painted_3mf_slices_live_like_native() {
     session.toggle_auto_drop(&[0]).unwrap();
     session.translate_instance(0, 0, [0.0, 0.0, 5.0]).unwrap();
     session.drop_parts(&[(0, 0, 0)]).unwrap();
-    assert_oracle_like_native("drop-parts-component-painted-live", &session, original, 1);
+    assert_oracle_like_native(
+        "drop-parts-component-painted-live",
+        &mut session,
+        original,
+        1,
+    );
 }
 
 #[test]
@@ -57,7 +67,12 @@ fn align_parts_on_production_component_3mf_slices_live_like_native() {
         )
         .unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("align-parts-production-component-live", &session, saved, 1);
+    assert_oracle_like_native(
+        "align-parts-production-component-live",
+        &mut session,
+        saved,
+        1,
+    );
 }
 
 #[test]
@@ -67,5 +82,10 @@ fn drop_parts_on_production_component_3mf_slices_live_like_native() {
     session.translate_instance(0, 0, [0.0, 0.0, 5.0]).unwrap();
     session.drop_parts(&[(0, 0, 0)]).unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("drop-parts-production-component-live", &session, saved, 1);
+    assert_oracle_like_native(
+        "drop-parts-production-component-live",
+        &mut session,
+        saved,
+        1,
+    );
 }
