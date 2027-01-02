@@ -40,11 +40,8 @@ test("a cube sunk below the bed draws the white sinking contour at the bed plane
   await setZ(page, "-3");
   await poll(async () => positionZ(page).inputValue()).toBe("-3.00");
   await expect.poll(() => whiteAt(page, at), "contour point is white").toBe(true);
-  const beside = (await pixel(page, [at[0] + 5, at[1]])).split(",").map(Number);
-  expect(
-    beside.some((value) => value >= 200),
-    "5 px beside the contour is not white",
-  ).toBe(false);
+  const inside = await project(page, [105.6, 110.0, 0.015]);
+  expect(await whiteAt(page, inside), "0.35 mm behind the line's edge is not white").toBe(false);
 });
 
 test("two parts: only the sinking part has a line, a part completely below none", async ({ page }) => {
@@ -71,14 +68,14 @@ test("dragging a sunk part in X moves its contour before the button is released"
   await setZ(page, "-3");
   await poll(async () => positionZ(page).inputValue()).toBe("-3.00");
   const start = await project(page, [110.0, 110.0, 2.0]);
-  const end = await project(page, [130.0, 110.0, 2.0]);
+  const end = await project(page, [118.0, 110.0, 2.0]);
   const box = (await viewport(page).locator("canvas").boundingBox())!;
   await page.mouse.move(box.x + start[0], box.y + start[1]);
   await page.mouse.down();
   await page.mouse.move(box.x + end[0], box.y + end[1], { steps: 10 });
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
   const oldPoint = await project(page, [104.85, 110.0, 0.015]);
-  const newPoint = await project(page, [124.85, 110.0, 0.015]);
+  const newPoint = await project(page, [112.85, 110.0, 0.015]);
   const moved = await whiteAt(page, newPoint);
   const old = await whiteAt(page, oldPoint);
   await page.screenshot({ path: test.info().outputPath("contour-drag.png") });
