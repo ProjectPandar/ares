@@ -32,6 +32,7 @@ import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
 import { moveLayerThumb } from "../state/previewActions";
 import { exportToolpathsObj } from "../state/toolpathExport";
+import { setProjectionView, useViewMenu } from "../viewport/viewMenuState";
 import type { SpeedDialCommandId } from "./catalog";
 
 const state = () => useApp.getState();
@@ -160,6 +161,7 @@ export const runs: Record<SpeedDialCommandId, (param?: string) => void | Promise
   view_iso: () => shortcutHost().setView!("iso"),
   view_default: () => shortcutHost().setView!("plate"),
   view_fit_bed: () => shortcutHost().fitBed!(),
+  view_toggle_perspective: () => setProjectionView(!useViewMenu.getState().perspective),
   obj_delete: () => void deleteSelection(),
   obj_delete_all: () => void deleteAllObjects(),
   obj_mirror_x: () => mirror(0),

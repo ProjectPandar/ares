@@ -83,6 +83,7 @@ export const SPEED_DIAL_CATALOG = [
   { id: "view_iso", title: "View: Isometric", group: "View", icon: "" },
   { id: "view_default", title: "View: Default", group: "View", icon: "" },
   { id: "view_fit_bed", title: "Fit Bed to View", group: "View", icon: "" },
+  { id: "view_toggle_perspective", title: "Toggle Perspective", group: "View", icon: "" },
   { id: "obj_delete", title: "Delete Selected", group: "Object", icon: "delete" },
   { id: "obj_delete_all", title: "Delete All Objects", group: "Object", icon: "delete" },
   { id: "obj_mirror_x", title: "Mirror X", group: "Object", icon: "menu_mirror_x" },
