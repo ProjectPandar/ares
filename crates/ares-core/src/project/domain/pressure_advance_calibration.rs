@@ -11,7 +11,7 @@ use crate::options::{
 };
 use crate::project::raw_settings::RawConfigValue;
 
-fn parameter_index(
+pub(super) fn parameter_index(
     settings: &crate::options::ProjectSettings,
     key: &str,
     extruder_index: i32,
@@ -56,29 +56,43 @@ fn parameter_index(
 }
 
 impl Project {
-    fn slot_one_filament_speeds(&self) -> (Vec<String>, Vec<f64>) {
+    pub(super) fn slot_one_filament_values(&self) -> (Vec<String>, Vec<f64>, Vec<f64>) {
         let variants = &self.settings.filament.gcode.filament_extruder_variant.0;
         let speeds = &self.settings.filament.gcode.filament_max_volumetric_speed.0;
+        let ratios = &self.settings.filament.gcode.filament_flow_ratio;
         let owners = &self.settings.project.preset.filament_self_index.0;
+        let ratio_at = |index: usize| match ratios.get(index).or_else(|| ratios.first()) {
+            Some(Nullable::Value(value)) => value.0,
+            Some(Nullable::Nil) => f64::NAN,
+            None => f64::NAN,
+        };
         if owners.len() == variants.len() {
             let slot: Vec<_> = variants
                 .iter()
                 .zip(speeds)
                 .enumerate()
                 .filter(|(index, _)| owners.get(*index).map(|owner| owner.0) == Some(1))
-                .map(|(_, pair)| pair)
                 .collect();
             if !slot.is_empty() {
                 return (
-                    slot.iter().map(|(variant, _)| (*variant).clone()).collect(),
-                    slot.iter().map(|(_, speed)| speed.0).collect(),
+                    slot.iter()
+                        .map(|(_, (variant, _))| (*variant).clone())
+                        .collect(),
+                    slot.iter().map(|(_, (_, speed))| speed.0).collect(),
+                    slot.iter().map(|(index, _)| ratio_at(*index)).collect(),
                 );
             }
         }
         (
             variants.clone(),
             speeds.iter().map(|speed| speed.0).collect(),
+            (0..variants.len()).map(ratio_at).collect(),
         )
+    }
+
+    fn slot_one_filament_speeds(&self) -> (Vec<String>, Vec<f64>) {
+        let (variants, speeds, _) = self.slot_one_filament_values();
+        (variants, speeds)
     }
 
     fn speed_updates(
@@ -161,9 +175,8 @@ impl Project {
         Ok(Some(edits))
     }
 
-    /// `Plater::calib_pa` + `_calib_pa_tower` setting writes
-    /// (`Plater.cpp:16903-16940,17200-17249`).
-    pub(crate) fn apply_pressure_advance_calibration_settings(
+    /// The shared `Plater::calib_pa` writes (`Plater.cpp:16917-16924`).
+    pub(crate) fn apply_pressure_advance_common_settings(
         &mut self,
     ) -> Result<CalibrationPresetEdits, SliceError> {
         let mut edits = CalibrationPresetEdits::default();
@@ -184,15 +197,27 @@ impl Project {
                 self.settings.process.object.precise_z_height.0,
             ),
             ("wipe_inward", self.settings.process.region.wipe_inward.0),
-            (
-                "enable_wrapping_detection",
-                self.settings.process.gcode.enable_wrapping_detection.0,
-            ),
         ];
         for (key, old) in process_flags {
             if old {
                 edits.process_scalar(self, key, scalar_token(key, &false)?);
             }
+        }
+        Ok(edits)
+    }
+
+    /// `Plater::calib_pa` + `_calib_pa_tower` setting writes
+    /// (`Plater.cpp:16903-16940,17200-17249`).
+    pub(crate) fn apply_pressure_advance_calibration_settings(
+        &mut self,
+    ) -> Result<CalibrationPresetEdits, SliceError> {
+        let mut edits = self.apply_pressure_advance_common_settings()?;
+        if self.settings.process.gcode.enable_wrapping_detection.0 {
+            edits.process_scalar(
+                self,
+                "enable_wrapping_detection",
+                scalar_token("enable_wrapping_detection", &false)?,
+            );
         }
         if self
             .settings
@@ -287,5 +312,43 @@ impl Project {
             edits.process_scalar(self, "skirt_loops", scalar_token("skirt_loops", &0)?);
         }
         Ok(edits)
+    }
+}
+
+impl Project {
+    /// A copy of the prepared project with calibration preset edits applied
+    /// as raw settings overrides, used to generate the pattern custom G-code
+    /// with the same configuration the following slice will see.
+    pub(crate) fn project_with_calibration_edits(
+        &self,
+        edits: &CalibrationPresetEdits,
+    ) -> Result<Project, SliceError> {
+        let mut map = serde_json::Map::new();
+        for edit in [&edits.printer, &edits.process, &edits.filament]
+            .into_iter()
+            .flatten()
+        {
+            for (key, value) in &edit.values {
+                map.insert(key.clone(), value.clone());
+            }
+        }
+        if map.is_empty() {
+            return Ok(self.clone());
+        }
+        let json = serde_json::to_vec(&serde_json::Value::Object(map))
+            .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+        let overrides = crate::ConfigOverrides::from_json(&json)?;
+        let mut project = self.clone();
+        let raw = project.documents.project_settings_raw.clone();
+        project.apply_project_config(raw, &overrides, false)?;
+        Ok(project)
+    }
+
+    pub(crate) fn calibration_is_bbl(&self) -> Result<bool, SliceError> {
+        crate::print::validate::project_is_bbl(
+            &self.settings,
+            &self.documents.project_settings_raw,
+            None,
+        )
     }
 }

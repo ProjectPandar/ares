@@ -11,6 +11,7 @@ use crate::{
 };
 
 mod connector;
+mod contour;
 mod dowel;
 mod groove;
 mod install;
@@ -21,13 +22,17 @@ mod painting;
 mod part;
 mod snap;
 
+pub(crate) use contour::{ContourCut, CutPartSelection, PartSelection};
 use painting::{
     SavedPainting, is_paint_target, restore_volume_paintings, swap_triangle_winding, transform_its,
 };
 use part::{CutPart, center_vertices, centered_mesh, cut_vertex, placed_min_z};
 
 impl ProjectObject {
-    fn saved_paintings(&self, instance: usize) -> Result<Vec<SavedPainting>, SliceError> {
+    pub(super) fn saved_paintings(
+        &self,
+        instance: usize,
+    ) -> Result<Vec<SavedPainting>, SliceError> {
         let Some(selected) = self.instances.get(instance) else {
             return Err(SliceError::InvalidInput(format!(
                 "no instance {instance} of object {}",
@@ -61,7 +66,7 @@ impl ProjectObject {
         Ok(saved)
     }
 
-    fn restore_paintings(
+    pub(super) fn restore_paintings(
         replacements: &mut [Self],
         saved: &[SavedPainting],
     ) -> Result<(), SliceError> {
@@ -115,10 +120,10 @@ impl ProjectObject {
             && !self.volumes[0].mesh.triangles().is_empty();
         if !single_solid || self.instances.len() != 1 {
             return match output {
-                CutOutput::Separate(_) | CutOutput::Parts => {
+                CutOutput::Separate(_) | CutOutput::Parts | CutOutput::Selection => {
                     self.cut_multi(instance, plane, output, (object_id, volume_id, label))
                 }
-                CutOutput::Groove(_) => Err(SliceError::InvalidInput(
+                CutOutput::Groove(_, _) => Err(SliceError::InvalidInput(
                     "Dovetail groove requires one solid volume and one instance".into(),
                 )),
                 CutOutput::Connectors(_) => Err(SliceError::InvalidInput(
@@ -134,11 +139,13 @@ impl ProjectObject {
         let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));
         let (from_cut, instance_to_cut) = plane.in_instance_frame(offset);
         let instance_linear = instance_matrix.without_translation();
-        if let CutOutput::Groove(groove) = output {
+        if let CutOutput::Groove(groove, placements) = output {
+            let rotations = [0usize, 1usize]
+                .map(|side| placements[side].map(|choice| plane.placement(side, choice)));
             return self.cut_groove(
                 selected,
                 volume,
-                (from_cut, groove),
+                (from_cut, groove, rotations),
                 (object_id, volume_id, label),
             );
         }
@@ -159,7 +166,7 @@ impl ProjectObject {
         let materialize = |part, id| CutPart::new(part, from_cut, volume, id);
         let placement = match output {
             CutOutput::Separate(placement) => placement,
-            CutOutput::Groove(_) => unreachable!(),
+            CutOutput::Groove(_, _) => unreachable!(),
             CutOutput::Connectors(connectors) => {
                 let (count, name) = match connectors {
                     CutConnectors::Horizontal(entries, name) => (entries.len() as u32, name),
@@ -201,25 +208,41 @@ impl ProjectObject {
                         ),
                 };
             }
-            CutOutput::Parts => {
-                if parts.iter().any(|part| part.triangles.is_empty()) {
+            CutOutput::Parts | CutOutput::Selection => {
+                if matches!(output, CutOutput::Parts)
+                    && parts.iter().any(|part| part.triangles.is_empty())
+                {
                     return Err(SliceError::InvalidInput(
                         "a cut to parts must split the solid into two nonempty halves".into(),
                     ));
                 }
                 let [upper, lower] = parts;
-                let mut upper = materialize(upper, volume_id);
-                let mut lower = materialize(lower, volume_id + 1);
-                upper.volume.name.push_str("_A");
-                lower.volume.name.push_str("_B");
-                let rotation = Transform3d::IDENTITY;
-                let min_z = placed_min_z(&upper.volume, rotation)
-                    .min(placed_min_z(&lower.volume, rotation));
+                let mut volumes = Vec::new();
+                for (side, part, suffix, id) in [
+                    (0usize, upper, "_A", volume_id),
+                    (1usize, lower, "_B", volume_id + 1),
+                ]
+                .into_iter()
+                .filter(|(_, part, _, _)| !part.triangles.is_empty())
+                {
+                    let mut cut = materialize(part, id);
+                    cut.volume.name.push_str(suffix);
+                    volumes.push((side, cut.volume));
+                }
+                if volumes.is_empty() {
+                    return Err(SliceError::InvalidInput(
+                        "the cut would keep no result".into(),
+                    ));
+                }
+                let min_z = volumes
+                    .iter()
+                    .map(|(_, volume)| placed_min_z(volume, Transform3d::IDENTITY))
+                    .fold(f64::INFINITY, f64::min);
                 return Ok(vec![self.cut_object(
                     selected,
-                    vec![upper.volume, lower.volume],
+                    volumes.into_iter().map(|(_, volume)| volume).collect(),
                     (object_id, label),
-                    (rotation, min_z),
+                    (Transform3d::IDENTITY, min_z),
                 )]);
             }
         };
@@ -323,7 +346,7 @@ impl ProjectObject {
         Ok(halves.chain(pins).collect())
     }
 
-    fn cut_object(
+    pub(super) fn cut_object(
         &self,
         selected: &ProjectInstance,
         volumes: Vec<ProjectVolume>,

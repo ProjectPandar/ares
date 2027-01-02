@@ -250,6 +250,10 @@ impl Project {
             .cli_assembled_plate_contained
             .clone_from(&self.cli_assembled_plate_contained);
         project
+            .plates_custom_gcodes
+            .clone_from(&self.plates_custom_gcodes);
+        project.curr_plate_index = self.curr_plate_index;
+        project
     }
 
     pub(crate) fn place_stl_files(&mut self, options: StlImportOptions) {

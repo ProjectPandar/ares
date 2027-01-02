@@ -26,6 +26,15 @@ pub(crate) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
         filament_slots: None,
         plate_rule_values: BTreeMap::new(),
         calibration_edits: None,
+        print_volume: super::ScenePrintVolume {
+            kind: 2,
+            xy_data: [0.0; 4],
+            z_data: [0.0; 2],
+            extruder_printable_heights: None,
+        },
+        support_normal_z: ares_core::plater::selection_support_normal_z(
+            &ares_core::ProjectSettings::default(),
+        ),
         objects: vec![SceneObject {
             id: 1,
             name: object_name,
@@ -56,6 +65,7 @@ pub(crate) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
                 is_text: None,
                 is_svg: None,
                 health: SceneHealth::none(),
+                partly_inside: false,
             }],
             instances: vec![SceneInstance {
                 id: [1, 0, 0],
@@ -63,6 +73,7 @@ pub(crate) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
                 printable: true,
                 auto_drop: true,
                 matrix: identity,
+                partly_inside: Vec::new(),
             }],
             used_filaments: vec![1],
             painted: PaintedChannels::default(),
@@ -70,6 +81,7 @@ pub(crate) fn model_scene_with_name(model: &Model, object_name: &str) -> SceneDa
             has_cut_connectors: false,
             simplify_suggestion: model.simplify_suggestion(),
             has_variable_layer: false,
+            layer_height_allowed: false,
             health: SceneHealth::none(),
         }],
         plates: Vec::new(),

@@ -35,9 +35,11 @@ fn pressure_advance_tower_preparation_matches_probe() {
         return;
     };
     let drc_path = resources().join("calib/pressure_advance/tower_with_seam.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let overrides = ConfigOverrides::default();
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -104,7 +106,7 @@ fn pressure_advance_tower_preparation_matches_probe() {
             step,
             ..CalibParams::default()
         };
-        let (session, edits) = runtime
+        let (mut session, edits) = runtime
             .block_on(PlaterSession::calibrate_pressure_advance(
                 drc.clone(),
                 request(&presets, &overrides),
@@ -116,19 +118,14 @@ fn pressure_advance_tower_preparation_matches_probe() {
         let overrides = edits.with_overrides(colour_overrides(&session)).unwrap();
         let actual = runtime
             .block_on(ares_core::slice_plater_with_profiles(
-                &session,
+                &mut session,
                 request(&presets, &overrides),
                 true,
                 GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),
                 SlicerContext::new(0),
             ))
             .unwrap();
-        if let Err(diff) =
-            crate::golden::compare_ordered_bytes_generator_only(&expected_gcode, &actual.gcode)
-        {
-            let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
-            panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
-        }
+        super::calibration_pa_helpers::compare_gcode(&expected_gcode, &actual.gcode, &root, label);
     }
 }
 
@@ -141,7 +138,42 @@ fn with_filaments(presets: &Presets, filaments: &[&str]) -> Presets {
     }
 }
 
-fn check_pa_settings(
+fn numeric_tokens(parts: &[&str]) -> bool {
+    parts
+        .iter()
+        .all(|part| *part == "nil" || part.parse::<f64>().is_ok())
+}
+
+fn same_token(left: &str, right: &str) -> bool {
+    match (left.parse::<f64>(), right.parse::<f64>()) {
+        (Ok(left), Ok(right)) => (left - right).abs() <= 1e-3,
+        _ => left == right,
+    }
+}
+
+fn assert_numeric_tokens(actual: &str, expected: &str, label: &str, key: &str) {
+    let actual_parts: Vec<&str> = actual.split(',').map(str::trim).collect();
+    let expected_parts: Vec<&str> = expected.split(',').map(str::trim).collect();
+    if actual_parts.len() != expected_parts.len() {
+        // Raw profile settings keep every nozzle variant; the probe's full config
+        // carries only the active variant per extruder.
+        for right in &expected_parts {
+            assert!(
+                actual_parts.iter().any(|left| same_token(left, right)),
+                "{label}: {key} {actual} misses {right} from {expected}"
+            );
+        }
+        return;
+    }
+    for (at, (left, right)) in actual_parts.iter().zip(&expected_parts).enumerate() {
+        assert!(
+            same_token(left, right),
+            "{label}: {key}[{at}] {left} vs {right}"
+        );
+    }
+}
+
+pub(super) fn check_pa_settings(
     session: &PlaterSession,
     edits: &ares_core::CalibrationPresetEdits,
     expected: &serde_json::Value,
@@ -180,30 +212,12 @@ fn check_pa_settings(
     for (key, expected) in expected.as_object().unwrap() {
         let expected = expected.as_str().unwrap();
         let actual = token(&actual[key]);
-        let parse = |value: &str, side: &str| -> f64 {
-            value
-                .trim()
-                .parse()
-                .unwrap_or_else(|error| panic!("{label}: {key} {side} {value:?}: {error}"))
-        };
-        let expected_values: Vec<f64> = expected
-            .split(',')
-            .map(|value| parse(value, "expected"))
-            .collect();
-        let actual_values: Vec<f64> = actual
-            .split(',')
-            .map(|value| parse(value, "actual"))
-            .collect();
-        assert_eq!(
-            actual_values.len(),
-            expected_values.len(),
-            "{label}: {key} len {actual} vs {expected}"
-        );
-        for (at, (left, right)) in actual_values.iter().zip(&expected_values).enumerate() {
-            assert!(
-                (left - right).abs() <= 1e-3,
-                "{label}: {key}[{at}] {left} vs {right}"
-            );
+        let expected_parts: Vec<&str> = expected.split(',').map(str::trim).collect();
+        let actual_parts: Vec<&str> = actual.split(',').map(str::trim).collect();
+        if numeric_tokens(&expected_parts) && numeric_tokens(&actual_parts) {
+            assert_numeric_tokens(&actual, expected, label, key);
+        } else {
+            assert_eq!(actual, expected, "{label}: {key}");
         }
     }
 }
@@ -276,7 +290,7 @@ fn pressure_advance_two_presets_match_probe() {
 }
 
 fn slice_pa(
-    session: &PlaterSession,
+    session: &mut PlaterSession,
     presets: &Presets,
     edits: &ares_core::CalibrationPresetEdits,
 ) -> String {
@@ -301,9 +315,11 @@ fn slice_pa(
 #[test]
 fn add_model_ends_calibration_mode_but_clone_keeps_it() {
     let drc_path = resources().join("calib/pressure_advance/tower_with_seam.drc");
-    if !drc_path.is_file() {
-        return;
-    }
+    assert!(
+        drc_path.is_file(),
+        "missing calibration model: {}",
+        drc_path.display()
+    );
     let drc = std::fs::read(&drc_path).unwrap();
     let cube = std::fs::read(repo_root().join("tests/parity/cube10.stl")).unwrap();
     let presets = presets("Creality", "Creality Ender-3 0.4 nozzle");
@@ -327,20 +343,24 @@ fn add_model_ends_calibration_mode_but_clone_keeps_it() {
             ))
             .unwrap()
     };
-    let (session, edits) = calibrate();
-    assert!(slice_pa(&session, &presets, &edits).contains("Override pressure advance value"));
+    let (mut session, edits) = calibrate();
+    assert!(slice_pa(&mut session, &presets, &edits).contains("Override pressure advance value"));
 
     let (mut added, added_edits) = calibrate();
     let loaded = ares_core::read_model_file("cube10.stl", &cube).unwrap();
     added
         .add_model_file(loaded, ares_core::ModelFileDecisions::default(), false)
         .unwrap();
-    assert!(!slice_pa(&added, &presets, &added_edits).contains("Override pressure advance value"));
+    assert!(
+        !slice_pa(&mut added, &presets, &added_edits).contains("Override pressure advance value")
+    );
 
     let (mut cloned, cloned_edits) = calibrate();
     let mut clipboard = ares_core::Clipboard::default();
     cloned
         .clone_objects(&[(0, 0)], 1, None, &mut clipboard)
         .unwrap();
-    assert!(slice_pa(&cloned, &presets, &cloned_edits).contains("Override pressure advance value"));
+    assert!(
+        slice_pa(&mut cloned, &presets, &cloned_edits).contains("Override pressure advance value")
+    );
 }

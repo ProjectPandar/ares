@@ -8,7 +8,7 @@ The behavior applies to omission, explicit replacement, partial refresh, and ful
 
 ## Native boundary
 
-Pinned OrcaSlicer v2.5.0 is `/home/indexyz/ares-coord/orca-source-250` at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
+Pinned OrcaSlicer v2.5.0 is `ares-coord/orca-source-250` at `40ecc66f78ed72dc368e0c1ebe40d77f00cc8a19`.
 
 - `src/OrcaSlicer.cpp:2539–2817` reads `--uptodate` and `--uptodate-settings`, validates refresh files, and inserts current system filament presets into every retained slot that explicit `--load-filaments` does not replace.
 - `src/OrcaSlicer.cpp:3510–3578` merges loaded and refreshed filament entries while preserving explicit replacement precedence.

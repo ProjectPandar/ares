@@ -1,13 +1,22 @@
 import type { MovesView, Scene, Toolpaths, ViewColors } from "@ares-slicer/wasm";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ToolpathFilter } from "./toolpathMesh";
-import { cutAvailability } from "../state/cutOps";
 import { activateEmboss } from "../state/embossText";
 import { embossController, flushEmbossText, setEmbossOpener } from "../state/embossController";
+import { gizmoActivable } from "../state/gizmoAvailability";
 import { setSvgOpener, svgController } from "../state/svgController";
 import { selectObject } from "../state/actions";
 import { objectInstanceKeys } from "../state/clipboard";
-import { autoOrient, deletePlate, layOnFaceInstance, lockPlate, movePlate, selectPlate } from "../state/plates";
+import {
+  autoOrient,
+  deletePlate,
+  layOnFaceInstance,
+  lockPlate,
+  movePlate,
+  nextPlateImexMode,
+  selectPlate,
+  setPlateImexMode,
+} from "../state/plates";
 import { arrange } from "../state/arrange";
 import { isDual } from "../state/extruders";
 import { openPlateGroupingDialog } from "../state/plateGrouping";
@@ -15,12 +24,16 @@ import { openPlateSequences } from "../state/plateSequences";
 import type { PlateIconAction } from "./plateIcons";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
+import { usePlateImexModes } from "../state/plateImex";
 import { showToolError } from "../state/toolError";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
+import { ImexFilamentPicker } from "./ImexFilamentPicker";
+import { PlateImexModeMenu } from "./PlateImexModeMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
-import { chooseFilamentTarget, filamentPalette } from "../state/filamentAssignment";
+import { chooseFilamentTarget, filamentPalette, setTargets } from "../state/filamentAssignment";
+import { canvasHit, canvasSelection, canvasTargets, clickCanvas } from "../state/canvasClick";
 import { bedExcludeAreas, bedFromSettings } from "./bedShape";
 import { useBedAssets } from "./useBedAssets";
 import type { ViewPreset, ZoomTarget } from "./camera";
@@ -33,17 +46,26 @@ import { CanvasToolbar } from "./CanvasToolbar";
 import type { Viewport } from "./Viewport";
 import { useBrimEarsTool } from "./brimEars/useBrimEarsTool";
 import { onZoomToSelection } from "./zoomSelection";
+import { volumeFrame } from "./meshBoolean/frames";
+import {
+  closeMeshBoolean,
+  openMeshBoolean,
+  pickMeshBooleanVolume,
+  resetMeshBoolean,
+  useMeshBoolean,
+} from "./meshBoolean/state";
 import { useCenterOfMassMarkers } from "./centerOfMassEffect";
 import { useColorPainting } from "./useColorPainting";
+import { useCutPlaneOverlay } from "./useCutPlaneOverlay";
 import { useSupportPainting } from "./useSupportPainting";
 import { registerPlatePictures } from "./plateCapture";
 import { registerGizmoRestorer, setOpenGizmo } from "../state/undoRedo";
-import { measureTargets } from "./measure/selection";
 import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
-import { useCutPlaneOverlay } from "./useCutPlaneOverlay";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
+import { nextSectionToken } from "./sectionToken";
 import { useViewMenu } from "./viewMenuState";
+
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
 import { THUMBNAIL_SIZE } from "./viewportViewSupport";
@@ -79,6 +101,16 @@ const PLATE_ICON_HANDLERS: Record<PlateIconAction, (plate: number) => void> = {
   },
   filamentMap: (plate) => {
     void openPlateGroupingDialog(plate);
+  },
+  imexMode: (plate) => {
+    void (async () => {
+      selectObject(null);
+      await selectPlate(plate);
+      const imexModes = useApp.getState().plateImex;
+      const stored = imexModes?.plates[plate]?.stored ?? "primary";
+      const next = nextPlateImexMode(imexModes?.choices ?? [], stored);
+      if (next !== null && next !== stored) await setPlateImexMode(plate, next);
+    })();
   },
 };
 
@@ -123,6 +155,37 @@ export function ViewportView({
   const gizmoOpen = useRef(false);
   const measureOpen = useRef(false);
   const openGizmoRef = useRef<(mode: GizmoMode | null) => Promise<void>>(async () => {});
+  const onPick = useCallback(
+    (
+      target: { object: number; volume: number; instance: number } | null,
+      keys: { toggle: boolean; alt: boolean; shift: boolean },
+    ) => {
+      if (measureOpen.current || gizmoRef.current === "meshBoolean") return;
+      const controller =
+        gizmoRef.current === "emboss" ? embossController() : gizmoRef.current === "svg" ? svgController() : null;
+      if (controller) {
+        void controller
+          .pick(target ? { objectId: target.object, volumeId: target.volume } : null)
+          .then((result) => {
+            if (result === "close") {
+              gizmoRef.current = null;
+              setGizmo(null);
+              selectObject(target?.object ?? null);
+            } else if (result === "select" && target) {
+              chooseFilamentTarget({ object: target.object, volume: target.volume }, "select");
+            }
+          })
+          .catch(showToolError);
+        return;
+      }
+      const state = useApp.getState();
+      const current = canvasTargets(state.filamentSelection, state.scene);
+      const hit = target ? canvasHit(target, state.scene) : null;
+      const next = clickCanvas(current, hit, keys, gizmoRef.current);
+      if (next !== current) setTargets(canvasSelection(next), "canvas");
+    },
+    [],
+  );
   const [menu, setMenu] = useState<{
     objectId: number;
     instance?: number;
@@ -130,6 +193,10 @@ export function ViewportView({
     at: [number, number];
   } | null>(null);
   const [emptyMenu, setEmptyMenu] = useState<[number, number] | null>(null);
+  const [imexMenu, setImexMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
+  const [imexFilaments, setImexFilaments] = useState<{ plate: number; at: [number, number]; head?: number } | null>(
+    null,
+  );
   const [copies, setCopies] = useState<number | null>(null);
   const clone = useApp((state) => state.cloneDialog);
   const theme = useApp((state) => state.theme);
@@ -151,6 +218,8 @@ export function ViewportView({
   const plater = useApp((state) => state.plater);
   const printerPanel = useApp((state) => state.printerPanel);
   const dualBbl = isDual(printerPanel);
+  const plateImex = useApp((state) => state.plateImex);
+  usePlateImexModes(editable);
   const { model: bedModel, texture: bedTexture } = useBedAssets();
   // Selecting a range row or focusing Min/Max calls GLCanvas3D::handle_layers_data_focus_event,
   // which resets all gizmo states (GLCanvas3D.cpp:6250-6256).
@@ -180,25 +249,9 @@ export function ViewportView({
       if (disposed) return;
       instance = new ViewportClass(host.current!, themeColors());
       if (editable) {
-        instance.onPick = (hit) => {
-          const controller =
-            gizmoRef.current === "emboss" ? embossController() : gizmoRef.current === "svg" ? svgController() : null;
-          if (controller) {
-            void controller
-              .pick(hit ? { objectId: hit.object, volumeId: hit.volume } : null)
-              .then((result) => {
-                if (result === "close") {
-                  gizmoRef.current = null;
-                  setGizmo(null);
-                  selectObject(hit?.object ?? null);
-                } else if (result === "select" && hit) {
-                  chooseFilamentTarget({ object: hit.object, volume: hit.volume }, "select");
-                }
-              })
-              .catch(showToolError);
-            return;
-          }
-          if (!measureOpen.current) selectObject(hit?.object ?? null);
+        instance.onPick = onPick;
+        instance.onVolumePick = (object, volume) => {
+          if (gizmoRef.current === "meshBoolean") pickMeshBooleanVolume(object, volume);
         };
         instance.onDoublePick = (hit) => {
           if (!hit) return;
@@ -233,12 +286,27 @@ export function ViewportView({
         };
         // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
         instance.onPickPlate = (plate) => {
-          // GLGizmoMeasure.cpp:421-423: a click beside the model stays inside the open tool.
-          if (measureOpen.current) return;
+          if (measureOpen.current || gizmoRef.current === "meshBoolean") return;
           selectObject(null);
           void selectPlate(plate);
         };
         instance.onPlateIcon = (plate, action) => PLATE_ICON_HANDLERS[action](plate);
+        instance.onPlateIconMenu = (plate, at) => {
+          selectObject(null);
+          setMenu(null);
+          setEmptyMenu(null);
+          setImexMenu(null);
+          setImexFilaments(null);
+          void selectPlate(plate).then(() => setImexMenu({ plate, at }));
+        };
+        instance.onGhostClick = (ghost, at) => {
+          const lanes = useApp.getState().plateImex?.headFilaments[ghost.head] ?? [];
+          if (lanes.length < 2) return;
+          setMenu(null);
+          setEmptyMenu(null);
+          setImexMenu(null);
+          setImexFilaments({ plate: ghost.plate, at, head: ghost.head });
+        };
       }
       // A right click on an object selects it and, while no gizmo is open, shows the object menu at the
       // cursor; elsewhere it deselects (GLCanvas3D::on_mouse RightUp, GLCanvas3D.cpp:5411-5471;
@@ -301,7 +369,7 @@ export function ViewportView({
       disposed = true;
       instance?.dispose();
     };
-  }, [editable]);
+  }, [editable, onPick]);
 
   const openGizmo = useCallback(async (mode: GizmoMode | null) => {
     const current = gizmoRef.current;
@@ -346,23 +414,9 @@ export function ViewportView({
   useEffect(() => {
     if (!viewport || !shown) return;
     const instance = viewport;
-    const canGizmo = (mode: GizmoMode) => {
-      if (mode === "emboss" || mode === "svg") return true;
-      const state = useApp.getState();
-      if (mode === "measure") return measureTargets(state.scene, state.filamentSelection).length > 0;
-      if (mode === "assemble") return measureTargets(state.scene, state.filamentSelection).length >= 2;
-      const object = state.scene?.objects.find(({ id }) => id === state.selectedObject);
-      return (
-        state.selectedObject !== null &&
-        (mode !== "cut" || !!cutAvailability(state.scene, state.selectedObject, state.filamentSelection)) &&
-        (mode !== "brimEars" ||
-          (object !== undefined &&
-            (state.selectedInstance === null
-              ? object.instances.length === 1
-              : state.selectedInstance >= 0 && state.selectedInstance < object.instances.length)))
-      );
-    };
+    const canGizmo = (mode: GizmoMode) => gizmoActivable(useApp.getState(), mode);
     return registerShortcutHost({
+      isPrepare: () => editable,
       zoomBy: (delta) => instance.zoomBy(delta),
       cameraAxes: () => instance.cameraAxes(),
       viewPlate: () => {
@@ -380,7 +434,7 @@ export function ViewportView({
       canGizmo,
       currentGizmo: () => gizmoRef.current,
     });
-  }, [viewport, shown]);
+  }, [viewport, shown, editable]);
 
   // `theme` switches the CSS variables that themeColors() reads.
   // oxlint-disable-next-line react/exhaustive-effect-dependencies
@@ -390,6 +444,13 @@ export function ViewportView({
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {
+      if (next === "meshBoolean") {
+        if (gizmoRef.current !== null) {
+          gizmoRef.current = null;
+          setGizmo(null);
+        }
+        return false;
+      }
       const target = next as GizmoMode | null;
       if (target === gizmoRef.current) return false;
       gizmoRef.current = target;
@@ -397,8 +458,10 @@ export function ViewportView({
       return true;
     });
   }, [shown]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     gizmoRef.current = gizmo;
+  }, [gizmo]);
+  useEffect(() => {
     if (!shown) return;
     setOpenGizmo(gizmo, previousGizmoRef.current);
     previousGizmoRef.current = gizmo;
@@ -414,6 +477,29 @@ export function ViewportView({
   const painting = gizmo === "mmuSegmentation" || paintChannel !== "color" || gizmo === "supportPainting";
   useColorPainting(viewport, scene, painting, paintChannel);
   useBrimEarsTool(viewport, editable && gizmo === "brimEars", selected, selectedInstance, resetGizmo);
+  const meshBoolean = useMeshBoolean();
+  useEffect(() => {
+    if (gizmo !== "meshBoolean" || plater === null) {
+      closeMeshBoolean();
+      return;
+    }
+    if (selected !== null) openMeshBoolean(selected);
+    else resetMeshBoolean();
+  }, [gizmo, selected, plater]);
+  useEffect(() => {
+    if (!viewport) return;
+    if (gizmo !== "meshBoolean" || !scene || meshBoolean.objectId === null) {
+      viewport.setMeshBooleanFrames(null);
+      return;
+    }
+    const instance = selectedInstance ?? 0;
+    const source = volumeFrame(scene, meshBoolean.objectId, meshBoolean.source ?? -1, instance);
+    const tool = volumeFrame(scene, meshBoolean.objectId, meshBoolean.tool ?? -1, instance);
+    viewport.setMeshBooleanFrames([
+      ...(source ? [{ ...source, color: 0xffffff }] : []),
+      ...(tool ? [{ ...tool, color: 0x009688 }] : []),
+    ]);
+  }, [viewport, gizmo, scene, selectedInstance, meshBoolean.objectId, meshBoolean.source, meshBoolean.tool]);
   useCenterOfMassMarkers(viewport, editable, shown, toolpaths);
   // Esc closes an open tool before the selection (GLGizmosManager::on_key, GLGizmosManager.cpp:901-910).
   useEffect(() => {
@@ -448,11 +534,15 @@ export function ViewportView({
     const options = {
       names: scene?.plates.map((plate) => plate.name ?? ""),
       excludeAreas: bedExcludeAreas(scene?.settings ?? null),
+      imex:
+        editable && plateImex?.isImex
+          ? { theme: plateImex.vizTheme, plates: plateImex.plates.map((plate) => plate.zones) }
+          : undefined,
     };
     if (!origins?.length) viewport?.setBed(shape, [[0, 0]], 0, options);
     else if (editable) viewport?.setBed(shape, origins, currentPlate, options);
     else viewport?.setBed(shape, [origins[currentPlate]], 0, options);
-  }, [viewport, scene, currentPlate, editable]);
+  }, [viewport, scene, currentPlate, editable, plateImex]);
   useEffect(() => {
     viewport?.setBedModel(bedModel);
   }, [viewport, bedModel]);
@@ -470,17 +560,30 @@ export function ViewportView({
       names: scene.plates.map(({ name }) => name ?? ""),
       locked: scene.plates.map(({ locked }) => locked === true),
       changed: scene.plates.map(({ hasPlateSettings }) => hasPlateSettings === true),
+      imex: scene.plates.map(
+        (_, index) =>
+          plateImex?.plates[index] ?? {
+            stored: "primary",
+            effective: "primary",
+            kind: "primary",
+            conflict: false,
+          },
+      ),
+      showImex: plateImex?.isImex === true,
       current: currentPlate,
       dualBbl,
       dark: theme === "dark",
     });
-  }, [viewport, editable, scene, currentPlate, dualBbl, theme]);
+  }, [viewport, editable, scene, currentPlate, dualBbl, theme, plateImex]);
   useEffect(() => {
     viewport?.setScene(
       drawn,
       filamentPalette(selection, scene?.settings ?? loaded?.settings ?? null, loaded?.filamentSlots),
     );
   }, [viewport, drawn, loaded, selection, scene?.settings]);
+  useEffect(() => {
+    viewport?.setImexGhosts(editable && plateImex?.isImex ? plateImex.plates.map((plate) => plate.ghosts) : null);
+  }, [viewport, editable, plateImex]);
   useEffect(() => {
     const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
     const instance = index >= 0 ? scene!.objects[index].instances[0] : undefined;
@@ -563,6 +666,26 @@ export function ViewportView({
   }, [viewport, editable]);
   // A layout effect: a result is set before its first enabled view below.
   useLayoutEffect(() => viewport?.setToolpaths(toolpaths), [viewport, toolpaths]);
+  // `GLVolume::SinkingContours::update`: core decides which parts sink; keep the old line until the answer.
+  useEffect(() => {
+    if (!viewport || !editable || !plater || !scene) {
+      viewport?.setSinkingContours(null);
+      return;
+    }
+    let live = true;
+    void plater
+      .sinkingContours()
+      .then((contours) => {
+        if (live) viewport.setSinkingContours(contours);
+      })
+      .catch((reason: unknown) => {
+        if (live) showToolError(reason);
+      });
+    return () => {
+      live = false;
+    };
+  }, [viewport, editable, plater, scene]);
+
   // A new scene or slice result is re-framed: Prepare the plate, Preview the print.
   useEffect(() => {
     if (!viewport) return;
@@ -597,7 +720,6 @@ export function ViewportView({
 
   const sectionRatio = useSectionView((state) => state.ratio);
   const sectionNormal = useSectionView((state) => state.normal);
-  const sectionToken = useRef(0);
   useEffect(() => {
     if (!viewport) return;
     viewport.section.setWheelHandler((delta) => setSectionRatio(useSectionView.getState().ratio + delta));
@@ -621,12 +743,12 @@ export function ViewportView({
       setSectionNormal(normal);
       return;
     }
-    const token = ++sectionToken.current;
+    const token = nextSectionToken();
     let cancelled = false;
     void (async () => {
       if (!plater) return;
       const output = await plater.sectionCaps(normal, sectionRatio, token);
-      if (cancelled || token !== sectionToken.current) return;
+      if (cancelled) return;
       if (!output || output.length === 0) {
         viewport.section.setPlane(null);
         viewport.section.setCaps(null);
@@ -646,6 +768,24 @@ export function ViewportView({
   }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
 
   const viewMenu = useViewMenu();
+  useEffect(() => {
+    viewport?.setOutline(viewMenu.outline);
+  }, [viewport, viewMenu.outline]);
+  const overhangNormalZ = scene?.supportNormalZ ?? loaded?.supportNormalZ ?? 0;
+  useEffect(() => {
+    if (editable) viewport?.setOverhang(viewMenu.overhang, overhangNormalZ);
+  }, [viewport, viewMenu.overhang, editable, overhangNormalZ]);
+  useEffect(() => {
+    if (editable) viewport?.setShowWireframe(viewMenu.wireframe);
+  }, [viewport, viewMenu.wireframe, editable]);
+  const paintingGizmo =
+    gizmo === "mmuSegmentation" || gizmo === "supportPainting" || gizmo === "seamPainting" || gizmo === "fuzzyPainting";
+  useEffect(() => {
+    if (editable) viewport?.setXray(viewMenu.xray && layerHeightOverlay === undefined && !paintingGizmo);
+  }, [viewport, viewMenu.xray, editable, layerHeightOverlay, paintingGizmo]);
+  useEffect(() => {
+    if (editable) viewport?.setObjectLabels(viewMenu.labels && shown);
+  }, [viewport, viewMenu.labels, editable, shown]);
   useEffect(() => {
     viewport?.setViewEffects({
       axes: viewMenu.axes,
@@ -700,6 +840,22 @@ export function ViewportView({
         />
       )}
       {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}
+      {imexMenu && (
+        <PlateImexModeMenu
+          plate={imexMenu.plate}
+          position={imexMenu.at}
+          onClose={() => setImexMenu(null)}
+          onFilaments={(plate, at) => setImexFilaments({ plate, at })}
+        />
+      )}
+      {imexFilaments && (
+        <ImexFilamentPicker
+          plate={imexFilaments.plate}
+          head={imexFilaments.head}
+          position={imexFilaments.at}
+          onClose={() => setImexFilaments(null)}
+        />
+      )}
       {menu && (
         <ObjectMenu
           objectId={menu.objectId}

@@ -219,16 +219,6 @@ pub(super) fn run_pre_checks(session: &mut FilamentSession<'_, '_, '_>, opt_key:
     }
 }
 
-pub(super) fn check_filament_long_retractions_when_cut(session: &mut FilamentSession<'_, '_, '_>) {
-    if !value::bool_at(session.config, "filament_long_retractions_when_cut", 0) {
-        return;
-    }
-    session.ask_ok(
-        "Experimental feature: Retracting and cutting off the filament at a greater distance during filament changes to minimize flush. Although it can notably reduce flush, it may also elevate the risk of nozzle clogs or other printing complications. Please use with the latest printer firmware.".to_owned(),
-        Vec::new(),
-    );
-}
-
 pub(super) fn run_update_checks(session: &mut FilamentSession<'_, '_, '_>) {
     check_filament_max_volumetric_speed(session);
     check_filament_ironing_spacing(session);

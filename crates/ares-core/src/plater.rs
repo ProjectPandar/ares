@@ -32,13 +32,15 @@ mod coordinates;
 mod current_plate;
 mod custom_gcodes;
 mod fill_bed;
+mod overhang;
 pub use custom_gcodes::LayerSliderMode;
 mod cut;
 pub use cut::{
-    CutConnectorEntry, CutConnectorValidation, CutDowel, CutDowelShape, CutFrame, CutGroove,
+    CutConnectorEntry, CutConnectorValidation, CutContourOptions, CutDowel, CutDowelShape,
+    CutFrame, CutGroove, CutGrooveCut, CutGrooveMetrics, CutGroovePreviewPart,
     CutOneSidedConnector, CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneCutLine,
     CutPlaneDragMove, CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle,
-    CutSeparate, CutSnap,
+    CutSection, CutSeparate, CutSnap,
 };
 pub(crate) use cut::{CutConnectors, CutOutput, CutPlane, CutPlaneEdit};
 mod delete_object;
@@ -64,7 +66,7 @@ mod layer_ranges;
 mod paint;
 mod paint_stroke;
 mod volume_config;
-pub use layer_height::LayerHeightProfileEdit;
+pub use layer_height::{LayerHeightProfileEdit, LayerHeightProfileEditResult};
 pub use object_table::{
     ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit, ObjectTableOutcome,
     ObjectTablePasteCell, ObjectTablePasteInput, ObjectTablePastePlan, ObjectTableRequest,
@@ -85,6 +87,7 @@ pub(crate) use physical_slots::{NewSlot, SlotChange};
 mod flushing_volumes;
 mod mixed_slot;
 mod slot_colour;
+mod slot_remap;
 mod slot_selection;
 pub(crate) use flushing_volumes::FlushEdit;
 pub use flushing_volumes::{FlushData, FlushNozzle, FlushingVolumes, recalculate_flushing_volumes};
@@ -139,7 +142,9 @@ mod snapshot;
 mod spiral_vase;
 mod split;
 mod stl_files;
+mod textured_import;
 pub use stl_files::{StlFile, StlImportOptions};
+pub use textured_import::TexturedImportApplied;
 pub(crate) mod transformation;
 
 pub use arrange_job::{ArrangeScope, ArrangeSettings};
@@ -155,15 +160,20 @@ pub use edits::PlaterEdits;
 pub(crate) use initial_plate::{
     initialize_slice_plates, reload_plate_membership_with_grid, reload_slice_plate_membership,
 };
+pub use overhang::selection_support_normal_z;
 pub use plate_grouping::{PlateFilamentGrouping, PlateGrouping};
 pub(crate) use plate_list::volume_extruders;
 pub use plate_sequences::{LayerSequence, PlateSequences};
 pub use scale::ScaleEdit;
-pub use selection::{SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation};
+pub use selection::{
+    SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation, SinkingContour,
+};
 pub use session::measure::{AssemblyMode, MeasureMode};
 pub use session::menu_commands::ObjectOrder;
 pub use session::{
-    FixModelFailure, FixModelReport, ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection,
+    FixModelFailure, FixModelReport, MESH_BOOLEAN_WARNING, MeshBooleanOperation,
+    MeshBooleanOutcome, MeshBooleanRequest, ObjectInfoRepair, ObjectInfoReport,
+    ObjectInfoSelection, PlateImexGhost, PlateImexModes, PlateImexState, PlateImexZones,
     PlaterPlate, PlaterSession, TowerMoveNotice,
 };
 pub use slice::{

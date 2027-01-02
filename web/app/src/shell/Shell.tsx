@@ -1,5 +1,5 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
-import { type DragEvent, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type DragEvent, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
 import { useAutoReslice } from "../state/autoReslice";
 import { cancelStepImport, resolveStepImport } from "../state/importSession";
@@ -28,11 +28,14 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { EngineCrashDialog } from "./EngineCrashDialog";
 import { PreferencesDialog } from "./PreferencesDialog";
+import { FlowRateCalibrationDialog } from "./FlowRateCalibrationDialog";
 import { PressureAdvanceCalibrationDialog } from "./PressureAdvanceCalibrationDialog";
 import { TemperatureCalibrationDialog } from "./TemperatureCalibrationDialog";
 import { ProjectPresetWarningDialog } from "./ProjectPresetWarningDialog";
 import { ShortcutsDialog } from "./ShortcutsDialog";
 import { NotificationHost } from "./NotificationHost";
+import { DailyTipsWindow } from "./DailyTipsWindow";
+import { SlicingProgressPanel } from "./SlicingProgressPanel";
 import { SpiralVaseDialog } from "./SpiralVaseDialog";
 import { MixedSublayerDialog } from "./MixedSublayerDialog";
 import { ObjectTableDialog } from "./ObjectTableDialog";
@@ -43,6 +46,7 @@ import { StepMeshDialog } from "./StepMeshDialog";
 import { MessageDialog } from "./PartMessageDialog";
 import { PrimitiveSizeDialog } from "./PrimitiveSizeDialog";
 import { ModelFileQuestionDialog } from "./ModelFileQuestionDialog";
+import { TextureImportDialog } from "./TextureImportDialog";
 import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
@@ -73,6 +77,8 @@ export function Shell() {
   const plateSequencesDialog = useApp((state) => state.plateSequencesDialog);
   const [dragging, setDragging] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const tipsOpen = useApp((state) => state.dailyTipsOpen);
+  const closeTips = useCallback(() => useApp.setState({ dailyTipsOpen: false }), []);
   const [shortcutsPage, setShortcutsPage] = useState<import("../shortcuts/registry").ShortcutContext | undefined>();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
@@ -149,6 +155,7 @@ export function Shell() {
           setShortcutsOpen(true);
         }}
         onAbout={() => setAboutOpen(true)}
+        onTip={() => useApp.setState({ dailyTipsOpen: true })}
         onSignIn={() => setCloudDialog("sign-in")}
         onPreferences={() => {
           setPreferencesTab("general");
@@ -188,7 +195,10 @@ export function Shell() {
           <PreviewPage shown={preview} placed={placed} />
         </div>
         {pathname === "/devices" && <DevicesPage />}
-        <NotificationHost />
+        <NotificationHost>
+          <SlicingProgressPanel />
+        </NotificationHost>
+        {tipsOpen && <DailyTipsWindow onClose={closeTips} />}
         {dragging && (
           <div className="drop-overlay" data-testid="drop-overlay">
             Drop a 3MF project or model file to import
@@ -243,6 +253,7 @@ export function Shell() {
       <SpiralVaseDialog />
       {calibrationDialog === "temperature" && <TemperatureCalibrationDialog />}
       {calibrationDialog === "pressureAdvance" && <PressureAdvanceCalibrationDialog />}
+      {calibrationDialog === "flowRate" && <FlowRateCalibrationDialog />}
       <MixedSublayerDialog />
       <ProjectPresetWarningDialog />
       <ObjectTableDialog />
@@ -285,6 +296,7 @@ export function Shell() {
       />
       <FileArchiveDialog />
       <ModelFileQuestionDialog />
+      <TextureImportDialog />
       <RenameDialog />
       <PlateNameDialog />
       <MessageDialog label="Error" message={renameMessage} onClose={() => useApp.setState({ renameMessage: null })} />

@@ -1,9 +1,9 @@
 use ares_core::{
-    ConfigOverrides, CutFrame, CutGroove, GenerationMetadata, PlaterSession, PlaterSlice,
-    SlicerContext,
+    ConfigOverrides, CutFrame, CutGroove, CutGrooveCut, CutPlacement, GenerationMetadata,
+    PlaterSession, PlaterSlice, SlicerContext,
 };
 
-async fn slice_layers(session: &PlaterSession) -> Result<(String, String), String> {
+async fn slice_layers(session: &mut PlaterSession) -> Result<(String, String), String> {
     let output = ares_core::slice_plater_plate(
         session,
         PlaterSlice {
@@ -52,7 +52,7 @@ async fn cut_then_slice_keeps_the_original_heights() {
         ] {
             let mut session = PlaterSession::load(bytes.clone()).unwrap();
             cut_keep(&mut session, keep);
-            let actual = slice_layers(&session).await.unwrap();
+            let actual = slice_layers(&mut session).await.unwrap();
             assert_eq!(
                 actual,
                 (layers.to_owned(), height.to_owned()),
@@ -77,20 +77,24 @@ async fn groove_cut_then_slice_keeps_the_original_header() {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
             },
-            CutGroove {
-                depth: 1.0,
-                width: 4.0,
-                flap_angle_degrees: 60.0,
-                groove_angle_degrees: 0.0,
-                depth_tolerance: 0.1,
-                width_tolerance: 0.1,
-                count: 1,
-                gap: 10.0,
+            CutGrooveCut {
+                groove: CutGroove {
+                    depth: 1.0,
+                    width: 4.0,
+                    flap_angle_degrees: 60.0,
+                    groove_angle_degrees: 0.0,
+                    depth_tolerance: 0.1,
+                    width_tolerance: 0.1,
+                    count: 1,
+                    gap: 10.0,
+                },
+                keep: [true, true],
+                placement: CutPlacement::default(),
             },
             false,
         )
         .unwrap();
-    let actual = slice_layers(&session).await.unwrap();
+    let actual = slice_layers(&mut session).await.unwrap();
     assert_eq!(
         actual,
         (

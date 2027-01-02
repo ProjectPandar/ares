@@ -6,6 +6,7 @@ pub(in crate::project_slice::gcode_emit) use helpers::{first_nullable_float, nul
 
 mod build;
 pub(in crate::project_slice::gcode_emit) use build::{HeadSlots, RegionApply};
+pub(crate) use helpers::{extruder_limit_float, machine_acceleration_limit, use_mach_limits};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(in crate::project_slice::gcode_emit) struct ScarfOptions {
@@ -29,6 +30,7 @@ pub(in crate::project_slice::gcode_emit) struct MotionOptions {
     pub(super) high_precision_gcode: bool,
     pub(in crate::project_slice::gcode_emit) adaptive_pa: super::super::adaptive_pa::Options,
     pub(in crate::project_slice::gcode_emit) filament_area: f64,
+    pub(in crate::project_slice::gcode_emit) filament_diameter: f64,
     pub(in crate::project_slice::gcode_emit) nozzle_config_index: usize,
     pub(in crate::project_slice::gcode_emit) filament_config_index: usize,
     pub(in crate::project_slice::gcode_emit) extruder_config_index: usize,

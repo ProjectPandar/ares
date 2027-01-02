@@ -19,10 +19,16 @@ CUTS = [
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::cut_horizontal\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::apply_cut_object_to_model\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::changed_objects\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^static bool has_junction_deviation\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_pa\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::_calib_pa_tower\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^void Plater::_calib_pa_pattern\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^void Plater::_calib_pa_pattern_gen_gcode\("),
     ("src/slic3r/GUI/Plater.cpp", r"^void Plater::_calib_pa_select_added_objects\("),
     ("src/slic3r/Utils/CalibUtils.cpp", r"^void update_speed_parameter\("),
+    ("src/slic3r/Utils/CalibUtils.cpp", r"^std::vector<double> generate_max_speed_parameter_value\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^void adjust_settings_for_flowrate_calib\("),
+    ("src/slic3r/GUI/Plater.cpp", r"^void Plater::calib_flowrate\("),
 ]
 
 

@@ -144,7 +144,7 @@ fn emboss_text_object_save_load_slice_and_undo_like_native() {
     );
     assert_eq!(loaded_volume.name(), "Ab");
     assert_eq!(loaded_volume.volume_type(), ProjectVolumeType::ModelPart);
-    assert_oracle_like_native("emboss-text-object", &session, saved, 1);
+    assert_oracle_like_native("emboss-text-object", &mut session, saved, 1);
 
     session.load_snapshot(&before);
     assert_eq!(session.project().objects().len(), 1);
@@ -177,7 +177,7 @@ fn emboss_text_volume_kinds_edit_empty_close_and_undo() {
         let saved = session.save_project(&ConfigOverrides::default()).unwrap();
         assert_oracle_like_native(
             &format!("emboss-text-volume-{volume_type:?}"),
-            &session,
+            &mut session,
             saved.clone(),
             1,
         );

@@ -46,7 +46,7 @@ export function GroupManipulation({
     if (!scene) return;
     let stale = false;
     const selected = signature.split(",").map(Number);
-    void plater.selectionGeometry(selected).then(
+    void plater.selectionGeometry(selected, "world").then(
       ({ size }) => !stale && setGeometry({ signature, size }),
       () => undefined,
     );

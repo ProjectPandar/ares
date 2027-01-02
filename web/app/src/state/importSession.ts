@@ -38,6 +38,7 @@ export async function openStepImport(file: File, add = false, snapshot?: string)
       useApp.setState({
         stepImport: { id: ++stepImports, name: file.name, bytes, add, snapshot },
         loadError: undefined,
+        loadingFile: false,
       });
     });
   } catch (error) {

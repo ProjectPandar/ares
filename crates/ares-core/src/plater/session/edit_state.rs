@@ -33,6 +33,8 @@ impl PlaterSession {
                 grouping: plate.grouping.clone(),
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,
+                imex_mode: plate.imex_mode.clone(),
+                imex_head_filament_map: plate.imex_head_filament_map.clone(),
                 instances: plate
                     .instances
                     .iter()
@@ -60,6 +62,17 @@ impl PlaterSession {
                     .map(|object| object.id())
                     .collect(),
             ),
+            volume_order: self
+                .project
+                .objects()
+                .iter()
+                .map(|object| {
+                    (
+                        object.id(),
+                        object.volumes().iter().map(|v| v.id()).collect(),
+                    )
+                })
+                .collect(),
             wipe_tower: self.wipe_tower.clone(),
             instances: self.instance_changes(),
             deleted_objects: self.deleted_objects(),

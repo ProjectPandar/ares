@@ -18,6 +18,7 @@ import type {
   SliceResult,
   PlaterSession,
   SpiralVaseNotice,
+  PlateImexModes,
   PlateSliderTicks,
   Scene,
   SelectablePrinter,
@@ -47,6 +48,7 @@ import type { SequenceInput } from "./plateSequences";
 import type { TypedSettings } from "./typedSettings";
 import type { ModelFilePrompt } from "./modelPrompt";
 import type { ModelFileQuestion } from "./modelFilePrompt";
+import type { TextureImportDialogState } from "./textureImport";
 import type { PrimitivePrompt } from "./primitiveSize";
 import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 import type { ArchivePrompt } from "./zipArchive";
@@ -249,7 +251,7 @@ export interface AppState {
   /** Object shown by `show_object_info` for the load itself, cleared by selection/Escape. */
   objectInfoLoad: number | null;
   /** The open Calibration menu dialog (`MainFrame::run_calibration`). */
-  calibrationDialog: "temperature" | "pressureAdvance" | null;
+  calibrationDialog: "temperature" | "pressureAdvance" | "flowRate" | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   /** Invalid values found in the 3MF (`Plater.cpp:9466-9481`), an Error notice. */
@@ -272,6 +274,10 @@ export interface AppState {
   filamentSelection: FilamentSelection[];
   /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
   layerRangeSelection: LayerRangeSelection | null;
+  /** HintDatabase::m_hint_id: the current daily tip, null before the first use. */
+  dailyTip: number | null;
+  /** The "Daily Tips" window is open. */
+  dailyTipsOpen: boolean;
   /** The two sidebar layer hint planes (`Selection::render_sidebar_layers_hints`). */
   layerRangeHint: LayerRangeHint | null;
   /** What was copied last; Paste and its enabled state follow it, not the current selection. */
@@ -320,6 +326,8 @@ export interface AppState {
   primitiveMessage: string | null;
   /** The Add Models unit/multipart question while open (`ModelFileQuestionDialog`). */
   modelFileQuestion: ModelFileQuestion | null;
+  /** The coloured model import window (`TextureImportDialog`). */
+  textureImportDialog: TextureImportDialogState | null;
   partMessage: string | null;
   listSelectionConflict: string | null;
   slice: SliceState;
@@ -352,6 +360,8 @@ export interface AppState {
    * (`IMSlider::SetTicksValues` after `Preview::update_layers_slider_mode`).
    */
   plateTicks: PlateSliderTicks | null;
+  /** The edited printer/process IDEX/IQEX modes and choices; null until answered. */
+  plateImex: PlateImexModes | null;
   /** Why the last layer-tick load failed, shown by the status bar like the other action errors. */
   plateTicksError?: string;
   /** A tool worker failure, shown by the error notice. */
@@ -446,6 +456,8 @@ export const useApp = create<AppState>(() => ({
   selectedInstance: null,
   filamentSelection: [],
   layerRangeSelection: null,
+  dailyTip: null,
+  dailyTipsOpen: false,
   layerRangeHint: null,
   coordinates: "world",
   clipboardKind: "none",
@@ -472,6 +484,7 @@ export const useApp = create<AppState>(() => ({
   primitiveMessage: null,
   modelFilePrompt: null,
   modelFileQuestion: null,
+  textureImportDialog: null,
   partMessage: null,
   listSelectionConflict: null,
   slice: { status: "idle" },
@@ -487,6 +500,7 @@ export const useApp = create<AppState>(() => ({
   installedFilaments: new Set(storedConfig.installedFilaments),
   printerPanel: null,
   plateTicks: null,
+  plateImex: null,
   nozzleCount: null,
   preview: DEFAULT_PREVIEW,
   gcodeWindow: storedConfig.gcodeWindow,

@@ -22,6 +22,7 @@ mod emboss_text;
 mod filament;
 mod flushing_volumes;
 mod grouping;
+mod imex;
 mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
 mod export;
@@ -32,6 +33,7 @@ pub(crate) mod layer_ranges;
 mod layout;
 mod measure;
 mod menu_commands;
+mod mesh_boolean;
 mod model_file;
 mod paint;
 mod pictures;
@@ -60,6 +62,7 @@ mod spiral_vase;
 mod split;
 mod step;
 mod stl_files;
+mod texture_import;
 mod transform;
 mod volume_config;
 pub use calibration::create_temperature_calibration_session;
@@ -78,6 +81,17 @@ pub use stl_files::{
 pub use center_of_mass::CenterOfMassPrepareData;
 pub use clipboard::PlaterClipboard;
 pub use snapshot::PlaterSnapshot;
+
+pub(crate) fn parse_hex_color(hex: &str) -> [f32; 4] {
+    let clean = hex.strip_prefix('#').unwrap_or(hex);
+    let channel = |start: usize| {
+        clean
+            .get(start..start + 2)
+            .and_then(|value| u8::from_str_radix(value, 16).ok())
+            .map_or(1.0, |value| f32::from(value) / 255.0)
+    };
+    [channel(0), channel(2), channel(4), 1.0]
+}
 
 #[wasm_bindgen]
 pub struct PlaterSession {
@@ -170,6 +184,12 @@ impl PlaterSession {
             return Ok("null".to_owned());
         };
         serde_json::to_string(&edits).map_err(js_error)
+    }
+
+    /// The calibration notifications of the last preparation, handed out once.
+    #[wasm_bindgen(js_name = takeCalibrationNotices)]
+    pub fn take_calibration_notices(&mut self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.session.take_calibration_notices()).map_err(js_error)
     }
 
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.
@@ -272,6 +292,29 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = lockPlate)]
     pub fn lock_plate(&mut self, index: usize, locked: bool) -> Result<(), JsValue> {
         self.session.lock_plate(index, locked).map_err(js_error)
+    }
+
+    /// `PartPlate::set_imex_mode`: empty or `"primary"` erases the plate's key; anything else stores it.
+    #[wasm_bindgen(js_name = setPlateImexMode)]
+    pub fn set_plate_imex_mode(&mut self, plate: usize, mode: &str) -> Result<bool, JsValue> {
+        self.session
+            .set_plate_imex_mode(plate, mode)
+            .map_err(js_error)
+    }
+
+    /// `PartPlate::set_imex_head_filament_map`: the plate's head -> filament map; entries equal to
+    /// the default are erased and an empty map removes the key.
+    #[wasm_bindgen(js_name = setPlateImexHeadFilamentMap)]
+    pub fn set_plate_imex_head_filament_map(
+        &mut self,
+        plate: usize,
+        map_json: &str,
+    ) -> Result<bool, JsValue> {
+        let map: std::collections::BTreeMap<i32, i32> =
+            serde_json::from_str(map_json).map_err(js_error)?;
+        self.session
+            .set_plate_imex_head_filament_map(plate, &map)
+            .map_err(js_error)
     }
 
     /// "Arrange" (`ArrangeJob`): every plate, or with `plate` (0-based) that plate alone.

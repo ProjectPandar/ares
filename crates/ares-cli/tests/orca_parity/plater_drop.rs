@@ -11,8 +11,8 @@ const PARTS: &str = "tests/parity/planar-cut/drop-parts.3mf";
 
 fn assert_saved_like_native(label: &str, session: &PlaterSession, plate: u32) {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reloaded = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native(label, &reloaded, saved, plate);
+    let mut reloaded = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native(label, &mut reloaded, saved, plate);
 }
 
 #[test]

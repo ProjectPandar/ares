@@ -193,24 +193,8 @@ fn expected_rotation(axis: u8, angle: f64) -> [f64; 9] {
     }
 }
 
-#[test]
-fn cut_plane_rotation_grabbers_follow_original_angle_and_rings() {
-    let (mut session, state) = open();
-    let center = state.center;
-    let coarse = (state.snap_coarse_in + state.snap_coarse_out) * 0.5;
-    let fine = (state.snap_fine_in + state.snap_fine_out) * 0.5;
-    let outside = state.snap_fine_out + 2.0;
-    for axis in 0..3u8 {
-        for degrees in [0.0_f64, 30.0, 90.0, 200.0, 330.0] {
-            for (radius, snap) in [(outside, 0.0_f64), (coarse, 45.0), (fine, 5.0)] {
-                check_rotation_grabber(&mut session, center, (axis, degrees, radius, snap));
-            }
-        }
-    }
-}
-
 fn check_rotation_grabber(
-    session: &mut PlaterSession,
+    session: &mut ares_core::PlaterSession,
     center: [f64; 3],
     (axis, degrees, radius, snap): (u8, f64, f64, f64),
 ) {
@@ -268,6 +252,22 @@ fn check_rotation_grabber(
                 ray_direction: [-normal[0], -normal[1], -normal[2]],
             })
             .unwrap();
+    }
+}
+
+#[test]
+fn cut_plane_rotation_grabbers_follow_original_angle_and_rings() {
+    let (mut session, state) = open();
+    let center = state.center;
+    let coarse = (state.snap_coarse_in + state.snap_coarse_out) * 0.5;
+    let fine = (state.snap_fine_in + state.snap_fine_out) * 0.5;
+    let outside = state.snap_fine_out + 2.0;
+    for axis in 0..3u8 {
+        for degrees in [0.0_f64, 30.0, 90.0, 200.0, 330.0] {
+            for (radius, snap) in [(outside, 0.0_f64), (coarse, 45.0), (fine, 5.0)] {
+                check_rotation_grabber(&mut session, center, (axis, degrees, radius, snap));
+            }
+        }
     }
 }
 

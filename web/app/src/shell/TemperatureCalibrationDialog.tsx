@@ -39,7 +39,6 @@ export function TemperatureCalibrationDialog() {
   const [end, setEnd] = useState("190");
   const [resize, setResize] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const close = () => useApp.setState({ calibrationDialog: null });
   useEffect(() => dialog.current!.showModal(), []);
   const changeFilament = (value: (typeof FILAMENT_TYPES)[number]) => {
@@ -72,15 +71,12 @@ export function TemperatureCalibrationDialog() {
       setMessage("Please input valid values:\nStart temp: <= 500\nEnd temp: >= 155\nStart temp >= End temp + 5");
       return;
     }
-    setBusy(true);
+    close();
     void startTemperatureCalibration({
       start: startValue,
       end: endValue,
       resize,
       testModel: testModel === "Overhang" ? 1 : 0,
-    }).finally(() => {
-      setBusy(false);
-      close();
     });
   };
   return (
@@ -179,7 +175,7 @@ export function TemperatureCalibrationDialog() {
         >
           ?
         </button>
-        <button type="button" className="button primary" disabled={busy} onClick={onStart}>
+        <button type="button" className="button primary" onClick={onStart}>
           OK
         </button>
       </footer>

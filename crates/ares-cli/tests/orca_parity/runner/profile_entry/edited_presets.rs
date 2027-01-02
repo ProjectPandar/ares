@@ -29,7 +29,7 @@ async fn gcode(
     (selection, project): (&Selection, &str),
     edits: Vec<PresetEdit>,
 ) -> Vec<String> {
-    let session = PlaterSession::load_model_file(CUBE, "cube10.stl").unwrap();
+    let mut session = PlaterSession::load_model_file(CUBE, "cube10.stl").unwrap();
     let overrides = ConfigOverrides::from_json(project.as_bytes())
         .unwrap()
         .with_preset_edits(edits);
@@ -38,7 +38,7 @@ async fn gcode(
     })
     .to_string();
     let output = slice_plater_with_profiles(
-        &session,
+        &mut session,
         GuiProfileSliceRequest(ProfileSliceRequest {
             filename: "cube10.stl",
             catalog_json: catalog,

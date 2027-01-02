@@ -20,6 +20,19 @@ impl Project {
         self
     }
 
+    /// Replaces only the composed profile settings/raw view, keeping the
+    /// prepared model objects (used by the slice-time PA pattern regeneration).
+    pub(crate) fn apply_selected_profile_settings(
+        &mut self,
+        profile: SelectedProfile<'_>,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<(), SliceError> {
+        let (settings, raw, _) = super::stl_settings::compose(profile, overrides, false, false)?;
+        self.settings = settings;
+        self.documents.project_settings_raw = raw;
+        Ok(())
+    }
+
     pub(crate) fn with_stl_profiles(
         &self,
         profile: SelectedProfile<'_>,

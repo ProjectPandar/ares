@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -170,15 +171,22 @@ pub(super) fn expand_text(
     Ok(out)
 }
 
-pub(super) fn expand_attribute(
-    input: &[u8],
+pub(super) fn expand_attribute<'a>(
+    input: &'a [u8],
     entities: &Entities,
     expanded: &mut usize,
     direct_bytes: usize,
-) -> Result<Vec<u8>, String> {
+) -> Result<Cow<'a, [u8]>, String> {
+    if !input
+        .iter()
+        .any(|byte| matches!(byte, b'&' | b'\t' | b'\n' | b'\r'))
+    {
+        record_expansion(input.len(), expanded, direct_bytes)?;
+        return Ok(Cow::Borrowed(input));
+    }
     let out = expand_inner(input, entities, 0, true)?;
     record_expansion(out.len(), expanded, direct_bytes)?;
-    Ok(out)
+    Ok(Cow::Owned(out))
 }
 
 fn expand_inner(

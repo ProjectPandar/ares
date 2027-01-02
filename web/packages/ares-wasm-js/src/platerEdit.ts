@@ -28,6 +28,14 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       const z = typeof plane === "number" ? plane : Number.NaN;
       return session.cut(object, instance, z, JSON.stringify({ ...result, plane: frame }));
     }
+    case "cutByContour": {
+      const { object, instance, plane, selected, placement, keepUpper, keepLower, keepPaint } = edit;
+      return session.cutByContour(
+        object,
+        instance,
+        JSON.stringify({ plane, selected, placement, keepUpper, keepLower, keepPaint }),
+      );
+    }
     case "setAbsoluteRotation":
       return session.setAbsoluteRotation(edit.object, edit.instance, edit.axis, edit.degrees);
     case "setScale":
@@ -114,6 +122,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.renamePlate(edit.plate, edit.name);
     case "orderObjects":
       return session.orderObjects(edit.order, edit.allPlates);
+    case "moveObject":
+      return session.moveObject(edit.from, edit.to);
+    case "moveVolume":
+      return session.moveVolume(edit.object, edit.from, edit.to);
     case "invalidateCut":
       return session.invalidateCut(edit.object);
     case "deleteAllConnectors":
@@ -124,6 +136,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.deletePlate(edit.index);
     case "movePlate":
       return session.movePlate(edit.index);
+    case "setPlateImexMode":
+      return session.setPlateImexMode(edit.plate, edit.mode);
+    case "setPlateImexHeadFilamentMap":
+      return session.setPlateImexHeadFilamentMap(edit.plate, JSON.stringify(edit.map));
     case "lockPlate":
       return session.lockPlate(edit.index, edit.locked);
     case "setPlateTicks":
@@ -422,6 +438,8 @@ export function handlePlaterEdit(
       kind === "PausePrint"
     )
       dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
+  } else if (request.edit.op === "setPlateImexMode" || request.edit.op === "setPlateImexHeadFilamentMap") {
+    dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
   } else if (
     request.edit.op !== "copySelection" &&
     request.edit.op !== "copyLayerRanges" &&

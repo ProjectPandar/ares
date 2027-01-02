@@ -71,7 +71,7 @@ fn plater_cut_multi_instance_like_native() {
             .unwrap();
     }
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("cut-multi-instance", &session, oracle, 1);
+    assert_oracle_like_native("cut-multi-instance", &mut session, oracle, 1);
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn plater_cut_multivolume_modifier_like_native() {
     assert_eq!(translation(&session, 1, 0), [80.0, 50.0, 6.0]);
     session.translate_instance(1, 0, [80.0, 0.0, 0.0]).unwrap();
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("cut-multivolume-modifier", &session, oracle, 1);
+    assert_oracle_like_native("cut-multivolume-modifier", &mut session, oracle, 1);
 }
 
 fn multivolume_with_modifier_at_x100() -> Vec<u8> {
@@ -145,7 +145,7 @@ fn plater_cut_multivolume_drops_nonintersecting_modifier_like_native() {
     }
     session.translate_instance(1, 0, [80.0, 0.0, 0.0]).unwrap();
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("cut-multivolume-dropped-modifier", &session, oracle, 1);
+    assert_oracle_like_native("cut-multivolume-dropped-modifier", &mut session, oracle, 1);
 }
 
 #[test]
@@ -253,7 +253,7 @@ fn plater_cut_multi_instance_painted_drops_paint_like_native() {
             .all(|text| !text.contains(" paint_")),
         "default keep_painting=false drops paint on a multi-instance cut"
     );
-    assert_oracle_like_native("cut-multi-instance-painted", &session, oracle, 1);
+    assert_oracle_like_native("cut-multi-instance-painted", &mut session, oracle, 1);
 }
 
 #[test]
@@ -292,7 +292,7 @@ fn plater_cut_multivolume_painted_modifier_drops_paint_like_native() {
             .all(|text| !text.contains(" paint_")),
         "default keep_painting=false drops modifier paint on a multi-volume cut"
     );
-    assert_oracle_like_native("cut-multivolume-painted-modifier", &session, oracle, 1);
+    assert_oracle_like_native("cut-multivolume-painted-modifier", &mut session, oracle, 1);
 }
 
 #[test]
@@ -320,7 +320,7 @@ fn plater_cut_multivolume_parts_like_native() {
     assert!(object.volumes()[0].name().ends_with("_A"));
     assert!(object.volumes()[1].name().ends_with("_B"));
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("cut-multivolume-parts", &session, oracle, 1);
+    assert_oracle_like_native("cut-multivolume-parts", &mut session, oracle, 1);
 }
 
 #[test]
@@ -331,7 +331,7 @@ fn plater_cut_rotated_moved_instance_height_like_native() {
     session.cut((0, 0), 5.0, [true, true], false).unwrap();
     session.translate_instance(1, 0, [80.0, 0.0, 0.0]).unwrap();
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("cut-rotated-moved-height", &session, oracle, 1);
+    assert_oracle_like_native("cut-rotated-moved-height", &mut session, oracle, 1);
 }
 
 #[test]

@@ -69,7 +69,7 @@ export function usePresetValues(selection: PresetSelection | null): { values: Op
 }
 
 /** Tab::reload_config reads the selected preset's edited copy, not the plate config. */
-export function SelectedProcessSettings({ name }: { name: string }) {
+export function useSelectedProcess(name: string | undefined) {
   const vendors = useApp((state) => state.vendors);
   const imports = useApp((state) => state.presetImports);
   const defs = useApp((state) => state.configDefs);
@@ -81,13 +81,15 @@ export function SelectedProcessSettings({ name }: { name: string }) {
     error?: string;
   }>();
   useEffect(() => {
-    if (!defs) return;
+    if (!defs || !name) return;
     let stale = false;
     void (async () => {
       try {
         const config = await (await presetCatalog()).processConfig(name);
         const values = { ...config, ...(await decodeOptions(defs, config)) };
-        if (!stale) setFetched({ name, vendors, imports, values });
+        if (stale) return;
+        setFetched({ name, vendors, imports, values });
+        useApp.setState({ processBaseValues: { process: name, values } });
       } catch (error) {
         if (!stale) setFetched({ name, vendors, imports, error: (error as Error).message });
       }
@@ -96,14 +98,9 @@ export function SelectedProcessSettings({ name }: { name: string }) {
       stale = true;
     };
   }, [defs, name, vendors, imports]);
-  const current = fetched?.name === name && fetched.vendors === vendors && fetched.imports === imports ? fetched : null;
-  return (
-    <ProcessSettings
-      values={current?.values ?? null}
-      empty={current?.error ?? "Loading process settings…"}
-      process={name}
-    />
-  );
+  return fetched && fetched.name === name && fetched.vendors === vendors && fetched.imports === imports
+    ? fetched
+    : undefined;
 }
 
 /** The process tab's values with its own edits on top. */
@@ -132,10 +129,6 @@ export function ProcessSettings({
   }, [deletePrompt]);
   const { tags, tag, slot, select } = useExtruderSwitch(values);
   const filamentSlots = useFilamentSlotDescriptors();
-  useEffect(() => {
-    if (!process || !values) return;
-    useApp.setState({ processBaseValues: { process, values } });
-  }, [process, values]);
   useEffect(() => {
     if (!values) return;
     normalizeFilamentSelectors(values, filamentSlots);

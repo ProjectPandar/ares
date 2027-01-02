@@ -56,6 +56,7 @@ fn bottom_and_top_planes_cut_at_the_right_height() {
         SectionCutOptions {
             limiting_plane: None,
             fill: true,
+            contour_width: 0.0,
         },
     )
     .unwrap();
@@ -75,6 +76,7 @@ fn bottom_and_top_planes_cut_at_the_right_height() {
         SectionCutOptions {
             limiting_plane: None,
             fill: true,
+            contour_width: 0.0,
         },
     )
     .unwrap();
@@ -110,6 +112,7 @@ fn moved_scaled_mirrored_cube_cut_keeps_world_plane() {
         SectionCutOptions {
             limiting_plane: None,
             fill: true,
+            contour_width: 0.0,
         },
     )
     .unwrap();

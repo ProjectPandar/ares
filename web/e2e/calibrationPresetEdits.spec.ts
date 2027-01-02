@@ -265,6 +265,10 @@ test("starting a PA tower keeps an edited process value the tower does not touch
   await pa.getByLabel("End PA:").fill("0.05");
   await pa.getByRole("button", { name: "OK", exact: true }).click();
   await expect(pa).toBeHidden({ timeout: 60_000 });
+  const presetChanges = page.getByRole("dialog", { name: "Creating a new project", exact: true });
+  await expect(presetChanges).toBeVisible();
+  await presetChanges.getByRole("button", { name: "Transfer", exact: true }).click();
+  await expect(presetChanges).toHaveCount(0);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", {
     timeout: 120_000,
   });
@@ -272,4 +276,43 @@ test("starting a PA tower keeps an edited process value the tower does not touch
   const tower = await sliceConfig(page, "tower-edited-process.gcode");
   expect(tower("layer_height")).toBe("0.3");
   expect(errors).toEqual([]);
+});
+
+test("starting a PA tower uses edited filament and printer presets", async ({ page }) => {
+  test.setTimeout(420_000);
+  rmSync(artifacts, { recursive: true, force: true });
+  mkdirSync(artifacts, { recursive: true });
+  await installCreality(page);
+  const mode = page.getByTestId("sidebar").getByRole("slider", { name: "Settings mode" });
+  const box = (await mode.boundingBox())!;
+  await mode.click({ position: { x: (box.width * 5) / 6, y: box.height / 2 } });
+  await expect(mode).toHaveAttribute("aria-valuetext", "Expert settings");
+  await page.getByRole("button", { name: "Edit filament 1 settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("tab", { name: "Filament", exact: true }).click();
+  const field = dialog.getByRole("textbox", { name: "filament_max_volumetric_speed", exact: true });
+  const original = Number(await field.inputValue());
+  const edited = original * 2;
+  await field.fill(String(edited));
+  await field.blur();
+  await expect(field).toHaveValue(String(edited));
+  await dialog.locator("button.close").first().click();
+  await page.getByRole("button", { name: "Calibration", exact: true }).click();
+  await page.getByRole("menu", { name: "Calibration" }).getByRole("menuitem", { name: "Pressure advance" }).click();
+  const pa = page.getByRole("dialog", { name: "PA Calibration" });
+  await expect(pa).toBeVisible();
+  await pa.getByLabel("End PA:").fill("0.05");
+  await pa.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(pa).toBeHidden({ timeout: 60_000 });
+  const presetChanges = page.getByRole("dialog", { name: "Creating a new project", exact: true });
+  await expect(presetChanges).toBeVisible();
+  await presetChanges.getByRole("button", { name: "Transfer", exact: true }).click();
+  await expect(presetChanges).toHaveCount(0);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });
+  const tower = await sliceConfig(page, "edited-filament.gcode");
+  const lineWidth = Number(tower("line_width"));
+  const layerHeight = Number(tower("layer_height"));
+  const flow = layerHeight * (lineWidth - layerHeight * (1 - Math.PI / 4));
+  expect(Number(tower("outer_wall_speed"))).toBeCloseTo(edited / flow, 0);
 });

@@ -19,6 +19,8 @@ pub(super) struct Mesh {
     pub paint_supports: FacetsAnnotation,
     pub paint_seam: FacetsAnnotation,
     pub paint_fuzzy_skin: FacetsAnnotation,
+    pub face_properties: Vec<Box<str>>,
+    pub use_f32_vertices: bool,
     pub source_offset: [f64; 3],
     /// The loaded mesh, shared by the clones of one CLI input.
     pub loaded: Option<crate::ProjectMesh>,

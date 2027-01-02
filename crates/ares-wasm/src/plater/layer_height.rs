@@ -104,15 +104,17 @@ impl PlaterSession {
         object: usize,
         edit_json: &str,
         overrides_json: &str,
-    ) -> Result<Vec<f64>, JsValue> {
+    ) -> Result<js_sys::Object, JsValue> {
         let overrides = crate::parse_overrides(Some(overrides_json)).map_err(js_error)?;
         let edit = Edit::parse(edit_json)?;
-        let profile = self
-            .session
-            .edit_layer_height_profile(object, edit, &overrides)
-            .map(<[f64]>::to_vec)
-            .map_err(js_error)?;
-        Ok(self.brush_result(edit, profile))
+        let (profile, has_variable_layer) = {
+            let result = self
+                .session
+                .edit_layer_height_profile(object, edit, &overrides)
+                .map_err(js_error)?;
+            (result.profile.to_vec(), result.has_variable_layer)
+        };
+        self.brush_result(edit, profile, has_variable_layer)
     }
 
     /// Edits the selected object's profile with the same preset options as slicing.
@@ -123,35 +125,42 @@ impl PlaterSession {
         edit_json: &str,
         catalog: &PresetCatalog,
         request_json: &str,
-    ) -> Result<Vec<f64>, JsValue> {
+    ) -> Result<js_sys::Object, JsValue> {
         let (selection, options): (String, String) =
             serde_json::from_str(request_json).map_err(js_error)?;
         let options = ProfileSliceOptions::parse(&options).map_err(js_error)?;
         let overrides = options.overrides();
         let edit = Edit::parse(edit_json)?;
-        let profile = self
-            .session
-            .edit_layer_height_profile_with_profiles(
-                object,
-                edit,
-                GuiProfileSliceRequest(ProfileSliceRequest {
-                    filename: &self.filename,
-                    catalog_json: catalog.catalog_json(),
-                    selection_json: &selection,
-                    plate: None,
-                    overrides: &overrides,
-                    placement: ares_core::Placement::None,
-                }),
-            )
-            .map(<[f64]>::to_vec)
-            .map_err(js_error)?;
-        Ok(self.brush_result(edit, profile))
+        let (profile, has_variable_layer) = {
+            let result = self
+                .session
+                .edit_layer_height_profile_with_profiles(
+                    object,
+                    edit,
+                    GuiProfileSliceRequest(ProfileSliceRequest {
+                        filename: &self.filename,
+                        catalog_json: catalog.catalog_json(),
+                        selection_json: &selection,
+                        plate: None,
+                        overrides: &overrides,
+                        placement: ares_core::Placement::None,
+                    }),
+                )
+                .map_err(js_error)?;
+            (result.profile.to_vec(), result.has_variable_layer)
+        };
+        self.brush_result(edit, profile, has_variable_layer)
     }
 }
 
 impl PlaterSession {
-    fn brush_result(&self, edit: LayerHeightProfileEdit, profile: Vec<f64>) -> Vec<f64> {
-        if matches!(edit, LayerHeightProfileEdit::BrushStart) {
+    fn brush_result(
+        &self,
+        edit: LayerHeightProfileEdit,
+        profile: Vec<f64>,
+        has_variable_layer: bool,
+    ) -> Result<js_sys::Object, JsValue> {
+        let view = if matches!(edit, LayerHeightProfileEdit::BrushStart) {
             let mut view = Vec::with_capacity(profile.len() + 4);
             view.extend(self.session.layer_height_brush_dimensions().unwrap());
             let fixed = self.session.layer_height_brush_is_fixed().unwrap();
@@ -160,6 +169,15 @@ impl PlaterSession {
             view
         } else {
             profile
-        }
+        };
+        let object = js_sys::Object::new();
+        let array = js_sys::Float64Array::from(view.as_slice());
+        js_sys::Reflect::set(&object, &JsValue::from_str("profile"), &array)?;
+        js_sys::Reflect::set(
+            &object,
+            &JsValue::from_str("hasVariableLayer"),
+            &JsValue::from_bool(has_variable_layer),
+        )?;
+        Ok(object)
     }
 }

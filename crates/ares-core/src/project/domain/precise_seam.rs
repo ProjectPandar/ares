@@ -24,6 +24,10 @@ impl PreciseSeamType {
         })
     }
 
+    pub fn is_strong(self) -> bool {
+        matches!(self, Self::Center | Self::Left | Self::Right)
+    }
+
     pub fn wire(self) -> &'static str {
         match self {
             Self::Center => "precise_seam_center",

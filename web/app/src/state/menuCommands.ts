@@ -1,7 +1,8 @@
 /** Object/part/plate rename, Order By and cut-info invalidation. */
+import type { PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
 import { slicePlate } from "./actions";
 import { refuseWhenGizmoOpen } from "./toolbarConflict";
-import { applyLayout, applyLayoutKeepingSlices } from "./plates";
+import { applyLayout, applyLayoutKeepingSlices, applyReorderedLayout, dropPlateSlice } from "./plates";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -56,16 +57,7 @@ export async function renamePlate(plate: number, name: string) {
     const wasValid = plate in useApp.getState().plateSlices;
     applyLayoutKeepingSlices(layout, currentPlate);
     if (invalidates) {
-      useApp.setState(({ plateSlices, plateErrors, slice, currentPlate: current }) => {
-        const { [plate]: _dropped, ...kept } = plateSlices;
-        const { [plate]: _droppedError, ...errors } = plateErrors;
-        const idle = current === plate && slice.status !== "slicing";
-        return {
-          plateSlices: kept,
-          plateErrors: errors,
-          ...(idle ? { slice: { status: "idle" as const } } : {}),
-        };
-      });
+      dropPlateSlice(plate);
       if (wasValid && plate === currentPlate) void slicePlate();
     }
     return true;
@@ -75,27 +67,35 @@ export async function renamePlate(plate: number, name: string) {
   }
 }
 
-export async function orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean) {
-  if (refuseWhenGizmoOpen()) return;
+/** The list order: every object with its parts. */
+const listOrder = ({ objects }: Scene) =>
+  objects.map(({ id, volumes }) => [id, ...volumes.map((volume) => volume.id)].join()).join(";");
+
+export async function reorder(move: (plater: PlaterSession) => Promise<PlaterLayout>, plate?: number) {
   const { plater, scene, currentPlate } = useApp.getState();
   if (!plater || !scene) return;
-  const before = scene.objects.map(({ id }) => id);
+  const before = listOrder(scene);
   takeSnapshot("Object order changed");
   try {
-    const layout = await plater.orderObjects(order, allPlates);
+    const layout = await move(plater);
     const refreshed = await plater.scene();
     if (useApp.getState().plater !== plater) return;
-    const changed =
-      refreshed.objects.length !== before.length || refreshed.objects.some(({ id }, index) => id !== before[index]);
-    if (!changed) {
+    if (listOrder(refreshed) === before) {
       await discardSnapshot();
       return;
     }
-    applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+    if (plate === undefined) applyLayout(layout, currentPlate, refreshed.objects, refreshed);
+    else applyReorderedLayout(layout, currentPlate, refreshed, plate);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;
   }
+}
+
+export async function orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean) {
+  if (refuseWhenGizmoOpen()) return;
+  const plate = allPlates ? undefined : useApp.getState().currentPlate;
+  await reorder((plater) => plater.orderObjects(order, allPlates), plate);
 }
 
 export async function invalidateCut(object: number) {

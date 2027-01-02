@@ -22,6 +22,7 @@ import {
   type RuleKind,
 } from "./configRuleFacts";
 import { evaluateRulesInWorker } from "./configRulesWorkerClient";
+import { slotElement } from "./optionFieldShared";
 
 export interface PendingDialog {
   message: RuleMessage;
@@ -292,13 +293,15 @@ export class RuleRunner {
   }
 
   /** `values` with the page's draft and `edit`. */
-  #configWith(values: OptionMap, { key, value }: RuleEdit, writer?: RuleChangeWriter): OptionMap {
+  #configWith(values: OptionMap, { key, value, original }: RuleEdit, writer?: RuleChangeWriter): OptionMap {
     const config = { ...values, ...this.#currentDraft(writer) };
     if (!writer) return config;
     const shown = values[key];
     if (value === undefined) config[key] = shown;
-    else if (modelRule(this.#latest.kind) && Array.isArray(shown) && !Array.isArray(value))
-      config[key] = (shown as unknown[]).map((item, index) => (index === 0 ? value : item)) as OptionValue;
+    else if (Array.isArray(shown) && !Array.isArray(value))
+      config[key] = (shown as unknown[]).map((item, index) =>
+        index === 0 ? slotElement(value, original ?? shown[0]) : item,
+      ) as OptionValue;
     else config[key] = value;
     return config;
   }

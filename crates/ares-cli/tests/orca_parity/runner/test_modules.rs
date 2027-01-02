@@ -39,11 +39,25 @@ mod by_object_object_bottom;
 #[path = "cache_contract_tests.rs"]
 mod cache_contract_tests;
 #[cfg(test)]
+#[path = "calibration_flow_rate.rs"]
+mod calibration_flow_rate;
+#[cfg(test)]
+#[path = "calibration_flow_rate_saved.rs"]
+mod calibration_flow_rate_saved;
 #[path = "calibration_flowrate_special_order.rs"]
 mod calibration_flowrate_special_order;
 #[cfg(test)]
+#[path = "calibration_pa_cases.rs"]
+mod calibration_pa_cases;
+#[path = "calibration_pa_helpers.rs"]
+mod calibration_pa_helpers;
+#[path = "calibration_pa_methods.rs"]
+mod calibration_pa_methods;
+#[cfg(test)]
 #[path = "calibration_pa_pattern_custom_gcode.rs"]
 mod calibration_pa_pattern_custom_gcode;
+#[path = "calibration_pa_runners.rs"]
+mod calibration_pa_runners;
 #[cfg(test)]
 #[path = "calibration_pressure_advance.rs"]
 mod calibration_pressure_advance;

@@ -21,7 +21,7 @@ impl PresetCatalogHandle {
         let mut result = Vec::new();
         for kind in [ProfileKind::Process, ProfileKind::Filament] {
             let positions = catalog.selectable_positions(kind);
-            for position in kept_positions(catalog, &positions, printer)? {
+            for position in kept_positions(catalog, positions, printer)? {
                 result.push(UserPresetForPrinter {
                     kind,
                     name: catalog.document(position).name.clone(),

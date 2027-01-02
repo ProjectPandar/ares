@@ -74,10 +74,10 @@ fn emboss_text_delete_on_plate_one_keeps_shared_mesh_plate_two_like_native() {
         assert!((actual - expected).abs() < 1e-6, "{actual} != {expected}");
     }
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reloaded = PlaterSession::load(saved.clone()).unwrap();
+    let mut reloaded = PlaterSession::load(saved.clone()).unwrap();
     assert_oracle_like_native(
         "emboss-text-delete-shared-mesh-plate-two",
-        &reloaded,
+        &mut reloaded,
         saved,
         2,
     );

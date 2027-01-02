@@ -55,15 +55,21 @@ impl CutPart {
 }
 
 pub(super) fn placed_min_z(volume: &ProjectVolume, rotation: Transform3d) -> f64 {
-    // `ensure_on_bed` measures the mesh after resetting the instance rotation.
-    let placed_volume = rotation.then(volume.transform);
-    volume
+    // `ensure_on_bed` measures the mesh after resetting the instance rotation
+    // (`ModelObject::update_min_max_z`, `Model.cpp:1657-1685`).
+    let matrix = rotation.then(volume.transform);
+    let m = matrix.as_matrix();
+    let row_z = [m[2][0], m[2][1], m[2][2]];
+    let shift_z = m[2][3];
+    let min_z = volume
         .mesh
         .vertices()
         .iter()
-        .fold(f64::INFINITY, |min_z, &point| {
-            min_z.min(placed_volume.transform_point(point).z)
-        })
+        .fold(f64::MAX, |min_z, vertex| {
+            let z = row_z[0] * vertex.x + row_z[1] * vertex.y + row_z[2] * vertex.z;
+            min_z.min(z)
+        });
+    min_z + shift_z
 }
 
 pub(super) fn centered_mesh(
@@ -112,4 +118,59 @@ pub(super) fn cut_vertex(frame: Transform3d, point: Point3d) -> [f32; 3] {
     );
     let Point3d { x, y, z } = frame.transform_point(point);
     [x as f32, y as f32, z as f32]
+}
+
+/// `merge_solid_parts_inside_object` (`CutUtils.cpp:422-447`): merge and rename the solid parts.
+pub(super) fn merge_solid_parts(volumes: Vec<ProjectVolume>) -> Vec<ProjectVolume> {
+    let has_solid = volumes.iter().any(|volume| {
+        volume.volume_type == ProjectVolumeType::ModelPart && volume.cut_connector.is_none()
+    });
+    if !has_solid {
+        return volumes;
+    }
+    let mut mesh = CutMesh::default();
+    let mut others = Vec::new();
+    let mut source_path = String::new();
+    for volume in volumes {
+        if volume.volume_type == ProjectVolumeType::ModelPart && volume.cut_connector.is_none() {
+            if source_path.is_empty() {
+                source_path = volume.source_model_path.clone();
+            }
+            let base = mesh.vertices.len() as u32;
+            for vertex in volume.mesh.vertices() {
+                let point = volume.transform.transform_point(*vertex);
+                mesh.vertices
+                    .push([point.x as f32, point.y as f32, point.z as f32]);
+            }
+            for [a, b, c] in volume.mesh.triangles() {
+                mesh.triangles.push([a + base, b + base, c + base]);
+            }
+        } else {
+            others.push(volume);
+        }
+    }
+    let (centered, center, _) = centered_mesh(mesh);
+    let merged = ProjectVolume::new(
+        source_path,
+        0,
+        centered,
+        Transform3d::IDENTITY.pretranslated(center),
+        (
+            String::new(),
+            ProjectVolumeType::ModelPart,
+            Default::default(),
+            Transform3d::IDENTITY,
+        ),
+    );
+    let mut out = others;
+    out.push(merged);
+    let rank = |kind: ProjectVolumeType| match kind {
+        ProjectVolumeType::ModelPart => 0,
+        ProjectVolumeType::NegativeVolume => 1,
+        ProjectVolumeType::ParameterModifier => 2,
+        ProjectVolumeType::SupportBlocker => 3,
+        ProjectVolumeType::SupportEnforcer => 4,
+    };
+    out.sort_by_key(|volume| rank(volume.volume_type));
+    out
 }

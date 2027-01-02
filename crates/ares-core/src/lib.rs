@@ -7,6 +7,7 @@ mod brims;
 mod cad;
 mod calibration;
 pub mod config_rules;
+pub mod custom_gcode;
 mod downward;
 pub mod emboss;
 mod extrusion_entity;
@@ -47,15 +48,23 @@ mod stl;
 mod stod;
 
 pub use ares_cad::{CadImportOptions, NamedMesh};
-pub use calibration::{CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits};
+pub use calibration::{
+    CalibMode, CalibParams, CalibrationPresetEdit, CalibrationPresetEdits, FlowRateParams,
+};
 pub use config_rules::{
     ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleFacts,
     ConfigRuleOutcome, ConfigRulePage, PrinterRuleFacts, RuleRun, ValueChangeState,
     change_print_fff_config, open_print_fff_config, print_fff_rules,
 };
+pub use custom_gcode::{
+    CustomGcodeInsertion, CustomGcodePlaceholderNode, ReservedKeywordMessage,
+    contains_reserved_tags, custom_gcode_placeholders, insert_custom_gcode_placeholder,
+    reserved_keyword_message,
+};
 pub use geometry::section_cut::{
     ClippingPlane, SectionCut, SectionCutOptions, SectionIsland, cut_mesh as cut_section_mesh,
 };
+pub use geometry::sinking_contour::sinking_contour_band;
 pub use step::{
     StepImportOptions, load_step_model, load_step_model_from_meshes, load_step_project,
     load_step_project_from_meshes, step_meshes_from_parts, step_triangle_count,
@@ -148,28 +157,31 @@ pub use options::{
 pub use options::{layer_range_accepts, object_accepts, part_accepts};
 pub use plater::{
     ArrangeScope, ArrangeSettings, Clipboard, CoordinateType, CutConnectorEntry,
-    CutConnectorValidation, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOneSidedConnector,
+    CutConnectorValidation, CutContourOptions, CutDowel, CutDowelShape, CutFrame, CutGroove,
+    CutGrooveCut, CutGrooveMetrics, CutGroovePreviewPart, CutOneSidedConnector,
     CutOrientedConnector, CutPlacement, CutPlacementChoice, CutPlaneCutLine, CutPlaneDragMove,
-    CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle, CutSeparate, CutSnap,
-    DeleteVolumeOutcome, ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit, FilamentSlots,
-    FilamentTarget, FixModelFailure, FixModelReport, FlushData, FlushNozzle, FlushingVolumes,
-    InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit, LayerSequence, LayerSliderMode,
-    NozzleCountDialog, NozzleCountPrinter, NozzleCountRow, NozzleCountState, ObjectInfoRepair,
-    ObjectInfoReport, ObjectInfoSelection, ObjectOrder, ObjectTableCell, ObjectTableColumnDef,
-    ObjectTableOptionEdit, ObjectTableOutcome, ObjectTablePasteCell, ObjectTablePasteInput,
-    ObjectTablePastePlan, ObjectTableRequest, ObjectTableRow, ObjectTableRowRef,
-    ObjectTableRowType, ObjectTableSideCategory, ObjectTableSideOption, ObjectTableSidePanel,
-    ObjectTableSnapshot, ObjectTableSort, ObjectTableSortColumn, ObjectTableValue,
-    PASTE_MULTI_CELL_WARNING, PASTE_SAME_COLUMN_WARNING, PaintBrushPress, PaintSample, PaintStep,
-    PaintTool, PaintedFacets, PartType, PlacementNotices, PlateFilamentGrouping, PlateGrouping,
-    PlateSequences, PlateSpiralMode, PlateSpiralModeChoice, PlateValidationOutcome, PlaterEdits,
-    PlaterPlate, PlaterSession, PlaterSlice, PlaterSnapshot, PlaterValidation, PositionEdit,
-    PreparedGeometry, PrimitiveShape, PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter,
-    PurgeModeState, ScaleEdit, SceneRuleFacts, SelectionGeometry, SelectionKey, SelectionMode,
-    SelectionOperation, SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, closest_facet,
-    create_primitive_mesh, lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes,
-    slice_plater_plate, slice_plater_with_profiles, validate_plater_plate,
-    validate_plater_with_profiles,
+    CutPlaneDragRotate, CutPlaneState, CutPlug, CutPlugShape, CutPlugStyle, CutSection,
+    CutSeparate, CutSnap, DeleteVolumeOutcome, ExtruderSwitchTag, FilamentSlot, FilamentSlotEdit,
+    FilamentSlots, FilamentTarget, FixModelFailure, FixModelReport, FlushData, FlushNozzle,
+    FlushingVolumes, InstanceFrame, LayOnFacePlane, LayerHeightProfileEdit,
+    LayerHeightProfileEditResult, LayerSequence, LayerSliderMode, MESH_BOOLEAN_WARNING,
+    MeshBooleanOperation, MeshBooleanOutcome, MeshBooleanRequest, NozzleCountDialog,
+    NozzleCountPrinter, NozzleCountRow, NozzleCountState, ObjectInfoRepair, ObjectInfoReport,
+    ObjectInfoSelection, ObjectOrder, ObjectTableCell, ObjectTableColumnDef, ObjectTableOptionEdit,
+    ObjectTableOutcome, ObjectTablePasteCell, ObjectTablePasteInput, ObjectTablePastePlan,
+    ObjectTableRequest, ObjectTableRow, ObjectTableRowRef, ObjectTableRowType,
+    ObjectTableSideCategory, ObjectTableSideOption, ObjectTableSidePanel, ObjectTableSnapshot,
+    ObjectTableSort, ObjectTableSortColumn, ObjectTableValue, PASTE_MULTI_CELL_WARNING,
+    PASTE_SAME_COLUMN_WARNING, PaintBrushPress, PaintSample, PaintStep, PaintTool, PaintedFacets,
+    PartType, PlacementNotices, PlateFilamentGrouping, PlateGrouping, PlateImexGhost,
+    PlateImexModes, PlateImexState, PlateImexZones, PlateSequences, PlateSpiralMode,
+    PlateSpiralModeChoice, PlateValidationOutcome, PlaterEdits, PlaterPlate, PlaterSession,
+    PlaterSlice, PlaterSnapshot, PlaterValidation, PositionEdit, PreparedGeometry, PrimitiveShape,
+    PrimitiveSizeField, ProcessExtruderSwitch, PurgeModePrinter, PurgeModeState, ScaleEdit,
+    SceneRuleFacts, SelectionGeometry, SelectionKey, SelectionMode, SelectionOperation,
+    SlotPalette, SpiralVaseNotice, StlFile, StlImportOptions, closest_facet, create_primitive_mesh,
+    lay_on_face_planes, lay_on_face_rotation, recalculate_flushing_volumes, slice_plater_plate,
+    slice_plater_with_profiles, validate_plater_plate, validate_plater_with_profiles,
 };
 pub use print::validate::{validate_print, validate_project_plate, validate_stl};
 pub use print::warnings::{
@@ -183,6 +195,7 @@ pub use profiles::entry::load_settings::{
 pub use profiles::entry::{export_assembly_3mf, export_assembly_stls, slice_assembly};
 pub use project::assembly::{Assembly, AssemblyError, AssemblyFile, AssemblyList};
 pub use project::obj::MtlLookup;
+pub use project::texture_import;
 pub use project::{PlatePictureSet, PlatePictures};
 pub use project_slice::center_of_mass;
 pub use project_slice::gcode_emit::sliced_export_filename;
@@ -212,7 +225,7 @@ pub use plater::{
 pub use profiles::Placement;
 pub use profiles::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
-    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, HubAmsDevice,
+    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, AutoCalculateFlush, HubAmsDevice,
 };
 pub use profiles::{
     BedAssets, BedFile, BedPart, BundleMetadata, CliPresetProject, CliProfileSliceRequest,
@@ -301,10 +314,10 @@ pub use project::{ArchiveBrowseEntry, ZipArchiveReader};
 pub use project::{ConversionType, ReplaceVolumeOutcome};
 pub use project_slice::{
     CliPlateFailure, CliPlateFailureKind, CliPlatesRequest, CliPlatesSettings,
-    CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, ResidentProjectOutput,
-    ResidentProjectSlice, SliceDataError, SliceDataLoad, SlicedPlate,
-    slice_cli_project_plate_validated, slice_cli_project_plate_validated_to_sink,
-    slice_cli_project_plate_validated_with_catalog,
+    CliProjectSliceRequest, CliUpwardMachine, DirectProjectSliceRequest, PrintVolumeBed,
+    PrintVolumeShading, ResidentProjectOutput, ResidentProjectSlice, SliceDataError, SliceDataLoad,
+    SlicedPlate, print_volume_shading, slice_cli_project_plate_validated,
+    slice_cli_project_plate_validated_to_sink, slice_cli_project_plate_validated_with_catalog,
     slice_cli_project_plate_validated_with_catalog_to_sink, slice_cli_project_plate_with_refresh,
     slice_cli_project_plates, slice_cli_project_plates_to_sink,
     slice_project_plate_processed_validated, slice_project_plate_processed_validated_with_catalog,

@@ -78,6 +78,29 @@ impl PlaterSession {
         self.session.can_set_instance_to_object(object)
     }
 
+    /// The rows that take a dragged row (`ObjectList::can_drop`, `GUI_ObjectList.cpp:2006-2078`):
+    /// objects, or with `volume` the visible parts of `object`.
+    #[wasm_bindgen(js_name = listDropTargets)]
+    pub fn list_drop_targets(&self, object: usize, volume: Option<usize>) -> Vec<u32> {
+        self.session.list_drop_targets(object, volume)
+    }
+
+    #[wasm_bindgen(js_name = moveObject)]
+    pub fn move_object(&mut self, from: usize, to: usize) -> Result<bool, JsValue> {
+        self.session
+            .move_object(from, to)
+            .map(|moved| moved.is_some())
+            .map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = moveVolume)]
+    pub fn move_volume(&mut self, object: usize, from: usize, to: usize) -> Result<bool, JsValue> {
+        self.session
+            .move_volume(object, from, to)
+            .map(|moved| moved.is_some())
+            .map_err(js_error)
+    }
+
     /// `ObjectList::invalidate_cut_info_for_object` (`GUI_ObjectList.cpp:3729-3748`).
     #[wasm_bindgen(js_name = invalidateCut)]
     pub fn invalidate_cut(&mut self, object: usize) -> Result<bool, JsValue> {

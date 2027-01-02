@@ -5,7 +5,7 @@ mod instance_box;
 
 use instance_box::merge_instance_volume_bounds;
 
-use super::{Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume};
+use super::{Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume, ProjectVolumeType};
 use crate::plater::transformation::{rotation, with_rotation};
 
 /// `libslic3r.h:52`: the no-op threshold for centering shifts.
@@ -14,6 +14,27 @@ const EPSILON: f64 = 1e-4;
 const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
 /// `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1973`).
 const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
+
+impl ProjectObject {
+    /// `Plater::layers_height_allowed()` (`Plater.cpp:15189-15200`): the object's first
+    /// instance has a model part whose `ModelObject::max_z()` (`Model.cpp:1651-1685`) is above
+    /// `SINKING_Z_THRESHOLD`. Uses the mesh's cached local bounds and convex hull; no per-vertex
+    /// walk when the cached bounds apply.
+    pub fn layer_height_allowed(&self) -> bool {
+        let Some(first) = self.instances.first() else {
+            return false;
+        };
+        let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+        for volume in self
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+        {
+            merge_instance_volume_bounds(&mut bbox, first.transform(), volume);
+        }
+        bbox.1[2] > SINKING_Z_THRESHOLD
+    }
+}
 
 impl Project {
     /// `Model::center_instances_around_point`: shift every instance offset by

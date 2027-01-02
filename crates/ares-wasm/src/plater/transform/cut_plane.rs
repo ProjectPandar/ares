@@ -1,6 +1,6 @@
 use ares_core::{
     CutConnector, CutConnectorAttributes, CutConnectorShape, CutConnectorStyle, CutConnectorType,
-    CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate,
+    CutFrame, CutGroove, CutPlaneCutLine, CutPlaneDragMove, CutPlaneDragRotate,
 };
 use wasm_bindgen::prelude::*;
 
@@ -49,6 +49,21 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = cutPlaneReset)]
     pub fn cut_plane_reset(&mut self) -> Result<String, JsValue> {
         let state = self.session.cut_plane_reset().map_err(js_error)?;
+        cut_plane_json(&state)
+    }
+
+    #[wasm_bindgen(js_name = cutPlaneTogglePart)]
+    pub fn cut_plane_toggle_part(
+        &mut self,
+        origin: &str,
+        direction: &str,
+    ) -> Result<String, JsValue> {
+        let origin: [f64; 3] = serde_json::from_str(origin).map_err(js_error)?;
+        let direction: [f64; 3] = serde_json::from_str(direction).map_err(js_error)?;
+        let state = self
+            .session
+            .cut_plane_toggle_part(origin, direction)
+            .map_err(js_error)?;
         cut_plane_json(&state)
     }
 
@@ -146,6 +161,40 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = cutConnectorClear)]
     pub fn cut_connector_clear(&mut self) -> Result<(), JsValue> {
         self.session.cut_connector_clear().map_err(js_error)
+    }
+
+    #[wasm_bindgen(js_name = cutGrooveMetrics)]
+    pub fn cut_groove_metrics(&self, frame: &str, groove: &str) -> Result<String, JsValue> {
+        let frame: CutFrame = serde_json::from_str(frame).map_err(js_error)?;
+        let groove: CutGroove = serde_json::from_str(groove).map_err(js_error)?;
+        let metrics = self
+            .session
+            .cut_groove_metrics(frame, groove)
+            .map_err(js_error)?;
+        serde_json::to_string(&metrics).map_err(js_error)
+    }
+
+    /// The halves of the open Dovetail cut: part count, per part `[upper, model part, triangles]`, then all positions.
+    #[wasm_bindgen(js_name = cutGroovePreview)]
+    pub fn cut_groove_preview(&self, frame: &str, groove: &str) -> Result<Vec<f32>, JsValue> {
+        let frame: CutFrame = serde_json::from_str(frame).map_err(js_error)?;
+        let groove: CutGroove = serde_json::from_str(groove).map_err(js_error)?;
+        let parts = self
+            .session
+            .cut_groove_preview(frame, groove)
+            .map_err(js_error)?;
+        let mut out = vec![parts.len() as f32];
+        for part in &parts {
+            out.extend([
+                f32::from(u8::from(part.upper)),
+                f32::from(u8::from(part.model_part)),
+                (part.positions.len() / 9) as f32,
+            ]);
+        }
+        for part in &parts {
+            out.extend_from_slice(&part.positions);
+        }
+        Ok(out)
     }
 
     #[wasm_bindgen(js_name = cutPlaneValidation)]

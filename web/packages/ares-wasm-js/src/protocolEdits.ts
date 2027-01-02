@@ -1,6 +1,7 @@
 import type { FilamentSlotEdit } from "./filamentSlots.js";
 import type { ClipboardEdit } from "./clipboardProtocol.js";
 import type { CutEdit } from "./cutProtocol.js";
+import type { CutPlacement, CutPlane } from "./types.js";
 import type { DropEdit } from "./dropProtocol.js";
 import type { PlateTicks, TickType } from "./layerTicks.js";
 import type {
@@ -49,26 +50,19 @@ export type PlaterEdit =
   | { op: "layOnFace"; object: number; instance: number; normal: Vec3 }
   | CutEdit
   | {
-      op: "setAbsoluteRotation";
+      op: "cutByContour";
       object: number;
       instance: number;
-      axis: 0 | 1 | 2;
-      degrees: number;
+      plane: CutPlane;
+      selected: boolean[];
+      placement?: CutPlacement;
+      keepUpper?: boolean;
+      keepLower?: boolean;
+      keepPaint?: boolean;
     }
-  | {
-      op: "setScale" | "setSize";
-      object: number;
-      instance: number;
-      edit: ScaleEdit;
-      coordinates: CoordinateType;
-    }
-  | {
-      op: "scale";
-      object: number;
-      instance: number;
-      factor: Vec3;
-      coordinates: CoordinateType;
-    }
+  | { op: "setAbsoluteRotation"; object: number; instance: number; axis: 0 | 1 | 2; degrees: number }
+  | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit; coordinates: CoordinateType }
+  | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
   | {
       op: "transformSelection";
       mode: SelectionMode;
@@ -126,11 +120,15 @@ export type PlaterEdit =
       order: "name" | "filament" | "height" | "size";
       allPlates: boolean;
     }
+  | { op: "moveObject"; from: number; to: number }
+  | { op: "moveVolume"; object: number; from: number; to: number }
   | { op: "invalidateCut"; object: number }
   | { op: "deleteAllConnectors"; object: number }
   | { op: "splitInstances"; object: number; instances: readonly number[] }
   | { op: "deletePlate"; index: number }
   | { op: "movePlate"; index: number }
+  | { op: "setPlateImexMode"; plate: number; mode: string }
+  | { op: "setPlateImexHeadFilamentMap"; plate: number; map: Record<string, number> }
   | { op: "lockPlate"; index: number; locked: boolean }
   | {
       op: "setPlateTicks";
@@ -146,8 +144,18 @@ export type PlaterEdit =
     }
   | { op: "deleteObject"; object: number }
   | { op: "smoothMesh"; object: number; volume?: number | null; keepPainting: boolean }
-  | { op: "splitToObjects"; object: number; keepZ: boolean; keepPainting?: boolean }
-  | { op: "splitToParts"; object: number; volume: number; keepPainting?: boolean }
+  | {
+      op: "splitToObjects";
+      object: number;
+      keepZ: boolean;
+      keepPainting?: boolean;
+    }
+  | {
+      op: "splitToParts";
+      object: number;
+      volume: number;
+      keepPainting?: boolean;
+    }
   | PrimitiveEdit
   | { op: "centerObject"; object: number }
   | { op: "centerObjects"; objects: readonly number[] }

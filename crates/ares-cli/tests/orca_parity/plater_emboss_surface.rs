@@ -134,7 +134,7 @@ fn emboss_per_glyph_volume_saves_reopens_and_slices_like_native() {
     let config = config_of(&saved);
     assert!(config.contains(r#"per_glyph="1""#), "{config}");
 
-    let reloaded = PlaterSession::load(saved.clone()).unwrap();
+    let mut reloaded = PlaterSession::load(saved.clone()).unwrap();
     assert!(
         reloaded
             .text_volume_settings(0, volume)
@@ -169,7 +169,7 @@ fn emboss_per_glyph_volume_saves_reopens_and_slices_like_native() {
             .per_glyph
     );
 
-    assert_oracle_like_native("emboss-per-glyph-session", &reloaded, saved, 1);
+    assert_oracle_like_native("emboss-per-glyph-session", &mut reloaded, saved, 1);
 }
 
 #[test]
@@ -202,7 +202,7 @@ fn emboss_from_surface_saves_reopens_and_slices_like_native() {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     assert!(!config_of(&saved).contains("from_surface"));
 
-    let reloaded = PlaterSession::load(saved.clone()).unwrap();
+    let mut reloaded = PlaterSession::load(saved.clone()).unwrap();
     assert_distance(
         reloaded
             .text_volume_settings(0, volume)
@@ -229,7 +229,7 @@ fn emboss_from_surface_saves_reopens_and_slices_like_native() {
             .from_surface,
         -0.5,
     );
-    assert_oracle_like_native("emboss-from-surface-session", &reloaded, saved, 1);
+    assert_oracle_like_native("emboss-from-surface-session", &mut reloaded, saved, 1);
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn svg_from_surface_saves_reopens_and_slices_like_native() {
     assert_distance(moved.from_surface, -0.5);
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
 
-    let reloaded = PlaterSession::load(saved.clone()).unwrap();
+    let mut reloaded = PlaterSession::load(saved.clone()).unwrap();
     assert_distance(
         reloaded
             .svg_volume_settings(0, volume)
@@ -288,7 +288,7 @@ fn svg_from_surface_saves_reopens_and_slices_like_native() {
             .from_surface,
         -0.5,
     );
-    assert_oracle_like_native("svg-from-surface-session", &reloaded, saved, 1);
+    assert_oracle_like_native("svg-from-surface-session", &mut reloaded, saved, 1);
 }
 
 #[test]

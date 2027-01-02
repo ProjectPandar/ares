@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gouraudLightMaterial, hexToRgba } from "./gouraud";
 import type { GizmoFrame } from "./handleFrame";
 
 /** `GLGizmoBase::AXES_COLOR` and `GRABBER_UNIFORM_COL` (GLGizmoBase.cpp:76). */
@@ -70,11 +71,7 @@ export function buildScaleGizmo(frame: GizmoFrame, pixel: number, axisEnabled = 
     const world = toWorld(local);
     const cube = new THREE.Mesh(
       new THREE.BoxGeometry(GRABBER_PX * pixel, GRABBER_PX * pixel, GRABBER_PX * pixel),
-      new THREE.MeshBasicMaterial({
-        color,
-        depthTest: false,
-        side: THREE.DoubleSide,
-      }),
+      gouraudLightMaterial(hexToRgba(color)),
     );
     cube.matrixAutoUpdate = false;
     cube.matrix = basis.clone().setPosition(world.x - center.x, world.y - center.y, world.z - center.z);

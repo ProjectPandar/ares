@@ -67,6 +67,6 @@ accepted and rejected center edits, rotation/reset state and that a rotated
 frame cuts through `cut_with_frame` with the same saved project/geometry as
 the cut probe's rotated `Cut::perform_with_plane`. Browser tests fill X/Y/Z and
 rotation fields, assert the `data-cut-plane` pose and visibility, reset, and
-verify the rotated cut. The reference probe is the extended `cut-groove`
-binary (`operation: "plane"` with `rotation_degrees`, already exercising the
+verify the rotated cut. The reference probe is the `cut-plane` binary
+(`operation: "plane"` with `rotation_degrees`, already exercising the
 original `Cut::perform_with_plane` frame construction).

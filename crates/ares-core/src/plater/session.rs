@@ -16,8 +16,11 @@ mod config_change;
 mod edit_state;
 mod fix_model;
 mod object_info;
+mod object_order;
 pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
+mod imex_mode;
+pub use imex_mode::{PlateImexGhost, PlateImexModes, PlateImexState, PlateImexZones};
 mod import;
 pub(super) mod menu_commands;
 mod plates;
@@ -25,8 +28,12 @@ mod transform;
 use super::arrange_job;
 mod input;
 pub(crate) mod measure;
+mod mesh_boolean;
 mod model;
 pub(super) use input::SessionInput;
+pub use mesh_boolean::{
+    MESH_BOOLEAN_WARNING, MeshBooleanOperation, MeshBooleanOutcome, MeshBooleanRequest,
+};
 pub(crate) use model::Model;
 
 mod section_cut;
@@ -105,6 +112,7 @@ pub struct PlaterSession {
     /// `Print::m_calib_params` (`Print.hpp:1588`, `Print.cpp:661-663`): the
     /// execution-local calibration of this session's next slice.
     pub(super) calibration: Option<crate::CalibParams>,
+    pub(super) calibration_notices: Vec<String>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -137,6 +145,10 @@ pub struct PlaterPlate {
     /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): bed type, print sequence,
     /// first/other-layers sequences or spiral mode is set on the plate.
     pub has_plate_settings: bool,
+    /// `PartPlate::get_imex_mode`: the plate's stored mode (`"primary"` when absent), kept for save.
+    pub imex_mode: String,
+    /// `PartPlate::get_imex_head_filament_map`: the plate's stored map string, empty when absent.
+    pub imex_head_filament_map: String,
 }
 
 pub use plates::TowerMoveNotice;
@@ -248,6 +260,26 @@ impl PlaterSession {
                 .and_then(|settings| {
                     crate::project::plate_config::own_spiral_mode(&settings.metadata)
                 });
+            plate.imex_mode = project
+                .documents()
+                .model_settings
+                .plates
+                .get(index)
+                .and_then(|settings| {
+                    crate::project::plate_config::own_imex_mode(&settings.metadata)
+                })
+                .filter(|mode| !mode.is_empty() && *mode != "primary")
+                .map(str::to_owned);
+            plate.imex_head_filament_map = project
+                .documents()
+                .model_settings
+                .plates
+                .get(index)
+                .and_then(|settings| {
+                    crate::project::plate_config::own_imex_head_filament_map(&settings.metadata)
+                })
+                .filter(|map| !map.is_empty())
+                .map(str::to_owned);
         }
         Self {
             input,
@@ -289,11 +321,17 @@ impl PlaterSession {
             auxiliary: Vec::new(),
             center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache::new(),
             calibration: None,
+            calibration_notices: Vec::new(),
         }
     }
 
     pub fn project(&self) -> &Project {
         &self.project
+    }
+
+    /// `GLVolumeCollection::get_selection_support_normal_z` (`3DScene.cpp:1161-1205`).
+    pub fn selection_support_normal_z(&self) -> f64 {
+        super::selection_support_normal_z(self.project.settings())
     }
 
     /// `Plater::priv::load_files` (`Plater.cpp:9462-9481`): the loaded project config's

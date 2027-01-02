@@ -40,7 +40,7 @@ impl MotionOptions {
         heads: HeadSlots,
     ) -> Self {
         let mut options = fields::assemble(traversal, context::prelude(traversal, filament, heads));
-        options.apply_calibration(traversal.calibration);
+        options.apply_calibration(traversal.calibration.clone());
         options
     }
 
@@ -56,7 +56,7 @@ impl MotionOptions {
             object,
             self.nozzle_config_index,
         );
-        self.apply_calibration(traversal.calibration);
+        self.apply_calibration(traversal.calibration.clone());
     }
 
     /// `GCode.cpp:6136/6163`: re-apply the whole region config before

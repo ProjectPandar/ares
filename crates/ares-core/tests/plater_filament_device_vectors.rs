@@ -75,7 +75,10 @@ fn catalog() -> String {
     .to_string()
 }
 
-async fn emitted_temperatures(session: &PlaterSession, request: ProfileSliceRequest<'_>) -> String {
+async fn emitted_temperatures(
+    session: &mut PlaterSession,
+    request: ProfileSliceRequest<'_>,
+) -> String {
     let output = slice_plater_with_profiles(
         session,
         request,
@@ -109,19 +112,19 @@ async fn editing_physical_slots_keeps_whole_device_vectors_with_their_presets() 
         .await
         .unwrap();
     assert_eq!(
-        emitted_temperatures(&session, request).await,
+        emitted_temperatures(&mut session, request).await,
         "35,37,41,43,47"
     );
     session.edit_filament_slots(FilamentSlotEdit::Add).unwrap();
     assert_eq!(
-        emitted_temperatures(&session, request).await,
+        emitted_temperatures(&mut session, request).await,
         "35,37,41,43,47,41,43,47"
     );
     session
         .edit_filament_slots(FilamentSlotEdit::Delete { slot: 1 })
         .unwrap();
     assert_eq!(
-        emitted_temperatures(&session, request).await,
+        emitted_temperatures(&mut session, request).await,
         "41,43,47,41,43,47"
     );
 }

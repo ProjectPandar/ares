@@ -1,5 +1,6 @@
 import { type ReactNode, useSyncExternalStore } from "react";
 import { notifications } from "../notifications/center";
+import { useLayerHeightTool } from "../state/layerHeight";
 import { useNotificationSources } from "../notifications/sources";
 import { useLiveValidationNotices } from "../notifications/liveValidation";
 
@@ -8,8 +9,9 @@ export function NotificationHost({ children }: { children?: ReactNode }) {
   useNotificationSources();
   useLiveValidationNotices();
   const notices = useSyncExternalStore(notifications.subscribe, notifications.getSnapshot, notifications.getSnapshot);
+  const layerHeightOpen = useLayerHeightTool((state) => state.open);
   return (
-    <div className="notifications">
+    <div className={`notifications${layerHeightOpen ? " layer-height-open" : ""}`}>
       {children}
       {notices.map((notice) => (
         <div

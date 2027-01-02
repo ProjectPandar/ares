@@ -1,4 +1,6 @@
 import type {
+  CutGrooveMetrics,
+  CutFrame,
   CutPlaneCutLine,
   CutPlaneDragMove,
   CutPlaneDragRotate,
@@ -6,6 +8,7 @@ import type {
   CutPlaneResponse,
   CutConnector,
 } from "./protocol.js";
+import type { CutGroove } from "./publicExports.js";
 import { PlaterObjectTableMethods } from "./platerObjectTable.js";
 
 /** Cut-plane frame, grabbers, cut line and editable connectors of a plater session. */
@@ -30,8 +33,17 @@ export class PlaterCutPlaneMethods extends PlaterObjectTableMethods {
     return this.#cutPlane({ op: "reset" });
   }
 
+  async cutPlaneGrooveMetrics(frame: CutFrame, groove: CutGroove): Promise<CutGrooveMetrics> {
+    const response = await this.#cutPlane({ op: "grooveMetrics", frame, groove });
+    return response.groove!;
+  }
+
   async cutPlaneClose(): Promise<void> {
     await this.#cutPlane({ op: "close" });
+  }
+
+  cutPlaneTogglePart(origin: [number, number, number], direction: [number, number, number]): Promise<CutPlaneResponse> {
+    return this.#cutPlane({ op: "togglePart", origin, direction });
   }
 
   cutPlaneFlip(): Promise<CutPlaneResponse> {

@@ -100,7 +100,7 @@ test("Add Handy models lists all ten entries in both menus and fetches only the 
   await deleteAll(page);
   expect(requested).toEqual([]);
   const menu = await openDefaultMenu(page);
-  expect(await menuNames(menu)).toEqual(["Add Primitive", "Add Handy models", "Add Models"]);
+  expect(await menuNames(menu)).toEqual(["Add Primitive", "Add Handy models", "Add Models", "Text"]);
   const submenu = await openHandySubmenu(page, menu);
   await expect(submenu.getByRole("menuitem")).toHaveText(labels);
   expect(requested).toEqual([]);
@@ -203,6 +203,9 @@ test("Add Handy models adds a second model onto an existing plate", async ({ pag
   await importAppFixture(page, "single.3mf", new Uint8Array(readFileSync(`${repositoryRoot}${SINGLE}`)));
   const submenu = await openHandySubmenu(page, await openDefaultMenu(page));
   await submenu.getByRole("menuitem", { name: "Cali Cat", exact: true }).click();
+  await expect
+    .poll(async () => (await uiProbe(page)).objects.map(({ name }) => name).sort(), { timeout: 60_000 })
+    .toEqual(["calicat.drc", "cube10.stl"]);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect
     .poll(async () => (await uiProbe(page)).objects.map(({ name }) => name).sort())

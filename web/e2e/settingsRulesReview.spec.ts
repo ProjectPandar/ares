@@ -104,6 +104,7 @@ async function open(page: Page, file: string) {
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
   await page.getByTestId("import-input").setInputFiles(file);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  await expect(page.getByTestId("workspace")).not.toHaveAttribute("inert");
   await expertMode(page);
 }
 

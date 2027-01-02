@@ -1,6 +1,6 @@
 use ares_core::{
-    CutConnectorEntry, CutDowel, CutDowelShape, CutFrame, CutGroove, CutOrientedConnector,
-    CutPlacement, CutPlug, CutSeparate, CutSnap,
+    CutConnectorEntry, CutContourOptions, CutDowel, CutDowelShape, CutFrame, CutGroove,
+    CutGrooveCut, CutOrientedConnector, CutPlacement, CutPlug, CutSeparate, CutSnap,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
@@ -177,8 +177,44 @@ impl PlaterSession {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CutContourJson {
+    plane: CutFrame,
+    selected: Vec<bool>,
+    placement: Option<CutPlacement>,
+    keep_upper: Option<bool>,
+    keep_lower: Option<bool>,
+    keep_paint: Option<bool>,
+}
+
 #[wasm_bindgen]
 impl PlaterSession {
+    #[wasm_bindgen(js_name = cutByContour)]
+    pub fn cut_by_contour(
+        &mut self,
+        object: usize,
+        instance: usize,
+        options: &str,
+    ) -> Result<(), JsValue> {
+        let options: CutContourJson = serde_json::from_str(options).map_err(js_error)?;
+        self.session
+            .cut_by_contour(
+                (object, instance),
+                CutContourOptions {
+                    frame: options.plane,
+                    selected: &options.selected,
+                    placement: options.placement.unwrap_or_default(),
+                    keep: [
+                        options.keep_upper.unwrap_or(true),
+                        options.keep_lower.unwrap_or(true),
+                    ],
+                    keep_paint: options.keep_paint.unwrap_or(false),
+                },
+            )
+            .map_err(js_error)
+    }
+
     pub fn cut(
         &mut self,
         object: usize,
@@ -226,9 +262,6 @@ impl PlaterSession {
                 || options.snap.is_some()
                 || options.snaps.is_some()
                 || options.keep_as_parts.is_some()
-                || options.keep_upper.is_some()
-                || options.keep_lower.is_some()
-                || options.placement.is_some()
             {
                 return Err(js_error(
                     "groove and other cut options are mutually exclusive",
@@ -237,9 +270,22 @@ impl PlaterSession {
             let frame = options
                 .plane
                 .ok_or_else(|| js_error("a Dovetail cut requires a frame"))?;
+            let keep = [
+                options.keep_upper.unwrap_or(true),
+                options.keep_lower.unwrap_or(true),
+            ];
             return self
                 .session
-                .cut_with_groove(target, frame, groove, keep_paint)
+                .cut_with_groove(
+                    target,
+                    frame,
+                    CutGrooveCut {
+                        groove,
+                        keep,
+                        placement: options.placement.unwrap_or_default(),
+                    },
+                    keep_paint,
+                )
                 .map_err(js_error);
         }
         if let Some(connectors) = options.connectors {

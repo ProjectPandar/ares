@@ -3,8 +3,8 @@
 
 use ares_core::plater::{FilamentSlotEdit, FilamentTarget, PaintTool, TextVolumeSettings};
 use ares_core::{
-    ConfigOverrides, CutPlug, CutPlugShape, CutPlugStyle, PaintChannel, PlaterSession, Point3d,
-    ProjectVolumeType, Transform3d,
+    ConfigOverrides, CutPlug, CutPlugShape, CutPlugStyle, DeleteVolumeOutcome, PaintChannel,
+    PlaterSession, Point3d, ProjectVolumeType, Transform3d,
 };
 
 use super::super::plater_archive::{read_entry, rewrite_archive};
@@ -129,7 +129,7 @@ fn emboss_text_volume_filament_follows_object_and_new_object_has_one() {
         );
         assert_oracle_like_native(
             &format!("emboss-text-filament-{volume_type:?}"),
-            &session,
+            &mut session,
             saved,
             1,
         );
@@ -150,7 +150,7 @@ fn emboss_text_volume_filament_follows_object_and_new_object_has_one() {
         part_block(&xml, "F").contains(r#"<metadata key="extruder" value="1"/>"#),
         "{xml}"
     );
-    assert_oracle_like_native("emboss-text-filament-object", &session, saved, 1);
+    assert_oracle_like_native("emboss-text-filament-object", &mut session, saved, 1);
 }
 
 #[test]
@@ -220,12 +220,11 @@ fn emboss_text_delete_volume_moves_remaining_settings_and_refuses_last_part_and_
     let part_xml = part_block(&xml, "cut-prism.stl");
     assert!(!part_xml.contains(r#"key="wall_loops""#), "{part_xml}");
     assert!(!part_xml.contains(r#"key="extruder""#), "{part_xml}");
-    assert_oracle_like_native("emboss-text-delete-settings", &session, saved, 1);
+    assert_oracle_like_native("emboss-text-delete-settings", &mut session, saved, 1);
 
-    let error = session.delete_volume(0, 0).unwrap_err();
     assert_eq!(
-        error.to_string(),
-        "Deleting the last solid part is not allowed."
+        session.delete_volume(0, 0).unwrap(),
+        DeleteVolumeOutcome::LastSolidPart
     );
     assert_eq!(session.project().objects()[0].volumes().len(), 1);
 
@@ -251,8 +250,14 @@ fn emboss_text_delete_volume_moves_remaining_settings_and_refuses_last_part_and_
         .add_text_volume(0, ProjectVolumeType::NegativeVolume, &settings("N"), None)
         .unwrap();
     let before = cut.project().objects()[0].volumes().len();
-    let error = cut.delete_volume(0, negative).unwrap_err();
-    assert!(error.to_string().contains("cut correspondence"), "{error}");
+    assert_eq!(
+        cut.delete_volume(0, negative).unwrap(),
+        DeleteVolumeOutcome::PartOfCut {
+            connector: false,
+            solid: false,
+            negative: true,
+        }
+    );
     assert_eq!(cut.project().objects()[0].volumes().len(), before);
 }
 
@@ -354,5 +359,5 @@ fn emboss_text_painting_survives_mesh_replacement_and_ignores_extra_facets() {
         shorter_attrs.iter().all(Option::is_none),
         "{shorter_attrs:?}"
     );
-    assert_oracle_like_native("emboss-text-painted-short", &session, shorter, 1);
+    assert_oracle_like_native("emboss-text-painted-short", &mut session, shorter, 1);
 }

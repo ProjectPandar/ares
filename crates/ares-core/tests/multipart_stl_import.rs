@@ -49,7 +49,7 @@ async fn both_slice_entries_use_the_complete_original_model_and_apply_edits_once
     assert_eq!(positions.len(), 2);
     let metadata = ares_core::GenerationMetadata::deterministic(2026, 11, 12, 0, 0, 0);
     let plain = ares_core::slice_plater_plate(
-        &session,
+        &mut session,
         ares_core::PlaterSlice {
             plate: Some(1),
             overrides: &overrides,
@@ -61,7 +61,7 @@ async fn both_slice_entries_use_the_complete_original_model_and_apply_edits_once
     .await
     .unwrap();
     let profiled = ares_core::slice_plater_with_profiles(
-        &session,
+        &mut session,
         request,
         false,
         metadata,
@@ -97,7 +97,7 @@ async fn both_slice_entries_use_the_complete_original_model_and_apply_edits_once
     other.translate_instance(0, 0, [10.0, 0.0, 0.0]).unwrap();
     other.increase_instances(0, 1).unwrap();
     let changed = ares_core::slice_plater_with_profiles(
-        &other,
+        &mut other,
         request,
         false,
         metadata,

@@ -49,13 +49,15 @@ export class CutPlaneTool {
     window.addEventListener(
       "pointermove",
       (event) => {
-        if (this.#drag || !this.#line) return;
+        if (this.#drag) return;
+        const ray = this.overlay.ray(event);
+        this.overlay.hoverConnector(this.overlay.hitConnector(ray));
+        if (!this.#line) return;
         if (!event.shiftKey) {
           this.#line = null;
           this.overlay.showCutLine(null, null);
           return;
         }
-        const ray = this.overlay.ray(event);
         const end = addVec(this.overlay.linePoint(ray), ray.direction);
         this.overlay.showCutLine(this.#line.begin, end);
       },
@@ -145,8 +147,20 @@ export class CutPlaneTool {
   pointerDown(event: PointerEvent) {
     const store = useCutPlane.getState();
     const state = store.state;
-    if (!state || event.button !== 0 || this.#drag) return;
+    if (!state || this.#drag) return;
     const ray = this.overlay.ray(event);
+    if (event.button === 2) {
+      if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+      this.#intercept(event);
+      if (!store.editing) {
+        this.#queueWork(() => useCutPlane.getState().togglePart(ray.origin, ray.direction));
+      } else {
+        const connector = this.overlay.hitConnector(ray);
+        if (connector !== null) this.#queueWork(() => useCutPlane.getState().connectorRemove(connector));
+      }
+      return;
+    }
+    if (event.button !== 0) return;
     if (store.editing) {
       const connector = this.overlay.hitConnector(ray);
       if (connector !== null) {
@@ -370,14 +384,9 @@ export class CutPlaneTool {
   }
 
   contextMenu(event: MouseEvent) {
-    const store = useCutPlane.getState();
-    if (!store.state || !store.editing) return;
-    const ray = this.overlay.ray(event);
-    const connector = this.overlay.hitConnector(ray);
-    if (connector === null) return;
+    if (!useCutPlane.getState().state) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    this.#queueWork(() => useCutPlane.getState().connectorRemove(connector));
   }
 
   keyDown(event: KeyboardEvent) {

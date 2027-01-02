@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
-import { normalize } from "./orcaGcode";
+import { normalize, WINDOW_AMS_COUNTS } from "./orcaGcode";
 import { columnMajor, meshSha1, type PublicScene } from "./planarCutOracle";
 import { planeRequest, runCut } from "./cutProbe";
 import { orcaPlate, orcaPlateReference } from "./platerOracle";
@@ -120,7 +120,12 @@ for (const [member, role] of ["upper", "lower", "pin"].entries()) {
       [true],
     ]);
     const memberArchive = `${project}.member-${member}.3mf`;
-    const references = lanes.map((lane) => orcaPlate(memberArchive, 1, lane)!);
+    const references = lanes.map((lane) =>
+      orcaPlate(memberArchive, 1, lane)!.replace(
+        /^; extruder_ams_count = .*$/m,
+        `; extruder_ams_count = ${WINDOW_AMS_COUNTS}`,
+      ),
+    );
     expect(references.every((reference) => reference.includes(";TYPE:Outer wall"))).toBe(true);
     expect(firstDifferentLine(references[0], references[1]), "ordered Native lanes agree").toBeNull();
 

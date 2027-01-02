@@ -243,11 +243,14 @@ function targetCovering(targets: readonly FilamentSelection[], hit: RectangleHit
 }
 
 /** `GLCanvas3D::_update_selection_from_hover` (`GLCanvas3D.cpp:12870-12960`), Select state. */
-export function selectByRectangle(hits: readonly RectangleHit[], options: { volumeMode: boolean; ctrl: boolean }) {
+export function selectByRectangle(
+  hits: readonly RectangleHit[],
+  options: { volumeMode: boolean; ctrl: boolean; click?: boolean },
+) {
   const { scene, filamentSelection } = useApp.getState();
   if (!scene) return;
   if (hits.length === 0) {
-    if (!options.ctrl) deselectAll();
+    if (!options.ctrl && !options.click) deselectAll();
     return;
   }
   const records = sceneVolumes(scene);

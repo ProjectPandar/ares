@@ -145,6 +145,7 @@ fn c_one_snapshot_restores_everything() {
 #[test]
 fn d_one_instance_object_is_refused_by_the_enable_rule() {
     let mut session = PlaterSession::load(SINGLE.to_vec()).unwrap();
+    assert!(!session.can_set_instance_to_object(0));
     let before = session.snapshot();
     assert!(!session.split_instances(0, &[0]).unwrap());
     assert_eq!(session.project().objects().len(), 1);

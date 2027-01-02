@@ -15,7 +15,7 @@ const Z_OFFSET = 0.5;
  * turned tip down onto the tool position (`Marker::render`, `GCodeViewer.cpp:261-264`).
  */
 export function buildToolMarker() {
-  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
+  const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
   const tip = new THREE.Mesh(new THREE.ConeGeometry(TIP_RADIUS, TIP_HEIGHT, RESOLUTION), material);
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(STEM_RADIUS, STEM_RADIUS, STEM_HEIGHT, RESOLUTION), material);
   // Three.js cones and cylinders stand along +y around their centre: turned to point down -z, tip at the origin.

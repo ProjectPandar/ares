@@ -76,7 +76,7 @@ fn plater_scale_to_fit_fills_the_printable_height_on_the_plate_centre_like_nativ
     session.scale_to_fit(&[(0, 0)]).unwrap();
     let s = z_limited_factor(250.0);
     assert_instance_transform(&session, (0, 0), fitted_at(s, [110.0, 110.0]));
-    assert_plate_like_native("scale-to-fit-plain", &session, 1);
+    assert_plate_like_native("scale-to-fit-plain", &mut session, 1);
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn plater_scale_to_fit_centres_in_the_first_free_volume_beside_a_bed_exclude_are
     let s = z_limited_factor(250.0);
     let centre = [0.5 * (-EPS + 150.0), 0.5 * (-EPS + 220.0)];
     assert_instance_transform(&session, (0, 0), fitted_at(s, centre));
-    assert_plate_like_native("scale-to-fit-exclude-area", &session, 1);
+    assert_plate_like_native("scale-to-fit-exclude-area", &mut session, 1);
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn plater_scale_to_fit_centres_on_the_area_every_nozzle_reaches_like_native() {
         0.5 * (-EPS + (220.0 + EPS)),
     ];
     assert_instance_transform(&session, (0, 0), fitted_at(s, centre));
-    assert_plate_like_native("scale-to-fit-nozzle-area", &session, 1);
+    assert_plate_like_native("scale-to-fit-nozzle-area", &mut session, 1);
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn plater_scale_to_fit_scales_the_sibling_instance_but_moves_only_the_fitted_one
     let s = z_limited_factor(250.0);
     assert_instance_transform(&session, (0, 0), fitted_at(s, [110.0, 110.0]));
     assert_instance_transform(&session, (0, 1), fitted_at(s, [130.0, 110.0]));
-    assert_plate_like_native("scale-to-fit-siblings", &session, 1);
+    assert_plate_like_native("scale-to-fit-siblings", &mut session, 1);
 }
 
 /// Preservation control, no parity claim beyond plate 1: a Convex bed (`BuildVolume.cpp:77-80`)
@@ -152,7 +152,7 @@ fn plater_scale_to_fit_on_a_convex_bed_changes_nothing() {
     let before = export(&session);
     session.scale_to_fit(&[(0, 0)]).unwrap();
     assert!(export(&session) == before, "the session changed");
-    assert_plate_like_native("scale-to-fit-convex-bed", &session, 1);
+    assert_plate_like_native("scale-to-fit-convex-bed", &mut session, 1);
 }
 
 /// The Ender-3 with a circular bed (`BuildVolume.cpp:46-75`): the 36 integer points exactly on the
@@ -203,7 +203,7 @@ fn plater_scale_to_fit_fills_the_printable_height_on_a_circular_bed_like_native(
     session.scale_to_fit(&[(0, 0)]).unwrap();
     let s = 250.0 / TALL;
     assert_instance_transform(&session, (0, 0), fitted_at(s, [110.0, 110.0]));
-    assert_plate_like_native("scale-to-fit-circle-height", &session, 1);
+    assert_plate_like_native("scale-to-fit-circle-height", &mut session, 1);
 }
 
 #[test]
@@ -221,7 +221,7 @@ fn plater_scale_to_fit_fills_the_bed_circle_with_a_wide_cube_like_native() {
         (0, 0),
         scaled_at([10.0 * s, 10.0 * s, s], [110.0, 110.0, 5.0 * s]),
     );
-    assert_plate_like_native("scale-to-fit-circle-radius", &session, 1);
+    assert_plate_like_native("scale-to-fit-circle-radius", &mut session, 1);
 }
 
 #[test]
@@ -248,7 +248,7 @@ fn plater_scale_to_fit_centres_on_the_bed_circle_of_plate_two_like_native() {
             [origin[0] + 110.0, origin[1] + 110.0, 5.0 * s],
         ),
     );
-    assert_plate_like_native("scale-to-fit-circle-plate-two", &session, 2);
+    assert_plate_like_native("scale-to-fit-circle-plate-two", &mut session, 2);
 }
 
 /// A modifier has no `GLVolume` convex hull (`3DScene.cpp:921-927`), which `fit_circle`

@@ -34,6 +34,7 @@ pub(crate) mod model_file;
 mod model_identity;
 mod model_settings;
 pub(crate) mod obj;
+pub use domain::texture_import;
 pub(crate) use model_settings::Metadata;
 pub use model_settings::{
     EmbossShape, EmbossStyle, EmbossStyleType, FontProp, HorizontalAlign, SvgFile,
@@ -100,6 +101,7 @@ pub(crate) use domain::{
     CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,
     uses_plate_name,
 };
+pub(crate) use domain::{ContourCut, PartSelection};
 pub(crate) use domain::{
     compute_colum_count, plate_dimensions, plate_origin_at, raw_stl_mesh_vertices,
 };

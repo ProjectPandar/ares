@@ -176,7 +176,15 @@ export function normalizedProbe(probe: ProbeScene) {
         id: [...instance.id],
         matrix: instance.matrix.map(rounded),
       })),
-      volumes: object.volumes.map((volume) => ({ ...volume, matrix: volume.matrix.map(rounded) })),
+      volumes: object.volumes.map((value) => {
+        const {
+          preciseSeam: _preciseSeam,
+          isText: _isText,
+          isSvg: _isSvg,
+          ...volume
+        } = value as typeof value & { preciseSeam?: unknown; isText?: unknown; isSvg?: unknown };
+        return { ...volume, matrix: volume.matrix.map(rounded) };
+      }),
     })),
     plates: probe.plates.map((plate) => ({
       ...plate,

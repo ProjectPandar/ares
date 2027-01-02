@@ -84,7 +84,7 @@ fn check_custom_gcodes(session: &PlaterSession, expected: &Value, label: &str) {
 }
 
 fn compare_slice(
-    session: &PlaterSession,
+    session: &mut PlaterSession,
     presets: &Presets,
     (filename, expected, label): (&str, &[u8], &str),
     root: &Path,
@@ -103,11 +103,7 @@ fn compare_slice(
             SlicerContext::new(0),
         ))
         .unwrap();
-    if let Err(diff) = crate::golden::compare_ordered_bytes_generator_only(expected, &actual.gcode)
-    {
-        let _ = std::fs::write(root.join("actual.gcode"), &actual.gcode);
-        panic!("{label}: G-code diff: {diff}\nartifacts: {root:?}");
-    }
+    super::calibration_pa_helpers::compare_gcode(expected, &actual.gcode, root, label);
 }
 
 #[test]
@@ -166,7 +162,7 @@ fn belt_temperature_preparation_matches_probe() {
             test_model,
             ..CalibParams::default()
         };
-        let (session, edits) = runtime
+        let (mut session, edits) = runtime
             .block_on(PlaterSession::calibrate_temperature(
                 model.to_vec(),
                 request(&presets, filename, &overrides),
@@ -183,7 +179,7 @@ fn belt_temperature_preparation_matches_probe() {
         check_custom_gcodes(&session, &expected["custom_gcodes"], label);
         let effective_overrides = edits.with_overrides(colour_overrides(&session)).unwrap();
         compare_slice(
-            &session,
+            &mut session,
             &presets,
             (filename, &expected_gcode, label),
             &root,

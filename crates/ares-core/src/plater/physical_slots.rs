@@ -388,38 +388,8 @@ impl PlaterSession {
             }
         };
         self.project.apply_slot_options(change)?;
-        self.project.remap_slot_references(change);
-        let plates = &mut self.plates.plates;
-        for sequences in plates
-            .iter_mut()
-            .filter_map(|plate| plate.sequences.as_mut())
-        {
-            change.remap_order(&mut sequences.first_layer, true);
-            for range in &mut sequences.other_layers {
-                change.remap_order(&mut range.order, false);
-            }
-        }
-        for grouping in plates
-            .iter_mut()
-            .filter_map(|plate| plate.grouping.as_mut())
-        {
-            if let Some(maps) = &mut grouping.maps {
-                change.remap_map(maps, 1, 1);
-            }
-        }
-        for slot in self.filament_edits.values_mut().flatten() {
-            *slot = change.assignment(*slot, 1);
-        }
-        for (key, paint) in &mut self.paint_edits {
-            if key.2 != crate::PaintChannel::Color {
-                continue;
-            }
-            paint.remap_states(|state| {
-                u8::try_from(change.assignment(i32::from(state), 0)).unwrap_or_default()
-            });
-        }
+        self.remap_slot_change(change);
         self.slot_changes.push(super::SlotEdit::Slots(change));
-        self.slot_remaps.push(change);
         if matches!(edit, FilamentSlotEdit::Add) {
             self.next_filament_colour += 1;
         }

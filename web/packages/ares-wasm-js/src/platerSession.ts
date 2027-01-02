@@ -1,7 +1,9 @@
 import { PlaterPrimitiveMethods } from "./platerPrimitiveMethods.js";
 import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FixModelResult, ObjectInfoResult, ObjectInfoSelection, PlaterFixModelEdit } from "./fixModelProtocol.js";
+import type { MeshBooleanResult, PlaterMeshBooleanEdit } from "./meshBooleanProtocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
+import { applyTexturedImportRequest, type AppliedTexturedImport } from "./textureImportClient.js";
 import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./configRules.js";
 import type { DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
@@ -14,6 +16,8 @@ import type { SvgMirrorAxis, SvgVolumeSettings, SvgVolumeType, SvgVolumeUpdate }
 import type {
   ArrangeSettings,
   CoordinateType,
+  CutPlacement,
+  CutPlane,
   ArrangeSettingsModel,
   CalibrationPresetEdits,
   FilamentTarget,
@@ -21,10 +25,13 @@ import type {
   FlushingVolumes,
   FlushingVolumesRoute,
   LayerHeightProfileEdit,
+  LayerHeightProfileEditResult,
   LayOnFacePlane,
   LayerHeightProfileSettings,
   OptionMap,
   ParsedPresetBundle,
+  PlateImexModes,
+  PlateImexModesSettings,
   PlaterLayout,
   ProfileSelection,
   ProfileSliceOptions,
@@ -53,6 +60,11 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return (await this.request(request)) as ParsedPresetBundle;
   }
 
+  /** The IDEX/IQEX plate modes from the edited presets or option overrides. */
+  async plateImexModes(settings?: PlateImexModesSettings): Promise<PlateImexModes> {
+    return (await this.request(worker.plateImexModesRequest(this.sessionId, settings))) as PlateImexModes;
+  }
+
   /** `LayerRangeEditor::get_value`: parses one height range bound field, rejecting invalid text. */
   async parseLayerRangeBound(text: string): Promise<number> {
     return (await this.request({ kind: "parseLayerRangeBound", text })) as number;
@@ -79,12 +91,25 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return (await this.request({ kind: "platerScene", sessionId: this.sessionId })) as Scene;
   }
 
+  /** The calibration notices of the prepared session, handed out once. */
+  async takeCalibrationNotices(): Promise<string[]> {
+    return (await this.request({
+      kind: "platerTakeCalibrationNotices",
+      sessionId: this.sessionId,
+    })) as string[];
+  }
+
   /** The calibration preset edits of the prepared session, handed out once. */
   async takeCalibrationEdits(): Promise<CalibrationPresetEdits | null> {
     return (await this.request({
       kind: "platerTakeCalibrationEdits",
       sessionId: this.sessionId,
     })) as CalibrationPresetEdits | null;
+  }
+
+  /** Runs one Mesh Boolean gizmo operation and returns its tagged outcome and layout. */
+  meshBoolean(edit: PlaterMeshBooleanEdit): Promise<MeshBooleanResult> {
+    return this.request({ kind: "platerMeshBoolean", sessionId: this.sessionId, edit }) as Promise<MeshBooleanResult>;
   }
 
   /** Object/instance selection Fix Model (`GUI_ObjectList.cpp:6439-6444`). */
@@ -137,6 +162,37 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement, keepPaint } : keepUpper;
     // CutArgs already pairs each cut result with its plane form.
     return this.edit({ op: "cut", object, instance, plane, result } as CutEdit);
+  }
+
+  cutByContour(
+    object: number,
+    instance: number,
+    options: {
+      plane: CutPlane;
+      selected: readonly boolean[];
+      keepUpper?: boolean;
+      keepLower?: boolean;
+      placement?: CutPlacement;
+      keepPaint?: boolean;
+    },
+  ): Promise<PlaterLayout> {
+    return this.edit({
+      op: "cutByContour",
+      object,
+      instance,
+      plane: options.plane,
+      selected: [...options.selected],
+      placement: options.placement,
+      keepUpper: options.keepUpper,
+      keepLower: options.keepLower,
+      keepPaint: options.keepPaint,
+    });
+  }
+
+  applyTexturedImport(object: number, textureHandle: number): Promise<AppliedTexturedImport> {
+    return this.request(
+      applyTexturedImportRequest(this.sessionId, object, textureHandle),
+    ) as Promise<AppliedTexturedImport>;
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {
@@ -377,9 +433,24 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return this.edit({ op: "orderObjects", order, allPlates });
   }
 
-  splitInstances = (object: number, instances: readonly number[]): Promise<PlaterLayout> =>
-    this.edit({ op: "splitInstances", object, instances });
+  moveObject(from: number, to: number): Promise<PlaterLayout> {
+    return this.edit({ op: "moveObject", from, to });
+  }
 
+  moveVolume(object: number, from: number, to: number): Promise<PlaterLayout> {
+    return this.edit({ op: "moveVolume", object, from, to });
+  }
+
+  /** The rows that take a dragged object/part row (`PlaterSession::list_drop_targets`). */
+  async listDropTargets(object: number, volume?: number): Promise<number[]> {
+    const targets = (await this.request({
+      kind: "platerListDropTargets",
+      sessionId: this.sessionId,
+      object,
+      volume,
+    })) as Uint32Array;
+    return Array.from(targets);
+  }
   deleteAllConnectors(object: number): Promise<PlaterLayout> {
     return this.edit({ op: "deleteAllConnectors", object });
   }
@@ -404,6 +475,16 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** Moves the plate at 0-based `index` to the front, keeping its objects, settings and slices. */
   movePlate(index: number): Promise<PlaterLayout> {
     return this.edit({ op: "movePlate", index });
+  }
+
+  /** Sets the plate's own IDEX/IQEX mode; empty or `"primary"` erases the key. */
+  setPlateImexMode(plate: number, mode: string): Promise<PlaterLayout> {
+    return this.edit({ op: "setPlateImexMode", plate, mode });
+  }
+
+  /** Sets the plate's head -> filament map (`PartPlate::set_imex_head_filament_map`). */
+  setPlateImexHeadFilamentMap(plate: number, map: Record<string, number>): Promise<PlaterLayout> {
+    return this.edit({ op: "setPlateImexHeadFilamentMap", plate, map });
   }
 
   /** Makes plate `index` (0-based) current (`PartPlateList::select_plate`); "Arrange all" reads its skirt offset. */
@@ -646,9 +727,9 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     object: number,
     edit: LayerHeightProfileEdit,
     settings: LayerHeightProfileSettings,
-  ): Promise<Float64Array<ArrayBuffer>> {
+  ): Promise<LayerHeightProfileEditResult> {
     const request = worker.layerHeightProfileRequest(this.sessionId, object, edit, settings);
-    return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
+    return this.request(request) as Promise<LayerHeightProfileEditResult>;
   }
 
   /**

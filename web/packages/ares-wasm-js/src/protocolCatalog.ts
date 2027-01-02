@@ -106,7 +106,7 @@ export type WorkerRequestHead =
       catalogId: number;
       selection: string;
       options: string;
-      slot?: number;
+      slots?: number[];
     }
   | { id: number; kind: "sliceStl"; input: Uint8Array; options: string }
   | {

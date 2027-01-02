@@ -70,7 +70,6 @@ export type {
   PresetExportRequest,
   PrinterAssetFile,
 } from "./typesPresets.js";
-
 export type { DeleteVolumeRefusal, DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
 export type {
   FixModelOutcome,
@@ -82,6 +81,8 @@ export type {
 export type {
   CutConnector,
   CutConnectorValidation,
+  CutGrooveMetrics,
+  CutHalf,
   CutConnectorShape,
   CutConnectorStyle,
   CutConnectorType,
@@ -92,6 +93,13 @@ export type {
   CutPlaneResponse,
   CutPlaneState,
 } from "./cutPlaneProtocol.js";
+export type {
+  MeshBooleanOperation,
+  MeshBooleanOutcome,
+  MeshBooleanResult,
+  MeshBooleanToolDeletion,
+  PlaterMeshBooleanEdit,
+} from "./meshBooleanProtocol.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {
@@ -172,3 +180,5 @@ export type CutOrientedEntry =
 type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" }>;
 export type CutOrientedConnectorList =
   readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]] | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];
+
+export type * from "./textureImportProtocol.js";

@@ -26,15 +26,17 @@ pub struct CalibrationPresetEdits {
     pub filament: Option<CalibrationPresetEdit>,
 }
 
+pub(crate) fn object_token<T: Serialize>(key: &str, value: &T) -> Result<String, SliceError> {
+    let typed = serde_json::to_string(value)
+        .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
+    crate::options::encode_config_value_by_key(key, &typed).map_err(SliceError::InvalidInput)
+}
+
 pub(crate) fn scalar_token<T: Serialize>(
     key: &str,
     value: &T,
 ) -> Result<serde_json::Value, SliceError> {
-    let typed = serde_json::to_string(value)
-        .map_err(|error| SliceError::InvalidInput(error.to_string()))?;
-    crate::options::encode_config_value_by_key(key, &typed)
-        .map(serde_json::Value::String)
-        .map_err(SliceError::InvalidInput)
+    object_token(key, value).map(serde_json::Value::String)
 }
 
 pub(crate) fn vector_tokens<T: Serialize>(

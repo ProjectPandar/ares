@@ -301,7 +301,9 @@ impl PlaterSession {
             self.delete_object(object)?;
             return Ok(true);
         }
-        self.delete_volume(object, volume)?;
+        if self.delete_volume(object, volume)? != super::DeleteVolumeOutcome::Deleted {
+            return Ok(false);
+        }
         Ok(true)
     }
 

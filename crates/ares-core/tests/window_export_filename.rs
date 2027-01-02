@@ -14,7 +14,7 @@ async fn slice_project(
     source_filename: &str,
     filename_format: Option<&str>,
 ) -> ProcessedGCode {
-    let session = PlaterSession::load(project.to_vec()).unwrap();
+    let mut session = PlaterSession::load(project.to_vec()).unwrap();
     let overrides = ConfigOverrides::from_json(
         filename_format
             .map(|format| format!("{{\"filename_format\":\"{format}\"}}"))
@@ -23,7 +23,7 @@ async fn slice_project(
     )
     .unwrap();
     slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: Some(1),
             overrides: &overrides,
@@ -68,12 +68,12 @@ async fn finished_names_of_the_window_projects_use_their_real_statistics() {
 
 #[tokio::test]
 async fn command_line_name_cell_keeps_the_pre_emission_placeholders() {
-    let session = PlaterSession::load(X1C.to_vec()).unwrap();
+    let mut session = PlaterSession::load(X1C.to_vec()).unwrap();
     let overrides = ConfigOverrides::default();
     let cell = RefCell::new(None);
     let context = SlicerContext::new(0).with_gcode_filename("input.3mf", &cell);
     let output = slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: Some(1),
             overrides: &overrides,

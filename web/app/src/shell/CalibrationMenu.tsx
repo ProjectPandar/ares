@@ -50,7 +50,11 @@ export function CalibrationMenu() {
       title: "Pressure advance",
       run: usable ? () => useApp.setState({ calibrationDialog: "pressureAdvance" }) : undefined,
     },
-    { label: "Flow ratio", title: "Flow Rate Calibration" },
+    {
+      label: "Flow ratio",
+      title: "Flow Rate Calibration",
+      run: usable ? () => useApp.setState({ calibrationDialog: "flowRate" }) : undefined,
+    },
     { label: "Retraction", title: "Retraction" },
     { label: "Cornering", title: "Cornering calibration" },
     {

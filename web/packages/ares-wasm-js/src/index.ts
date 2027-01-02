@@ -26,6 +26,7 @@ import type {
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
 import { bedShapeArgs, type BedShapeOperation, type BedShapeResponse, type BedShapeState } from "./bedShape.js";
+import { createTextureImportClient } from "./textureImportClient.js";
 
 function modelDecisions(decisions: ModelFileDecisions) {
   return { unitScale: decisions.unitScale ?? null, mergeMultipart: decisions.mergeMultipart ?? false };
@@ -43,6 +44,8 @@ export class AresSlicer extends ConfigMethods {
   #nextCatalogId = 0;
   #nextSessionId = 0;
   #nextModelFileId = 0;
+  #nextTextureImportId = 0;
+  readonly textureImport: ReturnType<typeof createTextureImportClient>;
   #nextZipArchiveId = 0;
   /** Reads the app's edited global process config for every plater session this slicer creates. */
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
@@ -51,6 +54,10 @@ export class AresSlicer extends ConfigMethods {
     const client = new WorkerClient(options);
     super(client);
     this.#client = client;
+    this.textureImport = createTextureImportClient(
+      () => this.#nextTextureImportId++,
+      (body) => this.#client.send(body),
+    );
   }
 
   /** Resolves once the WebAssembly module is instantiated in the worker. */
@@ -565,7 +572,7 @@ export class AresSlicer extends ConfigMethods {
     }));
   }
 
-  /** Starts `Plater::calib_pa` PA Tower: prepared tower bytes with active calibration params. */
+  /** Starts `Plater::calib_pa` PA Tower/Line/Pattern: prepared bytes with active calibration params. */
   createPressureAdvanceCalibrationSession(
     input: Uint8Array,
     filename: string,
@@ -575,6 +582,10 @@ export class AresSlicer extends ConfigMethods {
     start: number,
     end: number,
     step: number,
+    mode: "tower" | "line" | "pattern",
+    printNumbers: boolean,
+    accelerations: number[],
+    speeds: number[],
   ): Promise<PlaterSession> {
     const ref = typeof catalog === "string" ? catalog : catalog.workerId;
     return this.#openSession((sessionId) => ({
@@ -584,6 +595,32 @@ export class AresSlicer extends ConfigMethods {
       start,
       end,
       step,
+      mode,
+      printNumbers,
+      accelerations,
+      speeds,
+    }));
+  }
+
+  /** Starts `Plater::calib_flowrate`: prepared flow-rate model bytes with its preset edits. */
+  createFlowRateCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    linear: boolean,
+    pass: number,
+    pattern: "archimedean" | "monotonic",
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFlowRateCalibration",
+      sessionId,
+      ...profilePayload(input, filename, ref, selection, options),
+      linear,
+      pass,
+      pattern,
     }));
   }
 

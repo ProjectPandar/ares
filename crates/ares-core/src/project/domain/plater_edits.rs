@@ -125,6 +125,17 @@ impl Project {
         if let Some(order) = &edits.object_order {
             self.order_objects(order);
         }
+        for (object_id, order) in &edits.volume_order {
+            let Some(object) = self.objects.iter_mut().find(|o| o.id() == *object_id) else {
+                continue;
+            };
+            object.volumes.sort_by_key(|volume| {
+                order
+                    .iter()
+                    .position(|id| *id == volume.id())
+                    .unwrap_or(usize::MAX)
+            });
+        }
         for object in &mut self.objects {
             if let Some(profile) = edits.layer_height_profiles.get(&object.id()) {
                 object.set_layer_height_profile(profile.clone());
@@ -325,6 +336,14 @@ impl Project {
                 &mut settings.metadata,
                 plate.spiral_mode,
             );
+            crate::project::plate_config::write_plate_imex_mode(
+                &mut settings.metadata,
+                plate.imex_mode.as_deref(),
+            );
+            crate::project::plate_config::write_plate_imex_head_filament_map(
+                &mut settings.metadata,
+                plate.imex_head_filament_map.as_deref(),
+            );
             documents.model_settings.plates.push(settings);
             let Some(source) = source else {
                 continue;
@@ -371,6 +390,24 @@ impl Project {
                 .chain(&mut object.import_instances)
             {
                 instance.auto_drop = auto_drop;
+            }
+        }
+    }
+
+    /// Gives every object without a backup id the next free id in model order
+    /// (`Model::get_object_backup_id`, `Model.cpp:747-760`).
+    pub(crate) fn number_object_backups(&mut self) {
+        let mut next = self
+            .objects
+            .iter()
+            .filter_map(|object| object.backup_id)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        for object in &mut self.objects {
+            if object.backup_id.is_none() {
+                object.backup_id = Some(next);
+                next += 1;
             }
         }
     }

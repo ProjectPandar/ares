@@ -167,7 +167,8 @@ async fn opened_mixed_names(pla_density: &str) -> (Vec<String>, Value, Value, St
     )
     .await
     .unwrap();
-    let session = PlaterSession::from_import_with_presets(imported, "mixed.3mf", &catalog).unwrap();
+    let mut session =
+        PlaterSession::from_import_with_presets(imported, "mixed.3mf", &catalog).unwrap();
     let selection = session
         .project()
         .preset_selection()
@@ -193,7 +194,7 @@ async fn opened_mixed_names(pla_density: &str) -> (Vec<String>, Value, Value, St
         ..request
     };
     let output = slice_plater_with_profiles(
-        &session,
+        &mut session,
         GuiProfileSliceRequest(edited_request),
         false,
         GenerationMetadata::default(),

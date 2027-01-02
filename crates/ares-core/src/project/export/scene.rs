@@ -130,7 +130,7 @@ pub(crate) fn write(
                 .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(geometry::Object {
                 name: object.name().to_owned(),
-                backup_id: None,
+                backup_id: object.backup_id,
                 backup_id_floor: 0,
                 creation_order: 0,
                 instances: object
@@ -351,6 +351,11 @@ fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Co
         sequences.apply(&mut owned);
     }
     crate::project::plate_config::write_plate_spiral_mode(&mut owned, plate.spiral_mode);
+    crate::project::plate_config::write_plate_imex_mode(&mut owned, Some(&plate.imex_mode));
+    crate::project::plate_config::write_plate_imex_head_filament_map(
+        &mut owned,
+        Some(&plate.imex_head_filament_map),
+    );
     crate::project::plate_config::write_plate_locked(&mut owned, plate.locked);
     Cow::Owned(owned)
 }

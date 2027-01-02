@@ -53,7 +53,7 @@ pub async fn imported_model_slices_without_project_reload() {
             validate_print: true,
         };
         let initial_result = ares_core::slice_plater_plate(
-            &session,
+            &mut session,
             slice,
             GenerationMetadata::default(),
             SlicerContext::new(0),
@@ -78,7 +78,7 @@ pub async fn imported_model_slices_without_project_reload() {
         assert!(initial.gcode.windows(3).any(|line| line == b"G1 "));
         session.translate_instance(0, 0, [5.0, 7.0, 0.0]).unwrap();
         let edited = ares_core::slice_plater_plate(
-            &session,
+            &mut session,
             slice,
             GenerationMetadata::default(),
             SlicerContext::new(0),
@@ -86,7 +86,7 @@ pub async fn imported_model_slices_without_project_reload() {
         .await
         .unwrap();
         let repeated = ares_core::slice_plater_plate(
-            &session,
+            &mut session,
             slice,
             GenerationMetadata::default(),
             SlicerContext::new(0),
@@ -97,7 +97,7 @@ pub async fn imported_model_slices_without_project_reload() {
         assert_eq!(edited.gcode, repeated.gcode);
         let profile_overrides = ConfigOverrides::from_json(br#"{"layer_height":"0.19"}"#).unwrap();
         let profile_slice = ares_core::slice_plater_with_profiles(
-            &session,
+            &mut session,
             ProfileSliceRequest {
                 filename: name,
                 catalog_json: &catalog,

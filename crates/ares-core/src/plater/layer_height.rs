@@ -7,6 +7,14 @@ use crate::{
     project_slice::BrushDraft,
 };
 
+/// The edited profile and whether the object now has a variable layer height profile
+/// (`ModelObject::layer_height_profile` longer than four values).
+#[derive(Clone, Copy, Debug)]
+pub struct LayerHeightProfileEditResult<'a> {
+    pub profile: &'a [f64],
+    pub has_variable_layer: bool,
+}
+
 /// A variable layer height action on a selected model object (`GLCanvas3D.cpp:786–812`).
 #[derive(Clone, Copy, Debug)]
 pub enum LayerHeightProfileEdit {
@@ -27,7 +35,7 @@ impl PlaterSession {
         object: usize,
         edit: LayerHeightProfileEdit,
         overrides: &ConfigOverrides,
-    ) -> Result<&[f64], SliceError> {
+    ) -> Result<LayerHeightProfileEditResult<'_>, SliceError> {
         self.edit_profile(object, edit, |session| {
             let (mut project, _) =
                 session
@@ -45,7 +53,7 @@ impl PlaterSession {
         object: usize,
         edit: LayerHeightProfileEdit,
         request: impl ProfileRequest<'a>,
-    ) -> Result<&[f64], SliceError> {
+    ) -> Result<LayerHeightProfileEditResult<'_>, SliceError> {
         let request = (
             ProfileSliceRequest {
                 plate: None,
@@ -69,7 +77,7 @@ impl PlaterSession {
         object: usize,
         edit: LayerHeightProfileEdit,
         load: impl FnOnce(&Self) -> Result<Project, SliceError>,
-    ) -> Result<&[f64], SliceError> {
+    ) -> Result<LayerHeightProfileEditResult<'_>, SliceError> {
         let id = self
             .project
             .objects()
@@ -85,6 +93,8 @@ impl PlaterSession {
                 .ok_or_else(|| missing_object(object))?;
             Ok((project, index))
         };
+        let has_variable_layer =
+            |session: &Self| session.project.objects()[object].has_variable_layer_height();
         let profile = match edit {
             LayerHeightProfileEdit::Adaptive { quality } => {
                 let (project, index) = target()?;
@@ -96,18 +106,30 @@ impl PlaterSession {
             }
             LayerHeightProfileEdit::Reset => Vec::new(),
             LayerHeightProfileEdit::BrushStart => {
+                let has_variable_layer = has_variable_layer(self);
                 let (project, index) = target()?;
                 let draft = self
                     .layer_height_brush
                     .insert(BrushDraft::new(&project, index)?);
-                return Ok(&draft.profile);
+                return Ok(LayerHeightProfileEditResult {
+                    profile: &draft.profile,
+                    has_variable_layer,
+                });
             }
-            LayerHeightProfileEdit::BrushStamp(stamp) => return self.brush_for(id)?.stamp(stamp),
+            LayerHeightProfileEdit::BrushStamp(stamp) => {
+                let has_variable_layer = has_variable_layer(self);
+                let profile = self.brush_for(id)?.stamp(stamp)?;
+                return Ok(LayerHeightProfileEditResult {
+                    profile,
+                    has_variable_layer,
+                });
+            }
             LayerHeightProfileEdit::BrushAccept => {
                 self.brush_for(id)?;
                 self.layer_height_brush.take().unwrap().profile
             }
             LayerHeightProfileEdit::BrushDiscard => {
+                let has_variable_layer = has_variable_layer(self);
                 if self
                     .layer_height_brush
                     .as_ref()
@@ -115,13 +137,20 @@ impl PlaterSession {
                 {
                     self.layer_height_brush = None;
                 }
-                return Ok(&[]);
+                return Ok(LayerHeightProfileEditResult {
+                    profile: &[],
+                    has_variable_layer,
+                });
             }
         };
         self.layer_height_brush = None;
         self.project
             .set_object_layer_height_profile(object, profile);
-        Ok(self.project.objects()[object].layer_height_profile())
+        let profile = self.project.objects()[object].layer_height_profile();
+        Ok(LayerHeightProfileEditResult {
+            profile,
+            has_variable_layer: self.project.objects()[object].has_variable_layer_height(),
+        })
     }
 
     /// Returns the open brush's object top, nominal thickness and maximum thickness.

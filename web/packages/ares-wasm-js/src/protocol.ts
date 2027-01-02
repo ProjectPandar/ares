@@ -20,22 +20,29 @@ export type { SvgMirrorAxis, SvgVolumeSettings, SvgVolumeType, SvgVolumeUpdate }
 import type { GeometryFileReadRequest, ModelFileRequest, SetPartTypeRequest } from "./primitiveProtocol.js";
 import type { PaintPress } from "./platerPaint.js";
 import type { ConfigRuleWorkerRequest } from "./configRuleProtocol.js";
-import type { PressureAdvanceCalibrationRequest, TemperatureCalibrationRequest } from "./calibrationProtocol.js";
+import type {
+  FlowRateCalibrationRequest,
+  PressureAdvanceCalibrationRequest,
+  TemperatureCalibrationRequest,
+} from "./calibrationProtocol.js";
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 import type { ProcessSettingsClipboard } from "./types.js";
+import type { PlaterMeshBooleanRequest } from "./meshBooleanProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 import type { WorkerRequestHead } from "./protocolCatalog.js";
 import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
-
+import type { TextureImportRepairDecision, TextureImportResource } from "./textureImportProtocol.js";
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type {
   CutConnector,
   CutConnectorValidation,
+  CutGrooveMetrics,
   CutConnectorShape,
   CutConnectorStyle,
   CutConnectorType,
+  CutFrame,
   CutPlaneCutLine,
   CutPlaneDragMove,
   CutPlaneDragRotate,
@@ -49,6 +56,39 @@ export type { DropEdit } from "./dropProtocol.js";
 export type { PlaterEdit } from "./protocolEdits.js";
 export type WorkerRequest =
   | WorkerRequestHead
+  | {
+      id: number;
+      kind: "textureImportLoad";
+      handleId: number;
+      input: Uint8Array;
+      filename: string;
+      resources: readonly TextureImportResource[];
+    }
+  | {
+      id: number;
+      kind: "textureImportCompute";
+      handleId: number;
+      targetColors: number;
+      smoothLevel: number;
+      repairDecision: TextureImportRepairDecision;
+      cancel?: Int32Array;
+    }
+  | { id: number; kind: "textureImportMatch"; handleId: number; existing: string; autoMerge: boolean }
+  | { id: number; kind: "textureImportRetarget"; handleId: number; cluster: number; filament: number }
+  | {
+      id: number;
+      kind: "textureImportPreview";
+      handleId: number;
+      previewKind: "original" | "painted";
+    }
+  | { id: number; kind: "textureImportClose"; handleId: number }
+  | {
+      id: number;
+      kind: "platerApplyTexturedImport";
+      sessionId: number;
+      object: number;
+      textureHandle: number;
+    }
   | TemperatureCalibrationRequest
   | PressureAdvanceCalibrationRequest
   | { id: number; kind: "bedShapeCreate"; points: string; texture: string; model: string }
@@ -71,6 +111,22 @@ export type WorkerRequest =
       catalogId: number;
       request: { kind: string; selected: string[]; localTime: string };
       bedFiles: { name: string; bytes: Uint8Array }[];
+    }
+  | {
+      id: number;
+      kind: "platerCutSection";
+      sessionId: number;
+      fill: boolean;
+      fromBelow: boolean;
+      token: number;
+    }
+  | {
+      id: number;
+      kind: "platerCutGroovePreview";
+      sessionId: number;
+      frame: import("./cutPlaneProtocol.js").CutFrame;
+      groove: import("./publicExports.js").CutGroove;
+      token: number;
     }
   | {
       id: number;
@@ -144,6 +200,7 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
+  | FlowRateCalibrationRequest
   | {
       id: number;
       kind: "platerCreateFromStlFiles";
@@ -186,9 +243,25 @@ export type WorkerRequest =
       selection: string;
       options: string;
     }
+  | {
+      id: number;
+      kind: "platerApplyConfigChange";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
   | { id: number; kind: "platerScene"; sessionId: number }
-  | { id: number; kind: "platerSelectionGeometry"; sessionId: number; keys: number[] }
+  | {
+      id: number;
+      kind: "platerSelectionGeometry";
+      sessionId: number;
+      keys: number[];
+      coordinates: CoordinateType;
+    }
+  | { id: number; kind: "platerSinkingContours"; sessionId: number }
   | { id: number; kind: "platerTakeCalibrationEdits"; sessionId: number }
+  | { id: number; kind: "platerTakeCalibrationNotices"; sessionId: number }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }
   | {
       id: number;
@@ -208,6 +281,7 @@ export type WorkerRequest =
       object: number;
       instance: number;
     }
+  | { id: number; kind: "platerListDropTargets"; sessionId: number; object: number; volume?: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
   | { id: number; kind: "platerUsesPlateName"; sessionId: number }
@@ -217,6 +291,12 @@ export type WorkerRequest =
       kind: "platerPlateTicks";
       sessionId: number;
       plate: number;
+      settings?: { overrides: string } | { catalog: string | number; selection: string; options: string };
+    }
+  | {
+      id: number;
+      kind: "platerPlateImexModes";
+      sessionId: number;
       settings?: { overrides: string } | { catalog: string | number; selection: string; options: string };
     }
   | {
@@ -245,6 +325,7 @@ export type WorkerRequest =
     }
   | PlaterFixModelRequest
   | CutPlaneRequest
+  | PlaterMeshBooleanRequest
   | {
       id: number;
       kind: "platerLayerHeightProfile";

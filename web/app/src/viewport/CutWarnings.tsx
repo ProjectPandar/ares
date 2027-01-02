@@ -1,11 +1,19 @@
 import type { CutConnectorValidation } from "@ares-slicer/wasm";
 
 /** `GLGizmoCut3D::render_input_window_warning` (`GLGizmoCut.cpp:3193-3222`). */
-export function CutWarnings({ validation, keepAny }: { validation: CutConnectorValidation | null; keepAny: boolean }) {
+export function CutWarnings({
+  validation,
+  keepAny,
+  grooveInvalid = false,
+}: {
+  validation: CutConnectorValidation | null;
+  keepAny: boolean;
+  grooveInvalid?: boolean;
+}) {
   const invalid = validation && validation.invalid.length > 0;
   const keepWarning = !keepAny;
   const contourWarning = validation !== null && !validation.validContour;
-  if (!invalid && !keepWarning && !contourWarning) return null;
+  if (!invalid && !keepWarning && !contourWarning && !grooveInvalid) return null;
   return (
     <div className="cut-warnings">
       {invalid && (
@@ -28,7 +36,11 @@ export function CutWarnings({ validation, keepAny }: { validation: CutConnectorV
         </p>
       )}
       {keepWarning && <p className="cut-warning">Warning: Select at least one object to keep after cutting.</p>}
-      {contourWarning && <p className="cut-warning">Warning: Cut plane is placed out of object</p>}
+      {contourWarning ? (
+        <p className="cut-warning">Warning: Cut plane is placed out of object</p>
+      ) : (
+        grooveInvalid && <p className="cut-warning">Warning: Cut plane with groove is invalid</p>
+      )}
     </div>
   );
 }

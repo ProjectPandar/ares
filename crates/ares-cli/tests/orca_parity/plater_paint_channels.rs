@@ -82,7 +82,7 @@ fn painted_project_with_eighteen_filaments_saves_and_slices() {
         saved_has_triangle_attributes(&saved, r#"paint_color="EC""#),
         "state 17 must use the extended nibble in paint_color"
     );
-    let gcode = slice_session(&session, 1);
+    let gcode = slice_session(&mut session, 1);
     assert!(!gcode.is_empty());
 }
 

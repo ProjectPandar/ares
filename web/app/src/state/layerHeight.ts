@@ -1,9 +1,34 @@
 import type { LayerHeightProfileEdit, PlaterSession } from "@ares-slicer/wasm";
+import { create } from "zustand";
+import { mixedSublayerWarningSuppressed } from "../shell/MixedSublayerDialog";
+import { mixedSublayerEnabled } from "./layerRanges";
 import { presetCatalog } from "./presetCatalog";
 import { overrideTokens, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
 import { invalidatedSlices, useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
+
+interface LayerHeightToolState {
+  open: boolean;
+}
+
+export const useLayerHeightTool = create<LayerHeightToolState>(() => ({
+  open: false,
+}));
+
+export function openLayerHeightTool() {
+  const { scene, selectedObject } = useApp.getState();
+  const object = scene?.objects.find(({ id }) => id === selectedObject);
+  if (object?.layerHeightAllowed !== true) return;
+  if (mixedSublayerEnabled() && !mixedSublayerWarningSuppressed()) {
+    useApp.setState({ mixedSublayerWarning: true });
+  }
+  useLayerHeightTool.setState({ open: true });
+}
+
+export function closeLayerHeightTool() {
+  useLayerHeightTool.setState({ open: false });
+}
 
 const snapshotNames = {
   adaptive: "Variable layer height - Adaptive",
@@ -53,10 +78,31 @@ function invalidate(plater: PlaterSession) {
   useApp.setState((state) => (state.plater === plater ? invalidatedSlices(state.slice) : {}));
 }
 
-async function runProfileEdit(plater: PlaterSession, snapshot: string, run: () => Promise<unknown>) {
+function setVariableLayerFlag(plater: PlaterSession, objectId: number, hasVariableLayer: boolean) {
+  useApp.setState((state) =>
+    state.plater === plater && state.scene
+      ? {
+          scene: {
+            ...state.scene,
+            objects: state.scene.objects.map((object) =>
+              object.id === objectId ? { ...object, hasVariableLayer } : object,
+            ),
+          },
+        }
+      : {},
+  );
+}
+
+async function runProfileEdit(
+  plater: PlaterSession,
+  snapshot: string,
+  objectId: number,
+  run: () => Promise<{ hasVariableLayer: boolean }>,
+) {
   takeSnapshot(snapshot);
   try {
-    await run();
+    const result = await run();
+    setVariableLayerFlag(plater, objectId, result.hasVariableLayer);
     invalidate(plater);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
@@ -67,15 +113,17 @@ async function runProfileEdit(plater: PlaterSession, snapshot: string, run: () =
 export async function editLayerHeightProfile(edit: LayerHeightDialogEdit) {
   const selected = await target();
   if (!selected) return;
-  const { plater, object, settings } = selected;
-  await runProfileEdit(plater, snapshotNames[edit.op], () => plater.editLayerHeightProfile(object, edit, settings));
+  const { plater, object, selectedObject, settings } = selected;
+  await runProfileEdit(plater, snapshotNames[edit.op], selectedObject, () =>
+    plater.editLayerHeightProfile(object, edit, settings),
+  );
 }
 
 export async function openLayerHeightBrush() {
   const selected = await target();
   if (!selected) return;
   const { plater, object, selectedObject, settings, isCurrent } = selected;
-  const view = await plater.editLayerHeightProfile(object, { op: "brushStart" }, settings);
+  const { profile: view } = await plater.editLayerHeightProfile(object, { op: "brushStart" }, settings);
   const [top, nominal, maximum, fixed] = view;
   return {
     object: selectedObject,
@@ -88,18 +136,18 @@ export async function openLayerHeightBrush() {
       fixed === 0
         ? async () => {
             if (!isCurrent()) return;
-            await runProfileEdit(plater, snapshotNames.reset, () =>
+            await runProfileEdit(plater, snapshotNames.reset, selectedObject, () =>
               plater.editLayerHeightProfile(object, { op: "reset" }, {}),
             );
           }
         : undefined,
-    stamp: (edit: LayerHeightBrushStamp) => plater.editLayerHeightProfile(object, edit, {}),
+    stamp: async (edit: LayerHeightBrushStamp) => (await plater.editLayerHeightProfile(object, edit, {})).profile,
     async accept() {
       if (!isCurrent()) {
         await this.discard();
         return;
       }
-      await runProfileEdit(plater, "Variable layer height - Manual edit", () =>
+      await runProfileEdit(plater, "Variable layer height - Manual edit", selectedObject, () =>
         plater.editLayerHeightProfile(object, { op: "brushAccept" }, {}),
       );
     },

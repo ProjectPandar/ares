@@ -16,6 +16,44 @@ pub(super) struct BlockReason {
     pub(super) link: Option<WarningLink>,
 }
 
+/// `PartPlate::has_imex_multimaterial_conflict` (`PartPlate.cpp:1267-1324`): the effective
+/// mode's conflict test, using the unexpanded plate filaments and the same
+/// `imex_multicolor_block_reason` rule as `Print::validate`.
+pub(crate) fn has_imex_multimaterial_conflict(
+    printer: &crate::options::PrinterGCodeSourceOptions,
+    mixed: Option<&crate::project::raw_settings::RawConfigValue>,
+    used: &[usize],
+    mode: &str,
+) -> bool {
+    if !printer.is_imex.0 || mode.is_empty() || mode == IMEX_PRIMARY_MODE {
+        return false;
+    }
+    if used.iter().any(|&slot| {
+        mixed
+            .and_then(|flags| flags.element(slot))
+            .and_then(|flag| flag.token())
+            .is_some_and(|flag| matches!(flag.as_str(), "1" | "true"))
+    }) {
+        return true;
+    }
+    let roster = crate::arrangement::imex_zones::find_active_tools(
+        &printer.imex_mode_names.0,
+        &printer.imex_mode_active_tools.0,
+        mode,
+    );
+    let primary = imex_primary_tool_for_mode(&roster);
+    let map = &printer.physical_extruder_map.0;
+    !multicolor_block_reason(
+        roster.as_str(),
+        primary,
+        printer.imex_tools_per_gantry.0,
+        used,
+        map,
+    )
+    .unwrap_or_default()
+    .is_empty()
+}
+
 // Print.cpp:2013–2137 uses the first print object's mode and Print::extruders(true).
 pub(super) fn block_reason(
     project: &Project,
@@ -68,22 +106,14 @@ pub(super) fn block_reason(
         .iter()
         .filter_map(|&slot| map.get(slot).map(|tool| tool.0))
         .collect();
-    if used.len() > 1 {
-        let mapped_slots = used.iter().filter(|&&slot| slot < map.len()).count();
-        if routed.len() < mapped_slots {
-            return Some(BlockReason {
-                message: "Multi-color prints in IDEX/IQEX parallel modes require each filament to have its own dedicated physical extruder. Two or more of the active filaments are routed to the same physical head via the printer's physical extruder map (an MMU/AFC manifold), which the slaved gantry cannot follow.".to_owned(),
-                link: None,
-            });
-        }
-        if let Some(reason) =
+    if used.len() > 1
+        && let Some(reason) =
             multicolor_block_reason(roster, primary, printer.imex_tools_per_gantry.0, used, map)
-        {
-            return Some(BlockReason {
-                message: reason,
-                link: None,
-            });
-        }
+    {
+        return Some(BlockReason {
+            message: reason,
+            link: None,
+        });
     }
     if primary < 0 || map.is_empty() || routed.contains(&primary) {
         return None;
@@ -114,6 +144,20 @@ fn multicolor_block_reason(
     used: &[usize],
     map: &[OrcaInt],
 ) -> Option<String> {
+    if used.len() <= 1 {
+        return None;
+    }
+    if !map.is_empty() {
+        let mut seen = BTreeSet::new();
+        for &filament in used {
+            if filament >= map.len() {
+                continue;
+            }
+            if !seen.insert(map[filament].0) {
+                return Some("Multi-color prints in IDEX/IQEX parallel modes require each filament to have its own dedicated physical extruder. Two or more of the active filaments are routed to the same physical head via the printer's physical extruder map (an MMU/AFC manifold), which the slaved gantry cannot follow.".to_owned());
+            }
+        }
+    }
     if primary < 0 {
         return Some("The active IDEX/IQEX mode does not define a primary tool, so multi-color printing cannot be scheduled. Open the printer settings IDEX/IQEX Modes editor and assign a Primary role to one tool.".to_owned());
     }

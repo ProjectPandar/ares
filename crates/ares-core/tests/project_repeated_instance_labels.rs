@@ -84,7 +84,7 @@ fn duplicate_x1c() -> Vec<u8> {
     output.finish().unwrap().into_inner()
 }
 
-fn slice_session_with(session: &PlaterSession, overrides: &ConfigOverrides) -> Vec<u8> {
+fn slice_session_with(session: &mut PlaterSession, overrides: &ConfigOverrides) -> Vec<u8> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(32 * 1024 * 1024)
@@ -111,11 +111,11 @@ fn slice_session_with(session: &PlaterSession, overrides: &ConfigOverrides) -> V
     })
 }
 
-fn slice_session(session: &PlaterSession) -> Vec<u8> {
+fn slice_session(session: &mut PlaterSession) -> Vec<u8> {
     slice_session_with(session, &ConfigOverrides::default())
 }
 
-fn profile_slice(session: &PlaterSession, filename: &str) -> Vec<u8> {
+fn profile_slice(session: &mut PlaterSession, filename: &str) -> Vec<u8> {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .stack_size(32 * 1024 * 1024)
@@ -187,16 +187,16 @@ fn label_header(gcode: &[u8]) -> String {
 
 #[test]
 fn repeated_saved_labels_are_unique_in_saved_project_and_gcode() {
-    let session = PlaterSession::load(duplicate_x1c()).unwrap();
+    let mut session = PlaterSession::load(duplicate_x1c()).unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_eq!(identify_ids(&saved), ["88", "89"]);
-    let gcode = slice_session(&session);
+    let gcode = slice_session(&mut session);
     assert_eq!(label_header(&gcode), "88,89");
     assert!(
         String::from_utf8_lossy(&gcode).contains("; start printing object, unique label id: 89")
     );
     assert_eq!(
-        label_header(&profile_slice(&session, "repeated.3mf")),
+        label_header(&profile_slice(&mut session, "repeated.3mf")),
         "88,89"
     );
 }
@@ -213,9 +213,9 @@ fn profile_slice_keeps_project_values_and_unique_labels() {
         json_bytes(&config.to_string()),
     );
     let bytes = zip(entries);
-    let session = PlaterSession::load(bytes.clone()).unwrap();
-    let raw = slice_session(&session);
-    let profile = profile_slice(&session, "x1c-two-slots.3mf");
+    let mut session = PlaterSession::load(bytes.clone()).unwrap();
+    let raw = slice_session(&mut session);
+    let profile = profile_slice(&mut session, "x1c-two-slots.3mf");
     let direct = profile_slice_direct(&bytes, "x1c-two-slots.3mf");
     assert_eq!(label_header(&raw), "69,88");
     assert_eq!(label_header(&profile), "69,88");
@@ -235,10 +235,10 @@ fn brim_ears_keeps_the_first_saved_label_and_allocates_the_repeated_one() {
 
 #[test]
 fn unique_saved_labels_stay_unchanged() {
-    let session = PlaterSession::load(X1C_TWO_SLOTS.to_vec()).unwrap();
+    let mut session = PlaterSession::load(X1C_TWO_SLOTS.to_vec()).unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_eq!(identify_ids(&saved), ["88", "69"]);
-    let gcode = slice_session(&session);
+    let gcode = slice_session(&mut session);
     assert_eq!(label_header(&gcode), "69,88");
 }
 

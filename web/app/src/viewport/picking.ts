@@ -1,18 +1,42 @@
 import * as THREE from "three";
 import type { PlateIconAction } from "./plateIcons";
+import { cmdDown } from "../shell/keys";
 
 type PickTarget =
   { object: number; volume: number; instance: number } | { plate: number; icon?: PlateIconAction } | null;
+type GhostHit = { plate: number; head: number; filament: number | null; distance: number };
+type PickResult = { target: PickTarget; ghost: GhostHit | null };
 
-/** The object/volume, plate surface or plate icon under a pointer event on `canvas`, or `null`. */
+function visibleObject(object: THREE.Object3D): boolean {
+  for (let node: THREE.Object3D | null = object; node; node = node.parent) if (!node.visible) return false;
+  return true;
+}
+
+function pickGhost(raycaster: THREE.Raycaster, root: THREE.Object3D | null): GhostHit | null {
+  if (!root || root.children.length === 0) return null;
+  for (const hit of raycaster.intersectObject(root, true)) {
+    if (!visibleObject(hit.object)) continue;
+    let node: THREE.Object3D | null = hit.object;
+    while (node && !node.userData.imexGhost) node = node.parent;
+    const tag = node?.userData.imexGhost as { plate: number; head: number; filament: number | null } | undefined;
+    if (tag) return { plate: tag.plate, head: tag.head, filament: tag.filament, distance: hit.distance };
+  }
+  return null;
+}
+
+/**
+ * The object/volume, plate surface or plate icon under a pointer event on `canvas`, and the IMEX
+ * ghost hit. A real object in front of a ghost wins (`GLCanvas3D.cpp:8283-8337`).
+ */
 function pick(
   canvas: HTMLCanvasElement,
   camera: THREE.Camera,
   models: THREE.Object3D,
   plates: () => THREE.Object3D[],
+  ghosts: THREE.Object3D | null,
   event: MouseEvent | PointerEvent,
   visible?: (point: THREE.Vector3) => boolean,
-): PickTarget {
+): PickResult {
   const rect = canvas.getBoundingClientRect();
   const pointer = new THREE.Vector2(
     ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -28,17 +52,28 @@ function pick(
     roots.length > 0 && camera.getWorldDirection(new THREE.Vector3()).z < 0
       ? raycaster.intersectObjects(roots, true).find((hit) => hit.object.userData.plateIndex !== undefined)
       : undefined;
+  const ghost = pickGhost(raycaster, ghosts);
+  const plateIcon = plateHit?.object.userData.plateIcon as PlateIconAction | undefined;
+  const ghostWins =
+    ghost !== null &&
+    (!objectHit || ghost.distance < objectHit.distance) &&
+    (!plateHit || !plateIcon || ghost.distance < plateHit.distance);
   if (plateHit && (!objectHit || plateHit.distance < objectHit.distance)) {
-    const icon = plateHit.object.userData.plateIcon as PlateIconAction | undefined;
-    return { plate: plateHit.object.userData.plateIndex as number, ...(icon ? { icon } : {}) };
+    return {
+      target: { plate: plateHit.object.userData.plateIndex as number, ...(plateIcon ? { icon: plateIcon } : {}) },
+      ghost: ghostWins ? ghost : null,
+    };
   }
-  return objectHit
-    ? {
-        object: objectHit.object.userData.objectId as number,
-        volume: objectHit.object.userData.volumeId as number,
-        instance: (objectHit.object.parent?.userData.ref as { instance?: number } | undefined)?.instance ?? 0,
-      }
-    : null;
+  return {
+    target: objectHit
+      ? {
+          object: objectHit.object.userData.objectId as number,
+          volume: objectHit.object.userData.volumeId as number,
+          instance: (objectHit.object.parent?.userData.ref as { instance?: number } | undefined)?.instance ?? 0,
+        }
+      : null,
+    ghost: ghostWins ? ghost : null,
+  };
 }
 
 /**
@@ -55,10 +90,22 @@ export function attachPicking(
   models: THREE.Object3D,
   plates: () => THREE.Object3D[],
   handlers: {
-    onPick: (target: { object: number; volume: number } | null) => void;
+    onPick: (
+      target: { object: number; volume: number; instance: number } | null,
+      keys: { toggle: boolean; alt: boolean; shift: boolean },
+    ) => void;
+    onVolumePick?: (objectId: number, volume: number) => void;
     onPickPlate?: (plate: number) => void;
     onPlateIcon?: (plate: number, action: PlateIconAction) => void;
+    onPlateIconMenu?: (plate: number, at: [number, number]) => void;
     onPlateIconHover?: (hover: { plate: number; action: PlateIconAction } | null, at?: [number, number]) => void;
+    onGhostHover?: (
+      ghost: { plate: number; head: number; filament: number | null } | null,
+      at?: [number, number],
+    ) => void;
+    onGhostClick?: (ghost: { plate: number; head: number }, at: [number, number]) => void;
+    ghosts?: () => THREE.Object3D | null;
+    ghostPickingEnabled?: () => boolean;
     onContextPick: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
     onDoublePick?: (target: { object: number; volume: number } | null) => void;
     layerEditing?: () => boolean;
@@ -77,14 +124,33 @@ export function attachPicking(
   canvas.addEventListener(
     "pointermove",
     (event) => {
-      if (!handlers.onPlateIconHover || event.buttons !== 0) return;
-      const target = pick(canvas, camera, models, plates, event);
+      if (event.buttons !== 0) {
+        handlers.onPlateIconHover?.(null);
+        handlers.onGhostHover?.(null);
+        return;
+      }
+      const enabled = handlers.ghostPickingEnabled?.() ?? true;
+      const picked = pick(canvas, camera, models, plates, enabled ? (handlers.ghosts?.() ?? null) : null, event);
+      if (picked.ghost) {
+        handlers.onGhostHover?.(picked.ghost, [event.clientX, event.clientY]);
+        handlers.onPlateIconHover?.(null);
+        return;
+      }
+      handlers.onGhostHover?.(null);
+      const target = picked.target;
       const icon = target && "plate" in target && target.icon ? { plate: target.plate, action: target.icon } : null;
-      handlers.onPlateIconHover(icon, [event.clientX, event.clientY]);
+      handlers.onPlateIconHover?.(icon, [event.clientX, event.clientY]);
     },
     { signal },
   );
-  canvas.addEventListener("pointerleave", () => handlers.onPlateIconHover?.(null), { signal });
+  canvas.addEventListener(
+    "pointerleave",
+    () => {
+      handlers.onPlateIconHover?.(null);
+      handlers.onGhostHover?.(null);
+    },
+    { signal },
+  );
   canvas.addEventListener(
     "pointerup",
     (event) => {
@@ -92,20 +158,46 @@ export function attachPicking(
       down = null;
       if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return;
       const editing = handlers.layerEditing?.() ?? false;
-      const target = pick(canvas, camera, models, plates, event, handlers.visible);
+      const enabled = handlers.ghostPickingEnabled?.() ?? true;
+      const picked = pick(
+        canvas,
+        camera,
+        models,
+        plates,
+        event.button === 0 && !editing && enabled ? (handlers.ghosts?.() ?? null) : null,
+        event,
+        handlers.visible,
+      );
+      const target = picked.target;
       if (event.button === 0) {
+        const keys = { toggle: cmdDown(event), alt: event.altKey, shift: event.shiftKey };
         if (editing) {
-          if (target && "object" in target) handlers.onPick({ object: target.object, volume: target.volume });
+          if (target && "object" in target) {
+            handlers.onPick(
+              { object: target.object, volume: target.volume, instance: target.instance },
+              { toggle: false, alt: false, shift: false },
+            );
+          }
+        } else if (picked.ghost) {
+          handlers.onGhostHover?.(null);
+          handlers.onGhostClick?.(picked.ghost, [event.clientX, event.clientY]);
         } else if (target && "plate" in target && target.icon) handlers.onPlateIcon?.(target.plate, target.icon);
         else if (target && "plate" in target) handlers.onPickPlate?.(target.plate);
-        else handlers.onPick(target && "object" in target ? { object: target.object, volume: target.volume } : null);
+        else {
+          if (target && "object" in target) handlers.onVolumePick?.(target.object, target.volume);
+          handlers.onPick(target && "object" in target ? target : null, keys);
+        }
       } else if (event.button === 2 && !editing) {
-        handlers.onContextPick(
-          target && "object" in target
-            ? { object: target.object, volume: target.volume, instance: target.instance }
-            : null,
-          [event.clientX, event.clientY],
-        );
+        if (target && "plate" in target && target.icon === "imexMode" && handlers.onPlateIconMenu) {
+          handlers.onPlateIconMenu(target.plate, [event.clientX, event.clientY]);
+        } else {
+          handlers.onContextPick(
+            target && "object" in target
+              ? { object: target.object, volume: target.volume, instance: target.instance }
+              : null,
+            [event.clientX, event.clientY],
+          );
+        }
       }
     },
     { signal },
@@ -114,7 +206,8 @@ export function attachPicking(
     "dblclick",
     (event) => {
       if (!handlers.onDoublePick) return;
-      const target = pick(canvas, camera, models, plates, event);
+      const picked = pick(canvas, camera, models, plates, handlers.ghosts?.() ?? null, event, handlers.visible);
+      const target = picked.target;
       handlers.onDoublePick(target && "object" in target ? { object: target.object, volume: target.volume } : null);
     },
     { signal },

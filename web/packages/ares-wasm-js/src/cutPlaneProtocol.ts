@@ -17,6 +17,8 @@ export interface CutPlaneState {
   snapCoarseOut: number;
   snapFineIn: number;
   snapFineOut: number;
+  parts: boolean[] | null;
+  partsOneObject: boolean | null;
 }
 
 export type CutFrame = {
@@ -39,6 +41,17 @@ export interface CutConnector {
   attributes: { type: CutConnectorType; style: CutConnectorStyle; shape: CutConnectorShape };
   spaceProportion: number;
   bulgeProportion: number;
+}
+
+export interface CutHalf {
+  upper: boolean;
+  modelPart: boolean;
+  positions: Float32Array;
+}
+
+export interface CutGrooveMetrics {
+  width: number;
+  valid: boolean;
 }
 
 export interface CutConnectorValidation {
@@ -82,6 +95,7 @@ export interface CutPlaneRequest {
     | { op: "reset" }
     | { op: "close" }
     | { op: "flip" }
+    | { op: "togglePart"; origin: [number, number, number]; direction: [number, number, number] }
     | { op: "shift"; delta: number }
     | { op: "dragMove"; request: CutPlaneDragMove }
     | { op: "dragRotate"; request: CutPlaneDragRotate }
@@ -91,7 +105,8 @@ export interface CutPlaneRequest {
     | { op: "connectorsReplace"; connectors: CutConnector[] }
     | { op: "connectorMove"; index: number; position: [number, number, number] }
     | { op: "connectorRemove"; index: number }
-    | { op: "connectorClear" };
+    | { op: "connectorClear" }
+    | { op: "grooveMetrics"; frame: CutFrame; groove: import("./publicExports.js").CutGroove };
   globalOverrides?: Record<string, string | string[]>;
 }
 
@@ -99,5 +114,6 @@ export type CutPlaneResponse = {
   state: CutPlaneState | null;
   connectors: CutConnector[];
   validation: CutConnectorValidation | null;
+  groove?: CutGrooveMetrics | null;
   accepted?: boolean;
 };
