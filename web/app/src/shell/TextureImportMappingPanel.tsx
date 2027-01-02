@@ -90,7 +90,7 @@ export function TextureImportMappingPanel({
             <span aria-hidden="true">⌄</span>
           </button>
           {mixOpen && (
-            <div className="ti-automix-menu" role="menu" aria-label="Auto-mix">
+            <div className="ti-automix-menu" role="menu">
               {(["cmyw", "rybw"] as const).map((mode) => (
                 <button
                   type="button"

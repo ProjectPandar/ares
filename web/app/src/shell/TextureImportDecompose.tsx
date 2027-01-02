@@ -87,7 +87,6 @@ export function TextureImportDecompose({
         <div className="dialog-body ti-decompose-body">
           <select
             className="ti-decompose-type"
-            aria-label="Material type"
             value={optionIndex}
             onChange={(event) => onPreferred(data.options[Number(event.target.value)].filamentType)}
           >
