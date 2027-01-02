@@ -11,6 +11,8 @@ use serde_json::Value;
 mod archive;
 #[path = "texture_import/edge.rs"]
 mod edge;
+#[path = "texture_import/mix.rs"]
+mod mix;
 #[path = "texture_import/png_glb.rs"]
 mod png_glb;
 #[path = "texture_import/repair.rs"]
@@ -126,6 +128,9 @@ fn vertex_colour_obj_loads_paints_matches_and_saves_like_the_window() {
             1.0,
         ],
         hex: "#26A69A".into(),
+        preset: String::new(),
+        components: Vec::new(),
+        ratios: Vec::new(),
     }];
     let state = do_auto_match(&painted.cluster_colors, &existing, true);
     assert_eq!(state.hexes, vec!["#26A69A", "#0000FF", "#FF0000"]);
@@ -258,6 +263,9 @@ fn auto_match_keeps_a_close_existing_filament_and_creates_new_ones_when_merge_is
         kind: ares_core::texture_import::FilamentKind::ExistingPhysical,
         color: [1.0, 0.0, 0.0, 1.0],
         hex: "#FF0000".into(),
+        preset: String::new(),
+        components: Vec::new(),
+        ratios: Vec::new(),
     }];
     let clusters = [[255, 0, 0], [0, 0, 255]];
     let merged = do_auto_match(&clusters, &existing, true);
