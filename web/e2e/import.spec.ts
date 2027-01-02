@@ -4,6 +4,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { chooseProjectDrop, pickProjectDrop, projectDropDialog } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { openedSelection } from "./selectedPresetLines";
+import { downloadProjectFile } from "./projectDownload";
 import { expectNative } from "./presetDraftNative";
 import { shownTab } from "./shownTab";
 
@@ -290,12 +291,7 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   const selection = openedSelection(prisms, `${artifacts}selection/`);
   if (selection) {
     const saved = `${artifacts}saved.3mf`;
-    await page.getByRole("button", { name: "File", exact: true }).click();
-    const [projectDownload] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
-    ]);
-    await projectDownload.saveAs(saved);
+    await downloadProjectFile(page, saved);
     await expectNative(gcodePath, saved, `${artifacts}expected/`);
   } else {
     test.info().annotations.push({
