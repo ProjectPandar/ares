@@ -6,6 +6,7 @@ import { confirmFilamentSwitch } from "../state/presetSwitch";
 import { currentFilamentDraft } from "../state/unsavedChanges";
 import { FilamentSection } from "./FilamentSection";
 import { ObjectList } from "./ObjectList";
+import { ObjectSearch } from "./ObjectSearch";
 import { ObjectLayersPanel } from "./ObjectLayersPanel";
 import { ObjectManipulation } from "./ObjectManipulation";
 import { PrinterSection } from "./PrinterSection";
@@ -88,6 +89,7 @@ export function Sidebar() {
           title="Objects"
           extra={scene ? <span data-testid="object-count">{scene.objects.length}</span> : undefined}
         >
+          <ObjectSearch />
           <ObjectList />
           <ObjectLayersPanel />
         </Section>

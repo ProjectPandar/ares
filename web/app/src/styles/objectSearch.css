@@ -1,0 +1,67 @@
+.object-search {
+  position: relative;
+  padding: 2px 0 6px;
+}
+.object-search-field {
+  border: 1px solid var(--separator);
+  background: var(--panel);
+}
+.object-search-field:focus-within,
+.object-search-field.focused {
+  border-color: var(--accent);
+}
+.object-search-field input {
+  width: 100%;
+  min-height: 26px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: 0 6px;
+}
+.object-search-popup {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--separator);
+  box-shadow: 0 4px 12px var(--shadow);
+}
+.object-search-hit {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.object-search-hit:hover,
+.object-search-hit:active {
+  background: var(--accent-soft);
+}
+.object-search-hit mark {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+}
+@media (pointer: coarse) {
+  .object-search-field input {
+    min-height: 44px;
+  }
+  .object-search-hit {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}

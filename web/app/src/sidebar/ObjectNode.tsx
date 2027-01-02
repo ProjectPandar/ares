@@ -61,7 +61,10 @@ export function ObjectNode({
   // ObjectDataViewModel's "Instances" node with an "Instance N" item each, for more than one.
   const instances = object.instances.length > 1 ? object.instances : [];
   const hasChildren = parts.length > 0 || instances.length > 0 || ranges.length > 0;
-  const open = expanded || layerSelection?.object === object.id;
+  const open =
+    expanded ||
+    layerSelection?.object === object.id ||
+    selection.some((item) => item.object === object.id && (item.volume !== undefined || item.instance !== undefined));
   return (
     <>
       <div

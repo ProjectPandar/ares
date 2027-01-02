@@ -212,7 +212,7 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   Search: action({
     available: () => path() !== "/preview" && path() !== "/devices",
     run: () => {
-      window.dispatchEvent(new Event("ares:open-settings-search"));
+      window.dispatchEvent(new Event("ares:open-object-search"));
     },
   }),
   KeyboardShortcuts: action({

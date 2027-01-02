@@ -36,7 +36,6 @@ const BROWSER_NOTE_CHORDS = [
   "Ctrl+P",
   "Ctrl+S",
   "Ctrl+O",
-  "Ctrl+F",
   "Ctrl+D",
   "Ctrl+K",
   "Ctrl+E",
