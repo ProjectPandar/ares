@@ -47,6 +47,7 @@ export function zoomToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, targ
   const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
   const forward = camera.getWorldDirection(new THREE.Vector3());
   const margin = MARGIN[target];
+  const fixedDistance = 1000;
   const corner = new THREE.Vector3();
   if (isOrthographic(camera)) {
     let minX = Infinity,
@@ -69,6 +70,7 @@ export function zoomToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, targ
     if (!(dx > 0) || !(dy > 0)) return null;
     const halfHeight = Math.max(dy / 2, dx / (2 * Math.max(camera.aspect, 1e-6)));
     camera.zoom = (camera as ViewCamera).orthoHalfHeight / halfHeight;
+    camera.position.copy(center).addScaledVector(forward, -fixedDistance);
     camera.updateProjectionMatrix();
     return center;
   }
@@ -89,7 +91,6 @@ export function zoomToBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, targ
       (Math.abs(corner.dot(up)) * margin) / tanY - depth,
     );
   }
-  const fixedDistance = 1000;
   camera.position.copy(center).addScaledVector(forward, -fixedDistance);
   camera.zoom = fixedDistance / distance;
   camera.updateProjectionMatrix();

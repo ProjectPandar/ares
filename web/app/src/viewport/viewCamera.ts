@@ -30,8 +30,9 @@ export class ViewCamera extends THREE.PerspectiveCamera {
   /** `Camera::set_type`: keep the target-plane size by capturing the current perspective extent. */
   setProjection(projection: CameraProjection, target: THREE.Vector3) {
     if (this.projection === projection) return;
-    const distance = this.position.distanceTo(target);
-    this.orthoHalfHeight = distance * Math.tan(THREE.MathUtils.degToRad(this.fov / 2));
+    const halfHeight = this.position.distanceTo(target) * Math.tan(THREE.MathUtils.degToRad(this.fov / 2));
+    if (projection === "orthographic") this.orthoHalfHeight = halfHeight;
+    else this.zoom *= halfHeight / this.orthoHalfHeight;
     this.projection = projection;
     this.updateProjectionMatrix();
     this.updateMatrixWorld();
