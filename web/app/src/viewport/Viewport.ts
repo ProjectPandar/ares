@@ -437,7 +437,7 @@ export class Viewport {
       canvas,
       this.#camera,
       this.#models,
-      () => (this.onPickPlate || this.onPlateIcon ? [this.#bed, this.#plateIcons.group] : []),
+      () => (!this.#assembleView && (this.onPickPlate || this.onPlateIcon) ? [this.#bed, this.#plateIcons.group] : []),
       {
         onPick: (target, keys) => this.onPick?.(target, keys),
         onVolumePick: (object, volume) => this.onVolumePick?.(object, volume),
@@ -729,6 +729,7 @@ export class Viewport {
       texts: this.#plateTexts,
     });
     this.#scene.add(this.#bed);
+    this.#bed.visible = !this.#assembleView;
     this.#bedView = undefined;
     this.render();
   }
@@ -1007,7 +1008,8 @@ export class Viewport {
         this.#assembleView = false;
       }
     }
-    this.#bed.visible = !enabled;
+    // Only the models, the selection and the floor are drawn there (GLCanvas3D.cpp:2937-2954, 9762).
+    this.#bed.visible = this.#plateIcons.group.visible = this.#sinkingContours.visible = !enabled;
     if (enabled) this.#models.visible = true;
     if (enabled) this.#updateAssembly();
     else if (changed) {
