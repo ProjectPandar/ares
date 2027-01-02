@@ -63,15 +63,23 @@ async function newProject(page: Page) {
   await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
 }
 
-async function openEmptyProject(page: Page) {
+async function chooseEmptyProject(page: Page) {
   await page.getByRole("button", { name: "File", exact: true }).click();
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: "Open Project…", exact: true }).click();
   await (await chooser).setFiles(EMPTY);
+}
+
+async function acceptCustomizedPreset(page: Page) {
   const warning = page.getByRole("dialog", { name: "Customized Preset", exact: true });
   await expect(warning).toBeVisible({ timeout: 60_000 });
   await warning.getByRole("button", { name: "OK", exact: true }).click();
   await expect(warning).toHaveCount(0);
+}
+
+async function openEmptyProject(page: Page) {
+  await chooseEmptyProject(page);
+  await acceptCustomizedPreset(page);
 }
 
 test("new project Transfer keeps a ticked value and reverts an unticked value", async ({ page }) => {
@@ -148,7 +156,7 @@ test("new project Save asks two names and stores both values on the saved preset
 test("open project with changed presets and an empty plate cancels or discards", async ({ page }) => {
   await setup(page);
   await editBoth(page);
-  await openEmptyProject(page);
+  await chooseEmptyProject(page);
   const dialog = projectDialog(page, "Load project");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(
@@ -159,8 +167,9 @@ test("open project with changed presets and an empty plate cancels or discards",
   await expect(dialog).toHaveCount(0);
   await expect(layerHeight(page)).toHaveValue("0.3");
   expect(await filamentDensity(page)).toBe("1.41");
-  await openEmptyProject(page);
+  await chooseEmptyProject(page);
   await projectDialog(page, "Load project").getByRole("button", { name: "Discard", exact: true }).click();
+  await acceptCustomizedPreset(page);
   await expect(projectDialog(page, "Load project")).toHaveCount(0);
   await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.2");
