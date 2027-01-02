@@ -13,6 +13,18 @@ use crate::{
     },
 };
 
+fn remap_mixed_components(
+    dialog_to_final: &[Option<usize>],
+    components: &[usize],
+) -> Option<Vec<i32>> {
+    let mut final_components = Vec::with_capacity(components.len());
+    for &component in components {
+        let slot = dialog_to_final.get(component).copied().flatten()?;
+        final_components.push(slot as i32 + 1);
+    }
+    Some(final_components)
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TexturedImportApplied {
@@ -154,18 +166,10 @@ impl PlaterSession {
             if components.len() < 2 || components.len() != ratios.len() || components.len() > 3 {
                 continue;
             }
-            let mut final_components = Vec::with_capacity(components.len());
-            let mut valid = true;
-            for &component in components {
-                let Some(slot) = dialog_to_final.get(component).copied().flatten() else {
-                    valid = false;
-                    break;
-                };
-                final_components.push(slot as i32 + 1);
-            }
-            if !valid {
+            let Some(final_components) = remap_mixed_components(&dialog_to_final, components)
+            else {
                 continue;
-            }
+            };
             let final_index = self.filament_slots().slots.len();
             if self
                 .add_custom_mixed_filament(&final_components, ratios)
