@@ -96,7 +96,11 @@ export class Viewport {
   #centerOfMassEnabled = false;
   /** Called with a dragged instance's world delta (column-major 16 numbers), then with the drag's end. */
   onCenterOfMassDrag?: ((event: CenterOfMassDragEvent) => void) | undefined;
-  readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
+  readonly painted = new PaintedVolumes(() => {
+    this.setSelected(this.#selection.object);
+    if (viewerProbesEnabled()) this.container.dataset.painted = String(this.painted.triangleCount());
+    else delete this.container.dataset.painted;
+  });
   readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
   #positions: Float32Array | null = null;
