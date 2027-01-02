@@ -13,7 +13,7 @@ import { assembleAvailability, assembleSelection } from "../state/assemble";
 import { ObjectMenuStlExport } from "./ObjectMenuStlExport";
 import { setAutoDrop, setPrintable, toggleAutoDrop, togglePrintable } from "../state/printable";
 import { useApp } from "../state/store";
-import { sameTarget } from "../state/filamentAssignment";
+import { menuTargets } from "../state/filamentAssignment";
 import { ObjectMenuHeightRange } from "./ObjectMenuHeightRange";
 import { partsSelection } from "../state/partsSelection";
 import { invalidateCut } from "../state/menuCommands";
@@ -82,7 +82,7 @@ export function ObjectMenu({
   const menu = useRef<HTMLDivElement>(null);
   const selected = useApp((state) => state.filamentSelection);
   const target = { object: objectId, volume, instance };
-  const targets = selected.some((item) => sameTarget(item, target)) ? selected : [target];
+  const targets = menuTargets(selected, target);
   const object = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === objectId) ?? -1);
   const scene = useApp((state) => state.scene);
   const sceneObjects = scene?.objects;
