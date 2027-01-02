@@ -38,8 +38,8 @@ export async function addSvgObject(file: File): Promise<SvgTarget | null> {
   const previous = new Set(scene?.objects.map(({ id }) => id) ?? []);
   takeSnapshot("Add Emboss text object");
   try {
-    const layout = await structuralEdit(plater.addSvgObject(data, file.name));
-    const refreshed = await refresh(plater, layout);
+    const edit = await structuralEdit(plater.addSvgObject(data, file.name));
+    const refreshed = refresh(plater, edit);
     if (!refreshed) {
       await discardSnapshot();
       return null;
@@ -70,8 +70,8 @@ export async function addSvgVolume(objectId: number, volumeType: SvgVolumeType, 
   const previousVolumes = new Set(scene.objects[object].volumes.map(({ id }) => id));
   takeSnapshot("Add Emboss text Volume");
   try {
-    const layout = await structuralEdit(plater.addSvgVolume(object, volumeType, data, file.name));
-    const refreshed = await refresh(plater, layout);
+    const edit = await structuralEdit(plater.addSvgVolume(object, volumeType, data, file.name));
+    const refreshed = refresh(plater, edit);
     if (!refreshed) {
       await discardSnapshot();
       return null;
@@ -100,8 +100,8 @@ export async function updateSvgVolume(target: SvgTarget, update: SvgVolumeUpdate
   if (!indices) return false;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await structuralEdit(plater.updateSvgVolume(indices.object, indices.volume, update));
-    if (!(await refresh(plater, layout))) {
+    const edit = await structuralEdit(plater.updateSvgVolume(indices.object, indices.volume, update));
+    if (!refresh(plater, edit)) {
       await discardSnapshot();
       return false;
     }
@@ -121,8 +121,8 @@ export async function changeSvgFile(target: SvgTarget, file: File) {
   const data = await bytesOf(file);
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await structuralEdit(plater.changeSvgFile(indices.object, indices.volume, data, file.name));
-    if (!(await refresh(plater, layout))) {
+    const edit = await structuralEdit(plater.changeSvgFile(indices.object, indices.volume, data, file.name));
+    if (!refresh(plater, edit)) {
       await discardSnapshot();
       return false;
     }
@@ -141,8 +141,8 @@ export async function forgetSvgPath(target: SvgTarget) {
   if (!indices) return;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await structuralEdit(plater.forgetSvgPath(indices.object, indices.volume));
-    if (!(await refresh(plater, layout))) await discardSnapshot();
+    const edit = await structuralEdit(plater.forgetSvgPath(indices.object, indices.volume));
+    if (!refresh(plater, edit)) await discardSnapshot();
   } catch (error) {
     await discardSnapshot();
     throw error;
@@ -157,8 +157,8 @@ export async function saveSvgAs(target: SvgTarget, path: string) {
   if (!indices) return;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await structuralEdit(plater.saveSvgAs(indices.object, indices.volume, path));
-    if (!(await refresh(plater, layout))) await discardSnapshot();
+    const edit = await structuralEdit(plater.saveSvgAs(indices.object, indices.volume, path));
+    if (!refresh(plater, edit)) await discardSnapshot();
   } catch (error) {
     await discardSnapshot();
     throw error;
@@ -173,8 +173,8 @@ export async function bakeSvgVolume(target: SvgTarget) {
   if (!indices) return false;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await structuralEdit(plater.bakeSvgVolume(indices.object, indices.volume));
-    const refreshed = await refresh(plater, layout);
+    const edit = await structuralEdit(plater.bakeSvgVolume(indices.object, indices.volume));
+    const refreshed = refresh(plater, edit);
     if (!refreshed) {
       await discardSnapshot();
       return false;
@@ -204,8 +204,8 @@ export async function mirrorSvgVolume(target: SvgTarget, axis: SvgMirrorAxis) {
   if (!indices) return;
   takeSnapshot("Set Mirror");
   try {
-    const layout = await structuralEdit(plater.mirrorSvgVolume(indices.object, indices.volume, axis));
-    if (!(await refresh(plater, layout))) await discardSnapshot();
+    const edit = await structuralEdit(plater.mirrorSvgVolume(indices.object, indices.volume, axis));
+    if (!refresh(plater, edit)) await discardSnapshot();
   } catch (error) {
     await discardSnapshot();
     throw error;
@@ -220,10 +220,10 @@ export async function setSvgFromSurface(target: SvgTarget, distance: number | nu
   if (!indices) return false;
   takeSnapshot("SVG move");
   try {
-    const layout = await structuralEdit(
+    const edit = await structuralEdit(
       plater.setSvgVolumeFromSurface(indices.object, indices.volume, distance, previous),
     );
-    if (!(await refresh(plater, layout))) {
+    if (!refresh(plater, edit)) {
       await discardSnapshot();
       return false;
     }
@@ -242,8 +242,8 @@ export async function changeSvgOperation(target: SvgTarget, volumeType: SvgVolum
   if (!indices) return null;
   takeSnapshot("Change SVG Type");
   try {
-    const layout = await structuralEdit(plater.setSvgVolumeType(indices.object, indices.volume, volumeType));
-    const refreshed = await refresh(plater, layout);
+    const edit = await structuralEdit(plater.setSvgVolumeType(indices.object, indices.volume, volumeType));
+    const refreshed = refresh(plater, edit);
     if (!refreshed) {
       await discardSnapshot();
       return null;

@@ -79,7 +79,6 @@ useApp.subscribe(({ plater }, previous) => {
   changed();
 });
 
-/** The state the engine saves now: after a load on its way, otherwise the shown one. */
 /** Structural edits on their way; snapshots taken meanwhile belong to the scene their reply brings. */
 const structural: Snapshot[][] = [];
 export async function structuralEdit<T extends { scene: Scene }>(request: Promise<T>): Promise<T> {
@@ -94,6 +93,7 @@ export async function structuralEdit<T extends { scene: Scene }>(request: Promis
   }
 }
 
+/** The state the engine saves now: after a load on its way, otherwise the shown one. */
 function capture(name?: string, gizmoAction = false): Snapshot {
   const {
     plater,
