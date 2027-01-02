@@ -1,5 +1,7 @@
 /** Direct BBL/Orca projects require the installed system preset bundle. */
 export interface DirectProjectSliceOptions {
+  /** Aborts this slice; the call rejects with the signal's reason. Requires a cross-origin isolated page (`SharedArrayBuffer`). */
+  signal?: AbortSignal;
   /** Same `{vendors, imports}` JSON transport as `sliceWithProfiles`. */
   catalogJson?: string;
   /** Binary final G-code guest and its CLI-compatible JSON declaration. */
@@ -19,4 +21,8 @@ export interface AresSlicerOptions {
   jsRunnerUrl?: string | URL;
   /** Called once with the HardCrash text when the module traps; every call fails with it from then on. */
   onCrash?: (message: string) => void;
+  /** Creates a worker for a helper engine of `sliceAll`; required when `engines` is above 1. */
+  createWorker?: () => Worker;
+  /** The helper engines' WebAssembly URL; defaults to `wasmUrl`. */
+  helperWasmUrl?: string | URL;
 }

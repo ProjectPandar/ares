@@ -115,7 +115,7 @@ pub(super) fn refresh(
     catalog: &LoadedCatalog,
     project: &Project,
     raw: &ProjectSettingsRaw,
-    filename: &str,
+    filename: Option<&str>,
     file_version: Option<&str>,
 ) -> Result<(ProjectSettingsRaw, PresetSelection, bool), SliceError> {
     let filament_count = strings(raw, "filament_colour").len();
