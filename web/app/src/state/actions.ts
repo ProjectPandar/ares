@@ -307,7 +307,7 @@ export async function openAllPlatesStats() {
   useApp.setState({ allPlatesStats: true });
   await sliceAllPlates();
 }
-async function slicePlates(indices: number[]) {
+export async function slicePlates(indices: number[]) {
   await flushEmbossText();
   const initial = useApp.getState();
   if (
