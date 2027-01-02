@@ -18,7 +18,6 @@ import { autoOrient, changeInstances, deleteAllObjects, rotateInstances, transla
 import { toggleAutoDrop, togglePrintableSelection } from "../state/printable";
 import { toggleGcodeWindow, toggleOneLayer } from "../state/previewActions";
 import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/saveProject";
-import { newProjectWithConfirm } from "../state/projectClose";
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
@@ -32,6 +31,7 @@ import type { ViewPreset } from "../viewport/camera";
 import { STEP_CTRL, STEP_SHIFT, type ShortcutContext, type ShortcutMatch } from "./registry";
 import type { SliderKey } from "./host";
 import type { ImplementedShortcutId } from "./implemented";
+import { MISSING_SHORTCUT_ACTIONS } from "./shortcutMissingActions";
 import { shortcutHost } from "./host";
 import { toggleViewMenu } from "../viewport/viewMenuState";
 import { speedDialEnabled } from "../speedDial/storage";
@@ -470,36 +470,5 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
     },
     run: () => host().sendToPrinter!(),
   }),
-  NewProject: action({
-    available: () => state().slice.status !== "slicing",
-    run: () => {
-      void newProjectWithConfirm().then((proceed) => {
-        if (proceed) void host().navigate!("/prepare");
-      });
-    },
-  }),
-  CollapseSidebar: action({
-    available: () => !!host().toggleSidebar && (path() === "/prepare" || path() === "/preview"),
-    run: () => host().toggleSidebar!(),
-  }),
-  GoToPrepare: action({
-    available: () => !!host().navigate,
-    run: () => host().navigate!("/prepare"),
-  }),
-  GoToPreview: action({
-    available: () => !!host().navigate,
-    run: () => host().navigate!("/preview"),
-  }),
-  GoToDevice: action({
-    available: () => !!host().navigate && state().cloud !== null,
-    run: () => host().navigate!("/devices"),
-  }),
-  TabNext: action({
-    available: () => !!host().cycleTab,
-    run: () => host().cycleTab!(1),
-  }),
-  TabPrevious: action({
-    available: () => !!host().cycleTab,
-    run: () => host().cycleTab!(-1),
-  }),
+  ...MISSING_SHORTCUT_ACTIONS,
 };
