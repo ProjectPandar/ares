@@ -356,3 +356,12 @@
     font-size: 16px;
   }
 }
+/* The seven menu buttons of a small phone: the mark and the side space of the buttons give way to them. */
+@media (max-width: 380px) {
+  .brand {
+    display: none;
+  }
+  .titlebar .bar-button {
+    padding-inline: 3px;
+  }
+}
