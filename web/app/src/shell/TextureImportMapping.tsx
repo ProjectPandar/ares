@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FilamentKind, TexturedMatchState } from "@ares-slicer/wasm";
 import { shortHex } from "../state/textureImport";
-import { TextureImportColorPicker } from "./TextureImportColorPicker";
+import { ColourPickerDialog } from "../sidebar/ColourPickerDialog";
 
 const KIND_LABELS: [FilamentKind, string][] = [
   ["existingPhysical", "Project Physical Filaments"],
@@ -172,12 +172,15 @@ export function TextureImportMapping({
         );
       })}
       {pickColor !== null && (
-        <TextureImportColorPicker
-          onCancel={() => setPickColor(null)}
-          onConfirm={(hex) => {
+        <ColourPickerDialog
+          value={{ primary: "#000000", colours: ["#000000"], gradient: false }}
+          allowGradient={false}
+          allowAlpha={false}
+          onClose={() => setPickColor(null)}
+          onResult={({ colours }) => {
             const cluster = pickColor;
             setPickColor(null);
-            onAddMaterial(cluster, hex);
+            onAddMaterial(cluster, colours[0].slice(0, 7));
           }}
         />
       )}

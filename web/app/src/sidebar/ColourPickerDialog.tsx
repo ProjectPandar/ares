@@ -36,10 +36,16 @@ export function ColourPickerDialog({
   slot,
   value,
   onClose,
+  allowGradient = true,
+  allowAlpha = true,
+  onResult,
 }: {
-  slot: number;
+  slot?: number;
   value: SlotColours;
   onClose: () => void;
+  allowGradient?: boolean;
+  allowAlpha?: boolean;
+  onResult?: (selection: { colours: string[]; gradient: boolean }) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -69,12 +75,17 @@ export function ColourPickerDialog({
     setHsl(x * 360, hsl[1], 100 - y * 100);
   };
   const confirm = () => {
-    const result = exportSelection(state);
-    if (pickerChanged(initial, result)) {
-      const { colours, gradient } = pickerResult(result);
+    const exported = allowAlpha
+      ? state
+      : { ...state, solid: [...state.solid.slice(0, 3), 255] as [number, number, number, number] };
+    const result = exportSelection(exported);
+    const { colours, gradient } = pickerResult(result);
+    if (onResult) {
+      onResult({ colours, gradient });
+    } else if (slot !== undefined && pickerChanged(initial, result)) {
       void recolourSlot(slot, colours, gradient);
     }
-    dialog.current!.close();
+    dialog.current?.close();
   };
   const number = (label: string, current: number, max: number, set: (value: number) => void) => (
     <label className="colour-number">
@@ -104,7 +115,9 @@ export function ColourPickerDialog({
     <dialog ref={dialog} className="dialog colour-picker" aria-labelledby="colour-picker-title" onClose={onClose}>
       <DialogHeader id="colour-picker-title" title="Color Picker" close={() => dialog.current!.close()} />
       <div className="dialog-body">
-        {preserved && <p>The current multi-color selection is kept until you choose a different color.</p>}
+        {preserved && allowGradient && (
+          <p>The current multi-color selection is kept until you choose a different color.</p>
+        )}
         <div
           ref={area}
           className="colour-area"
@@ -126,17 +139,19 @@ export function ColourPickerDialog({
             onChange={(event) => setHsl(hsl[0], Number(event.target.value), hsl[2])}
           />
         </label>
-        <label className="colour-mode">
-          <input
-            type="checkbox"
-            aria-label="Gradient"
-            checked={state.mode === "gradient"}
-            onChange={(event) => update((next) => setMode(next, event.target.checked ? "gradient" : "solid"))}
-          />
-          <span>Solid</span>
-          <span>Gradient</span>
-        </label>
-        {state.mode === "gradient" && (
+        {allowGradient && (
+          <label className="colour-mode">
+            <input
+              type="checkbox"
+              aria-label="Gradient"
+              checked={state.mode === "gradient"}
+              onChange={(event) => update((next) => setMode(next, event.target.checked ? "gradient" : "solid"))}
+            />
+            <span>Solid</span>
+            <span>Gradient</span>
+          </label>
+        )}
+        {allowGradient && state.mode === "gradient" && (
           <div className="colour-stops" role="group" aria-label="Gradient">
             {state.gradient!.map((stop, index) => (
               <label key={index} className="colour-stop" style={{ background: toHex(stop) }}>
@@ -177,10 +192,10 @@ export function ColourPickerDialog({
             <input
               type="text"
               aria-label="Hex color"
-              maxLength={9}
+              maxLength={allowAlpha ? 9 : 7}
               spellCheck={false}
               autoComplete="off"
-              value={hexText ?? toHex(color).slice(1, 9)}
+              value={hexText ?? toHex(color).slice(1, allowAlpha ? 9 : 7)}
               onChange={(event) => {
                 const text = event.target.value;
                 const next = copy(state);
@@ -190,17 +205,19 @@ export function ColourPickerDialog({
               onBlur={() => setHexText(null)}
             />
           </label>
-          <label className="colour-number" title="Opacity percent">
-            <span>%</span>
-            <input
-              type="number"
-              aria-label="Opacity percent"
-              min={0}
-              max={100}
-              value={Math.round((color[3] * 100) / 255)}
-              onChange={(event) => update((next) => setAlphaPercent(next, Number(event.target.value)))}
-            />
-          </label>
+          {allowAlpha && (
+            <label className="colour-number" title="Opacity percent">
+              <span>%</span>
+              <input
+                type="number"
+                aria-label="Opacity percent"
+                min={0}
+                max={100}
+                value={Math.round((color[3] * 100) / 255)}
+                onChange={(event) => update((next) => setAlphaPercent(next, Number(event.target.value)))}
+              />
+            </label>
+          )}
           {number("Hue", hsl[0], 360, (h) => setHsl(h, hsl[1], hsl[2]))}
           {number("Saturation", hsl[1], 100, (s) => setHsl(hsl[0], s, hsl[2]))}
           {number("Lightness", hsl[2], 100, (l) => setHsl(hsl[0], hsl[1], l))}
