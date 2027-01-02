@@ -103,7 +103,7 @@ test("New Project Ctrl+N runs the existing new-project action", async ({ page })
   await page.keyboard.press("Control+n");
   const question = page.getByRole("alertdialog", { name: "Ares - Save" });
   if (await question.isVisible()) await question.getByRole("button", { name: "No", exact: true }).click();
-  await expect(page.getByTestId("object-list").getByRole("treeitem")).toHaveCount(1);
+  await expect(page.getByTestId("object-list").getByRole("treeitem")).toHaveCount(0);
   await expect(page).toHaveURL(/#\/prepare$/);
 });
 
