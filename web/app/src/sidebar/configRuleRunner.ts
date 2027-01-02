@@ -213,7 +213,8 @@ export class RuleRunner {
     const corrections = await ruleCorrections(outcome.changes, args.baseValues);
     if (movedOn()) return null;
     if (args.writer) {
-      const changes = args.edit ? [args.edit, ...corrections] : corrections;
+      const synthetic = latest.kind === "printer" && args.edit?.key === "extruders_count";
+      const changes = args.edit && !synthetic ? [args.edit, ...corrections] : corrections;
       if (changes.length > 0) {
         await args.writer(changes);
         this.#recordDraft(changes);
