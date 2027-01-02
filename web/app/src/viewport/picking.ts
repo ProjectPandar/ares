@@ -44,7 +44,9 @@ function pick(
   );
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(pointer, camera);
-  const objectHit = raycaster.intersectObject(models, true).find((candidate) => !visible || visible(candidate.point));
+  const objectHit = raycaster
+    .intersectObject(models, true)
+    .find((candidate) => visibleObject(candidate.object) && (!visible || visible(candidate.point)));
   const roots = plates();
   // SceneRaycaster.cpp:222: Picking tests the bed only while Camera::is_looking_downward
   // (Camera.hpp:174: forward z < 0).

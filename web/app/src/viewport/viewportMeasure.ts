@@ -7,6 +7,7 @@ type Ref = { object: number; instance: number };
 export class ViewportMeasure {
   #overlay: THREE.Object3D | null = null;
   #allowed: Set<string> | null = null;
+  #edited: Ref | null = null;
   constructor(
     readonly renderer: THREE.WebGLRenderer,
     readonly camera: THREE.PerspectiveCamera,
@@ -47,9 +48,20 @@ export class ViewportMeasure {
       for (const mesh of group.children) {
         if (!(mesh instanceof THREE.Mesh) || !ref) continue;
         const volume = mesh.userData.volumeIndex as number | undefined;
-        mesh.visible = !allowed || (volume !== undefined && allowed.has(`${ref.object}/${ref.instance}/${volume}`));
+        const edited = this.#edited;
+        const editedMatch = edited !== null && ref.object === edited.object && ref.instance === edited.instance;
+        mesh.visible =
+          edited !== null
+            ? editedMatch
+            : !allowed || (volume !== undefined && allowed.has(`${ref.object}/${ref.instance}/${volume}`));
       }
     }
+  }
+  /** Shows only the selected instance while an editing tool is open; null shows every model. */
+  setEditedInstance(ref: Ref | null) {
+    this.#edited = ref;
+    this.applyVisibility();
+    this.render();
   }
   setSelection(selected: number[] | null) {
     this.#allowed =

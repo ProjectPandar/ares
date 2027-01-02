@@ -1116,6 +1116,10 @@ export class Viewport {
     this.#toolpaths.setPreviewView(view);
     this.render();
   }
+  /** Shows only `{ object, instance }` while an editing tool is open; null restores every model. */
+  setEditedInstance(ref: { object: number; instance: number } | null) {
+    this.#measure.setEditedInstance(ref);
+  }
   setModelsVisible(visible: boolean) {
     this.#models.visible = visible;
     this.#placeGizmo();

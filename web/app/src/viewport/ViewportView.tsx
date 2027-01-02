@@ -153,6 +153,7 @@ export function ViewportView({
   const [gizmo, setGizmo] = useState<GizmoMode | null>(null);
   const resetGizmo = useCallback(() => setGizmo(null), []);
   const gizmoRef = useRef<GizmoMode | null>(gizmo);
+  const editedToolRef = useRef(false);
   const previousGizmoRef = useRef<GizmoMode | null>(null);
   const gizmoOpen = useRef(false);
   const measureOpen = useRef(false);
@@ -183,6 +184,7 @@ export function ViewportView({
       const state = useApp.getState();
       const current = canvasTargets(state.filamentSelection, state.scene);
       const hit = target ? canvasHit(target, state.scene) : null;
+      if (editedToolRef.current && hit === null) return;
       const next = clickCanvas(current, hit, keys, gizmoRef.current);
       if (next !== current) setTargets(canvasSelection(next), "canvas");
     },
@@ -208,6 +210,7 @@ export function ViewportView({
   const selected = useApp((state) => state.selectedObject);
   const selectedInstance = useApp((state) => state.selectedInstance);
   const selectedTargets = useApp((state) => state.filamentSelection);
+  const simplifyObject = useApp((state) => state.simplify?.objectId ?? null);
   const coordinates = useApp((state) => state.coordinates);
   const layerHeightOverlay = useApp((state) => state.layerHeightOverlay);
   const layerRangeHint = useApp((state) => state.layerRangeHint);
@@ -288,7 +291,7 @@ export function ViewportView({
         };
         // GLCanvas3D.cpp:5532-5539: the plate click selects the plate and deselects objects.
         instance.onPickPlate = (plate) => {
-          if (measureOpen.current || gizmoRef.current === "meshBoolean") return;
+          if (measureOpen.current || gizmoRef.current === "meshBoolean" || editedToolRef.current) return;
           selectObject(null);
           void selectPlate(plate);
         };
@@ -818,6 +821,31 @@ export function ViewportView({
         : undefined,
     [scene],
   );
+  const editedTool =
+    gizmo === "cut" ||
+    gizmo === "supportPainting" ||
+    gizmo === "seamPainting" ||
+    gizmo === "fuzzyPainting" ||
+    gizmo === "mmuSegmentation" ||
+    gizmo === "brimEars" ||
+    gizmo === "meshBoolean" ||
+    simplifyObject !== null;
+  const editedObject = simplifyObject !== null ? simplifyObject : selected;
+  const editedInstance = selectedInstance !== null && selectedInstance >= 0 ? selectedInstance : 0;
+  const editedNotice =
+    editedTool &&
+    editedObject !== null &&
+    scene !== null &&
+    (scene.objects.length > 1 ||
+      (scene.objects.find((object) => object.id === editedObject)?.instances.length ?? 0) > 1);
+  useEffect(() => {
+    editedToolRef.current = editedTool && editedObject !== null;
+    if (!viewport) return;
+    viewport.setEditedInstance(
+      editedTool && editedObject !== null ? { object: editedObject, instance: editedInstance } : null,
+    );
+  }, [viewport, editedTool, editedObject, editedInstance]);
+  useEffect(() => () => viewport?.setEditedInstance(null), [viewport]);
   useEffect(() => {
     if (!viewport) return;
     return onZoomToSelection(() => {
@@ -827,6 +855,11 @@ export function ViewportView({
 
   return (
     <div className="viewport" data-instances={instances} data-paint={paintStamps}>
+      {editedNotice && (
+        <div className="viewport-notice" role="status" data-testid="edited-object-warning">
+          Only the object being edited is visible.
+        </div>
+      )}
       <div className="viewport-canvas" ref={host} data-testid="viewport" />
       {viewMenu.navigator && (
         <ViewCube
