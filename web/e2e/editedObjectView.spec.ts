@@ -70,3 +70,22 @@ test("A single object has no edited-object warning", async ({ page }) => {
   await expect(panel(page)).toBeVisible();
   await expect(page.getByText("Only the object being edited is visible.")).toHaveCount(0);
 });
+
+test("Support painting draws the edited object in the neutral grey of the original", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "cube20.stl", new Uint8Array(readFileSync(cube)));
+  await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
+  await setView(page, "Front");
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Support Painting", exact: true })
+    .click();
+  await expect(page.getByRole("region", { name: "Support Painting", exact: true })).toBeVisible();
+  await expect
+    .poll(async () => {
+      const colour = await pixel(page, [125, 125, 10]);
+      return Math.max(...colour) - Math.min(...colour) < 8 && Math.max(...colour) > 120;
+    })
+    .toBe(true);
+});
