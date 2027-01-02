@@ -2,6 +2,9 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { clickCanvas, project as projectPoint } from "./cameraProjection";
+import { downloadProjectFile } from "./projectDownload";
+import { strFromU8, unzipSync } from "fflate";
 import { normalize } from "./orcaGcode";
 import { orcaPlate } from "./platerOracle";
 import { FIXTURE, prismProject } from "./prismProject";
@@ -81,4 +84,35 @@ test("the object menu mirrors an instance about its centre and slices like OrcaS
   );
   for (const [leg, outcome] of Object.entries(results))
     expect(outcome, `browser plate 1 vs ${leg} OrcaSlicer`).not.toBe("FAIL");
+});
+
+test("Mirror in the canvas menu of the second copy mirrors every copy of the object", async ({ page }) => {
+  test.setTimeout(120_000);
+  mkdirSync(artifacts, { recursive: true });
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page
+    .getByTestId("import-input")
+    .setInputFiles(fileURLToPath(new URL("../../tests/parity/plater-scale/two-instances.3mf", import.meta.url)));
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  // 10 mm cubes at (90, 110) and (130, 110): the middle of the second one's top.
+  await clickCanvas(page, await projectPoint(page, [130, 110, 10]), "right");
+  const menu = page.getByRole("menu", { name: "Object menu" });
+  await menu.getByRole("menuitem", { name: "Transform", exact: true }).click();
+  await page
+    .getByRole("menu", { name: "Transform", exact: true })
+    .getByRole("menuitem", { name: "Along X Axis" })
+    .click();
+  await expect(menu).toHaveCount(0);
+  const saved = `${artifacts}copies.3mf`;
+  await downloadProjectFile(page, saved);
+  const model = strFromU8(unzipSync(readFileSync(saved))["3D/3dmodel.model"]);
+  const items = [...model.matchAll(/<item [^>]*transform="([^"]*)"/g)].map(([, matrix]) =>
+    matrix.split(" ").map((value) => Number(value) + 0),
+  );
+  // The copies of an object keep the same scale and mirror (Selection.cpp:1701-1706, 3090-3091).
+  expect(items).toEqual([
+    [-1, 0, 0, 0, 1, 0, 0, 0, 1, 90, 110, 5],
+    [-1, 0, 0, 0, 1, 0, 0, 0, 1, 130, 110, 5],
+  ]);
 });
