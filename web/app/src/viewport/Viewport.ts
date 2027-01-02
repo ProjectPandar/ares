@@ -196,6 +196,8 @@ export class Viewport {
   #loadedScene: Scene | null = null;
   /** The user started orbiting away from a preset view. */
   onOrbit?: () => void;
+  /** An automatic projection switch; the menu and stored config follow through one writer. */
+  onProjectionChange?: (projection: CameraProjection) => void;
   /** The camera's world-to-view rotation as last drawn. */
   #turn: readonly number[] | null = null;
   readonly #turnListeners = new Set<() => void>();
@@ -215,6 +217,7 @@ export class Viewport {
   #cutSideListener?: (fromBelow: boolean) => void;
   #overlays = { axes: true, grid: true };
   #bedOptions: BedBuildOptions = {};
+  #touchStartDirection: THREE.Vector3 | null = null;
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -231,8 +234,21 @@ export class Viewport {
     this.#controls.enableDamping = false;
     // Mouse/wheel navigation is GLCanvas3D's in cameraNavigation.ts; OrbitControls stays for touch.
     this.#controls.mouseButtons = { LEFT: undefined, MIDDLE: undefined, RIGHT: undefined };
-    this.#controls.addEventListener("change", () => this.#placeGizmo());
-    this.#controls.addEventListener("start", () => this.onOrbit?.());
+    this.#controls.addEventListener("change", () => {
+      if (
+        this.#touchStartDirection &&
+        this.#camera.getWorldDirection(new THREE.Vector3()).distanceTo(this.#touchStartDirection) > 1e-6
+      )
+        this.#autoType("perspective");
+      this.#placeGizmo();
+    });
+    this.#controls.addEventListener("start", () => {
+      this.#touchStartDirection = this.#camera.getWorldDirection(new THREE.Vector3());
+      this.onOrbit?.();
+    });
+    this.#controls.addEventListener("end", () => {
+      this.#touchStartDirection = null;
+    });
     this.#camera.position.set(0, -500, 500);
     this.#bedScene = new BedScene(this.#plateMaterials, this.#bedShape);
     this.#scene.add(
@@ -433,6 +449,7 @@ export class Viewport {
         projectionBox: () => this.#projectionBox(),
         orbitTarget: (control) => this.#orbitTarget(control),
         panAnchor: (x, y) => this.#panAnchor(x, y),
+        autoType: (preferred) => this.#autoType(preferred),
       },
       signal,
     );
@@ -963,6 +980,7 @@ export class Viewport {
     this.#camera.lookAt(center);
     this.#camera.updateMatrixWorld();
     this.#controls.update();
+    this.#autoType("perspective");
     this.render();
   }
 
@@ -1440,10 +1458,21 @@ export class Viewport {
     this.#placeGizmo();
   }
 
+  setAutoPerspective(enabled: boolean) {
+    this.#camera.setAutoPerspective(enabled);
+  }
+
+  #autoType(preferred: CameraProjection) {
+    if (!this.#camera.autoType(preferred, this.#controls.target)) return;
+    this.onProjectionChange?.(this.#camera.projection);
+    this.#placeGizmo();
+  }
+
   setView(preset: camera.ViewPreset) {
     this.#camera.up.set(0, 0, 1);
     camera.selectView(this.#camera, this.#controls.target, preset);
     this.#camera.updateMatrixWorld();
+    this.#autoType(preset === "iso" || preset === "plate" ? "perspective" : "orthographic");
     this.render();
   }
   /** A view cube drag of `dx`, `dy` pixels orbits like a canvas drag: a turn per canvas height. */
@@ -1451,6 +1480,7 @@ export class Viewport {
     const turn = (2 * Math.PI) / this.container.clientHeight;
     camera.rotateOnSphere(this.#camera, this.#controls.target, -dx * turn, -dy * turn);
     this.#controls.update();
+    this.#autoType("perspective");
     this.onOrbit?.();
     this.render();
   }

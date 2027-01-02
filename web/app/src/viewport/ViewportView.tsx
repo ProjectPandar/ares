@@ -64,7 +64,7 @@ import { useSimplifyPreview } from "./useSimplifyPreview";
 import { registerShortcutHost } from "../shortcuts/host";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
 import { nextSectionToken } from "./sectionToken";
-import { useViewMenu } from "./viewMenuState";
+import { setProjectionView, useViewMenu } from "./viewMenuState";
 import { sceneSmoothNormals } from "./smoothNormals";
 import type { SceneSmoothNormals } from "./models";
 
@@ -365,6 +365,7 @@ export function ViewportView({
         );
       };
       instance.onOrbit = () => setActive(null);
+      instance.onProjectionChange = (projection) => setProjectionView(projection === "perspective");
       void slicer.prepareViewerTextures(instance.maxTextureSize, { probes: viewerProbesEnabled() });
       setViewport(instance);
     });
@@ -448,6 +449,9 @@ export function ViewportView({
   useEffect(() => {
     viewport?.setProjection(viewMenu.perspective ? "perspective" : "orthographic");
   }, [viewport, viewMenu.perspective]);
+  useEffect(() => {
+    viewport?.setAutoPerspective(viewMenu.autoPerspective);
+  }, [viewport, viewMenu.autoPerspective]);
   useEffect(() => {
     if (!shown) return;
     return registerGizmoRestorer((next) => {

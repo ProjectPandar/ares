@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { PreferencesConfig } from "../state/preferences";
+import type { CameraProjection } from "./viewCamera";
 import {
   panCameraByDrag,
   recoverFromFreeCamera,
@@ -26,6 +27,8 @@ export interface CameraNavigationHost {
   orbitTarget: (control: boolean) => { pivot: THREE.Vector3; limits: boolean } | null;
   /** `GLCanvas3D::get_camera_pan_anchor`: surface, plate plane, else null for orbit target. */
   panAnchor: (clientX: number, clientY: number) => THREE.Vector3 | null;
+  /** `Camera::auto_type` for an orbit drag. */
+  autoType: (preferred: CameraProjection) => void;
 }
 
 /**
@@ -35,7 +38,7 @@ export interface CameraNavigationHost {
  * navigation), :12344-12397 (pan anchor) and Camera.cpp:520-558 (near plane/zoom limits).
  */
 export function attachCameraNavigation(host: CameraNavigationHost, signal: AbortSignal) {
-  const { canvas, camera, target, preferences, enabled, onOrbit, render } = host;
+  const { canvas, camera, target, preferences, enabled, onOrbit, render, autoType } = host;
   const multiplier = (prefs: PreferencesConfig) => Number(prefs.cameraOrbitMult) || 1;
   const modeFor = (prefs: PreferencesConfig, button: number) => {
     const action =
@@ -100,6 +103,7 @@ export function attachCameraNavigation(host: CameraNavigationHost, signal: Abort
       const prefs = preferences();
       if (drag.mode === "rotate") {
         rotateCameraByDrag(camera, target, dx, dy, multiplier(prefs), prefs.useFreeCamera, drag.pivot, drag.limits);
+        autoType("perspective");
       } else {
         if (!prefs.useFreeCamera) recoverFromFreeCamera(camera, target);
         panCameraByDrag(camera, target, dx, dy, canvas.clientHeight, drag.anchor);
@@ -139,6 +143,7 @@ export function attachCameraNavigation(host: CameraNavigationHost, signal: Abort
         if (dx === 0 && dy === 0) return;
         const orbit = orbitAt(false, prefs);
         rotateCameraByDrag(camera, target, dx, dy, multiplier(prefs), prefs.useFreeCamera, orbit.pivot, orbit.limits);
+        autoType("perspective");
       } else {
         if (dx === 0 && dy === 0) return;
         if (!touchpadAnchor) {

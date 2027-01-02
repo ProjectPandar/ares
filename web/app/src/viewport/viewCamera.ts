@@ -12,6 +12,10 @@ export class ViewCamera extends THREE.PerspectiveCamera {
   projection: CameraProjection = "perspective";
   /** Target-plane half-height at zoom 1 in orthographic mode (`Camera.cpp:305-319`). */
   orthoHalfHeight = 1;
+  /** `m_prevent_auto_type` (`Camera.hpp:61`): a manual selection pins the projection. */
+  preventAutoType = true;
+  /** `auto_perspective` (`AppConfig.cpp:265-266`). */
+  autoPerspective = false;
 
   constructor(fov = 35, aspect = 1, near = 0.5, far = 20000) {
     super(fov, aspect, near, far);
@@ -34,14 +38,34 @@ export class ViewCamera extends THREE.PerspectiveCamera {
     if (projection === "orthographic") this.orthoHalfHeight = halfHeight;
     else this.zoom *= halfHeight / this.orthoHalfHeight;
     this.projection = projection;
+    this.preventAutoType = true;
     this.updateProjectionMatrix();
     this.updateMatrixWorld();
+  }
+
+  setAutoPerspective(enabled: boolean) {
+    this.autoPerspective = enabled;
+  }
+
+  /** `Camera::auto_type` (`Camera.cpp:71-85`); true when the projection changed. */
+  autoType(preferred: CameraProjection, target: THREE.Vector3): boolean {
+    if (!this.autoPerspective) return false;
+    if (preferred === "perspective" && this.preventAutoType) return false;
+    if (this.projection === preferred) {
+      this.preventAutoType = false;
+      return false;
+    }
+    this.setProjection(preferred, target);
+    this.preventAutoType = false;
+    return true;
   }
 
   copy(source: ViewCamera) {
     super.copy(source);
     this.projection = source.projection;
     this.orthoHalfHeight = source.orthoHalfHeight;
+    this.preventAutoType = source.preventAutoType;
+    this.autoPerspective = source.autoPerspective;
     this.updateProjectionMatrix();
     return this;
   }
