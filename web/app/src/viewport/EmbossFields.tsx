@@ -58,7 +58,6 @@ export function CommitNumberField({
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            commit();
             event.currentTarget.blur();
           }
         }}
