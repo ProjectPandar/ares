@@ -36,7 +36,11 @@ function seedCancel(page: Page) {
     },
     {
       ...FIRST_RUN_CONFIG,
-      preferences: { autoSliceAfterChange: true, autoSliceChangeDelaySeconds: 0 },
+      preferences: {
+        ...FIRST_RUN_CONFIG.preferences,
+        autoSliceAfterChange: true,
+        autoSliceChangeDelaySeconds: 0,
+      },
     },
   );
 }
