@@ -322,6 +322,7 @@ fn make_volume(
         paint_fuzzy_skin: codes(&source.paint_fuzzy_skin),
         paint_seam: codes(&source.paint_seam),
         face_properties: properties,
+        unread_paint: source.unread_paint,
     };
     let prepared = mesh_prepare::prepare(
         &mesh,
