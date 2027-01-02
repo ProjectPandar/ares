@@ -188,7 +188,7 @@ test("the assembly tool row keeps Color Painting and the bar, and stays beside t
   await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
   await tree(page).locator("[data-object-id]").first().click();
   const gizmos = page.getByRole("toolbar", { name: "Gizmos" });
-  await expect(gizmos.getByRole("button")).toHaveCount(3);
+  await expect(gizmos.getByRole("button")).toHaveCount(5);
   await expect(gizmos.getByRole("button", { name: "Color Painting", exact: true })).toBeDisabled();
   await gizmos.getByRole("button", { name: "Move", exact: true }).click();
   await expect(page.getByRole("spinbutton", { name: "Explosion Ratio", exact: true })).toBeVisible();
