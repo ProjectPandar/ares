@@ -225,3 +225,22 @@ Entries deferred by source conditions (for example `Edit text`/`Edit SVG` only o
 | Mirror X/Y/Z | several objects or copies | `scale_and_translate` `:1635-1714` Instance branch; `do_mirror` `GLCanvas3D.cpp:6142-6190` | instance matrix (scale sign, offset) and assemble transform; all selected instances | `mirror` for one instance; multi-object loop absent |
 | Scale to build volume | one part / several parts | `Plater.cpp:11133-11153`; `can_scale_to_print_volume` `:14936-14945`; `Selection.cpp:1489-1588` | does nothing for Volume mode (`get_mode() != Volume` in the predicate) | none needed for parts |
 | Scale to build volume | several objects or copies | `Plater.cpp:11133-11153`; `Selection.cpp:1489-1588` `fit_rectangle` `:1511-1532`, `fit_circle` `:1534-1569` | one joint scale and translation on every selected instance (rectangle: largest `min(sx,sy,sz)`; circle: enclosing circle of the selection hull), then ground z | `scale_to_fit(object, instance)` only fits one full instance; no multi-object selection form |
+
+## Lost-row audit (batch 10d merge, 0.1.124 vs tip)
+
+Checked every label of the original object, part, plate, free-area and multi-selection menus against the page on tip 0c86d93248:
+
+| Row | 0.1.124 | Your menus | Original GUI_Factories.cpp | Kept / moved / removed on purpose |
+| --- | --- | --- | --- | --- |
+| Edit text / Edit SVG | present | present (object + part) | `:1125-1190` batch row; object menu | kept |
+| Add Text / Add SVG | in Add Part submenu | present in Add Part, Add Primitive (SVG) and free-area Text | `:610-638`, `:1708-1727` | kept, Text also on free area |
+| Export as one DRC… / Export as DRCs… | present in More | present in More beside STL rows | `:1096-1116`, `:1450-1451` | kept |
+| Reload All (plate) | absent | present, always disabled | `:2080-2090` | kept, browser cannot read files again |
+| Replace all with 3D files… (plate) | absent | present, disabled without objects | `:2092-2103` | kept |
+| Reload from disk (object/part More) | absent | absent | `:1117-1124` | removed on purpose: browser difference, no entry |
+| Mesh boolean | absent | absent | `:1400-1435` | missing because W37 (TODO 734); no placeholder |
+| Part/several-part Center and Transform | absent | absent | `:2417-2434`, `:1888` | missing because TODO 828 (part commands) |
+| Center/Transform on one part | object-level only | object-level only | `:1888` | same, part rows wait for TODO 828 |
+| Everything else in the tables above | present | present | as listed per row | kept |
+
+No row is lost without a reason after adding the Add Part Text/SVG rows (8d3a5b52d1) and the DRC rows (139e859779).
