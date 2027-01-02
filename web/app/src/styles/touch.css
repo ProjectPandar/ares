@@ -72,8 +72,15 @@
     min-width: 44px;
     min-height: 44px;
   }
-  .settings-search-trigger {
+  .settings-search-trigger,
+  .manipulation-toggle {
     min-height: 44px;
+  }
+  /* The corner of the notice: the button lies in the notice's 10px 12px padding. */
+  .notification-close {
+    width: 44px;
+    height: 44px;
+    margin: -10px -12px -10px 0;
   }
   .object-row.plate-row {
     min-height: 44px;
@@ -140,16 +147,17 @@
     bottom: 200px;
   }
 }
-/* Phones: the view cube's actions sit in a row above it, keeping both left of the 3D view's centre,
-   where gestures start. */
+/* Phones: Iso view starts the row of the canvas toolbar above the view cube, and Fit camera of that toolbar takes
+   the place of the two fit actions. Beside the cube they would reach the 3D view's centre, where gestures start. */
 @media (pointer: coarse) and (max-width: 640px) {
-  .view-cube-nav {
-    flex-direction: column-reverse;
-    align-items: flex-start;
-  }
   .view-cube-actions {
-    flex-direction: row;
-    margin-bottom: 0;
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 0;
+    margin: 0;
+  }
+  .view-cube-action:not(.iso) {
+    display: none;
   }
 }
 /* Short phones: the collapsed slicing result keeps its header only, so the view cube fits between
