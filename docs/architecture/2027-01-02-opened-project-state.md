@@ -117,6 +117,5 @@ These are the collision points; the rest of the table only has one lifecycle wri
 4. `engineRecovery` only stores/reads the recovery record and calls `applyOpenedSession` after
    `importFile`; no separate field writes. Drop (`loadFiles.ts`) and `openRecentProject` (W42)
    construct the same snapshot with the file handle and call `applyOpenedSession`.
-5. Tests to pin the single writer: a field-writer test (spy `setState` keys from open/new/
-   save/reopen/drop/recovery) and the three parity cases already named by W1 (`curr_bed_type`,
-   `inherits`, nozzle stats) compared on open vs created-saved-opened.
+5. Tests to pin the single writer: the three behaviour cases already named by W1
+   (`curr_bed_type`, `inherits`, nozzle stats) compared on open vs created-saved-opened.
