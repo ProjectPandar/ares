@@ -128,7 +128,7 @@ test("recents, frequency order, detail fold, recent count and the keyboard switc
   await ready(page);
   await openSpace(page);
   await expect(rows(page).nth(0)).toHaveAttribute("data-id", "open_preferences");
-  await expect(rows(page).nth(1)).toHaveAttribute("data-id", "add_primitive_cone");
+  await expect(rows(page).nth(1)).toHaveAttribute("data-id", "add_handy_3dbenchy");
   await closeSpace(page);
 
   // Frequency order with the 30-day half-life: Mode: Expert outranks Mode: Simple in the Mode group.

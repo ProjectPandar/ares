@@ -17,7 +17,7 @@ import {
 test("Space opens the Speed Dial on Prepare and Preview, runs a command, clears and closes", async ({ page }) => {
   await ready(page);
   await openSpace(page);
-  await expect(rows(page).first()).toContainText("Cone");
+  await expect(rows(page).first()).toContainText("3DBenchy");
   await input(page).fill("Preferences");
   await expect(page.getByTestId("speed-dial-count")).toHaveText("Matching actions: 1");
   await expect(rows(page)).toHaveCount(1);

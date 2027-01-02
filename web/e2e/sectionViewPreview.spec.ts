@@ -75,6 +75,12 @@ test("Section view in Preview cuts away the camera-side toolpaths", async ({ pag
   await waitForFrame(page, () => setView(page, "Top"));
 
   const top = [75, 128, 29.9] as const;
+  await expect
+    .poll(async () => (await toolpathColourNear(page, top))[0], {
+      message: "top layer colour appears after the Top view frame",
+      timeout: 30_000,
+    })
+    .toBeGreaterThan(150);
   const before = await toolpathColourNear(page, top);
   const beforePixel = await pixelAtWorld(page, top);
   expect(before[0], `top layer colour ${before}`).toBeGreaterThan(150);
