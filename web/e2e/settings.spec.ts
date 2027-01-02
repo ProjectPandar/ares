@@ -44,13 +44,13 @@ interface HiddenRules {
   reasons: ReadonlyMap<string, string>;
 }
 const hiddenCache = new Map<string, Promise<HiddenRules>>();
-/** Lines and disabled-field reasons the 2.5.5 print toggle rules produce for the fixture (parity-tested). */
+/** Lines and disabled-field reasons the 2.5.5 toggle rules produce for the fixture (parity-tested). */
 function hiddenLines(
   name: keyof typeof EXPERT_TITLES,
   mode: (typeof MODES)[number],
-  title: string,
+  { title, rulePage }: LayoutPage,
 ): Promise<HiddenRules> {
-  if (name === "printer") return Promise.resolve({ rows: new Set(), reasons: new Map() });
+  if (name === "printer" && !rulePage) return Promise.resolve({ rows: new Set(), reasons: new Map() });
   const filamentPage =
     title === "Cooling"
       ? "cooling"
@@ -59,7 +59,7 @@ function hiddenLines(
         : title === "Multimaterial"
           ? "multimaterial"
           : "filament";
-  const cacheKey = `${name}:${mode}:${filamentPage}`;
+  const cacheKey = `${name}:${mode}:${name === "printer" ? rulePage : filamentPage}`;
   let cached = hiddenCache.get(cacheKey);
   if (!cached) {
     const known = (values: Record<string, unknown>) =>
@@ -68,7 +68,8 @@ function hiddenLines(
     const printer = known({ ...config, ...TYPED.printer });
     const filamentType = Array.isArray(effective.filament_type) ? effective.filament_type[0] : effective.filament_type;
     cached = coreConfigRules({
-      call: name === "filament" ? "filament_update" : "open",
+      call: name === "filament" ? "filament_update" : name === "printer" ? "printer_update" : "open",
+      ...(name === "printer" ? { printerPage: rulePage, activeExtruder: 0 } : {}),
       config: effective,
       facts: {
         printer,
@@ -165,6 +166,17 @@ const renderedFields = (scope: Locator) =>
           value: element.getAttribute("data-filament-value"),
         };
       }
+      // create_bed_shape_widget (Tab.cpp:8755): a button in the place of the value.
+      if (element instanceof HTMLButtonElement) {
+        const label = element.closest(".option-row")!.querySelector(".option-label")!;
+        return {
+          key: element.getAttribute("data-option"),
+          control: "button",
+          label: label.textContent,
+          unit: null,
+          tooltip: label.getAttribute("title") ?? "",
+        };
+      }
       const control = element as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
       const kind =
         control instanceof HTMLSelectElement
@@ -239,7 +251,7 @@ async function checkTab(
             })),
           }
         : layout;
-      const rules = await hiddenLines(name, mode, layout.title);
+      const rules = await hiddenLines(name, mode, layout);
       const expected = expectedPage(defs, indexed, mode, config, TYPED[name], slot, rules.rows, rules.reasons);
       await expect(scope.locator(".optgroup-title")).toHaveText(expected.groups);
       let fields = await renderedFields(scope);
