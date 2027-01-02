@@ -208,6 +208,8 @@ int main(int argc, char **argv) {
     std::vector<ModelVolume> volumes(nparts);
     std::vector<TriangleMesh> meshes;
     std::vector<MeshRaycaster *> raycasters;
+    meshes.reserve(nparts);
+    raycasters.reserve(nparts);
     std::vector<TriangleSelectorGUI *> selectors(nparts);
     for (uint32_t p = 0; p < nparts; ++p) {
         uint32_t nv = u32(in), nt = u32(in);
