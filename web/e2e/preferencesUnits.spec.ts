@@ -79,14 +79,17 @@ test("move and size fields and the cut tool follow Units", async ({ page }) => {
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
   const panel = page.locator(".cut-panel");
   await expect(panel).toBeVisible();
-  await expect(panel.getByLabel("Cut position", { exact: true })).toBeVisible();
+  const position = panel.getByLabel("Cut position", { exact: true });
+  await expect(position).toBeVisible();
   await expect(panel.locator(".cut-unit")).toHaveText("in");
-  await expect(panel.getByText(/^Size:/)).toContainText(" in");
-  await panel.getByLabel("Cut position", { exact: true }).fill("0.2");
-  await expect(panel.getByLabel("Cut position", { exact: true })).toHaveValue("0.20");
+  await expect(panel.locator(".cut-size")).toContainText(" in");
+  // Inside the 12 mm prism: the original refuses a plane outside the object (`GLGizmoCut.cpp:1908-1919`).
+  await position.fill("0.2");
+  await position.blur();
+  await expect(position).toHaveValue("0.20");
   await setUnits(page, "Metric (mm, g)");
   await expect(panel.locator(".cut-unit")).toHaveText("mm");
-  await expect(panel.getByLabel("Cut position", { exact: true })).toHaveValue("5.08");
+  await expect(position).toHaveValue("5.08");
   await panel.getByRole("button", { name: "Cancel", exact: true }).click();
 });
 
