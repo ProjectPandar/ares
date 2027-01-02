@@ -7,8 +7,11 @@ type Hold = {
   workers: Set<number>[];
 };
 
-/** An init script that can hold the worker's replies to `kind` requests at the browser's onmessage seam. */
-export function installReplyHold(kind: string) {
+/**
+ * An init script that can hold the worker's replies to requests of one or more kinds at the browser's onmessage seam.
+ * The engine answers in order: name every kind whose replies would wait behind the first held one.
+ */
+export function installReplyHold(kinds: string | string[]) {
   const heldByWorker = new WeakMap<Worker, Set<number>>();
   const hold: Hold = { on: false, deliveries: [], held: new Set(), workers: [] };
   const of = (worker: Worker) => {
@@ -25,7 +28,7 @@ export function installReplyHold(kind: string) {
   Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: [never]) {
     const request = message as { id?: number; kind?: string } | null;
     const set = of(this);
-    if (request?.id !== undefined && hold.on && request.kind === kind) {
+    if (request?.id !== undefined && hold.on && [kinds].flat().includes(request.kind!)) {
       set.add(request.id);
       hold.held.add(request.id);
     }
@@ -41,7 +44,7 @@ export function installReplyHold(kind: string) {
         ((event: MessageEvent) => {
           const reply = event.data as { id?: number; status?: unknown } | null;
           const id = reply?.id;
-          if (id !== undefined && !(reply && "status" in reply) && set.has(id)) {
+          if (hold.on && id !== undefined && !(reply && "status" in reply) && set.has(id)) {
             set.delete(id);
             hold.held.delete(id);
             hold.deliveries.push(() => handler(event));
@@ -67,6 +70,7 @@ export const releaseFirstReply = (page: Page) =>
     hold.deliveries.shift()?.();
   });
 
+/** Delivers every held reply; the ones still to come pass through. */
 export const releaseReplies = (page: Page) =>
   page.evaluate(() => {
     const hold = (globalThis as unknown as { replyHold: Hold }).replyHold;
