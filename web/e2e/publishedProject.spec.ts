@@ -241,7 +241,7 @@ test("a published project saves as a new project, reopens and slices with the ov
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(page.locator(".titlebar-title")).toHaveText("Published Copy.3mf - Ares");
   await expect(combo(page, "Process preset")).toHaveText(`* ${PROCESS}`);
-  await expect(page.getByTestId("process-edited")).toHaveCount(0);
+  await expect(page.getByTestId("process-edited")).toContainText("2 modified options");
   const settings = page.getByTestId("process-settings");
   await settings.getByRole("tab", { name: "Quality", exact: true }).click();
   await expect(settings.getByRole("textbox", { name: "layer_height", exact: true })).toHaveValue("0.16");
