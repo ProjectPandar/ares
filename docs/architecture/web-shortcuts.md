@@ -74,3 +74,4 @@ Slice E takes menu labels and tooltips from the registry and wires the remaining
 - `ReloadDevicePage` (`reload_device_page`) — not wired in the browser yet.
 - `Quit` (`quit`) — not wired in the browser yet.
 - `SpeedDial` (`speed_dial`) — not wired in the browser yet.
+- `Search` (`search`) — Ctrl+F on Prepare focuses the object-list search field; the settings search is opened by the "Search settings" button. Preview ignores it.

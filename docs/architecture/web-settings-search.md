@@ -41,7 +41,7 @@ labels, categories, modes, groups, pages and line labels; no second label list i
 | 23 | Arrow keys / Enter | No arrow/Enter bindings in `Search.cpp` `SearchDialog`/`SearchItem` 2.5.5 (`Search.hpp:153-190`, `Search.cpp:486-700`); only mouse enter/leave/left-down/left-up (`Search.cpp:344-348`, `:440-478`) and Escape (`:83-90`) exist. | Upstream list is mouse-only. | Included as web keyboard-accessibility extension: Up/Down move the active result (wrapping/clamped), Enter activates the active result, Escape closes. Reason: keyboard-only browser use and the task's required arrow/Enter behaviour; not claimed as upstream parity. |
 | 24 | No hit | `Search.cpp:248-265` | No option passes `score > 90` produces an empty result list; dialog stays open with the query. | Included: empty result list with a "No matching settings" empty state; dialog stays open. |
 | 25 | Search cache/re-run | `Search.cpp:171`, `:283-294` | Repeating the same query/type without force returns early; mode/config changes re-run the current query. | Included: web derives results from query/mode/type/catalog; no stale cache. |
-| 26 | Object/plate search dialog | `Search.cpp:704-957`, `Plater.cpp:3583-3640` | Separate overlay for plate/object/part names. | Deferred: TODO 715 is settings search; object list search is a separate surface. |
+| 26 | Object/plate search dialog | `Search.cpp:704-957`, `Plater.cpp:3583-3640` | Separate overlay for plate/object/part names. | Implemented as TODO 867 (`ObjectSearch.tsx`, `state/objectSearch.ts`): Ctrl+F now focuses the object-list field; the settings search keeps only its button "Search settings" (`SettingsSearchDialog.tsx`). |
 
 ## Errors and failure modes
 
