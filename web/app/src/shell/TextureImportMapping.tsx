@@ -1,31 +1,48 @@
 import { useEffect, useRef, useState } from "react";
 import type { FilamentKind, TexturedMatchState } from "@ares-slicer/wasm";
-import { shortHex, type TextureImportSlot } from "../state/textureImport";
+import { shortHex } from "../state/textureImport";
+import { TextureImportColorPicker } from "./TextureImportColorPicker";
 
 const KIND_LABELS: [FilamentKind, string][] = [
   ["existingPhysical", "Project Physical Filaments"],
   ["newPhysical", "New Physical Filaments"],
   ["existingMixed", "Project Mixed Filaments"],
+  ["newMixed", "New Mixed Filaments"],
 ];
 
-function entryName(kind: FilamentKind, slot: TextureImportSlot) {
-  if (kind === "existingMixed") return slot.preset || "Mixed";
-  if (kind === "existingPhysical") return slot.preset || "Bambu PLA Basic";
-  return "Bambu PLA Basic";
+function MixedChips({ state, index }: { state: TexturedMatchState; index: number }) {
+  const components = state.mixedComponents[index] ?? [];
+  const ratios = state.mixedRatios[index] ?? [];
+  return (
+    <span className="ti-mixed-chips">
+      {components.map((component, position) => (
+        <span className="ti-mixed-part" key={`${component}-${position}`}>
+          {position > 0 && <span className="ti-mixed-plus">+</span>}
+          <span className="ti-mixed-swatch" style={{ background: state.hexes[component] }}>
+            {state.displayNumbers[component]}
+          </span>
+          <span>{ratios[position]}%</span>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function TextureImportMapping({
   state,
-  slots,
   disabled,
   onSelect,
+  onDecompose,
+  onAddMaterial,
 }: {
   state: TexturedMatchState;
-  slots: readonly TextureImportSlot[];
   disabled: boolean;
   onSelect: (clusterIndex: number, filamentIndex: number) => void;
+  onDecompose: (clusterIndex: number) => void;
+  onAddMaterial: (clusterIndex: number, hex: string) => void;
 }) {
   const [popup, setPopup] = useState<number | null>(null);
+  const [pickColor, setPickColor] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (popup === null) return;
@@ -46,18 +63,15 @@ export function TextureImportMapping({
       window.removeEventListener("keydown", key, true);
     };
   }, [popup]);
-  const display = (index: number) => state.displayNumbers[index];
-  const nameFor = (index: number) => {
-    const kind = state.kinds[index];
-    if (kind === "newPhysical") return entryName(kind, { preset: "", colour: "", isMixed: false });
-    return entryName(kind, slots[index]);
-  };
+  const canAdd = state.colors.length < 32;
+  const isMixed = (index: number) => state.kinds[index] === "existingMixed" || state.kinds[index] === "newMixed";
   return (
     <div className="ti-mapping" ref={root}>
       {state.matches.map((match) => {
         const source = shortHex(match.clusterColor);
         const target = match.filamentIndex;
         const targetHex = target === null ? "#999999" : state.hexes[target];
+        const targetMixed = target !== null && isMixed(target);
         return (
           <div className="ti-mapping-row" key={match.clusterIndex} data-cluster={match.clusterIndex}>
             <span className="ti-source-card" title={source}>
@@ -71,15 +85,21 @@ export function TextureImportMapping({
               type="button"
               className="ti-target"
               disabled={disabled}
-              title={target === null ? "None" : nameFor(target)}
+              title={target === null ? "None" : state.names[target]}
               aria-label={`Filament for ${source}`}
               aria-expanded={popup === match.clusterIndex}
               onClick={() => setPopup(popup === match.clusterIndex ? null : match.clusterIndex)}
             >
-              <span className="ti-numbered-swatch" style={{ background: targetHex }}>
-                {target === null ? 0 : display(target)}
-              </span>
-              <span className="ti-target-name">{target === null ? "None" : nameFor(target)}</span>
+              {targetMixed ? (
+                <MixedChips state={state} index={target} />
+              ) : (
+                <>
+                  <span className="ti-numbered-swatch" style={{ background: targetHex }}>
+                    {target === null ? 0 : state.displayNumbers[target]}
+                  </span>
+                  <span className="ti-target-name">{target === null ? "None" : state.names[target]}</span>
+                </>
+              )}
               <span aria-hidden="true">⌄</span>
             </button>
             {popup === match.clusterIndex && (
@@ -102,20 +122,63 @@ export function TextureImportMapping({
                             setPopup(null);
                           }}
                         >
-                          <span className="ti-numbered-swatch" style={{ background: state.hexes[index] }}>
-                            {display(index)}
-                          </span>
-                          <span>{nameFor(index)}</span>
+                          {isMixed(index) ? (
+                            <MixedChips state={state} index={index} />
+                          ) : (
+                            <>
+                              <span className="ti-numbered-swatch" style={{ background: state.hexes[index] }}>
+                                {state.displayNumbers[index]}
+                              </span>
+                              <span>{state.names[index]}</span>
+                            </>
+                          )}
                         </button>
                       ))}
                     </section>
                   );
                 })}
+                <div className="ti-popup-actions">
+                  <button
+                    type="button"
+                    className="ti-popup-action"
+                    disabled={!canAdd}
+                    onClick={() => {
+                      setPopup(null);
+                      onDecompose(match.clusterIndex);
+                    }}
+                  >
+                    Decompose Color
+                  </button>
+                  <button
+                    type="button"
+                    className="ti-popup-action"
+                    disabled={!canAdd}
+                    title={
+                      canAdd ? undefined : "The project supports up to 32 filaments. Extra filaments will be discarded."
+                    }
+                    onClick={() => {
+                      setPopup(null);
+                      setPickColor(match.clusterIndex);
+                    }}
+                  >
+                    + Add Material
+                  </button>
+                </div>
               </div>
             )}
           </div>
         );
       })}
+      {pickColor !== null && (
+        <TextureImportColorPicker
+          onCancel={() => setPickColor(null)}
+          onConfirm={(hex) => {
+            const cluster = pickColor;
+            setPickColor(null);
+            onAddMaterial(cluster, hex);
+          }}
+        />
+      )}
     </div>
   );
 }

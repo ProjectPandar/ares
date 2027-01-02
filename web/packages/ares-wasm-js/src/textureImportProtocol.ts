@@ -29,6 +29,46 @@ export type FilamentKind = "existingPhysical" | "existingMixed" | "newPhysical" 
 export interface ExistingFilamentInput {
   hex: string;
   mixed: boolean;
+  preset: string;
+  components: number[];
+  ratios: number[];
+}
+
+export type TextureAutoMixMode = "cmyw" | "rybw";
+
+export type DecomposeMode = "materialList" | "cmyw" | "rybw";
+
+export interface DecomposeComponentState {
+  colorHex: string;
+  ratio: number;
+  filamentIndex: number;
+  baseColor: string;
+}
+
+export interface DecomposeModeState {
+  mode: DecomposeMode;
+  matchedColorHex: string;
+  matchedRgb: [number, number, number];
+  components: DecomposeComponentState[];
+  visible: boolean;
+  warning: string | null;
+  ok: boolean;
+}
+
+export interface DecomposeTypeOption {
+  label: string;
+  filamentType: string;
+  group: "project" | "standard";
+}
+
+export interface DecomposeDialogState {
+  targetColorHex: string;
+  targetRgb: [number, number, number];
+  preferredType: string;
+  options: DecomposeTypeOption[];
+  modes: DecomposeModeState[];
+  initialMode: DecomposeMode;
+  noCardsHint: boolean;
 }
 
 export interface TexturedFilamentMatch {
@@ -44,9 +84,15 @@ export interface TexturedMatchState {
   colors: [number, number, number, number][];
   hexes: string[];
   kinds: FilamentKind[];
+  names: string[];
+  presets: string[];
+  mixedComponents: number[][];
+  mixedRatios: number[][];
   displayNumbers: number[];
   matches: TexturedFilamentMatch[];
   dropped: boolean;
+  autoMixApplied: boolean;
+  autoMixMode: TextureAutoMixMode;
 }
 
 export interface TexturedImportApplied {

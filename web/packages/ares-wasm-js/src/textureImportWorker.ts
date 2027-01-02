@@ -9,6 +9,11 @@ type TextureImportRequest = Extract<
       | "textureImportCompute"
       | "textureImportMatch"
       | "textureImportRetarget"
+      | "textureImportAutoMix"
+      | "textureImportResetAutoMix"
+      | "textureImportAddMaterial"
+      | "textureImportDecomposeDialog"
+      | "textureImportApplyDecompose"
       | "textureImportPreview"
       | "textureImportClose";
   }
@@ -64,6 +69,31 @@ export function handleTextureImport(
       const handle = handles.get(request.handleId);
       if (!handle) throw new Error(`texture import handle ${request.handleId} is not open`);
       return [JSON.parse(handle.retarget(request.cluster, request.filament)), []];
+    }
+    case "textureImportAutoMix": {
+      const handle = handles.get(request.handleId);
+      if (!handle) throw new Error(`texture import handle ${request.handleId} is not open`);
+      return [JSON.parse(handle.autoMix(request.mode)), []];
+    }
+    case "textureImportResetAutoMix": {
+      const handle = handles.get(request.handleId);
+      if (!handle) throw new Error(`texture import handle ${request.handleId} is not open`);
+      return [JSON.parse(handle.resetAutoMix(request.autoMerge)), []];
+    }
+    case "textureImportAddMaterial": {
+      const handle = handles.get(request.handleId);
+      if (!handle) throw new Error(`texture import handle ${request.handleId} is not open`);
+      return [JSON.parse(handle.addMaterial(request.cluster, request.hex)), []];
+    }
+    case "textureImportDecomposeDialog": {
+      const handle = handles.get(request.handleId);
+      if (!handle) throw new Error(`texture import handle ${request.handleId} is not open`);
+      return [JSON.parse(handle.decomposeDialog(request.cluster, request.preferredType)), []];
+    }
+    case "textureImportApplyDecompose": {
+      const handle = handles.get(request.handleId);
+      if (!handle) throw new Error(`texture import handle ${request.handleId} is not open`);
+      return [JSON.parse(handle.applyDecompose(request.cluster, request.mode, request.preferredType)), []];
     }
     case "textureImportPreview": {
       const handle = handles.get(request.handleId);

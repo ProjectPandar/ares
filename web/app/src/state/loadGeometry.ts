@@ -249,6 +249,8 @@ export async function addGeometryBatch(
         preset: slot.preset,
         colour: slot.colour,
         isMixed: slot.isMixed,
+        components: slot.components,
+        ratios: slot.percentages,
       }));
       const asked = await askTextureImports(pendingTextures, openTextureHandles, slots, isCurrent);
       if (asked.cancelled) return false;

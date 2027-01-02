@@ -214,6 +214,11 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "textureImportCompute":
     case "textureImportMatch":
     case "textureImportRetarget":
+    case "textureImportAutoMix":
+    case "textureImportResetAutoMix":
+    case "textureImportAddMaterial":
+    case "textureImportDecomposeDialog":
+    case "textureImportApplyDecompose":
     case "textureImportPreview":
     case "textureImportClose":
       return handleTextureImport(request, textureImports);

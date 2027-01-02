@@ -1,10 +1,11 @@
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TexturedMatchState, TextureImportPreview, TextureImportRepairDecision } from "@ares-slicer/wasm";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import type { TextureImportDialogState } from "../state/textureImport";
 import { DialogHeader } from "./DialogHeader";
-import { TextureImportMapping } from "./TextureImportMapping";
+import { TextureImportDecomposeHost } from "./TextureImportDecomposeHost";
+import { TextureImportMappingPanel } from "./TextureImportMappingPanel";
 import { TexturePreview } from "./TexturePreview";
 import {
   FAILURE_TEXT,
@@ -36,17 +37,31 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
   const [tab, setTab] = useState<"original" | "multi">("original");
   const [overlay, setOverlay] = useState<null | "repair" | "error" | "warning">(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [decomposeCluster, setDecomposeCluster] = useState<number | null>(null);
   const dirty = count !== appliedCount || smooth !== appliedSmooth;
   const ready = !busy && painted !== null && matchState !== null && overlay === null;
   const existing = useMemo(
-    () => prompt.slots.map((slot) => ({ hex: slot.colour, mixed: slot.isMixed })),
+    () =>
+      prompt.slots.map((slot) => ({
+        hex: slot.colour,
+        mixed: slot.isMixed,
+        preset: slot.preset,
+        components: slot.components.map((component) => Math.max(0, component - 1)),
+        ratios: [...slot.ratios],
+      })),
     [prompt.slots],
   );
 
-  const showError = (error: unknown) => {
+  const showError = useCallback((error: unknown) => {
     setErrorMessage(error instanceof Error ? error.message : String(error));
     setOverlay("error");
-  };
+  }, []);
+  const handleError = useCallback(
+    (error: unknown) => {
+      if (!settled.current) showError(error);
+    },
+    [showError],
+  );
 
   const finish = (answer: Parameters<TextureImportDialogState["resolve"]>[0]) => {
     if (settled.current) return;
@@ -291,36 +306,39 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
                 Reminder: parameters changed, click Apply to take effect
               </p>
             )}
-            <div className="ti-mapping-section">
-              <h2>Filament Mapping</h2>
-              <label className="check ti-auto-merge">
-                <input
-                  type="checkbox"
-                  checked={autoMerge}
-                  disabled={busy || !painted}
-                  title="Automatically merge identical filaments into existing filaments in the project"
-                  onChange={(event) => void toggleAutoMerge(event.target.checked)}
-                />
-                <span>Auto-merge same filament</span>
-              </label>
-              {matchState && (
-                <>
-                  <TextureImportMapping
-                    state={matchState}
-                    slots={prompt.slots}
-                    disabled={busy}
-                    onSelect={(cluster, filament) => void retarget(cluster, filament)}
-                  />
-                  {matchState.dropped && (
-                    <p className="ti-drop-warning" role="status">
-                      The project supports up to 32 filaments. Extra filaments will be discarded.
-                    </p>
-                  )}
-                </>
-              )}
-            </div>
+            {matchState && (
+              <TextureImportMappingPanel
+                handleId={prompt.handleId}
+                state={matchState}
+                disabled={busy}
+                autoMerge={autoMerge}
+                onAutoMerge={(checked) => void toggleAutoMerge(checked)}
+                onMatchState={(state) => {
+                  if (!settled.current) setMatchState(state);
+                }}
+                onError={handleError}
+                onSelect={(cluster, filament) => void retarget(cluster, filament)}
+                onDecompose={setDecomposeCluster}
+              />
+            )}
+            {matchState?.dropped && (
+              <p className="ti-drop-warning" role="status">
+                The project supports up to 32 filaments. Extra filaments will be discarded.
+              </p>
+            )}
           </section>
         </div>
+        {decomposeCluster !== null && (
+          <TextureImportDecomposeHost
+            handleId={prompt.handleId}
+            cluster={decomposeCluster}
+            onApplied={(state) => {
+              if (!settled.current) setMatchState(state);
+            }}
+            onClose={() => setDecomposeCluster(null)}
+            onError={handleError}
+          />
+        )}
         {busy && <ProgressOverlay onCancel={() => finish({ kind: "cancelled" })} />}
         {overlay === "repair" && (
           <ModalOverlay title="Mesh repair" message={REPAIR_TEXT}>

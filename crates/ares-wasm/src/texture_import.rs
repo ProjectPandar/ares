@@ -4,17 +4,29 @@
 use std::collections::HashMap;
 
 use ares_core::{
-    MtlLookup,
+    ColorDecomposeMode, MtlLookup,
     texture_import::{
-        ExistingFilament, FilamentKind, PaintedMesh, TextureComputeOutcome,
-        TexturePaintingSettings, TexturedMatchState, TexturedMesh, compact_used_virtual_filaments,
-        compute_texture_painting, decode_texture_rgba, do_auto_match, load_model_texture,
-        original_face_colors, retarget_match,
+        AutoMixMode, ExistingFilament, FilamentKind, PaintedMesh, TextureComputeOutcome,
+        TexturePaintingSettings, TexturedMatchState, TexturedMesh, apply_decomposed_mixed,
+        compact_used_virtual_filaments, compute_texture_painting, decompose_dialog_state,
+        do_auto_match, load_model_texture, reset_auto_mix, retarget_match,
     },
 };
-use js_sys::{Float32Array, Int32Array, Object, Reflect, Uint8Array, Uint32Array};
 use serde::Deserialize;
+mod preview;
+
+use js_sys::Object;
+use preview::{original_preview, painted_preview};
 use wasm_bindgen::prelude::*;
+
+fn parse_decompose_mode(mode: &str) -> Result<ColorDecomposeMode, JsValue> {
+    match mode {
+        "materialList" | "MaterialList" => Ok(ColorDecomposeMode::MaterialList),
+        "cmyw" | "CMYW" => Ok(ColorDecomposeMode::Cmyw),
+        "rybw" | "RYBW" => Ok(ColorDecomposeMode::Rybw),
+        other => Err(js_error(format!("unknown decompose mode: {other}"))),
+    }
+}
 
 fn js_error(message: impl ToString) -> JsValue {
     JsValue::from_str(&message.to_string())
@@ -23,8 +35,10 @@ fn js_error(message: impl ToString) -> JsValue {
 #[derive(Deserialize)]
 struct ExistingJson {
     hex: String,
-    #[serde(default)]
     mixed: bool,
+    preset: String,
+    components: Vec<usize>,
+    ratios: Vec<i32>,
 }
 
 fn resource_name(name: &str) -> String {
@@ -63,6 +77,7 @@ pub struct TextureImportHandle {
     mesh: Option<TexturedMesh>,
     painted: Option<PaintedMesh>,
     state: Option<TexturedMatchState>,
+    existing: Vec<ExistingFilament>,
 }
 
 /// Loads the model's texture mesh (`Model.cpp:357-457`) from the file and its
@@ -85,118 +100,8 @@ pub fn load_texture_import(
         mesh,
         painted: None,
         state: None,
+        existing: Vec::new(),
     })
-}
-
-fn set(object: &Object, key: &str, value: &JsValue) {
-    let _ = Reflect::set(object, &JsValue::from_str(key), value);
-}
-
-fn float32_array(values: &[f32]) -> JsValue {
-    Float32Array::from(values).into()
-}
-
-fn uint8_array(values: &[u8]) -> JsValue {
-    Uint8Array::from(values).into()
-}
-
-fn preview_face_uvs(mesh: &TexturedMesh) -> Vec<f32> {
-    let mut values: Vec<f32> = Vec::with_capacity(mesh.indices.len() * 6);
-    for (face_index, face) in mesh.indices.iter().enumerate() {
-        for corner in 0..3 {
-            let uv = if mesh.has_face_uvs() {
-                mesh.uv_indices
-                    .get(face_index)
-                    .and_then(|indices| indices.get(corner))
-                    .and_then(|&index| mesh.uv_coords.get(index as usize))
-                    .copied()
-                    .unwrap_or([0.0, 0.0])
-            } else {
-                face.get(corner)
-                    .and_then(|&index| mesh.uvs.get(index as usize))
-                    .copied()
-                    .unwrap_or([0.0, 0.0])
-            };
-            values.extend_from_slice(&uv);
-        }
-    }
-    values
-}
-
-fn original_preview(mesh: &TexturedMesh) -> Result<Object, JsValue> {
-    let object = Object::new();
-    let positions: Vec<f32> = mesh.vertices.iter().flatten().copied().collect();
-    let indices: Vec<u32> = mesh.indices.iter().flatten().copied().collect();
-    let colors: Vec<u8> = original_face_colors(mesh)
-        .unwrap_or_else(|| vec![[178, 178, 178]; mesh.indices.len()])
-        .into_iter()
-        .flatten()
-        .collect();
-    set(&object, "positions", &float32_array(&positions));
-    set(
-        &object,
-        "indices",
-        &Uint32Array::from(indices.as_slice()).into(),
-    );
-    set(&object, "colors", &uint8_array(&colors));
-    if !mesh.textures.is_empty() {
-        let textures = js_sys::Array::new();
-        for image in &mesh.textures {
-            let texture = Object::new();
-            match decode_texture_rgba(image) {
-                Some((width, height, pixels)) => {
-                    set(&texture, "width", &JsValue::from_f64(width as f64));
-                    set(&texture, "height", &JsValue::from_f64(height as f64));
-                    set(&texture, "pixels", &uint8_array(&pixels));
-                }
-                None => {
-                    set(&texture, "width", &0.into());
-                    set(&texture, "height", &0.into());
-                    set(&texture, "pixels", &Uint8Array::new_with_length(0).into());
-                }
-            }
-            textures.push(&texture);
-        }
-        set(&object, "textures", &textures.into());
-        set(&object, "uvs", &float32_array(&preview_face_uvs(mesh)));
-        let has_mapping = !mesh.material_texture_map.is_empty();
-        let mut face_ids = Vec::with_capacity(mesh.indices.len());
-        for face_index in 0..mesh.indices.len() {
-            let material = mesh.material_ids.get(face_index).copied().unwrap_or(-1);
-            let texture_id = if has_mapping
-                && material >= 0
-                && (material as usize) < mesh.material_texture_map.len()
-            {
-                mesh.material_texture_map[material as usize]
-            } else if !mesh.textures.is_empty() {
-                0
-            } else {
-                -1
-            };
-            face_ids.push(texture_id);
-        }
-        set(
-            &object,
-            "faceTextureIds",
-            &Int32Array::from(face_ids.as_slice()).into(),
-        );
-    }
-    Ok(object)
-}
-
-fn painted_preview(painted: &PaintedMesh) -> Object {
-    let object = Object::new();
-    let positions: Vec<f32> = painted.vertices.iter().flatten().copied().collect();
-    let indices: Vec<u32> = painted.indices.iter().flatten().copied().collect();
-    let colors: Vec<u8> = painted.face_colors.iter().flatten().copied().collect();
-    set(&object, "positions", &float32_array(&positions));
-    set(
-        &object,
-        "indices",
-        &Uint32Array::from(indices.as_slice()).into(),
-    );
-    set(&object, "colors", &uint8_array(&colors));
-    object
 }
 
 impl TextureImportHandle {
@@ -291,12 +196,16 @@ impl TextureImportHandle {
                     FilamentKind::ExistingPhysical
                 },
                 hex: entry.hex,
+                preset: entry.preset,
+                components: entry.components,
+                ratios: entry.ratios,
             })
             .collect();
         let mut state = do_auto_match(&painted.cluster_colors, &existing, auto_merge);
         compact_used_virtual_filaments(&mut state);
         let result = serde_json::to_string(&state).map_err(js_error)?;
         self.state = Some(state);
+        self.existing = existing;
         Ok(result)
     }
 
@@ -311,6 +220,83 @@ impl TextureImportHandle {
         let result = serde_json::to_string(&next).map_err(js_error)?;
         self.state = Some(next);
         Ok(result)
+    }
+
+    /// One-click auto-mix (`apply_auto_standard_mix`, `:3105-3202`).
+    #[wasm_bindgen(js_name = autoMix)]
+    pub fn auto_mix(&mut self, mode: &str) -> Result<String, JsValue> {
+        let mode = match mode {
+            "cmyw" | "CMYW" => AutoMixMode::Cmyw,
+            "rybw" | "RYBW" => AutoMixMode::Rybw,
+            other => return Err(js_error(format!("unknown auto-mix mode: {other}"))),
+        };
+        let state = self
+            .state
+            .as_mut()
+            .ok_or_else(|| js_error("No filament mapping yet."))?;
+        ares_core::texture_import::auto_mix(state, mode);
+        serde_json::to_string(state).map_err(js_error)
+    }
+
+    /// Reset auto-mix back to the baseline match (`:3204-3232`).
+    #[wasm_bindgen(js_name = resetAutoMix)]
+    pub fn reset_auto_mix(&mut self, auto_merge: bool) -> Result<String, JsValue> {
+        let painted = self
+            .painted
+            .as_ref()
+            .ok_or_else(|| js_error("No painted mesh to match."))?;
+        let state = self
+            .state
+            .as_ref()
+            .ok_or_else(|| js_error("No filament mapping yet."))?;
+        let next = reset_auto_mix(state, &painted.cluster_colors, &self.existing, auto_merge);
+        let result = serde_json::to_string(&next).map_err(js_error)?;
+        self.state = Some(next);
+        Ok(result)
+    }
+
+    /// "+ Add Material" (`:3403-3419`).
+    #[wasm_bindgen(js_name = addMaterial)]
+    pub fn add_material(&mut self, cluster_index: u32, hex: &str) -> Result<String, JsValue> {
+        let state = self
+            .state
+            .as_mut()
+            .ok_or_else(|| js_error("No filament mapping yet."))?;
+        ares_core::texture_import::add_material(state, cluster_index as usize, hex);
+        serde_json::to_string(state).map_err(js_error)
+    }
+
+    /// Decompose Color dialog data for one row and preferred material type.
+    #[wasm_bindgen(js_name = decomposeDialog)]
+    pub fn decompose_dialog(
+        &self,
+        cluster_index: u32,
+        preferred_type: Option<String>,
+    ) -> Result<String, JsValue> {
+        let state = self
+            .state
+            .as_ref()
+            .ok_or_else(|| js_error("No filament mapping yet."))?;
+        let dialog =
+            decompose_dialog_state(state, cluster_index as usize, preferred_type.as_deref());
+        serde_json::to_string(&dialog).map_err(js_error)
+    }
+
+    /// Apply one Decompose Color result (`:3244-3357`).
+    #[wasm_bindgen(js_name = applyDecompose)]
+    pub fn apply_decompose(
+        &mut self,
+        cluster_index: u32,
+        mode: &str,
+        preferred_type: &str,
+    ) -> Result<String, JsValue> {
+        let mode = parse_decompose_mode(mode)?;
+        let state = self
+            .state
+            .as_mut()
+            .ok_or_else(|| js_error("No filament mapping yet."))?;
+        apply_decomposed_mixed(state, cluster_index as usize, mode, preferred_type);
+        serde_json::to_string(state).map_err(js_error)
     }
 
     /// Typed preview arrays for the requested mesh; buffers are transferable.

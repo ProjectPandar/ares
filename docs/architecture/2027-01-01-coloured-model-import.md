@@ -326,3 +326,31 @@ three components (`measured.rs`). `ares-wasm` exposes `colorDecomposeRecipe` and
 `colorDecomposeRecommend`. The Import Model window controls that consume these recipes
 (auto-mix buttons, reset arrow, Decompose Color, + Add Material, New Mixed Filaments) are
 not wired into the dialog yet; the state currently carries only physical virtual entries.
+
+## Step 6: the Import Model mixing controls
+
+The window now carries the one-click auto-mix control and reset arrow, the Filament Mapping
+popup with the `New Mixed Filaments` group, the `Decompose Color` dialog and `+ Add Material`
+(`TextureImportDialog.cpp:485-486,578-584,844,2176,2188,3105-3357`, `ColorDecomposeDialog.cpp`).
+All decisions stay in core:
+
+- `texture_import/mix.rs`: `auto_mix` (`apply_auto_standard_mix`), `reset_auto_mix`,
+  `add_material`. It reuses existing/new virtual physical filaments by colour and PLA Basic
+  (`find_or_add_base_physical`), reuses an identical mixed recipe, resets the dropped flag and
+  compacts virtual filaments (`state.rs`, including mixed-component dependency closure and the
+  full display-number order).
+- `texture_import/decompose.rs` and `decompose/recipe.rs`: `decompose_dialog_state` computes
+  the Material List (from existing physical filaments), CMYW and RYBW cards, visibility,
+  single-base results, matched colours and the 32-filament limit warnings;
+  `apply_decomposed_mixed` adds the required physical bases and one new mixed entry and retargets
+  the row (`add_decomposed_mixed_filament`).
+- `plater/textured_import.rs`: applies two- or three-component new mixed slots after the new
+  physicals (`create_mixed_filament_from_result`), remaps existing mixed slots past new physicals
+  and computes paint states; `NewSlot::Mixed` and `blend_color_multi` accept three components.
+
+The page only renders the core state (`TextureImportMappingPanel`, `TextureImportMapping`,
+`TextureImportDecompose`, `TextureImportDecomposeHost`, `TextureImportColorPicker`). Texts match
+the original literals listed in `~/ares-evidence/worker37/todo823/step6/texts.md`; the original
+window states are pictured in `~/ares-evidence/worker37/todo823/step6/{after-automix,decompose-popup,one-new-mixed}.png`.
+The browser reference `tests/parity/texture-import/four_colors_automix.3mf` was saved by
+OrcaSlicer 2.5.5 for `two_filaments.3mf` + `four_colors.obj` after CMYW auto-mix and Confirm.

@@ -4,6 +4,8 @@ export interface TextureImportSlot {
   preset: string;
   colour: string;
   isMixed: boolean;
+  components: readonly number[];
+  ratios: readonly number[];
 }
 
 export type TextureImportAnswer = { kind: "confirmed" } | { kind: "skipped" } | { kind: "cancelled" };

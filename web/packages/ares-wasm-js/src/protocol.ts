@@ -26,7 +26,12 @@ import type { LayerRangeWorkerRequest } from "./layerRangesProtocol.js";
 import type { MeasureWorkerRequest } from "./measureProtocol.js";
 import type { PlaterFixModelRequest } from "./fixModelProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
-import type { TextureImportRepairDecision, TextureImportResource } from "./textureImportProtocol.js";
+import type {
+  DecomposeMode,
+  TextureAutoMixMode,
+  TextureImportRepairDecision,
+  TextureImportResource,
+} from "./textureImportProtocol.js";
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type { PlaterAlignEdit } from "./alignProtocol.js";
@@ -92,6 +97,24 @@ export type WorkerRequest =
     }
   | { id: number; kind: "textureImportMatch"; handleId: number; existing: string; autoMerge: boolean }
   | { id: number; kind: "textureImportRetarget"; handleId: number; cluster: number; filament: number }
+  | { id: number; kind: "textureImportAutoMix"; handleId: number; mode: TextureAutoMixMode }
+  | { id: number; kind: "textureImportResetAutoMix"; handleId: number; autoMerge: boolean }
+  | { id: number; kind: "textureImportAddMaterial"; handleId: number; cluster: number; hex: string }
+  | {
+      id: number;
+      kind: "textureImportDecomposeDialog";
+      handleId: number;
+      cluster: number;
+      preferredType: string | null;
+    }
+  | {
+      id: number;
+      kind: "textureImportApplyDecompose";
+      handleId: number;
+      cluster: number;
+      mode: DecomposeMode;
+      preferredType: string;
+    }
   | {
       id: number;
       kind: "textureImportPreview";
