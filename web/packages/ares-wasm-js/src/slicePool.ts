@@ -3,7 +3,7 @@ import type { PresetCatalog } from "./presetCatalog.js";
 import type { SliceHandOver } from "./sliceHandover.js";
 import { SliceFailureError, type SliceResult } from "./toolpaths.js";
 import type { ProfileSelection, ProfileSliceOptions, ProjectPresetSelection, SlicingStatus } from "./types.js";
-import type { WorkerClient } from "./workerClient.js";
+import type { HelperEngineClient } from "./platerSessionHandle.js";
 import * as worker from "./workerClient.js";
 
 /** How `sliceAll` slices each plate: the project's presets or a selected profile request. */
@@ -14,7 +14,11 @@ export type SliceAllRequest =
       selection: ProfileSelection | ProjectPresetSelection;
       options: ProfileSliceOptions;
     }
-  | { kind: "project"; overrides?: Record<string, string | string[]>; allowMixTemp?: boolean };
+  | {
+      kind: "project";
+      overrides?: Record<string, string | string[]>;
+      allowMixTemp?: boolean;
+    };
 
 export type SliceAllAnswer = SliceResult | Error;
 
@@ -33,7 +37,7 @@ export interface SliceAllOptions {
 type QueueItem = { plate: number; mainOnly: boolean };
 
 type HelperSlot = {
-  client: WorkerClient;
+  client: HelperEngineClient;
   terminated: boolean;
 };
 
@@ -46,7 +50,10 @@ async function sliceMain(
 ): Promise<SliceResult> {
   return request.kind === "profiles"
     ? session.sliceWithProfiles(request.catalog, request.selection, { ...request.options, plate, signal }, onStatus)
-    : session.slice(plate, request.overrides ?? {}, onStatus, { allowMixTemp: request.allowMixTemp, signal });
+    : session.slice(plate, request.overrides ?? {}, onStatus, {
+        allowMixTemp: request.allowMixTemp,
+        signal,
+      });
 }
 
 /** Slices `plates` on the main engine and up to `engines - 1` helper engines, handing every helper result to the main engine. */
@@ -77,7 +84,10 @@ export async function sliceAll(
     return;
   }
 
-  const queue: QueueItem[] = ordered.map((plate) => ({ plate, mainOnly: false }));
+  const queue: QueueItem[] = ordered.map((plate) => ({
+    plate,
+    mainOnly: false,
+  }));
   const requeued = new Set<number>();
   const helperSlots = new Set<HelperSlot>();
   const pending = new Set<Promise<void>>();
@@ -201,14 +211,20 @@ export async function sliceAll(
       } else {
         await slot.client.call(worker.createPlaterRequest(0, project, filename));
       }
-      await slot.client.call({ kind: "platerEnableSliceHandOver", sessionId: 0 });
+      await slot.client.call({
+        kind: "platerEnableSliceHandOver",
+        sessionId: 0,
+      });
       while (plate !== undefined) {
         if (aborted) return;
         const currentPlate = plate;
         let answer: SliceResult;
         let handover: SliceHandOver;
         try {
-          const response = await slot.client.call<{ answer: SliceResult; handover: SliceHandOver }>(
+          const response = await slot.client.call<{
+            answer: SliceResult;
+            handover: SliceHandOver;
+          }>(
             request.kind === "profiles"
               ? worker.profileSliceRequest("platerSliceWithProfilesHandOver", 0, catalog!, request.selection, {
                   ...request.options,

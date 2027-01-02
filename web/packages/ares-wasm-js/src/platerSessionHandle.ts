@@ -2,13 +2,23 @@ import type { CenterOfMassMarkers, PackedCenterOfMassMarkers } from "./centerOfM
 import { wrapCenterOfMassMarkers } from "./centerOfMass.js";
 import type { PlaterEdit, RequestBody } from "./protocol.js";
 import type { PlaterLayout, SlicingStatus } from "./types.js";
-import type { WorkerClient } from "./workerClient.js";
 
 type PlaterSessionCall = (
   body: RequestBody,
   onStatus?: (status: SlicingStatus) => void,
   signal?: AbortSignal,
 ) => Promise<unknown>;
+
+/** The helper engine client `sliceAll` uses; `WorkerClient` satisfies it without exposing that module in the package types. */
+export interface HelperEngineClient {
+  call<T>(
+    body: RequestBody,
+    onStatus?: (status: SlicingStatus) => void,
+    onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+    options?: { signal?: AbortSignal },
+  ): Promise<T>;
+  terminate(): void;
+}
 
 /** The plater instance query kinds the session handle can issue (`workerClient.ts` transport). */
 export type InstanceQuery = "platerLayOnFacePlanes" | "platerBoundingSphere" | "platerAbsoluteRotation";
@@ -18,7 +28,7 @@ export class PlaterSessionHandle {
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
   readonly #call: PlaterSessionCall;
   readonly #sessionId: number;
-  readonly #newHelperClient?: (onCrash?: (message: string) => void) => WorkerClient | undefined;
+  readonly #newHelperClient?: (onCrash?: (message: string) => void) => HelperEngineClient | undefined;
   #nextSnapshotId = 0;
 
   /** @internal */
@@ -26,7 +36,7 @@ export class PlaterSessionHandle {
     call: PlaterSessionCall,
     sessionId: number,
     readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>,
-    newHelperClient?: (onCrash?: (message: string) => void) => WorkerClient | undefined,
+    newHelperClient?: (onCrash?: (message: string) => void) => HelperEngineClient | undefined,
   ) {
     this.#call = call;
     this.#sessionId = sessionId;
@@ -35,7 +45,7 @@ export class PlaterSessionHandle {
   }
 
   /** @internal Creates a helper engine client for `sliceAll`. */
-  newHelperClient(onCrash?: (message: string) => void): WorkerClient | undefined {
+  newHelperClient(onCrash?: (message: string) => void): HelperEngineClient | undefined {
     return this.#newHelperClient?.(onCrash);
   }
 
@@ -52,7 +62,12 @@ export class PlaterSessionHandle {
   }
 
   protected instanceQuery<T>(kind: InstanceQuery, object: number, instance: number): Promise<T> {
-    return this.request({ kind, sessionId: this.sessionId, object, instance }) as Promise<T>;
+    return this.request({
+      kind,
+      sessionId: this.sessionId,
+      object,
+      instance,
+    }) as Promise<T>;
   }
 
   protected async globalOverrides(): Promise<Record<string, string | string[]> | undefined> {
@@ -72,18 +87,30 @@ export class PlaterSessionHandle {
   /** Takes a snapshot of the worker's current model and plates and returns its id. */
   takeSnapshot(): number {
     const snapshotId = this.#nextSnapshotId++;
-    void this.#call({ kind: "platerTakeSnapshot", sessionId: this.#sessionId, snapshotId }).catch(() => undefined);
+    void this.#call({
+      kind: "platerTakeSnapshot",
+      sessionId: this.#sessionId,
+      snapshotId,
+    }).catch(() => undefined);
     return snapshotId;
   }
 
   /** Puts back a snapshot (`UndoRedo::StackImpl::load_snapshot`); every slice result is dropped as by an edit. */
   async loadSnapshot(snapshotId: number): Promise<PlaterLayout> {
-    return (await this.#call({ kind: "platerLoadSnapshot", sessionId: this.#sessionId, snapshotId })) as PlaterLayout;
+    return (await this.#call({
+      kind: "platerLoadSnapshot",
+      sessionId: this.#sessionId,
+      snapshotId,
+    })) as PlaterLayout;
   }
 
   /** Releases snapshots no longer needed. */
   async dropSnapshots(snapshotIds: number[]): Promise<void> {
-    await this.#call({ kind: "platerDropSnapshots", sessionId: this.#sessionId, snapshotIds });
+    await this.#call({
+      kind: "platerDropSnapshots",
+      sessionId: this.#sessionId,
+      snapshotIds,
+    });
   }
 
   /** Prepare-view center-of-mass markers of the session for the selected filament densities. */
