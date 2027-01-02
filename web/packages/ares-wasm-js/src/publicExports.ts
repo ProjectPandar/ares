@@ -58,6 +58,7 @@ export type * from "./configDef.js";
 export type * from "./settingsSearch.js";
 export type * from "./bedAssets.js";
 export type * from "./filamentSlots.js";
+export type * from "./filamentColourLibrary.js";
 export type * from "./layerTicks.js";
 export type * from "./objectTable.js";
 export type * from "./types.js";

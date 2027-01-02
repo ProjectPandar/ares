@@ -220,3 +220,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Filament colour-code and Bambu filament id tables
+
+`resources/profiles/BBL/filament/filaments_color_codes.json` (231442 bytes,
+SHA-256 `5af6c01befa0a3cd67b604869671ce05a1caf4df2bf473df644554ce98d559b4`)
+and `resources/printers/bambu_filament_ids.json` (13443 bytes, SHA-256
+`9793a1298e220a986ef08146ea20d194c512af2277ee1a1eddc07011ee109c19`) are
+copied unmodified from the SoftFever/OrcaSlicer checkout at commit
+`3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a` into the generated profile assets
+and read by the `EncodedFilament.cpp` rewrite in
+`crates/ares-core/src/profiles/filament_colours.rs`. The OrcaSlicer repository
+is distributed under GNU AGPL-3.0; the retained license is
+`LICENSES/AGPL-3.0.txt`. The colour-code file is the catalogue the original
+comments describe as downloaded from Bambu (`PresetComboBoxes.cpp:928-930`),
+and `bambu_filament_ids.json` records its `bambustudio_commit`/`source`
+metadata; the copied files and that metadata are kept intact.

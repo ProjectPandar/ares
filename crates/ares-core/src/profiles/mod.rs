@@ -62,7 +62,12 @@ pub use project_selection::{
 pub(crate) use project_selection::{
     FullFffGroups, loaded_catalog, number_filament_columns, project_embedded_presets,
 };
+mod filament_colours;
 mod filament_slots;
+pub use filament_colours::{
+    FALLBACK_FILAMENT_ID, FilamentColorType, FilamentColourEntry, FilamentColourLibrary,
+    filament_colour_library_json,
+};
 pub use filament_slots::{FilamentSlotState, MixedSlots};
 mod fragment;
 mod inheritance;

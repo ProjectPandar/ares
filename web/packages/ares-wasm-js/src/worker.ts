@@ -10,6 +10,7 @@ import init, {
   allPlatesStats,
   BedShapeSession,
   exportPlateSlicedFile,
+  filamentColourLibrary,
   filamentTypeDisplay,
   guideModels,
   optionScopes,
@@ -127,6 +128,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "filamentTypeDisplay":
       return [filamentTypeDisplay(request.config, request.slot), []];
+    case "filamentColourLibrary":
+      return [JSON.parse(filamentColourLibrary(request.codesJson, request.bambuIdsJson)), []];
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
     case "allPlatesStats":

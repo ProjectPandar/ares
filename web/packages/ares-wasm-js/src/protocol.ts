@@ -567,6 +567,7 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerFree"; sessionId: number }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
+  | { id: number; kind: "filamentColourLibrary"; codesJson: string; bambuIdsJson: string }
   | ConfigRuleWorkerRequest
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }
   | { id: number; kind: "encodeConfigValues"; entries: [string, ConfigValue][] }

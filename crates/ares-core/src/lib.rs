@@ -277,6 +277,10 @@ pub use profiles::{
     process_save_as_with_options, project_preset_prompt, remembered_preset_action,
     remove_special_key, save_needs_name_dialog, unsaved_header, update_custom_filaments,
 };
+pub use profiles::{
+    FALLBACK_FILAMENT_ID, FilamentColorType, FilamentColourEntry, FilamentColourLibrary,
+    filament_colour_library_json,
+};
 pub use profiles::{LoadedPresetSources, PresetVendorMiss, ProjectPresetLookup};
 pub use profiles::{NativeRefreshFile, NativeRefreshPresets, slice_with_load_settings_and_refresh};
 pub use profiles::{

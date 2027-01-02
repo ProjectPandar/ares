@@ -79,3 +79,9 @@ export declare function loadVendorAsset(vendor: string, file: string): Promise<U
 
 /** Loads one built-in bed-type SVG part (`files/images/<file>`), on demand. */
 export declare function loadBedTypeAsset(file: string): Promise<Uint8Array>;
+
+/** Loads the official `filaments_color_codes.json` asset on demand. */
+export declare function loadFilamentColourCodes(): Promise<Uint8Array>;
+
+/** Loads the `bambu_filament_ids.json` Orca-to-Bambu id map on demand. */
+export declare function loadBambuFilamentIds(): Promise<Uint8Array>;

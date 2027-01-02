@@ -206,6 +206,13 @@ pub fn filament_type_display(options_json: &str, id: usize) -> Result<String, Js
         .map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
+/// Complete official filament colour table from the two profile JSON files
+/// (`EncodedFilament.cpp`): per-id sorted entries, Orca-to-Bambu id map and GFA00 fallback.
+#[wasm_bindgen(js_name = filamentColourLibrary)]
+pub fn filament_colour_library(codes_json: &str, bambu_ids_json: &str) -> String {
+    ares_core::filament_colour_library_json(codes_json, bambu_ids_json)
+}
+
 /// Decodes a `ConfigOption::serialize()`-form string (as stored in 3MF /
 /// presets) for option `key` into typed JSON text. Nullable `nil` elements
 /// decode to `null`. Throws on unknown key or a malformed value.

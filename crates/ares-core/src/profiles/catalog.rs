@@ -159,7 +159,7 @@ pub struct PresetCatalogHandle {
 }
 
 mod bambu_ids;
-use bambu_ids::BambuFilamentIds;
+pub(crate) use bambu_ids::BambuFilamentIds;
 
 impl PresetCatalogHandle {
     pub(super) fn catalog(&self) -> &Catalog {
@@ -190,14 +190,11 @@ impl PresetCatalogHandle {
     /// Installed printer catalog from BBLPrinterAgent.cpp:36–65. An unreadable
     /// mapping leaves the print-job projection in Orca's ID space.
     pub fn load_bambu_filament_ids(&mut self, input: &[u8]) {
-        self.bambu_filament_ids = serde_json::from_slice(input).unwrap_or_default();
+        self.bambu_filament_ids = BambuFilamentIds::parse(input);
     }
 
     pub(crate) fn bambu_filament_id<'a>(&'a self, orca_id: &'a str) -> &'a str {
-        self.bambu_filament_ids
-            .filaments
-            .get(orca_id)
-            .map_or(orca_id, |entry| entry.bambu_id.as_str())
+        self.bambu_filament_ids.translate(orca_id)
     }
 
     /// One vendor envelope `{id, index, files}` as JSON bytes, exactly the

@@ -100,6 +100,16 @@ if (existsSync(images)) {
   }
 }
 
+// Official filament colour assets, copied lazily (not imported into the initial bundle).
+for (const [relative, source] of [
+  ["filament_colours/filaments_color_codes.json", `${profiles}/BBL/filament/filaments_color_codes.json`],
+  ["filament_colours/bambu_filament_ids.json", `${orca}/resources/printers/bambu_filament_ids.json`],
+]) {
+  if (!existsSync(source)) continue;
+  mkdirSync(`${dist}files/filament_colours`, { recursive: true });
+  copyFileSync(source, `${dist}files/${relative}`);
+}
+
 const loaders = ids.map((id) => `  ${JSON.stringify(id)}: () => import("./vendors/${moduleName(id)}.js"),`).join("\n");
 writeFileSync(
   `${dist}index.js`,
@@ -148,6 +158,14 @@ export function loadVendorAsset(vendor, file) {
 
 export function loadBedTypeAsset(file) {
   return loadAsset(\`images/\${encodeURIComponent(file)}\`);
+}
+
+export function loadFilamentColourCodes() {
+  return loadAsset("filament_colours/filaments_color_codes.json");
+}
+
+export function loadBambuFilamentIds() {
+  return loadAsset("filament_colours/bambu_filament_ids.json");
 }
 `,
 );

@@ -1,5 +1,6 @@
 import type { PrintConfigDef } from "./configDef.js";
 import type { ConfigRulesRequest, ConfigRulesResult } from "./configRules.js";
+import type { FilamentColourLibrary } from "./filamentColourLibrary.js";
 import type { SettingsSearchMatch } from "./settingsSearch.js";
 import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 import type { NozzleCountState } from "./nozzleCount.js";
@@ -60,6 +61,14 @@ export class ConfigMethods extends ViewerMethods {
       config: JSON.stringify(config),
       slot,
     });
+  }
+
+  /**
+   * Complete official filament colour table from the two profile JSON files
+   * (`EncodedFilament.cpp`). Callers load the files once and keep this answer.
+   */
+  filamentColourLibrary(codesJson: string, bambuIdsJson: string): Promise<FilamentColourLibrary> {
+    return this.#client.call({ kind: "filamentColourLibrary", codesJson, bambuIdsJson });
   }
 
   /** The print tab's extruder switch tags and slots (Tab.cpp:8937–9097, 9279–9363). */
