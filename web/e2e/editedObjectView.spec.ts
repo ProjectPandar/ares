@@ -129,5 +129,30 @@ test("A sunk object loses its below-bed geometry while a tool is open and keeps 
     .click();
   await expect(page.getByRole("region", { name: "Support Painting", exact: true })).toBeVisible();
   await expect.poll(async () => same(await pixel(page, below), bg)).toBe(true);
-  await expect(viewport(page)).toHaveAttribute("data-sinking-contours", "1");
+  const above = await pixel(page, [125, 115, 9]);
+  expect(Math.max(...above) - Math.min(...above) < 8 && Math.max(...above) > 120).toBe(true);
+  await setView(page, "Top");
+  const edge = async () => pixel(page, [135.2, 125, 0]);
+  await expect
+    .poll(async () => {
+      const [r, g, b] = await edge();
+      return Math.abs(r - 204) < 12 && Math.abs(g - 77) < 12 && b < 12;
+    })
+    .toBe(true);
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [r, g, b] = await edge();
+      return Math.abs(r - 204) < 12 && Math.abs(g - 77) < 12 && b < 12;
+    })
+    .toBe(false);
+  await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const [r, g, b] = await edge();
+      return r > 200 && g > 200 && b > 200;
+    })
+    .toBe(true);
 });
