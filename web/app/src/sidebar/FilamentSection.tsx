@@ -1,12 +1,16 @@
-import type { FilamentSlotEdit, ProjectSettings } from "@ares-slicer/wasm";
+import type { FilamentColourEntry, FilamentSlotEdit, ProjectSettings } from "@ares-slicer/wasm";
 import { lazy, Suspense, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
 import { activeFilamentNames, filamentPalette } from "../state/filamentAssignment";
+import { filamentDisplayName } from "../state/bedFilament";
+import { filamentColourLibrary } from "../state/filamentColourLibrary";
 import { slotColours, swatchStyle } from "../state/filamentColours";
 import { importedNames, selectFilament } from "../state/presets";
 import { commitSlotEdit } from "../state/flushingVolumes";
 import { useApp } from "../state/store";
 import { filamentGroups } from "./filamentGroups";
+import { filamentSlotDescriptors } from "./filamentOptions";
+import { isOfficialFilamentPreset, officialEntries } from "./filamentPickerModel";
 import { FilamentMapPanel } from "./FilamentMapPanel";
 import { FilamentSlotMenu } from "./FilamentSlotMenu";
 import { FlushingVolumesButton } from "./FlushingVolumesButton";
@@ -21,6 +25,9 @@ const ColourPickerDialog = lazy(() =>
   import("./ColourPickerDialog").then((module) => ({ default: module.ColourPickerDialog })),
 );
 const FilamentDialog = lazy(() => import("./FilamentDialog").then((module) => ({ default: module.FilamentDialog })));
+const FilamentPickerDialog = lazy(() =>
+  import("./FilamentPickerDialog").then((module) => ({ default: module.FilamentPickerDialog })),
+);
 
 export function FilamentSection({ settings, openTab }: { settings: ProjectSettings | null; openTab: OpenTab }) {
   const imports = useApp((state) => state.presetImports);
@@ -32,6 +39,11 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const slicing = useApp((state) => state.arranging || state.slice.status === "slicing");
   const [dialog, setDialog] = useState(false);
   const [picker, setPicker] = useState<number | null>(null);
+  const [official, setOfficial] = useState<{
+    index: number;
+    presetName: string;
+    entries: FilamentColourEntry[];
+  } | null>(null);
   const [working, setWorking] = useState(false);
   // A filament pick works the section, as an Add does, until it commits with its recalculation.
   const [picks, setPicks] = useState(0);
@@ -41,6 +53,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const colours = filamentPalette(selection, settings, view);
   const swatches = slotColours(selection, settings, view);
   const types = stringList(settings?.filament, "filament_type");
+  const descriptors = filamentSlotDescriptors(scene, selection, compatible);
   const slots = names.length;
   // Each preset once, drawn in the colour of its first slot.
   const presets = names
@@ -76,6 +89,22 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
     void commitSlotEdit(edit)
       .catch((cause: unknown) => setError(String(cause)))
       .finally(() => setWorking(false));
+  };
+  const openPicker = async (index: number) => {
+    const name = names[index] ?? "";
+    if (!isOfficialFilamentPreset(name)) {
+      setPicker(index);
+      return;
+    }
+    let rows: FilamentColourEntry[] | undefined;
+    try {
+      const table = await filamentColourLibrary();
+      rows = officialEntries(table, descriptors[index]?.filamentId ?? "", selection !== null);
+    } catch {
+      rows = undefined;
+    }
+    if (rows) setOfficial({ index, presetName: filamentDisplayName(name), entries: rows });
+    else setPicker(index);
   };
   const pick = (slot: number, filament: string) => {
     setPicks((count) => count + 1);
@@ -138,7 +167,7 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
                 aria-label="Click to select filament color"
                 disabled={unavailable}
                 style={swatchStyle(swatches[index])}
-                onClick={() => setPicker(index)}
+                onClick={() => void openPicker(index)}
               >
                 {index + 1}
               </button>
@@ -184,6 +213,17 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
       {picker !== null && swatches[picker] && (
         <Suspense>
           <ColourPickerDialog slot={picker + 1} value={swatches[picker]} onClose={() => setPicker(null)} />
+        </Suspense>
+      )}
+      {official && swatches[official.index] && (
+        <Suspense>
+          <FilamentPickerDialog
+            slot={official.index + 1}
+            value={swatches[official.index]}
+            presetName={official.presetName}
+            entries={official.entries}
+            onClose={() => setOfficial(null)}
+          />
         </Suspense>
       )}
       {dialog && selection && (

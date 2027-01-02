@@ -20,12 +20,7 @@ export function filamentSwatchPixels(
   height: number,
   options: FilamentSwatchOptions = {},
 ): Uint8ClampedArray {
-  if (colors.length === 0 || width <= 0 || height <= 0) return new Uint8ClampedArray(0);
-  const parsed = colors.map((hex) => {
-    const color = parseHex(hex);
-    if (!color) throw new Error(`Invalid filament colour: ${hex}`);
-    return color;
-  });
+  const parsed = colors.map((hex) => parseHex(hex)!);
   const pixels = new Uint8ClampedArray(width * height * 4);
   if (options.forceGradient && parsed.length >= 2) drawGradient(pixels, parsed, width, height);
   else drawByCount(pixels, parsed, width, height, options.dark ?? false);
@@ -101,7 +96,6 @@ function paintSections(pixels: Uint8ClampedArray, width: number, height: number,
 }
 
 function drawGradient(pixels: Uint8ClampedArray, colors: Rgba[], width: number, height: number) {
-  if (colors.length === 1) return;
   const transparent = colors.some((color) => color[3] < 255);
   if (transparent) fillCheckerboard(pixels, width, height);
   for (let x = 0; x < width; x += 1) {

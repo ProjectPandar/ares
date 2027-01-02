@@ -1,0 +1,104 @@
+/* FilamentPickerDialog (FilamentPickerDialog.cpp:87-164): white card beside the sidebar, 9 x 7 grid. */
+.filament-picker {
+  --width: 328px;
+}
+.filament-picker .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.filament-picker-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.filament-picker-preview canvas {
+  width: 50px;
+  height: 50px;
+  flex: none;
+  image-rendering: pixelated;
+}
+.filament-picker-info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.filament-picker-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  font-weight: 650;
+}
+.filament-picker-name .filament-picker-code {
+  font-weight: 500;
+}
+.filament-picker-type {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.filament-picker-separator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+.filament-picker-separator::after {
+  height: 1px;
+  flex: 1;
+  background: #eeeeee;
+  content: "";
+}
+.filament-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(9, 30px);
+  justify-content: center;
+  gap: 2px;
+  max-height: 224px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.filament-picker-grid button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+}
+.filament-picker-grid button canvas {
+  display: block;
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+.filament-picker-grid button.selected {
+  border-color: #009688;
+}
+.filament-picker .filament-picker-more {
+  width: 100%;
+  min-height: 34px;
+  border: 1px solid var(--border);
+  background: var(--dialog-muted);
+}
+.filament-picker .dialog-footer .button {
+  min-width: 88px;
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .filament-picker-grid {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    justify-content: start;
+    max-height: 332px;
+  }
+  .filament-picker-grid button {
+    width: 44px;
+    height: 44px;
+  }
+  .filament-picker .filament-picker-more {
+    min-height: 44px;
+  }
+}
