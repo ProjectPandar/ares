@@ -141,46 +141,30 @@
 }
 .slicing-panel-button {
   display: grid;
-  place-items: center;
   width: 24px;
   height: 24px;
   padding: 0;
   border: 0;
-  background: none;
+  background: no-repeat center / 20px;
   cursor: pointer;
 }
-.slicing-panel-icon {
-  display: grid;
-  place-items: center;
+.slicing-panel-button.cancel {
+  background-image: url("../assets/orca/notification_cancel.svg");
 }
-.slicing-panel-icon img {
-  grid-area: 1 / 1;
+.slicing-panel-button.cancel:is(:hover, :focus-visible) {
+  background-image: url("../assets/orca/notification_cancel_hover.svg");
 }
-.slicing-panel-button .hover {
-  display: none;
+.slicing-panel-button.close {
+  background-image: url("../assets/orca/notification_close.svg");
 }
-.slicing-panel-button:hover .hover,
-.slicing-panel-button:focus-visible .hover {
-  display: block;
+.slicing-panel-button.close:is(:hover, :focus-visible) {
+  background-image: url("../assets/orca/notification_close_hover.svg");
 }
-.slicing-panel-button:hover .default,
-.slicing-panel-button:focus-visible .default {
-  display: none;
+[data-theme="dark"] .slicing-panel-button.close {
+  background-image: url("../assets/orca/notification_close_dark.svg");
 }
-.slicing-panel-button .dark {
-  display: none;
-}
-[data-theme="dark"] .slicing-panel-button .light {
-  display: none;
-}
-[data-theme="dark"] .slicing-panel-button .dark {
-  display: block;
-}
-[data-theme="dark"] .slicing-panel-button:hover .dark.hover {
-  display: block;
-}
-[data-theme="dark"] .slicing-panel-button:hover .dark.default {
-  display: none;
+[data-theme="dark"] .slicing-panel-button.close:is(:hover, :focus-visible) {
+  background-image: url("../assets/orca/notification_close_hover_dark.svg");
 }
 @media (pointer: coarse) {
   .slicing-panel-button {

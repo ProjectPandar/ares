@@ -6,27 +6,6 @@ import { DailyTip } from "./DailyTipsWindow";
 
 /** `SlicingProgressNotification::get_duration` of a complete slice. */
 const COMPLETE_MS = 3_000;
-const ICONS = import.meta.glob<string>("../assets/orca/notification_*.svg", {
-  eager: true,
-  query: "?url&no-inline",
-  import: "default",
-});
-const icon = (name: string) => ICONS[`../assets/orca/${name}.svg`];
-const CancelIcon = () => (
-  <span className="slicing-panel-icon">
-    <img src={icon("notification_cancel")} alt="" className="default" />
-    <img src={icon("notification_cancel_hover")} alt="" className="hover" />
-  </span>
-);
-const CloseIcon = () => (
-  <span className="slicing-panel-icon">
-    <img src={icon("notification_close")} alt="" className="default light" />
-    <img src={icon("notification_close_hover")} alt="" className="hover light" />
-    <img src={icon("notification_close_dark")} alt="" className="default dark" />
-    <img src={icon("notification_close_hover_dark")} alt="" className="hover dark" />
-  </span>
-);
-
 /** `NotificationManager::SlicingProgressNotification`: the running slice's status, bar and percentage, then "Slice complete". */
 export function SlicingProgressPanel() {
   const status = useApp((state) => state.slice.status);
@@ -52,17 +31,23 @@ export function SlicingProgressPanel() {
       {ended ? (
         <div className="slicing-panel-status slicing-panel-end">
           <p className="slicing-panel-complete">{canceled ? "Slicing Canceled" : "Slice complete"}</p>
-          <button type="button" className="slicing-panel-button" aria-label="Close" onClick={() => setFollowed(false)}>
-            <CloseIcon />
-          </button>
+          <button
+            type="button"
+            className="slicing-panel-button close"
+            aria-label="Close"
+            onClick={() => setFollowed(false)}
+          />
         </div>
       ) : (
         <div className="slicing-panel-status">
           <p>{progress ? `Slicing plate ${plate + 1}: ${progress.text}.` : `Slicing plate ${plate + 1}`}</p>
           <span>{percent}%</span>
-          <button type="button" className="slicing-panel-button" aria-label="Cancel" onClick={() => cancelSlicing()}>
-            <CancelIcon />
-          </button>
+          <button
+            type="button"
+            className="slicing-panel-button cancel"
+            aria-label="Cancel"
+            onClick={() => cancelSlicing()}
+          />
           <progress max={100} value={percent} aria-label="Slicing" />
         </div>
       )}

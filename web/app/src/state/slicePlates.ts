@@ -145,7 +145,9 @@ async function slicePlates(indices: number[]) {
   let unsubscribe: (() => void) | undefined;
   try {
     const opened = stlSessionOpened();
-    await Promise.all([opened, filamentPicksCommitted(), sessionConfigApplied()]);
+    await opened;
+    await filamentPicksCommitted();
+    await sessionConfigApplied();
     if (controller.signal.aborted) {
       stop();
       return;
