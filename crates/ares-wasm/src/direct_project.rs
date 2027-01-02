@@ -38,14 +38,12 @@ pub async fn slice_project_plate_processed_with_catalog(
     plate: Option<u32>,
     overrides_json: Option<String>,
     catalog_json: Option<String>,
-    cancel: Option<js_sys::SharedArrayBuffer>,
 ) -> Result<SliceOutput, JsValue> {
-    slice_project_plate_processed_with_catalog_failure_bytes_cancel(
+    slice_project_plate_processed_with_catalog_failure_bytes(
         input,
         plate,
         overrides_json.as_deref(),
         catalog_json.as_deref(),
-        cancel,
     )
     .await
     .map_err(|error| error.js_value())
@@ -58,7 +56,6 @@ pub fn slice_project_plate_processed_with_catalog_handle(
     plate: Option<u32>,
     overrides_json: Option<String>,
     catalog: &PresetCatalog,
-    cancel: Option<js_sys::SharedArrayBuffer>,
 ) -> Result<SliceOutput, JsValue> {
     let (collected, mut collect) = crate::warnings::ValidationCollector::new();
     crate::poll_ready(slice_project_plate_processed_with_handle(
@@ -67,10 +64,9 @@ pub fn slice_project_plate_processed_with_catalog_handle(
         overrides_json.as_deref(),
         Some(&catalog.handle),
         (
-            crate::status::with_cancel(
-                SlicerContext::new(0).with_validation_warning(&mut collect),
-                cancel,
-            ),
+            SlicerContext::new(0)
+                .with_cancel_token(crate::cancel::token())
+                .with_validation_warning(&mut collect),
             &collected,
         ),
     ))
@@ -103,23 +99,6 @@ pub async fn slice_project_plate_processed_with_catalog_failure_bytes(
     overrides_json: Option<&str>,
     catalog_json: Option<&str>,
 ) -> Result<SliceOutput, SliceFailure> {
-    slice_project_plate_processed_with_catalog_failure_bytes_cancel(
-        input,
-        plate,
-        overrides_json,
-        catalog_json,
-        None,
-    )
-    .await
-}
-
-async fn slice_project_plate_processed_with_catalog_failure_bytes_cancel(
-    input: Vec<u8>,
-    plate: Option<u32>,
-    overrides_json: Option<&str>,
-    catalog_json: Option<&str>,
-    cancel: Option<js_sys::SharedArrayBuffer>,
-) -> Result<SliceOutput, SliceFailure> {
     let catalog = catalog_json
         .map(PresetCatalogHandle::from_json)
         .transpose()
@@ -131,10 +110,9 @@ async fn slice_project_plate_processed_with_catalog_failure_bytes_cancel(
         overrides_json,
         catalog.as_ref(),
         (
-            crate::status::with_cancel(
-                SlicerContext::new(0).with_validation_warning(&mut collect),
-                cancel,
-            ),
+            SlicerContext::new(0)
+                .with_cancel_token(crate::cancel::token())
+                .with_validation_warning(&mut collect),
             &collected,
         ),
     )

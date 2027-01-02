@@ -223,12 +223,12 @@ async fn helper_slice_hand_over_matches_a_direct_slice_byte_for_byte() {
 
     let mut reference = PlaterSession::new(project.clone(), FILENAME.to_owned()).unwrap();
     let mut reference_plate1 = reference
-        .slice_processed(Some(1), None, false, None, None)
+        .slice_processed(Some(1), None, false, None)
         .await
         .unwrap();
     let reference_gcode1 = reference_plate1.take_gcode();
     let mut reference_output = reference
-        .slice_processed(Some(2), None, false, None, None)
+        .slice_processed(Some(2), None, false, None)
         .await
         .unwrap();
     let reference_gcode2 = reference_output.take_gcode();
@@ -255,7 +255,7 @@ async fn helper_slice_hand_over_matches_a_direct_slice_byte_for_byte() {
     let mut helper = PlaterSession::new(project.clone(), FILENAME.to_owned()).unwrap();
     helper.enable_slice_hand_over();
     let mut helper_output = helper
-        .slice_processed(Some(2), None, false, None, None)
+        .slice_processed(Some(2), None, false, None)
         .await
         .unwrap();
     let helper_gcode2 = helper_output.take_gcode();
@@ -264,7 +264,7 @@ async fn helper_slice_hand_over_matches_a_direct_slice_byte_for_byte() {
 
     let mut main = PlaterSession::new(project, FILENAME.to_owned()).unwrap();
     let mut main_plate1 = main
-        .slice_processed(Some(1), None, false, None, None)
+        .slice_processed(Some(1), None, false, None)
         .await
         .unwrap();
     let main_gcode1 = main_plate1.take_gcode();
