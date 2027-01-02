@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
-import { test } from "./failureDiagnostics";
+import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { switchedPlaterExport, withoutCliGroups } from "./platerExport";
@@ -107,6 +107,7 @@ async function selectInBrowser(
       installedFilaments: [],
       nozzleVolumeTypes: {},
       preferredFilamentMapMode: "Auto For Flush",
+      preferences: FIRST_RUN_CONFIG.preferences,
     }),
   );
   await page.goto("/");
