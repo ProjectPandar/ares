@@ -11,6 +11,9 @@ const TEMPLATE: &[u8] =
 struct Case {
     name: &'static str,
     parts: Vec<(Vec<[f32; 3]>, Vec<[u32; 3]>)>,
+    eye: [f64; 3],
+    forward: [f64; 3],
+    ortho: bool,
     view: TextureView,
 }
 
@@ -210,6 +213,37 @@ fn probe_lists(probe: &PathBuf, case: &Case) -> Vec<Vec<u32>> {
     lists
 }
 
+fn actual_corners(positions: &[f32]) -> Vec<[u32; 3]> {
+    let mut actual = Vec::new();
+    for tri in positions.chunks_exact(9) {
+        for corner in tri.chunks_exact(3) {
+            actual.push([
+                corner[0].to_bits(),
+                corner[1].to_bits(),
+                corner[2].to_bits(),
+            ]);
+        }
+    }
+    actual.sort_unstable();
+    actual
+}
+
+fn bbox_center(vertices: &[[f32; 3]]) -> [f32; 3] {
+    let mut lo = [f32::MAX; 3];
+    let mut hi = [f32::MIN; 3];
+    for v in vertices {
+        for k in 0..3 {
+            lo[k] = lo[k].min(v[k]);
+            hi[k] = hi[k].max(v[k]);
+        }
+    }
+    [
+        0.5 * (lo[0] + hi[0]),
+        0.5 * (lo[1] + hi[1]),
+        0.5 * (lo[2] + hi[2]),
+    ]
+}
+
 fn corners_of(
     part: &(Vec<[f32; 3]>, Vec<[u32; 3]>),
     facets: &[u32],
@@ -302,31 +336,9 @@ fn texture_visible_matches_original_facet_lists() {
                 actual_triangles as u32, counts[part_index],
                 "{name}: part {part_index} painted triangle count"
             );
-            let mut actual = Vec::new();
-            for tri in painted.positions.chunks_exact(9) {
-                for corner in tri.chunks_exact(3) {
-                    actual.push([
-                        corner[0].to_bits(),
-                        corner[1].to_bits(),
-                        corner[2].to_bits(),
-                    ]);
-                }
-            }
-            actual.sort_unstable();
+            let actual = actual_corners(&painted.positions);
             let (vertices, _) = &case.parts[part_index];
-            let mut lo = [f32::MAX; 3];
-            let mut hi = [f32::MIN; 3];
-            for v in vertices {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(v[k]);
-                    hi[k] = hi[k].max(v[k]);
-                }
-            }
-            let center = [
-                0.5 * (lo[0] + hi[0]),
-                0.5 * (lo[1] + hi[1]),
-                0.5 * (lo[2] + hi[2]),
-            ];
+            let center = bbox_center(vertices);
             let expected_corners =
                 corners_of(&case.parts[part_index], &expected[part_index], center);
             assert_eq!(
