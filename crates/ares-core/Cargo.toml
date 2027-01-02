@@ -146,3 +146,11 @@ path = "tests/cut_section.rs"
 [[test]]
 name = "custom_gcode"
 path = "tests/custom_gcode.rs"
+
+[[test]]
+name = "preset_create"
+path = "tests/preset_create.rs"
+
+[[test]]
+name = "preset_create_printer"
+path = "tests/preset_create_printer.rs"

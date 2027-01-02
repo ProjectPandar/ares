@@ -162,14 +162,18 @@ export function FilamentDialog({ printer, onClose }: { printer: string; onClose:
   const [tab, setTab] = useState<"system" | "custom">("system");
   const [custom, setCustom] = useState<CustomFilament[]>([]);
   const [creating, setCreating] = useState(false);
+  const [error, setError] = useState<string>();
   const refreshCustom = useCallback(() => {
     void presetCatalog()
       .then((catalog) => catalog.customFilaments())
-      .then(setCustom);
+      .then(setCustom)
+      .catch((cause: unknown) => setError((cause as Error).message));
   }, []);
   useEffect(() => {
     dialog.current!.showModal();
-    void dialogFilaments(printer).then(setFilaments);
+    void dialogFilaments(printer)
+      .then(setFilaments)
+      .catch((cause: unknown) => setError((cause as Error).message));
     refreshCustom();
   }, [printer, refreshCustom]);
   const model = useMemo(() => filaments && dialogModel(filaments), [filaments]);
@@ -234,6 +238,7 @@ export function FilamentDialog({ printer, onClose }: { printer: string; onClose:
                   </div>
                 ))}
                 {custom.length === 0 && <div className="side-empty">No items</div>}
+                {error && <p role="alert">{error}</p>}
               </div>
             </div>
             <footer className="dialog-footer">

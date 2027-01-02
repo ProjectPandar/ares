@@ -774,6 +774,21 @@ export type WorkerRequest =
     }
   | { id: number; kind: "catalogCloneFilamentPresets"; catalogId: number; request: string }
   | { id: number; kind: "catalogCustomFilaments"; catalogId: number }
+  | { id: number; kind: "catalogPrinterCreateOptions"; catalogId: number }
+  | { id: number; kind: "catalogPrinterCreateChoices"; catalogId: number }
+  | { id: number; kind: "catalogPrinterCreatePlan"; catalogId: number; request: string }
+  | { id: number; kind: "catalogCreatePrinterPresets"; catalogId: number; request: string }
+  | {
+      id: number;
+      kind: "catalogPrinterPage2Choices";
+      catalogId: number;
+      vendor: string | null;
+      selectedPrinter: string | null;
+      nozzle: number;
+    }
+  | { id: number; kind: "catalogPrinterPage2Presets"; catalogId: number; basePrinter: string | null; template: boolean }
+  | { id: number; kind: "catalogPrinterCreateNameExists"; catalogId: number; printerName: string }
+  | { id: number; kind: "catalogPrinterCreateMessage"; catalogId: number; messageKind: string; failures: string }
   | { id: number; kind: "platerTextVolumeSettings"; sessionId: number; object: number; volume: number }
   | { id: number; kind: "platerTextFontMetadata"; sessionId: number; path: string; collection: number }
   | { id: number; kind: "platerTextMissingGlyphs"; sessionId: number; path: string; collection: number; text: string }

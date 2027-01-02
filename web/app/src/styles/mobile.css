@@ -105,7 +105,11 @@
     box-shadow: var(--shadow);
   }
   .sidebar[data-open="false"] {
-    display: none;
+    visibility: hidden;
+  }
+  /* A modal dialog opened from the sidebar stays when the sidebar closes. */
+  .sidebar[data-open="false"] dialog[open] {
+    visibility: visible;
   }
   .panel-toggle {
     position: absolute;

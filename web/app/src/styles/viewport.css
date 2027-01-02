@@ -475,3 +475,23 @@
   border-width: 3px;
   border-color: #c16737;
 }
+
+/* Phones: the sliders own the bottom, so the position line sits beside the menu button. */
+@media (pointer: coarse) and (max-width: 640px) {
+  .tool-position {
+    top: 12px;
+    right: 12px;
+    bottom: auto;
+    left: 64px;
+    transform: none;
+    padding: 6px 10px;
+  }
+  .tool-position-row {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+  .tool-position-axis,
+  .tool-position-speed {
+    min-width: 0;
+  }
+}

@@ -177,6 +177,94 @@ impl PresetCatalog {
         serde_json::to_string(&result).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    #[wasm_bindgen(js_name = printerCreateOptions)]
+    pub fn printer_create_options(&self) -> Result<String, JsValue> {
+        let options = ares_core::printer_create_options();
+        serde_json::to_string(&options).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = printerCreateChoices)]
+    pub fn printer_create_choices(&self) -> Result<String, JsValue> {
+        let choices = ares_core::printer_create_choices(self.catalog_json())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&choices).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = printerPage2Choices)]
+    pub fn printer_page2_choices(
+        &self,
+        vendor: Option<String>,
+        selected_printer: Option<String>,
+        nozzle: f64,
+    ) -> Result<String, JsValue> {
+        let choices = self
+            .handle
+            .printer_page2_choices(
+                vendor.as_deref(),
+                selected_printer.as_deref(),
+                nozzle as f32,
+            )
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&choices).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = printerPage2Presets)]
+    pub fn printer_page2_presets(
+        &self,
+        base_printer: Option<String>,
+        template: bool,
+    ) -> Result<String, JsValue> {
+        let presets = ares_core::printer_page2_presets(
+            self.catalog_json(),
+            base_printer.as_deref(),
+            template,
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&presets).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = printerCreateNameExists)]
+    pub fn printer_create_name_exists(&self, printer_name: &str) -> Result<bool, JsValue> {
+        ares_core::printer_create_name_exists(self.catalog_json(), printer_name)
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = printerCreateMessage)]
+    pub fn printer_create_message(
+        &self,
+        kind: &str,
+        failures_json: &str,
+    ) -> Result<String, JsValue> {
+        let failures: Vec<String> = serde_json::from_str(failures_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        Ok(match kind {
+            "missing_filament" => ares_core::printer_create_missing_filament_message().to_owned(),
+            "missing_process" => ares_core::printer_create_missing_process_message().to_owned(),
+            "filament_failed" => ares_core::printer_create_filament_failed_message(&failures),
+            "process_failed" => ares_core::printer_create_process_failed_message(&failures),
+            "name_exists" => ares_core::PRINTER_NAME_EXISTS_MESSAGE.to_owned(),
+            _ => return Err(JsValue::from_str("unknown printer create message")),
+        })
+    }
+
+    #[wasm_bindgen(js_name = printerCreatePlan)]
+    pub fn printer_create_plan(&self, input_json: &str) -> Result<String, JsValue> {
+        let input: ares_core::PrinterCreateInput = serde_json::from_str(input_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let plan = ares_core::printer_create_plan(self.catalog_json(), &input)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&plan).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    #[wasm_bindgen(js_name = createPrinterPresets)]
+    pub fn create_printer_presets(&self, request_json: &str) -> Result<String, JsValue> {
+        let request: ares_core::CreatePrinterPresetsRequest = serde_json::from_str(request_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let result = ares_core::create_printer_presets(self.catalog_json(), &request)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&result).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     #[wasm_bindgen(js_name = customFilaments)]
     pub fn custom_filaments(&self) -> Result<String, JsValue> {
         let rows = ares_core::update_custom_filaments(self.catalog_json())

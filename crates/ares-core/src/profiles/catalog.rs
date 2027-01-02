@@ -1,3 +1,4 @@
+mod all_positions;
 mod chain;
 mod user_presets_for_printer;
 pub(in crate::profiles) use chain::filament_installed;
@@ -162,7 +163,7 @@ mod bambu_ids;
 use bambu_ids::BambuFilamentIds;
 
 impl PresetCatalogHandle {
-    pub(super) fn catalog(&self) -> &Catalog {
+    pub(in crate::profiles) fn catalog(&self) -> &Catalog {
         let Some(lazy) = &self.lazy else {
             return &self.catalog;
         };

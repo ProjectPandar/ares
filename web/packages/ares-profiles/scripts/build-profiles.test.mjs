@@ -79,6 +79,23 @@ test("unchanged release resources build and expose Snapmaker U1 multi-bed suppor
   });
 });
 
+const templateIndex = {
+  name: "Template",
+  machine_model_list: [],
+  machine_list: [],
+  process_list: [{ sub_path: "process/template.json" }],
+  filament_list: [],
+};
+const templateDocument = { type: "process", name: "Template", version: "2.5.0" };
+function writeTemplate(source) {
+  mkdirSync(join(source, "resources/profiles_template/Template/process"), { recursive: true });
+  writeFileSync(join(source, "resources/profiles_template/Template.json"), JSON.stringify(templateIndex));
+  writeFileSync(
+    join(source, "resources/profiles_template/Template/process/template.json"),
+    JSON.stringify(templateDocument),
+  );
+}
+
 async function controlled(name, prefix, succeeds) {
   const root = workspace(name);
   const source = join(root, "source");
@@ -100,6 +117,7 @@ async function controlled(name, prefix, succeeds) {
     { flag: "wx" },
   );
   writeFileSync(join(source, "resources/profiles/Fixture/process/fixture.json"), bytes, { flag: "wx" });
+  writeTemplate(source);
   execFileSync("git", ["init", "--quiet"], { cwd: source });
   execFileSync("git", ["add", "resources"], { cwd: source });
   execFileSync(
@@ -141,6 +159,9 @@ async function controlled(name, prefix, succeeds) {
   const vendor = await catalog.loadVendor("Fixture");
   assert.deepEqual(vendor.index, index);
   assert.deepEqual(vendor.files["process/fixture.json"], document);
+  const template = await catalog.loadVendor("Template");
+  assert.deepEqual(template.index, templateIndex);
+  assert.deepEqual(template.files["process/template.json"], templateDocument);
   save(join(root, "PARSED-VENDOR.json"), vendor);
 }
 
@@ -183,6 +204,7 @@ test("referenced bed files and bed-type SVG parts are copied, missing references
   writeFileSync(join(source, "resources/images/bbl_bed_test.svg"), "<svg/>");
   writeFileSync(join(source, "resources/images/orca_bed_pct_left.svg"), "<svg/>");
   writeFileSync(join(source, "resources/images/other.svg"), "<svg/>");
+  writeTemplate(source);
   execFileSync("git", ["init", "--quiet"], { cwd: source });
   execFileSync("git", ["add", "resources"], { cwd: source });
   execFileSync(
