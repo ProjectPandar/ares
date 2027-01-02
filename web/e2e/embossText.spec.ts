@@ -568,6 +568,7 @@ test("emboss per glyph and from surface fields save, reopen and slice like OrcaS
       return volume?.digest;
     })
     .not.toBe(flatDigest);
+  await expect(fromSurface).toHaveValue("-0.5");
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   const saved = `${work}saved.3mf`;
   await saveProject(page, saved);
