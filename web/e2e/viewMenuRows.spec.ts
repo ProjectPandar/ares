@@ -14,20 +14,35 @@ async function viewMenu(page: Page) {
   return page.getByRole("menu", { name: "View menu" });
 }
 
-async function countColor(page: Page, rgb: [number, number, number]) {
-  return canvas(page).evaluate((node, want) => {
-    const source = node as HTMLCanvasElement;
-    const copy = document.createElement("canvas");
-    copy.width = source.width;
-    copy.height = source.height;
-    const context = copy.getContext("2d")!;
-    context.drawImage(source, 0, 0);
-    const data = context.getImageData(0, 0, source.width, source.height).data;
-    let count = 0;
-    for (let i = 0; i < data.length; i += 4)
-      if (data[i] === want[0] && data[i + 1] === want[1] && data[i + 2] === want[2]) count++;
-    return count;
-  }, rgb);
+async function countColor(page: Page, rgb: [number, number, number], center?: readonly [number, number, number]) {
+  const at = center ? await project(page, center) : null;
+  return canvas(page).evaluate(
+    (node, { want, point }) => {
+      const source = node as HTMLCanvasElement;
+      const rect = source.getBoundingClientRect();
+      const copy = document.createElement("canvas");
+      copy.width = source.width;
+      copy.height = source.height;
+      const context = copy.getContext("2d")!;
+      context.drawImage(source, 0, 0);
+      const data = context.getImageData(0, 0, source.width, source.height).data;
+      const scaleX = source.width / rect.width;
+      const scaleY = source.height / rect.height;
+      const radius = 35;
+      const left = point ? Math.max(0, Math.floor((point[0] - radius) * scaleX)) : 0;
+      const right = point ? Math.min(source.width, Math.ceil((point[0] + radius) * scaleX)) : source.width;
+      const top = point ? Math.max(0, Math.floor((point[1] - radius) * scaleY)) : 0;
+      const bottom = point ? Math.min(source.height, Math.ceil((point[1] + radius) * scaleY)) : source.height;
+      let count = 0;
+      for (let y = top; y < bottom; y++)
+        for (let x = left; x < right; x++) {
+          const i = (y * source.width + x) * 4;
+          if (data[i] === want[0] && data[i + 1] === want[1] && data[i + 2] === want[2]) count++;
+        }
+      return count;
+    },
+    { want: rgb, point: at },
+  );
 }
 
 test("View menu Outline toggles the 252 outline pixels", async ({ page }) => {
@@ -84,15 +99,16 @@ test("View menu Wireframe draws the mesh edges only in Prepare", async ({ page }
   test.setTimeout(120_000);
   await openApp(page);
   await importAppFixture(page, "one-cube.3mf", fixture("one-cube.3mf"));
-  await expect.poll(() => countColor(page, [242, 117, 78])).toBe(0);
+  const cube = [110, 110, 5] as const;
+  await expect.poll(() => countColor(page, [242, 117, 78], cube)).toBe(0);
   const menu = await viewMenu(page);
   const wireframe = menu.getByRole("menuitemcheckbox", { name: "Wireframe", exact: true });
   await expect(wireframe).toBeVisible({ timeout: 5000 });
   await wireframe.click();
   await expect(wireframe).toHaveAttribute("aria-checked", "true");
-  await expect.poll(() => countColor(page, [242, 117, 78])).toBeGreaterThan(5);
+  await expect.poll(() => countColor(page, [242, 117, 78], cube)).toBeGreaterThan(5);
   await wireframe.click();
-  await expect.poll(() => countColor(page, [242, 117, 78])).toBe(0);
+  await expect.poll(() => countColor(page, [242, 117, 78], cube)).toBe(0);
 });
 
 test("View menu X-Ray replaces the shaded face with see-through coverage", async ({ page }) => {
