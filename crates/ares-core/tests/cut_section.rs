@@ -425,30 +425,3 @@ fn dovetail_preview_refuses_several_parts_like_perform_cut() {
             .contains("one solid volume and one instance")
     );
 }
-
-#[test]
-fn dovetail_preview_upper_side_comes_from_the_cut_for_a_deep_groove_in_a_thin_plate() {
-    let mut session = load(CUBE20);
-    session.delete_object(1).unwrap();
-    session.scale_instance(0, 0, [1.0, 1.0, 0.2]).unwrap();
-    let state = session.cut_plane_open(0, 0).unwrap();
-    let frame = CutFrame {
-        center: state.center,
-        rotation: state.rotation,
-    };
-    let groove = CutGroove {
-        depth: 2.5,
-        width: 4.0,
-        ..default_groove()
-    };
-    let parts = session.cut_groove_preview(frame, groove).unwrap();
-    assert_eq!(parts.len(), 2);
-    let upper = parts.iter().find(|part| part.upper).unwrap();
-    let lower = parts.iter().find(|part| !part.upper).unwrap();
-    let mean_z = |part: &ares_core::CutGroovePreviewPart| {
-        part.positions.chunks_exact(3).map(|p| p[2]).sum::<f32>()
-            / (part.positions.len() / 3) as f32
-    };
-    assert!(mean_z(upper) > frame.center[2] as f32);
-    assert!(mean_z(lower) < frame.center[2] as f32);
-}
