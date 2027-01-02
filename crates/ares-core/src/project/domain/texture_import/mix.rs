@@ -8,7 +8,7 @@ use super::{
     apply::do_auto_match,
     decompose::{add_virtual_mixed, add_virtual_physical, recipe::is_pla_basic},
     state::{
-        compact_used_virtual_filaments, compute_delta_e, compute_display_numbers, is_mixed,
+        assign_display_numbers, compact_used_virtual_filaments, compute_delta_e, is_mixed,
         normalize_hex,
     },
 };
@@ -20,11 +20,12 @@ fn find_or_add_base_physical(
     dropped: &mut bool,
 ) -> Option<usize> {
     let normalized = normalize_hex(color_hex);
-    for index in 0..state.colors.len() {
-        if !super::state::is_physical(state.kinds[index]) {
+    for index in 0..state.filaments.len() {
+        let filament = &state.filaments[index];
+        if !super::state::is_physical(filament.kind) {
             continue;
         }
-        if normalize_hex(state.hexes.get(index).map_or("", String::as_str)) != normalized {
+        if normalize_hex(&filament.hex) != normalized {
             continue;
         }
         if is_pla_basic(state, index) {
@@ -39,10 +40,11 @@ fn find_existing_mixed(
     components: &[usize],
     ratios: &[i32],
 ) -> Option<usize> {
-    (0..state.kinds.len()).find(|&index| {
-        is_mixed(state.kinds[index])
-            && state.mixed_components.get(index).map(Vec::as_slice) == Some(components)
-            && state.mixed_ratios.get(index).map(Vec::as_slice) == Some(ratios)
+    (0..state.filaments.len()).find(|&index| {
+        let filament = &state.filaments[index];
+        is_mixed(filament.kind)
+            && filament.components.as_slice() == components
+            && filament.ratios.as_slice() == ratios
     })
 }
 
@@ -99,7 +101,7 @@ pub fn auto_mix(state: &mut TexturedMatchState, mode: AutoMixMode) -> bool {
         let Some(mixed_index) = mixed else {
             continue;
         };
-        let color = state.colors[mixed_index];
+        let color = state.filaments[mixed_index].color;
         let delta = if mixed_index >= state.existing_count {
             0.0
         } else {
@@ -136,7 +138,7 @@ pub fn reset_auto_mix(
         let Some(index) = matching.filament_index else {
             continue;
         };
-        if index < cleared.kinds.len() && is_mixed(cleared.kinds[index]) {
+        if index < cleared.filaments.len() && is_mixed(cleared.filaments[index].kind) {
             matching.filament_index = None;
         }
     }
@@ -168,7 +170,7 @@ pub fn add_material(state: &mut TexturedMatchState, cluster_index: usize, hex: &
     else {
         return false;
     };
-    let color = state.colors[index];
+    let color = state.filaments[index].color;
     matching.filament_index = Some(index);
     matching.filament_color = color;
     matching.delta_e = if index >= state.existing_count {
@@ -176,6 +178,6 @@ pub fn add_material(state: &mut TexturedMatchState, cluster_index: usize, hex: &
     } else {
         compute_delta_e(matching.cluster_color, color)
     };
-    state.display_numbers = compute_display_numbers(state);
+    assign_display_numbers(state);
     true
 }

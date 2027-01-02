@@ -129,20 +129,27 @@ pub struct ExistingFilament {
     pub ratios: Vec<i32>,
 }
 
+/// One filament of the dialog: the project's own first, then the new ones.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogFilament {
+    pub color: [f32; 4],
+    pub hex: String,
+    pub kind: FilamentKind,
+    pub name: String,
+    pub preset: String,
+    pub components: Vec<usize>,
+    pub ratios: Vec<i32>,
+    pub number: usize,
+}
+
 /// The dialog's baseline mapping after `do_auto_match`, virtual compaction and
 /// the filament-index row sort (`TextureImportDialog.cpp:2479-2487,3468-3612`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TexturedMatchState {
     pub existing_count: usize,
-    pub colors: Vec<[f32; 4]>,
-    pub hexes: Vec<String>,
-    pub kinds: Vec<FilamentKind>,
-    pub names: Vec<String>,
-    pub presets: Vec<String>,
-    pub mixed_components: Vec<Vec<usize>>,
-    pub mixed_ratios: Vec<Vec<i32>>,
-    pub display_numbers: Vec<usize>,
+    pub filaments: Vec<DialogFilament>,
     pub matches: Vec<FilamentMatch>,
     pub dropped: bool,
     pub auto_mix_applied: bool,

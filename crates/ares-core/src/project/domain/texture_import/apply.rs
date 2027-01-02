@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use super::{
-    ExistingFilament, FilamentKind, FilamentMatch, PaintedMesh, TexturedMatchState,
+    DialogFilament, ExistingFilament, FilamentKind, FilamentMatch, PaintedMesh, TexturedMatchState,
     state::{
-        add_entry, compact_used_virtual_filaments, compute_delta_e, compute_display_numbers,
+        add_entry, assign_display_numbers, compact_used_virtual_filaments, compute_delta_e,
         hex_of_rgb, is_physical, normalize_hex, preset_label,
     },
 };
@@ -47,7 +47,7 @@ fn add_virtual(
     dropped: &mut bool,
     color: [u8; 3],
 ) -> Option<usize> {
-    if state.colors.len() >= 32 {
+    if state.filaments.len() >= 32 {
         *dropped = true;
         return None;
     }
@@ -63,8 +63,8 @@ fn add_virtual(
 fn closest_filament(state: &TexturedMatchState, color: [u8; 3]) -> Option<usize> {
     let mut best = None;
     let mut best_delta = f64::MAX;
-    for (index, &filament) in state.colors.iter().enumerate().take(32) {
-        let delta = compute_delta_e(color, filament);
+    for (index, filament) in state.filaments.iter().enumerate().take(32) {
+        let delta = compute_delta_e(color, filament.color);
         if delta < best_delta {
             best_delta = delta;
             best = Some(index);
@@ -75,15 +75,9 @@ fn closest_filament(state: &TexturedMatchState, color: [u8; 3]) -> Option<usize>
 
 fn find_virtual_by_color(state: &TexturedMatchState, color: [u8; 3]) -> Option<usize> {
     let hex = hex_of_rgb(color);
-    (state.existing_count..state.colors.len()).find(|&index| {
-        state
-            .hexes
-            .get(index)
-            .is_some_and(|candidate| candidate == &hex)
-            && state
-                .kinds
-                .get(index)
-                .is_some_and(|&kind| is_physical(kind))
+    (state.existing_count..state.filaments.len()).find(|&index| {
+        let filament = &state.filaments[index];
+        filament.hex == hex && is_physical(filament.kind)
     })
 }
 
@@ -112,9 +106,7 @@ fn set_match_target(
     let Some(index) = index else {
         return;
     };
-    let Some(&color) = state.colors.get(index) else {
-        return;
-    };
+    let color = state.filaments[index].color;
     matching.filament_color = color;
     matching.delta_e = if index >= state.existing_count {
         0.0
@@ -132,39 +124,28 @@ pub fn do_auto_match(
 ) -> TexturedMatchState {
     let mut state = TexturedMatchState {
         existing_count: existing.len(),
-        colors: existing.iter().map(|filament| filament.color).collect(),
-        hexes: existing
-            .iter()
-            .map(|filament| normalize_hex(&filament.hex))
-            .collect(),
-        kinds: existing.iter().map(|filament| filament.kind).collect(),
-        names: existing
+        filaments: existing
             .iter()
             .enumerate()
-            .map(|(index, filament)| {
-                if filament.preset.is_empty() {
+            .map(|(index, filament)| DialogFilament {
+                color: filament.color,
+                hex: normalize_hex(&filament.hex),
+                kind: filament.kind,
+                name: if filament.preset.is_empty() {
                     format!("Filament {}", index + 1)
                 } else {
                     preset_label(&filament.preset)
-                }
+                },
+                preset: filament.preset.clone(),
+                components: filament.components.clone(),
+                ratios: filament.ratios.clone(),
+                number: 0,
             })
-            .collect(),
-        presets: existing
-            .iter()
-            .map(|filament| filament.preset.clone())
-            .collect(),
-        mixed_components: existing
-            .iter()
-            .map(|filament| filament.components.clone())
-            .collect(),
-        mixed_ratios: existing
-            .iter()
-            .map(|filament| filament.ratios.clone())
             .collect(),
         ..TexturedMatchState::default()
     };
+    assign_display_numbers(&mut state);
     if cluster_colors.is_empty() {
-        state.display_numbers = compute_display_numbers(&state);
         return state;
     }
     let existing_colors: Vec<[f32; 4]> = existing.iter().map(|filament| filament.color).collect();
@@ -215,7 +196,7 @@ pub fn retarget_match(
     cluster_index: usize,
     filament_index: usize,
 ) -> Result<TexturedMatchState, crate::SliceError> {
-    if filament_index >= state.colors.len() {
+    if filament_index >= state.filaments.len() {
         return Err(crate::SliceError::InvalidInput(
             "The filament mapping does not fit the project.".into(),
         ));
@@ -227,11 +208,11 @@ pub fn retarget_match(
         .find(|matching| matching.cluster_index == cluster_index)
         .ok_or_else(|| crate::SliceError::InvalidInput("No such color mapping.".into()))?;
     matching.filament_index = Some(filament_index);
-    matching.filament_color = next.colors[filament_index];
+    matching.filament_color = next.filaments[filament_index].color;
     matching.delta_e = if filament_index >= next.existing_count {
         0.0
     } else {
-        compute_delta_e(matching.cluster_color, next.colors[filament_index])
+        compute_delta_e(matching.cluster_color, next.filaments[filament_index].color)
     };
     Ok(next)
 }

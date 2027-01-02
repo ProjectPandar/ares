@@ -79,16 +79,20 @@ export interface TexturedFilamentMatch {
   filamentColor: [number, number, number, number];
 }
 
+export interface DialogFilament {
+  color: [number, number, number, number];
+  hex: string;
+  kind: FilamentKind;
+  name: string;
+  preset: string;
+  components: number[];
+  ratios: number[];
+  number: number;
+}
+
 export interface TexturedMatchState {
   existingCount: number;
-  colors: [number, number, number, number][];
-  hexes: string[];
-  kinds: FilamentKind[];
-  names: string[];
-  presets: string[];
-  mixedComponents: number[][];
-  mixedRatios: number[][];
-  displayNumbers: number[];
+  filaments: DialogFilament[];
   matches: TexturedFilamentMatch[];
   dropped: boolean;
   autoMixApplied: boolean;

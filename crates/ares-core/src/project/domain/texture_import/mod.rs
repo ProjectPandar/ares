@@ -31,8 +31,9 @@ pub use paint::face_colors_to_painting;
 pub use state::compact_used_virtual_filaments;
 pub use texture::{decode_texture_rgba, original_face_colors, texture_to_painting};
 pub use types::{
-    AutoMixMode, ExistingFilament, FilamentKind, FilamentMatch, MeshRepairDecision, PaintedMesh,
-    TextureComputeOutcome, TextureImage, TexturePaintingSettings, TexturedMatchState, TexturedMesh,
+    AutoMixMode, DialogFilament, ExistingFilament, FilamentKind, FilamentMatch, MeshRepairDecision,
+    PaintedMesh, TextureComputeOutcome, TextureImage, TexturePaintingSettings, TexturedMatchState,
+    TexturedMesh,
 };
 
 /// The dialog's compute request (`TexturePainting.cpp:285-429`): pick the

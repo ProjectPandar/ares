@@ -59,7 +59,7 @@ function filamentMap(state: TexturedMatchState | null) {
   if (!state) return map;
   for (const match of state.matches) {
     if (match.filamentIndex === null) continue;
-    const color = state.colors[match.filamentIndex];
+    const color = state.filaments[match.filamentIndex].color;
     map.set(packed(match.clusterColor), [
       Math.round(color[0] * 255),
       Math.round(color[1] * 255),

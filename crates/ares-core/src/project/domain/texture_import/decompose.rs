@@ -12,8 +12,8 @@ use self::recipe::{
 use super::{
     FilamentKind, TexturedMatchState,
     state::{
-        add_entry, compute_delta_e, compute_display_numbers, hex_of_rgb, is_physical,
-        normalize_hex, preset_type,
+        add_entry, assign_display_numbers, compute_delta_e, hex_of_rgb, is_physical, normalize_hex,
+        preset_type,
     },
 };
 use crate::ColorDecomposeMode;
@@ -63,17 +63,14 @@ fn default_options(state: &TexturedMatchState) -> Vec<DecomposeTypeOption> {
     let mut options = Vec::new();
     let mut seen = Vec::new();
     for index in physical_indices(state) {
-        let filament_type = preset_type(state.presets.get(index).map_or("", String::as_str));
+        let filament = &state.filaments[index];
+        let filament_type = preset_type(&filament.preset);
         if seen.contains(&filament_type) {
             continue;
         }
         seen.push(filament_type.clone());
         options.push(DecomposeTypeOption {
-            label: state
-                .names
-                .get(index)
-                .cloned()
-                .unwrap_or_else(|| format!("Filament {}", index + 1)),
+            label: filament.name.clone(),
             filament_type,
             group: "project".to_owned(),
         });
@@ -139,7 +136,7 @@ pub(super) fn add_virtual_physical(
     color_hex: &str,
     dropped: &mut bool,
 ) -> Option<usize> {
-    if state.colors.len() >= MAX_FILAMENTS {
+    if state.filaments.len() >= MAX_FILAMENTS {
         *dropped = true;
         return None;
     }
@@ -163,11 +160,11 @@ pub(super) fn add_virtual_mixed(
         || components.len() != ratios.len()
         || components
             .iter()
-            .any(|&index| index >= state.colors.len() || !is_physical(state.kinds[index]))
+            .any(|&index| !is_physical(state.filaments[index].kind))
     {
         return None;
     }
-    if state.colors.len() >= MAX_FILAMENTS {
+    if state.filaments.len() >= MAX_FILAMENTS {
         *dropped = true;
         return None;
     }
@@ -221,9 +218,10 @@ pub fn apply_decomposed_mixed(
             continue;
         }
         let comp_hex = normalize_hex(&component.color_hex);
-        let existing = (0..state.kinds.len()).find(|&index| {
-            is_physical(state.kinds[index])
-                && normalize_hex(state.hexes.get(index).map_or("", String::as_str)) == comp_hex
+        let existing = (0..state.filaments.len()).find(|&index| {
+            let filament = &state.filaments[index];
+            is_physical(filament.kind)
+                && normalize_hex(&filament.hex) == comp_hex
                 && is_official_basic(state, index)
         });
         let index = match existing {
@@ -254,12 +252,12 @@ pub fn apply_decomposed_mixed(
         return false;
     };
     matching.filament_index = Some(mixed_index);
-    matching.filament_color = state.colors[mixed_index];
+    matching.filament_color = state.filaments[mixed_index].color;
     matching.delta_e = if mixed_index >= state.existing_count {
         0.0
     } else {
         compute_delta_e(matching.cluster_color, matching.filament_color)
     };
-    state.display_numbers = compute_display_numbers(state);
+    assign_display_numbers(state);
     true
 }

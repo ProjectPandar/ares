@@ -114,10 +114,10 @@ impl PlaterSession {
             .ok_or_else(|| SliceError::InvalidInput("No such object".into()))?;
         let slots = self.filament_slots();
         let existing_physical = state
-            .kinds
+            .filaments
             .iter()
             .take(state.existing_count)
-            .filter(|&&kind| kind == FilamentKind::ExistingPhysical)
+            .filter(|filament| filament.kind == FilamentKind::ExistingPhysical)
             .count();
         if state.existing_count > slots.slots.len() {
             return Err(SliceError::InvalidInput(
@@ -128,13 +128,13 @@ impl PlaterSession {
         compact_used_virtual_filaments(&mut state);
         let mut added_filaments = Vec::new();
         let mut new_physical_order = 0usize;
-        let mut dialog_to_final: Vec<Option<usize>> = vec![None; state.kinds.len()];
-        for (index, &kind) in state.kinds.iter().enumerate() {
-            match kind {
+        let mut dialog_to_final: Vec<Option<usize>> = vec![None; state.filaments.len()];
+        for (index, filament) in state.filaments.iter().enumerate() {
+            match filament.kind {
                 FilamentKind::ExistingPhysical => dialog_to_final[index] = Some(index),
                 FilamentKind::ExistingMixed => {}
                 FilamentKind::NewPhysical => {
-                    let hex = &state.hexes[index];
+                    let hex = &filament.hex;
                     self.add_custom_physical_filament(hex)?;
                     added_filaments.push(hex.clone());
                     dialog_to_final[index] = Some(existing_physical + new_physical_order);
@@ -144,25 +144,17 @@ impl PlaterSession {
             }
         }
         let new_physical_count = added_filaments.len();
-        for (index, &kind) in state.kinds.iter().enumerate() {
-            if kind == FilamentKind::ExistingMixed {
+        for (index, filament) in state.filaments.iter().enumerate() {
+            if filament.kind == FilamentKind::ExistingMixed {
                 dialog_to_final[index] = Some(index + new_physical_count);
             }
         }
-        for (index, &kind) in state.kinds.iter().enumerate() {
-            if kind != FilamentKind::NewMixed {
+        for (index, filament) in state.filaments.iter().enumerate() {
+            if filament.kind != FilamentKind::NewMixed {
                 continue;
             }
-            let components = state
-                .mixed_components
-                .get(index)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
-            let ratios = state
-                .mixed_ratios
-                .get(index)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]);
+            let components = filament.components.as_slice();
+            let ratios = filament.ratios.as_slice();
             if components.len() < 2 || components.len() != ratios.len() || components.len() > 3 {
                 continue;
             }
@@ -184,7 +176,7 @@ impl PlaterSession {
             let Some(index) = matching.filament_index else {
                 continue;
             };
-            matching.filament_color = state.colors[index];
+            matching.filament_color = state.filaments[index].color;
             matching.filament_index = dialog_to_final[index];
         }
         let mut color_to_filament: BTreeMap<[u8; 3], i32> = BTreeMap::new();

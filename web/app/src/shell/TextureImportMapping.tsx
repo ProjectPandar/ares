@@ -11,15 +11,14 @@ const KIND_LABELS: [FilamentKind, string][] = [
 ];
 
 function MixedChips({ state, index }: { state: TexturedMatchState; index: number }) {
-  const components = state.mixedComponents[index] ?? [];
-  const ratios = state.mixedRatios[index] ?? [];
+  const { components, ratios } = state.filaments[index];
   return (
     <span className="ti-mixed-chips">
       {components.map((component, position) => (
         <span className="ti-mixed-part" key={`${component}-${position}`}>
           {position > 0 && <span className="ti-mixed-plus">+</span>}
-          <span className="ti-mixed-swatch" style={{ background: state.hexes[component] }}>
-            {state.displayNumbers[component]}
+          <span className="ti-mixed-swatch" style={{ background: state.filaments[component].hex }}>
+            {state.filaments[component].number}
           </span>
           <span>{ratios[position]}%</span>
         </span>
@@ -63,14 +62,17 @@ export function TextureImportMapping({
       window.removeEventListener("keydown", key, true);
     };
   }, [popup]);
-  const canAdd = state.colors.length < 32;
-  const isMixed = (index: number) => state.kinds[index] === "existingMixed" || state.kinds[index] === "newMixed";
+  const canAdd = state.filaments.length < 32;
+  const isMixed = (index: number) => {
+    const kind = state.filaments[index].kind;
+    return kind === "existingMixed" || kind === "newMixed";
+  };
   return (
     <div className="ti-mapping" ref={root}>
       {state.matches.map((match) => {
         const source = shortHex(match.clusterColor);
         const target = match.filamentIndex;
-        const targetHex = target === null ? "#999999" : state.hexes[target];
+        const targetHex = target === null ? "#999999" : state.filaments[target].hex;
         const targetMixed = target !== null && isMixed(target);
         return (
           <div className="ti-mapping-row" key={match.clusterIndex} data-cluster={match.clusterIndex}>
@@ -85,7 +87,7 @@ export function TextureImportMapping({
               type="button"
               className="ti-target"
               disabled={disabled}
-              title={target === null ? "None" : state.names[target]}
+              title={target === null ? "None" : state.filaments[target].name}
               aria-label={`Filament for ${source}`}
               aria-expanded={popup === match.clusterIndex}
               onClick={() => setPopup(popup === match.clusterIndex ? null : match.clusterIndex)}
@@ -95,9 +97,9 @@ export function TextureImportMapping({
               ) : (
                 <>
                   <span className="ti-numbered-swatch" style={{ background: targetHex }}>
-                    {target === null ? 0 : state.displayNumbers[target]}
+                    {target === null ? 0 : state.filaments[target].number}
                   </span>
-                  <span className="ti-target-name">{target === null ? "None" : state.names[target]}</span>
+                  <span className="ti-target-name">{target === null ? "None" : state.filaments[target].name}</span>
                 </>
               )}
               <span aria-hidden="true">⌄</span>
@@ -105,8 +107,8 @@ export function TextureImportMapping({
             {popup === match.clusterIndex && (
               <div className="ti-filament-popup" role="dialog" aria-label="Filament Mapping">
                 {KIND_LABELS.map(([kind, label]) => {
-                  const entries = state.kinds
-                    .map((entryKind, index) => ({ entryKind, index }))
+                  const entries = state.filaments
+                    .map((filament, index) => ({ entryKind: filament.kind, index }))
                     .filter(({ entryKind }) => entryKind === kind);
                   if (!entries.length) return null;
                   return (
@@ -126,10 +128,10 @@ export function TextureImportMapping({
                             <MixedChips state={state} index={index} />
                           ) : (
                             <>
-                              <span className="ti-numbered-swatch" style={{ background: state.hexes[index] }}>
-                                {state.displayNumbers[index]}
+                              <span className="ti-numbered-swatch" style={{ background: state.filaments[index].hex }}>
+                                {state.filaments[index].number}
                               </span>
-                              <span>{state.names[index]}</span>
+                              <span>{state.filaments[index].name}</span>
                             </>
                           )}
                         </button>

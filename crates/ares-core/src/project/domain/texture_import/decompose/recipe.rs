@@ -35,34 +35,32 @@ pub(super) fn material_matches(a: &str, b: &str) -> bool {
 }
 
 pub(super) fn is_official_basic(state: &TexturedMatchState, index: usize) -> bool {
-    if !is_physical(state.kinds[index]) {
+    let filament = &state.filaments[index];
+    if !is_physical(filament.kind) {
         return false;
     }
-    let preset = state.presets.get(index).map_or("", String::as_str);
-    let name = state.names.get(index).map_or("", String::as_str);
-    preset.contains("Bambu PLA Basic")
-        || preset.contains("Bambu PETG Basic")
-        || (state.kinds[index] == FilamentKind::NewPhysical && name.contains("Bambu PLA Basic"))
+    filament.preset.contains("Bambu PLA Basic")
+        || filament.preset.contains("Bambu PETG Basic")
+        || (filament.kind == FilamentKind::NewPhysical && filament.name.contains("Bambu PLA Basic"))
 }
 
 pub(crate) fn is_pla_basic(state: &TexturedMatchState, index: usize) -> bool {
-    let preset = state.presets.get(index).map_or("", String::as_str);
-    let name = state.names.get(index).map_or("", String::as_str);
-    let material = preset_type(preset);
+    let filament = &state.filaments[index];
+    let material = preset_type(&filament.preset);
     material == "PLA Basic"
         || material == "PLA"
-        || name.contains("PLA Basic")
-        || preset_type(name) == "PLA Basic"
+        || filament.name.contains("PLA Basic")
+        || preset_type(&filament.name) == "PLA Basic"
 }
 
 pub(super) fn physical_indices(state: &TexturedMatchState) -> Vec<usize> {
     (0..state.existing_count)
-        .filter(|&index| state.kinds.get(index) == Some(&FilamentKind::ExistingPhysical))
+        .filter(|&index| state.filaments[index].kind == FilamentKind::ExistingPhysical)
         .collect()
 }
 
 pub(super) fn type_of(state: &TexturedMatchState, index: usize) -> String {
-    preset_type(state.presets.get(index).map_or("", String::as_str))
+    preset_type(&state.filaments[index].preset)
 }
 
 fn base_hex(mode: ColorDecomposeMode, base: &str) -> &'static str {
@@ -196,8 +194,8 @@ pub(super) fn material_result(
         .iter()
         .enumerate()
         .map(|(position, &index)| ColorDecomposePhysicalFilament {
-            color_hex: state.hexes[index].clone(),
-            name: state.names[index].clone(),
+            color_hex: state.filaments[index].hex.clone(),
+            name: state.filaments[index].name.clone(),
             material_type: type_of(state, index),
             is_mixed: false,
             filament_index: (position + 1) as u32,
@@ -261,16 +259,17 @@ fn mode_warning(
             continue;
         }
         let comp_hex = normalize_hex(&component.color_hex);
-        let found = (0..state.kinds.len()).any(|index| {
-            is_physical(state.kinds[index])
-                && normalize_hex(state.hexes.get(index).map_or("", String::as_str)) == comp_hex
+        let found = (0..state.filaments.len()).any(|index| {
+            let filament = &state.filaments[index];
+            is_physical(filament.kind)
+                && normalize_hex(&filament.hex) == comp_hex
                 && is_official_basic(state, index)
         });
         if !found {
             missing += 1;
         }
     }
-    let needed = state.colors.len() + missing + 1;
+    let needed = state.filaments.len() + missing + 1;
     if needed <= MAX_FILAMENTS {
         return None;
     }
