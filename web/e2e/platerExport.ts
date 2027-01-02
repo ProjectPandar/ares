@@ -122,7 +122,7 @@ export function withPlaterProjectOptions(
       ...JSON.parse(strFromU8(entries[PROJECT_CONFIG])),
       curr_bed_type,
       extruder_nozzle_stats,
-      ...(tower ?? {}),
+      ...tower,
     }),
   );
   writeFileSync(out, zipSync(entries));

@@ -54,7 +54,7 @@ fn tower(name: &str, settings: &Value) -> String {
 
 #[test]
 fn prime_tower_starts_and_restarts_where_the_window_puts_it() {
-    let vendors = ["OrcaFilamentLibrary", "BBL", "Creality", "FLSun"]
+    let vendors = ["OrcaFilamentLibrary", "BBL", "Creality", "FLSun", "LH"]
         .map(|name| vendor(&repo_root().join(PROFILES), name));
     let catalog = json!({"vendors": vendors, "imports": []}).to_string();
     let cube = std::fs::read(repo_root().join("tests/parity/cube10.stl")).unwrap();
