@@ -2,7 +2,7 @@ use std::io::{Cursor, Read, Write};
 use std::path::PathBuf;
 use std::process::Command;
 
-use ares_core::{PlaterSession, ProjectVolumeType, TextureTarget, TextureView};
+use ares_core::{PaintTool, PlaterSession, ProjectVolumeType, TextureTarget, TextureView};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 const TEMPLATE: &[u8] =
@@ -349,4 +349,74 @@ fn texture_visible_matches_original_facet_lists() {
             );
         }
     }
+}
+
+#[test]
+fn visible_faces_reset_the_live_texture_selector() {
+    let case = parse_case(
+        "case1-front-cube",
+        &std::fs::read(format!(
+            "{}/../../tests/parity/texture-visible/case1-front-cube.bin",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap(),
+    );
+    let mut session = PlaterSession::load(make_3mf(&case)).unwrap();
+    let object_id = session.project().objects()[0].id();
+    let part_id = session.project().objects()[0]
+        .volumes()
+        .iter()
+        .find(|v| v.volume_type() == ProjectVolumeType::ModelPart)
+        .unwrap()
+        .id();
+    session.begin_texture_paint(object_id, 0).unwrap();
+    session
+        .select_texture_visible_faces(
+            TextureTarget {
+                object: object_id,
+                instance: 0,
+                slot: 0,
+            },
+            case.view,
+        )
+        .unwrap();
+    let painted = session
+        .texture_painted_facets((object_id, part_id), 0)
+        .unwrap();
+    assert_eq!(
+        painted.positions.len() / 9,
+        2,
+        "visible faces answer from the live selector"
+    );
+    let (vertices, _) = &case.parts[0];
+    let tri = case.parts[0].1[0];
+    let hit = [
+        (vertices[tri[0] as usize][0]
+            + vertices[tri[1] as usize][0]
+            + vertices[tri[2] as usize][0])
+            / 3.0
+            - 0.5,
+        (vertices[tri[0] as usize][1]
+            + vertices[tri[1] as usize][1]
+            + vertices[tri[2] as usize][1])
+            / 3.0
+            - 0.5,
+        (vertices[tri[0] as usize][2]
+            + vertices[tri[1] as usize][2]
+            + vertices[tri[2] as usize][2])
+            / 3.0
+            - 0.5,
+    ];
+    session
+        .paint_texture_facets((object_id, part_id), 0, (0, hit), (PaintTool::Triangle, 1))
+        .unwrap();
+    session.release_texture_paint(object_id, 0).unwrap();
+    let painted = session
+        .texture_painted_facets((object_id, part_id), 0)
+        .unwrap();
+    assert_eq!(
+        painted.positions.len() / 9,
+        3,
+        "visible faces plus one face press"
+    );
 }
