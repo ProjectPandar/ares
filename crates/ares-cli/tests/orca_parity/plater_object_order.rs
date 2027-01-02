@@ -323,3 +323,54 @@ fn foreign_project_numbers_objects_without_bambu_ids() {
         ]
     );
 }
+
+fn object_uuids(model: &str) -> Vec<(String, String)> {
+    let mut result = Vec::new();
+    let mut rest = model;
+    while let Some(start) = rest.find("<object id=\"") {
+        rest = &rest[start + "<object id=\"".len()..];
+        let (id, after) = rest.split_once('"').unwrap();
+        let uuid_start = after.find("p:UUID=\"").unwrap() + "p:UUID=\"".len();
+        let (uuid, tail) = after[uuid_start..].split_once('"').unwrap();
+        result.push((id.to_owned(), uuid.to_owned()));
+        rest = tail;
+    }
+    result.sort();
+    result
+}
+
+fn triangles(session: &PlaterSession) -> Vec<usize> {
+    session
+        .project()
+        .objects()
+        .iter()
+        .map(|object| {
+            object
+                .volumes()
+                .iter()
+                .map(|volume| volume.mesh().triangles().len())
+                .sum()
+        })
+        .collect()
+}
+
+#[test]
+fn duplicated_plate_saves_the_window_backup_ids_and_keeps_every_mesh() {
+    let expected =
+        std::fs::read(super::repo_root().join(format!("{ROOT}window-duplicate-plate.3mf")))
+            .unwrap();
+    let mut session = load("tests/parity/window-export/two-plates.3mf");
+    session.duplicate_plate().unwrap();
+    let actual = save(&session);
+    assert_eq!(
+        object_uuids(&entry(&actual, "3D/3dmodel.model")),
+        object_uuids(&entry(&expected, "3D/3dmodel.model")),
+        "object ids and UUIDs"
+    );
+    assert_eq!(files(&actual), files(&expected), "mesh member names");
+    let reopened = PlaterSession::load(actual).unwrap();
+    let expected_reopened = PlaterSession::load(expected).unwrap();
+    let counts = triangles(&reopened);
+    assert_eq!(counts, triangles(&expected_reopened), "reopened triangles");
+    assert!(counts.iter().all(|&count| count > 0), "{counts:?}");
+}
