@@ -124,8 +124,7 @@ pub(crate) fn validate_placement(
         .filter(|mode| !mode.is_empty())
         .unwrap_or(IMEX_PRIMARY_MODE);
     let zones = compute_imex_zone_layout(&config, plate_mode, &process_mode, extents);
-    let mut plate_list = validation_plate_list(scene, project, settings, origin, source);
-    plate_list.plates[0].print_sequence = project.saved_plate_sequence(source);
+    let plate_list = validation_plate_list(scene, project, settings, origin, source);
     let plate = plate_notices::collect(plate_notices::CollectInput {
         project,
         scene,
@@ -178,7 +177,6 @@ pub(crate) fn validate_placement(
                 config: &config,
                 plate_keys: &keys,
                 source,
-                print_sequence: plate_list.plates[0].print_sequence,
                 origin,
             },
             &zones,

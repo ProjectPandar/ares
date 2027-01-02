@@ -22,7 +22,7 @@ fn tower_is_printed(
     settings: &ProjectSettings,
     config: &DynamicPrintConfig,
     plate_keys: &[(usize, usize)],
-    sequence: Option<ProcessPrintSequence>,
+    source: usize,
 ) -> bool {
     let mixed = config
         .option("filament_is_mixed")
@@ -39,7 +39,9 @@ fn tower_is_printed(
                 .is_some_and(|placed| placed.printable())
         })
         .count();
-    let sequence = sequence.unwrap_or(settings.process.print.print_sequence);
+    let sequence = project
+        .saved_plate_sequence(source)
+        .unwrap_or(settings.process.print.print_sequence);
     crate::options::project_fdm_normalization::prime_tower_is_printed(
         crate::options::project_fdm_normalization::PrimeTowerPrinted {
             enable_prime_tower: config.option("enable_prime_tower").bool(),
@@ -63,7 +65,6 @@ pub(super) struct TowerContext<'a> {
     pub(super) config: &'a DynamicPrintConfig,
     pub(super) plate_keys: &'a [(usize, usize)],
     pub(super) source: usize,
-    pub(super) print_sequence: Option<ProcessPrintSequence>,
     pub(super) origin: (f64, f64),
 }
 
@@ -76,11 +77,10 @@ pub(super) fn tower_hull(context: &TowerContext<'_>) -> Result<Option<Polygon>, 
         config,
         plate_keys,
         source,
-        print_sequence,
         origin,
         ..
     } = *context;
-    if !tower_is_printed(project, settings, config, plate_keys, print_sequence) {
+    if !tower_is_printed(project, settings, config, plate_keys, source) {
         return Ok(None);
     }
     let mut slots: Vec<u32> = used_filaments.iter().map(|&slot| slot as u32).collect();
