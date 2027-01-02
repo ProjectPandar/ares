@@ -29,6 +29,7 @@ function seedCancel(page: Page) {
           kind === "sliceWithProfiles" ||
           kind === "platerSlice" ||
           kind === "platerSliceWithProfiles" ||
+          kind === "platerSliceWithProfilesHandOver" ||
           kind === "sliceStl"
         )
           starts.push(performance.now());
