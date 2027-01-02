@@ -59,7 +59,7 @@ export type ViewMode = "simple" | "advanced" | "expert";
 export type ClipboardKind = "none" | "objects" | "ranges";
 
 export type SliceState =
-  | { status: "idle" }
+  | { status: "idle"; /** The user stopped the last slice ("Slicing Canceled"). */ canceled?: true }
   // `progress`: the latest status of the running slice (`Plater::priv::on_slicing_update`).
   | { status: "slicing"; startedAt: number; progress?: SlicingStatus }
   | ({ status: "done"; elapsedMs: number } & SliceResult)

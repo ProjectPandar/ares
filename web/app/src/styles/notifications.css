@@ -130,3 +130,61 @@
     min-height: 44px;
   }
 }
+
+.slicing-panel-status .slicing-panel-button {
+  grid-column: 3;
+  grid-row: 1;
+}
+.slicing-panel-end .slicing-panel-button {
+  grid-column: auto;
+  grid-row: auto;
+}
+.slicing-panel-button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.slicing-panel-icon {
+  display: grid;
+  place-items: center;
+}
+.slicing-panel-icon img {
+  grid-area: 1 / 1;
+}
+.slicing-panel-button .hover {
+  display: none;
+}
+.slicing-panel-button:hover .hover,
+.slicing-panel-button:focus-visible .hover {
+  display: block;
+}
+.slicing-panel-button:hover .default,
+.slicing-panel-button:focus-visible .default {
+  display: none;
+}
+.slicing-panel-button .dark {
+  display: none;
+}
+[data-theme="dark"] .slicing-panel-button .light {
+  display: none;
+}
+[data-theme="dark"] .slicing-panel-button .dark {
+  display: block;
+}
+[data-theme="dark"] .slicing-panel-button:hover .dark.hover {
+  display: block;
+}
+[data-theme="dark"] .slicing-panel-button:hover .dark.default {
+  display: none;
+}
+@media (pointer: coarse) {
+  .slicing-panel-button {
+    width: 44px;
+    height: 44px;
+  }
+}
