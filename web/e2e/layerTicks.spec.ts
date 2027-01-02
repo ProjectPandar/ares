@@ -64,7 +64,7 @@ async function previewPlate(page: Page, id: number) {
 }
 
 /** Slices plate 1 alone, exports its G-code, and returns the capture's path and lines. */
-async function slicePlate1(page: Page, work: string) {
+async function slicePlate1(page: Page, work: string, base: "ticks" | "with-tick") {
   await previewPlate(page, 1);
   await action(page, "Slicing options").click();
   await page.getByRole("menuitemradio", { name: "Slice plate" }).click();
@@ -72,7 +72,7 @@ async function slicePlate1(page: Page, work: string) {
   await expect(status(page)).toContainText("Slice complete", { timeout: 300_000 });
   await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
-  expect(download.suggestedFilename()).toMatch(/^ticks_0\.16mm_(?:<1s|\d+[dhms])+_J1\.gcode$/);
+  expect(download.suggestedFilename()).toMatch(new RegExp(`^${base}_0\\.16mm_(\\d+h)?\\d+m\\d+s_J1\\.gcode$`));
   const capture = `${work}${download.suggestedFilename()}`;
   await download.saveAs(capture);
   return { capture, lines: readFileSync(capture, "utf8").split("\n") };
@@ -188,7 +188,7 @@ test("Change Filament adds a filament change at the selected layer of the curren
   // Plater.cpp:8205-8210: a ToolChange invalidates the current plate only.
   expect(await unsliced(page)).toEqual([1]);
 
-  const { capture, lines } = await slicePlate1(page, work);
+  const { capture, lines } = await slicePlate1(page, work, "ticks");
   await expect(marker(page, layer)).toBeVisible();
   await expect(markers(page)).toHaveCount(1);
   const { layer: at, change } = filament2From(lines, z);
@@ -213,7 +213,7 @@ test("a saved filament change shows again, and Delete Filament Change removes it
 
   // Load (bbs_3mf.cpp:3414-3498) keeps the plate's tick; the slider shows it once the plate is sliced.
   await openProject(page, withTick);
-  await slicePlate1(page, work);
+  await slicePlate1(page, work, "with-tick");
   await expect(marker(page, layer)).toBeVisible();
 
   await topThumb(page).focus();
@@ -225,7 +225,7 @@ test("a saved filament change shows again, and Delete Filament Change removes it
   await menuItem(page, "Delete Filament Change").click();
   expect(await unsliced(page)).toEqual([1, 2]);
 
-  const { capture, lines } = await slicePlate1(page, work);
+  const { capture, lines } = await slicePlate1(page, work, "with-tick");
   await expect(markers(page)).toHaveCount(0);
   expect(lines.some((line) => /^T1\b/.test(line))).toBe(false);
 
@@ -239,7 +239,7 @@ test("the delete icon removes the tick at the selected thumb", async ({ page }) 
   test.setTimeout(900_000);
   const work = workDirectory("icon");
   const { layer } = await withFilamentChange(page, work);
-  await slicePlate1(page, work);
+  await slicePlate1(page, work, "ticks");
   await expect(marker(page, layer)).toBeVisible();
 
   const remove = slider(page).getByRole("button", { name: "Delete tick", exact: true });
