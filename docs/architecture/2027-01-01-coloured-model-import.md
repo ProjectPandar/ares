@@ -350,7 +350,6 @@ All decisions stay in core:
 
 The page only renders the core state (`TextureImportMappingPanel`, `TextureImportMapping`,
 `TextureImportDecompose`, `TextureImportDecomposeHost`, `TextureImportColorPicker`). Texts match
-the original literals listed in `~/ares-evidence/worker37/todo823/step6/texts.md`; the original
-window states are pictured in `~/ares-evidence/worker37/todo823/step6/{after-automix,decompose-popup,one-new-mixed}.png`.
+the original literals in `TextureImportDialog.cpp` and `ColorDecomposeDialog.cpp`.
 The browser reference `tests/parity/texture-import/four_colors_automix.3mf` was saved by
 OrcaSlicer 2.5.5 for `two_filaments.3mf` + `four_colors.obj` after CMYW auto-mix and Confirm.
