@@ -5,7 +5,6 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { chooseProjectDrop, pickProjectDrop, projectDropDialog } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 import { openedSelection } from "./selectedPresetLines";
-import { downloadProjectFile } from "./projectDownload";
 import { expectNative } from "./presetDraftNative";
 import { shownTab } from "./shownTab";
 
@@ -291,9 +290,7 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   const gcode = readFileSync(gcodePath);
   const selection = openedSelection(prisms, `${artifacts}selection/`);
   if (selection) {
-    const saved = `${artifacts}saved.3mf`;
-    await downloadProjectFile(page, saved);
-    await expectNative(gcodePath, saved, `${artifacts}expected/`);
+    await expectNative(gcodePath, prisms, `${artifacts}expected/`, selection);
   } else {
     test.info().annotations.push({
       type: "skip",

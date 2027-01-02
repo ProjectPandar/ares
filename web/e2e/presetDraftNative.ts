@@ -13,8 +13,14 @@ import { cstyle, setConfigLine, withGuiProjectOptions, withSelectedPresets } fro
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const CONFIG = "Metadata/project_settings.config";
 
-export async function expectNative(capture: string, saved: string, directory: string) {
-  const selection = nativeSelection(process.env.ARES_ORCA_PRESET_SELECT_BIN!, `${directory}selection/`, saved, ["BBL"]);
+export async function expectNative(
+  capture: string,
+  saved: string,
+  directory: string,
+  provided?: ReturnType<typeof nativeSelection>,
+) {
+  const selection =
+    provided ?? nativeSelection(process.env.ARES_ORCA_PRESET_SELECT_BIN!, `${directory}selection/`, saved, ["BBL"]);
   const full = JSON.parse(selection.full_fff_config) as Record<string, unknown>;
   const entries = unzipSync(readFileSync(saved));
   const savedConfig = JSON.parse(strFromU8(entries[CONFIG]!)) as Record<string, unknown>;
