@@ -82,11 +82,29 @@ export function publishedImport(
   published: boolean,
 ) {
   if (!opened) return null;
+  const previous = useApp.getState();
+  const overlay = publishedDrafts(opened, !published);
+  const edit = published
+    ? {
+        overlay,
+        editedBefore: {
+          process: Object.keys(previous.processDraft).length > 0,
+          printer: Object.keys(previous.printerDraft).length > 0,
+          filaments: Object.fromEntries(
+            opened.filaments.map((filament) => [
+              filament.name,
+              Object.keys(previous.filamentDrafts[filament.name] ?? {}).length > 0,
+            ]),
+          ),
+        },
+      }
+    : null;
   return {
-    presetSelection: publishedSelection(opened, useApp.getState().presetSelection, settings, published),
+    presetSelection: publishedSelection(opened, previous.presetSelection, settings, published),
     compatible: { status: "filtering" as const },
-    ...publishedDrafts(opened, !published),
+    ...overlay,
     publishedOpen: report,
+    publishedEdit: edit,
     ...(report ? { projectName: "Untitled", projectFile: null } : {}),
   };
 }

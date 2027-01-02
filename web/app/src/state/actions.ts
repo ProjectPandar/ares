@@ -265,6 +265,7 @@ export async function newProject() {
     exportError: undefined,
     loadWarning: undefined,
     publishedOpen: null,
+    publishedEdit: null,
     fixModelNotices: [],
     objectInfoLoad: null,
   });

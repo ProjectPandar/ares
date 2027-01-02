@@ -24,7 +24,7 @@ const FilamentDialog = lazy(() => import("./FilamentDialog").then((module) => ({
 
 export function FilamentSection({ settings, openTab }: { settings: ProjectSettings | null; openTab: OpenTab }) {
   const imports = useApp((state) => state.presetImports);
-  const publishedOpen = useApp((state) => Boolean(state.publishedOpen));
+  const publishedEdit = useApp((state) => state.publishedEdit);
   const selection = useApp((state) => state.presetSelection);
   const filamentDrafts = useApp((state) => state.filamentDrafts);
   const compatible = useApp((state) => state.compatible);
@@ -62,15 +62,20 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
   const groups = (slot: number): PresetGroup[] => {
     if (!selection) return projectGroup.presets.length ? [projectGroup] : [{ title: "Project presets", presets }];
     if (compatible?.status !== "done") return projectGroup.presets.length ? [projectGroup] : [];
+    const selected = selection.filaments[slot];
     const base = filamentGroups(
       compatible.presets.filaments.filter((name) => !projectNames.has(name)),
       compatible.filamentInfo,
       user,
       installed,
-      selection.filaments[slot],
+      selected,
       grouping,
     );
-    return projectGroup.presets.length ? [projectGroup, ...base] : base;
+    const all = projectGroup.presets.length ? [projectGroup, ...base] : base;
+    if (selected !== undefined && !projectNames.has(selected) && !compatible.presets.filaments.includes(selected)) {
+      return [...all, { title: "Unsupported presets" as const, presets: [{ name: selected }] }];
+    }
+    return all;
   };
   const run = (edit: FilamentSlotEdit) => {
     setError(undefined);
@@ -161,7 +166,13 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
             <PresetCombo
               label={`Filament ${index + 1} preset`}
               value={shown ? name : ""}
-              changed={shown && !publishedOpen && Object.keys(filamentDrafts[name] ?? {}).length > 0}
+              changed={
+                shown &&
+                Object.keys(filamentDrafts[name] ?? {}).length > 0 &&
+                (!publishedEdit ||
+                  publishedEdit.editedBefore.filaments[name] ||
+                  filamentDrafts[name] !== publishedEdit.overlay.filamentDrafts[name])
+              }
               groups={slotGroups}
               placeholder=""
               searchable={selection !== null}

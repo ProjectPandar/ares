@@ -247,6 +247,15 @@ export interface AppState {
   loadWarning?: string;
   /** The opened published-project report and pending Publish selection (`Plater.cpp:9150-9262,9656-9690`). */
   publishedOpen: PublishedOpenReport | null;
+  /** Published overlay drafts and which boxes were edited before it opened (`Preset.cpp:4124-4129`). */
+  publishedEdit: {
+    overlay: {
+      processDraft: ConfigOverrides;
+      printerDraft: ConfigOverrides;
+      filamentDrafts: Record<string, ConfigOverrides>;
+    };
+    editedBefore: { process: boolean; printer: boolean; filaments: Record<string, boolean> };
+  } | null;
   /** Window STL export notifications (`Plater::export_stl`). */
   exportNotices?: string[];
   /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
@@ -414,6 +423,7 @@ export const useApp = create<AppState>(() => ({
   wipeTowerNotices: [],
   fixModelNotices: [],
   publishedOpen: null,
+  publishedEdit: null,
   objectInfoLoad: null,
   mixedSublayerWarning: false,
   selectedObject: null,
