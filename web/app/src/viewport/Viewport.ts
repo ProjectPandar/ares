@@ -1120,6 +1120,12 @@ export class Viewport {
   setEditedInstance(ref: { object: number; instance: number } | null) {
     this.#measure.setEditedInstance(ref);
   }
+  /** Neutral grey for the edited instance (supports, seam, fuzzy skin, cut); false restores filament colours. */
+  setEditedNeutral(enabled: boolean) {
+    this.#modelMaterials.setNeutral(enabled);
+    this.setSelected(this.#selection.object);
+    this.render();
+  }
   setModelsVisible(visible: boolean) {
     this.#models.visible = visible;
     this.#placeGizmo();

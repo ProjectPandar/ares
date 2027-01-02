@@ -38,6 +38,7 @@ export class ModelMaterials {
   #printVolume: PrintVolume = NO_PRINT_VOLUME;
   #clippingPlanes: THREE.Plane[] = [];
   #cutPlane: { normal: [number, number, number]; offset: number } | null = null;
+  #neutral = false;
 
   setClippingPlane(plane: THREE.Plane | null) {
     this.#clippingPlanes = plane ? [plane] : [];
@@ -47,11 +48,17 @@ export class ModelMaterials {
     }
   }
 
+  /** `GLCanvas3D::toggle_model_objects_visibility`: neutral grey for the non-modifiers of the edited instance. */
+  setNeutral(enabled: boolean) {
+    this.#neutral = enabled;
+  }
+
   get(type: VolumeType, selected: boolean, slot: number) {
     const hex = this.#filaments[slot - 1] ?? this.#filaments[0] ?? parseHex(FALLBACK, FALLBACK);
-    const base = type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
-    const color = renderColor(base, selected);
-    const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}`;
+    const neutral = this.#neutral && type === "ModelPart";
+    const base = neutral ? ([0.8, 0.8, 0.8, 1] as Rgba) : type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
+    const color = renderColor(base, selected && !neutral);
+    const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}:${neutral ? 1 : 0}`;
     const kept = this.#materials.get(key);
     if (kept) {
       kept.uniforms.uniformColor.value.set(...color);
