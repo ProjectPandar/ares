@@ -356,14 +356,59 @@ pub(crate) fn with_edited_profile_source<T>(
             orientation_diagnostic: None,
         });
     }
-    let opened_options = match &input {
-        crate::project_slice::ProjectInput::ImportedThreeMf(_, _, Some(opened)) => {
-            Some(opened.project_options().clone())
-        }
-        _ => None,
-    };
     let selection = selection(selection_json)?;
-    let (mut composed, full_fff_config) = match composition {
+    if matches!(composition, Composition::Gui)
+        && let crate::project_slice::ProjectInput::ImportedThreeMf(
+            _,
+            crate::ThreeMfImportDecision::Project,
+            Some(opened),
+        ) = &input
+    {
+        let chosen = opened.with_names(&catalog, &selection)?;
+        let input = match input {
+            crate::project_slice::ProjectInput::ImportedThreeMf(model, decision, _) => {
+                crate::project_slice::ProjectInput::ImportedThreeMf(model, decision, Some(&chosen))
+            }
+            other => other,
+        };
+        return body(ProjectSource {
+            filename,
+            loaded: None,
+            input,
+            plate,
+            profile: None,
+            refresh: Some(super::ProjectPresetRefresh {
+                source: super::project_refresh::RefreshSource::Catalog {
+                    catalog: &catalog,
+                    skip_modified_gcodes: false,
+                },
+                policy: super::ProjectPresetPolicy::Always,
+                placement,
+                opened: Some(&chosen),
+            }),
+            system_catalog: None,
+            overrides,
+            validate_print: false,
+            validate_post_process: false,
+            validate_config: true,
+            validate_loaded_config: false,
+            skip_modified_gcodes: false,
+            allow_mix_temp: false,
+            cli: false,
+            cli_mixed_filament_checks: false,
+            orient: false,
+            transforms: Vec::new(),
+            upward: None,
+            sliced_plate: None,
+            max_triangle_count: 0,
+            custom_gcodes: None,
+            downward: None,
+            hub_ams: None,
+            edits,
+            orientation_diagnostic: None,
+        });
+    }
+    let (composed, full_fff_config) = match composition {
         Composition::Cli => (catalog.catalog.compose(&selection)?, None),
         Composition::Gui => {
             let (composed, groups) =
@@ -371,13 +416,6 @@ pub(crate) fn with_edited_profile_source<T>(
             (composed, Some(groups))
         }
     };
-    if matches!(composition, Composition::Gui)
-        && let Some(options) = opened_options.as_ref()
-    {
-        for (key, value) in options.entries() {
-            composed.raw.insert(key.clone(), value.clone());
-        }
-    }
     let default_bed_type = Some(
         crate::DefaultBedType(
             composed

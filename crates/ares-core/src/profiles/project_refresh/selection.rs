@@ -53,6 +53,7 @@ pub(crate) fn selection(input: &str) -> Result<Option<ProjectPresetPolicy>, Slic
 
 /// The presets the plater selected when it opened a project: `PresetBundle`'s state after
 /// `load_config_model`, which every later slice reads (`full_config`, Plater.cpp:11438-11442).
+#[derive(Clone)]
 pub(crate) struct OpenedSelection {
     pub(super) raw: ProjectSettingsRaw,
     pub(super) selection: PresetSelection,
@@ -175,8 +176,17 @@ pub(crate) fn select_imported_project_presets(
 }
 
 impl OpenedSelection {
-    pub(crate) fn project_options(&self) -> &ProjectSettingsRaw {
-        &self.project_options
+    pub(crate) fn with_names(
+        &self,
+        catalog: &super::super::project_selection::LoadedCatalog,
+        names: &crate::ProfileSelection,
+    ) -> Result<Self, SliceError> {
+        let selection =
+            super::super::project_selection::with_names(&self.selection, catalog, names)?;
+        Ok(Self {
+            selection,
+            ..self.clone()
+        })
     }
 
     pub(crate) fn apply(

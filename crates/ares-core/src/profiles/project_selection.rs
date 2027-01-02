@@ -53,6 +53,7 @@ pub use collection::{PresetCollectionState, PresetOutcome, PresetRecord};
 pub(in crate::profiles) use collection::{filament_id as published_filament_id, load_config};
 pub use config::PresetConfig;
 pub(in crate::profiles) use explicit::compose as explicit;
+pub(in crate::profiles) use explicit::with_names;
 pub(crate) use groups::FullFffGroups;
 pub(in crate::profiles) use groups::{
     Selected, cli_different_settings, dirty_options, filament_diff, filament_parent,

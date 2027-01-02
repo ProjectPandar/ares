@@ -3,7 +3,7 @@
 //! the project config (4196-4216).
 
 use super::{
-    LoadedCatalog, PresetConfig, PresetRecord,
+    LoadedCatalog, PresetCollectionState, PresetConfig, PresetOutcome, PresetRecord,
     collection::Collection,
     groups::{self, FullFffGroups, Selected},
     preset_editor::{draft, spec},
@@ -160,4 +160,45 @@ fn record<'a>(collection: &'a Collection, name: &str) -> Result<&'a PresetRecord
         .find(name)
         .map(|index| &collection.records[index])
         .ok_or_else(|| SliceError::InvalidInput(format!("preset '{name}' is not loaded")))
+}
+
+/// The opened selection with the user's chosen preset names substituted for the changed ones.
+pub(in crate::profiles) fn with_names(
+    selection: &super::super::PresetSelection,
+    catalog: &LoadedCatalog,
+    names: &ProfileSelection,
+) -> Result<super::super::PresetSelection, SliceError> {
+    let mut chosen = selection.clone();
+    let replace = |state: &mut PresetCollectionState,
+                   kind: ProfileKind,
+                   name: Option<&str>|
+     -> Result<(), SliceError> {
+        let Some(name) = name else { return Ok(()) };
+        if name == state.selected.name {
+            return Ok(());
+        }
+        let collection = catalog.collection(kind)?;
+        let record = record(collection, name)?.clone();
+        state.selected = record.clone();
+        state.edited = record;
+        state.outcome = PresetOutcome::ExistingClean;
+        state.dirty = false;
+        state.modified = false;
+        state.dirty_options.clear();
+        state.records = collection.records.clone();
+        Ok(())
+    };
+    replace(&mut chosen.process, ProfileKind::Process, names.process())?;
+    replace(&mut chosen.printer, ProfileKind::Machine, names.machine())?;
+    for (index, state) in chosen.filaments.iter_mut().enumerate() {
+        replace(
+            state,
+            ProfileKind::Filament,
+            names.filaments().get(index).map(String::as_str),
+        )?;
+    }
+    if let Some(first) = chosen.filaments.first().cloned() {
+        chosen.filament = first;
+    }
+    Ok(chosen)
 }
