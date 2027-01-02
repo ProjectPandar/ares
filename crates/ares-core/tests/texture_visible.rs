@@ -8,9 +8,11 @@ use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 const TEMPLATE: &[u8] =
     include_bytes!("../../../tests/parity/saved-texture-displacement/tex-ref.3mf");
 
+type Part = (Vec<[f32; 3]>, Vec<[u32; 3]>);
+
 struct Case {
     name: &'static str,
-    parts: Vec<(Vec<[f32; 3]>, Vec<[u32; 3]>)>,
+    parts: Vec<Part>,
     eye: [f64; 3],
     forward: [f64; 3],
     ortho: bool,
@@ -91,7 +93,7 @@ fn parse_case(name: &'static str, bytes: &[u8]) -> Case {
     }
 }
 
-fn model_xml(parts: &[(Vec<[f32; 3]>, Vec<[u32; 3]>)]) -> String {
+fn model_xml(parts: &[Part]) -> String {
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"><resources>",
     );
@@ -215,8 +217,8 @@ fn probe_lists(probe: &PathBuf, case: &Case) -> Vec<Vec<u32>> {
 
 fn actual_corners(positions: &[f32]) -> Vec<[u32; 3]> {
     let mut actual = Vec::new();
-    for tri in positions.chunks_exact(9) {
-        for corner in tri.chunks_exact(3) {
+    for tri in positions.as_chunks::<9>().0 {
+        for corner in tri.as_chunks::<3>().0 {
             actual.push([
                 corner[0].to_bits(),
                 corner[1].to_bits(),
@@ -327,7 +329,7 @@ fn texture_visible_matches_original_facet_lists() {
                 case.view,
             )
             .unwrap();
-        for (part_index, (part_id, shift)) in parts.iter().enumerate() {
+        for (part_index, (part_id, _shift)) in parts.iter().enumerate() {
             let painted = session
                 .texture_painted_facets((object_id, *part_id), 0)
                 .unwrap();
