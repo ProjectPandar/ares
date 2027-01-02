@@ -42,6 +42,22 @@ use super::{
     pipeline::{PipelineSink, Stage1Msg},
     spiral_vase,
 };
+use crate::project_slice::perimeters::classic::PreparedPostClassicTraversal;
+
+fn update_layer_object_labels(
+    state: &mut motion::EmitState,
+    traversal: &PreparedPostClassicTraversal,
+    label_inventory: &object::LabelInventory,
+    by_tool: &[(usize, island_visits::InstanceTour)],
+) {
+    if state.tags.is_bbl() && !super::calibration::is_active(traversal) {
+        state.layer_object_labels = label_inventory.layer(
+            by_tool
+                .iter()
+                .flat_map(|(_, tour)| tour.instances.iter().map(|entry| entry.instance.label_id)),
+        );
+    }
+}
 
 pub(super) fn append(
     buffers: PreparedBuffers<'_>,
@@ -246,6 +262,21 @@ pub(super) fn append(
             traversal,
             "No object can be printed. It may be too small.".to_owned(),
         ));
+    }
+
+    if super::calibration::mode(traversal) == crate::CalibMode::PaLine {
+        preamble::emit(&mut startup, state, traversal, metadata, first_layer_bounds)?;
+        sink.send(Stage1Msg::Direct {
+            bytes: std::mem::take(&mut startup),
+            filter_fan: false,
+        });
+        let mut pattern = Vec::new();
+        super::calibration_pa_line::emit(&mut pattern, state, traversal)?;
+        sink.send(Stage1Msg::Direct {
+            bytes: pattern,
+            filter_fan: false,
+        });
+        return Ok(0.0);
     }
 
     let mut active_phase: Option<usize> = None;

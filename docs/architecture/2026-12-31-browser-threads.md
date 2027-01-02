@@ -288,7 +288,7 @@ No release build change yet.
 
 ## One engine per plate (no shared memory)
 
-Prototype: `web/packages/ares-wasm-js/scripts/engine-per-plate-proto.mjs`.
+Prototype: commits c67ab8edb2, f6d9c648da (not merged).
 Engine is the normal engine A (stable toolchain), one dedicated Worker per
 engine. Every Worker receives its own copy of the full project bytes and the
 full system catalog (`system-presets.json`, 22,134,758 bytes) plus the project

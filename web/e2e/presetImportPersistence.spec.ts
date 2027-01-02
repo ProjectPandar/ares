@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { openProject } from "./mixedFilamentProject";
+import { importPresets } from "./importPresets";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/preset-import-persistence/`;
@@ -55,7 +56,7 @@ test("an imported bundle keeps the overwritten value and the deletion across rel
   );
   await openProject(page, cube);
   await expertMode(page);
-  await page.getByTestId("preset-import-input").setInputFiles(bundle);
+  await importPresets(page, bundle);
   await expect
     .poll(
       async () => {

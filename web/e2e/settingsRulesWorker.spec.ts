@@ -100,7 +100,7 @@ test("the next edit recovers after the rules worker errors or panics", async ({ 
   test.setTimeout(300_000);
   await installFaults(page);
   await open(page, patched("worker-error"));
-  await page.waitForTimeout(500);
+  await expect.poll(() => answered(page)).toBeGreaterThan(0);
   const layer = field(page, "layer_height");
   for (const [mode, bad, good] of [
     ["error", "0.11", "0.12"],

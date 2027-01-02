@@ -55,7 +55,7 @@ pub(super) fn append_header(
     }
     output.extend_from_slice(super::processor::TOTAL_LAYER_NUMBER_TAG.as_bytes());
     output.push(b'\n');
-    if tags.is_bbl() {
+    if tags.is_bbl() && !super::calibration::is_active(traversal) {
         output.extend_from_slice(b"; model label id: ");
         for (index, id) in schedule.label_inventory.ids().iter().enumerate() {
             if index != 0 {

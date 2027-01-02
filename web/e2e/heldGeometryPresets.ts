@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { chooseProjectDrop } from "./projectDrop";
+import { importPresets } from "./importPresets";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -52,7 +53,8 @@ export async function openHeldGeometryWithPresets(page: Page) {
       filament_diameter: [1.75],
     },
   ].map((profile) => ({ ...profile, version: "2.5.0.0" }));
-  await page.getByTestId("preset-import-input").setInputFiles(
+  await importPresets(
+    page,
     profiles.map((profile) => ({
       name: `${profile.name}.json`,
       mimeType: "application/json",

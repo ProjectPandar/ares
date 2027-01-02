@@ -12,6 +12,7 @@ pub(crate) use coordinates::selection_frame;
 mod align;
 mod coordinates;
 mod cut;
+mod cut_plane;
 mod handles;
 mod parts;
 mod selection;

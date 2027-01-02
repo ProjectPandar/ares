@@ -13,7 +13,7 @@ const MULTI_BED: &[u8] =
 
 #[tokio::test]
 async fn live_validation_returns_the_slice_validation_warning() {
-    let session = PlaterSession::load(BELT.to_vec()).unwrap();
+    let mut session = PlaterSession::load(BELT.to_vec()).unwrap();
     let overrides = ConfigOverrides::default();
     let live = validate_plater_plate(
         &session,
@@ -27,7 +27,7 @@ async fn live_validation_returns_the_slice_validation_warning() {
     .unwrap();
     assert!(!live.warnings.is_empty());
     let sliced = slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: None,
             overrides: &overrides,
@@ -43,7 +43,7 @@ async fn live_validation_returns_the_slice_validation_warning() {
 
 #[tokio::test]
 async fn live_validation_returns_the_slice_validation_error_and_link() {
-    let session = PlaterSession::load(CANTILEVER.to_vec()).unwrap();
+    let mut session = PlaterSession::load(CANTILEVER.to_vec()).unwrap();
     let overrides = ConfigOverrides::from_json(br#"{"layer_height":"0.9"}"#).unwrap();
     let live = validate_plater_plate(
         &session,
@@ -56,7 +56,7 @@ async fn live_validation_returns_the_slice_validation_error_and_link() {
     .await
     .unwrap_err();
     let sliced = slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: None,
             overrides: &overrides,

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="30mm" viewBox="0 0 100 100">
+  <g transform="translate(10 5) rotate(15 50 50)">
+    <g transform="scale(0.8)">
+      <rect x="10" y="10" width="30" height="20" fill="#123"/>
+      <path d="M50 10 L80 20 L60 50 Z" fill="#456" transform="skewX(10)"/>
+    </g>
+  </g>
+  <path d="M5 5 L20 5 L10 20 Z" fill="#789" transform="matrix(1 0.2 0 1 5 60)"/>
+</svg>

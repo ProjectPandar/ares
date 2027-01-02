@@ -1,11 +1,11 @@
 //! The `IMEXHelpers` the zone layout calls (`libslic3r/IMEXHelpers.cpp`, `.hpp` at v2.5.0-beta
 //! `345efec64`): the mode lookup, the active-tool parsers and the gantry grouping.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::BoundingBoxf3;
-use crate::DynamicPrintConfig;
 use crate::geometry::{Polygon, intersection_polygons_paths};
+use crate::{DynamicPrintConfig, OrcaInt, Transform3d};
 
 /// `MAXIMUM_EXTRUDER_NUMBER` (`libslic3r.h:70`).
 const MAXIMUM_EXTRUDER_NUMBER: i32 = 64;
@@ -165,14 +165,60 @@ pub(crate) fn group_imex_active_tools_by_gantry(
 /// `find_imex_mode(cfg, name).active_tools` (`IMEXHelpers.cpp:648-678`): the mode's
 /// `imex_mode_active_tools` entry, "" when the name is missing or that array is short.
 pub(crate) fn find_imex_mode_active_tools(cfg: &DynamicPrintConfig, name: &str) -> String {
-    let names = cfg.option("imex_mode_names");
-    let tools = cfg.option("imex_mode_active_tools");
+    find_active_tools(
+        cfg.option("imex_mode_names").strings(),
+        cfg.option("imex_mode_active_tools").strings(),
+        name,
+    )
+}
+
+/// The same lookup over the typed printer preset's mode arrays.
+pub(crate) fn find_active_tools(names: &[String], tools: &[String], name: &str) -> String {
     names
-        .strings()
         .iter()
         .position(|candidate| candidate == name)
-        .and_then(|index| tools.strings().get(index).cloned())
+        .and_then(|index| tools.get(index).cloned())
         .unwrap_or_default()
+}
+
+/// `imex_mode_kind` (`IMEXHelpers.cpp:326-343`): Primary, Copy, Mirror or Custom from the
+/// mode's active tools.
+pub(crate) fn imex_mode_kind(active_tools_for_mode: &str) -> ImexModeKind {
+    let primary = imex_primary_tool_for_mode(active_tools_for_mode);
+    let mut roles = BTreeSet::new();
+    for (phys, role) in parse_imex_active_tools(active_tools_for_mode) {
+        if phys != primary && role != ImexRole::Primary {
+            roles.insert(role);
+        }
+    }
+    if roles.is_empty() {
+        ImexModeKind::Primary
+    } else if roles.contains(&ImexRole::Span) {
+        ImexModeKind::Custom
+    } else if roles.contains(&ImexRole::Mirror) {
+        ImexModeKind::Mirror
+    } else {
+        ImexModeKind::Copy
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ImexModeKind {
+    Primary,
+    Copy,
+    Mirror,
+    Custom,
+}
+
+impl ImexModeKind {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Primary => "primary",
+            Self::Copy => "copy",
+            Self::Mirror => "mirror",
+            Self::Custom => "custom",
+        }
+    }
 }
 
 /// `imex_hull_violates_zones` (`IMEXHelpers.cpp:703-712`): whether `hull`, scaled, meets any of
@@ -186,4 +232,104 @@ pub(crate) fn imex_hull_violates_zones(zones: &[BoundingBoxf3], hull: &Polygon) 
             .expect("IMEX zone intersection")
             .is_empty()
     })
+}
+
+/// `IMEX_GHOST_MAX_HEADS` (`PartPlate.hpp:299`): sentinel-encoded ghost heads stop here.
+pub(crate) const IMEX_GHOST_MAX_HEADS: i32 = 256;
+
+/// `ImexMirrorAxis` (`IMEXHelpers.hpp:546-555`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ImexMirrorAxis {
+    X,
+    Y,
+}
+
+/// `imex_mirror_axis_for` (`IMEXHelpers.cpp:553-557`): a mirror on the primary's gantry
+/// reflects in X; one on another gantry reflects in Y.
+pub(crate) fn imex_mirror_axis_for(
+    primary_phys: i32,
+    target_phys: i32,
+    tools_per_gantry: i32,
+) -> ImexMirrorAxis {
+    let tpg = tools_per_gantry.max(1);
+    if target_phys / tpg == primary_phys / tpg {
+        ImexMirrorAxis::X
+    } else {
+        ImexMirrorAxis::Y
+    }
+}
+
+/// `imex_head_transform` (`IMEXHelpers.cpp:559-601`): the world-space head transform for a ghost,
+/// before the instance matrix. Copy translates by `gantry_offset`; Mirror reflects about the zone
+/// boundary on `mirror_axis`; Primary/Span are identity.
+pub(crate) fn imex_head_transform(
+    role: ImexRole,
+    gantry_offset: [f64; 2],
+    primary_zone_center: [f64; 2],
+    mirror_axis: ImexMirrorAxis,
+) -> Transform3d {
+    match role {
+        ImexRole::Primary | ImexRole::Span => Transform3d::IDENTITY,
+        ImexRole::Copy => Transform3d::from_rows([
+            [1.0, 0.0, 0.0, gantry_offset[0]],
+            [0.0, 1.0, 0.0, gantry_offset[1]],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ]),
+        ImexRole::Mirror => {
+            let len2 = gantry_offset[0] * gantry_offset[0] + gantry_offset[1] * gantry_offset[1];
+            if len2 < 1e-12 {
+                return Transform3d::IDENTITY;
+            }
+            match mirror_axis {
+                ImexMirrorAxis::Y => Transform3d::from_rows([
+                    [1.0, 0.0, 0.0, gantry_offset[0]],
+                    [
+                        0.0,
+                        -1.0,
+                        0.0,
+                        2.0 * primary_zone_center[1] + gantry_offset[1],
+                    ],
+                    [0.0, 0.0, 1.0, 0.0],
+                    [0.0, 0.0, 0.0, 1.0],
+                ]),
+                ImexMirrorAxis::X => Transform3d::from_rows([
+                    [
+                        -1.0,
+                        0.0,
+                        0.0,
+                        2.0 * primary_zone_center[0] + gantry_offset[0],
+                    ],
+                    [0.0, 1.0, 0.0, gantry_offset[1]],
+                    [0.0, 0.0, 1.0, 0.0],
+                    [0.0, 0.0, 0.0, 1.0],
+                ]),
+            }
+        }
+    }
+}
+
+/// `first_filament_for_physical_head` (`IMEXHelpers.cpp:188-199`), zero-based; `None` where
+/// the C++ returns -1.
+pub(crate) fn first_filament_for_physical_head(pem: &[OrcaInt], physical: i32) -> Option<usize> {
+    if pem.is_empty() {
+        return (physical == 0).then_some(0);
+    }
+    pem.iter().position(|route| route.0 == physical)
+}
+
+/// `resolve_filament_for_head` (`IMEXHelpers.cpp:531-551`), zero-based: a plate override
+/// outside `pem` falls back to the head's first routed filament.
+pub(crate) fn resolve_filament_for_head(
+    plate_map: &BTreeMap<i32, i32>,
+    pem: &[OrcaInt],
+    physical: i32,
+) -> Option<usize> {
+    if let Some(&slot) = plate_map.get(&physical) {
+        let zero_based = slot - 1;
+        if zero_based >= 0 && (zero_based as usize) < pem.len() {
+            return Some(zero_based as usize);
+        }
+    }
+    first_filament_for_physical_head(pem, physical)
 }

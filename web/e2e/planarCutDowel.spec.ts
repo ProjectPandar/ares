@@ -6,17 +6,34 @@ import { expect, type Page } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
-import { normalize } from "./orcaGcode";
-import { columnMajor, meshSha1, nativeCut, type PublicScene } from "./planarCutOracle";
+import { normalize, WINDOW_AMS_COUNTS } from "./orcaGcode";
+import { columnMajor, meshSha1, type PublicScene } from "./planarCutOracle";
+import { planeRequest, runCut } from "./cutProbe";
 import { orcaPlate, orcaPlateReference } from "./platerOracle";
 
 const root = fileURLToPath(new URL("./plater-session-page", import.meta.url));
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-frustum.3mf", import.meta.url));
 const lanes = ["official", "seeded"] as const;
 const dowel = { center: [136.75, 135], radius: 1.5, depthPerSide: 1.5, radiusTolerance: 0.25, heightTolerance: 0.5 };
+const dowelRequest = planeRequest({
+  plane: { center: [135.5, 136, 5], rotation_degrees: [0, 0, 0] },
+  connectors: [
+    {
+      type: "dowel",
+      style: "prism",
+      shape: "square",
+      position: [1.25, -1, -1],
+      radius: 1.5,
+      height: 1.5,
+      radius_tolerance: 0.25,
+      height_tolerance: 0.5,
+      z_angle: 0,
+    },
+  ],
+});
 
 type Harness = Record<string, (...args: unknown[]) => Promise<unknown>>;
-type NativeObject = ReturnType<typeof nativeCut>["receipt"]["objects"][number];
+type NativeObject = ReturnType<typeof runCut>["receipt"]["objects"][number];
 type Volume = PublicScene["objects"][number]["volumes"][number];
 const call = <T>(page: Page, method: string, ...args: unknown[]) =>
   page.evaluate(([name, values]) => (window as unknown as { plater: Harness }).plater[name](...values), [
@@ -89,21 +106,26 @@ test.afterAll(async () => server?.close());
 
 for (const [member, role] of ["upper", "lower", "pin"].entries()) {
   test(`Planar Cut with a square dowel slices the isolated ${role} like Native`, async ({ page }, info) => {
-    const probe = oraclePath("ARES_ORCA_CUT_DOWEL_BIN", "Orca planar dowel probe", "pinned Cut::perform_with_plane");
+    const probe = oraclePath("ARES_ORCA_CUT_PLANE_BIN", "Orca Cut chain probe", "tools/chain-probe/cut-plane.nix");
     test.skip(probe === null, "Planar dowel probe was not provisioned");
     test.skip(
       lanes.some((lane) => orcaPlateReference(lane) === null),
       "Both OrcaSlicer references are required",
     );
-    const { receipt, project } = nativeCut(probe!, fixture, "square-dowel", info);
-    expect(receipt).toMatchObject({ schema: 7, bed_z: 5, object_count: 3, volume_count: 5 });
+    const { receipt, project } = runCut(probe!, fixture, dowelRequest, info);
+    expect(receipt).toMatchObject({ bed_z: 5, object_count: 3, volume_count: 5 });
     expect(receipt.objects.map(({ volumes }) => volumes.map(({ model_part }) => model_part))).toEqual([
       [true, false],
       [true, false],
       [true],
     ]);
     const memberArchive = `${project}.member-${member}.3mf`;
-    const references = lanes.map((lane) => orcaPlate(memberArchive, 1, lane)!);
+    const references = lanes.map((lane) =>
+      orcaPlate(memberArchive, 1, lane)!.replace(
+        /^; extruder_ams_count = .*$/m,
+        `; extruder_ams_count = ${WINDOW_AMS_COUNTS}`,
+      ),
+    );
     expect(references.every((reference) => reference.includes(";TYPE:Outer wall"))).toBe(true);
     expect(firstDifferentLine(references[0], references[1]), "ordered Native lanes agree").toBeNull();
 

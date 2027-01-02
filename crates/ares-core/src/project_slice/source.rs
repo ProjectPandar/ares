@@ -27,6 +27,8 @@ pub(crate) struct ProjectSource<'a> {
     pub(crate) validate_config: bool,
     /// Include the CLI's positive flow and clearance checks in loaded-config validation.
     pub(crate) validate_loaded_config: bool,
+    /// CLI route with a deferred downward-target load error: stop after config validation.
+    pub(crate) stop_after_validation: bool,
     pub(crate) skip_modified_gcodes: bool,
     pub(crate) orient: bool,
     pub(crate) orientation_diagnostic: Option<crate::OrientationDiagnostic<'a>>,
@@ -179,6 +181,7 @@ impl<'a> From<&'a [u8]> for ProjectSource<'a> {
             cli_mixed_filament_checks: false,
             validate_config: true,
             validate_loaded_config: false,
+            stop_after_validation: false,
             skip_modified_gcodes: false,
             orient: false,
             orientation_diagnostic: None,

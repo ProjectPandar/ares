@@ -18,9 +18,10 @@ import { invalidatedSlices, useApp } from "./store";
 export async function seedNozzleCount() {
   const { plater, printerPanel: panel } = useApp.getState();
   const { volumeTypes } = extruderState();
+  const types = volumeTypes.length ? volumeTypes : (panel?.defaultNozzleVolumeTypes ?? []);
   const state = plater
-    ? await plater.seedNozzleStats(volumeTypes, panel?.options)
-    : panel?.options && (await slicer.printerNozzleCount(panel.options, volumeTypes));
+    ? await plater.seedNozzleStats(types, panel?.options)
+    : panel?.options && (await slicer.printerNozzleCount(panel.options, types));
   if (useApp.getState().plater === plater) useApp.setState({ nozzleCount: state ?? null });
 }
 

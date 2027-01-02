@@ -83,14 +83,14 @@ and part rows when the wasm scene health has `warning`, with the exact
 `warningTooltip` (click repairs that row). `ObjectInfoNotice.tsx` queries
 `objectInfo` and shows the info line plus the clickable ` (Repair)` link when
 open edges remain; after load with no explicit selection it picks the first
-warning object (native selects loaded geometry). `fixModelNotices` shows the
-result message blocks and the painting-removed notice. `state/fixModel.ts`
-takes exactly one undo snapshot named `Repairing model object` before all
-three operations, keeps it for unchanged/failed outcomes as native does,
-refreshes the scene for changed meshes, and maps the wasm result to the
-notifications. The browser has no preference row for `keep_painting` yet, so
-menu calls pass the default false; the wasm API accepts the preference value
-for a later settings row. `web/e2e/fixModel.spec.ts` covers the damaged-model
+warning object (native selects loaded geometry). `state/fixModel.ts` takes exactly one undo snapshot named `Repairing model object` before all three operations, keeps it for unchanged/failed outcomes as
+native does, refreshes the scene for changed meshes, and maps the wasm result to
+the two host notices: `cgalFinishedNotice` (CgalFinished, PrintInfoShort, 5 s)
+and `paintingRemovedNotice` (CustomSupportsAndSeamRemovedAfterRepair, PrintInfo,
+10 s). `web-notifications.md` lists their texts, test ids and close behavior.
+The browser has no preference row for `keep_painting` yet, so menu calls pass
+the default false; the wasm API accepts the preference value for a later
+settings row. `web/e2e/fixModel.spec.ts` covers the damaged-model
 warning/tooltip, info notice, `(Repair)` click, result message, one undo row,
 object menu Fix Model, plate menu Fix All/Fix All Plates and multi-selection
 Fix Model; fixtures are saved by 2.5.5 under `tests/parity/fix-model/`.

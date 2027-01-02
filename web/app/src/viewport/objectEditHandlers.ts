@@ -27,6 +27,8 @@ export function instanceEditHandlers(select: (object: number) => void): EditHand
       state: () => {
         const { scene, filamentSelection } = useApp.getState();
         const state = selectionTransform(scene, filamentSelection);
+        // Multi-copy objects and parts use the shared selection frame (GizmoObjectManipulation.cpp:115-200);
+        // one full instance keeps the single-instance handles and Object frame.
         return state && !state.single ? { mode: state.mode, keys: state.keys, single: state.single } : null;
       },
       geometry: (keys, coordinates) => useApp.getState().plater!.selectionGeometry(keys, coordinates),

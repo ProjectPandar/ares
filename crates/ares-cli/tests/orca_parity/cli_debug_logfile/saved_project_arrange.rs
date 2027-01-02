@@ -116,7 +116,7 @@ fn compare(runner: &OrcaRunner, fixture: &str, flags: &[&str]) {
         let work = root.join(side);
         let cwd = work.join("cwd");
         let tmp = work.join("tmp");
-        let appdir = work.join("app");
+        let appdir = crate::orca_job_appdir::job_appdir(work.join("app"));
         fs::create_dir_all(cwd.join("out")).unwrap();
         fs::create_dir_all(&tmp).unwrap();
         fs::write(cwd.join("input.3mf"), &bytes).unwrap();

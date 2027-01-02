@@ -50,10 +50,14 @@ fn resolve_key(
     key: &str,
     lookup: impl FnOnce(&str) -> Option<RawConfigValue>,
 ) -> Result<(String, RawConfigValue), SliceError> {
-    let value = match lookup(key) {
+    let mut value = match lookup(key) {
         Some(value) if option_definition(key).is_some() => value,
         _ => default_value(key)?.ok_or_else(|| invalid(format!("unknown option '{key}'")))?,
     };
+    if matches!(value, RawConfigValue::List(_)) {
+        crate::options::json_deserialize::normalize_authored_preset_vector(key, &mut value)
+            .map_err(SliceError::InvalidInput)?;
+    }
     Ok((key.to_owned(), value))
 }
 

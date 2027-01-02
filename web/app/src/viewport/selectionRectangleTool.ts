@@ -10,7 +10,7 @@ import {
 
 export type SelectionRectangleFinalize = (
   hits: RectangleHit[],
-  options: { volumeMode: boolean; ctrl: boolean },
+  options: { volumeMode: boolean; ctrl: boolean; click?: boolean },
 ) => void;
 
 /**
@@ -110,7 +110,8 @@ export class SelectionRectangleTool {
         this.#render();
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (event.shiftKey) this.#finish(rectangle, cmdDown(event));
+        if (event.shiftKey)
+          this.#finish(rectangle, cmdDown(event), rectangle.x0 === rectangle.x1 && rectangle.y0 === rectangle.y1);
       },
       { capture: true, signal },
     );
@@ -142,9 +143,9 @@ export class SelectionRectangleTool {
     );
   }
 
-  #finish(rectangle: SelectionRectangle, ctrl: boolean) {
+  #finish(rectangle: SelectionRectangle, ctrl: boolean, click = false) {
     const hits = pickRectangle(this.#renderer, this.#camera, this.#models, this.#canvas, rectangle);
-    this.#finalize(hits, { volumeMode: this.#volumeMode, ctrl });
+    this.#finalize(hits, { volumeMode: this.#volumeMode, ctrl, click });
   }
 
   clear() {

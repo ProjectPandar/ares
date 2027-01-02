@@ -20,7 +20,12 @@ export function FilamentAssignment({
   const names = activeFilamentNames(selection, scene);
   const swatches = slotColours(selection, settings, scene?.filamentSlots);
   if (!available || names.length < 2) return null;
-  if (targets.every(({ instance, object }) => instance !== undefined && object === targets[0].object)) return null;
+  if (
+    targets.every(
+      ({ instance, object, volume }) => instance !== undefined && volume === undefined && object === targets[0].object,
+    )
+  )
+    return null;
   const volumes = targets.map(({ object, volume }) =>
     scene?.objects.find(({ id }) => id === object)?.volumes.find(({ id }) => id === volume),
   );

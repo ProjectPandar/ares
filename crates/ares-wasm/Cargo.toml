@@ -26,6 +26,10 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 tokio = { workspace = true }
 tempfile = { workspace = true }
 
+[[test]]
+name = "mesh_boolean"
+path = "tests/mesh_boolean.rs"
+
 [features]
 # Exports panicProbe(), which the plater session's sliceWithProfilesProcessed calls first: the
 # deterministic panic of the web E2E probe wasm. The shipped wasm is built without it.
@@ -52,6 +56,10 @@ name = "encode_roundtrip"
 path = "tests/encode_roundtrip.rs"
 
 [[test]]
+name = "bed_assets"
+path = "tests/bed_assets.rs"
+
+[[test]]
 name = "assemble_tool"
 path = "tests/assemble_tool.rs"
 
@@ -66,6 +74,14 @@ path = "tests/settings_search.rs"
 [[test]]
 name = "center_of_mass_markers"
 path = "tests/center_of_mass_markers.rs"
+
+[[test]]
+name = "bed_shape"
+path = "tests/bed_shape.rs"
+
+[[test]]
+name = "layer_height_flags"
+path = "tests/layer_height_flags.rs"
 
 [[test]]
 name = "sinking_contour"

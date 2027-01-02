@@ -3,9 +3,13 @@ import { useEffect, useId, useState } from "react";
 import { eraseAllPaint, type PaintTool, useColorBrush } from "../state/colorPainting";
 import { applyGapFill, useGapFill } from "../state/gapFill";
 import { activeFilamentNames, remapFilaments } from "../state/filamentAssignment";
-import { slotColours, swatchStyle } from "../state/filamentColours";
+import { slotColours } from "../state/filamentColours";
 import { useApp } from "../state/store";
 import { showToolError } from "../state/toolError";
+import { PaintActions } from "./PaintActions";
+import { PaintTools, type PaintToolEntry } from "./PaintTools";
+import { FilamentsRow, RemapSection } from "./ColorPaintingRows";
+import { colorShortcuts } from "./paintShortcuts";
 import { usePaintTool } from "./usePaintTool";
 import "./colorPainting.css";
 
@@ -16,20 +20,171 @@ const limitNotice = (count: number) =>
 const EXTRUDERS_LIMIT = 32;
 
 /** The tool row (`GLGizmoMmuSegmentation.cpp:507-553`). */
-const TOOLS: [name: string, tool: PaintTool][] = [
-  ["Circle", "circle"],
-  ["Sphere", "sphere"],
-  ["Triangle", "triangle"],
-  ["Height Range", "heightRange"],
-  ["Fill", "fill"],
-  ["Gap Fill", "gapFill"],
+const TOOLS: PaintToolEntry<PaintTool>[] = [
+  { name: "Circle", tool: "circle", icon: "circle_paint" },
+  { name: "Sphere", tool: "sphere", icon: "toolbar_modifier_sphere" },
+  { name: "Triangle", tool: "triangle", icon: "triangle_paint" },
+  { name: "Height Range", tool: "heightRange", icon: "height_range" },
+  { name: "Fill", tool: "fill", icon: "fill_paint" },
+  { name: "Gap Fill", tool: "gapFill", icon: "gap_fill" },
 ];
 
+function PaintSlider({
+  label,
+  min,
+  max,
+  step,
+  value,
+  display,
+  onChange,
+}: {
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  display: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="paint-slider">
+      <span>{label}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+      <span>{display}</span>
+    </label>
+  );
+}
+
+function PaintChecks() {
+  const brush = useColorBrush();
+  return (
+    <div className="paint-checks">
+      <label>
+        <input
+          type="checkbox"
+          checked={brush.verticalOnly}
+          onChange={(event) =>
+            useColorBrush.setState({
+              verticalOnly: event.target.checked,
+              horizontalOnly: event.target.checked ? false : brush.horizontalOnly,
+            })
+          }
+        />
+        Vertical
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={brush.horizontalOnly}
+          onChange={(event) =>
+            useColorBrush.setState({
+              horizontalOnly: event.target.checked,
+              verticalOnly: event.target.checked ? false : brush.verticalOnly,
+            })
+          }
+        />
+        Horizontal
+      </label>
+    </div>
+  );
+}
+
+function ToolValues({
+  object,
+  slicing,
+  run,
+}: {
+  object: SceneObject;
+  slicing: boolean;
+  run: (work: Promise<unknown>) => void;
+}) {
+  const brush = useColorBrush();
+  const area = useGapFill((state) => state.gapArea);
+  const setBrush = useColorBrush.setState;
+  const isBrush = brush.tool === "circle" || brush.tool === "sphere";
+  return (
+    <>
+      {isBrush && (
+        <PaintSlider
+          label="Brush size"
+          min={0.1}
+          max={8}
+          step={0.1}
+          value={brush.radius}
+          display={brush.radius.toFixed(2)}
+          onChange={(radius) => setBrush({ radius })}
+        />
+      )}
+      {(isBrush || brush.tool === "triangle") && <PaintChecks />}
+      {brush.tool === "fill" && (
+        <>
+          {brush.edgeDetection && (
+            <PaintSlider
+              label="Smart fill angle"
+              min={0}
+              max={90}
+              step={1}
+              value={brush.smartFillAngle}
+              display={`${Math.round(brush.smartFillAngle)}°`}
+              onChange={(smartFillAngle) => setBrush({ smartFillAngle })}
+            />
+          )}
+          <label className="paint-check">
+            <input
+              type="checkbox"
+              checked={brush.edgeDetection}
+              onChange={(event) => setBrush({ edgeDetection: event.target.checked })}
+            />
+            Edge detection
+          </label>
+        </>
+      )}
+      {brush.tool === "heightRange" && (
+        <PaintSlider
+          label="Height range:"
+          min={0.1}
+          max={8}
+          step={0.2}
+          value={brush.height}
+          display={brush.height.toFixed(2)}
+          onChange={(height) => setBrush({ height })}
+        />
+      )}
+      {brush.tool === "gapFill" && (
+        <>
+          <PaintSlider
+            label="Gap area:"
+            min={0}
+            max={5}
+            step={0.2}
+            value={area}
+            display={area.toFixed(2)}
+            onChange={(gapArea) => useGapFill.setState({ gapArea })}
+          />
+          <button
+            type="button"
+            className="button"
+            disabled={slicing}
+            onClick={() => run(applyGapFill(object.id, "color"))}
+          >
+            Apply
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
 /**
- * GLGizmoMmuSegmentation's window: the Filaments row (GLGizmoMmuSegmentation.cpp:440-466), the tool row, Erase all
- * (:666-683) and the "Remap filaments" node (GLGizmoMmuSegmentation.cpp:470-500): the selected object's used
- * filaments (`update_used_filaments`, :978-1004), each opening a "To:" popup of every filament
- * (`render_filament_remap_ui`, :1006-1096), and Remap and Reset over the remap table.
+ * GLGizmoMmuSegmentation's window: Filaments, Remap filaments, Tool type, the active tool's value rows,
+ * the separator and the shared Erase all / Done bottom row (`GLGizmoMmuSegmentation.cpp:440-695`).
  */
 export function ColorPaintingPanel({ object, onClose }: { object: SceneObject; onClose: () => void }) {
   const selection = useApp((state) => state.presetSelection);
@@ -37,23 +192,19 @@ export function ColorPaintingPanel({ object, onClose }: { object: SceneObject; o
   const slicing = useApp((state) => state.slice.status === "slicing");
   const titleId = useId();
   const swatches = slotColours(selection, scene?.settings ?? null, scene?.filamentSlots);
-  // `init_extruders_data` (:110-123): the identity table, one entry per filament, capped at `EXTRUDERS_LIMIT`
-  // in the Filaments row, remap sources and destinations (`:440-466`, `:1006-1096`).
   const filamentCount = activeFilamentNames(selection, scene).length;
   const identity = [...Array(Math.min(filamentCount, EXTRUDERS_LIMIT)).keys()].map((index) => index + 1);
   const [table, setTable] = useState(identity);
   const targets = table.length === identity.length ? table : identity;
   const [open, setOpen] = useState<number | null>(null);
-  const mapping = targets.some((target, index) => target !== index + 1);
-  const brush = useColorBrush();
-  const gapArea = useGapFill((state) => state.gapArea);
+  const filament = useColorBrush((state) => state.filament);
+  const selectedTool = useColorBrush((state) => state.tool);
   usePaintTool(object.id, "color", onClose);
   const run = (work: Promise<unknown>) => void work.catch(showToolError);
-  // `init_extruders_data` (v2.5.5 `6adcdcb1`): keep the selected filament while it is in range; reset to the first
-  // when a filament or mixed slot list change removes it.
+  const used = object.usedFilaments.filter((item) => item <= EXTRUDERS_LIMIT);
   useEffect(() => {
-    if (brush.filament > filamentCount) useColorBrush.setState({ filament: 1 });
-  }, [brush.filament, filamentCount]);
+    if (filament > filamentCount) useColorBrush.setState({ filament: 1 });
+  }, [filament, filamentCount]);
   return (
     <section className="popup color-painting" aria-labelledby={titleId}>
       <header className="dialog-header">
@@ -67,218 +218,44 @@ export function ColorPaintingPanel({ object, onClose }: { object: SceneObject; o
             {limitNotice(EXTRUDERS_LIMIT)}
           </p>
         )}
-        <div className="paint-filaments" role="group" aria-label="Filaments">
-          {identity.map((filament) => (
-            <button
-              key={filament}
-              type="button"
-              className="filament-swatch"
-              aria-label={`Filament ${filament}`}
-              aria-pressed={brush.filament === filament}
-              style={swatchStyle(swatches[filament - 1])}
-              onClick={() => useColorBrush.setState({ filament })}
-            >
-              {filament}
-            </button>
-          ))}
-        </div>
-        <div className="paint-tools" role="group" aria-label="Tool type">
-          {TOOLS.map(([name, tool]) => (
-            <button
-              key={name}
-              type="button"
-              className="button"
-              aria-pressed={brush.tool === tool}
-              onClick={() => useColorBrush.setState({ tool })}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-        {(brush.tool === "circle" || brush.tool === "sphere") && (
-          <label className="paint-slider">
-            <span>Brush size</span>
-            <input
-              type="range"
-              min="0.1"
-              max="8"
-              step="0.1"
-              value={brush.radius}
-              onChange={(event) => useColorBrush.setState({ radius: Number(event.target.value) })}
-            />
-            <span>{brush.radius.toFixed(2)}</span>
-          </label>
-        )}
-        {(brush.tool === "circle" || brush.tool === "sphere" || brush.tool === "triangle") && (
-          <div className="paint-checks">
-            <label>
-              <input
-                type="checkbox"
-                checked={brush.verticalOnly}
-                onChange={(event) =>
-                  useColorBrush.setState({
-                    verticalOnly: event.target.checked,
-                    horizontalOnly: event.target.checked ? false : brush.horizontalOnly,
-                  })
-                }
-              />
-              Vertical
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={brush.horizontalOnly}
-                onChange={(event) =>
-                  useColorBrush.setState({
-                    horizontalOnly: event.target.checked,
-                    verticalOnly: event.target.checked ? false : brush.verticalOnly,
-                  })
-                }
-              />
-              Horizontal
-            </label>
-          </div>
-        )}
-        {brush.tool === "fill" && (
-          <>
-            <label className="paint-check">
-              <input
-                type="checkbox"
-                checked={brush.edgeDetection}
-                onChange={(event) => useColorBrush.setState({ edgeDetection: event.target.checked })}
-              />
-              Edge detection
-            </label>
-            {brush.edgeDetection && (
-              <label className="paint-slider">
-                <span>Smart fill angle</span>
-                <input
-                  type="range"
-                  min="0"
-                  max="90"
-                  step="1"
-                  value={brush.smartFillAngle}
-                  onChange={(event) => useColorBrush.setState({ smartFillAngle: Number(event.target.value) })}
-                />
-                <span>{Math.round(brush.smartFillAngle)}°</span>
-              </label>
-            )}
-          </>
-        )}
-        {brush.tool === "heightRange" && (
-          <label className="paint-slider">
-            <span>Height range</span>
-            <input
-              type="range"
-              min="0.1"
-              max="8"
-              step="0.2"
-              value={brush.height}
-              onChange={(event) => useColorBrush.setState({ height: Number(event.target.value) })}
-            />
-            <span>{brush.height.toFixed(2)}</span>
-          </label>
-        )}
-        {brush.tool === "gapFill" && (
-          <>
-            <label className="paint-slider">
-              <span>Gap area</span>
-              <input
-                type="range"
-                min="0"
-                max="5"
-                step="0.2"
-                value={gapArea}
-                onChange={(event) => useGapFill.setState({ gapArea: Number(event.target.value) })}
-              />
-              <span>{gapArea.toFixed(2)}</span>
-            </label>
-            <button
-              type="button"
-              className="button"
-              disabled={slicing}
-              onClick={() => run(applyGapFill(object.id, "color"))}
-            >
-              Apply
-            </button>
-          </>
-        )}
-        <button
-          type="button"
-          className="button"
-          disabled={!object.painted.color || slicing}
-          onClick={() => run(eraseAllPaint(object.id))}
-        >
-          Erase all
-        </button>
-        <details aria-label="Remap filaments">
-          <summary>Remap filaments</summary>
-          <ul className="remap-filaments">
-            {object.usedFilaments
-              .filter((filament) => filament <= EXTRUDERS_LIMIT)
-              .map((filament) => {
-                const to = targets[filament - 1];
-                return (
-                  <li key={filament}>
-                    <button
-                      type="button"
-                      className="filament-swatch"
-                      aria-label={`Filament ${filament}`}
-                      aria-expanded={open === filament}
-                      title={to === filament ? undefined : `${filament} >> ${to}`}
-                      style={swatchStyle(swatches[filament - 1])}
-                      onClick={() => setOpen(open === filament ? null : filament)}
-                    >
-                      {filament}
-                      {to !== filament && (
-                        <span className="remap-bubble" style={swatchStyle(swatches[to - 1])} aria-hidden="true" />
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-          </ul>
-          <div className="remap-actions">
-            <button
-              type="button"
-              className="button"
-              disabled={!mapping || slicing}
-              onClick={() => {
-                // The table returns to the identity after Remap (:485-489).
-                setTable(identity);
-                run(remapFilaments(object.id, targets));
-              }}
-            >
-              Remap
-            </button>
-            {mapping && (
-              <button type="button" className="button" onClick={() => setTable(identity)}>
-                Reset
-              </button>
-            )}
-          </div>
-        </details>
-        {open !== null && (
-          <div className="remap-targets" role="group" aria-label="To:">
-            <span>To:</span>
-            {identity.map((to) => (
-              <button
-                key={to}
-                type="button"
-                className="filament-swatch"
-                aria-label={`Filament ${to}`}
-                aria-pressed={targets[open - 1] === to}
-                style={swatchStyle(swatches[to - 1])}
-                onClick={() => {
-                  setTable(targets.with(open - 1, to));
-                  setOpen(null);
-                }}
-              >
-                {to}
-              </button>
-            ))}
-          </div>
-        )}
+        <FilamentsRow
+          identity={identity}
+          swatches={swatches}
+          selected={filament}
+          onSelect={(index) => useColorBrush.setState({ filament: index })}
+        />
+        <RemapSection
+          used={used}
+          identity={identity}
+          targets={targets}
+          swatches={swatches}
+          open={open}
+          setOpen={setOpen}
+          slicing={slicing}
+          onRemap={() => {
+            setOpen(null);
+            setTable(identity);
+            run(remapFilaments(object.id, targets));
+          }}
+          onReset={() => {
+            setOpen(null);
+            setTable(identity);
+          }}
+          onPick={(from, to) => {
+            setTable(targets.with(from - 1, to));
+            setOpen(null);
+          }}
+        />
+        <div className="paint-label">Tool type</div>
+        <PaintTools tools={TOOLS} selected={selectedTool} onSelect={(next) => useColorBrush.setState({ tool: next })} />
+        <ToolValues object={object} slicing={slicing} run={run} />
+        <hr className="paint-separator" />
+        <PaintActions
+          onClose={onClose}
+          erase={() => run(eraseAllPaint(object.id))}
+          eraseDisabled={!object.painted.color || slicing}
+          shortcuts={colorShortcuts(selectedTool)}
+        />
       </div>
     </section>
   );

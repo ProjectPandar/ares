@@ -70,6 +70,31 @@ test("A/B/A edits the A slots only and matches Native --slice 0 on the saved pro
   await expectNative(capture, saved, work);
 });
 
+test("editing the density in slots 2 and 3 writes the whole vector of each preset", async ({ page }) => {
+  test.setTimeout(600_000);
+  mkdirSync(artifacts, { recursive: true });
+  const work = `${artifacts}aba23/`;
+  mkdirSync(work, { recursive: true });
+  const input = `${work}input.3mf`;
+  const entries = unzipSync(readFileSync(`${root}tests/parity/mixed-filament-runtime/physical-control.3mf`));
+  const config = JSON.parse(strFromU8(entries[CONFIG])) as Record<string, unknown>;
+  config.filament_settings_id = ["Bambu PLA Basic @BBL X1C", "Bambu PLA Matte @BBL X1C", "Bambu PLA Basic @BBL X1C"];
+  entries[CONFIG] = strToU8(JSON.stringify(config, null, 4));
+  writeFileSync(input, zipSync(entries));
+  await openProject(page, input);
+  await expertMode(page);
+  await editDensity(page, 2, "1.4");
+  await editDensity(page, 3, "1.37");
+  const saved = `${work}saved.3mf`;
+  const savedConfig = await saveProject(page, saved);
+  expect(savedConfig.filament_density).toEqual(["1.37", "1.4", "1.37"]);
+  await openProject(page, saved);
+  const capture = `${work}plate_1.gcode`;
+  const gcode = await slicePlate(page, capture);
+  expect(densityLine(gcode)).toBe("1.37,1.4,1.37");
+  await expectNative(capture, saved, work);
+});
+
 test("H2D edits each filament preset separately and matches Native --slice 0 on the saved project", async ({
   page,
 }) => {

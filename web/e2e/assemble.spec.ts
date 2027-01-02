@@ -24,6 +24,16 @@ const panel = (page: Parameters<typeof measurePanel>[0]) => page.getByRole("regi
 const selection = (page: Parameters<typeof measureSelection>[0], index: 0 | 1) =>
   panel(page).locator(".measure-selection-value").nth(index);
 
+const rounded = (value: number) => Number(value.toFixed(2));
+
+/** The moved cube's world matrix (the copy with the largest X; Group operations owns the panel). */
+async function cubeTranslation(page: Parameters<typeof uiProbe>[0]) {
+  const matrices = (await uiProbe(page)).objects.flatMap((object) =>
+    object.instances.map((instance) => instance.matrix),
+  );
+  return matrices.reduce((best, matrix) => (matrix[12] > best[12] ? matrix : best));
+}
+
 async function saveProject(page: Parameters<typeof panel>[0], path: string) {
   await downloadProjectFile(page, path);
 }
@@ -70,6 +80,10 @@ test("Assemble opens with Y, picks two faces, applies a face action, saves, undo
   await expect(center).toBeEnabled();
   await center.click();
   await poll(() => cubeAt(page)).toEqual(["112.92", "110.00", "5.00"]);
+  await expect.poll(async () => (await cubeTranslation(page))[12]).toBeGreaterThan(111);
+  expect(rounded((await cubeTranslation(page))[12])).toBe(112.92);
+  expect(rounded((await cubeTranslation(page))[13])).toBe(110);
+  expect(rounded((await cubeTranslation(page))[14])).toBe(5);
 
   const saved = testInfo.outputPath("assembled.3mf");
   await saveProject(page, saved);
@@ -80,6 +94,9 @@ test("Assemble opens with Y, picks two faces, applies a face action, saves, undo
 
   await page.keyboard.press("ControlOrMeta+z");
   await poll(() => cubeAt(page)).toEqual(["140.00", "110.00", "5.00"]);
+  expect(rounded((await cubeTranslation(page))[12])).toBe(140);
+  expect(rounded((await cubeTranslation(page))[13])).toBe(110);
+  expect(rounded((await cubeTranslation(page))[14])).toBe(5);
   const undone = testInfo.outputPath("undone.3mf");
   await saveProject(page, undone);
   const restored = savedCubeTransform(undone);
@@ -89,6 +106,7 @@ test("Assemble opens with Y, picks two faces, applies a face action, saves, undo
 
   await page.keyboard.press("ControlOrMeta+y");
   await poll(() => cubeAt(page)).toEqual(["112.92", "110.00", "5.00"]);
+  expect(rounded((await cubeTranslation(page))[12])).toBe(112.92);
   await panel(page).getByRole("button", { name: "Done", exact: true }).click();
   await expect(panel(page)).toHaveCount(0);
 });
@@ -117,7 +135,7 @@ async function shiftPoint(page: Parameters<typeof clickWorld>[0], point: [number
   const [x, y] = await screenPoint(page, point);
   await page.keyboard.down("Shift");
   await page.mouse.move(x, y);
-  await page.waitForTimeout(150);
+  await poll(async () => (await panel(page).getAttribute("data-measure-point")) ?? "").not.toBe("");
   await page.mouse.down();
   await page.mouse.up();
   await page.keyboard.up("Shift");
@@ -142,6 +160,9 @@ test("Assemble fields ignore an unchanged blur and X/Y/Z refresh after move and 
   await parallel.focus();
   await page.keyboard.press("Tab");
   await poll(() => cubeAt(page)).toEqual(["140.00", "110.00", "5.00"]);
+  expect(rounded((await cubeTranslation(page))[12])).toBe(140);
+  expect(rounded((await cubeTranslation(page))[13])).toBe(110);
+  expect(rounded((await cubeTranslation(page))[14])).toBe(5);
 
   await panel(page).getByRole("combobox", { name: "Mode", exact: true }).selectOption("point");
   await shiftPoint(page, D_TOP);
@@ -154,12 +175,15 @@ test("Assemble fields ignore an unchanged blur and X/Y/Z refresh after move and 
   await x.focus();
   await page.keyboard.press("Tab");
   await poll(() => cubeAt(page)).toEqual(["140.00", "110.00", "5.00"]);
+  expect(rounded((await cubeTranslation(page))[12])).toBe(140);
   await x.fill("30");
   await x.press("Enter");
   await poll(() => cubeAt(page)).toEqual(["142.00", "110.00", "5.00"]);
+  await expect.poll(async () => rounded((await cubeTranslation(page))[12])).toBe(142);
   await expect(x).toHaveValue("30.00");
   await page.keyboard.press("ControlOrMeta+z");
   await poll(() => cubeAt(page)).toEqual(["140.00", "110.00", "5.00"]);
+  await expect.poll(async () => rounded((await cubeTranslation(page))[12])).toBe(140);
   await poll(() => selection(page, 0).textContent()).toBe("None");
   await shiftPoint(page, D_TOP);
   await poll(() => selection(page, 0).textContent()).toBe("Point on plane");

@@ -92,7 +92,7 @@ pub(super) fn run(label: &str, settings: Value, moved: bool) {
     let native = super::native(&runner, label, &positioned);
     let api = runtime
         .block_on(ares_core::slice_plater_with_profiles(
-            &session,
+            &mut session,
             super::request(&presets, &overrides),
             false,
             GenerationMetadata::deterministic(2026, 8, 27, 0, 0, 0),

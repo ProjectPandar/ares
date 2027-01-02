@@ -186,7 +186,7 @@ pub(super) fn native_outcome(path: &Path, plate: u32) -> Option<NativeOutcome> {
         .keep();
     let cwd = root.join("cwd");
     std::fs::create_dir_all(cwd.join("out")).unwrap();
-    let appdir = root.join("app");
+    let appdir = crate::orca_job_appdir::job_appdir(root.join("app"));
     let mut command = Command::new(&bin);
     command
         .current_dir(&cwd)

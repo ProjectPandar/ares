@@ -126,7 +126,7 @@ fn plater_fill_bed_with_instances_fills_the_current_plate_like_native() {
     assert_eq!(unique.len(), ids.len());
     assert_eq!(session.plates()[0].instances.len(), EXPECTED_TOTAL);
     assert_grid_fill(&session, [0.0, 0.0], EXPECTED_TOTAL);
-    assert_plate_like_native("fill-bed-instances", &session, 1);
+    assert_plate_like_native("fill-bed-instances", &mut session, 1);
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn plater_fill_bed_with_copies_appends_named_objects_like_native() {
     assert_eq!(session.plates()[0].instances.len(), EXPECTED_TOTAL);
     assert_grid_fill(&session, [0.0, 0.0], EXPECTED_TOTAL);
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("fill-bed-copies", &session, oracle, 1);
+    assert_oracle_like_native("fill-bed-copies", &mut session, oracle, 1);
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn plater_fill_bed_selects_the_objects_plate_and_restores_the_stride_like_native
     assert_eq!(session.current_plate(), 1);
     assert_eq!(session.plates()[1].instances.len(), EXPECTED_TOTAL);
     assert_grid_fill(&session, [stride, 0.0], EXPECTED_TOTAL);
-    assert_plate_like_native("fill-bed-instances-plate-two", &session, 2);
+    assert_plate_like_native("fill-bed-instances-plate-two", &mut session, 2);
 }
 
 #[test]

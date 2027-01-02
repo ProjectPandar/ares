@@ -30,9 +30,6 @@
   margin-inline: 2px;
 }
 
-.view-cube-action {
-  border-radius: var(--radius-control);
-}
 .plate-strip {
   gap: 6px;
   padding: 5px;

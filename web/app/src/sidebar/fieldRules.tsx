@@ -39,6 +39,9 @@ export function useFieldRules(
   variantSlot?: number,
   filamentPage?: RuleFilamentPage,
   writer?: RuleChangeWriter,
+  printerPage?: string,
+  activeExtruder?: number,
+  autoCalculateFlush?: boolean,
 ): FieldRulesState {
   const selection = useApp((state) => state.presetSelection);
   const file = useApp((state) => state.file);
@@ -57,7 +60,7 @@ export function useFieldRules(
 
   const openKey = `${kind}:${filamentPage ?? ""}:${selection?.printer ?? ""}:${selection?.process ?? ""}:${
     selection?.filaments.join("\u0000") ?? ""
-  }:${fileIdentity(file)}:${variantSlot ?? ""}:${values ? "loaded" : "empty"}`;
+  }:${fileIdentity(file)}:${variantSlot ?? ""}:${printerPage ?? ""}:${activeExtruder ?? ""}:${values ? "loaded" : "empty"}`;
 
   useEffect(() => {
     latestRef.current = {
@@ -68,9 +71,24 @@ export function useFieldRules(
       variantSlot,
       filamentPage,
       writer,
+      printerPage,
+      activeExtruder,
+      autoCalculateFlush,
     };
     runner.setLatest(latestRef.current);
-  }, [runner, openKey, kind, values, overrides, variantSlot, filamentPage, writer]);
+  }, [
+    runner,
+    openKey,
+    kind,
+    values,
+    overrides,
+    variantSlot,
+    filamentPage,
+    writer,
+    printerPage,
+    activeExtruder,
+    autoCalculateFlush,
+  ]);
 
   useEffect(() => {
     runner.open(openKey);

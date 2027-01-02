@@ -147,10 +147,6 @@
     flex-direction: column-reverse;
     align-items: flex-start;
   }
-  .view-cube-actions {
-    flex-direction: row;
-    margin-bottom: 0;
-  }
 }
 /* Short phones: the collapsed slicing result keeps its header only, so the view cube fits between
    it and the G-code window. */

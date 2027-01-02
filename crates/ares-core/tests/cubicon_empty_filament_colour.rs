@@ -213,13 +213,13 @@ async fn assert_slices(printer: &str) {
     .unwrap();
     assert_eq!(colours(&project), "\"\"");
 
-    let model = PlaterSession::load_model_file(
+    let mut model = PlaterSession::load_model_file(
         include_bytes!("../../../tests/parity/cube10.stl"),
         "cube10.stl",
     )
     .unwrap();
     let window = slice_plater_with_profiles(
-        &model,
+        &mut model,
         GuiProfileSliceRequest(request(&two)),
         false,
         GenerationMetadata::default(),

@@ -163,6 +163,8 @@ mod object_layer_profiles;
 
 #[path = "runner/config_block_roundtrip.rs"]
 mod config_block_roundtrip;
+#[path = "runner/config_definitions.rs"]
+mod config_definitions;
 #[path = "runner/native_plate_origin_migration.rs"]
 mod native_plate_origin_migration;
 
@@ -353,6 +355,7 @@ pub(super) use fixture_support::preset_helpers::{
     PresetKind, apply_override, digest_slug, join_paths, repo_root, write_preset,
 };
 pub(super) use fixture_support::volume_fixture;
+pub(crate) use fixture_support::wrapping_input;
 
 #[path = "runner/locked_plate_arrange.rs"]
 mod locked_plate_arrange;

@@ -24,12 +24,7 @@ pub(super) fn prepare(
         .iter()
         .map(|vertex| [vertex.x * factor, vertex.y * factor, vertex.z * factor])
         .collect::<Vec<_>>();
-    let mut triangles = source
-        .triangles
-        .triangles
-        .iter()
-        .map(|triangle| [triangle.v1, triangle.v2, triangle.v3])
-        .collect::<Vec<_>>();
+    let mut triangles = source.triangles.triangles.clone();
 
     indexed_winding::flip_if_negative(&vertices, &mut triangles, |index| index as usize);
     let pre_center_volume = crate::its_volume::its_volume(&vertices, triangles.iter().copied());
@@ -49,47 +44,27 @@ pub(super) fn prepare(
             })
             .collect(),
         triangles,
-        source
-            .triangles
-            .triangles
-            .iter()
-            .map(|triangle| triangle.face_property.clone())
-            .collect(),
+        {
+            let mut properties = vec![Box::<str>::from(""); source.triangles.triangles.len()];
+            for (triangle, property) in &source.face_properties {
+                properties[*triangle as usize] = property.clone();
+            }
+            properties
+        },
         repair_statistics,
     );
     mesh.stats_volume = Some(pre_center_volume);
     if let Some(raw_vertices) = raw_vertices {
         mesh.set_raw_vertices(raw_vertices);
     }
-    mesh.supported_facets = crate::project::facets_annotation::FacetsAnnotation::from_triangles(
-        source
-            .triangles
-            .triangles
-            .iter()
-            .map(|triangle| &triangle.paint_supports),
-    );
+    mesh.supported_facets =
+        crate::project::facets_annotation::FacetsAnnotation::from_sparse(&source.paint_supports);
     mesh.mmu_segmentation_facets =
-        crate::project::facets_annotation::FacetsAnnotation::from_triangles(
-            source
-                .triangles
-                .triangles
-                .iter()
-                .map(|triangle| &triangle.paint_color),
-        );
-    mesh.fuzzy_skin_facets = crate::project::facets_annotation::FacetsAnnotation::from_triangles(
-        source
-            .triangles
-            .triangles
-            .iter()
-            .map(|triangle| &triangle.paint_fuzzy_skin),
-    );
-    mesh.seam_facets = crate::project::facets_annotation::FacetsAnnotation::from_triangles(
-        source
-            .triangles
-            .triangles
-            .iter()
-            .map(|triangle| &triangle.paint_seam),
-    );
+        crate::project::facets_annotation::FacetsAnnotation::from_sparse(&source.paint_color);
+    mesh.fuzzy_skin_facets =
+        crate::project::facets_annotation::FacetsAnnotation::from_sparse(&source.paint_fuzzy_skin);
+    mesh.seam_facets =
+        crate::project::facets_annotation::FacetsAnnotation::from_sparse(&source.paint_seam);
     PreparedMesh {
         mesh,
         transform: component_transform.translated(shift),

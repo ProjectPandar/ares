@@ -210,18 +210,7 @@ pub(super) fn load_models(
         } else if read_obj {
             let model = match loaded_model {
                 Some(model) => model,
-                None => ares_core::CliModel::obj_with_mtl(&bytes, name, |_, mtl| {
-                    crate::preset_sources::resolve_obj_mtl(path, mtl)
-                })
-                .map_err(|error| {
-                    args.diagnostics.obj_load_error(path, &error);
-                    CliFailure::invalid_model_input(
-                        path,
-                        #[cfg(target_os = "linux")]
-                        output,
-                    )
-                    .with_stderr(format!("{}: {error}\n", path.display()))
-                })?,
+                None => load_obj_model(&mut args.diagnostics, (path, &bytes, name), output)?,
             };
             staged.push(StagedModel::Ready(prepare(
                 model,
@@ -333,4 +322,32 @@ pub(super) fn read_presets(
         &mut ctx,
     )?;
     Ok((settings, filaments, ctx.into_sources()))
+}
+
+fn load_obj_model(
+    diagnostics: &mut crate::diagnostics::DiagnosticLog,
+    (path, bytes, name): (&Path, &[u8], &str),
+    _output: &Path,
+) -> Result<ares_core::CliModel, CliFailure> {
+    let model = {
+        let log = std::cell::RefCell::new(&mut *diagnostics);
+        ares_core::CliModel::obj_with_mtl(bytes, name, |_, mtl| {
+            crate::preset_sources::resolve_obj_mtl_logged(path, mtl, &mut log.borrow_mut())
+        })
+    }
+    .map_err(|error| {
+        diagnostics.obj_load_error(path, &error);
+        CliFailure::invalid_model_input(
+            path,
+            #[cfg(target_os = "linux")]
+            _output,
+        )
+        .with_stderr(format!("{}: {error}\n", path.display()))
+    })?;
+    if let ares_core::CliModel::Obj(volume, _) = &model
+        && volume.convex_hull_failed()
+    {
+        diagnostics.convex_hull_failed();
+    }
+    Ok(model)
 }

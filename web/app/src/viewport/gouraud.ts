@@ -38,6 +38,10 @@ void main() {
 /** `gouraud.fs` (resources/shaders/140/gouraud.fs): the lit colour and its alpha, written unchanged. */
 export const GOURAUD_FRAGMENT = `
 uniform vec4 uniformColor;
+uniform bool uUseCutColours;
+uniform vec4 uCutPlane;
+uniform vec3 uCutUpper;
+uniform vec3 uCutLower;
 uniform bool slopeActive;
 #include <clipping_planes_pars_fragment>
 uniform float slopeNormalZ;
@@ -83,6 +87,8 @@ void main() {
     bool isOutPrintableHeight = all(greaterThan(ephCheckMin, vec3(1.0))) && all(lessThan(ephCheckMax, vec3(1.0)));
     color.rgb = isOutPrintableHeight ? mix(color.rgb, vec3(0.0), 0.7) : color.rgb;
   }
+  if (uUseCutColours)
+    color.rgb = dot(vWorldPos, uCutPlane.xyz) > uCutPlane.w ? uCutUpper : uCutLower;
   gl_FragColor = vec4(vec3(vIntensity.y) + color.rgb * vIntensity.x, color.a);
 }
 `;
@@ -155,6 +161,10 @@ export function gouraudMaterial(color: Rgba, transparent: boolean) {
     fragmentShader: GOURAUD_FRAGMENT,
     uniforms: {
       uniformColor: { value: new THREE.Vector4(...color) },
+      uUseCutColours: { value: false },
+      uCutPlane: { value: new THREE.Vector4(0, 0, 1, 0) },
+      uCutUpper: { value: new THREE.Vector3(0, 1, 1) },
+      uCutLower: { value: new THREE.Vector3(1, 0, 1) },
       worldNormalMatrix: { value: new THREE.Matrix3() },
       slopeActive: { value: false },
       slopeNormalZ: { value: -Math.SQRT1_2 },

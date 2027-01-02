@@ -22,8 +22,8 @@ fn offset(session: &PlaterSession, object: usize, instance: usize) -> [f64; 3] {
 
 fn assert_saved_like_native(label: &str, session: &PlaterSession, plate: u32) {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reloaded = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native(label, &reloaded, saved, plate);
+    let mut reloaded = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native(label, &mut reloaded, saved, plate);
 }
 
 #[test]
@@ -116,5 +116,5 @@ fn assembling_two_objects_slices_live_like_native() {
     let mut session = load(TWO_OBJECTS);
     session.assemble(&[0, 1], &[]).unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("assemble-two-objects-live", &session, saved, 1);
+    assert_oracle_like_native("assemble-two-objects-live", &mut session, saved, 1);
 }

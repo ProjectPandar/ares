@@ -22,6 +22,10 @@ pub(crate) struct EditedPlate {
     pub(crate) sequences: Option<super::PlateSequences>,
     /// The plate's own `spiral_mode` edit over the source plate's metadata.
     pub(crate) spiral_mode: Option<bool>,
+    /// The plate's own `imex_parallel_mode` edit: `Some(mode)` writes the key, `None` erases it.
+    pub(crate) imex_mode: Option<String>,
+    /// The plate's own `imex_head_filament_map` edit: `Some(map)` writes the key, `None` erases it.
+    pub(crate) imex_head_filament_map: Option<String>,
 }
 
 /// An object's instances after "Add instance" / "Remove instance" / "Delete": the loaded
@@ -40,6 +44,8 @@ pub(crate) struct InstanceChange {
 pub struct PlaterEdits {
     /// By `(object_id, instance_id)`.
     pub(crate) transforms: Vec<((u32, u32), Transform3d)>,
+    /// The session's instance numbers by `(object_id, instance_id)`.
+    pub(crate) labels: Vec<((u32, u32), u32)>,
     pub(crate) plates: Option<Vec<EditedPlate>>,
     /// The object ids in model order, which an arrange sorts (`PartPlate.cpp:8389`).
     pub(crate) object_order: Option<Vec<u32>>,
@@ -85,6 +91,7 @@ pub struct PlaterEdits {
 impl PlaterEdits {
     pub(crate) const NONE: Self = Self {
         transforms: Vec::new(),
+        labels: Vec::new(),
         plates: None,
         object_order: None,
         wipe_tower: None,

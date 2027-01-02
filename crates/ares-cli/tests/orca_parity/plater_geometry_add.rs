@@ -110,8 +110,8 @@ pub(super) fn stl_cube(size: [f32; 3]) -> Vec<u8> {
 
 pub(super) fn saved_and_slice_like_native(label: &str, session: &PlaterSession, plate: u32) {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reopened = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native(label, &reopened, saved, plate);
+    let mut reopened = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native(label, &mut reopened, saved, plate);
 }
 
 pub(super) fn size_of(session: &PlaterSession, object: usize) -> [f64; 3] {
@@ -164,8 +164,8 @@ fn geometry_add_3mf_keeps_current_project_and_adds_metadata_on_empty_and_occupie
         .map(|(_, bytes)| String::from_utf8_lossy(bytes))
         .collect::<String>();
     assert!(geometry.contains("paint_fuzzy_skin"));
-    let reopened = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native("geometry-add-empty", &reopened, saved, 1);
+    let mut reopened = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native("geometry-add-empty", &mut reopened, saved, 1);
 
     let mut occupied = load(TWO_PLATES);
     occupied
@@ -215,8 +215,8 @@ fn geometry_add_3mf_keeps_current_project_and_adds_metadata_on_empty_and_occupie
     assert_eq!(model.matches("<object ").count(), 3);
     assert_eq!(model.matches("<plate>").count(), 2);
     assert!(model.contains("subtype=\"modifier_part\""));
-    let reopened = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native("geometry-add-occupied", &reopened, saved, 1);
+    let mut reopened = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native("geometry-add-occupied", &mut reopened, saved, 1);
 }
 
 #[test]

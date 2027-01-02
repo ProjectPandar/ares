@@ -7,7 +7,7 @@ import { setView } from "./groupTransformPointer";
 import { pixel } from "./pixels";
 
 async function fitPlate(page: Page) {
-  await page.getByRole("button", { name: "Fit to plate" }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
 }
 

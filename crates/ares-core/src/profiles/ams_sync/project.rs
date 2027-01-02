@@ -6,7 +6,7 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 
-use super::{invalid, presets};
+use super::invalid;
 
 #[derive(Clone, Copy)]
 pub(crate) struct HubAmsSync<'a> {
@@ -53,6 +53,7 @@ impl HubAmsSync<'_> {
                 installed_filaments: state.slots.filaments.clone(),
                 state: state.clone(),
                 mode: AmsSyncMode::Overwrite,
+                auto_calculate_flush: Default::default(),
             },
         )?;
         if result.sync_count == 0 {
@@ -94,7 +95,7 @@ impl HubAmsSync<'_> {
             let position = catalog
                 .selectable_position(ProfileKind::Filament, name)
                 .ok_or_else(|| invalid(format!("filament preset '{name}' is missing")))?;
-            *id = presets::effective_id(catalog, position)?;
+            *id = catalog.effective_id(position)?;
             replacements.push(Some(preset::resolved_preset_config(
                 catalog,
                 ProfileKind::Filament,

@@ -37,3 +37,41 @@ impl PlaterSession {
         )
     }
 }
+
+impl PlaterSession {
+    /// File > `Export all objects as one DRC...` / `... as DRCs...`
+    /// (`Plater::export_stl` with `file_type = FT_DRC`, `selection_only=false`).
+    pub fn export_drc_all(
+        &self,
+        project_filename: &str,
+        selection: &[WindowStlTarget],
+        multi_drc: bool,
+        bits: i32,
+    ) -> Result<WindowStlExport, SliceError> {
+        crate::project::export::window_stl::export_drc_all(
+            self.project(),
+            project_filename,
+            selection,
+            multi_drc,
+            bits,
+        )
+    }
+
+    /// Object / multi-selection `Export as one DRC...` / `Export as DRCs...`
+    /// (`Plater::export_stl` with `file_type = FT_DRC`, `selection_only=true`).
+    pub fn export_drc_selection(
+        &self,
+        project_filename: &str,
+        targets: &[WindowStlTarget],
+        multi_drc: bool,
+        bits: i32,
+    ) -> Result<WindowStlExport, SliceError> {
+        crate::project::export::window_stl::export_drc_selection(
+            self.project(),
+            project_filename,
+            targets,
+            multi_drc,
+            bits,
+        )
+    }
+}

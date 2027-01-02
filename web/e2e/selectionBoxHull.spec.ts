@@ -90,7 +90,7 @@ test("the selection box uses the transformed convex hull vertices and follows a 
     ]),
   );
   await coords(page).selectOption("world");
-  await page.getByRole("button", { name: "Fit to plate" }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
   await setView(page, "Top");
   const start = await project(page, [110, 110, 4.9]);

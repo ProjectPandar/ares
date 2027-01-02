@@ -16,7 +16,7 @@ export interface StlImportOptions {
 }
 
 /** The named model-file formats `Model::read_from_file` loads. */
-export type ModelFileFormat = "stl" | "oltp" | "obj" | "amf" | "drc";
+export type ModelFileFormat = "stl" | "oltp" | "obj" | "glb" | "amf" | "drc" | "3mf" | "step";
 
 /** The scaling answer to the "Object too small" question. */
 export type ModelUnitScale = "meters" | "inches";
@@ -74,7 +74,18 @@ export interface CadImportOptions {
 export type PrimitiveShape = "Cube" | "Cylinder" | "Sphere" | "Cone" | "Disc" | "Torus";
 
 export type PartVolumeType =
-  "ModelPart" | "NegativeVolume" | "ParameterModifier" | "SupportBlocker" | "SupportEnforcer" | "PreciseSeam";
+  | "ModelPart"
+  | "NegativeVolume"
+  | "ParameterModifier"
+  | "SupportBlocker"
+  | "SupportEnforcer"
+  | "PreciseSeam"
+  | "PreciseSeamCenter"
+  | "PreciseSeamLeft"
+  | "PreciseSeamRight"
+  | "PreciseSeamEnforced"
+  | "PreciseSeamBlocked"
+  | "PreciseSeamNeutral";
 
 export interface PrimitiveSizeField {
   label: string;
@@ -215,8 +226,14 @@ export interface SceneObject {
   painted: PaintedChannels;
   /** `ModelObject::is_cut`: valid cut information is attached. */
   isCut?: boolean;
+  /** `ModelObject::has_connectors`: cut connector information is present. */
+  hasCutConnectors?: boolean;
+  /** Core says this loaded object has one volume with at least 1,000,000 triangles. */
+  simplifySuggestion?: boolean;
   /** `ModelObject::layer_height_profile` has more than four values. */
   hasVariableLayer?: boolean;
+  /** `Plater::layers_height_allowed()`: the first instance's model parts reach above the bed. */
+  layerHeightAllowed?: boolean;
   /** Object-level `get_object_stl_stats` health (all volumes summed). */
   openEdges: number;
   repairedErrors: number;
@@ -229,13 +246,22 @@ export interface ScenePlate {
   id: number;
   /** `PartPlate::get_plate_name`; empty when unset. */
   name?: string;
+  /** The plate's own `bed_type` metadata, else undefined (project bed type). */
+  bedType?: string;
   /** The plate's origin in the plater scene (`PartPlateList` grid); plater session scenes only. */
   origin?: [number, number];
   /** Whether the plate is locked (`PartPlate::is_locked`); plater session scenes only. */
   locked?: boolean;
+  /** `PartPlate::has_plate_settings`: bed type, print sequence, filament sequences or spiral mode is set. */
+  hasPlateSettings?: boolean;
   instances: [number, number, number][];
   /** Instances on the plate that are outside it (`instance_outside_set`); plater session scenes only. */
   outside?: [number, number, number][];
+}
+
+export interface ProcessSettingsClipboard {
+  kind: "object" | "volume";
+  options: Record<string, string>;
 }
 
 /** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */
@@ -247,6 +273,8 @@ export interface PlaterLayout {
   spiralVaseNotices?: SpiralVaseNotice[];
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`), taken once per move. */
   wipeTowerNotices?: WipeTowerNotice[];
+  /** Arrange/orient warnings (`BBLPlateInfo`), taken once per job. */
+  plateInfoNotices?: string[];
   filamentSettings?: OptionMap;
   /** The current plate's `plate_keys` values as config tokens (`Tab.cpp:148, 3853-3856`). */
   plateRuleValues?: Record<string, string>;
@@ -256,7 +284,16 @@ export interface PlaterLayout {
    */
   objects: (Pick<
     SceneObject,
-    "id" | "filament" | "instances" | "enableSupport" | "usedFilaments" | "painted" | "options" | "layerConfigRanges"
+    | "id"
+    | "filament"
+    | "instances"
+    | "enableSupport"
+    | "usedFilaments"
+    | "painted"
+    | "options"
+    | "layerConfigRanges"
+    | "hasVariableLayer"
+    | "layerHeightAllowed"
   > & {
     volumes: Pick<
       SceneVolume,
@@ -317,11 +354,69 @@ export type LayerHeightProfileEdit =
   | { op: "brushAccept" }
   | { op: "brushDiscard" };
 
+export interface LayerHeightProfileEditResult {
+  profile: Float64Array<ArrayBuffer>;
+  hasVariableLayer: boolean;
+}
+
 export type LayerHeightProfileSettings =
   Record<string, string | string[]> | [PresetCatalog, ProfileSelection | ProjectPresetSelection, ProfileSliceOptions];
 
 /** The same two settings shapes for the slider's profile-dependent tooltip scripts. */
 export type PlateTicksSettings = LayerHeightProfileSettings;
+
+/** The printer preset's `imex_viz_theme`. */
+export type ImexVizTheme = "standard" | "deuteranopia" | "tritanopia" | "high_contrast";
+
+/** One IMEX zone rectangle in bed/world millimetres (`PartPlate::calc_imex_zones`). */
+export interface ImexRect {
+  min: [number, number];
+  max: [number, number];
+}
+
+/** One plate's visual IMEX zone rectangles (`PartPlate.cpp:672-740`). */
+export interface PlateImexZones {
+  copy: ImexRect[];
+  mirror: ImexRect[];
+  collision: ImexRect[];
+  margin: ImexRect[];
+}
+
+/** One secondary head drawn as a ghost: its colour slot and column-major head transform. */
+export interface PlateImexGhost {
+  head: number;
+  /** 1-based filament slot for the colour, `null` for the unprintable colour. */
+  filament: number | null;
+  /** Column-major 4x4 `imex_head_transform`, before the live instance matrix. */
+  transform: number[];
+}
+
+/** One plate's IDEX/IQEX state from the edited printer/process presets. */
+export interface PlateImexState {
+  stored: string;
+  effective: string;
+  kind: "primary" | "copy" | "mirror" | "custom";
+  conflict: boolean;
+  /** Head (0-based) -> 1-based filament slot (`PartPlate::get_imex_head_filament_map`). */
+  headFilamentMap: Record<string, number>;
+  /** Zone rectangles in world millimetres, from `compute_imex_zone_layout`. */
+  zones: PlateImexZones;
+  /** Secondary heads to draw as ghosts (`calc_imex_ghosts`). */
+  ghosts: PlateImexGhost[];
+}
+
+/** `Plater::select_plate_by_hover_id`'s IMEX query answer. */
+export interface PlateImexModes {
+  isImex: boolean;
+  choices: string[];
+  /** Physical head (0-based) -> its 1-based routed filament slots (`effective_physical_extruder_map`). */
+  headFilaments: Record<string, number[]>;
+  /** Printer preset's `imex_viz_theme`. */
+  vizTheme: ImexVizTheme;
+  plates: PlateImexState[];
+}
+
+export type PlateImexModesSettings = LayerHeightProfileSettings;
 
 /**
  * One Scale or Size field edit (`GizmoObjectManipulation`): the axis, its new value (percent or
@@ -421,8 +516,15 @@ export interface ProjectSettings {
   project: OptionMap;
 }
 
+/** Preset edits returned once by calibration preparation for the browser drafts. */
+export interface CalibrationPresetEdits {
+  printer?: { name: string; values: OptionMap };
+  process?: { name: string; values: OptionMap };
+  filament?: { name: string; values: OptionMap };
+}
+
 export interface Scene {
-  format: "3mf" | "stl" | "step" | "obj" | "amf" | "drc";
+  format: "3mf" | "stl" | "step" | "obj" | "glb" | "amf" | "drc";
   /** `Plater::priv::has_assmeble_view()`: any initialized instance or multi-part object. */
   hasAssembleView?: boolean;
   objects: SceneObject[];
@@ -436,7 +538,7 @@ export interface Scene {
   supportNormalZ?: number;
   settings: ProjectSettings | null;
   /** Embedded 3MF settings replaced during load, omitted when none were replaced. */
-  substitutedSettings?: string[];
+  substitutedSettings?: { key: string; oldValue: string; newValue: string }[];
   filamentSlots?: FilamentSlots;
   filamentSettings?: OptionMap;
   /** xyz triples for every volume, addressed by `vertexOffset`. */

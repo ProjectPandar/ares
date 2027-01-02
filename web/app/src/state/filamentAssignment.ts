@@ -9,6 +9,7 @@ import type {
 import { reconcileFilamentSelectors } from "../sidebar/dynamicFilamentList";
 import { filamentNames, stringList } from "../sidebar/options";
 import { applyLayout } from "./plates";
+import { setSelectionOrigin, type SelectionOrigin } from "./selection";
 import { setSelectionMode } from "./selectionMode";
 import { useApp, type PresetSelection } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
@@ -102,16 +103,12 @@ export function sameTarget(a: FilamentSelection, b: FilamentSelection) {
   return a.object === b.object && a.volume === b.volume && a.instance === b.instance;
 }
 
-export function chooseFilamentTarget(target: FilamentSelection, mode: "select" | "toggle" | "context") {
-  const previous = useApp.getState().filamentSelection;
-  const index = previous.findIndex((item) => sameTarget(item, target));
-  if (mode === "context" && index !== -1) return;
-  const targets =
-    mode === "toggle" ? (index === -1 ? [...previous, target] : previous.filter((_, i) => i !== index)) : [target];
+export function setTargets(targets: readonly FilamentSelection[], origin: SelectionOrigin) {
+  setSelectionOrigin(origin);
   const active = targets.at(-1);
   setSelectionMode(active?.volume !== undefined ? "volume" : "instance");
   useApp.setState({
-    filamentSelection: targets,
+    filamentSelection: [...targets],
     selectedObject: active?.object ?? null,
     selectedInstance: active?.instance ?? null,
     objectInfoLoad: null,
@@ -119,6 +116,17 @@ export function chooseFilamentTarget(target: FilamentSelection, mode: "select" |
     layerRangeHint: null,
     optionJump: null,
   });
+}
+
+export function chooseFilamentTarget(
+  target: FilamentSelection,
+  mode: "select" | "context",
+  origin: SelectionOrigin = "canvas",
+) {
+  const previous = useApp.getState().filamentSelection;
+  const index = previous.findIndex((item) => sameTarget(item, target));
+  if (mode === "context" && index !== -1) return;
+  setTargets([target], origin);
 }
 
 export async function assignFilament(

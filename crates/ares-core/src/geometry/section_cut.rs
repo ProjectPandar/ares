@@ -9,8 +9,8 @@ use crate::plater::eigen::{norm3, normalized3, two_vector_transform};
 use crate::{CancelToken, Point3d, SliceError, Transform3d};
 
 use super::{
-    CoordinateScale, ExPolygon, FillRule, Point, Polygon, difference_ex, fixed_gcc_sort_by,
-    triangulate_expolygon_3d, union_ex,
+    CoordinateScale, ExPolygon, FillRule, JoinType, Point, Polygon, difference_ex,
+    fixed_gcc_sort_by, offset_expolygons, triangulate_expolygon_3d, union_ex,
 };
 
 const SCALE: CoordinateScale = CoordinateScale::Normal;
@@ -57,6 +57,8 @@ pub struct SectionIsland {
     pub holes: Vec<Vec<[f64; 2]>>,
     /// World-space cap triangles, lifted 0.001 along the plane normal to avoid z-fighting.
     pub triangles: Vec<[[f32; 3]; 3]>,
+    /// World-space ring triangles 0.4 mm outside the outline, lifted 0.003 along the normal.
+    pub contour: Vec<[[f32; 3]; 3]>,
 }
 
 #[derive(Clone, Debug)]
@@ -87,6 +89,7 @@ impl SectionVertex for Point3d {
 pub struct SectionCutOptions {
     pub limiting_plane: Option<ClippingPlane>,
     pub fill: bool,
+    pub contour_width: f64,
 }
 
 pub fn cut_mesh<V: SectionVertex>(
@@ -99,6 +102,7 @@ pub fn cut_mesh<V: SectionVertex>(
     let SectionCutOptions {
         limiting_plane,
         fill,
+        contour_width,
     } = options;
     // World plane n · (M v) = offset -> local plane up · v = height_mesh (float in the original).
     let (up, height_mesh) = local_plane(&plane, &trafo)?;
@@ -147,8 +151,14 @@ pub fn cut_mesh<V: SectionVertex>(
             &plane,
         )?;
     }
-    let lifted = lift_matrix(&plane_rows, normalized3(plane.normal()), 0.001);
+    let normal = normalized3(plane.normal());
+    let lifted = lift_matrix(&plane_rows, normal, 0.001);
+    let lifted_contour = lift_matrix(&plane_rows, normal, 0.003);
     let flip = Transform3d::from_rows(trafo).linear_determinant() < 0.0;
+    let scale_x =
+        (plane_rows[0][0].powi(2) + plane_rows[1][0].powi(2) + plane_rows[2][0].powi(2)).sqrt();
+    let scale_y =
+        (plane_rows[0][1].powi(2) + plane_rows[1][1].powi(2) + plane_rows[2][1].powi(2)).sqrt();
     let mut scored = Vec::new();
     for exp in expolys {
         let centroid = exp.contour().centroid();
@@ -161,7 +171,7 @@ pub fn cut_mesh<V: SectionVertex>(
             + (100.0 * w.x).abs() as u64
             + (100.0 * w.y).abs() as u64
             + (100.0 * w.z).abs() as u64;
-        let outline = exp
+        let outline: Vec<[f64; 2]> = exp
             .contour()
             .points()
             .iter()
@@ -178,12 +188,28 @@ pub fn cut_mesh<V: SectionVertex>(
             })
             .collect();
         let cap_triangles = cap_triangles(&exp, fill, flip, &lifted, height_mesh);
+        let contour = if contour_width != 0.0 && !outline.is_empty() {
+            contour_triangles(
+                &exp,
+                contour_width,
+                &ContourParams {
+                    scale_x,
+                    scale_y,
+                    flip,
+                    lifted: &lifted_contour,
+                    height_mesh,
+                },
+            )?
+        } else {
+            Vec::new()
+        };
         scored.push((
             hash,
             SectionIsland {
                 outline,
                 holes,
                 triangles: cap_triangles,
+                contour,
             },
         ));
     }
@@ -221,6 +247,64 @@ fn cap_triangles(
             })
         })
         .collect()
+}
+
+fn scaled_expolygon(exp: &ExPolygon, sx: f64, sy: f64) -> ExPolygon {
+    let scale_polygon = |polygon: &Polygon| {
+        Polygon::new(
+            polygon
+                .points()
+                .iter()
+                .map(|p| {
+                    Point::new(
+                        (p.x() as f64 * sx).round() as i64,
+                        (p.y() as f64 * sy).round() as i64,
+                    )
+                })
+                .collect(),
+        )
+    };
+    ExPolygon::new(
+        scale_polygon(exp.contour()),
+        exp.holes().iter().map(scale_polygon).collect(),
+    )
+}
+
+struct ContourParams<'a> {
+    scale_x: f64,
+    scale_y: f64,
+    flip: bool,
+    lifted: &'a [[f64; 4]; 4],
+    height_mesh: f32,
+}
+
+fn contour_triangles(
+    exp: &ExPolygon,
+    width: f64,
+    params: &ContourParams<'_>,
+) -> Result<Vec<[[f32; 3]; 3]>, SliceError> {
+    let sx = params.scale_x;
+    let sy = params.scale_y;
+    let exp_copy = scaled_expolygon(exp, sx, sy);
+    let delta = (width / SCALE.factor()) as f32;
+    let expanded = offset_expolygons(std::slice::from_ref(&exp_copy), delta, JoinType::Miter, 3.0)
+        .map_err(|_| SliceError::InvalidInput("cut section contour offset failed".into()))?;
+    let rings = difference_ex(&expanded, std::slice::from_ref(&exp_copy))
+        .map_err(|_| SliceError::InvalidInput("cut section contour difference failed".into()))?;
+    let inv_x = 1.0 / sx;
+    let inv_y = 1.0 / sy;
+    let mut out = Vec::new();
+    for ring in rings {
+        let unscaled = scaled_expolygon(&ring, inv_x, inv_y);
+        out.extend(cap_triangles(
+            &unscaled,
+            true,
+            params.flip,
+            params.lifted,
+            params.height_mesh,
+        ));
+    }
+    Ok(out)
 }
 
 fn local_plane(

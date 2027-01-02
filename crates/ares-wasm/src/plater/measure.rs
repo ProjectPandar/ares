@@ -2,7 +2,6 @@
 
 use ares_core::measure::Vec3;
 use ares_core::plater::AssemblyMode;
-use ares_core::plater::SelectionFrame;
 use ares_core::plater::SelectionMode;
 use wasm_bindgen::prelude::*;
 

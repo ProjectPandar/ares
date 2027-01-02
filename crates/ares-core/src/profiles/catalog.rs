@@ -7,6 +7,7 @@ mod cli_slots;
 mod compose;
 mod defaults;
 mod document;
+mod effective;
 mod filament_id_admission;
 mod filament_slots;
 mod guide;
@@ -76,11 +77,15 @@ pub(super) enum Scope {
 }
 
 #[derive(Clone)]
-pub(super) struct Catalog {
+pub(crate) struct Catalog {
     records: Vec<Record>,
     source_records: Vec<source_records::SourceRecord>,
     index: BTreeMap<(Scope, ProfileKind, String), usize>,
     selectable: BTreeMap<(ProfileKind, String), usize>,
+    /// Selectable record positions per kind in `PresetCollection` order
+    /// (`Preset.hpp:1036-1044`), computed on first use and cleared by
+    /// `catalog_changed`.
+    selectable_order: std::sync::OnceLock<BTreeMap<ProfileKind, Vec<usize>>>,
     /// PresetBundle.cpp:724–758. A selected but unusable bundle leaves a miss.
     pub(super) system_overrides: BTreeMap<(ProfileKind, String), Option<ProjectSettingsRaw>>,
     /// Vendor index name per vendor scope (`VendorProfile::name`).
@@ -108,6 +113,7 @@ pub(in crate::profiles) struct Record {
     source_identity: Option<SourceIdentity>,
     direct: bool,
     vendor_parent: Option<usize>,
+    stored_document: Option<Vec<u8>>,
 }
 
 #[derive(Deserialize)]
@@ -298,11 +304,9 @@ impl PresetCatalogHandle {
     /// importer (`PresetBundle.cpp:1304-1549`).
     pub fn add_import(&mut self, input: &[u8], filename: &str) -> Result<(), SliceError> {
         self.materialize_lazy()?;
-        let documents = super::import::parse_import_documents(input, filename)?;
-        // A stored child may be restored before its parent; insertion is index
-        // based, so resolving happens after the whole batch is in the catalog.
-        for document in documents {
-            self.catalog.push_import(document)?;
+        for imported in super::import::parse_import_documents(input, filename)? {
+            self.catalog
+                .push_import(imported.document, Some(imported.stored_document))?;
         }
         Ok(())
     }
@@ -312,8 +316,9 @@ impl PresetCatalogHandle {
     pub fn replace_import(&mut self, input: &[u8], filename: &str) -> Result<(), SliceError> {
         self.materialize_lazy()?;
         let documents = super::import::parse_import_documents(input, filename)?;
-        for document in documents {
-            self.catalog.replace_user_preset(document)?;
+        for imported in documents {
+            self.catalog
+                .replace_user_preset(imported.document, Some(imported.stored_document))?;
         }
         Ok(())
     }

@@ -28,7 +28,7 @@ mod schedule;
 mod slot_limits;
 mod stats;
 mod stop_times;
-mod time;
+pub(in crate::project_slice::gcode_emit) mod time;
 mod used_filaments;
 mod virtual_motion;
 use crate::gcode_processor::post_export;

@@ -19,7 +19,7 @@ const TWO_PLATES: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";
 fn run_side(base: &Path, side: &str, bin: &Path, args: &[&str], input: &Path) -> (Output, PathBuf) {
     let cwd = base.join(side);
     let tmp = cwd.join("tmp");
-    let appdir = base.join(format!("{side}-app"));
+    let appdir = crate::orca_job_appdir::job_appdir(base.join(format!("{side}-app")));
     fs::create_dir_all(&tmp).unwrap();
     fs::create_dir_all(cwd.join("out")).unwrap();
     fs::copy(input, cwd.join(input.file_name().unwrap())).unwrap();

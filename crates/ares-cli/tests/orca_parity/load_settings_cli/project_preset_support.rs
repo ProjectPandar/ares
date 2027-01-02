@@ -53,7 +53,7 @@ pub fn run(
         "native" => native_environment::binary("ARES_ORCA_BIN").unwrap(),
         _ => PathBuf::from(env!("CARGO_BIN_EXE_ares")),
     };
-    let appdir = root.join("app");
+    let appdir = crate::orca_job_appdir::job_appdir(root.join("app"));
     let output = Command::new(bin)
         .current_dir(&cwd)
         .env("ORCA_250_JOB_APPDIR", &appdir)

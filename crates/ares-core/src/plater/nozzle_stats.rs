@@ -22,6 +22,8 @@ pub struct NozzleCountPrinter {
     variants: Vec<Option<(ExtruderType, String)>>,
     /// `PresetBundle::get_printer_extruder_count`, the `nozzle_diameter` size.
     extruders: usize,
+    /// The printer's `default_nozzle_volume_type` (`Tab.cpp:6519-6520`).
+    default_volume_types: Vec<NozzleVolumeType>,
 }
 
 /// What the sidebar shows for the extruder cards.
@@ -96,10 +98,18 @@ impl NozzleCountPrinter {
                 Some((extruder_type, list?))
             })
             .collect();
+        let default_volume_types = tokens(config, "default_nozzle_volume_type")
+            .into_iter()
+            .filter_map(|token| {
+                let token = token?;
+                serde_json::from_value(serde_json::Value::String(token)).ok()
+            })
+            .collect();
         Self {
             max_counts,
             variants,
             extruders: tokens(config, "nozzle_diameter").len(),
+            default_volume_types,
         }
     }
 
@@ -290,8 +300,13 @@ impl PlaterSession {
         let printer = printer.unwrap_or_else(|| {
             NozzleCountPrinter::from_raw(&self.project.documents().project_settings_raw)
         });
-        let stats = NozzleStats::seeded(printer, volume_types);
-        let state = stats.state(volume_types);
+        let seeded_types = if printer.default_volume_types.is_empty() {
+            volume_types.to_vec()
+        } else {
+            printer.default_volume_types.clone()
+        };
+        let stats = NozzleStats::seeded(printer, &seeded_types);
+        let state = stats.state(&seeded_types);
         self.nozzle_stats = Some(stats);
         state
     }

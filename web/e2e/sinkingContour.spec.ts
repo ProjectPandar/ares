@@ -23,7 +23,7 @@ async function whiteAt(page: Page, point: [number, number]) {
 
 async function topPlate(page: Page, objects: number) {
   await poll(async () => (await uiProbe(page)).objects.length).toBe(objects);
-  await page.getByRole("button", { name: "Fit to plate" }).click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await poll(async () => viewport(page).getAttribute("data-drawing")).toBe(null);
   await setView(page, "Top");
 }

@@ -40,6 +40,27 @@ impl PlaterSession {
         self.session.uses_plate_name()
     }
 
+    /// `ObjectList::delete_all_connectors_for_object` (`GUI_ObjectList.cpp:3759-3794`).
+    #[wasm_bindgen(js_name = deleteAllConnectors)]
+    pub fn delete_all_connectors(&mut self, object: usize) -> Result<(), JsValue> {
+        self.session
+            .delete_all_connectors(object)
+            .map(|_| ())
+            .map_err(js_error)
+    }
+
+    /// `ObjectList::split_instances` (`GUI_ObjectList.cpp:6395-6416`).
+    #[wasm_bindgen(js_name = splitInstances)]
+    pub fn split_instances(&mut self, object: usize, instances: Vec<u32>) -> Result<bool, JsValue> {
+        let instances = instances
+            .into_iter()
+            .map(|i| i as usize)
+            .collect::<Vec<_>>();
+        self.session
+            .split_instances(object, &instances)
+            .map_err(js_error)
+    }
+
     /// `ObjectList::order_objects` (`GUI_ObjectList.cpp:7121-7160`): `order` is
     /// `name`, `filament`, `height` or `size`.
     #[wasm_bindgen(js_name = orderObjects)]
@@ -49,6 +70,12 @@ impl PlaterSession {
         self.session
             .order_objects(order, all_plates)
             .map_err(js_error)
+    }
+
+    /// `Plater::priv::can_set_instance_to_object` (`Plater.cpp:14898-14902`).
+    #[wasm_bindgen(js_name = canSetInstanceToObject)]
+    pub fn can_set_instance_to_object(&self, object: usize) -> bool {
+        self.session.can_set_instance_to_object(object)
     }
 
     /// `ObjectList::invalidate_cut_info_for_object` (`GUI_ObjectList.cpp:3729-3748`).

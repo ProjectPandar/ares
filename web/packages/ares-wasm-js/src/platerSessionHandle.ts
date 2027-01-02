@@ -42,14 +42,14 @@ export class PlaterSessionHandle {
     return this.readGlobalProcessOverrides?.();
   }
 
-  protected async edit(edit: PlaterEdit): Promise<PlaterLayout> {
+  protected async edit<T = PlaterLayout>(edit: PlaterEdit): Promise<T> {
     const globalOverrides = await this.globalOverrides();
     return (await this.request({
       kind: "platerEdit",
       sessionId: this.sessionId,
       edit,
       ...(globalOverrides === undefined ? {} : { globalOverrides }),
-    })) as PlaterLayout;
+    })) as T;
   }
 
   /** Takes a snapshot of the worker's current model and plates and returns its id. */

@@ -77,7 +77,19 @@ function applyLayoutState(
       format: scene?.format ?? refreshed?.format ?? "3mf",
       settings: scene?.settings ?? null,
       objects: layout.objects.map(
-        ({ id, instances, filament, enableSupport, usedFilaments, painted, options, layerConfigRanges, volumes }) => {
+        ({
+          id,
+          instances,
+          filament,
+          enableSupport,
+          usedFilaments,
+          painted,
+          options,
+          layerConfigRanges,
+          hasVariableLayer,
+          layerHeightAllowed,
+          volumes,
+        }) => {
           const object = objects.find((candidate) => candidate.id === id)!;
           return {
             ...object,
@@ -88,6 +100,8 @@ function applyLayoutState(
             painted,
             options,
             layerConfigRanges: layerConfigRanges ?? [],
+            hasVariableLayer: hasVariableLayer ?? object.hasVariableLayer,
+            layerHeightAllowed: layerHeightAllowed ?? object.layerHeightAllowed,
             volumes: object.volumes.map((volume, index) => ({ ...volume, ...volumes[index] })),
           };
         },
@@ -181,6 +195,78 @@ export async function duplicatePlate() {
 export async function deletePlate(index: number) {
   await runPlaterEdit((plater) => plater.deletePlate(index), {
     nextPlate: (_, currentPlate) => (currentPlate >= index && currentPlate > 0 ? currentPlate - 1 : currentPlate),
+  });
+}
+
+/**
+ * "Move plate to the front" (`Plater::select_plate_by_hover_id` action 7,
+ * `Plater.cpp:23608-23620`; `PartPlateList::move_plate_to_index(index, 0)`): the moved plate's
+ * slice and error move with it and plate 0 becomes current.
+ */
+export async function movePlate(index: number) {
+  const { plater } = useApp.getState();
+  if (!plater || index <= 0) return;
+  takeSnapshot("Move plate to front");
+  try {
+    const layout = await plater.movePlate(index);
+    if (useApp.getState().plater !== plater) return;
+    if (!layout) {
+      await discardSnapshot();
+      return;
+    }
+    const remap = <T>(record: Record<number, T>) => {
+      const next: Record<number, T> = {};
+      for (const [key, value] of Object.entries(record)) {
+        const old = Number(key);
+        next[old === index ? 0 : old < index ? old + 1 : old] = value;
+      }
+      return next;
+    };
+    const { plateSlices, plateErrors } = useApp.getState();
+    const slices = remap(plateSlices);
+    const errors = remap(plateErrors);
+    applyLayoutKeepingSlices(layout, 0);
+    const moved = slices[0];
+    useApp.setState({
+      plateSlices: slices,
+      plateErrors: errors,
+      slice: moved ?? errors[0] ?? { status: "idle" },
+      allPlatesStats: false,
+    });
+    if (moved?.toolpaths && useApp.getState().plater === plater) await plater.preview(1);
+  } catch (error) {
+    if (useApp.getState().plater === plater) await discardSnapshot();
+    throw error;
+  }
+}
+
+/** The next mode in the ordered choices after the stored one; an unknown stored mode starts at Primary (Plater.cpp:23649-23663). */
+export function nextPlateImexMode(choices: readonly string[], stored: string): string | null {
+  if (!choices.length) return null;
+  const index = choices.indexOf(stored);
+  return choices[index < 0 ? 0 : (index + 1) % choices.length];
+}
+
+/** Sets one plate's stored IDEX/IQEX mode; one snapshot per actual change, named like `Plater::select_plate_by_hover_id`. */
+export async function setPlateImexMode(plate: number, mode: string) {
+  const state = useApp.getState();
+  if (!state.plater) return;
+  const stored = state.plateImex?.plates[plate]?.stored ?? "primary";
+  const next = mode === "" || mode === "primary" ? "primary" : mode;
+  if (stored === next) return;
+  await runPlaterEdit((plater) => plater.setPlateImexMode(plate, mode), { snapshot: "set imex mode" });
+}
+
+/** Sets one head's filament: one snapshot per actual change, named like `Plater::on_imex_ghost_click`'s commit. */
+export async function setPlateImexHeadFilament(plate: number, head: number, slot: number) {
+  const state = useApp.getState();
+  if (!state.plater) return;
+  const current = state.plateImex?.plates[plate]?.headFilamentMap ?? {};
+  const selected = current[head] ?? state.plateImex?.headFilaments[head]?.[0];
+  if (selected === slot) return;
+  const map: Record<string, number> = { ...current, [head]: slot };
+  await runPlaterEdit((plater) => plater.setPlateImexHeadFilamentMap(plate, map), {
+    snapshot: "edit imex head filament",
   });
 }
 
@@ -291,10 +377,13 @@ export async function autoOrient(currentPlateOnly = false) {
       : scene.objects.findIndex(({ id }) => id === selectedObject);
   if (!currentPlateOnly && object === -1) return;
   takeSnapshot("Orient");
-  useApp.setState({ orienting: true, orientError: undefined });
+  useApp.setState({ orienting: true, orientError: undefined, plateInfoNotice: undefined });
   try {
     const layout = await plater.autoOrient(object, currentPlateOnly ? currentPlate : null);
-    if (useApp.getState().plater === plater) applyLayout(layout, currentPlate);
+    if (useApp.getState().plater === plater) {
+      applyLayout(layout, currentPlate);
+      useApp.setState({ plateInfoNotice: layout.plateInfoNotices?.at(-1) });
+    }
   } catch (error) {
     if (useApp.getState().plater === plater) {
       await discardSnapshot();

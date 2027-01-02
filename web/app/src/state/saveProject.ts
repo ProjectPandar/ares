@@ -1,9 +1,7 @@
 import { download } from "./actions";
 import { projectStem } from "./fileNames";
 import { filamentPicksCommitted } from "./filamentQueue";
-import { presetCatalog } from "./presetCatalog";
-import { overrideTokens, presetEdits, profileSliceRequest } from "./presetSlice";
-import { FROM_PROJECT } from "./projectPresets";
+import { documentArguments } from "./presetSlice";
 import { presetSliceBlocker } from "./presets";
 import { stlSessionOpened } from "./stlSession";
 import { captureExportPlatePictures } from "../viewport/plateCapture";
@@ -44,39 +42,21 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
   const selectedFile = useApp.getState().file;
   await opening;
   const state = useApp.getState();
-  const { file, scene, plater } = state;
+  const { file, plater } = state;
   if (file !== selectedFile || saveProjectBlocker(state)) return;
   const stillOpen = () =>
     useApp.getState().file === file && useApp.getState().plater === plater && opening === stlSessionOpened();
-  const pictures = await captureExportPlatePictures("project");
   // Upstream's filament events have ended before Save runs.
   await filamentPicksCommitted();
   if (!stillOpen()) return;
-  const { overrides, processDraft, presetSelection } = useApp.getState();
-  let bytes: Uint8Array<ArrayBuffer>;
-  if (presetSelection) {
-    const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
-    if (!stillOpen()) return;
-    bytes = await plater!.saveProjectWithProfiles(await presetCatalog(), profiles, request, pictures);
-  } else {
-    const tokens = await overrideTokens(overrides);
-    const preset_edits = await presetEdits();
-    if (!stillOpen()) return;
-    bytes =
-      file!.kind === "stl-batch" || file!.kind === "step" || file!.kind === "model"
-        ? await plater!.saveProject(tokens, pictures)
-        : await plater!.saveProjectWithProfiles(
-            await presetCatalog(),
-            FROM_PROJECT,
-            {
-              seed: 0,
-              placement: "none",
-              overrides: tokens,
-              ...(preset_edits.length ? { preset_edits } : {}),
-            },
-            pictures,
-          );
-  }
+  const pictures = await captureExportPlatePictures("project");
+  if (!stillOpen()) return;
+  const args = await documentArguments();
+  if (!stillOpen()) return;
+  const bytes =
+    args.kind === "profiles"
+      ? await plater!.saveProjectWithProfiles(args.catalog, args.profiles, args.request, pictures)
+      : await plater!.saveProject(args.overrides, pictures);
   if (!stillOpen()) return undefined;
   return { bytes, stem: projectStem(file!.name, "Untitled") };
 }

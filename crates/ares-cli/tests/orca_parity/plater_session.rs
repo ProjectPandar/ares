@@ -34,6 +34,20 @@ mod delete_instance_import;
 mod delete_object;
 #[path = "plater_drop.rs"]
 mod drop;
+#[path = "plater_emboss_followup.rs"]
+mod emboss_followup;
+#[path = "plater_emboss_ground.rs"]
+mod emboss_ground;
+#[path = "plater_emboss_rules.rs"]
+mod emboss_rules;
+#[path = "plater_emboss_shared_mesh_plates.rs"]
+mod emboss_shared_mesh_plates;
+#[path = "plater_emboss_surface.rs"]
+mod emboss_surface;
+#[path = "plater_emboss_svg.rs"]
+mod emboss_svg;
+#[path = "plater_emboss_text.rs"]
+mod emboss_text;
 #[path = "plater_fill_bed.rs"]
 mod fill_bed;
 #[path = "plater_geometry_add.rs"]
@@ -66,8 +80,14 @@ mod primitives;
 mod primitives_parts;
 #[path = "plater_primitives_review.rs"]
 mod primitives_review;
+#[path = "plater_process_settings.rs"]
+mod process_settings;
+#[path = "plater_replace_3d.rs"]
+mod replace_3d;
 #[path = "plater_selection_transform.rs"]
 mod selection_transform;
+#[path = "plater_smooth_mesh.rs"]
+mod smooth_mesh;
 #[path = "plater_split.rs"]
 mod split;
 #[path = "plater_tower_positions.rs"]
@@ -308,12 +328,17 @@ fn export(session: &PlaterSession) -> Vec<u8> {
     })
 }
 
-fn assert_plate_like_native(label: &str, session: &PlaterSession, plate: u32) {
+fn assert_plate_like_native(label: &str, session: &mut PlaterSession, plate: u32) {
     assert_oracle_like_native(label, session, export(session), plate);
 }
 
 /// Native slicing `oracle`, a project the GUI exports for the session.
-fn assert_oracle_like_native(label: &str, session: &PlaterSession, oracle: Vec<u8>, plate: u32) {
+fn assert_oracle_like_native(
+    label: &str,
+    session: &mut PlaterSession,
+    oracle: Vec<u8>,
+    plate: u32,
+) {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
@@ -329,7 +354,7 @@ fn assert_oracle_like_native(label: &str, session: &PlaterSession, oracle: Vec<u
     );
 }
 
-fn slice_session(session: &PlaterSession, plate: u32) -> Vec<u8> {
+fn slice_session(session: &mut PlaterSession, plate: u32) -> Vec<u8> {
     tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()
@@ -404,9 +429,9 @@ fn volume_offset_project(item: &str) -> Vec<u8> {
 fn plater_volume_offset_project_slices_like_native() {
     let input = volume_offset_project("1 0 0 0 1 0 0 0 1 0 0 0");
     let mut session = PlaterSession::load(input.clone()).unwrap();
-    assert_oracle_like_native("volume-offset", &session, input, 1);
+    assert_oracle_like_native("volume-offset", &mut session, input, 1);
     // A world move of the instance moves the build item the same way in the project's frame.
     session.translate_instance(0, 0, [10.0, -5.0, 0.0]).unwrap();
     let moved = volume_offset_project("1 0 0 0 1 0 0 0 1 10 -5 0");
-    assert_oracle_like_native("volume-offset-moved", &session, moved, 1);
+    assert_oracle_like_native("volume-offset-moved", &mut session, moved, 1);
 }

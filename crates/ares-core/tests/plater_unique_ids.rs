@@ -31,7 +31,7 @@ fn assert_unique(session: &PlaterSession, step: &str) {
 fn cut_clone_paste_and_assemble_keep_object_and_volume_ids_unique() {
     let mut session = PlaterSession::load(ENDER3.to_vec()).unwrap();
     assert_unique(&session, "load");
-    session.cut((0, 0), 5.0, [true, true]).unwrap();
+    session.cut((0, 0), 5.0, [true, true], false).unwrap();
     assert_unique(&session, "cut");
     let mut clipboard = Clipboard::default();
     session

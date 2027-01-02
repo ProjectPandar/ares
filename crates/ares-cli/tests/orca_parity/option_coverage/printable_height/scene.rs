@@ -182,7 +182,15 @@ fn compare(
     } else {
         let error = actual.unwrap_err();
         match (code, error) {
-            (-50, ares_core::SliceError::NoSuitableObjects(_)) => {}
+            (-50, error) => {
+                let native_result: serde_json::Value =
+                    serde_json::from_slice(&native.result_json).unwrap();
+                assert_eq!(
+                    error.to_string(),
+                    native_result["error_string"].as_str().unwrap(),
+                    "{scope}/{wire}: displayed rejection"
+                );
+            }
             (-63, ares_core::SliceError::SequentialPrintCollision { message, .. }) => {
                 assert_eq!(native.stderr, format!("{message}\n").as_bytes());
             }

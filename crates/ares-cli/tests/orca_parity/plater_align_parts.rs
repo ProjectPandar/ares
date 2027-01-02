@@ -98,7 +98,7 @@ fn assert_volumes(session: &PlaterSession, expected: [[f64; 3]; 3]) {
     }
 }
 
-fn assert_native(label: &str, session: &PlaterSession) {
+fn assert_native(label: &str, session: &mut PlaterSession) {
     let oracle = session.save_project(&ConfigOverrides::default()).unwrap();
     assert_oracle_like_native(label, session, oracle, 1);
 }
@@ -124,7 +124,7 @@ fn plater_align_parts_center_selection_like_native() {
         &session,
         [[-17.5, -20.0, -4.0], [-17.5, 0.0, 4.0], [25.0, 20.0, 0.0]],
     );
-    assert_native("align-parts-center-x", &session);
+    assert_native("align-parts-center-x", &mut session);
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn plater_align_parts_parent_center_like_native() {
         &session,
         [[-25.0, -20.0, -4.0], [-17.5, 0.0, 4.0], [17.5, 20.0, 0.0]],
     );
-    assert_native("align-parts-parent-center-x", &session);
+    assert_native("align-parts-parent-center-x", &mut session);
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn plater_align_parts_parent_extremum_like_native() {
         &session,
         [[-25.0, -20.0, -4.0], [-25.0, 0.0, 4.0], [10.0, 20.0, 0.0]],
     );
-    assert_native("align-parts-parent-x-min", &session);
+    assert_native("align-parts-parent-x-min", &mut session);
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn plater_align_parts_z_min_ignores_auto_drop_like_native() {
         &session,
         [[-25.0, -20.0, -4.0], [-10.0, 0.0, -4.0], [25.0, 20.0, -4.0]],
     );
-    assert_native("align-parts-z-min", &session);
+    assert_native("align-parts-z-min", &mut session);
 }
 
 #[test]
@@ -219,7 +219,7 @@ fn plater_distribute_parts_like_native() {
         &session,
         [[-25.0, -20.0, -4.0], [0.0, 0.0, 4.0], [25.0, 20.0, 0.0]],
     );
-    assert_native("distribute-parts-x", &session);
+    assert_native("distribute-parts-x", &mut session);
 }
 
 #[test]
@@ -335,6 +335,7 @@ fn plater_align_parts_follow_upstream_gates() {
             height_tolerance: 0.2,
             z_angle: 0.0,
         },
+        false,
     )
     .unwrap();
     for error in [

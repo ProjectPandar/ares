@@ -206,6 +206,7 @@ fn compare_api(input: &[u8], selection: i32, names: &[&str], cli: &[Vec<u8>]) {
             },
             overrides: &ares_core::ConfigOverrides::default(),
             orient: false,
+            stop_after_validation: false,
             upward: ares_core::CliUpwardMachine {
                 source: ares_core::UpwardMachineSource::from_project(input).unwrap(),
                 input: ares_core::UpwardMachineInput::FetchOriginal(None),

@@ -2,7 +2,7 @@ use crate::{Project, SliceError, project::effective_config::types::BoundedResolv
 
 mod applied;
 mod apply;
-pub(super) use apply::apply_plate;
+pub(super) use apply::{PlatePreparation, apply_plate};
 mod entry;
 mod manual_filament;
 pub(crate) use manual_filament::used_slots;
@@ -27,9 +27,9 @@ type Preparation = crate::options::flush_matrix::PreparationContext;
 
 pub(super) fn load_project_source(
     mut source: super::ProjectSource<'_>,
-    bed_reduction: Option<&dyn Fn([i32; 3], [i32; 3])>,
-    saved_diagnostic: Option<&dyn Fn(crate::SavedProjectDiagnostic)>,
+    callbacks: super::saved_diagnostics::LoadCallbacks<'_>,
 ) -> Result<LoadedSlice, SliceError> {
+    let (bed_reduction, saved_diagnostic, cli_plate_selection) = callbacks;
     let fit_tower = super::fit_tower::should_fit_tower(
         &source,
         source.profile.as_ref().map(|profile| profile.placement),
@@ -119,6 +119,9 @@ pub(super) fn load_project_source(
         )?;
     }
     crate::project::reject_empty_crash_slicing_vectors(&project)?;
+    if source.stop_after_validation {
+        return Err(SliceError::CliValidationComplete);
+    }
     use super::ProjectInput;
     let plain_cli_input = matches!(source.input, ProjectInput::SavedCliBytes { .. })
         || matches!(
@@ -128,9 +131,11 @@ pub(super) fn load_project_source(
                 ..
             }
         );
+    let mut cli_plate = source.plate;
     if plain_cli_input && !project.documents().bbl_family_3mf {
         // OrcaSlicer.cpp:1926,1978,2042–2046: plain inputs load grounded and unscoped.
         source.plate = None;
+        cli_plate = None;
         project.ensure_import_objects_on_bed();
         project.initialize_non_bbl_saved_cli_project_config();
     } else if matches!(
@@ -175,12 +180,21 @@ pub(super) fn load_project_source(
     if saved_project_input {
         super::saved_diagnostics::push_load_events(&mut project, &preparation, source.overrides);
     }
-    if let Err(error) = source.input.admit_repetitions(source.plate) {
+    if !source.transforms.is_empty()
+        && let Err(error) =
+            project.apply_cli_saved_transforms_checked(cli_plate, &source.transforms)
+    {
         super::saved_diagnostics::flush_pending(&mut project, saved_diagnostic);
         return Err(error);
     }
-    if !source.transforms.is_empty() {
-        project.apply_cli_saved_transforms(source.plate, &source.transforms)?;
+    if !source
+        .transforms
+        .iter()
+        .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
+        && let Err(error) = source.input.admit_repetitions(&project, cli_plate)
+    {
+        super::saved_diagnostics::flush_pending(&mut project, saved_diagnostic);
+        return Err(error);
     }
     if source.orient {
         crate::plater::apply_cli_orientation(
@@ -189,11 +203,18 @@ pub(super) fn load_project_source(
             source.orientation_diagnostic,
         )?;
     }
+    let plate = match project.resolve_cli_plate_selection(cli_plate_selection, source.plate) {
+        Ok(plate) => plate,
+        Err(error) => {
+            super::saved_diagnostics::flush_pending(&mut project, saved_diagnostic);
+            return Err(error);
+        }
+    };
     let (mut project, arranged_without_rotations) = placement::arrange(
         project,
         source.input,
         (
-            source.plate,
+            plate,
             source.refresh.is_some(),
             old_clearance,
             Some((&preparation, source.overrides)),
@@ -216,7 +237,7 @@ pub(super) fn load_project_source(
     Ok(LoadedSlice {
         project,
         preparation,
-        plate: source.plate,
+        plate,
         arranged_without_rotations,
         fit_tower,
     })

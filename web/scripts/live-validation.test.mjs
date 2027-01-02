@@ -322,5 +322,25 @@ test("placement errors block slicing while the tower warning alone does not", ()
   expect(liveValidationHasError({ warnings: [], placement: { objectClashed: "clash" } })).toBe(true);
   expect(liveValidationHasError({ warnings: [], placement: { leftExtruder: "left" } })).toBe(true);
   expect(liveValidationHasError({ warnings: [], placement: { rightExtruder: "right" } })).toBe(true);
+  expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: { plate: { filamentPrintable: "The left nozzle cannot print PLA." } },
+    }),
+  ).toBe(true);
+  expect(liveValidationHasError({ warnings: [], placement: { plate: { plaPetgMixed: "mixed" } } })).toBe(false);
+  expect(liveValidationHasError({ warnings: [], placement: { plate: { mixedFilamentBroken: "broken" } } })).toBe(false);
+  expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: { plate: { mixedFilamentBroken: "broken", mixedFilamentBrokenUsed: true } },
+    }),
+  ).toBe(true);
+  expect(
+    liveValidationHasError({
+      warnings: [],
+      placement: { plate: { nozzleFilamentIncompatible: "nozzle" } },
+    }),
+  ).toBe(false);
   expect(liveValidationHasError({ warnings: [], error: { message: "Error" } })).toBe(true);
 });

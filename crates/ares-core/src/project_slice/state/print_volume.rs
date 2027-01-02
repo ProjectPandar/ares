@@ -3,21 +3,17 @@
 
 mod all_paths;
 mod bounds;
-mod circle;
-mod convex;
 mod extruders;
 mod height;
 mod instances;
+mod object_state;
 
 pub(super) use instances::check_instances;
 
+pub(crate) use crate::bed_shape::classify::{
+    BedShape, Circle, SCENE_EPSILON, classify as classify_bed, extents,
+};
 use crate::{Project, SliceError};
-use bounds::extents;
-use circle::fit_circle;
-use convex::{convex_hull, is_convex_polygon, is_scaled_rectangle};
-
-/// `BuildVolume.hpp:106`: the plater-level epsilon.
-const SCENE_EPSILON: f64 = 1e-4;
 
 /// `BuildVolume.hpp:91-99`: object-level containment classification.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -27,24 +23,6 @@ pub(crate) enum ObjectState {
     Outside,
     Below,
     Limited,
-}
-
-/// RANSAC-fitted circle in fixed coordinates (`BuildVolume.cpp:38-63`).
-pub(crate) struct Circle {
-    pub(crate) center: [f64; 2],
-    pub(crate) radius: f64,
-}
-
-/// `BuildVolume.cpp:15-21`: the bed's classified shape. `Rectangle` uses
-/// `volume_state_bbox`; `Circle`, `Convex`, and `Custom` test per transformed
-/// mesh vertex (`BuildVolume.cpp:384-422 object_state`); `Invalid` (fewer than
-/// three points) keeps the bed extents for the bounding-box overlap precheck.
-pub(crate) enum BedShape {
-    Rectangle { min: [f64; 2], max: [f64; 2] },
-    Circle(Circle),
-    Convex { hull: Vec<[f64; 2]> },
-    Custom { hull: Vec<[f64; 2]> },
-    Invalid,
 }
 
 /// A classified print volume ready for containment tests.
@@ -113,23 +91,7 @@ impl PrintVolume {
             .collect::<Vec<_>>();
         let area = &translated;
         let (bed_min, bed_max) = extents(area);
-        let shape = if is_scaled_rectangle(area) {
-            BedShape::Rectangle {
-                min: bed_min,
-                max: bed_max,
-            }
-        } else if area.len() < 3 {
-            BedShape::Invalid
-        } else if let Some(circle) = fit_circle(area) {
-            BedShape::Circle(circle)
-        } else {
-            let hull = convex_hull(area);
-            if is_convex_polygon(area, &hull) {
-                BedShape::Convex { hull }
-            } else {
-                BedShape::Custom { hull }
-            }
-        };
+        let shape = classify_bed(area);
         let extruders = extruders::extruder_volumes(settings, origin, area, &shape);
         Ok(Self {
             shape,

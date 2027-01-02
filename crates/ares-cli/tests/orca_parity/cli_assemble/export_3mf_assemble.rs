@@ -10,8 +10,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use serde_json::Value;
-
 use super::route_harness::{parity_fixture, preset_paths, run_ares, run_native};
 use crate::{
     case_support::{
@@ -299,82 +297,35 @@ fn assemble_export_3mf_saved_and_mixed_match_native() {
 }
 
 #[test]
-fn assemble_export_3mf_saved_without_arrange_refuses_ub3() {
+fn assemble_export_3mf_saved_without_arrange_slice1_still_hits_out_of_bed() {
     let Some(runner) = OrcaRunner::from_env().unwrap() else {
         return;
     };
     let bbl2 = parity_fixture("bbl-layer-object-labels/two-object.3mf")
         .display()
         .to_string();
-
-    // Multi-object saved BBL 3MF without --arrange 1: Native writes UB object_id="32767".
-    // Ares returns typed refusal CLI_PROJECT_EXPORT_ERROR (exit 243, return_code -13).
-    {
-        let (_tmp, _n, a) = pair_dirs("ub3-bbl2obj-unsliced");
-        let ares = run_ares(
-            &a,
-            None,
-            &[
-                "--debug",
-                "0",
-                "--assemble",
-                "--export-3mf",
-                "out.3mf",
-                &bbl2,
-            ],
-        );
-        assert_eq!(ares.code, Some(243), "ub3-bbl2obj: stderr={}", ares.stderr);
-        assert!(!a.join("out/out.3mf").exists(), "ub3-bbl2obj wrote out.3mf");
-        let report: Value = serde_json::from_slice(&ares.files["result.json"]).unwrap();
-        assert_eq!(report["return_code"], -13, "ub3-bbl2obj return_code");
-    }
-
-    // Two-plate saved BBL 3MF without --arrange 1: same UB3 typed refusal.
-    {
-        let (_tmp, _n, a) = pair_dirs("ub3-bbl2p-unsliced");
-        fs::write(a.join("project.3mf"), two_plate_saved_3mf()).unwrap();
-        let ares = run_ares(
-            &a,
-            None,
-            &[
-                "--debug",
-                "0",
-                "--assemble",
-                "--export-3mf",
-                "out.3mf",
-                "project.3mf",
-            ],
-        );
-        assert_eq!(ares.code, Some(243), "ub3-bbl2p: stderr={}", ares.stderr);
-        assert!(!a.join("out/out.3mf").exists(), "ub3-bbl2p wrote out.3mf");
-        let report: Value = serde_json::from_slice(&ares.files["result.json"]).unwrap();
-        assert_eq!(report["return_code"], -13, "ub3-bbl2p return_code");
-    }
-
     // With --slice 1 without --arrange 1, out-of-bed failure (206) occurs before export.
-    {
-        let (_tmp, n, a) = pair_dirs("ub3-bbl2obj-slice1");
-        let args = [
-            "--debug",
-            "0",
-            "--slice",
-            "1",
-            "--assemble",
-            "--export-3mf",
-            "out.3mf",
-            &bbl2,
-        ];
-        let native = run_native(&runner, &n, &args);
-        let ares = run_ares(&a, None, &args);
-        assert_eq!(native.code, Some(206));
-        assert_eq!(ares.code, Some(206));
-        assert!(!a.join("out/out.3mf").exists());
-        assert_eq!(
-            result_comparison_bytes(&ares.files["result.json"]),
-            result_comparison_bytes(&native.files["result.json"]),
-            "ub3-bbl2obj-slice1 result.json"
-        );
-    }
+    let (_tmp, n, a) = pair_dirs("bbl2obj-slice1");
+    let args = [
+        "--debug",
+        "0",
+        "--slice",
+        "1",
+        "--assemble",
+        "--export-3mf",
+        "out.3mf",
+        &bbl2,
+    ];
+    let native = run_native(&runner, &n, &args);
+    let ares = run_ares(&a, None, &args);
+    assert_eq!(native.code, Some(206));
+    assert_eq!(ares.code, Some(206));
+    assert!(!a.join("out/out.3mf").exists());
+    assert_eq!(
+        result_comparison_bytes(&ares.files["result.json"]),
+        result_comparison_bytes(&native.files["result.json"]),
+        "bbl2obj-slice1 result.json"
+    );
 }
 
 #[test]

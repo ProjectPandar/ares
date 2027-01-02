@@ -8,7 +8,21 @@ import type {
 } from "@ares-slicer/wasm";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { buildPlates, type PlateMaterials, recolorPlates, setBedView } from "./bed";
+import {
+  type BedBuildOptions,
+  buildPlates,
+  PlateTextCache,
+  type PlateMaterials,
+  recolorPlates,
+  setBedView,
+} from "./bed";
+import { BedScene } from "./bedScene";
+import type { BedModelAsset } from "./bedModel";
+import type { BedTextureAsset } from "./bedTexture";
+import { ViewportSection } from "./viewportSection";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { BrimEarsTool } from "./brimEars/tool";
 import type { BedShape } from "./bedShape";
 import * as camera from "./camera";
@@ -16,15 +30,16 @@ import { zoomToBox } from "./camera";
 import { attachCameraNavigation } from "./cameraNavigation";
 import { viewerProbesEnabled } from "./viewerProbe";
 
+import { CutPlaneOverlay } from "./cutPlane";
 import { disposeGeometries } from "./dispose";
 import { FlattenPlanes } from "./flattenPlanes";
 import { type GizmoMode, Gizmos } from "./gizmos";
 import { SelectionState } from "./selectionState";
-import { SelectionBox, orientedBox } from "./selectionBox";
+import { SelectionBox, orientedBox, boxPositions } from "./selectionBox";
 import { currentSelectionMode } from "../state/selectionMode";
-import { selectionTransform } from "../state/selectionTransform";
+import { selectionTransform, type SelectionKey } from "../state/selectionTransform";
 import { attachInstanceDrag, instanceDragHit, type DragPreview, type EditHandlers } from "./instanceDrag";
-import type { SelectionDragData, SelectionKey } from "./selectionDrag";
+import type { SelectionDragData } from "./selectionDrag";
 import { flatSelectionKeys, type SelectionTransformState } from "../state/selectionTransform";
 import { CenterOfMassOverlay, type CenterOfMassView } from "./centerOfMass";
 import { selectByRectangle } from "../state/selectionRectangle";
@@ -49,11 +64,14 @@ import { useSeamBrush } from "../state/seamPainting";
 import { useFuzzyBrush } from "../state/fuzzyPainting";
 import { useColorBrush } from "../state/colorPainting";
 
+import { wheelGapArea } from "../state/gapFill";
 import { PaintOverlay } from "./paintOverlay";
 import { ViewportMeasure } from "./viewportMeasure";
 import { PaintedVolumes } from "./paintedVolumes";
 import { attachPicking } from "./picking";
+import { type GhostHeadsByPlate, rebuildGhosts, syncGhosts } from "./imexGhosts";
 import { PlatePickProbe } from "./platePick";
+import { type PlateIconAction, type PlateIconInput, PlateIcons } from "./plateIcons";
 import { plateThumbnails } from "./plateThumbnails";
 import { capturePlatePictures, type PlatePictureKind } from "./platePictures";
 import { type SharedGl, sharedGl } from "./sharedGl";
@@ -61,7 +79,6 @@ import type { ToolpathFilter } from "./toolpathMesh";
 import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
 import { SinkingContours } from "./sinkingContours";
-import { ViewportSection } from "./viewportSection";
 
 type CameraView = {
   position: THREE.Vector3;
@@ -70,6 +87,7 @@ type CameraView = {
   zoom: number;
   target: THREE.Vector3;
 };
+import { CutSectionView } from "./cutSection";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -84,11 +102,28 @@ export class Viewport {
   readonly #resize: ResizeObserver;
   readonly #models = new THREE.Group();
   readonly #wireframe = new THREE.Group();
-  readonly #viewWireframe = new THREE.Group();
   readonly section: ViewportSection;
-  readonly #wireframeMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
+  readonly #wireframeMaterial = new THREE.LineBasicMaterial({
+    color: 0xffffff,
+  });
+  readonly #meshBooleanFrames = new THREE.Group();
+  readonly cutSection: CutSectionView;
   #bed = new THREE.Group();
+  readonly #bedScene: BedScene;
+  readonly #plateTexts = new PlateTextCache();
+  readonly #plateIcons = new PlateIcons();
+  readonly #ghosts = new THREE.Group();
+  readonly #ghostTooltip: HTMLDivElement;
+  readonly #ghostSwatch: HTMLSpanElement;
+  readonly #ghostLabel: HTMLSpanElement;
+  #imexGhostHeads: GhostHeadsByPlate = null;
+  #filamentColours: readonly string[] = [];
+  readonly #iconTooltip: HTMLDivElement;
+  #iconTooltipTimer: number | null = null;
+  #iconTooltipKey = "";
+  #iconTooltipAt: [number, number] | null = null;
   readonly #sinkingContours = new SinkingContours();
+  #bedView?: { lookingDown: boolean; colors: ViewportColors; hasModel: boolean };
   readonly #toolpaths: ViewportToolpaths;
   #bedShape: BedShape = {
     polygon: [
@@ -120,7 +155,6 @@ export class Viewport {
   #overhang = false;
   #overhangNormalZ = -Math.cos((31 * Math.PI) / 180);
   #paintSlopeAngle: number | null = null;
-  #wireframeEnabled = false;
   #xrayEnabled = false;
   #labelsEnabled = false;
   readonly #selection = new SelectionState(this.#models);
@@ -133,14 +167,24 @@ export class Viewport {
   readonly #layerRangeHints: LayerRangeHints;
   readonly #flatten: FlattenPlanes;
   readonly #paintOverlay: PaintOverlay;
-  onPick?: (objectId: number | null) => void;
+  onPick?: (
+    target: { object: number; volume: number; instance: number } | null,
+    keys: { toggle: boolean; alt: boolean; shift: boolean },
+  ) => void;
+  onVolumePick?: (objectId: number, volume: number) => void;
   onPickTarget?: (target: { object: number; volume: number } | null, event: PointerEvent) => void;
+  hasPickTarget?: () => boolean;
   setOnPickTarget(handler: Viewport["onPickTarget"]) {
     this.onPickTarget = handler;
   }
   onPickPlate?: (plate: number) => void;
+  onPlateIcon?: (plate: number, action: PlateIconAction) => void;
+  onPlateIconMenu?: (plate: number, at: [number, number]) => void;
+  onGhostClick?: (ghost: { plate: number; head: number }, at: [number, number]) => void;
   /** A right click without a drag where instances can be edited. */
-  onContextPick?: (target: { object: number; volume: number } | null, at: [number, number]) => void;
+  onContextPick?: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
+  /** A double click without a drag on an object volume (`GLCanvas3D.cpp:5622-5655`). */
+  onDoublePick?: (target: { object: number; volume: number } | null) => void;
   /** Where one instance can be edited. */
   #edit?: EditHandlers;
   readonly #gizmos: Gizmos;
@@ -150,6 +194,7 @@ export class Viewport {
   #centerOfMassEnabled = false;
   /** Called with a dragged instance's world delta (column-major 16 numbers), then with the drag's end. */
   onCenterOfMassDrag?: ((event: CenterOfMassDragEvent) => void) | undefined;
+  readonly cutPlane: CutPlaneOverlay;
   readonly painted = new PaintedVolumes(() => this.setSelected(this.#selection.object));
   readonly brimEars: BrimEarsTool;
   /** Mesh data of the drawn scene. */
@@ -169,8 +214,14 @@ export class Viewport {
   #prepareView: CameraView | null = null;
   #assemblyView: CameraView | null = null;
   #layerEditing = false;
-  #bedView?: { lookingDown: boolean; colors: ViewportColors };
+  #showWireframe = false;
+  #cutClip: { normal: [number, number, number]; offset: number } | null = null;
+  #cutClipSide: boolean | null = null;
+  #cutViewNormal: [number, number, number] | null = null;
+  #cutFromBelow = false;
+  #cutSideListener?: (fromBelow: boolean) => void;
   #overlays = { axes: true, grid: true };
+  #bedOptions: BedBuildOptions = {};
   constructor(
     readonly container: HTMLElement,
     colors: ViewportColors,
@@ -191,10 +242,37 @@ export class Viewport {
     this.#controls.addEventListener("change", () => this.#placeGizmo());
     this.#controls.addEventListener("start", () => this.onOrbit?.());
     this.#camera.position.set(0, -500, 500);
-    this.#scene.add(this.#models, this.#bed, this.#wireframe, this.#viewWireframe, this.#sinkingContours);
+    this.#bedScene = new BedScene(this.#plateMaterials, this.#bedShape);
+    this.#scene.add(
+      this.#models,
+      this.#bedScene.modelGroup,
+      this.#bed,
+      this.#bedScene.textureGroup,
+      this.#wireframe,
+      this.#plateIcons.group,
+      this.#ghosts,
+      this.#meshBooleanFrames,
+      this.#sinkingContours,
+    );
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
+    this.cutSection = new CutSectionView(this.#scene);
+    this.#iconTooltip = document.createElement("div");
+    this.#iconTooltip.className = "plate-icon-tooltip";
+    this.#iconTooltip.setAttribute("role", "tooltip");
+    container.appendChild(this.#iconTooltip);
+    this.#ghostTooltip = document.createElement("div");
+    this.#ghostTooltip.className = "imex-ghost-tooltip";
+    this.#ghostTooltip.setAttribute("role", "tooltip");
+    this.#ghostSwatch = document.createElement("span");
+    this.#ghostSwatch.className = "imex-ghost-swatch";
+    this.#ghostSwatch.setAttribute("aria-hidden", "true");
+    this.#ghostLabel = document.createElement("span");
+    this.#ghostTooltip.append(this.#ghostSwatch, this.#ghostLabel);
+    container.appendChild(this.#ghostTooltip);
+    this.#plateIcons.onChanged = () => this.render();
     this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
+    this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
     this.#flatten = new FlattenPlanes(this.#scene, this.#camera, () => this.render());
     this.brimEars = new BrimEarsTool(this.#camera, this.#scene, this.#models, container, () => this.render());
@@ -208,6 +286,14 @@ export class Viewport {
       this.render(),
     );
     this.#selectionBox = new SelectionBox(this.#scene);
+    // The selection frame and plate capture also draw into a linear target; compile both output spaces once.
+    this.#renderer.compile(this.#scene, this.#camera);
+    const linearTarget = new THREE.WebGLRenderTarget(1, 1);
+    const previousTarget = this.#renderer.getRenderTarget();
+    this.#renderer.setRenderTarget(linearTarget);
+    this.#renderer.compile(this.#scene, this.#camera);
+    this.#renderer.setRenderTarget(previousTarget);
+    linearTarget.dispose();
     this.#objectLabels = new ObjectLabels(container);
     this.#selectionRectangle = new SelectionRectangleTool(
       container,
@@ -292,6 +378,9 @@ export class Viewport {
             event.preventDefault();
             const height = Math.min(8, Math.max(0.1, brush.height + step * 0.2));
             useColorBrush.setState({ height: Math.round(height * 100) / 100 });
+          } else if (brush.tool === "gapFill") {
+            event.preventDefault();
+            wheelGapArea(step);
           }
         } else if (this.painted.active === "support") {
           const brush = useSupportBrush.getState();
@@ -302,6 +391,9 @@ export class Viewport {
           } else if (brush.tool === "fill") {
             event.preventDefault();
             useSupportBrush.setState({ smartFillAngle: Math.min(90, Math.max(0, brush.smartFillAngle + step)) });
+          } else if (brush.tool === "gapFill") {
+            event.preventDefault();
+            wheelGapArea(step);
           }
         } else if (this.painted.active === "seam") {
           event.preventDefault();
@@ -345,14 +437,37 @@ export class Viewport {
       canvas,
       this.#camera,
       this.#models,
-      () => (this.onPickPlate ? this.#bed : null),
+      () => (this.onPickPlate || this.onPlateIcon ? [this.#bed, this.#plateIcons.group] : []),
       {
-        onPick: (objectId) => this.onPick?.(objectId),
+        onPick: (target, keys) => this.onPick?.(target, keys),
+        onVolumePick: (object, volume) => this.onVolumePick?.(object, volume),
         onPickTarget: (target, event) => this.onPickTarget?.(target, event),
         hasPickTarget: () => this.onPickTarget !== undefined,
         onPickPlate: (plate) => this.onPickPlate?.(plate),
+        onPlateIcon: (plate, action) => {
+          if (this.#plateIcons.setHover(null)) this.render();
+          this.#showIconTooltip(null);
+          this.onPlateIcon?.(plate, action);
+        },
+        onPlateIconMenu: (plate, at) => {
+          if (this.#plateIcons.setHover(null)) this.render();
+          this.#showIconTooltip(null);
+          this.onPlateIconMenu?.(plate, at);
+        },
+        onPlateIconHover: (hover, at) => {
+          if (this.#plateIcons.setHover(hover)) this.render();
+          this.#showIconTooltip(hover && at ? { ...hover, at } : null);
+        },
+        onGhostHover: (ghost, at) => this.#showGhostTooltip(ghost && at ? { ...ghost, at } : null),
+        onGhostClick: (ghost, at) => {
+          this.#showGhostTooltip(null);
+          this.onGhostClick?.(ghost, at);
+        },
+        ghosts: () => this.#ghosts,
+        ghostPickingEnabled: () => this.#ghostPickingEnabled(),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
         visible: (point) => this.section.visible(point),
+        onDoublePick: (target) => this.#edit && this.onDoublePick?.(target),
         layerEditing: () => this.#layerEditing,
       },
       signal,
@@ -570,22 +685,205 @@ export class Viewport {
 
   setColors(colors: ViewportColors) {
     this.#scene.background = new THREE.Color(colors.background);
-    recolorPlates(this.#bed, this.#currentPlate, this.#plateMaterials, colors);
+    recolorPlates(this.#plateMaterials, colors);
     this.render();
   }
   /** The bed shape at every plate origin; toolpaths and plate zoom follow the current plate. */
-  setBed(shape: BedShape, origins: readonly (readonly [number, number])[] = [[0, 0]], current = 0) {
+  setBed(
+    shape: BedShape,
+    origins: readonly (readonly [number, number])[] = [[0, 0]],
+    current = 0,
+    options: BedBuildOptions = {},
+  ) {
     this.#bedShape = shape;
     this.#plateOrigins = origins;
     this.#currentPlate = current;
-    this.#scene.remove(this.#bed);
-    disposeGeometries(this.#bed);
-    this.#bed = buildPlates(shape, origins, current, this.#plateMaterials, this.#overlays);
+    this.#bedOptions = options;
+    this.#bedScene.place(shape, origins, current);
+    this.#buildBed();
+    this.#rebuildGhosts();
     this.#bedView = undefined;
-    this.#scene.add(this.#bed);
     this.container.dataset.plates = JSON.stringify({ origins, current });
     this.container.dataset.bed = JSON.stringify(shape);
+    this.container.dataset.imexTheme = options.imex?.theme ?? "";
+    this.#bed.updateMatrixWorld(true);
+    const zones: { plate: number; kind: string; min: [number, number]; max: [number, number] }[] = [];
+    this.#bed.traverse((object) => {
+      const tag = object.userData.imexZone as { plate: number; kind: string } | undefined;
+      if (!tag) return;
+      const box = new THREE.Box3().setFromObject(object);
+      zones.push({ ...tag, min: [box.min.x, box.min.y], max: [box.max.x, box.max.y] });
+    });
+    this.container.dataset.imexZones = JSON.stringify(zones);
     this.#toolpaths.place(this.#origin);
+  }
+
+  /** The bed at every plate; the View menu's switches belong to every build. */
+  #buildBed() {
+    this.#scene.remove(this.#bed);
+    disposeGeometries(this.#bed);
+    this.#bed = buildPlates(this.#bedShape, this.#plateOrigins, this.#currentPlate, this.#plateMaterials, {
+      ...this.#bedOptions,
+      showAxes: this.#overlays.axes,
+      showGrid: this.#overlays.grid,
+      texts: this.#plateTexts,
+    });
+    this.#scene.add(this.#bed);
+    this.#bedView = undefined;
+    this.render();
+  }
+
+  /** The plate icon column and plate name edit icon (`PartPlate::render_icons`); null hides them (Preview). */
+  setPlateIcons(input: PlateIconInput | null) {
+    this.#plateIcons.set(input);
+    this.#showIconTooltip(null);
+    this.render();
+  }
+
+  #showIconTooltip(hover: { plate: number; action: PlateIconAction; at: [number, number] } | null) {
+    if (!hover) {
+      if (this.#iconTooltipTimer !== null) window.clearTimeout(this.#iconTooltipTimer);
+      this.#iconTooltipTimer = null;
+      this.#iconTooltipKey = "";
+      this.#iconTooltipAt = null;
+      this.#iconTooltip.style.display = "none";
+      return;
+    }
+    this.#iconTooltipAt = hover.at;
+    const text = this.#plateIcons.tooltip(hover.plate, hover.action);
+    const key = `${hover.plate}:${hover.action}:${text}`;
+    if (key !== this.#iconTooltipKey) {
+      this.#iconTooltipKey = key;
+      this.#iconTooltip.textContent = text;
+      if (this.#iconTooltip.style.display === "block") {
+        this.#placeIconTooltip();
+      } else if (this.#iconTooltipTimer === null) {
+        // `GLCanvas3D::Tooltip::render` shows the text after 500 ms.
+        this.#iconTooltipTimer = window.setTimeout(() => {
+          this.#iconTooltipTimer = null;
+          this.#placeIconTooltip();
+        }, 500);
+      }
+    } else if (this.#iconTooltip.style.display === "block") {
+      this.#placeIconTooltip();
+    }
+  }
+
+  #ghostPickingEnabled() {
+    if (!this.#edit) return false;
+    const mode = this.#gizmos.mode;
+    return !(
+      mode === "mmuSegmentation" ||
+      mode === "supportPainting" ||
+      mode === "seamPainting" ||
+      mode === "fuzzyPainting"
+    );
+  }
+
+  #showGhostTooltip(hover: { plate: number; head: number; filament: number | null; at: [number, number] } | null) {
+    if (!hover) {
+      this.#ghostTooltip.style.display = "none";
+      return;
+    }
+    const colour = hover.filament === null ? "#000000" : (this.#filamentColours[hover.filament - 1] ?? "#000000");
+    this.#ghostSwatch.style.background = colour;
+    this.#ghostLabel.textContent =
+      hover.filament === null
+        ? `T${hover.head + 1} — no filament routed\nAdd an extruder in the Machine tab so this head has a filament slot.`
+        : `T${hover.head + 1} -> filament ${hover.filament}`;
+    this.#ghostTooltip.style.display = "flex";
+    this.#ghostTooltip.style.visibility = "hidden";
+    this.#ghostTooltip.style.whiteSpace = "pre";
+    const rect = this.container.getBoundingClientRect();
+    let x = Math.max(0, hover.at[0] - rect.left + 16);
+    let y = Math.max(0, hover.at[1] - rect.top + 16);
+    const width = this.#ghostTooltip.offsetWidth;
+    const height = this.#ghostTooltip.offsetHeight;
+    x = Math.min(x, Math.max(0, this.container.clientWidth - width));
+    y = Math.min(y, Math.max(0, this.container.clientHeight - height));
+    this.#ghostTooltip.style.left = `${x}px`;
+    this.#ghostTooltip.style.top = `${y}px`;
+    this.#ghostTooltip.style.visibility = "visible";
+  }
+
+  #syncGhosts() {
+    const probes = syncGhosts(this.#ghosts, this.#filamentColours);
+    this.container.dataset.imexGhosts = JSON.stringify(
+      probes.map((probe) => ({ ...probe, client: this.worldToClient(probe.center) })),
+    );
+  }
+
+  #rebuildGhosts() {
+    this.#showGhostTooltip(null);
+    this.#models.updateMatrixWorld(true);
+    rebuildGhosts(
+      this.#ghosts,
+      this.#models,
+      this.#loadedScene,
+      this.#currentPlate,
+      this.#imexGhostHeads,
+      this.#filamentColours,
+    );
+    this.#syncGhosts();
+  }
+
+  /** The composed query's ghost heads; null hides ghosts (Preview, non-IMEX, other tools). */
+  setImexGhosts(heads: GhostHeadsByPlate) {
+    this.#imexGhostHeads = heads;
+    this.#rebuildGhosts();
+    this.render();
+  }
+
+  #placeIconTooltip() {
+    const at = this.#iconTooltipAt;
+    if (!at) return;
+    const rect = this.container.getBoundingClientRect();
+    const canvasWidth = this.container.clientWidth;
+    const canvasHeight = this.container.clientHeight;
+    this.#iconTooltip.style.display = "block";
+    this.#iconTooltip.style.visibility = "hidden";
+    this.#iconTooltip.style.whiteSpace = "pre";
+    this.#iconTooltip.style.maxWidth = "none";
+    let width = this.#iconTooltip.offsetWidth;
+    if (width > canvasWidth) {
+      this.#iconTooltip.style.whiteSpace = "pre-wrap";
+      this.#iconTooltip.style.maxWidth = `${canvasWidth}px`;
+      width = this.#iconTooltip.offsetWidth;
+    }
+    const height = this.#iconTooltip.offsetHeight;
+    // `GLCanvas3D::Tooltip::render`: x and y clamped into the canvas, y + 16.
+    const x = Math.min(Math.max(at[0] - rect.left, 0), Math.max(0, canvasWidth - width));
+    const y = Math.min(Math.max(at[1] - rect.top + 16, 0), Math.max(0, canvasHeight - height));
+    this.#iconTooltip.style.left = `${x}px`;
+    this.#iconTooltip.style.top = `${y}px`;
+    this.#iconTooltip.style.visibility = "visible";
+  }
+
+  /** The selected printer's bed STL (`Bed3D::render_model`); null keeps the flat default bed. */
+  setBedModel(asset: BedModelAsset | null) {
+    this.#bedScene.setModel(asset);
+    this.#bedView = undefined;
+    this.render();
+  }
+
+  #syncBedView() {
+    const lookingDown = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion).z < 0;
+    const hasModel = this.#bedScene.hasModel;
+    if (
+      lookingDown === this.#bedView?.lookingDown &&
+      this.#plateMaterials.colors === this.#bedView?.colors &&
+      hasModel === this.#bedView?.hasModel
+    )
+      return;
+    setBedView(this.#bed, this.#plateMaterials, lookingDown, hasModel);
+    this.#bedScene.sync(lookingDown);
+    this.#bedView = { lookingDown, colors: this.#plateMaterials.colors, hasModel };
+  }
+
+  /** The selected plate logo or BBL bed-type/cali textures (`PartPlate::render_logo`). */
+  setBedTexture(asset: BedTextureAsset | null) {
+    this.#bedScene.setTexture(asset);
+    this.#bedView = undefined;
     this.render();
   }
 
@@ -624,15 +922,18 @@ export class Viewport {
   }
   setScene(scene: Scene | null, colours: readonly string[]) {
     this.#loadedScene = scene;
+    this.#filamentColours = colours;
     this.#modelMaterials.setFilaments(colours);
     this.#modelMaterials.setPrintVolume(printVolumeFromScene(scene?.printVolume));
     if (scene && scene.positions === this.#positions && updateInstances(this.#models, scene)) {
       this.#measure.applyVisibility();
       this.setSelected(this.#selection.object);
       this.#updateAssembly();
-      this.#rebuildViewWireframe();
+      this.#syncWireframes();
+      this.#syncGhosts();
       return;
     }
+    this.#clearWireframes();
     disposeGeometries(this.#models);
     this.#models.clear();
     if (scene && viewerProbesEnabled()) {
@@ -692,6 +993,7 @@ export class Viewport {
     if (target) this.#controls.target.copy(target);
     this.#camera.updateMatrixWorld();
     this.#controls.update();
+    this.#rebuildGhosts();
   }
   setAssemblyView(enabled: boolean) {
     const changed = enabled !== this.#assembleView;
@@ -746,9 +1048,9 @@ export class Viewport {
   setSinkingContours(
     contours: readonly { object: number; volume: number; instance: number; vertices: Float32Array }[] | null,
   ) {
-    this.#sinkingContours.set(contours);
+    const changed = this.#sinkingContours.set(contours);
     this.container.dataset.sinkingContours = String(this.#sinkingContours.size);
-    this.render();
+    if (changed) this.render();
   }
 
   setMeasureSelection(selected: number[] | null) {
@@ -801,8 +1103,8 @@ export class Viewport {
   #scaleAxisEnabled() {
     return this.#selectionTransform?.mode === "volume" && this.#selectionTransform.keys.length === 1;
   }
-  #selectionMeshes(keys: readonly SelectionKey[] = this.#selectionTransform?.keys ?? []) {
-    const chosen = new Set(keys.map((key) => key.join(":")));
+  #selectionMeshes(selected: readonly SelectionKey[] = this.#selectionTransform?.keys ?? []) {
+    const keys = new Set(selected.map((key) => key.join(":")));
     const meshes: THREE.Mesh[] = [];
     for (const group of this.#models.children) {
       const ref = group.userData.ref as { object?: number; instance?: number } | undefined;
@@ -810,7 +1112,7 @@ export class Viewport {
       for (const child of group.children) {
         if (!(child instanceof THREE.Mesh)) continue;
         const volume = child.userData.volumeIndex as number | undefined;
-        if (volume !== undefined && chosen.has(`${ref.object}:${volume}:${ref.instance}`)) meshes.push(child);
+        if (volume !== undefined && keys.has(`${ref.object}:${volume}:${ref.instance}`)) meshes.push(child);
       }
     }
     return meshes;
@@ -872,6 +1174,7 @@ export class Viewport {
   setEditHandlers(edit: EditHandlers | undefined, mode: GizmoMode | null) {
     this.#edit = edit;
     this.#gizmos.mode = mode;
+    if (!this.#ghostPickingEnabled()) this.#showGhostTooltip(null);
     this.painted.setActive(
       mode === "supportPainting"
         ? "support"
@@ -882,6 +1185,7 @@ export class Viewport {
             : "color",
     );
     this.#refreshSelectionGizmo();
+    this.#syncWireframes();
     this.#syncCenterOfMass();
   }
   setSelected(
@@ -902,9 +1206,9 @@ export class Viewport {
       material,
       this.painted,
     );
+    this.#syncWireframes();
     this.#centerOfMass.setLayerHeightEditing(overlay !== null);
     this.#refreshSelectionGizmo();
-    this.#rebuildViewWireframe();
   }
   /** Rows of the toolpath textures (`AresSlicer.prepareViewerTextures`). */
   get maxTextureSize() {
@@ -940,6 +1244,196 @@ export class Viewport {
     this.render();
   }
 
+  #clearMeshBooleanFrames() {
+    for (const child of this.#meshBooleanFrames.children) {
+      if (child instanceof LineSegments2) {
+        child.geometry.dispose();
+        (child.material as LineMaterial).dispose();
+      }
+    }
+    this.#meshBooleanFrames.clear();
+  }
+
+  /** The Mesh Boolean gizmo's part frames: white source and #009688 tool corner brackets. */
+  setMeshBooleanFrames(
+    frames: readonly { min: [number, number, number]; max: [number, number, number]; color: number }[] | null,
+  ) {
+    this.#clearMeshBooleanFrames();
+    for (const { min, max, color } of frames ?? []) {
+      const positions = boxPositions(
+        {
+          min: new THREE.Vector3(min[0], min[1], min[2]),
+          max: new THREE.Vector3(max[0], max[1], max[2]),
+        },
+        new THREE.Matrix4(),
+        true,
+      );
+      const material = new LineMaterial({
+        color,
+        linewidth: 1.5,
+        worldUnits: false,
+        depthTest: true,
+        depthWrite: false,
+        depthFunc: THREE.LessEqualDepth,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+        transparent: true,
+      });
+      const line = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), material);
+      line.frustumCulled = false;
+      line.renderOrder = 2;
+      this.#meshBooleanFrames.add(line);
+    }
+    this.render();
+  }
+
+  #clearWireframes() {
+    const overlays: THREE.Mesh[] = [];
+    this.#models.traverse((node) => {
+      if (node instanceof THREE.Mesh && node.name === "wireframe-overlay") overlays.push(node);
+    });
+    for (const overlay of overlays) {
+      overlay.parent?.remove(overlay);
+      const materials = Array.isArray(overlay.material) ? overlay.material : [overlay.material];
+      for (const material of materials) material.dispose();
+    }
+  }
+
+  #volumeWireColor(material: THREE.Material | THREE.Material[], colorPainting: boolean) {
+    const first = (Array.isArray(material) ? material[0] : material) as THREE.ShaderMaterial;
+    const value = first.uniforms?.uniformColor?.value as THREE.Vector4 | undefined;
+    if (value) {
+      if (colorPainting) {
+        const brightness = 0.2126 * value.x + 0.7152 * value.y + 0.0722 * value.z;
+        if (brightness > 0.75) return new THREE.Color().setRGB(0.11, 0.165, 0.208, THREE.SRGBColorSpace);
+        return new THREE.Color().setRGB(0.988, 0.988, 0.988, THREE.SRGBColorSpace);
+      }
+      return new THREE.Color().setRGB(value.x, value.y, value.z, THREE.SRGBColorSpace);
+    }
+    const basic = first as unknown as THREE.MeshBasicMaterial;
+    return basic.color ?? new THREE.Color(1, 1, 1);
+  }
+
+  #wireMaterial(color: THREE.Color, _colorPainting: boolean) {
+    const material = new THREE.MeshBasicMaterial({ color, wireframe: true, toneMapped: false });
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\n\tgl_Position.z -= 0.00001 * abs(gl_Position.w);",
+      );
+    };
+    return material;
+  }
+
+  #addWireframe(parent: THREE.Mesh, geometry: THREE.BufferGeometry, materials: THREE.Material | THREE.Material[]) {
+    const overlay = new THREE.Mesh(geometry, materials);
+    overlay.name = "wireframe-overlay";
+    overlay.matrixAutoUpdate = false;
+    overlay.raycast = () => {};
+    overlay.renderOrder = 2;
+    parent.add(overlay);
+  }
+
+  #syncWireframes() {
+    this.#clearWireframes();
+    const colorPainting = this.#gizmos.mode === "mmuSegmentation";
+    let meshes = 0;
+    if (this.#showWireframe) {
+      const bases: THREE.Mesh[] = [];
+      this.#models.traverse((node) => {
+        if (
+          node instanceof THREE.Mesh &&
+          node.name !== "paint-overlay" &&
+          node.name !== "wireframe-overlay" &&
+          node.userData.volumeType === "ModelPart"
+        )
+          bases.push(node);
+      });
+      for (const base of bases) {
+        this.#addWireframe(
+          base,
+          base.userData.baseGeometry as THREE.BufferGeometry,
+          this.#wireMaterial(this.#volumeWireColor(base.material, colorPainting), colorPainting),
+        );
+        meshes += 1;
+        if (colorPainting) {
+          const painted = base.children.find(
+            (child): child is THREE.Mesh =>
+              child instanceof THREE.Mesh && child.name === "paint-overlay" && child.visible,
+          );
+          if (painted) {
+            const source = Array.isArray(painted.material) ? painted.material : [painted.material];
+            const wires = source.map((entry) => this.#wireMaterial(this.#volumeWireColor(entry, true), true));
+            this.#addWireframe(painted, painted.geometry, wires.length === 1 ? wires[0] : wires);
+            meshes += 1;
+          }
+        }
+      }
+    }
+    if (viewerProbesEnabled())
+      this.container.dataset.wireframe = JSON.stringify({ show: this.#showWireframe, meshes, colorPainting });
+    else delete this.container.dataset.wireframe;
+  }
+
+  /** `Plater::toggle_show_wireframe` overlay in the Prepare viewport. */
+  setShowWireframe(show: boolean) {
+    if (this.#showWireframe === show) {
+      this.#syncWireframes();
+      return;
+    }
+    this.#showWireframe = show;
+    this.#syncWireframes();
+    this.render();
+  }
+
+  setCutSideListener(listener: ((fromBelow: boolean) => void) | undefined) {
+    this.#cutSideListener = listener;
+    listener?.(this.#cutFromBelow);
+  }
+
+  setCutConnectorClip(plane: { normal: [number, number, number]; offset: number } | null) {
+    this.#cutClip = plane;
+    this.#cutClipSide = null;
+    if (!plane) {
+      this.#modelMaterials.setClippingPlane(null);
+      this.#renderer.localClippingEnabled = false;
+      this.render();
+    }
+  }
+
+  #updateCutClip() {
+    const normal = this.#cutClip?.normal ?? this.#cutViewNormal;
+    if (!normal) return;
+    const forward = new THREE.Vector3();
+    this.#camera.getWorldDirection(forward);
+    const dot = forward.x * normal[0] + forward.y * normal[1] + forward.z * normal[2];
+    const fromBelow = dot >= 0.05;
+    if (fromBelow !== this.#cutFromBelow) {
+      this.#cutFromBelow = fromBelow;
+      this.#cutSideListener?.(fromBelow);
+    }
+    const clip = this.#cutClip;
+    if (!clip) return;
+    const hideUpper = !fromBelow;
+    if (this.#cutClipSide === hideUpper) return;
+    this.#cutClipSide = hideUpper;
+    this.#renderer.localClippingEnabled = true;
+    // The section ring is lifted 0.003 along the plane normal (MeshUtils.cpp:322-325); keep it on the shown
+    // side by shifting the clip plane 0.01 into the hidden half while connectors are edited (GLGizmoCut.cpp:547-566).
+    this.#modelMaterials.setClippingPlane(
+      hideUpper
+        ? new THREE.Plane(new THREE.Vector3(-clip.normal[0], -clip.normal[1], -clip.normal[2]), clip.offset + 0.01)
+        : new THREE.Plane(new THREE.Vector3(clip.normal[0], clip.normal[1], clip.normal[2]), -clip.offset + 0.01),
+    );
+  }
+
+  setCutColourPlane(plane: { normal: [number, number, number]; offset: number } | null) {
+    this.#cutViewNormal = plane?.normal ?? null;
+    this.#modelMaterials.setCutPlane(plane);
+    this.render();
+  }
+
   /** The Simplify tool's Show wireframe overlay in world coordinates. */
   setWireframe(positions: Float32Array | null) {
     disposeGeometries(this.#wireframe);
@@ -971,35 +1465,6 @@ export class Viewport {
       this.#selectionTargets,
     );
     this.render();
-  }
-
-  /** View menu Wireframe row (`GLCanvas3D.cpp:10039`): coloured mesh edges over the shaded models. */
-  setViewWireframe(enabled: boolean) {
-    if (this.#wireframeEnabled === enabled) return;
-    this.#wireframeEnabled = enabled;
-    this.#rebuildViewWireframe();
-    this.render();
-  }
-
-  #rebuildViewWireframe() {
-    disposeGeometries(this.#viewWireframe);
-    this.#viewWireframe.clear();
-    if (!this.#wireframeEnabled) return;
-    this.#models.updateMatrixWorld(true);
-    this.#models.traverse((node) => {
-      if (!(node instanceof THREE.Mesh) || node.name === "paint-overlay" || !node.visible) return;
-      const material = node.material as THREE.ShaderMaterial;
-      const color = material.uniforms?.uniformColor?.value as THREE.Vector4 | undefined;
-      const lineMaterial = new THREE.LineBasicMaterial({ color: 0xffffff });
-      if (color) lineMaterial.color.setRGB(color.x, color.y, color.z, THREE.SRGBColorSpace);
-      const line = new THREE.LineSegments(new THREE.WireframeGeometry(node.geometry), lineMaterial);
-      line.matrixAutoUpdate = false;
-      line.matrix.copy(node.matrixWorld);
-      line.matrixWorld.copy(node.matrixWorld);
-      line.matrixWorldAutoUpdate = false;
-      line.renderOrder = 3;
-      this.#viewWireframe.add(line);
-    });
   }
 
   setView(preset: camera.ViewPreset) {
@@ -1068,6 +1533,21 @@ export class Viewport {
     this.render();
   }
 
+  /** `GLCanvas3D::zoom_to_selection` (`GLCanvas3D.cpp:2424`): frames the selection; false when nothing is selected. */
+  zoomToSelection(): boolean {
+    const box = new THREE.Box3();
+    this.#models.updateMatrixWorld(true);
+    const keys = selectionTransform(this.#loadedScene, useApp.getState().filamentSelection)?.keys ?? [];
+    for (const mesh of this.#selectionMeshes(keys)) box.expandByObject(mesh, true);
+    if (box.isEmpty() || !this.#attached) return false;
+    const center = camera.zoomToBox(this.#camera, box, "objects");
+    if (!center) return false;
+    this.#controls.target.copy(center);
+    this.#controls.update();
+    this.render();
+    return true;
+  }
+
   #zoom(target: camera.ZoomTarget) {
     camera.zoomToTarget(
       this.#camera,
@@ -1095,9 +1575,24 @@ export class Viewport {
     });
   }
 
-  /** The plate toolbar thumbnails of every plate (`plateThumbnails`). */
+  /** The plate toolbar thumbnails of every plate (`plateThumbnails`), objects only (no bed). */
   plateThumbnails(size: number): string[] {
-    return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
+    const bed = this.#bed.visible;
+    const model = this.#bedScene.modelGroup.visible;
+    const texture = this.#bedScene.textureGroup.visible;
+    const icons = this.#plateIcons.group.visible;
+    this.#bed.visible = false;
+    this.#bedScene.modelGroup.visible = false;
+    this.#bedScene.textureGroup.visible = false;
+    this.#plateIcons.group.visible = false;
+    try {
+      return plateThumbnails(this.#renderer, this.#scene, this.#bedShape, this.#plateOrigins, size);
+    } finally {
+      this.#bed.visible = bed;
+      this.#bedScene.modelGroup.visible = model;
+      this.#bedScene.textureGroup.visible = texture;
+      this.#plateIcons.group.visible = icons;
+    }
   }
   /**
    * GLCanvas3D renders a changed canvas immediately, not on a display frame
@@ -1120,18 +1615,7 @@ export class Viewport {
   setViewEffects(state: { axes: boolean; gridlines: boolean }) {
     if (state.axes === this.#overlays.axes && state.gridlines === this.#overlays.grid) return;
     this.#overlays = { axes: state.axes, grid: state.gridlines };
-    this.#scene.remove(this.#bed);
-    disposeGeometries(this.#bed);
-    this.#bed = buildPlates(
-      this.#bedShape,
-      this.#plateOrigins,
-      this.#currentPlate,
-      this.#plateMaterials,
-      this.#overlays,
-    );
-    this.#bedView = undefined;
-    this.#scene.add(this.#bed);
-    this.render();
+    this.#buildBed();
   }
 
   #draw() {
@@ -1139,6 +1623,9 @@ export class Viewport {
     this.#layerRangeHints.updateCamera(this.#camera);
     this.#camera.updateMatrixWorld();
     this.#centerOfMass.update(this.#camera);
+    this.#syncBedView();
+    this.#syncGhosts();
+    this.#updateCutClip();
     this.#renderer.getDrawingBufferSize(this.#viewportSize);
     this.#selectionBox.setResolution(this.#viewportSize.x, this.#viewportSize.y);
     const boxScene = this.#loadedScene;
@@ -1168,11 +1655,6 @@ export class Viewport {
       currentPlate: this.#currentPlate,
       enabled: this.#labelsEnabled && this.#gizmos.mode === null,
     });
-    const lookingDown = new THREE.Vector3(0, 0, -1).applyQuaternion(this.#camera.quaternion).z < 0;
-    if (lookingDown !== this.#bedView?.lookingDown || this.#plateMaterials.colors !== this.#bedView?.colors) {
-      setBedView(this.#bed, this.#plateMaterials, lookingDown);
-      this.#bedView = { lookingDown, colors: this.#plateMaterials.colors };
-    }
     this.#renderer.render(this.#scene, this.#camera);
     if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
       this.#outline.render(
@@ -1186,7 +1668,11 @@ export class Viewport {
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
-    if (viewerProbesEnabled())
+    if (viewerProbesEnabled()) {
+      const icons = this.#plateIcons.probe(this.#camera, this.container.clientWidth, this.container.clientHeight);
+      if (icons.length > 0) this.container.dataset.plateIcons = JSON.stringify(icons);
+      else delete this.container.dataset.plateIcons;
+      this.container.dataset.textures = String(this.#renderer.info.memory.textures);
       this.container.dataset.camera = JSON.stringify({
         position: this.#camera.position.toArray(),
         target: this.#controls.target.toArray(),
@@ -1195,7 +1681,7 @@ export class Viewport {
         zoom: this.#camera.zoom,
         distance: this.#camera.position.distanceTo(this.#controls.target) / this.#camera.zoom,
       });
-    else delete this.container.dataset.camera;
+    } else delete this.container.dataset.camera;
     const turn = camera.cameraTurn(this.#camera);
     if (turn.some((value, index) => value !== this.#turn?.[index])) {
       this.#turn = turn;
@@ -1275,13 +1761,21 @@ export class Viewport {
     this.#renderTask.port1.close();
     this.#resize.disconnect();
     this.#controls.dispose();
+    this.#clearWireframes();
     disposeGeometries(this.#models);
     disposeGeometries(this.#bed);
+    this.#bedScene.dispose();
+    this.#plateTexts.dispose();
+    this.#plateIcons.dispose();
+    this.#clearMeshBooleanFrames();
+    if (this.#iconTooltipTimer !== null) window.clearTimeout(this.#iconTooltipTimer);
+    this.#iconTooltip.remove();
     this.#flatten.dispose();
     this.brimEars.dispose();
     this.#layerRangeHints.dispose();
     this.#gizmos.dispose();
     this.#paintOverlay.dispose();
+    this.cutPlane.dispose();
     this.#layerHeight.dispose();
     this.#toolpaths.dispose();
     this.#centerOfMass.dispose();
@@ -1289,7 +1783,6 @@ export class Viewport {
     this.#outline.dispose();
     this.#selectionBox.dispose();
     this.#objectLabels.dispose();
-    disposeGeometries(this.#viewWireframe);
   }
   #fitCanvas() {
     const { clientWidth: width, clientHeight: height } = this.container;

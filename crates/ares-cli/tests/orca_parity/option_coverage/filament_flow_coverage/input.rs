@@ -86,20 +86,3 @@ pub(in super::super) fn export(
     }
     Ok(exported)
 }
-
-pub(in super::super) fn metadata() -> Value {
-    json!({
-        "scope":"single filament finite ratio [0.5,1,1.5,2] or diameter [1,1.75,2.85,3]",
-        "source":"GCode.cpp:6467-6513; Extruder.cpp:16-18,148-165; Extruder.hpp:61",
-        "fixture":"cube10.stl", "nozzle_diameter":["0.4"],
-        "layer_height":"0.2", "initial_layer_print_height":"0.2",
-        "use_relative_e_distances":"1", "print_flow_ratio":"1", "set_other_flow_ratios":"0",
-        "bridge_flow":"1", "internal_bridge_flow":"1",
-        "support":"disabled", "raft_layers":"0", "prime_tower":"disabled",
-        "sparse_infill_pattern":"rectilinear", "sparse_infill_density":"15%",
-        "top_shell_layers":"3", "bottom_shell_layers":"3",
-        "top_shell_thickness":"0", "bottom_shell_thickness":"0",
-        "deferred":["nullable/inherited vectors", "multiple filaments/nozzles", "SEMM",
-            "object/region/ranges", "pellet", "APA", "extreme positive feasibility"]
-    })
-}

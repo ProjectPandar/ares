@@ -114,10 +114,6 @@
   color: var(--axis-z);
 }
 
-.view-cube-action.iso {
-  display: none;
-}
-
 /* Touch screens: 44x44 targets (WCAG 2.5.5); the iso corner becomes an action. */
 @media (pointer: coarse) {
   .view-cube-nav {
@@ -125,11 +121,5 @@
   }
   .view-cube-corner {
     display: none;
-  }
-  .view-cube-action,
-  .view-cube-action.iso {
-    display: grid;
-    width: 44px;
-    height: 44px;
   }
 }

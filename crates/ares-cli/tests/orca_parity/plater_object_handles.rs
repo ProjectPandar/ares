@@ -104,7 +104,7 @@ fn plater_object_arrow_move_of_a_turned_cube_uses_its_axis_like_native() {
         5.0,
     ];
     assert_at(&session, (0, 0), linear_at(about_z(45.0), offset));
-    assert_plate_like_native("handle-arrow-move-turned", &session, 1);
+    assert_plate_like_native("handle-arrow-move-turned", &mut session, 1);
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn plater_object_grabber_scale_of_a_turned_cube_uses_its_axis_like_native() {
             [110.0, 110.0, 5.0],
         ),
     );
-    assert_plate_like_native("handle-grabber-scale-turned", &session, 1);
+    assert_plate_like_native("handle-grabber-scale-turned", &mut session, 1);
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn plater_mirrored_handles_and_move_axes_match_native_decompositions() {
         .unwrap();
     let offset = [110.0 + 10.0 * c, 110.0 + 10.0 * c, 5.0];
     assert_at(&moved, (0, 0), linear_at(mirror, offset));
-    assert_plate_like_native("handle-arrow-move-mirrored", &moved, 1);
+    assert_plate_like_native("handle-arrow-move-mirrored", &mut moved, 1);
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn plater_mirrored_grabber_scale_keeps_the_mirror_like_native() {
         (0, 0),
         linear_at(mul(&mirror, &diag([1.2, 1.0, 1.0])), [110.0, 110.0, 5.0]),
     );
-    assert_plate_like_native("handle-grabber-scale-mirrored", &session, 1);
+    assert_plate_like_native("handle-grabber-scale-mirrored", &mut session, 1);
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn plater_object_handles_of_two_copies_sync_like_native() {
         (0, 1),
         linear_at(diag([1.0; 3]), [130.0, 110.0, 5.0]),
     );
-    assert_plate_like_native("handle-arrow-move-two-copies", &moved, 1);
+    assert_plate_like_native("handle-arrow-move-two-copies", &mut moved, 1);
 
     let mut scaled = load(SIBLINGS);
     scaled.rotate_instance(0, 0, [0.0, 0.0, FRAC_PI_4]).unwrap();
@@ -210,7 +210,7 @@ fn plater_object_handles_of_two_copies_sync_like_native() {
         (0, 1),
         linear_at(diag([1.2, 1.0, 1.0]), [130.0, 110.0, 5.0]),
     );
-    assert_plate_like_native("handle-grabber-scale-two-copies", &scaled, 1);
+    assert_plate_like_native("handle-grabber-scale-two-copies", &mut scaled, 1);
 }
 
 #[test]

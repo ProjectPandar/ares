@@ -10,11 +10,15 @@ import {
   createPlaterSessionEmptyWithProfiles,
   createPlaterSessionFromModelFiles,
   createPlaterSessionFromModelFilesWithProfiles,
+  createFlowRateCalibrationSession,
+  createPressureAdvanceCalibrationSession,
+  createTemperatureCalibrationSession,
 } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
 import { freeSnapshots, sessionFor } from "./platerEdit.js";
 import { catalogHandleFor } from "./workerCatalog.js";
 import { dropPlateViewers } from "./workerViewer.js";
+import type { StepGeometryData } from "./stepModule.js";
 
 function replaceSession(sessions: Map<number, PlaterSession>, sessionId: number, next: PlaterSession) {
   if (sessions.has(sessionId)) {
@@ -35,10 +39,11 @@ type Request = Extract<
       | "platerCreateEmptyWithProfiles"
       | "platerCreateFromModelFiles"
       | "platerCreateFromModelFilesWithProfiles"
+      | "platerCreateTemperatureCalibration"
+      | "platerCreatePressureAdvanceCalibration"
+      | "platerCreateFlowRateCalibration"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
-      | "platerCreateFromStep"
-      | "platerCreateFromStepWithProfiles"
       | "platerProfileSettings";
   }
 >;
@@ -102,6 +107,85 @@ export function handlePlaterSource(
       );
       return;
     }
+    case "platerCreateTemperatureCalibration": {
+      const { sessionId, input, filename, catalog, selection, options, start, end, resize, testModel } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createTemperatureCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            start,
+            end,
+            resize,
+            test_model: testModel,
+          }),
+        ),
+      );
+      return;
+    }
+    case "platerCreatePressureAdvanceCalibration": {
+      const {
+        sessionId,
+        input,
+        filename,
+        catalog,
+        selection,
+        options,
+        start,
+        end,
+        step,
+        mode,
+        printNumbers,
+        accelerations,
+        speeds,
+      } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createPressureAdvanceCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            start,
+            end,
+            step,
+            mode,
+            print_numbers: printNumbers,
+            accelerations,
+            speeds,
+          }),
+        ),
+      );
+      return;
+    }
+    case "platerCreateFlowRateCalibration": {
+      const { sessionId, input, filename, catalog, selection, options, linear, pass, pattern } = request;
+      replaceSession(
+        sessions,
+        sessionId,
+        createFlowRateCalibrationSession(
+          input,
+          filename,
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify({
+            selection_json: selection,
+            options_json: options,
+            linear,
+            pass,
+            pattern,
+          }),
+        ),
+      );
+      return;
+    }
     case "platerCreateFromStlFiles":
       replaceSession(sessions, request.sessionId, createPlaterSessionFromStlFiles(request.inputs, request.batch));
       return;
@@ -120,24 +204,6 @@ export function handlePlaterSource(
       );
       return;
     }
-    case "platerCreateFromStep":
-      replaceSession(sessions, request.sessionId, createPlaterSessionFromStep(request.input, request.stepImport));
-      return;
-    case "platerCreateFromStepWithProfiles": {
-      const { sessionId, input, stepImport, catalog, selection, options } = request;
-      replaceSession(
-        sessions,
-        sessionId,
-        createPlaterSessionFromStepWithProfiles(
-          input,
-          stepImport,
-          catalogHandleFor(catalog, catalogs),
-          selection,
-          options,
-        ),
-      );
-      return;
-    }
     case "platerProfileSettings": {
       const { sessionId, catalog, selection, options } = request;
       return JSON.parse(
@@ -145,4 +211,34 @@ export function handlePlaterSource(
       );
     }
   }
+}
+
+type StepSourceRequest = Extract<WorkerRequest, { kind: "platerCreateFromStep" | "platerCreateFromStepWithProfiles" }>;
+
+export function handleStepPlaterSource(
+  request: StepSourceRequest,
+  geometry: StepGeometryData,
+  sessions: Map<number, PlaterSession>,
+  catalogs: Map<number, PresetCatalog>,
+): void {
+  if (request.kind === "platerCreateFromStep") {
+    replaceSession(
+      sessions,
+      request.sessionId,
+      createPlaterSessionFromStep(geometry.namesJson, geometry.points, geometry.triangles, request.stepImport),
+    );
+    return;
+  }
+  const { sessionId, stepImport, catalog, selection, options } = request;
+  replaceSession(
+    sessions,
+    sessionId,
+    createPlaterSessionFromStepWithProfiles(
+      geometry.namesJson,
+      geometry.points,
+      geometry.triangles,
+      JSON.stringify({ stepImport, selection, options }),
+      catalogHandleFor(catalog, catalogs),
+    ),
+  );
 }

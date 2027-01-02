@@ -54,7 +54,10 @@ pub(crate) use perimeters::classic::shortest_path::chain_polylines;
 pub(crate) mod inspect_project;
 pub(crate) mod option_stl;
 mod perimeters;
-pub(crate) use perimeters::flow::{skirt_flow_width_spacing, support_and_interface_widths};
+pub(crate) use perimeters::flow::{
+    calibration_auto_width, calibration_flow_volume, skirt_flow_width_spacing,
+    support_and_interface_widths,
+};
 mod validate;
 pub(crate) use validate::validate_source;
 mod planning;
@@ -333,7 +336,7 @@ struct PreparedPostClosing {
 
 struct PreparedPostRegions {
     project: Project,
-    resolved: BoundedResolvedProjectConfig,
+    resolved: Box<BoundedResolvedProjectConfig>,
     config_block: Option<Vec<u8>>,
     scale: CoordinateScale,
     objects: Vec<region_slices::PostRegionPrintObject>,

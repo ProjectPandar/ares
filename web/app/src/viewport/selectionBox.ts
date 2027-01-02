@@ -82,7 +82,7 @@ export function orientedBox(
   return { box: { min: half.clone().multiplyScalar(-1), max: half }, matrix };
 }
 
-function boxPositions(box: Box, matrix: THREE.Matrix4, autoDrop: boolean): number[] {
+export function boxPositions(box: Box, matrix: THREE.Matrix4, autoDrop: boolean): number[] {
   const { min, max } = box;
   const size = max.clone().sub(min).multiplyScalar(0.2);
   const segments: [THREE.Vector3, THREE.Vector3][] = [];

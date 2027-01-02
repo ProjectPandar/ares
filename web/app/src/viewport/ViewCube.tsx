@@ -144,8 +144,6 @@ export function ViewCube({
   viewport: Viewport | null;
   active: ViewPreset | null;
   onView: (preset: ViewPreset) => void;
-  onFit: (target: "plate" | "objects") => void;
-  canFitObjects: boolean;
 }) {
   const turn = cubeColumns(
     useSyncExternalStore(viewport?.subscribeTurn ?? unsubscribed, () => viewport?.turn ?? FRONT),

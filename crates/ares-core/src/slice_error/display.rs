@@ -13,6 +13,10 @@ impl fmt::Display for SliceError {
             Self::RepetitionsOfAllPlates => {
                 f.write_str("Invalid params: can not set repetitions when slice all.")
             }
+            Self::RepetitionsPlateOutOfRange { selection, total } => {
+                write!(f, "Invalid params:invalid plate {selection} to slice, total {total}")
+            }
+            Self::CliValidationComplete => f.write_str("validation complete"),
             Self::NozzleManualAdmission => f.write_str("Invalid parameters to the slicer."),
             Self::ColoredObjMissingFilaments => {
                 f.write_str("filament config not loaded when loading colored obj")
@@ -28,7 +32,8 @@ impl fmt::Display for SliceError {
             Self::InvalidInput(message) => f.write_str(message),
             Self::LoadedFilamentsExceedProject { loaded, embedded } => write!(
                 f,
-                "loaded filament selection has {loaded} slots but the project embeds {embedded}; load at most {embedded} files or add the filament to the project first"
+                "loaded filament selection has {loaded} slots but the project embeds {embedded}; load at most {} files or add the filament to the project first",
+                embedded.saturating_add(1)
             ),
             Self::DownwardCheckRequiresSavedPlates => f.write_str(
                 "--downward-check with --downward-settings requires a 3MF project with saved plates",

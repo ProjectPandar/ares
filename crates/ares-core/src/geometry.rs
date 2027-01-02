@@ -3,10 +3,12 @@ pub(crate) mod arc_welder;
 mod bbox_clip;
 mod bounding_box;
 mod bridge_direction;
+pub(crate) mod cdt;
 mod chain_points;
 mod clipper;
 mod clipper2;
 mod convex_hull;
+pub mod loop_subdivision;
 pub mod quadric_edge_collapse;
 mod quickhull;
 pub(crate) mod ray_triangle;
@@ -21,6 +23,7 @@ pub(crate) mod line_distance_tree;
 mod line_split;
 pub(crate) mod marching_squares;
 pub(crate) mod medial_axis;
+pub(crate) mod mesh_boolean;
 pub(crate) mod mesh_normals;
 pub(crate) mod mutable_polygon;
 pub(crate) mod point_hash_map;
@@ -36,7 +39,6 @@ pub(crate) mod support_grid;
 mod tessellation;
 pub(crate) mod triangle_mesh_primitives;
 pub(crate) mod voronoi;
-pub(crate) use tessellation::{triangulate_contours_2d, triangulate_expolygon_3d};
 
 pub(crate) use bbox_clip::{
     clip_clipper_expolygons_with_subject_bbox, clip_clipper_expolygons_with_subject_bbox_mode,
@@ -78,6 +80,7 @@ pub(crate) use clipper2::EndType;
 pub(crate) use convex_hull::convex_hull;
 pub use coord::Point;
 pub(crate) use coord::{Coord, CoordinateScale};
+
 pub(crate) use edge_grid::{ClosestPointResult, EdgeGrid, GridEdge};
 pub use expolygon::ExPolygon;
 pub(crate) use expolygon::keep_largest_contour_only;
@@ -100,9 +103,8 @@ pub(crate) use region_expansion::{
 pub(crate) use rotation_scaling::{
     Matrix3, compute_rotation_scaling, jacobi_svd, multiply_transpose,
 };
-pub(crate) use simplification::{
-    append_simplified_expolygon, simplify_closed_points, simplify_expolygon_polygons,
-};
+pub(crate) use simplification::{append_simplified_expolygon, simplify_expolygon_polygons};
+pub(crate) use tessellation::triangulate_expolygon_3d;
 
 type DetectBridgingDirection = fn(&[Line], &[Polygon], CoordinateScale) -> ((f64, f64), f64);
 type BinaryExOperation = fn(&[ExPolygon], &[ExPolygon]) -> Result<Vec<ExPolygon>, ClipperError>;

@@ -22,6 +22,8 @@ struct Layout<'a> {
     spiral_vase_notices: Vec<NoticeJson>,
     #[serde(rename = "wipeTowerNotices", skip_serializing_if = "Vec::is_empty")]
     tower_notices: Vec<TowerNoticeJson>,
+    #[serde(rename = "plateInfoNotices", skip_serializing_if = "Vec::is_empty")]
+    plate_info_notices: Vec<String>,
     #[serde(rename = "printVolume")]
     print_volume: ScenePrintVolume,
     #[serde(rename = "supportNormalZ")]
@@ -68,6 +70,10 @@ struct LayoutObject {
     #[serde(rename = "usedFilaments")]
     used_filaments: Vec<i32>,
     painted: scene::PaintedChannels,
+    #[serde(rename = "hasVariableLayer")]
+    has_variable_layer: bool,
+    #[serde(rename = "layerHeightAllowed")]
+    layer_height_allowed: bool,
 }
 
 /// Affine matrix in Three.js column-major order (`Geometry::Transformation::get_matrix`,
@@ -170,6 +176,7 @@ impl PlaterSession {
                 }
             })
             .collect();
+        let plate_info_notices = self.session.take_plate_info_notices();
         let plate_rule_values = self.session.plate_rule_values().map_err(super::js_error)?;
         let project = self.session.project();
         let shading = ares_core::print_volume_shading(project).map_err(super::js_error)?;
@@ -212,6 +219,8 @@ impl PlaterSession {
                             .collect(),
                         used_filaments: scene::used_filaments(self.session.project(), object),
                         painted: scene::painted_channels(object),
+                        has_variable_layer: object.has_variable_layer_height(),
+                        layer_height_allowed: object.layer_height_allowed(),
                     })
                 })
                 .collect::<Result<Vec<_>, JsValue>>()?,
@@ -224,6 +233,7 @@ impl PlaterSession {
             plate_rule_values,
             spiral_vase_notices,
             tower_notices,
+            plate_info_notices,
             print_volume: ScenePrintVolume::from_shading(&shading),
             support_normal_z: self.session.selection_support_normal_z(),
         };
