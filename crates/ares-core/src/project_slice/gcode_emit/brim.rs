@@ -29,6 +29,7 @@ impl BrimPlan {
             usize,
         )
             -> &'a [crate::project_slice::extrusion_islands::RegionToolUsage],
+        cancel: &crate::CancelToken,
     ) -> Result<GeneratedBrims, SliceError> {
         // Brim.cpp:944: belt brim is not part of the plate brim map.
         let belt_printer = traversal
@@ -59,13 +60,12 @@ impl BrimPlan {
         let mut no_brim_area = Vec::new();
         let mut object_islands = Vec::new();
         let combine = traversal.resolved.views.full.process.print.combine_brims.0;
-        let cancel = crate::CancelToken::new();
         let first_layers: Vec<_> = (0..traversal.objects.len())
             .map(&first_layer_regions)
             .collect();
         let print_extruders = schedule.brim_print_extruders();
         let order = owner::generation_order(traversal);
-        let prepared = crate::parallel::par_range_map_ordered_try(order.len(), &cancel, |pos| {
+        let prepared = crate::parallel::par_range_map_ordered_try(order.len(), cancel, |pos| {
             let index = order[pos];
             let mut local_no_brim = Vec::new();
             let mut local_islands = Vec::new();

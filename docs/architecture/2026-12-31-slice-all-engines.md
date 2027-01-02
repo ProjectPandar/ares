@@ -1,82 +1,83 @@
-# Slice all with several engines (design)
+# Slice all engines: pool measurements and engine count
 
-Design only; no code. Current ownership of results:
+Status: measurement record and engine-count rule for the page's multi-engine
+"Slice all" (`sliceAll` in `@ares-slicer/wasm`). The page keeps its own project
+and every result; helpers open the project bytes the main session saves, slice
+one plate at a time, hand the preview input and window slice snapshot over and
+are terminated when the run ends.
 
-- **Preview, static data:** `processedResult` transfers G-code, vertex/option/color
-  arrays, layer tables, filament legend, estimation and center of mass to the
-  page (`web/packages/ares-wasm-js/src/workerViewer.ts:95-212`, especially
-  `:107-159` and the transfer list `:182-204`); `PreviewPage` renders that
-  `slice.toolpaths`/`slice.gcode` without asking the engine
-  (`web/app/src/preview/PreviewPage.tsx:87,102,131-140,168-177,203-215`).
-- **Preview, dynamic:** `viewColors` (`PreviewPage.tsx:50`), `viewRange`,
-  `movesSlider`/`movesHigher` (`web/app/src/preview/MovesSlider.tsx:114,130`),
-  `prepareViewerTextures` and `exportToolpathsObj` read the engine's retained
-  `VertexBuffers` (`workerViewer.ts:32-34`, `:240-328`), one per plate in
-  `plateViewers` (`:47-51`, `:83-86`), stored when a plate is sliced
-  (`worker.ts:446,484`). Selecting a plate calls `plater.preview`
-  (`web/app/src/state/plates.ts:23-39` -> `platerSliceExportMethods.ts:120-122`
-  -> `worker.ts:573-574` -> `activatePlateViewer`).
-- **Estimation:** parsed once from `SliceOutput.estimation`
-  (`workerViewer.ts:109,148`); the page reads `toolpaths.estimation` in
-  `Legend.tsx:93,156,163,215-219`, `PreviewPage.tsx:213` and
-  `AllPlatesStats.tsx:25-45` (the latter calls the pure `allPlatesStats`
-  formatter, `worker.ts:120-121`). It can be handed over with `SliceResult`;
-  no engine needs to stay alive for it.
-- **Export all G-code:** reads `plateSlices[index].gcode` in page memory
-  (`web/app/src/state/gcodeExport.ts:27-36`); can be handed over, no engine
-  needed.
-- **Export plate sliced file:** `exports.ts:163-189` passes plate ids and
-  G-codes to `plater.exportSlicedFile` (`platerFileExportMethods.ts:17-29,32-52`
-  -> `worker.ts:526-541` -> `PlaterSession.export_sliced_file`,
-  `crates/ares-wasm/src/plater/export.rs:95-111`). The core reads the retained
-  per-plate `WindowSliceSnapshot`s from `PlaterSession.window_slices`
-  (`crates/ares-core/src/plater/save.rs:103-107,109-176`;
-  `crates/ares-core/src/plater/session.rs:40-41`), stored at the end of each
-  slice (`crates/ares-wasm/src/plater/slice.rs:43-45,137-139`). The engine
-  that sliced a plate therefore owns data this export needs; another engine
-  cannot export it without a snapshot transfer.
+## Measurements
 
-**Engines alive or hand-off.** Hand-off already covers G-code, estimation and
-the static preview; dynamic preview and sliced-file export need the slicing
-engine (its `VertexBuffers` and `WindowSliceSnapshot`). The simple prototype is
-to keep one engine per assigned plate alive for the project session and route
-`preview`, `viewColors`, `movesSlider`, `movesHigher`, `exportToolpathsObj`
-and sliced-file export to the owning engine. Keeping all four engines alive
-costs the measured 1.47-1.68 GB of wasm memory and 2.47-2.56 GB RSS versus
-1.60-1.96 GB for one; a hand-off API would need to serialize `VertexBuffers`
-and `WindowSliceSnapshot` out of wasm (~150-250 lines Rust/WASM plus TS) and
-would let idle engines die after their result is copied.
+All times are wall-clock seconds on CPUs 48-51 in the browser (headless Chrome,
+wasm release build). The six-plate project is `web/e2e/fixtures/slicePool/six-plates.3mf`
+(3,688,454 B); the 20 MB+ project is an eight-plate copy of `four-equal.3mf`
+(20,420,759 B; saved project bytes 21,189,006 B).
 
-**Edit during slicing / cancel.** `slicePlates` slices plates in a sequential
-loop (`actions.ts:286-415`) and only checks `superseded()` after an awaited
-slice (`:314-322,375-380`); worker requests are serialized by `workerQueue.ts:8-35`,
-so an edit does not interrupt the running slice. Edits drop cached viewers
-(`workerViewer.ts:73-81`; `worker.ts:585-601`; `platerEdit.ts:355-373`). With
-several engines, an edit or a new slice must stop dispatching plates, terminate
-or cancel in-flight engines (`WorkerClient.terminate`, `workerClient.ts:150-153`
-is the only abort today) and discard late results; terminating frees memory as
-measured in 2c.
+Six-plate project, `sliceAll` with 1, 2, 3 and 4 engines:
 
-**Phones and engine limits.** Budget from the measured per-engine wasm memory
-(369 MB for the equal four-plate project, 784 MB for the different one) and
-`navigator.hardwareConcurrency` / `navigator.deviceMemory` (the latter is not
-available in Safari/iOS, so treat it as unknown and be conservative). Proposal:
-1 engine on phones/coarse-pointer devices unless `deviceMemory >= 8` and
-`hardwareConcurrency >= 8` and the project is small (then at most 2); 2 engines
-when `hardwareConcurrency >= 4`, `deviceMemory >= 4` and at least 2 nonempty
-plates; 4 engines when `hardwareConcurrency >= 8`, `deviceMemory >= 8`, at
-least 4 nonempty plates and the estimated per-engine memory fits half the
-device budget (fall back to 2 when it does not); always cap by nonempty plate
-count.
+| engines | wall time | main wasm memory after run | one helper wasm memory after its last plate |
+|---:|---:|---:|---:|
+| 1 | 66.4 s | 1,175,191,552 (1120.8 MiB) | — |
+| 2 | 55.2 s (repeat 81.5 s) | 1,175,191,552 (1120.8 MiB) | 882,180,096 (841.3 MiB) |
+| 3 | 61.4 s | 1,175,191,552 (1120.8 MiB) | 856,031,232 (816.4 MiB) |
+| 4 | 59.1 s | 1,175,191,552 (1120.8 MiB) | 882,180,096 (841.3 MiB) |
 
-**Proposal and cost.** Implement a small `PlateSlicePool` on the page that
-starts up to N normal engine Workers (project bytes + catalog copied per
-Worker), hands out plates dynamically, keeps each Worker alive while the
-project is open, and routes preview/export calls to the Worker owning the
-plate; keep G-code/estimation/static preview hand-off as today. Add an explicit
-cancel/generation path that terminates extra Workers on edit or resupersede,
-and use the hardware/memory rule above. Cost: roughly 300-500 lines in
-`@ares-slicer/wasm` (pool/protocol/client routing), small app changes in
-`actions.ts`/`plates.ts`/`exports.ts`, and optionally ~150-250 lines of Rust/WASM
-snapshot transfer to let idle engines hand off sliced-file export and die. The
-existing single-engine path and its tests stay unchanged.
+The repeat of 2 engines ran while W36 native jobs shared CPUs 48-51; the
+timings vary with host load. The helper memory is the wasm `memory.buffer.byteLength`
+read in the helper after its last plate and before termination. The six-plate
+helper also waited 20.1 s for the main session's saved project bytes and took
+49.7 s from helper start to project open (including that wait); its own open
+after the bytes arrived took 29.5 s.
+
+Bunny (`bunny.3mf`, 1,931,972 preview vertices), one helper after its plate:
+824,311,808 (786.1 MiB) wasm memory.
+
+20 MB+ project, helper start to project open (`platerCreateWithProfiles`
+response, project bytes already saved): **28.7 s**, helper wasm memory after
+open 725,614,592 (692.0 MiB). Saving the 21 MB project in the main engine took 40.6 s
+before that helper measurement.
+
+## Engine count rule
+
+`sliceEngines(plates, { cores, memoryGb, touch })`:
+
+- touch devices: 1 engine;
+- `navigator.deviceMemory` 4 GB or less: 1 engine; below 8 GB: at most 2 engines;
+  `undefined` (non-Chromium) or 8 GB and above: no limit from device memory;
+- otherwise `floor(cores / 2)` engines, at most 4, and never more than the number
+  of plates to slice.
+
+The reasons beside the numbers:
+
+- one helper's wasm memory high-water is 0.77–0.82 GiB (0.77 GiB for the bunny
+  preview, 0.82 GiB on the six-plate project) and the main engine reaches
+  1.12 GiB on the six-plate project. Two engines therefore need about 2 GiB of
+  wasm memory and four need about 3.7 GiB, so a 4 GB device stays at one engine
+  and a 6–7 GB device at two; 8 GB and above can hold four;
+- opening a project costs the helper about 29 s even when the saved project is
+  21 MB (the catalog and project load dominate), and the main session spends
+  20–41 s saving the edited project for the helpers. Helpers are therefore
+  started only when a plate is waiting, and a single-plate or single-engine run
+  keeps today's path without saving or starting a helper;
+- halving the core count (`floor(cores / 2)`) leaves half of the cores for the page and
+  keeps the measured two-engine gain (66.4 s to 55.2 s) while allowing four
+  engines only on 8+ core machines. The measurements show diminishing returns
+  beyond two engines on six plates (3 engines 61.4 s, 4 engines 59.1 s), which
+  is why the engine count is capped at 4 and by device memory.
+
+## Small selection catalog
+
+The helpers now receive only the selection catalog (about 67 KB for the
+six-plate project) instead of the installed catalog, so helper start-to-open
+drops from 29.5 s to about 82 ms. Repeating the six-plate `sliceAll` wall time
+with that catalog:
+
+| CPUs | 1 engine | 3 engines | change |
+| --- | ---: | ---: | ---: |
+| 48-51 (4 CPUs) | 109.8 s | 68.1 s | -37.9 % |
+| 56-63 (8 CPUs) | 58.7 s | 40.8 s | -30.5 % |
+
+The 4-CPU run started with 48-51 82-90 % idle and ended while W36 native jobs
+shared those CPUs; the 8-CPU run used CPUs 56-63, where 60 and 61 were partly
+busy. Both runs still show the three-engine gain above 30 %, so the page
+multi-engine path is kept.

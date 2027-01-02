@@ -340,7 +340,7 @@ pub(super) fn sliced_archive(
         filament_type: facts.filament_type,
         filament_id: facts.filament_id,
         nozzle_diameter: facts.nozzle_diameter,
-        json_bed_type: facts.json_bed_type,
+        json_bed_type: std::borrow::Cow::Borrowed(facts.json_bed_type),
         label_object_enabled: facts.label_object_enabled,
         gcode_object_names: facts.gcode_object_names,
         timelapse_type: match settings.process.print.timelapse_type {

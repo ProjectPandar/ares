@@ -15,6 +15,7 @@ pub(in crate::project_slice) fn preflight_perimeter_flows(
     initial_layer_width: FloatOrPercent,
     nozzle_diameters: NozzleDiameters<'_>,
     reuse_shared: bool,
+    cancel: &crate::CancelToken,
 ) -> Result<Vec<PreparedObjectFlows>, SliceError> {
     let layout = crate::project_slice::shared::SharedLayout::new(resolved_objects, reuse_shared);
     let contexts = resolved_objects
@@ -33,11 +34,13 @@ pub(in crate::project_slice) fn preflight_perimeter_flows(
     assert_eq!(objects.len(), contexts.len());
 
     for (object, &(resolved, transform_index)) in objects.iter().zip(&contexts) {
+        cancel.check()?;
         let (post_region, _) = object.as_parts();
         let (plan, _, regions) = post_region.as_parts();
         assert_eq!(plan.source_object_index, resolved.source_object_index);
         assert_eq!(plan.transform_index, transform_index);
         for region in regions {
+            cancel.check()?;
             let (_, region_options, layers) = region.as_parts();
             assert_eq!(plan.layers.len(), layers.len());
             validate_options(
@@ -48,6 +51,7 @@ pub(in crate::project_slice) fn preflight_perimeter_flows(
             )?;
         }
         for layer in &plan.layers {
+            cancel.check()?;
             validate_layer_height(layer.height)?;
         }
     }
@@ -61,6 +65,7 @@ pub(in crate::project_slice) fn preflight_perimeter_flows(
                 &resolved.object,
                 initial_layer_width,
                 nozzle_diameters,
+                cancel,
             )
         })
         .collect()
@@ -71,6 +76,7 @@ fn prepare_object_flows(
     object_options: &ObjectOptions,
     initial_layer_width: FloatOrPercent,
     nozzle_diameters: NozzleDiameters<'_>,
+    cancel: &crate::CancelToken,
 ) -> Result<PreparedObjectFlows, SliceError> {
     let (post_region, _) = object.as_parts();
     let (plan, _, regions) = post_region.as_parts();
@@ -82,6 +88,7 @@ fn prepare_object_flows(
                 .iter()
                 .zip(layers)
                 .map(move |(planned, region_layer)| {
+                    cancel.check()?;
                     if region_layer.surfaces().is_empty() {
                         Ok(None)
                     } else {

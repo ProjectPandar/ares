@@ -1,4 +1,5 @@
 export * from "./toolpaths.js";
+export { sliceAll, type SliceAllAnswer, type SliceAllOptions, type SliceAllRequest } from "./slicePool.js";
 export type { CenterOfMassMarkers } from "./centerOfMass.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";

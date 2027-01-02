@@ -79,6 +79,11 @@ import type {
  * replaced.
  */
 export class PresetCatalog extends PresetCatalogBase {
+  /** The catalog's `{vendors, imports}` JSON, e.g. to open the same catalog in a helper engine. */
+  async catalogJson(): Promise<string> {
+    return (await this.call({ kind: "catalogJson", catalogId: this.catalogId })) as string;
+  }
+
   /**
    * Adds one vendor `{id, index, files}` as JSON bytes, e.g. the UTF-8 of
    * `JSON.stringify(await loadVendor(id))`. Add OrcaFilamentLibrary first,

@@ -26,6 +26,7 @@ export type CatalogRequest = Extract<
   {
     kind:
       | "catalogCreate"
+      | "catalogJson"
       | "catalogAddVendor"
       | "catalogAddImport"
       | "catalogFilter"
@@ -106,6 +107,8 @@ export function handleCatalog(
   }
   const catalog = catalogFor(request.catalogId, catalogs);
   switch (request.kind) {
+    case "catalogJson":
+      return [catalog.catalogJson(), []];
     case "catalogAddVendor":
       catalog.addVendor(request.input);
       return [undefined, []];

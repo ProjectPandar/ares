@@ -37,7 +37,8 @@ pub(super) fn prepare_post_perimeter_inputs<'a>(
     project: impl ProjectBytes<'a>,
     context: &mut crate::SlicerContext,
 ) -> Result<PreparedPostPerimeterInputs, SliceError> {
-    finish_post_perimeter_inputs(prepare_post_compensation(project, context)?)
+    let cancel = context.cancel_token();
+    finish_post_perimeter_inputs(prepare_post_compensation(project, context)?, &cancel)
 }
 
 fn classic_infill_boundary(
@@ -146,8 +147,13 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
             .predecessor
             .predecessor
             .object;
-        groups::clip::apply(input, output, prepared.predecessor.scale)?;
-        groups::redistribute::apply(input, output)?;
+        groups::clip::apply(
+            input,
+            output,
+            prepared.predecessor.scale,
+            context.cancel_ref(),
+        )?;
+        groups::redistribute::apply(input, output, context.cancel_ref())?;
     }
     for object_index in 0..prepared.objects.len() {
         super::perimeter_plugin::run(context, &mut prepared, object_index)?;
@@ -157,6 +163,7 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
 
 pub(super) fn finish_post_perimeter_inputs(
     prepared: PreparedPostCompensation,
+    cancel: &crate::CancelToken,
 ) -> Result<PreparedPostPerimeterInputs, SliceError> {
     let PreparedPostCompensation {
         project,
@@ -189,6 +196,7 @@ pub(super) fn finish_post_perimeter_inputs(
         initial_layer_width,
         nozzle_diameters,
         reuse_shared,
+        cancel,
     )?;
     let objects = prepare_perimeter_contexts(
         objects,
@@ -200,6 +208,7 @@ pub(super) fn finish_post_perimeter_inputs(
             scale,
             &resolved.views.full.project.gcode.filament_map.0,
         ),
+        cancel,
     )?;
     Ok(PreparedPostPerimeterInputs {
         project,

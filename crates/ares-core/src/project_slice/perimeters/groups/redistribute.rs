@@ -9,8 +9,10 @@ use crate::{ProcessCounterboreHoleBridging, SliceError};
 pub(in crate::project_slice::perimeters) fn apply(
     source: &PostPerimeterInputPrintObject,
     output: &mut PreparedLayerRegionPerimeterObject,
+    cancel: &crate::CancelToken,
 ) -> Result<(), SliceError> {
     for group in &source.groups {
+        cancel.check()?;
         if group.members.len() == 1 && group.clipped.is_empty() {
             continue;
         }

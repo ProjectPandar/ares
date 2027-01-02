@@ -25,6 +25,7 @@ pub(super) use selection::select_compatible_filaments;
 use super::catalog::Catalog;
 use super::fragment::ProfileKind;
 use crate::SliceError;
+pub(in crate::profiles) use checks::selection_library_exclusion_positions;
 use checks::{
     ActivePrint, ActivePrinter, Candidate, active_printer, compatible_with_print,
     compatible_with_printer, expression_config, library_exclusions,

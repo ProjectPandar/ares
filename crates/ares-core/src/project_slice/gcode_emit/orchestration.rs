@@ -71,6 +71,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         &tower_exclusions,
         &schedule,
         |index| &prepared.objects[index][0].tool_regions,
+        context.cancel_ref(),
     )?;
     let islands =
         footprint::FirstLayerIslands::collect(traversal, &prepared.support_layers, &schedule)?;
