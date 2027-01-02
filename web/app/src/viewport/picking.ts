@@ -220,7 +220,7 @@ export function attachPicking(
       // itself (painting) leaves `down` empty.
       if (event.pointerType !== "touch" || !down || handlers.layerEditing?.()) return;
       down = null;
-      const target = pick(canvas, camera, models, plates, handlers.ghosts?.() ?? null, event, handlers.visible);
+      const { target } = pick(canvas, camera, models, plates, handlers.ghosts?.() ?? null, event, handlers.visible);
       handlers.onContextPick(
         target && "object" in target
           ? { object: target.object, volume: target.volume, instance: target.instance }
