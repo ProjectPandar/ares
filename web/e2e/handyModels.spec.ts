@@ -28,14 +28,14 @@ const labels = [
 const list = (page: Page) => page.getByTestId("object-list");
 const menuNames = (menu: ReturnType<Page["getByRole"]>) =>
   menu
-    .getByRole("menuitem")
+    .locator('[role="menuitem"], [role="menuitemcheckbox"]')
     .evaluateAll((items) =>
       items.map((item) => (item.querySelector(".menu-label")?.textContent ?? item.textContent ?? "").trim()),
     );
 
 async function openDefaultMenu(page: Page) {
   const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25, { button: "right" });
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2, { button: "right" });
   return page.getByRole("menu", { name: "Default menu", exact: true });
 }
 

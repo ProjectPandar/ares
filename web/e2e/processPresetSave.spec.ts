@@ -26,7 +26,7 @@ async function setUpStinger(page: Page) {
   await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveText(PRESETS.printer);
   await choose(page, "mouse", "Process preset", "System presets", PRESETS.process);
   await choose(page, "mouse", "Filament 1 preset", "System presets", PRESETS.filament);
-  await expect(page.getByTestId("object-count")).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveText("0");
 }
 
 async function editLayerHeight(page: Page) {
@@ -78,7 +78,7 @@ test("selected process settings can be edited and reset without a model", async 
   await expect(processCombo(page)).toHaveText(PRESETS.process);
   await expect(layerHeight(page)).toHaveValue(ORIGINAL);
   await expect(dirty(page)).toHaveCount(0);
-  await expect(page.getByTestId("object-count")).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveText("0");
 });
 
 test("a process saved without a model is restored and slices with its parent settings plus the edit", async ({
@@ -111,7 +111,7 @@ test("a process saved without a model is restored and slices with its parent set
 
   await page.reload();
   await expect(processCombo(page)).toHaveText(PROFILE);
-  await expect(page.getByTestId("object-count")).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveText("0");
   await expect(layerHeight(page)).toHaveValue(EDIT);
   await expect(dirty(page)).toHaveCount(0);
   await choose(page, "mouse", "Process preset", "User presets", PROFILE);

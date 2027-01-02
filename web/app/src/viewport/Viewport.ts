@@ -168,6 +168,7 @@ export class Viewport {
   onPickPlate?: (plate: number) => void;
   onPlateIcon?: (plate: number, action: PlateIconAction) => void;
   onPlateIconMenu?: (plate: number, at: [number, number]) => void;
+  onPlateContext?: (plate: number, at: [number, number]) => void;
   onGhostClick?: (ghost: { plate: number; head: number }, at: [number, number]) => void;
   /** A right click without a drag where instances can be edited. */
   onContextPick?: (target: { object: number; volume: number; instance: number } | null, at: [number, number]) => void;
@@ -449,6 +450,7 @@ export class Viewport {
         ghosts: () => this.#ghosts,
         ghostPickingEnabled: () => this.#ghostPickingEnabled(),
         onContextPick: (target, at) => this.#edit && this.onContextPick?.(target, at),
+        onPlateContext: (plate, at) => this.#edit && this.onPlateContext?.(plate, at),
         visible: (point) => this.section.visible(point),
         onDoublePick: (target) => this.#edit && this.onDoublePick?.(target),
         layerEditing: () => this.#layerEditing,

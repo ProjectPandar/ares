@@ -21,8 +21,9 @@ export function saveProjectBlocker({
 }: ReturnType<typeof useApp.getState>) {
   if (loadingFile || printerSelectionPending || arranging || slice.status === "slicing")
     return "Wait for the current plater operation to finish.";
-  if (!file || !scene) return "Open or import a model to save a project.";
+  if (!scene) return "Open or import a model to save a project.";
   if (
+    file &&
     scene.format !== "3mf" &&
     (file.kind === "single" || file.kind === "model") &&
     (!presetSelection || presetSliceBlocker(presetSelection, scene))
@@ -58,7 +59,7 @@ export async function projectBytes(): Promise<{ bytes: Uint8Array<ArrayBuffer>; 
       ? await plater!.saveProjectWithProfiles(args.catalog, args.profiles, args.request, pictures)
       : await plater!.saveProject(args.overrides, pictures);
   if (!stillOpen()) return undefined;
-  return { bytes, stem: projectStem(file!.name, "Untitled") };
+  return { bytes, stem: projectStem(file?.name ?? useApp.getState().projectName, "Untitled") };
 }
 
 async function saveProjectNamed(name?: string) {

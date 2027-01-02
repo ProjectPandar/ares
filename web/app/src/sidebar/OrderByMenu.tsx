@@ -18,7 +18,6 @@ export function OrderByMenu({ plate, disabled, onClose }: { plate: number; disab
   const [allSubmenu, setAllSubmenu] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const allButton = useRef<HTMLButtonElement>(null);
-  if (!hasObjects) return null;
   const open = () => {
     const rect = button.current!.getBoundingClientRect();
     setSubmenu({ left: rect.right, top: rect.top });
@@ -42,7 +41,7 @@ export function OrderByMenu({ plate, disabled, onClose }: { plate: number; disab
         role="menuitem"
         aria-haspopup="menu"
         aria-expanded={submenu !== null}
-        disabled={disabled}
+        disabled={disabled || !hasObjects}
         title="Order objects by"
         onClick={(event) => (event.detail === 0 || submenu === null ? open() : undefined)}
         onPointerEnter={(event) => {

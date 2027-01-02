@@ -66,7 +66,7 @@ test("a dropped or picked ZIP shows the archive list, filters entries, and cance
   await expect(leaf).toBeChecked();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByTestId("object-count")).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveText("0");
 
   // File > Import > Import ZIP Archive opens the same dialog.
   await page.getByRole("button", { name: "File", exact: true }).click();
@@ -81,7 +81,7 @@ test("a dropped or picked ZIP shows the archive list, filters entries, and cance
   await expect(leaf).not.toBeChecked();
   await dialog.getByRole("button", { name: "Open", exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByTestId("object-count")).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveText("0");
 
   await page
     .getByTestId("zip-import-input")

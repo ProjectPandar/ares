@@ -224,7 +224,7 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   await expect(dialog3mf).toBeVisible();
   await dialog3mf.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog3mf).toHaveCount(0);
-  await expect(page.getByTestId("object-count")).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveText("0");
   await setLoadBehavior("Load All");
   await page.getByTestId("import-input").setInputFiles(importPath);
   await expect(dialog3mf).toHaveCount(0);
@@ -236,7 +236,7 @@ test("Load behavior Always Ask, Load All and Load Geometry Only control 3MF open
   await expect(page.getByTestId("object-count")).toHaveText("3");
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
-  await expect(page.getByTestId("object-count")).toHaveCount(0);
+  await expect(page.getByTestId("object-count")).toHaveText("0");
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await page.getByRole("option", { name: "Generic Klipper Printer", exact: true }).click();
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
