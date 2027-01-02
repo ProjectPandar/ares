@@ -11,10 +11,9 @@ export function usePaintTool(object: number, channel: PaintToolChannel, onClose:
     closeRef.current = onClose;
   });
   useEffect(() => {
-    if (object < 0 || channel.length === 0) return;
     enterGizmo();
     return () => void leaveGizmo();
-  }, [object, channel]);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     let failed = false;
