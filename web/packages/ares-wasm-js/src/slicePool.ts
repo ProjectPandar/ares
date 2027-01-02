@@ -191,16 +191,7 @@ export async function sliceAll(
     try {
       const [project, filename, catalog] = await Promise.all([prepared.project, prepared.filename, prepared.catalog]);
       if (aborted) return;
-      if (request.kind === "profiles") {
-        await slot.client.call(
-          worker.createPlaterWithProfilesRequest(0, project, filename, catalog!, request.selection, {
-            ...request.options,
-            plate: undefined,
-          }),
-        );
-      } else {
-        await slot.client.call(worker.createPlaterRequest(0, project, filename));
-      }
+      await slot.client.call(worker.createPlaterRequest(0, project, filename));
       await slot.client.call({ kind: "platerEnableSliceHandOver", sessionId: 0 });
       while (plate !== undefined) {
         if (aborted) return;
