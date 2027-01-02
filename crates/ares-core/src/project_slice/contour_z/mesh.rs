@@ -32,8 +32,8 @@ impl IndexedMesh {
     ) -> Self {
         let center = crate::project_slice::centering::center(object, group, scale)
             .expect("resolved model has finite bounds");
-        let transform = group
-            .transform
+        let instance = object.instances()[group.instance_indices[0]].transform();
+        let transform = instance
             .without_translation()
             .pretranslated(crate::Point3d::new(
                 -scale.unscale(center.x()),
@@ -49,7 +49,7 @@ impl IndexedMesh {
             .filter(|v| v.volume_type() == crate::ProjectVolumeType::ModelPart)
         {
             let offset = vertices.len();
-            let model_transform = group.transform.then(volume.transform());
+            let model_transform = instance.then(volume.transform());
             vertices.extend(volume.mesh().vertices().iter().map(|&p| {
                 let raw = p;
                 let raw = crate::Point3d::new(
