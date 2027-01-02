@@ -5,6 +5,8 @@
 //! Environment-gated: runs only when `ARES_ORCA_BIN` (or the repository
 //! wrapper `scripts/orca-parity.sh`) names a working OrcaSlicer CLI.
 
+#[path = "orca_parity/belt_shrinkage.rs"]
+mod belt_shrinkage;
 #[path = "orca_parity/curl_before_contour.rs"]
 mod curl_before_contour;
 #[path = "orca_parity/filament_start_pressure_advance.rs"]
