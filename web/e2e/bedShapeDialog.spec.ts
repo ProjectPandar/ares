@@ -1,4 +1,4 @@
-// Bed Shape dialog (`BedShapeDialog.cpp`, `2DBed.cpp`) opened from Printer settings "Set...".
+// Bed Shape dialog (`BedShapeDialog.cpp`, `2DBed.cpp`) opened from Printer settings "Set …".
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
@@ -45,7 +45,7 @@ async function openBed(page: Page) {
     await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
   }
   await expect(settings).toBeVisible();
-  await settings.getByRole("button", { name: "Set...", exact: true }).click();
+  await settings.getByRole("button", { name: "Set …", exact: true }).click();
   const bed = page.getByRole("dialog", { name: "Bed Shape", exact: true });
   await expect(bed).toBeVisible();
   return { settings, bed };

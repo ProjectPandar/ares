@@ -1,5 +1,5 @@
 import type { BedShapeAccept, OptionMap, OptionValue, ProjectSettings } from "@ares-slicer/wasm";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { deleteFilamentPreset, importedNames, presetCatalog } from "../state/presets";
 import { resetFilamentDraft, setFilamentOverride } from "../state/filamentDraft";
 import { resetPrinterDraft, setPrinterOverride, setPrinterOverrides } from "../state/printerDraft";
@@ -17,6 +17,8 @@ import type { DeletePrompt } from "./deletePrompt";
 import { SaveFilamentDialog } from "./SaveFilamentDialog";
 import { SaveProcessDialog } from "./SaveProcessDialog";
 import { DialogHeader } from "../shell/DialogHeader";
+
+const RammingDialog = lazy(() => import("./RammingDialog").then((module) => ({ default: module.RammingDialog })));
 
 export type SettingsTab = { kind: "printer" } | { kind: "filament"; slot: number };
 
@@ -63,6 +65,7 @@ export function SettingsDialog({
   const vendors = useApp((state) => state.vendors);
   const [saving, setSaving] = useState<string | null>(null);
   const [bedShape, setBedShape] = useState<ReturnType<typeof bedShapeValues> | null>(null);
+  const [ramming, setRamming] = useState<{ parameters: string; onAccept: (text: string) => void } | null>(null);
   const [deletePrompt, setDeletePrompt] = useState<DeletePrompt | null>(null);
   const slot = tab.kind === "filament" ? tab.slot : 0;
   const selectedName = selection ? (printer ? selection.printer : selection.filaments[slot]) : undefined;
@@ -284,7 +287,12 @@ export function SettingsDialog({
                         }
                         setFilamentOverride(presetName, key, stored, original);
                       },
-                      ...(printer ? { onOpenBedShape: () => setBedShape(bedShapeValues(values, draft)) } : {}),
+                      ...(printer
+                        ? { onOpenBedShape: () => setBedShape(bedShapeValues(values, draft)) }
+                        : {
+                            onOpenRamming: (parameters: string, onAccept: (text: string) => void) =>
+                              setRamming({ parameters, onAccept }),
+                          }),
                     }
                   : printer
                     ? {}
@@ -330,6 +338,11 @@ export function SettingsDialog({
             }}
             onClose={() => setBedShape(null)}
           />
+        )}
+        {ramming && (
+          <Suspense fallback={null}>
+            <RammingDialog {...ramming} onClose={() => setRamming(null)} />
+          </Suspense>
         )}
         {deletePrompt && deletePrompt.name === selectedName && (
           <dialog

@@ -1,0 +1,118 @@
+/* "Ramming customization" (WipeTowerDialog.cpp:65-236, RammingChart.cpp). */
+.dialog.ramming-dialog {
+  width: min(760px, calc(100vw - 32px));
+}
+.ramming-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.ramming-body > :first-child {
+  flex: 1 1 300px;
+  max-width: 480px;
+}
+.ramming-body h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.ramming-body h2::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border);
+}
+.ramming-chart {
+  display: block;
+  width: 100%;
+  font-size: 12px;
+  touch-action: none;
+  user-select: none;
+}
+.ramming-chart text {
+  fill: var(--text);
+}
+.ramming-chart .ramming-area {
+  fill: var(--title-bottom);
+  stroke: var(--border);
+}
+.ramming-chart .ramming-none {
+  fill: #ff6f00;
+}
+.ramming-chart .ramming-line {
+  fill: none;
+  stroke: var(--text);
+}
+.ramming-chart .ramming-mark path {
+  stroke: var(--text);
+}
+.ramming-chart circle {
+  fill: #009688;
+  stroke: var(--text);
+  cursor: ns-resize;
+}
+.ramming-chart .ramming-value {
+  pointer-events: none;
+}
+.ramming-chart .ramming-value rect {
+  fill: var(--title-bottom);
+  fill-opacity: 0.8;
+  stroke: var(--border);
+}
+.ramming-spin {
+  display: grid;
+  grid-template-columns: 76px 120px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.ramming-spin-box {
+  display: grid;
+  grid-template: "up value unit" 1fr "down value unit" 1fr / 20px 1fr auto;
+  align-items: center;
+  height: 26px;
+  padding-right: 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--field);
+}
+.ramming-spin-box:has(input:disabled) {
+  background: var(--field-disabled);
+}
+.ramming-spin-box button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.ramming-spin-box button:nth-of-type(2) {
+  grid-area: down;
+}
+.ramming-spin-box input {
+  grid-area: value;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.ramming-spin-box > span {
+  grid-area: unit;
+  color: var(--text-dim);
+}
+@media (pointer: coarse) {
+  .ramming-spin {
+    grid-template-columns: 76px 1fr;
+  }
+  .ramming-spin-box {
+    grid-template: "down value unit up" 1fr / 44px 1fr auto 44px;
+    height: 44px;
+    padding-right: 0;
+  }
+  .ramming-spin-box button:nth-of-type(1) {
+    grid-area: up;
+  }
+}

@@ -17,7 +17,7 @@ export function MessageDialog({
   if (!message) return null;
   return (
     <dialog ref={dialog} className="dialog" role="alertdialog" aria-label={label} onClose={onClose}>
-      <div className="dialog-body">{message}</div>
+      <div className="dialog-body message-text">{message}</div>
       <form method="dialog" className="dialog-footer">
         <button className="button primary">OK</button>
       </form>

@@ -15,6 +15,7 @@ import {
 } from "./fieldRules";
 import { clearOptionJump, optionFocusKey, optionPage } from "../state/warningLinks";
 import { ExtruderCountRow } from "./ExtruderCountField";
+import { SetButtonRow } from "./SetButtonRow";
 
 interface RowContext {
   values: OptionMap;
@@ -33,6 +34,8 @@ interface RowContext {
   supportReset?: boolean;
   /** Opens the printer bed shape dialog for the `printable_area` widget row. */
   onOpenBedShape?: () => void;
+  /** Opens the ramming window for the `filament_ramming_parameters` widget row. */
+  onOpenRamming?: (parameters: string, onAccept: (text: string) => void) => void;
 }
 
 /**
@@ -188,36 +191,20 @@ function Row({
           />
         );
       }
-      if (row.kind === "widget" && row.key === "printable_area") {
-        const edited = context.overrides?.printable_area !== undefined;
+      if (def && row.kind === "widget" && (row.key === "printable_area" || row.key === "filament_ramming_parameters")) {
+        const write = readOnly ? undefined : context.onWrite;
+        const { original, edited } = bound(context, def, undefined, modelTarget);
+        const openRamming = () =>
+          context.onOpenRamming!(String([edited ?? original].flat()[0] ?? ""), (text) => write?.(row.key, text));
         return (
-          <div className={`option-row${edited ? " edited" : ""}`} data-testid={`option-${row.key}`}>
-            <span className="option-label" title={def?.tooltip ?? undefined}>
-              {row.label ?? def?.label ?? row.key}
-            </span>
-            {edited && !readOnly && context.onWrite && (
-              <button
-                className="option-reset"
-                type="button"
-                title="Revert to original value"
-                aria-label={`Revert ${row.key}`}
-                onClick={() => context.onWrite!(row.key, undefined)}
-              >
-                ↺
-              </button>
-            )}
-            <span className="option-value">
-              <button
-                type="button"
-                className="button"
-                data-option={row.key}
-                disabled={!context.onOpenBedShape}
-                onClick={context.onOpenBedShape}
-              >
-                Set...
-              </button>
-            </span>
-          </div>
+          <SetButtonRow
+            option={row.key}
+            label={row.label ?? def.label ?? row.key}
+            tooltip={def.tooltip ?? undefined}
+            edited={edited !== undefined}
+            onReset={write && (() => write(row.key, undefined))}
+            onOpen={row.key === "printable_area" ? context.onOpenBedShape : context.onOpenRamming && openRamming}
+          />
         );
       }
       if (!def) {

@@ -156,7 +156,7 @@ test("a custom printer logo texture is drawn over the flat bed and hidden from b
   await choosePrinter(page, "Generic Klipper Printer");
   await page.getByRole("button", { name: "Edit printer settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Printer settings", exact: true });
-  await settings.getByRole("button", { name: "Set...", exact: true }).click();
+  await settings.getByRole("button", { name: "Set …", exact: true }).click();
   const bed = page.getByRole("dialog", { name: "Bed Shape", exact: true });
   await bed.getByLabel("Load texture").setInputFiles(red);
   await expect(bed.getByTestId("bed-texture-name")).toHaveText("red.svg");

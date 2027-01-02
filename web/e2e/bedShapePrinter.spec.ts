@@ -1,4 +1,4 @@
-// Printer settings "Set..." bed shape row (`Tab.cpp:8755-8796`): draft, project save, revert, files.
+// Printer settings "Set …" bed shape row (`Tab.cpp:8755-8796`): draft, project save, revert, files.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
@@ -48,7 +48,7 @@ async function openPrinterSettings(page: Page) {
 }
 
 async function openBedShape(dialog: Locator) {
-  await dialog.getByRole("button", { name: "Set...", exact: true }).click();
+  await dialog.getByRole("button", { name: "Set …", exact: true }).click();
   const bed = dialog.page().getByRole("dialog", { name: "Bed Shape", exact: true });
   await expect(bed).toBeVisible();
   return bed;
@@ -90,7 +90,7 @@ const clearBedFiles = (page: Page) =>
       }),
   );
 
-test("printer Set... writes printable_area to the draft, view and saved project, and reverts it", async ({ page }) => {
+test("printer Set … writes printable_area to the draft, view and saved project, and reverts it", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   await openFixture(
@@ -154,7 +154,7 @@ test("printer Set... writes printable_area to the draft, view and saved project,
     ]);
 });
 
-test("printer Set... Cancel leaves the draft, view and project unchanged", async ({ page }) => {
+test("printer Set … Cancel leaves the draft, view and project unchanged", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   await openFixture(
@@ -263,7 +263,7 @@ test("printer bed texture survives Save As and reload, and is red after clearing
   await expect(bed.getByTestId("bed-texture-name")).toHaveAttribute("title", `Not found: ${storedValue}`);
 });
 
-test("printer Set... marks an object outside the new plate and puts it back on revert", async ({ page }) => {
+test("printer Set … marks an object outside the new plate and puts it back on revert", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });
   await developerConfig(page);
   await openFixture(page, projectMoved(`${artifacts}outside.3mf`, 180, 160));
