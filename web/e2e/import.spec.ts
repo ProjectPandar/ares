@@ -290,7 +290,7 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   const gcode = readFileSync(gcodePath);
   const selection = openedSelection(prisms, `${artifacts}selection/`);
   if (selection) {
-    await expectNative(gcodePath, prisms, `${artifacts}expected/`, selection);
+    await expectNative(gcodePath, prisms, `${artifacts}expected/`, { selection, page });
   } else {
     test.info().annotations.push({
       type: "skip",

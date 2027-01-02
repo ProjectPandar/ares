@@ -8,6 +8,8 @@ import { strFromU8, unzipSync } from "fflate";
 import { normalize } from "./orcaGcode";
 import { withoutCliGroups } from "./platerExport";
 import { nativeSelection } from "./presetSelectOracle";
+import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
+import type { Page } from "@playwright/test";
 import { cstyle, setConfigLine, withGuiProjectOptions, withSelectedPresets } from "./selectedPresetLines";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -17,10 +19,11 @@ export async function expectNative(
   capture: string,
   saved: string,
   directory: string,
-  provided?: ReturnType<typeof nativeSelection>,
+  options?: { selection?: ReturnType<typeof nativeSelection>; page?: Page },
 ) {
   const selection =
-    provided ?? nativeSelection(process.env.ARES_ORCA_PRESET_SELECT_BIN!, `${directory}selection/`, saved, ["BBL"]);
+    options?.selection ??
+    nativeSelection(process.env.ARES_ORCA_PRESET_SELECT_BIN!, `${directory}selection/`, saved, ["BBL"]);
   const full = JSON.parse(selection.full_fff_config) as Record<string, unknown>;
   const entries = unzipSync(readFileSync(saved));
   const savedConfig = JSON.parse(strFromU8(entries[CONFIG]!)) as Record<string, unknown>;
@@ -58,5 +61,9 @@ export async function expectNative(
       ...(differences ? { different_settings_to_system: differences } : {}),
     }),
   });
-  expect(normalize(readFileSync(capture, "utf8"), "Ares")).toBe(reference);
+  const browser = normalize(readFileSync(capture, "utf8"), "Ares");
+  const comparable = options?.page
+    ? await browserGcodeForHeadlessComparison(options.page, browser, reference)
+    : browser;
+  expect(comparable).toBe(reference);
 }

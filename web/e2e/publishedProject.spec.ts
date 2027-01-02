@@ -170,7 +170,7 @@ test("a published project shows overlay edits without stars, is dirty and resets
 
   await settings.getByRole("textbox", { name: "initial_layer_print_height", exact: true }).fill("0.15");
   await settings.getByRole("textbox", { name: "initial_layer_print_height", exact: true }).press("Enter");
-  await expect(combo(page, "Process preset")).toHaveText(PROCESS);
+  await expect(combo(page, "Process preset")).toHaveText(`* ${PROCESS}`);
   await expect(settings.getByRole("button", { name: "Revert initial_layer_print_height", exact: true })).toBeVisible();
   await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares");
 });
@@ -270,7 +270,7 @@ test("opening a published project over an unsaved project asks before replacing 
   await loadProjectDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares", { timeout: 60_000 });
   await expect(combo(page, "Process preset")).toContainText("0.20mm");
-  await expect(combo(page, "Process preset")).not.toContainText("*");
+  await expect(combo(page, "Process preset")).toHaveText(/^\* 0\.20mm/);
 });
 
 test("an ordinary project opened afterwards has no published state left over", async ({ page }) => {
@@ -328,7 +328,7 @@ test("a published project keeps the external presets of an opened ordinary proje
   await loadProjectDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares", { timeout: 60_000 });
   await expect(combo(page, "Process preset")).toContainText("0.20mm");
-  await expect(combo(page, "Process preset")).not.toContainText("*");
+  await expect(combo(page, "Process preset")).toHaveText(/^\* 0\.20mm/);
 
   for (const name of ["Printer preset", "Process preset", "Filament 1 preset"]) {
     await combo(page, name).click();
