@@ -91,5 +91,5 @@ Proof: complete loaded collections (`process`, `filament`, `machine` records)
 serialized byte-identically before and after for all three states:
 default 7,437,336 bytes / hash `4b50dd65faecb8c0`; Bambu 25,258,160 bytes /
 `1091f2f416ad4dd9`; all vendors 106,198,707 bytes / `c7376a7fb8aabf2e`.
-No cache is persisted across starts (no IndexedDB/localStorage preset cache);
+`addVendor` was remeasured with old and new binaries alternating: Bambu old median 249 ms vs new 235 ms; all vendors old 1120 ms vs new 1130 ms (within ~1% noise); the source of `addVendor` is unchanged and `Arc::make_mut` copies nothing because each handle owns its catalog. No cache is persisted across starts (no IndexedDB/localStorage preset cache);
 all repairs are in-memory loading work.
