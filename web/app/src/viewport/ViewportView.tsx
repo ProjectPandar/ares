@@ -32,6 +32,7 @@ import { ObjectMenu } from "../sidebar/ObjectMenu";
 import { ImexFilamentPicker } from "./ImexFilamentPicker";
 import { PlateImexModeMenu } from "./PlateImexModeMenu";
 import { DefaultMenu } from "../sidebar/DefaultMenu";
+import { PlateMenu } from "../sidebar/PlateMenu";
 import { chooseFilamentTarget, filamentPalette, setTargets } from "../state/filamentAssignment";
 import { canvasHit, canvasSelection, canvasTargets, clickCanvas } from "../state/canvasClick";
 import { bedExcludeAreas, bedFromSettings } from "./bedShape";
@@ -195,6 +196,7 @@ export function ViewportView({
     at: [number, number];
   } | null>(null);
   const [emptyMenu, setEmptyMenu] = useState<[number, number] | null>(null);
+  const [plateMenu, setPlateMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
   const [imexMenu, setImexMenu] = useState<{ plate: number; at: [number, number] } | null>(null);
   const [imexFilaments, setImexFilaments] = useState<{ plate: number; at: [number, number]; head?: number } | null>(
     null,
@@ -298,9 +300,19 @@ export function ViewportView({
           selectObject(null);
           setMenu(null);
           setEmptyMenu(null);
+          setPlateMenu(null);
           setImexMenu(null);
           setImexFilaments(null);
           void selectPlate(plate).then(() => setImexMenu({ plate, at }));
+        };
+        instance.onPlateContext = (plate, at) => {
+          if (measureOpen.current) return;
+          selectObject(null);
+          setMenu(null);
+          setEmptyMenu(null);
+          setImexMenu(null);
+          setImexFilaments(null);
+          void selectPlate(plate).then(() => setPlateMenu({ plate, at }));
         };
         instance.onGhostClick = (ghost, at) => {
           const lanes = useApp.getState().plateImex?.headFilaments[ghost.head] ?? [];
@@ -316,6 +328,7 @@ export function ViewportView({
       // Plater::priv::on_right_click, Plater.cpp:14201-14263).
       instance.onContextPick = (hit, at) => {
         if (measureOpen.current) return;
+        setPlateMenu(null);
         if (!hit) {
           const wasSelected = useApp.getState().selectedObject !== null;
           selectObject(null);
@@ -905,6 +918,7 @@ export function ViewportView({
         />
       )}
       {emptyMenu && <DefaultMenu position={emptyMenu} onClose={() => setEmptyMenu(null)} />}
+      {plateMenu && <PlateMenu plate={plateMenu.plate} position={plateMenu.at} onClose={() => setPlateMenu(null)} />}
       {imexMenu && (
         <PlateImexModeMenu
           plate={imexMenu.plate}

@@ -92,15 +92,15 @@ test("Save, Save As, dirty title and the unsaved-project question follow the ori
   await question.getByRole("checkbox", { name: "Remember my choice." }).check();
   await question.getByRole("button", { name: "No", exact: true }).click();
   await expect(question).toHaveCount(0);
-  await expect(title).toHaveText("Ares");
-  await expect(page.getByText("No objects", { exact: true })).toBeVisible();
+  await expect(title).toHaveText("*Untitled - Ares");
+  await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate 1/ })).toBeVisible();
   // The remembered "No" skips the question on the next dirty New Project.
   await openProject(page);
   await editObject(page);
   await fileButton(page).click();
   await saveItem(page, "New Project").click();
   await expect(question).toHaveCount(0);
-  await expect(title).toHaveText("Ares");
+  await expect(title).toHaveText("*Untitled - Ares");
 });
 
 test("Yes in the unsaved-project question downloads first, and Open asks too", async ({ page }) => {
@@ -156,7 +156,7 @@ test("an empty plate keeps the dirty title and Save, and skips the close questio
   await expect(saveItem(page, "Save Project as…")).toBeEnabled();
   await saveItem(page, "New Project").click();
   await expect(page.getByRole("alertdialog", { name: "Ares - Save" })).toHaveCount(0);
-  await expect(page.locator(".titlebar-title")).toHaveText("Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares");
 });
 
 test("undo returns to the opened and saved states and undo plus edits stays changed", async ({ page }) => {

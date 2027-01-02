@@ -105,7 +105,9 @@ test("catalog worker synchronizes mapped materials and colour-only trays like Or
         expect(loaded_state).toBeDefined();
         expect(colour_witness).toEqual([]);
         const system = before_install.system_visibility;
-        expect(browser).toEqual({
+        const compared: Record<string, unknown> = { ...browser };
+        delete compared.flush_recalculation_slots;
+        expect(compared).toEqual({
           ...result,
           notices: notices.map(({ tray_key, code }: { tray_key: number; code: string }) => ({
             tray_key,

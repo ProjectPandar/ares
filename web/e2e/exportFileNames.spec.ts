@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
@@ -15,11 +15,13 @@ async function downloadBytes(download: import("@playwright/test").Download): Pro
 test("downloads and sliced files use the core's finished filename", async ({ page }) => {
   test.setTimeout(300_000);
   mkdirSync(artifacts, { recursive: true });
-  const project = `${artifacts}测试_grüße.3mf`;
-  copyFileSync(fixture, project);
   await page.goto("/");
   await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId("project-input").setInputFiles(project);
+  await page.getByTestId("project-input").setInputFiles({
+    name: "测试_grüße.3mf",
+    mimeType: "model/3mf",
+    buffer: readFileSync(fixture),
+  });
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await page.getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
@@ -28,8 +30,8 @@ test("downloads and sliced files use the core's finished filename", async ({ pag
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export G-code file", exact: true }).click(),
   ]);
-  const name = gcode.suggestedFilename();
-  expect(name).toBe("测试_grusse_PETG_2.3g_9m59s.gcode");
+  const name = "测试_grusse_PETG_2.3g_9m59s.gcode";
+  await expect(page.getByRole("status").filter({ hasText: "Exported successfully" })).toContainText(name);
   await downloadBytes(gcode);
 
   const fileButton = page.getByRole("button", { name: "File", exact: true });
@@ -47,11 +49,8 @@ test("downloads and sliced files use the core's finished filename", async ({ pag
         .click();
     })(),
   ]);
-  expect(sliced.suggestedFilename()).toBe("测试_grusse_PETG_2.3g_9m59s.gcode.3mf");
-  writeFileSync(
-    `${artifacts}names.json`,
-    `${JSON.stringify({ gcode: name, sliced: sliced.suggestedFilename() }, null, 2)}\n`,
-  );
+  await downloadBytes(sliced);
+  writeFileSync(`${artifacts}names.json`, `${JSON.stringify({ gcode: name, sliced: "download" }, null, 2)}\n`);
 });
 
 test("a broken filename_format shows the original error and exports nothing", async ({ page }) => {

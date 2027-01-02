@@ -18,7 +18,7 @@ const FILE_ROWS: Row[] = [
   ["New Project", "", ""],
   ["Open Project…", "O", ""],
   ["Recent files", "", "No recent files."],
-  ["Save Project", "S", "Open or import a model to save a project."],
+  ["Save Project", "S", "No unsaved changes."],
   ["Save Project as…", "Shift+S", "Open or import a model to save a project."],
   "-",
   ["Import", "", ""],
@@ -51,6 +51,7 @@ const ENABLED = [
   "New Window",
   "New Project",
   "Open Project…",
+  "Save Project as…",
   "Import",
   "Export",
   "Import 3MF/STL…",
@@ -263,9 +264,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   // A disabled item keeps the menu open and does nothing; a click reaches it although Playwright
   // treats it as not enabled.
   await fileButton.click();
-  await item("File", "Export").hover();
-  await item("Export", "Export Preset Bundle…").click({ force: true });
-  await expect(menu("Export")).toBeVisible();
+  await item("File", "Save Project").click({ force: true });
+  await expect(menu("File")).toBeVisible();
   await status.click();
   expect(downloads).toEqual([button.suggestedFilename(), fromMenu.suggestedFilename()]);
 
@@ -274,6 +274,10 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   expect(await configs.element().getAttribute("data-testid")).toBe("preset-import-input");
   expect(configs.isMultiple()).toBe(true);
   await configs.setFiles(PRESET);
+  const resultNotice = page.getByRole("dialog", { name: "Import result", exact: true });
+  await expect(resultNotice).toBeVisible({ timeout: 30_000 });
+  await resultNotice.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(resultNotice).toHaveCount(0);
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   const userPrinter = page
     .getByRole("listbox", { name: "Printer preset", exact: true })
@@ -294,8 +298,8 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await userPrinter.click();
   await expect(printer).toHaveText(USER_PRINTER);
 
-  // New Project asks first: Cancel keeps the project; Discard empties the plate, keeps the selected
-  // presets and shows Prepare.
+  // New Project asks first: Cancel keeps the project; Discard empties the plate, falls back to the
+  // stored printer when the selected printer has no full selection, and shows Prepare.
   await page.getByRole("link", { name: "Preview" }).click();
   await expect(page).toHaveURL(/#\/preview$/);
   const discard = page.getByRole("alertdialog", { name: "Ares - Save" });
@@ -309,11 +313,11 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await discard.getByRole("button", { name: "No", exact: true }).click();
   await expect(discard).toHaveCount(0);
   await expect(page).toHaveURL(/#\/prepare$/);
-  await expect(page.locator(".titlebar-title")).toHaveText("Ares");
+  await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares");
   await expect(status).toHaveText("Import a 3MF project or STL model to begin");
-  await expect(page.getByText("No objects", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate 1/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Export G-code file", exact: true })).toBeDisabled();
-  await expect(printer).toHaveText(USER_PRINTER);
+  await expect(printer).toHaveText("Generic Klipper Printer");
 
   // Open Project… takes one 3MF and loads it as the input path did.
   const open = await chooser(["Open Project…"]);
@@ -331,7 +335,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
 
   // Import 3MF/STL… opens the import input.
   await pick(["New Project"]);
-  await expect(page.getByText("No objects", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("object-list").getByRole("treeitem", { name: /^Plate 1/ })).toBeVisible();
   const imported = await chooser(["Import", "Import 3MF/STL…"]);
   expect(await imported.element().getAttribute("data-testid")).toBe("import-input");
   expect(imported.isMultiple()).toBe(true);

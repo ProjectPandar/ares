@@ -125,6 +125,7 @@ export function PlateMenu({
           aria-haspopup="menu"
           aria-expanded={modify !== null}
           title="Modify objects"
+          disabled={busy || !hasObjects}
           onClick={() => {
             const rect = modifyButton.current!.getBoundingClientRect();
             setModify({ left: rect.right, top: rect.top });

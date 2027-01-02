@@ -1,11 +1,11 @@
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { TexturedMatchState, TextureImportPreview, TextureImportRepairDecision } from "@ares-slicer/wasm";
 import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import type { TextureImportDialogState } from "../state/textureImport";
 import { DialogHeader } from "./DialogHeader";
 import { TextureImportMapping } from "./TextureImportMapping";
-import { TexturePreview } from "./TexturePreview";
+const TexturePreview = lazy(() => import("./TexturePreview").then((module) => ({ default: module.TexturePreview })));
 import {
   FAILURE_TEXT,
   ModalOverlay,
@@ -212,7 +212,9 @@ function Dialog({ prompt }: { prompt: TextureImportDialogState }) {
                 Multi-Color
               </button>
             </div>
-            <TexturePreview original={original} painted={painted} tab={tab} state={matchState} />
+            <Suspense fallback={null}>
+              <TexturePreview original={original} painted={painted} tab={tab} state={matchState} />
+            </Suspense>
           </section>
           <section className="ti-controls">
             <div className="ti-parameter">

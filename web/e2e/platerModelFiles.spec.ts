@@ -61,7 +61,7 @@ test("Add Models appends a model file and Load adds a part file, with save/reope
 
   // Default menu Add Models adds the file to the open project (empty plate -> bed centre).
   const box = (await shownTab(page).getByTestId("viewport").locator("canvas").boundingBox())!;
-  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25, { button: "right" });
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2, { button: "right" });
   const [picker] = await Promise.all([
     page.waitForEvent("filechooser"),
     page

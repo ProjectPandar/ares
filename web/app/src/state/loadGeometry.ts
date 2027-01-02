@@ -69,7 +69,7 @@ async function readGeometryHandle(input: GeometryInput): Promise<{ handleId: num
   );
 }
 
-async function emptyProfileRequest(selection: PresetSelection | null) {
+export async function emptyProfileRequest(selection: PresetSelection | null) {
   if (!selection?.process || selection.filaments.length === 0 || selection.filaments.some((filament) => !filament)) {
     throw new Error("3MF geometry import requires explicit current profile selection");
   }
@@ -241,6 +241,25 @@ export async function addGeometryBatch(
       plater = opened;
       previous = new Set();
       currentPlate = 0;
+    } else if (!before.file && (before.scene?.objects.length ?? 0) === 0) {
+      const files = await readBatchFiles(inputs);
+      candidateFile = {
+        kind: "stl-batch",
+        name: files[0].name,
+        files,
+        choices: { asMultipart: merged, autoDrop: auto },
+        decisions: savedDecisions,
+        stepOptions: savedStepOptions,
+      };
+      useApp.setState({
+        scene: { ...before.scene!, format: sceneFormat(inputs), settings: null },
+        overrides: {},
+      });
+      stateSet = true;
+      await seedNozzleCount();
+      previous = new Set();
+      currentPlate = 0;
+      takeSnapshotIfNeeded();
     }
     const activePlater = plater;
     if (!activePlater) return false;
@@ -300,12 +319,12 @@ export async function addGeometryBatch(
         refreshed = nextScene;
       }
     }
-    if (candidate && candidateFile) {
+    if (candidateFile) {
       const state = useApp.getState();
       if (state.presetSelection) {
         rememberOpenedModelSession();
       }
-      await loadArrangeSettings(candidate);
+      await loadArrangeSettings(candidate ?? activePlater);
     }
     const created = refreshed.objects.filter(({ id }) => !previous.has(id));
     useApp.setState({

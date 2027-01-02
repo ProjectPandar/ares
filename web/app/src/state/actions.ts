@@ -1,4 +1,4 @@
-import type { PlaterSession } from "@ares-slicer/wasm";
+import type { PlaterSession, ProjectSettings } from "@ares-slicer/wasm";
 import { readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
@@ -22,17 +22,19 @@ import {
   sessionRestored,
   updateCompatible,
 } from "./presets";
-import { saveProjectSelection, withoutProject } from "./presetPersistence";
+import { projectFilamentState, saveProjectSelection, withoutProject } from "./presetPersistence";
 import { beginSessionImport, cancelSessionImports, handOffPreviousSession } from "./importSession";
 import { invalidValuesWarning, substitutionDialog } from "./loadText";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
+import { ensureEmptyProject } from "./emptyProject";
 import { decodeSettings } from "./typedSettings";
+import { showToolError } from "./toolError";
 import { showNotice } from "./unsavedChanges";
-import { useApp } from "./store";
-import { firstString, stringList } from "../sidebar/options";
+import { type PresetSelection, useApp } from "./store";
+import { filamentNames, firstString, stringList } from "../sidebar/options";
 export { setMode, setTheme, showFieldError } from "./appearance";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
@@ -52,7 +54,9 @@ const optionScopes = slicer.optionScopes().then((scopes) => {
 Promise.all([configDefs, optionScopes])
   .then(() => sessionRestored)
   .then(
-    () => {
+    async () => {
+      await ensureEmptyProject().catch(showToolError);
+      markProjectClean();
       useApp.setState({ engine: "ready" });
       void recoverSession();
     },
@@ -215,6 +219,40 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
   }
 }
 
+function printerInstalled(model: string, variant: string): boolean {
+  return Object.values(useApp.getState().installedPrinters).some((models) => models[model]?.includes(variant));
+}
+
+/** The project's embedded preset names, kept when New Project starts from a project-preset selection. */
+function projectPresetSelection(settings: ProjectSettings | null): PresetSelection | null {
+  const printer =
+    firstString(settings?.printer, "printer_settings_id") ?? firstString(settings?.project, "printer_settings_id");
+  const process =
+    firstString(settings?.process, "print_settings_id") ?? firstString(settings?.project, "print_settings_id");
+  const filaments = filamentNames(settings);
+  if (!printer || !process || filaments.length === 0 || filaments.some((filament) => !filament)) return null;
+  const { systemPrinters } = useApp.getState();
+  if (
+    !systemPrinters.some((item) => item.name === printer && printerInstalled(item.printer_model, item.printer_variant))
+  )
+    return null;
+  return { printer, process, filaments };
+}
+
+/** The stored selection of the first installed printer, after a project-preset selection clears the store. */
+function storedPrinterSelection(): PresetSelection | null {
+  const { systemPrinters, installedPrinters } = useApp.getState();
+  const installed = (model: string, variant: string) =>
+    Object.values(installedPrinters).some((models) => models[model]?.includes(variant));
+  const printer = systemPrinters.find((item) => {
+    const saved = storedConfig.printers[item.name];
+    return installed(item.printer_model, item.printer_variant) && !!saved?.process && saved.filaments.length > 0;
+  });
+  if (!printer) return null;
+  const saved = storedConfig.printers[printer.name]!;
+  return { printer: printer.name, process: saved.process!, filaments: saved.filaments, bedType: saved.bedType };
+}
+
 /**
  * Plater::new_project (Plater.cpp:16064) with the Keep answer: the model, its plates and slices go, the
  * selected presets and their edits stay. An opened 3MF's own presets go with its scene.
@@ -222,9 +260,16 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
 export async function newProject() {
   cancelSessionImports();
   await filamentPicksCommitted();
-  const { plater, presetSelection: selection } = useApp.getState();
+  const { plater, presetSelection: selection, scene } = useApp.getState();
+  const usable = (candidate: PresetSelection | null | undefined): candidate is PresetSelection =>
+    Boolean(candidate?.process && candidate.filaments.length > 0 && candidate.filaments.every(Boolean));
+  const nextSelection = usable(selection)
+    ? selection
+    : (projectPresetSelection(scene?.settings ?? null) ?? storedPrinterSelection());
+  const savedProject =
+    nextSelection && !nextSelection.filamentProject ? projectFilamentState(scene?.settings ?? null) : undefined;
   useApp.setState({
-    ...(selection ? { presetSelection: withoutProject(selection) } : { compatible: null, printerPanel: null }),
+    ...(nextSelection ? { presetSelection: nextSelection } : { compatible: null, printerPanel: null }),
     file: null,
     scene: null,
     sessionSettings: null,
@@ -259,7 +304,8 @@ export async function newProject() {
     objectInfoLoad: null,
   });
   void plater?.free();
-  if (selection) await updateCompatible();
+  if (nextSelection) await updateCompatible(savedProject);
+  await ensureEmptyProject(nextSelection);
 }
 export function selectObject(id: number | null) {
   setSelectionMode("instance");

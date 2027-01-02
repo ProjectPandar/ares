@@ -72,7 +72,7 @@ async function slicePlate1(page: Page, work: string, base: "ticks" | "with-tick"
   await expect(status(page)).toContainText("Slice complete", { timeout: 300_000 });
   await expect(page.getByTestId("toolpaths-pending")).toHaveCount(0);
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
-  expect(download.suggestedFilename()).toMatch(new RegExp(`^${base}_0\\.16mm_(\\d+h)?\\d+m\\d+s_J1\\.gcode$`));
+  expect(download.suggestedFilename()).toMatch(new RegExp(`^${base}_0\\.16mm_(?:<1s|\\d+[dhms])+_J1\\.gcode$`));
   const capture = `${work}${download.suggestedFilename()}`;
   await download.saveAs(capture);
   return { capture, lines: readFileSync(capture, "utf8").split("\n") };
