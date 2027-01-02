@@ -176,7 +176,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       plateErrors: {},
       allPlatesStats: false,
       typedSettings,
-      ...loadedObjectsSelection(projectPresets ? [] : (scene?.objects ?? [])),
+      ...loadedObjectsSelection(project ? [] : (scene?.objects ?? [])),
       ...resetLayerRangeState,
       optionJump: null,
       overrides: geometry ? useApp.getState().overrides : {},
