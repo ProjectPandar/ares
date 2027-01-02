@@ -68,6 +68,10 @@ async function openEmptyProject(page: Page) {
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: "Open Project…", exact: true }).click();
   await (await chooser).setFiles(EMPTY);
+  const warning = page.getByRole("dialog", { name: "Customized Preset", exact: true });
+  await expect(warning).toBeVisible({ timeout: 60_000 });
+  await warning.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(warning).toHaveCount(0);
 }
 
 test("new project Transfer keeps a ticked value and reverts an unticked value", async ({ page }) => {

@@ -56,6 +56,8 @@ export function ObjectNode({
   const parts = object.volumes.length > 1 ? object.volumes : [];
   const printable = object.instances.some((instance) => instance.printable);
   const ranges = object.layerConfigRanges ?? [];
+  const selectedInstance = useApp((state) => state.selectedInstance);
+  const partInstance = selectedInstance !== null && selectedInstance < object.instances.length ? selectedInstance : 0;
   // ObjectDataViewModel's "Instances" node with an "Instance N" item each, for more than one.
   const instances = object.instances.length > 1 ? object.instances : [];
   const hasChildren = parts.length > 0 || instances.length > 0 || ranges.length > 0;
@@ -147,8 +149,8 @@ export function ObjectNode({
               key={volume.id}
               role="treeitem"
               data-list-row={rowKey({ kind: "part", object: object.id, volume: volume.id })}
-              aria-selected={selectedRow({ volume: volume.id })}
-              className={`object-row object-part${selectedRow({ volume: volume.id }) ? " selected" : ""}${partDrag.dropClass}`}
+              aria-selected={selectedRow({ volume: volume.id, instance: partInstance })}
+              className={`object-row object-part${selectedRow({ volume: volume.id, instance: partInstance }) ? " selected" : ""}${partDrag.dropClass}`}
               {...partDrag.handlers}
               title={
                 volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
@@ -159,7 +161,11 @@ export function ObjectNode({
               }}
               onContextMenu={(event) => {
                 event.preventDefault();
-                chooseFilamentTarget({ object: object.id, volume: volume.id }, "context", "list");
+                chooseFilamentTarget(
+                  { object: object.id, volume: volume.id, instance: partInstance },
+                  "context",
+                  "list",
+                );
                 setMenu({ at: [event.clientX, event.clientY], volume: volume.id });
               }}
             >
