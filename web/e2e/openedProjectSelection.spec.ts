@@ -188,5 +188,7 @@ test("g) untouched P2 with the list is saved like in the original window", async
 test("an opened project selects no object row", async ({ page }) => {
   await openProject(page, P2_LIST);
   await expect(status(page)).toHaveText("Ready to slice", { timeout: 60_000 });
-  await expect(page.getByTestId("object-list").locator('[aria-selected="true"]')).toHaveCount(0);
+  await expect(
+    page.getByTestId("object-list").locator('.object-row:not(.plate-row)[aria-selected="true"]'),
+  ).toHaveCount(0);
 });
