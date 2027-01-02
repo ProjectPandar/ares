@@ -103,12 +103,13 @@ fn system_chain(
                 legacy_normalized,
                 instantiation: instantiation.as_deref(),
                 kind,
+                scope: catalog.scope(member),
+                complete_levels: true,
+                extend_keys: fast_extend.then_some(extend_keys.as_slice()),
             },
             &mut raw,
             &mut authored,
             &mut after,
-            true,
-            fast_extend.then_some(extend_keys.as_slice()),
         )?;
         extended = true;
         if catalog.is_parent_position(member) {

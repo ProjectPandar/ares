@@ -334,6 +334,10 @@ impl Catalog {
             })
     }
 
+    pub(in crate::profiles) fn scope(&self, position: usize) -> Scope {
+        self.records[position].scope
+    }
+
     pub(in crate::profiles) fn is_user_scope(&self, position: usize) -> bool {
         self.records[position].scope == Scope::User
     }

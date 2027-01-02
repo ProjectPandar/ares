@@ -420,6 +420,16 @@ mod tests {
     use super::*;
     use crate::options::registry::option_definitions;
 
+    fn assert_fast_matches_full(key: &str, raw: RawConfigValue) {
+        let mut fast = ProjectSettingsRaw::default();
+        fast.insert(key.to_owned(), raw);
+        let mut full = fast.clone();
+        let fast_result = fast.handle_legacy_entries(true, None, false);
+        let full_result = full.handle_legacy_full(true, None, false);
+        assert_eq!(fast_result, full_result, "{key}");
+        assert_eq!(fast.0, full.0, "{key}");
+    }
+
     #[test]
     fn fast_path_matches_full_legacy_for_every_option_and_special_value() {
         let values = [
@@ -460,24 +470,22 @@ mod tests {
             "inner-outer-inner wall/infill",
             "",
         ];
-        for definition in option_definitions() {
-            for value in values {
-                for raw in [
-                    RawConfigValue::Text(value.to_owned()),
-                    RawConfigValue::List(vec![RawConfigValue::Text(value.to_owned())]),
+        let samples: Vec<RawConfigValue> = values
+            .iter()
+            .flat_map(|value| {
+                [
+                    RawConfigValue::Text((*value).to_owned()),
+                    RawConfigValue::List(vec![RawConfigValue::Text((*value).to_owned())]),
                     RawConfigValue::List(vec![
-                        RawConfigValue::Text(value.to_owned()),
-                        RawConfigValue::Text(value.to_owned()),
+                        RawConfigValue::Text((*value).to_owned()),
+                        RawConfigValue::Text((*value).to_owned()),
                     ]),
-                ] {
-                    let mut fast = ProjectSettingsRaw::default();
-                    fast.insert(definition.key.to_owned(), raw.clone());
-                    let mut full = fast.clone();
-                    let fast_result = fast.handle_legacy_entries(true, None, false);
-                    let full_result = full.handle_legacy_full(true, None, false);
-                    assert_eq!(fast_result, full_result, "{}", definition.key);
-                    assert_eq!(fast.0, full.0, "{} value {value:?}", definition.key);
-                }
+                ]
+            })
+            .collect();
+        for definition in option_definitions() {
+            for raw in &samples {
+                assert_fast_matches_full(definition.key, raw.clone());
             }
         }
     }

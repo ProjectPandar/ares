@@ -11,6 +11,9 @@ pub(in crate::profiles) struct LevelContext<'a> {
     pub(in crate::profiles) legacy_normalized: bool,
     pub(in crate::profiles) instantiation: Option<&'a str>,
     pub(in crate::profiles) kind: ProfileKind,
+    pub(in crate::profiles) scope: Scope,
+    pub(in crate::profiles) complete_levels: bool,
+    pub(in crate::profiles) extend_keys: Option<&'a [String]>,
 }
 
 pub(in crate::profiles) fn apply_vendor_level<A>(
@@ -18,8 +21,6 @@ pub(in crate::profiles) fn apply_vendor_level<A>(
     raw: &mut ProjectSettingsRaw,
     authored: &mut ProjectSettingsRaw,
     after: &mut A,
-    complete_levels: bool,
-    extend_keys: Option<&[String]>,
 ) -> Result<(), SliceError>
 where
     A: FnMut(&mut ProjectSettingsRaw, &ProjectSettingsRaw) -> Result<(), SliceError>,
@@ -30,13 +31,27 @@ where
     authored
         .normalize_authored_preset_vectors()
         .map_err(SliceError::InvalidInput)?;
+    if context.complete_levels
+        && context.scope == Scope::User
+        && authored
+            .get("inherits")
+            .and_then(|value| value.token())
+            .is_some_and(|parent| !parent.is_empty())
+    {
+        super::super::preset_merge::merge_inherited_preset(raw, authored, context.kind)?;
+        if context.kind == ProfileKind::Machine {
+            super::super::preset_normalization::complete_machine_variants(raw, true)?;
+        }
+        super::super::preset_normalization::normalize(raw, context.kind)?;
+        return Ok(());
+    }
     after(authored, raw)?;
-    if complete_levels {
+    if context.complete_levels {
         super::super::preset_normalization::replace_nil_from_defaults(authored, raw)?;
     }
     raw.extend(std::mem::take(authored).into_entries());
-    if complete_levels {
-        let done = match extend_keys {
+    if context.complete_levels {
+        let done = match context.extend_keys {
             Some(keys) => {
                 super::super::preset_normalization::extend_config_length(raw, Some(keys))?
             }
@@ -73,47 +88,25 @@ where
     ) -> Result<(), SliceError>,
 {
     for (scope, layer) in layers {
-        let inherited_user = hooks.complete_levels
-            && *scope == Scope::User
-            && layer
-                .inherits
-                .as_deref()
-                .is_some_and(|parent| !parent.is_empty());
         let mut authored = ProjectSettingsRaw::default();
         authored.extend(layer.fields.clone());
         (hooks.before)(layer, &mut authored)?;
-        if inherited_user {
-            if !layer.legacy_normalized {
-                authored.handle_legacy();
-            }
-            authored
-                .normalize_authored_preset_vectors()
-                .map_err(SliceError::InvalidInput)?;
-            super::super::preset_merge::merge_inherited_preset(raw, &authored, kind)?;
-            if kind == ProfileKind::Machine {
-                // Preset.cpp:355-371 pads inherited printer variant vectors and never truncates.
-                super::super::preset_normalization::complete_machine_variants(raw, true)?;
-            }
-            super::super::preset_normalization::normalize(raw, kind)?;
-            continue;
-        }
-        {
-            let mut after = |authored: &mut ProjectSettingsRaw, raw: &ProjectSettingsRaw| {
-                (hooks.after)(layer, authored, raw)
-            };
-            apply_vendor_level(
-                LevelContext {
-                    legacy_normalized: layer.legacy_normalized,
-                    instantiation: layer.instantiation.as_deref(),
-                    kind,
-                },
-                raw,
-                &mut authored,
-                &mut after,
-                hooks.complete_levels,
-                None,
-            )?;
-        }
+        let mut after = |authored: &mut ProjectSettingsRaw, raw: &ProjectSettingsRaw| {
+            (hooks.after)(layer, authored, raw)
+        };
+        apply_vendor_level(
+            LevelContext {
+                legacy_normalized: layer.legacy_normalized,
+                instantiation: layer.instantiation.as_deref(),
+                kind,
+                scope: *scope,
+                complete_levels: hooks.complete_levels,
+                extend_keys: None,
+            },
+            raw,
+            &mut authored,
+            &mut after,
+        )?;
     }
     if hooks.complete_levels {
         super::super::preset_normalization::normalize(raw, kind)?;
