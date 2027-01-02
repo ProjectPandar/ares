@@ -75,8 +75,8 @@ test("a plater session moves, rotates and replans plates, and slices the edited 
 
     const loaded = await call<Layout>(page, "load", [...readFileSync(`${repositoryRoot}${FIXTURE}`)], "two-plates.3mf");
     expect(platesOf(loaded)).toEqual([
-      { id: 1, name: "", origin: [0, 0], instances: [[2, 0, 14]], locked: false },
-      { id: 2, name: "", origin: [STRIDE, 0], instances: [[3, 0, 15]], locked: false },
+      { id: 1, name: "", origin: [0, 0], instances: [[2, 0, 14]], locked: false, hasPlateSettings: false },
+      { id: 2, name: "", origin: [STRIDE, 0], instances: [[3, 0, 15]], locked: false, hasPlateSettings: false },
     ]);
 
     // Selection::translate + do_move: object 2 onto plate 2 (notify_instance_update reassigns it).
@@ -117,8 +117,9 @@ test("a plater session moves, rotates and replans plates, and slices the edited 
           [3, 0, 15],
         ],
         locked: false,
+        hasPlateSettings: false,
       },
-      { id: 2, name: "", origin: [STRIDE, 0], instances: [], locked: false },
+      { id: 2, name: "", origin: [STRIDE, 0], instances: [], locked: false, hasPlateSettings: false },
     ]);
     const moved = matrix([], [50, 60, 5]);
     const rotated = matrix([aboutZ(45)], [110, 95.5, 5]);
