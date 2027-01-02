@@ -438,10 +438,10 @@
 
 @media (max-width: 640px) {
   .popup.color-painting > :last-child,
-  .popup.cut-panel > .cut-actions,
-  .popup.simplify-panel > .simplify-actions,
-  .popup.brim-ears-panel > .brim-ears-actions,
-  .popup.measure-panel > .measure-actions,
+  .popup .cut-actions,
+  .popup .simplify-actions,
+  .popup .brim-ears-actions,
+  .popup .measure-actions,
   .popup .dialog-footer {
     position: sticky;
     bottom: 0;

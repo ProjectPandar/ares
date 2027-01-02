@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect } from "@playwright/test";
 import { test } from "./failureDiagnostics";
-import { misfits } from "./touch";
+import { expectFits, misfits } from "./touch";
 import { shownTab } from "./shownTab";
 import { openProject } from "./phoneProject";
 
@@ -31,6 +31,11 @@ test("a tool's window leaves the model to the finger", async ({ page }) => {
       );
       if (top !== "CANVAS") covered.push(name);
       await page.screenshot({ path: `${DIR}tool-${index}.png` });
+      if (name === "Cut") {
+        const cut = page.locator("section.popup.cut-panel");
+        await cut.evaluate((element) => element.scrollTo(0, 0));
+        await expectFits(page, [cut.getByRole("button", { name: "Perform cut", exact: true })]);
+      }
     }
     await page.keyboard.press("Escape");
   }
