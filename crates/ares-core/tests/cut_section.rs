@@ -256,6 +256,18 @@ fn mesh_volume(positions: &[f32]) -> f64 {
     (total / 6.0).abs()
 }
 
+fn append_triangles(
+    positions: &mut Vec<f32>,
+    triangles: &[[u32; 3]],
+    world: impl Fn(usize) -> [f32; 3],
+) {
+    for tri in triangles {
+        for &index in tri {
+            positions.extend_from_slice(&world(index as usize));
+        }
+    }
+}
+
 fn object_volume(session: &PlaterSession) -> f64 {
     let mut total = 0.0;
     for object in session.project().objects() {
@@ -263,18 +275,10 @@ fn object_volume(session: &PlaterSession) -> f64 {
             let world = object.instances()[0].transform().then(volume.transform());
             let vertices = volume.mesh().vertices();
             let mut positions = Vec::new();
-            for tri in volume.mesh().triangles() {
-                let points: Vec<[f32; 3]> = tri
-                    .iter()
-                    .map(|&index| {
-                        let p = world.transform_point(vertices[index as usize]);
-                        [p.x as f32, p.y as f32, p.z as f32]
-                    })
-                    .collect();
-                for point in points {
-                    positions.extend_from_slice(&point);
-                }
-            }
+            append_triangles(&mut positions, volume.mesh().triangles(), |index| {
+                let p = world.transform_point(vertices[index]);
+                [p.x as f32, p.y as f32, p.z as f32]
+            });
             total += mesh_volume(&positions);
         }
     }
