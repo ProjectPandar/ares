@@ -439,7 +439,8 @@
   .popup.cut-panel,
   .popup.simplify-panel,
   .popup.brim-ears-panel,
-  .popup.measure-panel {
+  .popup.measure-panel,
+  .popup.emboss-panel {
     top: auto;
     bottom: 10px;
     max-height: 44%;
