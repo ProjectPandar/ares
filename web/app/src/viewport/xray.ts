@@ -8,9 +8,9 @@ varying vec3 vEyePosition;
 
 void main() {
   vEyeNormal = normalMatrix * normal;
-  vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
-  vEyePosition = viewPosition.xyz;
-  gl_Position = projectionMatrix * viewPosition;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  vEyePosition = mvPosition.xyz;
+  gl_Position = projectionMatrix * mvPosition;
   #include <clipping_planes_vertex>
 }
 `;

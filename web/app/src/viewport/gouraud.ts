@@ -23,14 +23,14 @@ void main() {
   vec3 eyeNormal = normalize(normalMatrix * normal);
   float NdotL = max(dot(eyeNormal, LIGHT_TOP_DIR), 0.0);
   float diffuse = INTENSITY_AMBIENT + NdotL * LIGHT_TOP_DIFFUSE;
-  vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
-  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(viewPosition.xyz), reflect(-LIGHT_TOP_DIR, eyeNormal)), 0.0), LIGHT_TOP_SHININESS);
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  float specular = LIGHT_TOP_SPECULAR * pow(max(dot(-normalize(mvPosition.xyz), reflect(-LIGHT_TOP_DIR, eyeNormal)), 0.0), LIGHT_TOP_SHININESS);
   NdotL = max(dot(eyeNormal, LIGHT_FRONT_DIR), 0.0);
   diffuse += NdotL * LIGHT_FRONT_DIFFUSE;
   vIntensity = vec2(diffuse, specular);
   vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
   vWorldNormalZ = dot(normalize(worldNormalMatrix * normal), vec3(0.0, 0.0, 1.0));
-  gl_Position = projectionMatrix * viewPosition;
+  gl_Position = projectionMatrix * mvPosition;
   #include <clipping_planes_vertex>
 }
 `;
