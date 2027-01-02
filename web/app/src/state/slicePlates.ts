@@ -9,7 +9,6 @@ import { presetCatalog } from "./presetCatalog";
 import { filamentPicksCommitted, presetSliceBlocker } from "./presets";
 import { overrideTokens, presetEdits, profileSliceRequest } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
-import { sessionConfigApplied } from "./sessionConfig";
 import { sliceEngines } from "./sliceEngines";
 import { applySliceOutcome } from "./sliceOutcome";
 import { stlSessionOpened } from "./stlSession";
@@ -127,7 +126,6 @@ export async function slicePlates(indices: number[]) {
   const opened = stlSessionOpened();
   await opened;
   await filamentPicksCommitted();
-  await sessionConfigApplied();
   const state = useApp.getState();
   const { file, scene, overrides, processDraft, presetSelection, plater } = state;
   if (!file || !scene || (presetSelection && presetSliceBlocker(presetSelection, scene)) || !plater) {
