@@ -52,7 +52,15 @@ test.beforeAll(async () => {
     root: `${web}e2e/slice-pool-page`,
     logLevel: "warn",
     build: { outDir: page },
-    preview: { host: "127.0.0.1", port: 0, strictPort: true },
+    preview: {
+      host: "127.0.0.1",
+      port: 0,
+      strictPort: true,
+      headers: {
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Cross-Origin-Embedder-Policy": "require-corp",
+      },
+    },
   });
 });
 

@@ -234,7 +234,8 @@ test("an edit during a slice shows its value and rules without waiting for the s
   await expect(field(page, "enable_support")).toBeChecked({ timeout: 2_000 });
   await tab(page, "Quality").click();
   await expect(field(page, "detect_overhang_wall")).toBeChecked({ timeout: 2_000 });
-  await expect(page.getByTestId("status")).toHaveText(/^Slicing plate 1: /);
+  // A settings edit stops the running slice (Plater.cpp:20934); the rules answered before it did.
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice");
 });
 
 test("Enter presses the focused dialog answer instead of always answering Yes", async ({ page }) => {
