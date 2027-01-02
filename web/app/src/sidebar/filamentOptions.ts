@@ -57,7 +57,8 @@ export function filamentSlotDescriptors(
   const supportFlags = boolList(filamentSettings?.filament_is_support);
   const projectIds = stringList(settings?.project, "filament_ids");
   const filamentIds = projectIds.length ? projectIds : stringList(filamentSettings, "filament_id");
-  const count = Math.max(names.length, swatches.length, types.length, mixed.length);
+  // `types` may be older than the slots: the settings of a loaded project stay when another printer brings fewer.
+  const count = Math.max(names.length, swatches.length, mixed.length);
   const info = compatible?.status === "done" ? compatible.filamentInfo : null;
   return Array.from({ length: count }, (_, index) => {
     const name = names[index] ?? "";
