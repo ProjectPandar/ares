@@ -47,7 +47,10 @@ test("plate buttons are locked while a slice runs", async ({ page }) => {
 test("a failed plate shows failed and its click returns to Prepare with that plate selected", async ({ page }) => {
   await open(page, "plate-slice-states/one-fails.3mf");
   await strip(page).getByTestId("all-plates-stats-button").click();
-  await expect(page.getByTestId("status")).toContainText(/failed|not sliced/i, { timeout: 240_000 });
+  await expect(page.getByTestId("status")).toHaveText(
+    "Slicing failed: Some objects are located over the boundary of the heated bed.",
+    { timeout: 240_000 },
+  );
   const failed = strip(page).locator('.plate-thumb[data-plate-state="failed"]');
   await expect(failed).toHaveCount(1);
   await failed.click();

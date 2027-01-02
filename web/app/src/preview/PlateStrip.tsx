@@ -11,13 +11,20 @@ import { OrcaIcon } from "../shell/icons";
  * statistics item when more than one plate is non-empty (`:7822-7831,10623-10661`), then each plate's
  * thumbnail with its number, state fill, pill and failed mark; a click selects the plate.
  */
-const PLATE_STATE_TEXT: Record<PlateSliceState["state"], (state: PlateSliceState) => string> = {
-  empty: () => "Empty plate",
-  unsliced: () => "Plate not sliced",
-  slicing: (state: PlateSliceState) => `Slicing ${Math.floor(state.state === "slicing" ? state.percent : 0)}%`,
-  sliced: () => "Plate sliced",
-  failed: () => "Plate failed to slice",
-} as const;
+function plateStateText(plate: PlateSliceState): string {
+  switch (plate.state) {
+    case "empty":
+      return "Empty plate";
+    case "unsliced":
+      return "Plate not sliced";
+    case "slicing":
+      return `Slicing ${Math.floor(plate.percent)}%`;
+    case "sliced":
+      return "Plate sliced";
+    case "failed":
+      return "Plate failed to slice";
+  }
+}
 
 export function PlateStrip() {
   const plates = useApp((state) => state.scene!.plates);
@@ -88,7 +95,7 @@ export function PlateStrip() {
             data-plate-percent={state.state === "slicing" ? Math.floor(state.percent) : undefined}
             aria-current={current}
             aria-label={`Plate ${index + 1}`}
-            aria-description={PLATE_STATE_TEXT[state.state](state)}
+            aria-description={plateStateText(state)}
             disabled={slicing && state.state !== "failed"}
             onClick={() => {
               if (state.state === "failed") {
