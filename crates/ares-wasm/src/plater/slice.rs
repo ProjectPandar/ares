@@ -14,6 +14,7 @@ impl PlaterSession {
     /// `overridesJson` edits, as `sliceProjectPlateProcessed` slices a loaded project.
     /// `onStatus(percent, text)` receives each slicing status (`PrintBase::set_status`).
     #[wasm_bindgen(js_name = sliceProcessed)]
+    #[allow(clippy::too_many_arguments)]
     pub async fn slice_processed(
         &mut self,
         plate: Option<u32>,
@@ -103,6 +104,7 @@ impl PlaterSession {
     /// Slices a plate with selected presets; `options.plate` selects the plate.
     /// `onStatus(percent, text)` receives each slicing status.
     #[wasm_bindgen(js_name = sliceWithProfilesProcessed)]
+    #[allow(clippy::too_many_arguments)]
     pub async fn slice_with_profiles_processed(
         &mut self,
         catalog: &PresetCatalog,

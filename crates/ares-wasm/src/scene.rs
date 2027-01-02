@@ -141,6 +141,10 @@ pub(crate) fn project_scene_with_plates(
     )
 }
 
+fn vertex_position(vertex: &ares_core::Point3d) -> [f32; 3] {
+    [vertex.x as f32, vertex.y as f32, vertex.z as f32]
+}
+
 pub(super) fn pack_project_scene(
     project: &Project,
     format: &'static str,
@@ -192,9 +196,7 @@ pub(super) fn pack_project_scene(
                     let (vertex_offset, index_offset) = *shared.entry(key).or_insert_with(|| {
                         let vertex_offset = positions.len() / 3;
                         let index_offset = indices.len();
-                        positions.extend(mesh.vertices().iter().flat_map(|vertex| {
-                            [vertex.x as f32, vertex.y as f32, vertex.z as f32]
-                        }));
+                        positions.extend(mesh.vertices().iter().flat_map(vertex_position));
                         indices.extend(mesh.triangles().iter().flatten());
                         (vertex_offset, index_offset)
                     });
