@@ -305,3 +305,39 @@ test("the selection bar is hidden while a painting tool is open", async ({ page 
   await expect(page.getByRole("heading", { name: "Color Painting", exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Selection Mode", exact: true })).toBeVisible();
 });
+
+test("the assembly view hides the bed, plate icons and sinking line also after adding a filament", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openProject(page, PAIR);
+  const main = page.getByRole("toolbar", { name: "Main toolbar" });
+  if (await main.getByRole("button", { name: "Add plate" }).isEnabled())
+    await main.getByRole("button", { name: "Add plate" }).click();
+  const box = (await host(page).locator("canvas").boundingBox())!;
+  const corner = (await pixel(page, [box.width - 4, box.height - 4])).split(",").map(Number);
+  const whiteCount = () =>
+    host(page)
+      .locator("canvas")
+      .evaluate((node) => {
+        const source = node as HTMLCanvasElement;
+        const copy = document.createElement("canvas");
+        copy.width = source.width;
+        copy.height = source.height;
+        const context = copy.getContext("2d")!;
+        context.drawImage(source, 0, 0);
+        const data = context.getImageData(0, 0, source.width, source.height).data;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4)
+          if (data[i]! >= 200 && data[i + 1]! >= 200 && data[i + 2]! >= 200) count++;
+        return count;
+      });
+  await expect.poll(whiteCount).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Assembly View", exact: true }).click();
+  await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+  await expect.poll(whiteCount).toBe(0);
+  await expect
+    .poll(async () => (await pixel(page, [box.width - 4, box.height - 4])).split(",").map(Number))
+    .toEqual(corner);
+  await page.getByRole("button", { name: "Return", exact: true }).click();
+  await expect.poll(whiteCount).toBeGreaterThan(0);
+});
