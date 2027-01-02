@@ -8,6 +8,7 @@ import { openPainted } from "./colourPaintingProject";
 import { downloadProjectFile } from "./projectDownload";
 import { heldReplies, holdReplies, installReplyHold, releaseFirstReply, releaseReplies } from "./replyHold";
 
+import { confirmColourPicker, openColourPicker } from "./colourPickerHelper";
 test.use({ firstRunConfig: false });
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -440,14 +441,11 @@ test("opening a second model file keeps the chosen filament colours of an STL se
     [1, "112233"],
     [2, "445566"],
   ] as const) {
-    await page.getByTestId(`filament-swatch-${slot}`).click();
-    const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
-    await expect(picker).toBeVisible();
+    const picker = await openColourPicker(page, slot);
     const hex = picker.getByRole("textbox", { name: "Hex color", exact: true });
     await hex.fill(colour);
     await hex.press("Enter");
-    await picker.getByRole("button", { name: "OK", exact: true }).click();
-    await expect(picker).toHaveCount(0);
+    await confirmColourPicker(page, picker);
   }
   await expect(page.getByTestId("filament-swatch-1")).toHaveCSS("background-color", "rgb(17, 34, 51)");
   await expect(page.getByTestId("filament-swatch-2")).toHaveCSS("background-color", "rgb(68, 85, 102)");

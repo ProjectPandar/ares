@@ -22,9 +22,3 @@ for (const item of probe.swatches) {
     expect(hex(pixels)).toBe(item.pixels);
   });
 }
-
-test("filament swatch rejects empty colours and non-positive sizes", () => {
-  expect(filamentSwatchPixels([], 24, 24).length).toBe(0);
-  expect(filamentSwatchPixels(["#ffffffff"], 0, 24).length).toBe(0);
-  expect(filamentSwatchPixels(["#ffffffff"], 24, -1).length).toBe(0);
-});

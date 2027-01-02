@@ -10,6 +10,7 @@ import { orcaPlate, withGuiConfig } from "./platerOracle";
 import { nativeSelection, presetSelectProbe, PROJECT_CONFIG } from "./presetSelectOracle";
 import { withSelectedPresets } from "./selectedPresetLines";
 
+import { confirmColourPicker, openColourPicker } from "./colourPickerHelper";
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
 
 type Settings = Record<string, string | string[]>;
@@ -322,13 +323,11 @@ test("the selected printer remembers the flushing volumes of the dialog and of a
   expect((await remembered()).flushMultiplier).toEqual([0.3]);
 
   // A recolour stores its recomputed transitions too (Plater.cpp:7020).
-  await page.getByTestId("filament-swatch-2").click();
-  const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
+  const picker = await openColourPicker(page, 2);
   const hex = picker.getByRole("textbox", { name: "Hex color", exact: true });
   await hex.fill("00c1ae");
   await hex.press("Enter");
-  await picker.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await confirmColourPicker(page, picker);
   await expect.poll(async () => (await remembered()).flushVolumesMatrix[1]).not.toBe(333);
   const matrix = (await remembered()).flushVolumesMatrix;
   dialog = await openDialog(page);

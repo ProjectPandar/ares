@@ -139,6 +139,13 @@ static int probe_main(int argc, char **argv) {
         std::cout << run_swatches().dump() << "\n";
         return 0;
     }
+    if (const char *mode = std::getenv("PROBE_MODE"); mode && std::string(mode) == "html") {
+        for (const char *hex : {"#FF6A13FF", "#FF6A1380", "#336699FF", "#FFFFFFFF"}) {
+            wxColour c(wxString::FromUTF8(hex));
+            std::cout << hex << " -> " << utf8(c.GetAsString(wxC2S_HTML_SYNTAX)) << "\n";
+        }
+        return 0;
+    }
     if (argc < 3) {
         std::cerr << "usage: filament-colour-probe <resources-dir> <codes-json> [ids...]\n";
         return 2;

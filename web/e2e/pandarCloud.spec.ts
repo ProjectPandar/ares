@@ -6,6 +6,7 @@ import { amsMaterials, observeP1s, p1s, save } from "./hubAmsOracle";
 import { expiresAt, fakeHub, hub, signInDialog, token } from "./pandarHub";
 import { nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 
+import { confirmColourPicker, openColourPicker } from "./colourPickerHelper";
 // The Cloud menu's Pandar sign-in and the Devices tab (docs/architecture/web-pandar-print-host.md).
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/pandar-cloud/", import.meta.url));
 const idle = {
@@ -263,14 +264,11 @@ test("a Hub AMS sync with a High Flow nozzle recalculates the synced matrix", as
       h2d,
     );
   const recolour = async (slot: number, hex: string) => {
-    await page.getByTestId(`filament-swatch-${slot}`).click();
-    const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
-    await expect(picker).toBeVisible();
+    const picker = await openColourPicker(page, slot);
     const field = picker.getByRole("textbox", { name: "Hex color", exact: true });
     await field.fill(hex);
     await field.press("Enter");
-    await picker.getByRole("button", { name: "OK", exact: true }).click();
-    await expect(picker).toHaveCount(0);
+    await confirmColourPicker(page, picker);
   };
 
   await page.goto("/#/prepare");

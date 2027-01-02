@@ -1,3 +1,4 @@
+import { confirmColourPicker, openColourPicker } from "./colourPickerHelper";
 // New Project keeps the project's palette, flush data and mixed slots: the original's new_project only resets the
 // model and reloads presets (Plater.cpp:16112-16200, :10858-10943); see docs/architecture/2026-12-31-new-project-state.md.
 import { readFileSync } from "node:fs";
@@ -51,14 +52,11 @@ async function rememberH2C(page: Page) {
 }
 
 async function recolour(page: Page, slot: number, hex: string) {
-  await page.getByTestId(`filament-swatch-${slot}`).click();
-  const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
-  await expect(picker).toBeVisible();
+  const picker = await openColourPicker(page, slot);
   const field = picker.getByRole("textbox", { name: "Hex color", exact: true });
   await field.fill(hex);
   await field.press("Enter");
-  await picker.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await confirmColourPicker(page, picker);
 }
 
 test("New Project keeps the palette, flush data, map and mixed slot of the project", async ({ page }, info) => {

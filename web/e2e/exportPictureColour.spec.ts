@@ -12,6 +12,7 @@ import {
   releaseRecalculations,
 } from "./recalculationHold";
 
+import { confirmColourPicker, openColourPicker } from "./colourPickerHelper";
 const fixture = fileURLToPath(new URL("../../tests/parity/type1-compacted-exit/x1c-two-slots.3mf", import.meta.url));
 
 async function installBambuPrinters(page: Page) {
@@ -33,15 +34,12 @@ async function openProject(page: Page) {
 }
 
 async function heldColour(page: Page, hex: string) {
-  await page.getByTestId("filament-swatch-1").click();
-  const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
-  await expect(picker).toBeVisible();
+  const picker = await openColourPicker(page, 1);
   const field = picker.getByRole("textbox", { name: "Hex color", exact: true });
   await holdRecalculations(page);
   await field.fill(hex);
   await field.press("Enter");
-  await picker.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await confirmColourPicker(page, picker);
   await expect
     .poll(() => heldRecalculations(page), { message: "the colour pick's recalculation reply held", timeout: 60_000 })
     .toBeGreaterThan(0);

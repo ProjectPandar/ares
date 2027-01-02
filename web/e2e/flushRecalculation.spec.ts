@@ -13,6 +13,7 @@ import {
   releaseRecalculations,
 } from "./recalculationHold";
 
+import { confirmColourPicker, openColourPicker } from "./colourPickerHelper";
 // The recalculations OrcaSlicer runs with auto_calculate_flush = all (docs/architecture/web-flush-recalculation.md):
 // a printer change rewrites every cell (Plater.cpp:13035-13036), a filament preset change its slot's row and
 // column (13136-13137), and an added slot its own transitions (6029). The dialog's Re-calculate shows the same
@@ -392,14 +393,11 @@ test("a colour change uses an edited printer nozzle volume", async ({ page }) =>
     [2, "123456"],
     [3, "654321"],
   ] as const) {
-    await page.getByTestId(`filament-swatch-${slot}`).click();
-    const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
-    await expect(picker).toBeVisible();
+    const picker = await openColourPicker(page, slot);
     const field = picker.getByRole("textbox", { name: "Hex color", exact: true });
     await field.fill(hex);
     await field.press("Enter");
-    await picker.getByRole("button", { name: "OK", exact: true }).click();
-    await expect(picker).toHaveCount(0);
+    await confirmColourPicker(page, picker);
   }
   let dialog = await openDialog(page);
   const shown = await cells(dialog, 3);

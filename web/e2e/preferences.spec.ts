@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { projectDropDialog } from "./projectDrop";
 import { test } from "./failureDiagnostics";
 
+import { confirmColourPicker, openColourPicker } from "./colourPickerHelper";
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
 const PRINTER = "Bambu Lab X1 Carbon 0.4 nozzle";
 const PLA = "Bambu PLA Basic @BBL X1C";
@@ -81,12 +82,9 @@ async function setAutoFlush(page: Page, label: "All" | "Color" | "None") {
 }
 
 async function recolourSlot(page: Page) {
-  await page.getByTestId("filament-swatch-1").click();
-  const picker = page.getByRole("dialog", { name: "Color Picker" });
-  await expect(picker).toBeVisible();
+  const picker = await openColourPicker(page, 1);
   await picker.getByRole("textbox", { name: "Hex color" }).fill("#123456");
-  await picker.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await confirmColourPicker(page, picker);
 }
 
 test("the Preferences dialog stores theme, STEP defaults and Control values", async ({ page }) => {

@@ -9,6 +9,7 @@ import { platerExport, withoutCliGroups } from "./platerExport";
 import { orcaPlate, withGuiConfig } from "./platerOracle";
 import { nativeSelection, presetSelectProbe, PROJECT_CONFIG } from "./presetSelectOracle";
 import { withSelectedPresets } from "./selectedPresetLines";
+import { cancelColourPicker, confirmColourPicker, openColourPicker } from "./colourPickerHelper";
 
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
 
@@ -71,15 +72,7 @@ const configLine = (gcode: string, key: string) =>
     ?.slice(key.length + 5);
 
 async function openPicker(page: Page, slot: number) {
-  const swatch = page.getByTestId(`filament-swatch-${slot}`);
-  await expect(swatch).toHaveAccessibleName("Click to select filament color");
-  await swatch.click();
-  const picker = page.getByRole("dialog", {
-    name: "Color Picker",
-    exact: true,
-  });
-  await expect(picker).toBeVisible();
-  return picker;
+  return openColourPicker(page, slot);
 }
 
 test("the slot colour picker sets a gradient that Save Project and the G-code follow and undo leaves", async ({
@@ -99,13 +92,11 @@ test("the slot colour picker sets a gradient that Save Project and the G-code fo
   const hex = picker.getByRole("textbox", { name: "Hex color", exact: true });
   await expect(hex).toHaveValue("307CC0FF");
   await hex.fill("123456");
-  await picker.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await cancelColourPicker(page, picker);
   expect(await savedSettings(page, info.outputPath("cancelled.3mf"))).toBe(original);
 
   picker = await openPicker(page, 2);
-  await picker.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await confirmColourPicker(page, picker);
   expect(await savedSettings(page, info.outputPath("unchanged.3mf"))).toBe(original);
 
   picker = await openPicker(page, 2);
@@ -119,8 +110,7 @@ test("the slot colour picker sets a gradient that Save Project and the G-code fo
   await stops.getByRole("radio", { name: "Gradient color 2", exact: true }).click();
   await hex.fill("0055FF");
   await hex.press("Enter");
-  await picker.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await confirmColourPicker(page, picker);
   await expect(swatch).toHaveCSS("background-image", "linear-gradient(to right, rgb(0, 193, 174), rgb(0, 85, 255))");
 
   const saved = JSON.parse(await savedSettings(page, info.outputPath("gradient.3mf")));
@@ -183,8 +173,7 @@ test("a colour edit remembers only its own slot's colour keys", async ({ page })
   const hex = picker.getByRole("textbox", { name: "Hex color", exact: true });
   await hex.fill("00c1ae");
   await hex.press("Enter");
-  await picker.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await confirmColourPicker(page, picker);
   await expect(page.getByTestId("filament-swatch-2")).toHaveCSS("background-color", "rgb(0, 193, 174)");
 
   // The swatch shows the session's slot; the selection takes it over and stores it after the worker's answer.
@@ -218,8 +207,7 @@ test("a colour picked for a single filament slices like OrcaSlicer opening that 
   await hex.fill("2E8B57");
   await hex.press("Enter");
   await picker.getByRole("spinbutton", { name: "Opacity percent", exact: true }).fill("50");
-  await picker.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await confirmColourPicker(page, picker);
   const browser = await sliceDownload(page, info.outputPath("browser.gcode"));
   expect(configLine(browser, "filament_colour")).toBe("#2E8B5780");
 

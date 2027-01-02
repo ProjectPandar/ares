@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
 
+import { confirmColourPicker, openColourPicker } from "./colourPickerHelper";
 const fixture = (path: string) => fileURLToPath(new URL(`../../tests/parity/${path}`, import.meta.url));
 const canvas = (page: Page) => shownTab(page).getByTestId("viewport").locator("canvas");
 
@@ -97,12 +98,9 @@ test("Translucent filaments change the ColorPrint preview of an alpha filament",
   await ready(page);
   await page.getByTestId("import-input").setInputFiles(fixture("cube10.stl"));
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.getByTestId("filament-swatch-1").click();
-  const picker = page.getByRole("dialog", { name: "Color Picker" });
-  await expect(picker).toBeVisible();
+  const picker = await openColourPicker(page, 1);
   await picker.getByRole("spinbutton", { name: "Opacity percent" }).fill("50");
-  await picker.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(picker).toHaveCount(0);
+  await confirmColourPicker(page, picker);
   await page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true }).click();
   await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
   const viewType = page.getByTestId("view-type");
