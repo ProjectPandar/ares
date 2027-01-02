@@ -58,6 +58,12 @@ async function editBoth(page: Page) {
   await setFilamentDensity(page, "1.41");
 }
 
+async function confirmCustomizedPreset(page: Page) {
+  const warning = page.getByRole("dialog", { name: "Customized Preset", exact: true });
+  await warning.getByRole("button", { name: "OK", exact: true }).click({ timeout: 60_000 });
+  await expect(warning).toHaveCount(0);
+}
+
 async function newProject(page: Page) {
   await page.getByRole("button", { name: "File", exact: true }).click();
   await page.getByRole("menuitem", { name: "New Project", exact: true }).click();
@@ -113,6 +119,7 @@ test("new project Discard resets changed preset values and owns a remembered Dis
   await editBoth(page);
   await openEmptyProject(page);
   await expect(projectDialog(page, "Load project: unsaved changes")).toHaveCount(0);
+  await confirmCustomizedPreset(page);
   await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.2");
 });
@@ -161,6 +168,7 @@ test("open project with changed presets and an empty plate cancels or discards",
     .getByRole("button", { name: "Discard", exact: true })
     .click();
   await expect(projectDialog(page, "Load project: unsaved changes")).toHaveCount(0);
+  await confirmCustomizedPreset(page);
   await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.2");
 });

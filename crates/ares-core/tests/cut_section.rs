@@ -263,11 +263,9 @@ fn object_volume(session: &PlaterSession) -> f64 {
             let world = object.instances()[0].transform().then(volume.transform());
             let vertices = volume.mesh().vertices();
             let mut positions = Vec::new();
-            for tri in volume.mesh().triangles() {
-                for &index in tri {
-                    let p = world.transform_point(vertices[index as usize]);
-                    positions.extend_from_slice(&[p.x as f32, p.y as f32, p.z as f32]);
-                }
+            for &index in volume.mesh().triangles().iter().flatten() {
+                let p = world.transform_point(vertices[index as usize]);
+                positions.extend_from_slice(&[p.x as f32, p.y as f32, p.z as f32]);
             }
             total += mesh_volume(&positions);
         }

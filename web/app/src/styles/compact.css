@@ -323,6 +323,17 @@
   .titlebar .bar-button > svg:not(:only-child) {
     display: none;
   }
+}
+@media (max-width: 400px) {
+  .titlebar {
+    padding-inline: 2px;
+  }
+  .titlebar .brand {
+    display: none;
+  }
+  .titlebar .bar-button {
+    padding-inline: 4px;
+  }
   .tabbar-tabs {
     margin: 3px 8px;
     border-top: 0;

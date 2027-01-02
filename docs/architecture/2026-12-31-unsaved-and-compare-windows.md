@@ -19,6 +19,8 @@ Remember checkbox on a preset-switch dialog.*
 
 ![Original 2.5.5 first window (left) and corrected Ares first window (right)](2026-12-31-unsaved-and-compare-windows-corrected.png)
 
+![Number field edit (0.2 to 0.25) in the original first window (left) and Ares (right)](2027-01-02-unsaved-window-number-field-pair.png)
+
 *Corrected first window after TODO 798 corrections: the wiki button is the round green
 `toolbar_wiki` icon with no text, the table keeps the original text, and there is no extra
 Cancel button.*

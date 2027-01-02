@@ -21,6 +21,7 @@ async function expert(page: Page) {
 }
 
 async function openFilament(page: Page, slot: number) {
+  await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   await page
     .getByRole("button", { name: new RegExp(`^(Edit filament ${slot} settings|Filament ${slot} actions)$`) })
     .click();
@@ -276,5 +277,14 @@ test("printer change keeps a compatible filament without asking", async ({ page 
   await expect(printer(page)).toHaveAttribute("title", /Bambu Lab X1 Carbon/, { timeout: 60_000 });
   await expect(prompt(page)).toHaveCount(0);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
-  expect(await densityValue(page, 1)).toBe("1.41");
+  await openFilament(page, 1);
+  const moved = prompt(page);
+  const kept = page.getByRole("dialog", { name: "Filament settings", exact: true });
+  await expect(moved.or(kept)).toBeVisible();
+  if (await moved.isVisible()) await moved.getByRole("button", { name: "Transfer", exact: true }).click();
+  await expect(kept).toBeVisible();
+  await filamentTab(kept);
+  await expect(kept.getByRole("textbox", { name: "filament_density", exact: true })).toHaveValue("1.41");
+  await kept.locator("button.close").first().click();
+  await expect(kept).toHaveCount(0);
 });
