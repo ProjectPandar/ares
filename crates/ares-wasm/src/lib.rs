@@ -37,6 +37,7 @@ mod zip_archive;
 
 pub use all_plates_stats::all_plates_stats;
 pub use bed_shape::BedShapeSession;
+pub use cancel::set_cancel_flag;
 pub use center_of_mass::CenterOfMassBuffers;
 pub use colors::{option_colors, role_colors, view_types};
 pub use config_rules::config_rules_text;

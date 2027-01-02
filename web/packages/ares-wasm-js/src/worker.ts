@@ -27,6 +27,7 @@ import init, {
   recalculateFlushingVolumes,
   resolveDefaultBedType,
   searchSettings,
+  setCancelFlag,
   sliceProjectPlateProcessedWithCatalog,
   sliceProjectPlateProcessedWithCatalogAndPlugin,
   sliceProjectPlateProcessedWithCatalogHandle,
@@ -271,15 +272,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
               request.plate,
               request.overrides,
               catalogHandleFor(request.catalog, catalogs),
-              request.cancel,
             )
-          : await sliceProjectPlateProcessedWithCatalog(
-              request.input,
-              request.plate,
-              request.overrides,
-              undefined,
-              request.cancel,
-            );
+          : await sliceProjectPlateProcessedWithCatalog(request.input, request.plate, request.overrides, undefined);
       return processedResult(output);
     }
     case "projectSessionOpen":
@@ -288,9 +282,9 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "projectSessionClose":
       return handleProjectSession(request);
     case "sliceWithProfiles": {
-      const { input, filename, catalog, selection, options, cancel } = request;
+      const { input, filename, catalog, selection, options } = request;
       return processedResult(
-        sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options, cancel),
+        sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
       );
     }
     case "validateWithProfiles": {
@@ -495,7 +489,6 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
           request.overrides,
           request.allowMixTemp ?? false,
           reportStatus(request.id),
-          request.cancel,
         ),
       );
       keepPlateViewer(request.sessionId, request.plate);
@@ -527,14 +520,13 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       ];
     }
     case "platerSliceWithProfiles": {
-      const { sessionId, plate, catalog, selection, options, cancel } = request;
+      const { sessionId, plate, catalog, selection, options } = request;
       const result = processedResult(
         await session(sessionId).sliceWithProfilesProcessed(
           catalogHandleFor(catalog, catalogs),
           selection,
           options,
           reportStatus(request.id),
-          cancel,
         ),
       );
       keepPlateViewer(sessionId, plate);
@@ -559,18 +551,16 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         overrides,
         allowMixTemp ?? false,
         reportStatus(request.id),
-        request.cancel,
       );
       return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
     }
     case "platerSliceWithProfilesHandOver": {
-      const { sessionId, plate, catalog, selection, options, cancel } = request;
+      const { sessionId, plate, catalog, selection, options } = request;
       const output = await session(sessionId).sliceWithProfilesProcessed(
         catalogHandleFor(catalog, catalogs),
         selection,
         options,
         reportStatus(request.id),
-        cancel,
       );
       return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
     }
@@ -721,4 +711,9 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [undefined, []];
   }
 }
-startWorker(handle);
+startWorker((request) => {
+  // Requests run one at a time, so a slice polls the flag of its own request.
+  if (request.kind !== "init" && request.kind !== "textureImportCompute")
+    setCancelFlag("cancel" in request ? request.cancel : undefined);
+  return handle(request);
+});

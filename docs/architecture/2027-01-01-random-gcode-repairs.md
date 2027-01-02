@@ -4,6 +4,12 @@ Repairs for the four remaining differences of TODO 841 after the resource-folder
 rerun. W42 repairs 284/487 (seam spline), 401/446 (automatic brim) and 591
 (belt fan-off ordering).
 
+## Repairs of TODO 844
+
+Reduced W43 cases cover the seam spline assert and Householder empty-tail step, the automatic-brim thermal length table, and the belt fan-off before a `force_no_extrusion` wipe (`GCode.cpp:10131`).
+
+The belt fixture variants `seam_slope_type = external`, `zaa_enabled = 1` and both together each show 0 differing G-code lines against the original, so no extra contour/scarf belt mark test is needed.
+
 ## a) Bare vector placeholders (`{pressure_advance}`)
 
 Rule from the original:
@@ -64,3 +70,31 @@ keeps the runtime baseline when `layer_time` is non-finite. The 15 KB fixture
 red line was `line 1641 expected "M106 S25"; actual "; CHANGE_LAYER"`; after
 the parser fix but before the non-finite fan fix it was `expected "M106 S25";
 actual "M106 S255"`. Both official and seeded lanes are green.
+
+## c) ZAA curled-perimeter estimation order
+
+Original `Print.cpp:3538` calls `obj->estimate_curled_extrusions()` before
+`Print.cpp:3584` runs `obj->contour_z()`. Curled perimeters are therefore
+measured on the raw perimeter polylines. Ares ran `curl_estimation::estimate`
+after `contour_z::prepare` and after island ordering, so on a ZAA project it
+measured the contoured paths instead.
+
+In TODO 841 case 590, layer 117's outer wall has 18 raw vertices; Z
+contouring adds 6 points on the straight spans. The 3/9/16 mm curvature walk
+(`ExtrusionProcessor.hpp:374-431`) sees `0.353967` on the raw vertex pair but
+`0.29471052` on the contoured sequence. The chained curled height
+(`SupportSpotsGenerator.cpp:98-130`) becomes `0.351061` instead of
+`0.16991772`, and the artificial curl distance in the overhang overlap
+(`ExtrusionProcessor.hpp:375-420`) becomes about twice as large. On layer 118
+processed point 13 the overlap is `0.43693` in the original but `0.52037` in
+Ares, crossing the 50% overhang fan threshold. The original therefore takes
+the segmented branch with quantized lengths, while Ares emitted the constant
+branch with unrounded lengths.
+
+The fix computes the curled lines from `PreparedPostFillEntities` before
+`contour_z::prepare` and installs them on the ordered layers later. The frozen
+fixture `tests/parity/todo846-curl-before-contour/project.3mf` red line was
+`line 172405 expected "G1 X96.128 Y133.125 E.00302"; actual "G1 X96.128 Y133.125
+E.00304"`. Both official and seeded lanes are green, as are the parity runner's
+`zaa` and `contour` filters. Cases 52, 321 and 590 from TODO 841 match; cases
+401 and 446 (no ZAA) produce byte-identical output to the base Ares.

@@ -261,7 +261,7 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
     store.reset({ ...store.getState(), plater: oldUndoPlater, scene: makeScene("old-undo"), selectedObject: 1 });
     undoRedo.takeSnapshot("edit-old");
     const inflightUndo = undoRedo.undo();
-    // Concurrent undo click while restoring must be ignored.
+    // The only edit is undone with the request.
     expect(undoRedo.canUndo()).toBe(false);
     store.setState({ plater: { tag: "new-session" }, scene: freshScene, selectedObject: null });
     releaseUndo();

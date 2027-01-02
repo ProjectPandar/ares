@@ -31,6 +31,7 @@ mock.module("../packages/ares-wasm-js/src/wasm/ares_wasm.js", () => ({
   recalculateFlushingVolumes: () => "{}",
   resolveDefaultBedType: () => "",
   roleColors: () => new Uint8Array(0),
+  setCancelFlag: () => undefined,
   sliceProjectPlateProcessedWithCatalog: async () => ({}),
   sliceProjectPlateProcessedWithCatalogAndPlugin: () => ({}),
   sliceProjectPlateProcessedWithCatalogHandle: () => ({}),
@@ -41,9 +42,8 @@ mock.module("../packages/ares-wasm-js/src/wasm/ares_wasm.js", () => ({
 }));
 
 const { handlePlaterEdit } = await import("../packages/ares-wasm-js/src/platerEdit.ts");
-const { activatePlateViewer, dropPlateViewers, handleViewer, keepPlateViewer, replaceViewer } = await import(
-  "../packages/ares-wasm-js/src/workerViewer.ts"
-);
+const { activatePlateViewer, dropPlateViewers, handleViewer, keepPlateViewer, replaceViewer } =
+  await import("../packages/ares-wasm-js/src/workerViewer.ts");
 
 /**
  * Failure inventory for plate preview retention during plate selection:

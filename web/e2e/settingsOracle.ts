@@ -68,7 +68,7 @@ const FILAMENT_SELECTORS = new Set([
 
 export interface ExpectedField {
   key: string;
-  control: "choice" | "combo" | "filament" | "spin" | "text" | "code" | "checkbox" | "point";
+  control: "choice" | "combo" | "filament" | "spin" | "text" | "code" | "checkbox" | "point" | "button";
   label: string;
   unit: string | null;
   tooltip: string;
@@ -231,6 +231,14 @@ function filamentRowVisible(key: string, values: Record<string, unknown>) {
   return intValue(values.support_interface_filament) !== 0 && intValue(values.support_filament) === 0;
 }
 
+const bedShapeButton = (def: ConfigOptionDef): ExpectedField => ({
+  key: def.key,
+  control: "button",
+  label: def.label ?? "",
+  unit: null,
+  tooltip: def.tooltip ?? "",
+});
+
 /**
  * Groups and fields a page shows in `mode`; values are checked where the scene stores them,
  * typed ones against the native decode.
@@ -257,14 +265,16 @@ export function expectedPage(
     if (rows.length) groups.push(group.title);
     for (const option of rows.flatMap(rowOptions).filter((entry) => defs.has(entry.key)))
       fields.push(
-        expectedField(
-          defs.get(option.key)!,
-          option,
-          config[option.key],
-          typed[option.key],
-          slot,
-          disabledReasons?.get(option.key),
-        ),
+        option.key === "printable_area"
+          ? bedShapeButton(defs.get(option.key)!)
+          : expectedField(
+              defs.get(option.key)!,
+              option,
+              config[option.key],
+              typed[option.key],
+              slot,
+              disabledReasons?.get(option.key),
+            ),
       );
   }
   return { groups, fields };

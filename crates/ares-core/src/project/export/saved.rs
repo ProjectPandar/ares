@@ -6,19 +6,16 @@ use super::super::super::{
         COVER_THUMBNAIL_MIDDLE_RELATIONSHIP_TYPE, COVER_THUMBNAIL_SMALL_RELATIONSHIP_TYPE,
         MODEL_RELATIONSHIP_TYPE, Relationships,
     },
-    xml::{XmlRole, deserialize_xml},
+    xml::{XmlRole, deserialize_xml, has_unread_paint},
 };
 
 use super::super::saved_assets::{self, SavedArchiveExtras};
 use super::SavedModel;
-use super::{MODEL, deferred, invalid};
+use super::{MODEL, deferred};
 use crate::SliceError;
 
-#[path = "saved_inspection.rs"]
-mod inspection;
 #[path = "saved/instances.rs"]
 mod instances;
-use inspection::has_painted_triangles;
 
 #[path = "saved/objects.rs"]
 mod objects;
@@ -120,7 +117,7 @@ pub(in crate::project::export) fn from_saved_selection(
     let extras = saved_assets::load(&mut archive, full_project, additional)?;
     for path in paths {
         let bytes = archive.read(&PackagePath::entry(path.as_bytes()))?;
-        if has_painted_triangles(&bytes)? {
+        if has_unread_paint(&bytes)? {
             return Err(deferred("painted saved mesh"));
         }
     }

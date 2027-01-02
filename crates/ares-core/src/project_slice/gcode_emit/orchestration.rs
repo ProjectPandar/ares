@@ -67,8 +67,7 @@ pub(in crate::project_slice) fn emit_to_sink(
         owner_area_bounds,
     } = brim::BrimPlan::generate_all(
         traversal,
-        &prepared.support_layers,
-        &tower_exclusions,
+        (&prepared.support_layers, &tower_exclusions),
         &schedule,
         |index| &prepared.objects[index][0].tool_regions,
         context.cancel_ref(),

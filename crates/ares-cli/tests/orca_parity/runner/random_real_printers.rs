@@ -42,3 +42,13 @@ fn random_real_printers_seam_householder() {
         "06680bdf22705a4c671005e7966a50dbaed7c568fc3c2c85016fcd0fb3dec6d0",
     );
 }
+
+#[test]
+fn random_real_printers_belt_fan_wipe() {
+    matches(
+        "belt-fan-wipe",
+        "GCode.cpp:10131",
+        include_bytes!("../../../../../tests/parity/random-real-printers/belt-fan-wipe.3mf"),
+        "5d8beba41a180f9ad9ce0d3a40ba04e4f92faf4235f0798b57689ea60ce99ba2",
+    );
+}

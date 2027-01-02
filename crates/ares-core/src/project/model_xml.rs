@@ -216,6 +216,10 @@ pub(crate) struct Mesh {
     pub paint_seam: Vec<(u32, super::facets_annotation::TriangleCodes)>,
     #[serde(skip)]
     pub face_properties: Vec<(u32, Box<str>)>,
+    /// Whether a triangle carries painting that no field above keeps (relief layers,
+    /// `bbs_3mf.cpp:7800-7812`).
+    #[serde(skip)]
+    pub unread_paint: bool,
 }
 
 impl Mesh {

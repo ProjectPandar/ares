@@ -193,8 +193,7 @@ pub(super) fn finish_post_perimeter_inputs(
     let flows = preflight_perimeter_flows(
         &objects,
         &resolved.objects,
-        initial_layer_width,
-        nozzle_diameters,
+        (initial_layer_width, nozzle_diameters),
         reuse_shared,
         cancel,
     )?;

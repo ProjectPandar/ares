@@ -146,7 +146,8 @@ export const test = base.extend<{
           JSON.stringify({
             test: info.title,
             project: info.project.name,
-            launch: info.project.use.launchOptions,
+            // Not the whole launchOptions: their environment does not belong in a public log.
+            launchArgs: info.project.use.launchOptions?.args,
             display: process.env.DISPLAY ?? null,
             locale: process.env.LC_ALL,
             tz: process.env.TZ ?? null,

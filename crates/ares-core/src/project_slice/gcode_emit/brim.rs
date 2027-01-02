@@ -22,8 +22,7 @@ struct BrimInputs<'a> {
 impl BrimPlan {
     pub(super) fn generate_all<'a>(
         traversal: &PreparedPostClassicTraversal,
-        support: &[Vec<InstalledSupportLayer>],
-        tower_exclusions: &[crate::geometry::ExPolygon],
+        (support, tower_exclusions): (&[Vec<InstalledSupportLayer>], &[crate::geometry::ExPolygon]),
         schedule: &super::layers::Schedule,
         first_layer_regions: impl Fn(
             usize,
@@ -98,7 +97,7 @@ impl BrimPlan {
             traversal,
             (&no_brim_area, &object_islands, tower_exclusions),
             combine,
-            &cancel,
+            cancel,
         )
     }
 

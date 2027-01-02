@@ -13,6 +13,8 @@ mod bed_shape;
 mod catalog_default_selection;
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
+#[path = "orca_parity/curl_before_contour.rs"]
+mod curl_before_contour;
 #[path = "orca_parity/emboss_per_glyph.rs"]
 mod emboss_per_glyph;
 #[path = "orca_parity/emboss_svg.rs"]

@@ -123,8 +123,7 @@ pub(super) fn append(
     // lives inside the entry builder.
     let mut entry_builder = EntryBuilder::new(
         traversal,
-        top_surfaces,
-        curled_lines,
+        (top_surfaces, curled_lines),
         nearest_seam_plans,
         island_predecessor,
         slicer.cancel_ref(),

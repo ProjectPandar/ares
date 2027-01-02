@@ -290,13 +290,10 @@ impl<'a> CliUnsliced3mf<'a> {
                 retained,
                 (catalog, uptodate, self.enable_timelapse),
             )?;
-            if let Err(error) = project
+            // OrcaSlicer.cpp:4329-4335 leaves here, before the bed sizes are compared (4466-4477).
+            project
                 .settings()
-                .validate_loaded_config(&project.documents().project_settings_raw, true)
-            {
-                log_bed_reduction(&mut project, on_bed_reduction);
-                return Err(error);
-            }
+                .validate_loaded_config(&project.documents().project_settings_raw, true)?;
             if self.stop_after_validation {
                 log_bed_reduction(&mut project, on_bed_reduction);
                 return Err(SliceError::CliValidationComplete);
