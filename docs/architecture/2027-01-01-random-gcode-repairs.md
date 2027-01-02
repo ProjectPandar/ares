@@ -4,6 +4,12 @@ Repairs for the four remaining differences of TODO 841 after the resource-folder
 rerun. W42 repairs 284/487 (seam spline), 401/446 (automatic brim) and 591
 (belt fan-off ordering).
 
+## Repairs of TODO 844
+
+Reduced W43 cases cover the seam spline assert and Householder empty-tail step, the automatic-brim thermal length table, and the belt fan-off before a `force_no_extrusion` wipe (`GCode.cpp:10131`).
+
+The belt fixture variants `seam_slope_type = external`, `zaa_enabled = 1` and both together each show 0 differing G-code lines against the original, so no extra contour/scarf belt mark test is needed.
+
 ## a) Bare vector placeholders (`{pressure_advance}`)
 
 Rule from the original:
