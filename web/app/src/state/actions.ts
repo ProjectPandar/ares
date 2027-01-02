@@ -122,9 +122,11 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const previousPrinterBase = replacedPrinter
       ? (replacedPrinter.printerBase ?? (await printerBaseName(replacedPrinter.printer)))
       : "";
-    const publishedFiles = opened
-      ? await publishedProject.preparePublishedImport(opened, imported?.externalProfiles ?? [])
-      : null;
+    const geometry = imported?.info.effective_strategy === "geometry";
+    const publishedFiles =
+      opened && !geometry
+        ? await publishedProject.preparePublishedImport(opened, imported?.externalProfiles ?? [])
+        : null;
     if (!isCurrent()) {
       void plater?.free();
       pending = null;
@@ -132,12 +134,10 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     }
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
-    const publishedPatch = opened
-      ? publishedProject.publishedImport(opened, publishedOpen, scene.settings, published)
-      : null;
+    const publishedPatch =
+      opened && !geometry ? publishedProject.publishedImport(opened, publishedOpen, scene.settings, published) : null;
     const appliedPresetImports =
       publishedPatch && publishedFiles ? publishedProject.applyPublishedPresetFiles(publishedFiles) : null;
-    const geometry = imported?.info.effective_strategy === "geometry";
     // The import replaces the scene; a replaced 3MF's project config, and the palette and flush data the selection
     // took from it, go with that scene as on New project (newProject below).
     const replacesProject = Boolean(useApp.getState().scene?.settings);
@@ -199,7 +199,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       if (scene.settings) saveProjectSelection(scene.settings);
       await selectPrinter(null);
       if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
-    } else if (opened && plater) {
+    } else if (opened && !geometry && plater) {
       await publishedProject.finishPublishedImport(plater, scene);
       if (openedProject && isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
     } else if (!geometry && selection) await updateCompatible();
