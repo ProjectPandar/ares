@@ -124,7 +124,7 @@ test("@ares-slicer/profiles mirrors OrcaSlicer resources/profiles as lazy per-ve
   expect(entry.code).not.toContain("Snapmaker A250 (0.4 nozzle)");
   expect(entryGzip).toBeLessThan(8_000);
   const vendorChunks = chunks.filter((chunk) => chunk.isDynamicEntry);
-  expect(vendorChunks).toHaveLength(ids.length);
+  expect(vendorChunks).toHaveLength(ids.length + 1);
   const vendorGzip = vendorChunks.reduce((total, chunk) => total + gzipSync(chunk.code).length, 0);
 
   // Browser: the vendor list needs no vendor chunk; loading Snapmaker fetches exactly its chunk.

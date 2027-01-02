@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { build, preview, type PreviewServer } from "vite";
-import { test } from "./failureDiagnostics";
+import { isolationHeaders, test } from "./failureDiagnostics";
 import { systemPresetCatalog } from "./systemPresetCatalog";
 
 const web = fileURLToPath(new URL("../", import.meta.url));
@@ -52,7 +52,7 @@ test.beforeAll(async () => {
     root: `${web}e2e/slice-pool-page`,
     logLevel: "warn",
     build: { outDir: page },
-    preview: { host: "127.0.0.1", port: 0, strictPort: true },
+    preview: { host: "127.0.0.1", port: 0, strictPort: true, headers: isolationHeaders },
   });
 });
 
