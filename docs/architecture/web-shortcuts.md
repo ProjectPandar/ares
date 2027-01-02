@@ -52,7 +52,6 @@ Slice E takes menu labels and tooltips from the registry and wires the remaining
 ## Gap list
 
 - `NewProject` (`new_project`) — not wired in the browser yet.
-- `Publish3mf` (`publish_3mf`) — not wired in the browser yet.
 - `PrintHostQueue` (`print_host_queue`) — not wired in the browser yet.
 - `ReloadFromDisk` (`reload_from_disk`) — not wired in the browser yet.
 - `GizmoDisplacement` (`gizmo_displacement`) — not wired in the browser yet.
