@@ -12,6 +12,8 @@ import type {
 } from "@ares-slicer/wasm";
 import { projectFilamentState, saveProjectSelection } from "./presetPersistence";
 import { updateCompatible } from "./presets";
+import { updatePrinterPanel } from "./printer";
+import { seedNozzleCount } from "./nozzleCount";
 import { addImportFiles, removeImportFiles } from "./presetCatalog";
 import { slicer } from "./slicer";
 import { type PresetSelection, useApp } from "./store";
@@ -99,9 +101,13 @@ export function publishedNotice(report: PublishedOpenReport | null) {
 }
 
 /** Installs the published detached presets and filters the receiver selection. */
-export async function finishPublishedImport(plater: PlaterSession, scene: Scene) {
+export async function finishPublishedImport(plater: PlaterSession, scene: Scene, openedProject: boolean) {
   const openedFile = useApp.getState().file;
   const stillPublished = () => useApp.getState().plater === plater && useApp.getState().file === openedFile;
+  if (openedProject) {
+    await updatePrinterPanel(stillPublished);
+    if (stillPublished()) await seedNozzleCount();
+  }
   await updateCompatible(undefined, stillPublished, "never");
   if (stillPublished() && scene.settings) saveProjectSelection(scene.settings);
 }

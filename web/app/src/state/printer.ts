@@ -15,7 +15,7 @@ import { slicer } from "./slicer";
 
 /** The panel of the selected preset printer, or of the project's printer without a selection. */
 export async function updatePrinterPanel(stillSelected = () => true) {
-  const { presetSelection: selection, scene } = useApp.getState();
+  const { presetSelection: selection, scene, printerDraft } = useApp.getState();
   const panelStillSelected = () => {
     const { presetSelection, scene: current } = useApp.getState();
     // An edit or a new bed replaces the scene, never the settings of the opened project.
@@ -24,12 +24,15 @@ export async function updatePrinterPanel(stillSelected = () => true) {
   };
   const catalog = await presetCatalog();
   // A printer whose parent is not loaded has no values (the compatible filter reports why).
-  const values = selection
+  const catalogValues = selection
     ? (
         await catalog
           .presetValues("machine", [selection.printer], await slicer.configRulePrinterKeys())
           .catch(() => null)
       )?.[0]
+    : undefined;
+  const values = selection
+    ? catalogValues && { ...catalogValues, ...printerDraft }
     : scene?.settings && { ...scene.settings.project, ...scene.settings.printer };
   if (!values) {
     if (panelStillSelected()) useApp.setState({ printerPanel: null });

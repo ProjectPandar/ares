@@ -200,7 +200,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       await selectPrinter(null);
       if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
     } else if (opened && !geometry && plater) {
-      await publishedProject.finishPublishedImport(plater, scene);
+      await publishedProject.finishPublishedImport(plater, scene, openedProject);
       if (openedProject && isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
     } else if (!geometry && selection) await updateCompatible();
     else if (!selection) {
