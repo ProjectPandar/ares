@@ -20,7 +20,10 @@ const PRESETS: { preset: Preset; preferred: Mode; invoke: (page: Page) => Promis
   {
     preset: "iso",
     preferred: "perspective",
-    invoke: (page) => shownTab(page).locator(".view-cube-action.iso").click(),
+    invoke: (page) =>
+      shownTab(page)
+        .locator(".view-cube-corner")
+        .evaluate((element) => (element as HTMLElement).click()),
     eye: [-0.5, -0.5, Math.SQRT1_2],
   },
   {
@@ -129,7 +132,7 @@ test("An automatic switch updates the View menu and stored use_perspective_camer
   );
   await page.keyboard.press("Escape");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).usePerspectiveCamera)).toBe(false);
-  await shownTab(page).locator(".view-cube-action.iso").click();
+  await shownTab(page).locator(".view-cube-corner").click();
   await waitPreset(page, [-0.5, -0.5, Math.SQRT1_2]);
   await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"perspective"/);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).usePerspectiveCamera)).toBe(true);
