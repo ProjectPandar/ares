@@ -1,5 +1,5 @@
 import { fixModel } from "../state/fixModel";
-import { sameTarget } from "../state/filamentAssignment";
+import { menuTargets } from "../state/filamentAssignment";
 import { useApp } from "../state/store";
 
 /**
@@ -26,7 +26,7 @@ export function FixModelMenuItem({
   const object = scene.objects.findIndex(({ id }) => id === objectId);
   if (object < 0) return null;
   const target = { object: objectId, volume };
-  const targets = selected.some((item) => sameTarget(item, target)) ? selected : [target];
+  const targets = menuTargets(selected, target);
   const selectedVolumes =
     targets.every((item) => item.volume !== undefined) && targets.every((item) => item.object === objectId)
       ? targets.map((item) => scene.objects[object].volumes.findIndex(({ id }) => id === item.volume))

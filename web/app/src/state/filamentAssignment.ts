@@ -102,6 +102,17 @@ export function sameTarget(a: FilamentSelection, b: FilamentSelection) {
   return a.object === b.object && a.volume === b.volume && a.instance === b.instance;
 }
 
+/**
+ * What the menu of the list row `target` acts on: the selection when the row belongs to it, else the row alone.
+ * A part has one row for all copies, its selection also names the copy it was picked in.
+ */
+export function menuTargets(selected: FilamentSelection[], target: FilamentSelection) {
+  const belongs = selected.some((item) =>
+    sameTarget(item, item.volume === undefined ? target : { ...target, instance: item.instance }),
+  );
+  return belongs ? selected : [target];
+}
+
 export function chooseFilamentTarget(target: FilamentSelection, mode: "select" | "toggle" | "context") {
   const previous = useApp.getState().filamentSelection;
   const index = previous.findIndex((item) => sameTarget(item, target));
