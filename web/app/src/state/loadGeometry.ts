@@ -51,10 +51,12 @@ export function errorText(error: unknown) {
   );
 }
 
-async function readGeometryHandle(input: GeometryInput): Promise<{ handleId: number; info: ModelFileInfo }> {
+async function readGeometryHandle(
+  input: GeometryInput,
+  bytes: Uint8Array,
+): Promise<{ handleId: number; info: ModelFileInfo }> {
   const { kind, options } = input;
   const { name } = input.file;
-  const bytes = input.file instanceof File ? new Uint8Array(await input.file.arrayBuffer()) : input.file.bytes;
   if (kind === "step") return slicer.readStepGeometry(bytes, name, options ?? savedStepImportOptions());
   if (kind === "model") return slicer.readModelFileGeometry(bytes, name);
   const { catalogHandle, overrides, selection, currentCatalog } = await currentThreeMfRequest();
@@ -156,8 +158,10 @@ export async function addGeometryBatch(
       savedStepOptions[inputIndex] = resolved.options;
       let handleId: number;
       let info: ModelFileInfo;
+      const fileBytes =
+        resolved.file instanceof File ? new Uint8Array(await resolved.file.arrayBuffer()) : resolved.file.bytes;
       try {
-        ({ handleId, info } = await readGeometryHandle(resolved));
+        ({ handleId, info } = await readGeometryHandle(resolved, fileBytes));
       } catch (error) {
         lastError = errorText(error);
         continue;
@@ -170,13 +174,11 @@ export async function addGeometryBatch(
       handles.push({ handleId, decisions, objectCount: fileObjectCount });
       objectCount += fileObjectCount;
       if (!recovery && resolved.kind === "model") {
-        const bytes =
-          resolved.file instanceof File ? new Uint8Array(await resolved.file.arrayBuffer()) : resolved.file.bytes;
         textureCandidates.push({
           inputIndex,
           handleId,
           filename: resolved.file.name,
-          bytes,
+          bytes: fileBytes,
           resources: resolved.resources ?? [],
         });
       }
