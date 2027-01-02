@@ -261,3 +261,84 @@ async fn opened_selection_keeps_the_project_options() {
         json!(["Standard#1", "High Flow#1"])
     );
 }
+
+async fn both_route_configs(bytes: &[u8], name: &str) -> (Value, Value) {
+    let catalog = catalog();
+    let overrides = ConfigOverrides::default();
+    let from_project = || ProfileSliceRequest {
+        filename: name,
+        catalog_json: &catalog,
+        selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::None,
+    };
+    let imported = import_three_mf(
+        bytes,
+        LoadStrategy::LOAD_MODEL | LoadStrategy::LOAD_CONFIG | LoadStrategy::ADD_DEFAULT_INSTANCES,
+        from_project(),
+    )
+    .await
+    .unwrap();
+    let session = PlaterSession::from_import_with_presets(imported, name, &catalog, &[]).unwrap();
+    let presets = session.opened_presets().unwrap();
+    let opened = serde_json::to_value(
+        session
+            .profile_settings(GuiProfileSliceRequest(from_project()))
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    let selection = json!({
+        "machine": presets.printer.name,
+        "process": presets.process.name,
+        "filaments": presets.filaments.iter().map(|filament| filament.name.clone()).collect::<Vec<_>>(),
+    })
+    .to_string();
+    let chosen = serde_json::to_value(
+        session
+            .profile_settings(GuiProfileSliceRequest(ProfileSliceRequest {
+                selection_json: &selection,
+                ..from_project()
+            }))
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    (opened, chosen)
+}
+
+#[tokio::test]
+async fn opened_projects_compose_the_same_config_on_both_routes() {
+    const P3: &[u8] =
+        include_bytes!("../../../tests/parity/opened-preset-selection/p3-missing-printer.3mf");
+    let p2_no_list: &[u8] =
+        include_bytes!("../../../tests/parity/opened-preset-selection/p2-no-list.3mf");
+    for (bytes, name) in [
+        (PROJECT, "p2-list.3mf"),
+        (p2_no_list, "p2-no-list.3mf"),
+        (P3, "p3.3mf"),
+    ] {
+        let (opened, chosen) = both_route_configs(bytes, name).await;
+        let (Some(left), Some(right)) = (opened.as_object(), chosen.as_object()) else {
+            panic!("profile settings are not objects");
+        };
+        let keys: std::collections::BTreeSet<&String> = left.keys().chain(right.keys()).collect();
+        let differing: Vec<String> = keys
+            .into_iter()
+            .filter(|key| left.get(*key) != right.get(*key))
+            .map(|key| {
+                format!(
+                    "{key}: opened={:?} chosen={:?}",
+                    left.get(key),
+                    right.get(key)
+                )
+            })
+            .collect();
+        assert!(
+            differing.is_empty(),
+            "{name}: {:#?}",
+            &differing[..differing.len().min(20)]
+        );
+    }
+}
