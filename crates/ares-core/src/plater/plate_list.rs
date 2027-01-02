@@ -71,6 +71,14 @@ impl PlateList {
         self.height
     }
 
+    /// Whether `other` has the same bed geometry and test mode, so its instance outside flags stay valid.
+    pub(super) fn same_bed(&self, other: &Self) -> bool {
+        self.shape == other.shape
+            && self.size == other.size
+            && self.height == other.height
+            && self.command_line == other.command_line
+    }
+
     pub(super) fn shape_bounds(&self) -> Shape {
         self.shape
     }

@@ -50,10 +50,11 @@ impl PlaterSession {
         let shape = self.plates.shape_bounds();
         self.plates.clone_from(&snapshot.plates);
         self.plates.keep_shape(shape);
-        if let Ok(config) =
-            crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig::new(
-                self.project.settings(),
-            )
+        if !self.plates.same_bed(&snapshot.plates)
+            && let Ok(config) =
+                crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig::new(
+                    self.project.settings(),
+                )
         {
             let _ = self.plates.recheck_outside(&self.project, &config);
         }

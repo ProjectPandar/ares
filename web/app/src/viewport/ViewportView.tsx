@@ -461,12 +461,12 @@ export function ViewportView({
   // plate toolbar (GLCanvas3D::_update_imgui_select_plate_toolbar) after the effects above redraw
   // the scene: filaments, the current plate and `theme` change its colours.
   useEffect(() => {
-    if (!viewport || !editable) return;
+    if (!viewport || !editable || shown) return;
     useApp.setState({
       plateThumbnails: (scene?.plates.length ?? 0) > 1 ? viewport.plateThumbnails(THUMBNAIL_SIZE) : [],
     });
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [viewport, editable, scene, loaded, selection, currentPlate, theme]);
+  }, [viewport, editable, shown, scene, loaded, selection, currentPlate, theme]);
 
   // A press on an instance selects it (GLCanvas3D::on_mouse LeftDown) and drags it; the release
   // commits the drag after its undo snapshot (GLCanvas3D::do_move / do_rotate / do_scale).
