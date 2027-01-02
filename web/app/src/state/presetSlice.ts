@@ -3,7 +3,10 @@ import type {
   OptionMap,
   OptionValue,
   ParsedPresetBundle,
+  PresetCatalog,
+  ProfileSelection,
   ProfileSliceOptions,
+  ProjectPresetSelection,
   Scene,
   SliceResult,
   SlicingStatus,
@@ -11,6 +14,7 @@ import type {
 import { currentPreferences } from "./preferenceActions";
 import { extruderOverrides } from "./extruders";
 import { presetCatalog } from "./presetCatalog";
+import { FROM_PROJECT } from "./projectPresets";
 import { slicer } from "./slicer";
 import { decodeOptions } from "./typedSettings";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
@@ -70,6 +74,39 @@ export async function presetEdits(
   return edits;
 }
 
+export type DocumentArguments =
+  | {
+      kind: "profiles";
+      catalog: PresetCatalog;
+      profiles: ProfileSelection | ProjectPresetSelection;
+      request: ProfileSliceOptions;
+    }
+  | { kind: "overrides"; overrides: Record<string, string | string[]> };
+
+/** Arguments of Save Project and both window exports: the chosen presets, the project's own presets, or the geometry's overrides. */
+export async function documentArguments(): Promise<DocumentArguments> {
+  const { file, scene, presetSelection, overrides, processDraft } = useApp.getState();
+  if (presetSelection) {
+    const { profiles, request } = await profileSliceRequest(scene!, presetSelection, processDraft);
+    return { kind: "profiles", catalog: await presetCatalog(), profiles, request };
+  }
+  if (file!.kind === "stl-batch" || file!.kind === "step" || file!.kind === "model") {
+    return { kind: "overrides", overrides: await overrideTokens(overrides) };
+  }
+  const preset_edits = await presetEdits();
+  return {
+    kind: "profiles",
+    catalog: await presetCatalog(),
+    profiles: FROM_PROJECT,
+    request: {
+      seed: 0,
+      placement: "none",
+      overrides: await overrideTokens(overrides),
+      ...(preset_edits.length ? { preset_edits } : {}),
+    },
+  };
+}
+
 /**
  * Sidebar edits as engine override tokens: text edits already hold the option's
  * `serialize()` text (the Field.cpp commit), typed values are encoded by the engine.
@@ -80,10 +117,24 @@ export async function overrideTokens(overrides: ConfigOverrides): Promise<Record
   const isText = (value: OptionValue): value is string | string[] =>
     typeof value === "string" || (Array.isArray(value) && value.every((element) => typeof element === "string"));
   const typed = edits.filter(([, value]) => !isText(value));
-  const encoded = typed.length > 0 ? await slicer.encodeConfigValues(typed) : [];
+  const isExact = (value: OptionValue): value is number | (number | null)[] =>
+    typeof value === "number" ||
+    (Array.isArray(value) && value.every((element) => typeof element === "number" || element === null));
+  const exact = typed.filter(([, value]) => isExact(value));
+  const engine = typed.filter(([, value]) => !isExact(value));
+  const encoded = engine.length > 0 ? await slicer.encodeConfigValues(engine) : [];
   return Object.fromEntries([
     ...edits.filter((edit): edit is [string, string | string[]] => isText(edit[1])),
-    ...typed.map(([key], at) => [key, encoded[at]]),
+    ...exact.map(([key, value]) => {
+      const exactValue = value as number | (number | null)[];
+      return [
+        key,
+        typeof exactValue === "number"
+          ? String(exactValue)
+          : exactValue.map((element: number | null) => (element === null ? "nil" : String(element))),
+      ];
+    }),
+    ...engine.map(([key], at) => [key, encoded[at]]),
   ]);
 }
 

@@ -174,7 +174,11 @@ fn read_archive(
             &graph,
             &metadata,
             &model_settings,
-            (settings::saved_filament_limit(&loaded_raw), filename),
+            (
+                settings::saved_filament_limit(&loaded_raw),
+                filename,
+                matches!(identity.origin, ThreeMfOrigin::Bambu | ThreeMfOrigin::Orca),
+            ),
             &mut config_substitutions,
         )?;
         assemble::record_split_copies(&objects, &mut model_settings);
@@ -204,11 +208,11 @@ fn read_archive(
         &mut objects,
         &mut config_substitutions,
     )?;
-    ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
-    info.config_substitutions = config_substitutions.clone();
     crate::project::layer_height_profiles::load(&mut archive, &mut objects)?;
     crate::project::brim_ear_points::load(&mut archive, &mut objects)?;
     let Some(request) = request else {
+        ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
+        info.config_substitutions = config_substitutions.clone();
         let mut model = Project::from_stl_objects(filename, objects);
         if strategy.contains(LoadStrategy::LOAD_CONFIG) {
             cli_config::attach_cli_config(
@@ -241,6 +245,11 @@ fn read_archive(
             // Plater.cpp:9463–9465: apply the sparse project config over FullPrintConfig defaults.
             ThreeMfImportDecision::Project => {
                 let mut raw = loaded_raw;
+                config_substitutions.extend(profiles::number_filament_columns(
+                    &mut raw,
+                    request.catalog_json,
+                    &project_presets,
+                )?);
                 if profiles::entry::uses_project_selection(request.selection_json)? {
                     // Plain project slices do not run the plater's preset selection.
                     profiles::apply_retained_preset_defaults(&mut raw, None, (false, false))?;
@@ -249,6 +258,17 @@ fn read_archive(
             }
             ThreeMfImportDecision::Geometry => current_config(input, request)?,
         }
+    };
+    ConfigSubstitution::sort_remove_duplicates(&mut config_substitutions);
+    info.config_substitutions = config_substitutions.clone();
+    info.preset_warning = if info.effective_strategy == ThreeMfImportDecision::Project
+        && !is_published_3mf_metadata(&graph.root().document.metadata)
+        && !raw.is_empty()
+    {
+        let loaded = crate::profiles::loaded_catalog(request.catalog_json)?;
+        crate::profiles::validate_project_presets(&raw, &loaded.catalog)?
+    } else {
+        None
     };
     // Capture the embedded gate verdict before overrides merge into the
     // raw settings (`OrcaSlicer.cpp:1800-1809` vs `:4168`).

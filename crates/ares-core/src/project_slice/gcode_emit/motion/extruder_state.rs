@@ -15,7 +15,7 @@ pub(in crate::project_slice::gcode_emit) struct ExtruderState {
     pub(in crate::project_slice::gcode_emit) retracted_amount: f64,
     /// `m_restart_extra` belongs to the filament even with shared E state.
     pub(in crate::project_slice::gcode_emit) restart_extra: f64,
-    pub(super) e_rounding_carry: f64,
+    pub(in crate::project_slice::gcode_emit) e_rounding_carry: f64,
 }
 
 impl ExtruderState {

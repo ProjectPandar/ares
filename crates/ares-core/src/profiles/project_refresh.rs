@@ -16,6 +16,7 @@ pub(crate) use filament_dev::{
 pub(crate) use keys::{
     default_value as filament_preset_default_value,
     definition_default as filament_definition_default_value, full_config_value,
+    is_filament_override_placeholder,
 };
 pub(crate) use preset::{SystemNames, connection as is_connection_option};
 mod native;
@@ -247,7 +248,7 @@ impl<'a> ProjectPresetRefresh<'a> {
             } => Some(((plate != 0).then_some(plate), enable_timelapse)),
             _ => None,
         };
-        let cli_policy = (validate_post_process, connection_fields, filename);
+        let cli_policy = (validate_post_process, connection_fields);
         let (project, preparation) =
             self.apply_to_project(project, preparation, overrides, cli_policy)?;
         let project = match recenter {
@@ -264,11 +265,7 @@ impl<'a> ProjectPresetRefresh<'a> {
         mut project: Project,
         mut preparation: crate::options::flush_matrix::PreparationContext,
         overrides: &ConfigOverrides,
-        (validate_post_process, connection_fields, filename): (
-            bool,
-            RetainedConnectionFields,
-            &str,
-        ),
+        (validate_post_process, connection_fields): (bool, RetainedConnectionFields),
     ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
         let cli_uptodate = matches!(self.policy, ProjectPresetPolicy::Cli { uptodate: true });
         let self_index_warning = cli_uptodate
@@ -307,7 +304,7 @@ impl<'a> ProjectPresetRefresh<'a> {
                 )?;
                 apply_retained_preset_defaults(&mut refreshed, None, (false, false))?;
                 let (raw, selection, retained_thumbnails) = super::project_selection::refresh(
-                    catalog, &project, &refreshed, filename, None, false,
+                    catalog, &project, &refreshed, None, None, false,
                 )?;
                 preparation.bind_loaded_nozzle_count(&raw)?;
                 project.apply_project_preset_selection(

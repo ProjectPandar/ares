@@ -8,6 +8,7 @@ import { downloadProjectFile } from "./projectDownload";
 import { strFromU8, unzipSync } from "fflate";
 import { oraclePath, runParityNextest } from "./oracleEnv";
 import { savedGuiConfigLines } from "./platerOracle";
+import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 /**
@@ -86,6 +87,16 @@ export function triangles(project: string) {
     .filter((name) => name.startsWith("3D/Objects/"))
     .toSorted()
     .flatMap((name) => strFromU8(entries[name]).match(/<triangle [^>]*>/g) ?? []);
+}
+
+/** The painted timestamps per object volume: a value that changes whenever that paint channel changes. */
+export async function paintStamps(page: Page) {
+  return (await shownTab(page).locator(".viewport").getAttribute("data-paint")) ?? "[]";
+}
+
+/** Waits for the next paint edit or undo/redo to change the scene's paint timestamps. */
+export async function expectPaintChanged(page: Page, before: string) {
+  await expect.poll(() => paintStamps(page)).not.toBe(before);
 }
 
 /** The browser slice `capture` equals the Native command-line slice of the browser's save `saved`, whole G-code. */

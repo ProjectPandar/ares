@@ -7,6 +7,7 @@ pub(super) use external::filament_name_conversion;
 mod groups;
 mod loaded;
 mod new_tools;
+mod preset_create;
 pub use new_tools::add_process_columns_for_new_tools;
 mod preset_delete_replacement;
 pub(in crate::profiles) mod preset_editor;
@@ -20,6 +21,24 @@ mod preset_transfer;
 mod project_options;
 pub(in crate::profiles) use groups::project_options;
 mod project_presets;
+pub use preset_create::{
+    CloneFilamentPresetsRequest, CloneFilamentPresetsResult, ClonePresetsResult,
+    CreatePrinterPresetsRequest, CreatePrinterPresetsResult, CustomFilament, FilamentBaseChoice,
+    FilamentCloneRow, FilamentCloneRowResult, FilamentCreateChoices, FilamentCreateInput,
+    FilamentCreatePlan, FilamentEditGroup, FilamentEditInfo, FilamentIdEntry, GeneratedPreset,
+    PRINTER_NAME_EXISTS_MESSAGE, PrinterCreateChoice, PrinterCreateChoices, PrinterCreateInput,
+    PrinterCreateOptions, PrinterCreatePlan, PrinterFilamentChoice, PrinterPage2Choices,
+    PrinterPage2Model, PrinterPage2Presets, PrinterPresetRow, SystemPresetRefusal, all_digits,
+    clone_presets_for_filament, create_printer_presets, filament_alias_exists,
+    filament_blocked_keys, filament_create_choices, filament_create_id, filament_create_id_step,
+    filament_create_name, filament_create_plan, filament_edit_groups, filament_vendors_sorted,
+    generate_process_presets_data, printer_create_choices, printer_create_filament_failed_message,
+    printer_create_missing_filament_message, printer_create_missing_process_message,
+    printer_create_name_exists, printer_create_options, printer_create_plan,
+    printer_create_process_failed_message, printer_page2_choices, printer_page2_presets,
+    remove_special_key, update_custom_filaments,
+};
+mod self_index;
 pub use preset_editor::{
     PresetRef, preset_can_delete, preset_config, preset_dirty_options, preset_dirty_options_deep,
     preset_dirty_options_with_count, preset_name_taken, process_config, process_dirty_options,
@@ -28,6 +47,7 @@ pub use preset_name::{
     PresetDeletePrompt, PresetInfo, PresetNameCheck, PresetNameContext, PresetNameStatus,
     preset_check_name, preset_delete_prompt, preset_info,
 };
+pub(in crate::profiles) use preset_save::preset_export_document;
 pub use preset_save::{
     PresetSaveOptions, preset_save_as, preset_save_as_with_options, process_save_as,
     process_save_as_with_options,
@@ -41,6 +61,7 @@ pub use preset_transfer::{
     remembered_preset_action, save_needs_name_dialog, unsaved_header,
 };
 pub(crate) use project_presets::project_embedded_presets;
+pub(crate) use self_index::number_filament_columns;
 mod typed;
 pub(super) mod variants;
 
@@ -129,7 +150,7 @@ pub(super) fn refresh(
     catalog: &LoadedCatalog,
     project: &Project,
     raw: &ProjectSettingsRaw,
-    filename: &str,
+    filename: Option<&str>,
     file_version: Option<&str>,
     reset_embedded: bool,
 ) -> Result<(ProjectSettingsRaw, PresetSelection, bool), SliceError> {

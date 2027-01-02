@@ -8,7 +8,7 @@ import { tabValues } from "../state/typedSettings";
 import { ModeSwitch } from "./ModeSwitch";
 import { ObjectSupportSettings, useProcessObject } from "./ObjectSupportSettings";
 import { type PresetGroup, PresetCombo } from "./PresetCombo";
-import { ProcessSettings, SelectedProcessSettings } from "./ProcessSettings";
+import { ProcessSettings, useSelectedProcess } from "./ProcessSettings";
 import { openObjectTable } from "../state/objectTable";
 import { project, Section } from "./Section";
 import { firstString } from "./options";
@@ -33,6 +33,7 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
   const publishedEdit = useApp((state) => state.publishedEdit);
   const imports = useApp((state) => state.presetImports);
   const selection = useApp((state) => state.presetSelection);
+  const selected = useSelectedProcess(selection?.process || undefined);
   const compatible = useApp((state) => state.compatible);
   const processDraft = useApp((state) => state.processDraft);
   const typed = useApp((state) => state.typedSettings);
@@ -131,7 +132,12 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
             </div>
           )}
           {selection.process ? (
-            <SelectedProcessSettings key={selection.process} name={selection.process} />
+            <ProcessSettings
+              key={selection.process}
+              values={selected?.values ?? null}
+              empty={selected?.error ?? "Loading process settings…"}
+              process={selection.process}
+            />
           ) : (
             <ProcessSettings values={null} empty="Select a process preset to edit its settings" />
           )}

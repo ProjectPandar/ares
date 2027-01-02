@@ -53,7 +53,13 @@ pub(super) fn export_loaded_stls(
         (&[i32], &[i32]),
         &[ares_core::CliSavedProjectTransform],
     ),
-) -> Result<Vec<ares_core::StlExport>, ares_core::SliceError> {
+) -> Result<
+    (
+        Vec<ares_core::StlExport>,
+        Vec<ares_core::SavedProjectDiagnostic>,
+    ),
+    ares_core::SliceError,
+> {
     let models = models
         .into_iter()
         .zip(files.iter())

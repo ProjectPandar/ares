@@ -1,6 +1,7 @@
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
 import type { RequestBody, WorkerRequest, WorkerResponse } from "./protocol.js";
+import { handoverTransfer } from "./sliceHandover.js";
 import type {
   AresSlicerOptions,
   FlushingVolumesRoute,
@@ -35,7 +36,7 @@ export class WorkerClient {
   #nextId = 0;
   #crash: string | undefined;
 
-  constructor({ worker, wasmUrl, jsRunnerUrl, onCrash }: AresSlicerOptions) {
+  constructor({ worker, wasmUrl, stepWasmUrl, jsRunnerUrl, onCrash }: AresSlicerOptions) {
     this.#worker = worker;
     this.#onCrash = onCrash;
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
@@ -67,6 +68,7 @@ export class WorkerClient {
     this.#ready = this.send({
       kind: "init",
       wasmUrl: String(wasmUrl),
+      stepWasmUrl: stepWasmUrl === undefined ? undefined : String(stepWasmUrl),
       jsRunnerUrl: jsRunnerUrl === undefined ? undefined : String(jsRunnerUrl),
     }).then(() => undefined);
   }
@@ -107,24 +109,32 @@ export class WorkerClient {
     body: RequestBody,
     onStatus?: (status: SlicingStatus) => void,
     onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+    options?: { signal?: AbortSignal },
   ): Promise<T> {
     await this.#ready;
-    return this.send<T>(body, onStatus, onChunk);
+    return this.send<T>(body, onStatus, onChunk, options);
   }
 
   send<T = unknown>(
     body: RequestBody,
     onStatus?: (status: SlicingStatus) => void,
     onChunk?: (chunk: Uint8Array<ArrayBuffer>) => void,
+    options?: { signal?: AbortSignal },
   ): Promise<T> {
     if (this.#crash !== undefined) return Promise.reject(new Error(this.#crash));
+    const signal = options?.signal;
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    const cancel = signal ? new SharedArrayBuffer(4) : undefined;
+    const flag = cancel ? new Int32Array(cancel) : undefined;
     const id = this.#nextId++;
-    const request = { ...body, id } as WorkerRequest | ObjectTableWorkerRequest;
-    const transfer =
+    const request = { ...body, id, ...(cancel ? { cancel } : {}) } as WorkerRequest | ObjectTableWorkerRequest;
+    const transfer: Transferable[] =
       "inputs" in request
         ? request.inputs.map((input) => input.buffer)
         : "input" in request
-          ? [request.input.buffer]
+          ? request.input instanceof Uint8Array
+            ? [request.input.buffer]
+            : []
           : [];
     if ((request.kind === "sliceProject" || request.kind === "projectSessionReplace") && request.plugin) {
       transfer.push(request.plugin.wasm.buffer);
@@ -135,16 +145,51 @@ export class WorkerClient {
     if (request.kind === "platerApplySimplifiedMesh") {
       transfer.push(request.vertices.buffer, request.indices.buffer);
     }
-    return new Promise<T>((resolve, reject) => {
-      this.#pending.set(id, { resolve: resolve as (value: unknown) => void, reject, onStatus, onChunk });
+    if (request.kind === "platerAcceptSliceHandOver") {
+      transfer.push(...handoverTransfer(request.handover));
+    }
+    if (
+      request.kind === "platerEdit" &&
+      (request.edit.op === "registerTextFont" ||
+        request.edit.op === "addSvgObject" ||
+        request.edit.op === "addSvgVolume" ||
+        request.edit.op === "changeSvgFile")
+    ) {
+      transfer.push(request.edit.data.buffer);
+    }
+    if (request.kind === "catalogExportPresetBundle") {
+      transfer.push(...request.bedFiles.map((file) => file.bytes.buffer));
+    }
+    const answer = new Promise<T>((resolve, reject) => {
+      const pending = {
+        resolve: (value: unknown) => resolve(value as T),
+        reject,
+        onStatus,
+        onChunk,
+      };
+      this.#pending.set(id, pending);
       try {
         this.#worker.postMessage(request, transfer);
       } catch (error) {
         this.#pending.delete(id);
-        reject(error instanceof Error ? error : new Error(String(error)));
+        pending.reject(error instanceof Error ? error : new Error(String(error)));
         this.#notifyIdle();
       }
     });
+    if (!signal) return answer;
+    const stop = () => {
+      if (flag) Atomics.store(flag, 0, 1);
+    };
+    signal.addEventListener("abort", stop, { once: true });
+    return answer
+      .finally(() => signal.removeEventListener("abort", stop))
+      .then(
+        (value) => (signal.throwIfAborted(), value),
+        (error) => {
+          signal.throwIfAborted();
+          throw error;
+        },
+      );
   }
 
   terminate(): void {
@@ -156,15 +201,35 @@ export class WorkerClient {
 export function profilePayload(
   input: Uint8Array,
   filename: string,
-  catalog: string | number,
+  catalog: string | number | PresetCatalog,
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  const ref = typeof catalog === "string" || typeof catalog === "number" ? catalog : catalog.workerId;
+  return {
+    input: input.slice(),
+    filename,
+    ...profileSettingsPayload(ref, selection, options),
+  };
+}
+
+export function createPlaterRequest(sessionId: number, input: Uint8Array, filename: string) {
+  return { kind: "platerCreate", sessionId, input: input.slice(), filename } as const;
+}
+
+export function createPlaterWithProfilesRequest(
+  sessionId: number,
+  input: Uint8Array,
+  filename: string,
+  catalog: string | PresetCatalog,
   selection: ProfileSelection | ProjectPresetSelection,
   options: ProfileSliceOptions,
 ) {
   return {
-    input: input.slice(),
-    filename,
-    ...profileSettingsPayload(catalog, selection, options),
-  };
+    kind: "platerCreateWithProfiles",
+    sessionId,
+    ...profilePayload(input, filename, catalog, selection, options),
+  } as const;
 }
 
 export function profileSettingsPayload<Catalog extends string | number>(
@@ -172,7 +237,8 @@ export function profileSettingsPayload<Catalog extends string | number>(
   selection: ProfileSelection | ProjectPresetSelection,
   options: ProfileSliceOptions,
 ) {
-  return { catalog, selection: JSON.stringify(selection), options: JSON.stringify(options) };
+  const { signal: _signal, ...request } = options;
+  return { catalog, selection: JSON.stringify(selection), options: JSON.stringify(request) };
 }
 
 /** A catalog as a request names it: the worker's catalog id, or the catalog JSON. */
@@ -195,7 +261,8 @@ export function presetRequest<
     | "platerSaveProjectWithProfiles"
     | "platerExportGeneric3mfWithProfiles"
     | "platerExportSlicedWithProfiles"
-    | "platerSliceWithProfiles",
+    | "platerSliceWithProfiles"
+    | "platerSliceWithProfilesHandOver",
 >(
   kind: Kind,
   sessionId: number,
@@ -228,13 +295,25 @@ export function platerOverridesRequest<
   };
 }
 
-export function sliceRequest(
+export function profileSliceRequest<Kind extends "platerSliceWithProfiles" | "platerSliceWithProfilesHandOver">(
+  kind: Kind,
+  sessionId: number,
+  catalog: string | PresetCatalog,
+  selection: ProfileSelection | ProjectPresetSelection,
+  options: ProfileSliceOptions,
+) {
+  const request = presetRequest(kind, sessionId, catalog, selection, options);
+  return { ...request, plate: options.plate };
+}
+
+export function sliceRequest<Kind extends "platerSlice" | "platerSliceHandOver">(
+  kind: Kind,
   sessionId: number,
   plate: number | undefined,
   overrides: Record<string, string | string[]>,
   allowMixTemp = false,
 ) {
-  return { kind: "platerSlice", sessionId, plate, overrides: JSON.stringify(overrides), allowMixTemp } as const;
+  return { kind, sessionId, plate, overrides: JSON.stringify(overrides), allowMixTemp };
 }
 
 export function layerHeightProfileRequest(
@@ -255,6 +334,14 @@ export function plateTicksRequest(sessionId: number, plate: number, settings?: L
     ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
     : { overrides: JSON.stringify(settings) };
   return { kind: "platerPlateTicks", sessionId, plate, settings: payload } as const;
+}
+
+export function plateImexModesRequest(sessionId: number, settings?: LayerHeightProfileSettings) {
+  if (!settings) return { kind: "platerPlateImexModes", sessionId } as const;
+  const payload = Array.isArray(settings)
+    ? profileSettingsPayload(settings[0].workerId, settings[1], settings[2])
+    : { overrides: JSON.stringify(settings) };
+  return { kind: "platerPlateImexModes", sessionId, settings: payload } as const;
 }
 
 export function flushingVolumesRequest(sessionId: number, route: FlushingVolumesRoute<PresetCatalog>) {

@@ -1,4 +1,4 @@
-use super::{Bounds, BvhTriangle, Node, TriangleMesh, Vec3};
+use super::{Bounds, BvhTriangle, Node, RayBounds, TriangleMesh, Vec3};
 
 #[derive(Clone, Copy)]
 struct Input {
@@ -145,6 +145,7 @@ impl Builder<'_> {
         let bounds = span_bounds(slice);
         self.nodes.push(Node {
             bounds,
+            ray_bounds: RayBounds::from_bounds(bounds),
             offset: 0,
             count: 0,
         });
@@ -164,12 +165,14 @@ impl Builder<'_> {
                 BvhTriangle {
                     vertices: value.vertices,
                     bounds: item.bounds,
+                    ray_bounds: RayBounds::from_bounds(item.bounds),
                     triangle: item.triangle,
                     rank: item.rank,
                 }
             }));
             self.nodes[node_index] = Node {
                 bounds,
+                ray_bounds: RayBounds::from_bounds(bounds),
                 offset: start,
                 count: slice.len() as u32,
             };
@@ -189,18 +192,22 @@ impl Builder<'_> {
             center + 1
         };
         let pair = self.nodes.len() as u32;
+        let ray_bounds = RayBounds::from_bounds(bounds);
         self.nodes.push(Node {
             bounds,
+            ray_bounds,
             offset: 0,
             count: 0,
         });
         self.nodes.push(Node {
             bounds,
+            ray_bounds,
             offset: 0,
             count: 0,
         });
         self.nodes[node_index] = Node {
             bounds,
+            ray_bounds,
             offset: pair,
             count: 0,
         };

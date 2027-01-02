@@ -347,3 +347,151 @@
   pointer-events: none;
   z-index: 4;
 }
+
+/* PartPlate icon tooltip (`PartPlateList::render_hover_tooltip`). */
+.plate-icon-tooltip {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+  z-index: 20;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  white-space: pre;
+}
+
+/* IMEX per-head filament picker (IMEXFilamentPickerPopover.cpp), temporarily opened from the mode menu. */
+.imex-filament-popover {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  background: var(--panel-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 30%);
+  color: var(--text);
+  font-size: 13px;
+}
+.imex-filament-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+}
+.imex-filament-head {
+  min-width: 22px;
+}
+.imex-filament-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.imex-filament-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.imex-filament-option:hover {
+  background: var(--accent-checked);
+}
+.imex-filament-option[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.imex-filament-index {
+  min-width: 18px;
+  padding: 1px 0;
+  border: 1px solid var(--border-strong);
+  background: var(--panel);
+  text-align: center;
+  font-size: 11px;
+}
+.imex-filament-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
+}
+.imex-filament-check {
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+/* IMEX ghost hover tooltip (`Plater::format_imex_ghost_tooltip`, `GLCanvas3D.cpp:8416-8445`). */
+.imex-ghost-tooltip {
+  position: absolute;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  z-index: 20;
+  pointer-events: none;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 12px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  white-space: pre;
+}
+.imex-ghost-swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+}
+
+/* GLCanvas3D::Labels::render: object name windows (border 1.5 px grey, 3 px orange when selected). */
+.object-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.object-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border: 1.5px solid #bfbfbf;
+  background: var(--panel, #252525);
+  color: var(--text, #fff);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.object-label.selected {
+  border-width: 3px;
+  border-color: #c16737;
+}
+
+/* Phones: the sliders own the bottom, so the position line sits beside the menu button. */
+@media (pointer: coarse) and (max-width: 640px) {
+  .tool-position {
+    top: 12px;
+    right: 12px;
+    bottom: auto;
+    left: 64px;
+    transform: none;
+    padding: 6px 10px;
+  }
+  .tool-position-row {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+  }
+  .tool-position-axis,
+  .tool-position-speed {
+    min-width: 0;
+  }
+}

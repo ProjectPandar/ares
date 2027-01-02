@@ -109,7 +109,7 @@ pub(in crate::project_slice) fn build(
     );
     let compensated = PreparedPostCompensation {
         project,
-        resolved,
+        resolved: Box::new(resolved),
         config_block,
         scale,
         objects: vec![compensated],
@@ -117,7 +117,8 @@ pub(in crate::project_slice) fn build(
         reuse_shared: context.reuses_shared_clone_geometry(),
         loaded: None,
     };
-    let inputs = perimeters::finish_post_perimeter_inputs(compensated)?;
+    let cancel = context.cancel_token();
+    let inputs = perimeters::finish_post_perimeter_inputs(compensated, &cancel)?;
     let input = inputs.objects.into_iter().next().ok_or_else(|| {
         SliceError::InvalidInput("loaded plate has no perimeter input".to_owned())
     })?;
@@ -173,6 +174,7 @@ pub(in crate::project_slice) fn build(
         adaptive_octrees: crate::fill::adaptive::AdaptiveOctreeCache::new(),
         placeholder_cache:
             crate::project_slice::gcode_emit::placeholders::PlaceholderCache::default(),
+        calibration: context.calibration.clone(),
         objects: vec![PostClassicTraversalPrintObject {
             predecessor: hierarchy,
             records: traversal_records,

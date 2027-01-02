@@ -60,8 +60,14 @@ impl PlaterSession {
         target: (usize, usize),
         z: f64,
         dowel: CutDowel,
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
-        self.cut_connector_list(target, z, &[CutConnectorEntry::Dowel(dowel)], "dowel")
+        self.cut_connector_list(
+            target,
+            z,
+            (&[CutConnectorEntry::Dowel(dowel)], "dowel"),
+            keep_paint,
+        )
     }
 
     /// Keeps both halves with two holes each, followed by two pins in input order.
@@ -70,6 +76,7 @@ impl PlaterSession {
         target: (usize, usize),
         z: f64,
         dowels: &[CutDowel],
+        keep_paint: bool,
     ) -> Result<(), SliceError> {
         let &[first, second] = dowels else {
             return Err(SliceError::InvalidInput(
@@ -80,6 +87,6 @@ impl PlaterSession {
             CutConnectorEntry::Dowel(first),
             CutConnectorEntry::Dowel(second),
         ];
-        self.cut_connector_list(target, z, &entries, "dowel")
+        self.cut_connector_list(target, z, (&entries, "dowel"), keep_paint)
     }
 }

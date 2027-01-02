@@ -47,6 +47,7 @@ export const FIRST_RUN_CONFIG = {
   preferredFilamentMapMode: "Auto For Flush",
   developerMode: false,
   useInches: false,
+  preferences: { noWarnWhenModifiedGcodes: true },
 };
 
 /**
@@ -65,7 +66,11 @@ export const seedFirstRun = (target: Page | BrowserContext) =>
     if (localStorage.getItem("ares.config") === null) localStorage.setItem("ares.config", record);
   }, JSON.stringify(FIRST_RUN_CONFIG));
 
-export const test = base.extend<{ failureDiagnostics: void; firstRunConfig: boolean; firstRunSeed: void }>({
+export const test = base.extend<{
+  failureDiagnostics: void;
+  firstRunConfig: boolean;
+  firstRunSeed: void;
+}>({
   /** Whether a page without an app config starts with `FIRST_RUN_CONFIG` instead of the setup wizard. */
   firstRunConfig: [true, { option: true }],
   firstRunSeed: [
@@ -79,7 +84,18 @@ export const test = base.extend<{ failureDiagnostics: void; firstRunConfig: bool
   ],
   failureDiagnostics: [
     async ({ page }, use, info) => {
+      const shaderErrors: string[] = [];
+      page.on("console", (message) => {
+        if (
+          (message.type() === "warning" || message.type() === "error") &&
+          message.text().includes("WebGL: INVALID_OPERATION: useProgram: program not valid")
+        )
+          shaderErrors.push(message.text());
+      });
       await use();
+      if (info.status === info.expectedStatus && shaderErrors.length > 0) {
+        throw new Error(`WebGL shader program error: ${shaderErrors[0]}`);
+      }
       if (info.status === info.expectedStatus) return;
       try {
         const browser = await page.evaluate(async () => {

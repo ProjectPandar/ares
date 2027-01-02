@@ -26,13 +26,18 @@ pub(in crate::project_slice::gcode_emit::motion::options::build) fn assemble(
     let fi = heads.filament;
     let mut options = MotionOptions {
         high_precision_gcode: full.process.gcode.high_precision_gcode.0,
-        adaptive_pa: crate::project_slice::gcode_emit::adaptive_pa::Options::new(full, fi),
+        adaptive_pa: crate::project_slice::gcode_emit::adaptive_pa::Options::new(
+            full,
+            fi,
+            traversal.calibration.clone(),
+        ),
         nozzle_config_index: heads.process,
         filament_config_index: fi,
         extruder_config_index: heads.extruder,
         // `filament_crossection` (Extruder.hpp:61): `diameter*diameter*0.25*PI`
         // — the multiplication order matters for f64 parity with upstream.
         filament_area: filament_diameter * filament_diameter * 0.25 * std::f64::consts::PI,
+        filament_diameter,
         filament_density: gcode
             .filament_density
             .0

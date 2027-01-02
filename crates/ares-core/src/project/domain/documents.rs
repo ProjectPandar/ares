@@ -1,16 +1,18 @@
+use serde::{Deserialize, Serialize};
+
 use crate::project::{
     filament_sequence::FilamentSequences, model_settings::ModelSettings,
     raw_settings::ProjectSettingsRaw,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ProjectPresetKind {
     Print,
     Filament,
     Printer,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ProjectPreset {
     pub(crate) kind: ProjectPresetKind,
     pub(crate) name: String,
@@ -47,6 +49,10 @@ impl PlateMetadata {
 
     pub fn instances(&self) -> &[[u32; 3]] {
         &self.instances
+    }
+
+    pub(super) fn instances_mut(&mut self) -> &mut Vec<[u32; 3]> {
+        &mut self.instances
     }
 }
 

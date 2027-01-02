@@ -326,11 +326,7 @@ fn f32_number(value: f32) -> String {
 }
 
 fn source_offsets(part: &super::geometry::Part) -> [String; 3] {
-    let digits = if part.precise_source_offsets || part.mesh.use_f32_vertices {
-        17
-    } else {
-        6
-    };
+    let digits = if part.precise_source_offsets { 17 } else { 6 };
     part.mesh
         .source_offset
         .map(|value| stream_number(value, digits))

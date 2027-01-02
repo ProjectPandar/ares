@@ -11,7 +11,10 @@ type QueryRequest = Extract<
       | "platerScene"
       | "platerPublishedOpen"
       | "platerOpenedPresets"
+      | "platerTakeCalibrationEdits"
+      | "platerTakeCalibrationNotices"
       | "platerLayOnFacePlanes"
+      | "platerListDropTargets"
       | "platerInvalidValues"
       | "platerPlateTicks"
       | "platerArrangeSettings"
@@ -48,8 +51,14 @@ export function handlePlaterQueries(
       return [JSON.parse(active.publishedOpenJson()), []];
     case "platerOpenedPresets":
       return [JSON.parse(active.openedPresetsJson()), []];
+    case "platerTakeCalibrationEdits":
+      return [JSON.parse(active.takeCalibrationEdits()), []];
+    case "platerTakeCalibrationNotices":
+      return [JSON.parse(active.takeCalibrationNotices()), []];
     case "platerLayOnFacePlanes":
       return [JSON.parse(active.layOnFacePlanes(request.object, request.instance)), []];
+    case "platerListDropTargets":
+      return [Uint32Array.from(active.listDropTargets(request.object, request.volume)), []];
     case "platerInvalidValues":
       return [JSON.parse(active.invalidValues()), []];
     case "platerPlateTicks":

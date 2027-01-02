@@ -44,4 +44,4 @@ export interface ObjectInfoResult {
 
 export type PlaterFixModelRequest =
   | { id: number; kind: "platerFixModel"; sessionId: number; edit: PlaterFixModelEdit }
-  | { id: number; kind: "platerObjectInfo"; sessionId: number; selection: ObjectInfoSelection[] };
+  | { id: number; kind: "platerObjectInfo"; sessionId: number; selection: ObjectInfoSelection[]; useInches: boolean };

@@ -108,6 +108,7 @@ export const checks = [
           overrides: Record<string, string | string[]>;
         }[];
         placement?: "none" | "center";
+        signal?: AbortSignal;
       }
     >
   >(),
@@ -120,7 +121,12 @@ export const checks = [
   assert<
     Equal<
       Parameters<PlaterSession["slice"]>,
-      [number?, Record<string, string | string[]>?, ((status: SlicingStatus) => void)?, { allowMixTemp?: boolean }?]
+      [
+        number?,
+        Record<string, string | string[]>?,
+        ((status: SlicingStatus) => void)?,
+        { allowMixTemp?: boolean; signal?: AbortSignal }?,
+      ]
     >
   >(),
   assert<Equal<SlicingStatus, { percent: number; text: string }>>(),
@@ -158,7 +164,15 @@ export const checks = [
   assert<
     Equal<
       AresSlicerOptions,
-      { worker: Worker; wasmUrl: string | URL; jsRunnerUrl?: string | URL; onCrash?: (message: string) => void }
+      {
+        worker: Worker;
+        wasmUrl: string | URL;
+        stepWasmUrl?: string | URL;
+        jsRunnerUrl?: string | URL;
+        onCrash?: (message: string) => void;
+        createWorker?: () => Worker;
+        helperWasmUrl?: string | URL;
+      }
     >
   >(),
   assert<
@@ -166,15 +180,24 @@ export const checks = [
       SliceResult,
       {
         gcode: Uint8Array<ArrayBuffer>;
+        filename: string;
+        slicedFilename: string;
+        filenameError?: string;
         toolpaths: Toolpaths | null;
-        pathConflict?: { objectNames: [string, string]; bottomZMm: number };
+        pathConflict?: {
+          objectNames: [string, string];
+          bottomZMm: number;
+          layer: number;
+          objectIds: [number | null, number | null];
+          instanceIds: [number | null, number | null];
+        };
         gcodeCheckResult: GCodeCheckResult;
         primeTowerOutside: boolean;
         warnings: SlicingWarning[];
       }
     >
   >(),
-  assert<Equal<Scene["format"], "3mf" | "stl" | "step" | "obj" | "amf" | "drc">>(),
+  assert<Equal<Scene["format"], "3mf" | "stl" | "step" | "obj" | "glb" | "amf" | "drc">>(),
   assert<Equal<Scene["positions"], Float32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["indices"], Uint32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["settings"], ProjectSettings | null>>(),

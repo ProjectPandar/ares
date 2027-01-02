@@ -196,10 +196,17 @@ pub(super) fn saved_settings(
     Ok(raw)
 }
 
-/// Shared `OrcaSlicer.cpp:4226` normalization for every exported settings
-/// serializer (3MF project settings and standalone `--export-settings`).
+/// Shared `OrcaSlicer.cpp:4226` normalization for every settings serializer of
+/// the command line (3MF project settings and standalone `--export-settings`).
 pub(crate) fn normalize_export_settings(raw: &mut ProjectSettingsRaw) {
     vectors::resize_export_nozzle_volume_types(raw);
+    normalize_stored_settings(raw);
+}
+
+/// A plater save keeps the stored `nozzle_volume_type` vector: only the command
+/// line sizes it to the nozzles, `full_config_secure` does not
+/// (`PresetBundle.cpp:5767-5780`).
+fn normalize_stored_settings(raw: &mut ProjectSettingsRaw) {
     crate::options::project_fdm_normalization::normalize_fdm(raw);
     raw.normalize_filament_values_to_variants();
 }

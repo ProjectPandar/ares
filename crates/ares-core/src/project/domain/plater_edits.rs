@@ -125,6 +125,17 @@ impl Project {
         if let Some(order) = &edits.object_order {
             self.order_objects(order);
         }
+        for (object_id, order) in &edits.volume_order {
+            let Some(object) = self.objects.iter_mut().find(|o| o.id() == *object_id) else {
+                continue;
+            };
+            object.volumes.sort_by_key(|volume| {
+                order
+                    .iter()
+                    .position(|id| *id == volume.id())
+                    .unwrap_or(usize::MAX)
+            });
+        }
         for object in &mut self.objects {
             if let Some(profile) = edits.layer_height_profiles.get(&object.id()) {
                 object.set_layer_height_profile(profile.clone());
@@ -223,6 +234,21 @@ impl Project {
             self.order_objects(order);
         }
         self.replay_printable_auto_drop(edits);
+        for &((object_id, instance_id), label) in &edits.labels {
+            let Some(object) = self
+                .objects
+                .iter_mut()
+                .find(|object| object.id() == object_id)
+            else {
+                continue;
+            };
+            object
+                .instances
+                .iter_mut()
+                .chain(&mut object.import_instances)
+                .filter(|instance| instance.instance_id() == instance_id)
+                .for_each(|instance| apply_label(instance, label));
+        }
         if let Some((x, y)) = &edits.wipe_tower {
             let floats =
                 |values: &[f64]| OrcaFloats(values.iter().copied().map(OrcaFloat).collect());
@@ -310,6 +336,14 @@ impl Project {
                 &mut settings.metadata,
                 plate.spiral_mode,
             );
+            crate::project::plate_config::write_plate_imex_mode(
+                &mut settings.metadata,
+                plate.imex_mode.as_deref(),
+            );
+            crate::project::plate_config::write_plate_imex_head_filament_map(
+                &mut settings.metadata,
+                plate.imex_head_filament_map.as_deref(),
+            );
             documents.model_settings.plates.push(settings);
             let Some(source) = source else {
                 continue;
@@ -360,6 +394,24 @@ impl Project {
         }
     }
 
+    /// Gives every object without a backup id the next free id in model order
+    /// (`Model::get_object_backup_id`, `Model.cpp:747-760`).
+    pub(crate) fn number_object_backups(&mut self) {
+        let mut next = self
+            .objects
+            .iter()
+            .filter_map(|object| object.backup_id)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        for object in &mut self.objects {
+            if object.backup_id.is_none() {
+                object.backup_id = Some(next);
+                next += 1;
+            }
+        }
+    }
+
     /// Puts the objects in the order of their ids in `order`.
     pub(crate) fn order_objects(&mut self, order: &[u32]) {
         self.objects
@@ -374,6 +426,12 @@ impl Project {
 
     pub(crate) fn retain_objects(&mut self, ids: &std::collections::BTreeSet<u32>) {
         self.objects.retain(|object| ids.contains(&object.id()));
+    }
+}
+
+fn apply_label(instance: &mut crate::ProjectInstance, label: u32) {
+    if instance.identify_id() != label {
+        instance.set_unique_label(label);
     }
 }
 

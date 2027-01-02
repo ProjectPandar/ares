@@ -15,6 +15,7 @@ the WASM worker. The TypeScript code only handles UI and rendering.
 - Node.js 22+ and npm
 - Rust with the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`)
 - `wasm-bindgen` CLI matching the workspace `wasm-bindgen` version (`cargo install wasm-bindgen-cli --version <ver>`)
+- binaryen `wasm-opt` matching `WASM_OPT_VERSION` in `scripts/ci/toolchain-image.env`
 
 ## Build
 
@@ -110,8 +111,9 @@ The WASM size comes from the Rust build settings, which belong to the Rust
 side and not to `web/`:
 - the workspace `[profile.release]`: `lto = true`, `codegen-units = 1`,
   `opt-level = 3`, `strip = "symbols"`;
-- `scripts/build-wasm.mjs`: `cargo --release`, then `wasm-bindgen`, with no
-  `wasm-opt` pass.
+- `scripts/build-wasm.mjs`: `cargo --release`, `wasm-bindgen`, then pinned
+  `wasm-opt -O3` with the module's explicit target features (no `--all-features`,
+  no `--fast-math`).
 
 ## Develop
 

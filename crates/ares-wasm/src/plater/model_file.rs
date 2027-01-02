@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
-use crate::model_file::PreparedGeometry;
+use crate::model_file::{ModelFileHandle, PreparedGeometry};
 use crate::{GeometryFileBatch, ModelFileBatch};
 
 use super::PlaterSession;
@@ -66,6 +66,40 @@ impl PlaterSession {
             .add_geometry_files(prepared, answers)
             .map_err(super::js_error)?;
         self.layout()
+    }
+
+    /// `Plater::priv::replace_volume_with_stl`: replace one volume with the loaded
+    /// model file's single volume; returns "replaced" or "tooManyVolumes".
+    #[wasm_bindgen(js_name = replaceVolumeWithModelFile)]
+    pub fn replace_volume_with_model_file(
+        &mut self,
+        request_json: String,
+        handle: &mut ModelFileHandle,
+    ) -> Result<String, JsValue> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct ReplaceRequest {
+            object: usize,
+            volume: usize,
+            filename: String,
+            keep_painting: bool,
+        }
+        let request: ReplaceRequest =
+            serde_json::from_str(&request_json).map_err(super::js_error)?;
+        let loaded = handle.take_loaded()?;
+        let outcome = self
+            .session
+            .replace_volume_with_model(
+                (request.object, request.volume),
+                loaded,
+                &request.filename,
+                request.keep_painting,
+            )
+            .map_err(super::js_error)?;
+        Ok(match outcome {
+            ares_core::ReplaceVolumeOutcome::Replaced => "replaced".to_owned(),
+            ares_core::ReplaceVolumeOutcome::TooManyVolumes => "tooManyVolumes".to_owned(),
+        })
     }
 
     /// `ObjectList::load_modifier`: load one named model file as a volume on

@@ -26,6 +26,7 @@ pub(super) use selection::select_compatible_filaments;
 use super::catalog::Catalog;
 use super::fragment::ProfileKind;
 use crate::SliceError;
+pub(in crate::profiles) use checks::selection_library_exclusion_positions;
 use checks::{
     ActivePrint, ActivePrinter, Candidate, active_printer, compatible_with_print,
     compatible_with_printer, expression_config,
@@ -38,10 +39,20 @@ pub(in crate::profiles) const ORCA_FILAMENT_LIBRARY: &str = "OrcaFilamentLibrary
 /// envelope `{processes, filaments, diagnostics, missing_parents}`.
 #[derive(Debug, Default, Serialize)]
 pub struct FilteredPresets {
-    processes: Vec<String>,
-    filaments: Vec<String>,
-    diagnostics: Vec<CompatibilityDiagnostic>,
-    missing_parents: Vec<MissingParent>,
+    pub(in crate::profiles) processes: Vec<String>,
+    pub(in crate::profiles) filaments: Vec<String>,
+    pub(in crate::profiles) diagnostics: Vec<CompatibilityDiagnostic>,
+    pub(in crate::profiles) missing_parents: Vec<MissingParent>,
+}
+
+impl FilteredPresets {
+    pub(in crate::profiles) fn processes(&self) -> &[String] {
+        &self.processes
+    }
+
+    pub(in crate::profiles) fn filaments(&self) -> &[String] {
+        &self.filaments
+    }
 }
 
 /// A preset whose `inherits` cannot be resolved; upstream skips such
@@ -138,7 +149,7 @@ pub(super) fn filter_with_catalog(
         .transpose()?;
     let excluded = library_exclusions(catalog);
     let mut result = FilteredPresets::default();
-    for position in catalog.selectable_positions(ProfileKind::Process) {
+    for &position in catalog.selectable_positions(ProfileKind::Process) {
         // Preset.cpp:1685-1691: an unresolvable inherits link keeps the
         // preset out of the collection, so it cannot be filtered.
         if let Some(link) = catalog.missing_parent(position) {
@@ -191,7 +202,7 @@ fn filter_filaments(
     excluded: &BTreeMap<usize, BTreeSet<String>>,
     result: &mut FilteredPresets,
 ) -> Result<(), SliceError> {
-    for position in catalog.selectable_positions(ProfileKind::Filament) {
+    for &position in catalog.selectable_positions(ProfileKind::Filament) {
         if let Some(link) = catalog.missing_parent(position) {
             push_missing_parent(&mut result.missing_parents, &link);
             continue;

@@ -6,6 +6,8 @@ pub(super) mod save;
 
 use std::{collections::BTreeMap, fmt::Display};
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     SliceError,
     gcode_processor::{CustomGCodeItem, CustomGCodeType},
@@ -21,7 +23,7 @@ const CUSTOM_GCODE_PER_PRINT_Z_FILE: &str = "Metadata/custom_gcode_per_layer.xml
 const ROOT: &[u8] = b"custom_gcodes_per_layer";
 
 /// `CustomGCode::Mode` (`CustomGCode.hpp:68-76`).
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub enum CustomGCodeMode {
     #[default]
     Undef,
@@ -31,7 +33,7 @@ pub enum CustomGCodeMode {
 }
 
 /// `CustomGCode::Info` (`CustomGCode.hpp:82-92`).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CustomGCodeInfo {
     pub mode: CustomGCodeMode,
     pub gcodes: Vec<CustomGCodeItem>,
@@ -272,6 +274,21 @@ impl Project {
             .into_iter()
             .filter_map(|(index, info)| {
                 remapped_plate_index(index, deleted, old_len).map(|index| (index, info))
+            })
+            .collect();
+    }
+
+    /// `PartPlateList::remap_custom_gcodes` after reordering plates (`PartPlate.cpp:7226-7253`):
+    /// entries keyed by a plate index follow their plate; entries outside the old list keep their index.
+    pub(crate) fn remap_plate_custom_gcodes(&mut self, old_to_new: &[usize]) {
+        self.plates_custom_gcodes = std::mem::take(&mut self.plates_custom_gcodes)
+            .into_iter()
+            .map(|(index, info)| {
+                let mapped = usize::try_from(index)
+                    .ok()
+                    .filter(|&index| index < old_to_new.len())
+                    .map_or(index, |index| old_to_new[index] as i32);
+                (mapped, info)
             })
             .collect();
     }

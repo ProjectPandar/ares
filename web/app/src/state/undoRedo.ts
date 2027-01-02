@@ -10,6 +10,7 @@ import type { Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 import { currentSelectionMode, setSelectionMode, type SelectionMode } from "./selectionMode";
+import { refreshCutPlane } from "./cutPlane";
 import { applyLayout } from "./plates";
 import { useApp } from "./store";
 
@@ -282,6 +283,7 @@ async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plat
     applyLayout(layout, currentPlate, scene.objects, scene);
     restoredGizmo = undefined;
     if (restoreGizmo?.(gizmo)) restoredGizmo = gizmo;
+    await refreshCutPlane();
     changed();
   } finally {
     if (useApp.getState().plater === plater) restoring = false;

@@ -2,8 +2,13 @@ import type { CenterOfMassMarkers, PackedCenterOfMassMarkers } from "./centerOfM
 import { wrapCenterOfMassMarkers } from "./centerOfMass.js";
 import type { PlaterEdit, RequestBody } from "./protocol.js";
 import type { PlaterLayout, SlicingStatus } from "./types.js";
+import type { WorkerClient } from "./workerClient.js";
 
-type PlaterSessionCall = (body: RequestBody, onStatus?: (status: SlicingStatus) => void) => Promise<unknown>;
+type PlaterSessionCall = (
+  body: RequestBody,
+  onStatus?: (status: SlicingStatus) => void,
+  signal?: AbortSignal,
+) => Promise<unknown>;
 
 /** The plater instance query kinds the session handle can issue (`workerClient.ts` transport). */
 export type InstanceQuery = "platerLayOnFacePlanes" | "platerBoundingSphere" | "platerAbsoluteRotation";
@@ -13,6 +18,7 @@ export class PlaterSessionHandle {
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
   readonly #call: PlaterSessionCall;
   readonly #sessionId: number;
+  readonly #newHelperClient?: (onCrash?: (message: string) => void) => WorkerClient | undefined;
   #nextSnapshotId = 0;
 
   /** @internal */
@@ -20,18 +26,29 @@ export class PlaterSessionHandle {
     call: PlaterSessionCall,
     sessionId: number,
     readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>,
+    newHelperClient?: (onCrash?: (message: string) => void) => WorkerClient | undefined,
   ) {
     this.#call = call;
     this.#sessionId = sessionId;
     this.readGlobalProcessOverrides = readGlobalProcessOverrides;
+    this.#newHelperClient = newHelperClient;
+  }
+
+  /** @internal Creates a helper engine client for `sliceAll`. */
+  newHelperClient(onCrash?: (message: string) => void): WorkerClient | undefined {
+    return this.#newHelperClient?.(onCrash);
   }
 
   protected get sessionId(): number {
     return this.#sessionId;
   }
 
-  protected request(body: RequestBody, onStatus?: (status: SlicingStatus) => void): Promise<unknown> {
-    return this.#call(body, onStatus);
+  protected request(
+    body: RequestBody,
+    onStatus?: (status: SlicingStatus) => void,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    return this.#call(body, onStatus, signal);
   }
 
   protected instanceQuery<T>(kind: InstanceQuery, object: number, instance: number): Promise<T> {
@@ -42,14 +59,14 @@ export class PlaterSessionHandle {
     return this.readGlobalProcessOverrides?.();
   }
 
-  protected async edit(edit: PlaterEdit): Promise<PlaterLayout> {
+  protected async edit<T = PlaterLayout>(edit: PlaterEdit): Promise<T> {
     const globalOverrides = await this.globalOverrides();
     return (await this.request({
       kind: "platerEdit",
       sessionId: this.sessionId,
       edit,
       ...(globalOverrides === undefined ? {} : { globalOverrides }),
-    })) as PlaterLayout;
+    })) as T;
   }
 
   /** Takes a snapshot of the worker's current model and plates and returns its id. */

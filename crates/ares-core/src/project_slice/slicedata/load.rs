@@ -205,6 +205,7 @@ pub(in crate::project_slice) fn overlay(
     context: &mut crate::SlicerContext<'_>,
 ) -> Result<(), SliceError> {
     let reuse_shared = context.reuses_shared_clone_geometry();
+    let cancel = context.cancel_token();
     let built = {
         let traversal = &ordered
             .predecessor
@@ -258,6 +259,7 @@ pub(in crate::project_slice) fn overlay(
                 normal_plan,
                 object: &entry.object,
                 scale: traversal.scale,
+                cancel: &cancel,
             })?;
             built.push((owner, loaded));
         }

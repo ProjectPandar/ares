@@ -6,6 +6,7 @@ import { saveConfig, storedConfig } from "./persistence";
 import { filamentPicksCommitted, installVendors, sessionRestored, updateCompatible } from "./presets";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
+import { loadedObjectsSelection } from "./selection";
 import { useApp } from "./store";
 
 /** Deflection bounds and defaults (`StepMeshDialog.cpp:42-45, 71-85, 313-314`, `AppConfig.cpp:699-706`). */
@@ -96,9 +97,7 @@ export async function importStepFile(file: { name: string; bytes: Uint8Array }, 
       plateErrors: {},
       allPlatesStats: false,
       typedSettings: null,
-      selectedObject: null,
-      selectedInstance: null,
-      filamentSelection: [],
+      ...loadedObjectsSelection(scene.objects),
       optionJump: null,
       overrides: {},
       slice: { status: "idle" },

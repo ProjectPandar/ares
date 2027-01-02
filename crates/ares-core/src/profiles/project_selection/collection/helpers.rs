@@ -16,7 +16,8 @@ pub(super) fn copy_compatible(from: &PresetConfig, to: &mut PresetConfig) {
 pub(super) fn catalog_affected(catalog: &Catalog, kind: ProfileKind, name: &str) -> Vec<String> {
     catalog
         .selectable_positions(kind)
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|&position| {
             catalog.chain_positions(position).is_ok_and(|chain| {
                 chain

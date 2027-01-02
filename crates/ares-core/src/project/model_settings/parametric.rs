@@ -11,7 +11,7 @@ use super::ModelSettings;
 use crate::project::numeric::atof;
 
 mod types;
-pub(crate) use types::{
+pub use types::{
     EmbossShape, EmbossStyle, EmbossStyleType, FontProp, HorizontalAlign, SvgFile,
     TextConfiguration, VerticalAlign,
 };

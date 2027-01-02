@@ -1,4 +1,5 @@
 export * from "./toolpaths.js";
+export { sliceAll, type SliceAllAnswer, type SliceAllOptions, type SliceAllRequest } from "./slicePool.js";
 export type { CenterOfMassMarkers } from "./centerOfMass.js";
 export { ProjectSliceSession, type ProjectSessionSliceResult } from "./projectSliceSession.js";
 export { PlaterSession } from "./platerSession.js";
@@ -15,6 +16,28 @@ export { PlaterSequenceMethods, type LayerSequence, type PlateFilamentSequences 
 export { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
 export { PresetCatalog } from "./presetCatalog.js";
 export type {
+  CloneFilamentPresetsRequest,
+  CloneFilamentPresetsResult,
+  ClonePresetsResult,
+  CreatePrinterPresetsRequest,
+  CustomFilament,
+  GeneratedPreset,
+  PrinterCreateChoice,
+  PrinterCreateChoices,
+  PrinterCreateInput,
+  PrinterCreateOptions,
+  PrinterCreatePlan,
+  PrinterPage2Choices,
+  PrinterPage2Model,
+  PrinterPage2Presets,
+  FilamentBaseChoice,
+  FilamentCloneRow,
+  FilamentCloneRowResult,
+  FilamentCreateChoices,
+  FilamentCreateInput,
+  FilamentCreatePlan,
+  PrinterFilamentChoice,
+  PrinterPresetRow,
   PresetChangeRow,
   PresetInfo,
   PresetNameCheck,
@@ -42,12 +65,24 @@ export { DEFAULT_RULE_STATE } from "./configRules.js";
 export type * from "./configRules.js";
 export type { NozzleCountDialog, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";
 export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
+export type * from "./bedShape.js";
 export type * from "./configDef.js";
 export type * from "./settingsSearch.js";
+export type * from "./bedAssets.js";
 export type * from "./filamentSlots.js";
 export type * from "./layerTicks.js";
 export type * from "./objectTable.js";
 export type * from "./types.js";
+export type * from "./textVolume.js";
+export type * from "./svgVolume.js";
+export type {
+  PresetExportArchive,
+  PresetExportChoices,
+  PresetExportKind,
+  PresetExportRequest,
+  PrinterAssetFile,
+} from "./typesPresets.js";
+export type { DeleteVolumeRefusal, DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
 export type {
   FixModelOutcome,
   FixModelResult,
@@ -55,6 +90,28 @@ export type {
   ObjectInfoSelection,
   PlaterFixModelEdit,
 } from "./fixModelProtocol.js";
+export type {
+  CutConnector,
+  CutConnectorValidation,
+  CutGrooveMetrics,
+  CutHalf,
+  CutConnectorShape,
+  CutConnectorStyle,
+  CutConnectorType,
+  CutFrame,
+  CutPlaneCutLine,
+  CutPlaneDragMove,
+  CutPlaneDragRotate,
+  CutPlaneResponse,
+  CutPlaneState,
+} from "./cutPlaneProtocol.js";
+export type {
+  MeshBooleanOperation,
+  MeshBooleanOutcome,
+  MeshBooleanResult,
+  MeshBooleanToolDeletion,
+  PlaterMeshBooleanEdit,
+} from "./meshBooleanProtocol.js";
 
 /** A centered Dovetail groove. Dimensions and clearances are in millimetres. */
 export type CutGroove = {
@@ -135,3 +192,5 @@ export type CutOrientedEntry =
 type OrientedPlugOrDowel = Exclude<CutOrientedEntry, { kind: "snap" }>;
 export type CutOrientedConnectorList =
   readonly [OrientedPlugOrDowel, ...OrientedPlugOrDowel[]] | readonly [Extract<CutOrientedEntry, { kind: "snap" }>];
+
+export type * from "./textureImportProtocol.js";

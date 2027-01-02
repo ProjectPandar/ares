@@ -81,9 +81,27 @@ fn record_filament_type(types: &[String], supports: &[crate::OrcaBool], id: usiz
         return crate::options::vector_at::default_str("filament_type").to_owned();
     };
     let is_support = crate::options::vector_at::bool_def(supports, id, "filament_is_support");
-    match (is_support, raw.as_str()) {
-        (true, "PLA") => "PLA-S".to_owned(),
-        (true, "PA") => "PA-S".to_owned(),
-        _ => raw.clone(),
+    crate::options::effective_filament_type(None, raw, is_support).value
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn support_petg_with_project_gfs00_id_stays_petg() {
+        let mut settings = ProjectSettings::default();
+        settings.filament.gcode.filament_colour.0 = vec!["#FFFFFF".to_owned()];
+        settings.filament.gcode.filament_diameter.0 = vec![crate::OrcaFloat(1.75)];
+        settings.filament.gcode.filament_density.0 = vec![crate::OrcaFloat(1.24)];
+        settings.filament.gcode.filament_type.0 = vec!["PETG".to_owned()];
+        settings.filament.gcode.filament_is_support.0 = vec![crate::OrcaBool(true)];
+        settings.project.gcode.filament_ids.0 = vec!["GFS00".to_owned()];
+        let statistics = PrintEstimatedStatistics {
+            total_volumes_per_extruder: vec![1.0],
+            ..Default::default()
+        };
+        let info = slice_filaments_info(&statistics, &settings, Vec::new());
+        assert_eq!(info[0].filament_type, "PETG");
     }
 }

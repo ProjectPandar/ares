@@ -30,7 +30,7 @@ fn plater_set_number_of_copies_adds_copies_like_native() {
         expected[13] += by;
         assert_eq!(matrix(&session, instance), expected);
     }
-    assert_plate_like_native("number-of-copies-three", &session, 1);
+    assert_plate_like_native("number-of-copies-three", &mut session, 1);
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn plater_set_number_of_copies_removes_copies_like_native() {
     session.set_number_of_copies(0, 1).unwrap();
     assert_eq!(session.project().objects()[0].instances().len(), 1);
     assert_eq!(matrix(&session, 0), cube);
-    assert_plate_like_native("number-of-copies-back-to-one", &session, 1);
+    assert_plate_like_native("number-of-copies-back-to-one", &mut session, 1);
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn plater_set_number_of_copies_to_zero_removes_the_object_like_native() {
     let ids: Vec<u32> = session.project().objects().iter().map(|o| o.id()).collect();
     assert_eq!(ids, [3]);
     assert_eq!(session.plates()[0].instances, vec![(0, 0)]);
-    assert_plate_like_native("number-of-copies-zero", &session, 1);
+    assert_plate_like_native("number-of-copies-zero", &mut session, 1);
 }
 
 #[test]

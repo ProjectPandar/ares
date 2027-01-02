@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { ObjectTableEditResult, ObjectTableRowRef, OptionValue } from "@ares-slicer/wasm";
 import type { RuleChangeWriter } from "../sidebar/configRuleFacts";
 import { ConfigRulesDialog } from "../sidebar/fieldRules";
@@ -313,7 +314,12 @@ export function ObjectTableDialog() {
       ref={dialogRef}
       className="dialog object-table-dialog"
       aria-labelledby="object-table-title"
-      style={{ width: rememberedSize.width, height: rememberedSize.height }}
+      style={
+        {
+          "--table-width": `${rememberedSize.width}px`,
+          "--table-height": `${rememberedSize.height}px`,
+        } as CSSProperties
+      }
       onCancel={(event) => {
         event.preventDefault();
         close();

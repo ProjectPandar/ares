@@ -59,18 +59,13 @@ impl CliSavedSlicedProject<'_> {
             PlateWriter<'_>,
         ),
     ) -> Result<Vec<u8>, CliPlateFailure> {
-        let context = context.with_cli_load_placement(true);
-        let selected =
-            u32::try_from(selection).map_err(|_| invalid("invalid CLI plate selection"))?;
-        let selected = (selected != 0).then_some(selected);
+        let context = context
+            .with_cli_load_placement(true)
+            .with_cli_plate_selection(selection);
+        let selected = u32::try_from(selection).ok().filter(|&plate| plate != 0);
         let mut cover_targets = super::super::saved_assets::cover_targets(&mut self.archive)?;
         let model_metadata = context.model_metadata().to_vec();
         let full = self.loaded.project();
-        if let Some(id) = selected
-            && !full.plates().iter().any(|plate| plate.id() == id)
-        {
-            return Err(SliceError::MissingProjectPlate(id).into());
-        }
         // Native ignores the plates of such a project and exports it without G-code.
         if !self.loaded.is_bbl_family_3mf() && selected.is_some_and(|id| id > 1) {
             return Err(invalid(
@@ -134,7 +129,6 @@ impl CliSavedSlicedProject<'_> {
         }
         let source_objects = scoped.objects().to_vec();
         let original_objects = std::mem::take(&mut model.objects);
-        let bbl_family = export_full.documents().bbl_family_3mf;
         let has_repetitions = repetitions.is_some();
         let mut export_project = repetitions.map_or(scoped, |copies| copies.project);
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
@@ -175,12 +169,8 @@ impl CliSavedSlicedProject<'_> {
             let reset_restored = has_repetitions
                 && project.cli_repetitions_arranged
                 && project.cli_sliced_count.is_none();
-            let (organized, keep) = organized_objects(
-                project,
-                &source_objects,
-                &original_objects,
-                (reset_restored, bbl_family),
-            );
+            let (organized, keep) =
+                organized_objects(project, &source_objects, &original_objects, reset_restored);
             model.objects = organized;
             export_project = project.copy_for_slice();
             export_project.retain_objects(&keep);
@@ -255,6 +245,7 @@ impl CliSavedSlicedProject<'_> {
             skip_modified_gcodes,
             validate_config: true,
             validate_loaded_config: true,
+            stop_after_validation: context.cli_stop_after_validation,
             upward: Some(upward),
             ..ProjectSource::from(self.input)
         };
@@ -299,6 +290,7 @@ impl CliSavedSlicedProject<'_> {
                             filename: "",
                             transforms: context.cli_saved_transforms().to_vec(),
                             loaded: Some(Box::new(self.loaded)),
+                            stop_after_validation: context.cli_stop_after_validation,
                             upward: source.upward,
                             ..profile
                         },
@@ -330,6 +322,7 @@ impl CliSavedSlicedProject<'_> {
                     system_catalog: catalog.filter(|_| is_bbl && refresh.is_none()),
                     cli: true,
                     cli_mixed_filament_checks: true,
+                    stop_after_validation: context.cli_stop_after_validation,
                     orient: context.cli_orient,
                     ..source
                 },

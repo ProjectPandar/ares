@@ -280,7 +280,7 @@ mod writer_extruder_machine_limits;
 mod processor_slot_machine_limits;
 
 #[path = "auto_lift_plate_local_shifts.rs"]
-mod auto_lift_plate_local_shifts;
+pub(crate) mod auto_lift_plate_local_shifts;
 
 #[path = "bbs_3mf_plate_index.rs"]
 mod bbs_3mf_plate_index;
@@ -368,3 +368,6 @@ mod solid_infill_flow_spacing;
 
 #[path = "preset_merge_255/mod.rs"]
 mod preset_merge_255;
+
+#[path = "create_presets_probe/mod.rs"]
+mod create_presets_probe;

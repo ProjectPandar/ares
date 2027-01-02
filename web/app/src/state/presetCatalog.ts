@@ -252,6 +252,20 @@ export function publishPreset(
   });
 }
 
+export type CreatedSavedPreset = SavedPreset;
+
+/** Batch commit from presetBatch.ts: keeps W1's in-memory store aligned after generated documents are stored. */
+export function adoptCreatedPresets(entries: readonly CreatedSavedPreset[]) {
+  for (const entry of entries) {
+    const index = savedPresets.findIndex((saved) => saved.kind === entry.kind && saved.name === entry.name);
+    if (index >= 0) savedPresets.splice(index, 1, entry);
+    else savedPresets.push(entry);
+    const admitted = (admittedPresets.get(entry.kind) ?? []).filter((parsed) => parsed.profiles[0].name !== entry.name);
+    publishSavedPresetImports(entry.kind, [...admitted, entry.parsed]);
+  }
+  markPresetCatalogChanged();
+}
+
 export function publishProcess(
   source: string,
   name: string,
@@ -279,7 +293,7 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
     void synced?.catalog.free();
     synced = null;
     const { loadVendorJson } = await import("@ares-slicer/profiles");
-    const loaded = await Promise.all([FILAMENT_LIBRARY, ...vendors].map(loadVendorJson));
+    const loaded = await Promise.all([FILAMENT_LIBRARY, "Template", ...vendors].map(loadVendorJson));
     const catalog = await slicer.createPresetCatalog();
     const encoder = new TextEncoder();
     try {

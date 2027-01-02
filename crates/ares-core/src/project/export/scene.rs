@@ -4,7 +4,7 @@ use crate::project::cut_information;
 use crate::project::model_settings::{Metadata, PartSettings};
 use crate::project::plate_custom_gcodes::{CustomGCodeInfo, save::TickGCodes};
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
-use crate::{PlatePictures, Point3d, Project, SliceError};
+use crate::{PlatePictures, Project, SliceError};
 
 use super::{
     MeshResources, ObjectEntry, geometry, invalid, project_settings, saved_assets::PlateImages,
@@ -107,11 +107,6 @@ pub(crate) fn write(
             if let Some(extruder) = object.region_overrides().extruder {
                 metadata.push(field("extruder", extruder.0.to_string()));
             }
-            let cut_shift = object
-                .multi_groove
-                .then(|| geometry::cut_mesh_center_shift(object))
-                .flatten()
-                .unwrap_or(0.0);
             let parts = object
                 .volumes()
                 .iter()
@@ -135,27 +130,19 @@ pub(crate) fn write(
                     }
                     part.metadata
                         .extend(geometry::volume_config_metadata(volume)?);
-                    if object.multi_groove {
-                        part.mesh.use_f32_vertices = true;
-                    }
-                    if cut_shift != 0.0 {
-                        shift_mesh_z(&mut part.mesh, cut_shift);
-                    }
                     Ok(part)
                 })
                 .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(geometry::Object {
                 name: object.name().to_owned(),
-                backup_id: None,
+                backup_id: object.backup_id,
                 backup_id_floor: 0,
                 creation_order: 0,
                 instances: object
                     .instances()
                     .iter()
                     .map(|instance| geometry::Instance {
-                        transform: instance
-                            .transform()
-                            .pretranslated(Point3d::new(0.0, 0.0, cut_shift)),
+                        transform: instance.transform(),
                         printable: instance.printable(),
                         assemble: instance.assemble(),
                     })
@@ -204,12 +191,6 @@ pub(crate) fn write(
     )
 }
 
-fn shift_mesh_z(mesh: &mut geometry::Mesh, shift: f64) {
-    for vertex in &mut mesh.vertices {
-        vertex[2] -= shift as f32;
-    }
-}
-
 fn retain_part_settings(
     part: &mut geometry::Part,
     volume: &crate::ProjectVolume,
@@ -241,6 +222,23 @@ fn field(key: &str, value: impl Into<String>) -> Metadata {
         key: key.into(),
         value: value.into(),
     }
+}
+
+fn plate_identify(
+    project: &Project,
+    instances: &BTreeMap<(u32, u32), SceneInstance>,
+    object: usize,
+    ordinal: usize,
+) -> u32 {
+    let Some(item) = project.objects().get(object) else {
+        return 0;
+    };
+    let Some(instance) = item.instances().get(ordinal) else {
+        return 0;
+    };
+    instances
+        .get(&(item.id(), instance.instance_id()))
+        .map_or(0, |entry| entry.identify)
 }
 
 impl<'a> SceneLayout<'a> {
@@ -279,9 +277,12 @@ impl<'a> SceneLayout<'a> {
                         .instances
                         .iter()
                         .filter_map(|&(object, ordinal)| {
-                            let object = &project.objects()[object];
-                            let item = object.instances().get(ordinal)?;
-                            instances.get(&(object.id(), item.instance_id())).copied()
+                            project.objects().get(object)?;
+                            Some(SceneInstance {
+                                object,
+                                ordinal,
+                                identify: plate_identify(project, &instances, object, ordinal),
+                            })
                         })
                         .collect(),
                 })
@@ -360,6 +361,11 @@ fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Co
         sequences.apply(&mut owned);
     }
     crate::project::plate_config::write_plate_spiral_mode(&mut owned, plate.spiral_mode);
+    crate::project::plate_config::write_plate_imex_mode(&mut owned, Some(&plate.imex_mode));
+    crate::project::plate_config::write_plate_imex_head_filament_map(
+        &mut owned,
+        Some(&plate.imex_head_filament_map),
+    );
     crate::project::plate_config::write_plate_locked(&mut owned, plate.locked);
     Cow::Owned(owned)
 }

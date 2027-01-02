@@ -2,7 +2,13 @@ import { PlaterSession } from "./platerSession.js";
 import { PresetCatalog } from "./presetCatalog.js";
 import type { RequestBody } from "./protocol.js";
 import { ProjectSliceSession } from "./projectSliceSession.js";
-import type { AllPlatesInput, AllPlatesStats, SliceResult, ValidationOutcome } from "./toolpaths.js";
+import type {
+  AllPlatesInput,
+  AllPlatesStats,
+  SliceResult,
+  ValidationOutcome,
+  ViewerTextureOptions,
+} from "./toolpaths.js";
 import type {
   AresSlicerOptions,
   CadImportOptions,
@@ -12,6 +18,7 @@ import type {
   ImportThreeMfOptions,
   OptionMap,
   ParsedPresetBundle,
+  PresetImportResult,
   ModelFileDecisions,
   ModelFileInfo,
   ZipArchiveEntry,
@@ -23,8 +30,16 @@ import type {
   StlImportOptions,
   ThreeMfImportInfo,
 } from "./types.js";
-import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
+import {
+  createPlaterRequest,
+  createPlaterWithProfilesRequest,
+  profilePayload,
+  stlBatchPayload,
+  WorkerClient,
+} from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
+import { bedShapeArgs, type BedShapeOperation, type BedShapeResponse, type BedShapeState } from "./bedShape.js";
+import { createTextureImportClient } from "./textureImportClient.js";
 
 function modelDecisions(decisions: ModelFileDecisions) {
   return { unitScale: decisions.unitScale ?? null, mergeMultipart: decisions.mergeMultipart ?? false };
@@ -39,9 +54,13 @@ export * from "./publicExports.js";
  */
 export class AresSlicer extends ConfigMethods {
   readonly #client: WorkerClient;
+  readonly #options: AresSlicerOptions;
+  #viewerTextures: { maxTextureSize: number; options?: ViewerTextureOptions } | undefined;
   #nextCatalogId = 0;
   #nextSessionId = 0;
   #nextModelFileId = 0;
+  #nextTextureImportId = 0;
+  readonly textureImport: ReturnType<typeof createTextureImportClient>;
   #nextZipArchiveId = 0;
   /** Reads the app's edited global process config for every plater session this slicer creates. */
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
@@ -50,6 +69,16 @@ export class AresSlicer extends ConfigMethods {
     const client = new WorkerClient(options);
     super(client);
     this.#client = client;
+    this.textureImport = createTextureImportClient(
+      () => this.#nextTextureImportId++,
+      (body) => this.#client.send(body),
+    );
+    this.#options = options;
+  }
+
+  override async prepareViewerTextures(maxTextureSize: number, options?: ViewerTextureOptions): Promise<void> {
+    this.#viewerTextures = { maxTextureSize, options };
+    await super.prepareViewerTextures(maxTextureSize, options);
   }
 
   /** Resolves once the WebAssembly module is instantiated in the worker. */
@@ -75,6 +104,32 @@ export class AresSlicer extends ConfigMethods {
   /** Statistics of All Plates from the core slice results (`GCodeViewer.cpp:3452-3760`). */
   allPlatesStats(plates: AllPlatesInput[], useInches = false): Promise<AllPlatesStats> {
     return this.#client.call({ kind: "allPlatesStats", plates, useInches });
+  }
+
+  /** Opens the Bed Shape dialog state for a printable area (`BedShapeDialog.cpp`). */
+  bedShapeCreate(points: readonly (readonly [number, number])[], texture = "", model = ""): Promise<BedShapeState> {
+    return this.#client.call({ kind: "bedShapeCreate", points: JSON.stringify(points), texture, model });
+  }
+
+  /** Applies one Bed Shape dialog operation; returns its message and OK values. */
+  bedShapeRequest(state: BedShapeState, operation: BedShapeOperation): Promise<BedShapeResponse> {
+    const [op, a, b] = bedShapeArgs(operation);
+    return this.#client.call({ kind: "bedShapeRequest", sessionId: state.sessionId, op, a, b });
+  }
+
+  /** Loads a custom bed contour from STL bytes (`BedShapePanel::load_stl`). */
+  bedShapeLoadStl(state: BedShapeState, filename: string, input: Uint8Array): Promise<BedShapeResponse> {
+    return this.#client.call({
+      kind: "bedShapeLoadStl",
+      sessionId: state.sessionId,
+      filename,
+      input: input.slice(),
+    });
+  }
+
+  /** Releases the WASM Bed Shape dialog session. */
+  bedShapeClose(sessionId: number): Promise<void> {
+    return this.#client.call({ kind: "bedShapeClose", sessionId });
   }
 
   /** Preview facet count for a STEP CAD file (`Step::get_triangle_num`). */
@@ -318,15 +373,20 @@ export class AresSlicer extends ConfigMethods {
     options?: DirectProjectSliceOptions,
   ): Promise<SliceResult> {
     const plugin = options?.gcodePlugin;
-    return this.#client.call({
-      kind: "sliceProject",
-      input: input.slice(),
-      plate,
-      overrides: JSON.stringify(overrides),
-      catalog: options?.catalogJson,
-      plugin: plugin && { wasm: plugin.wasm.slice(), declarationJson: plugin.declarationJson },
-      jsPlugin: options?.jsGCodePlugin,
-    });
+    return this.#client.call(
+      {
+        kind: "sliceProject",
+        input: input.slice(),
+        plate,
+        overrides: JSON.stringify(overrides),
+        catalog: options?.catalogJson,
+        plugin: plugin && { wasm: plugin.wasm.slice(), declarationJson: plugin.declarationJson },
+        jsPlugin: options?.jsGCodePlugin,
+      },
+      undefined,
+      undefined,
+      { signal: options?.signal },
+    );
   }
 
   /** Opens a resident direct-project session for one project, plate and catalog snapshot. */
@@ -343,7 +403,10 @@ export class AresSlicer extends ConfigMethods {
       plate,
       catalogJson: options?.catalogJson,
     });
-    return new ProjectSliceSession(<T>(body: RequestBody) => this.#client.call<T>(body), sessionId);
+    return new ProjectSliceSession(
+      <T>(body: RequestBody, signal?: AbortSignal) => this.#client.call<T>(body, undefined, undefined, { signal }),
+      sessionId,
+    );
   }
 
   /**
@@ -374,10 +437,15 @@ export class AresSlicer extends ConfigMethods {
     selection: ProfileSelection,
     options: ProfileSliceOptions,
   ): Promise<SliceResult> {
-    return this.#client.call({
-      kind: "sliceWithProfiles",
-      ...profilePayload(input, filename, catalogJson, selection, options),
-    });
+    return this.#client.call(
+      {
+        kind: "sliceWithProfiles",
+        ...profilePayload(input, filename, catalogJson, selection, options),
+      },
+      undefined,
+      undefined,
+      { signal: options.signal },
+    );
   }
 
   /**
@@ -426,6 +494,19 @@ export class AresSlicer extends ConfigMethods {
    */
   parsePresetBundle(input: Uint8Array, filename: string): Promise<ParsedPresetBundle> {
     return this.#client.call({ kind: "parsePresetBundle", input: input.slice(), filename });
+  }
+
+  /**
+   * Imports a batch of config files (`PresetBundle::import_presets`): skips
+   * unreadable or invalid files and returns the imported count used by the
+   * `Import result` dialog.
+   */
+  parsePresetImport(inputs: Uint8Array[], names: string[]): Promise<PresetImportResult> {
+    return this.#client.call({
+      kind: "parsePresetImport",
+      inputs: inputs.map((input) => input.slice()),
+      names,
+    });
   }
 
   /**
@@ -479,7 +560,7 @@ export class AresSlicer extends ConfigMethods {
    * Rejects as `loadScene` does on a bad project.
    */
   createPlaterSession(input: Uint8Array, filename: string): Promise<PlaterSession> {
-    return this.#openSession((sessionId) => ({ kind: "platerCreate", sessionId, input: input.slice(), filename }));
+    return this.#openSession((sessionId) => createPlaterRequest(sessionId, input, filename));
   }
 
   /**
@@ -495,11 +576,84 @@ export class AresSlicer extends ConfigMethods {
     selection: ProfileSelection | ProjectPresetSelection,
     options: ProfileSliceOptions,
   ): Promise<PlaterSession> {
+    return this.#openSession((sessionId) =>
+      createPlaterWithProfilesRequest(sessionId, input, filename, catalog, selection, options),
+    );
+  }
+
+  /** Starts `Plater::calib_temp`: prepared tower bytes with active calibration params. */
+  createTemperatureCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    start: number,
+    end: number,
+    resize: boolean,
+    testModel = 0,
+  ): Promise<PlaterSession> {
     const ref = typeof catalog === "string" ? catalog : catalog.workerId;
     return this.#openSession((sessionId) => ({
-      kind: "platerCreateWithProfiles",
+      kind: "platerCreateTemperatureCalibration",
       sessionId,
       ...profilePayload(input, filename, ref, selection, options),
+      start,
+      end,
+      resize,
+      testModel,
+    }));
+  }
+
+  /** Starts `Plater::calib_pa` PA Tower/Line/Pattern: prepared bytes with active calibration params. */
+  createPressureAdvanceCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    start: number,
+    end: number,
+    step: number,
+    mode: "tower" | "line" | "pattern",
+    printNumbers: boolean,
+    accelerations: number[],
+    speeds: number[],
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreatePressureAdvanceCalibration",
+      sessionId,
+      ...profilePayload(input, filename, ref, selection, options),
+      start,
+      end,
+      step,
+      mode,
+      printNumbers,
+      accelerations,
+      speeds,
+    }));
+  }
+
+  /** Starts `Plater::calib_flowrate`: prepared flow-rate model bytes with its preset edits. */
+  createFlowRateCalibrationSession(
+    input: Uint8Array,
+    filename: string,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection,
+    options: ProfileSliceOptions,
+    linear: boolean,
+    pass: number,
+    pattern: "archimedean" | "monotonic",
+  ): Promise<PlaterSession> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return this.#openSession((sessionId) => ({
+      kind: "platerCreateFlowRateCalibration",
+      sessionId,
+      ...profilePayload(input, filename, ref, selection, options),
+      linear,
+      pass,
+      pattern,
     }));
   }
 
@@ -609,10 +763,35 @@ export class AresSlicer extends ConfigMethods {
 
   #newSession(sessionId: number): PlaterSession {
     return new PlaterSession(
-      (body, onStatus) => this.#client.send(body, onStatus),
+      (body, onStatus, signal) => this.#client.send(body, onStatus, undefined, { signal }),
       sessionId,
       this.readGlobalProcessOverrides,
+      (onCrash) => this.#newHelperClient(onCrash),
     );
+  }
+
+  #newHelperClient(onCrash?: (message: string) => void): WorkerClient | undefined {
+    const createWorker = this.#options.createWorker;
+    if (!createWorker) return undefined;
+    const client = new WorkerClient({
+      worker: createWorker(),
+      wasmUrl: this.#options.helperWasmUrl ?? this.#options.wasmUrl,
+      stepWasmUrl: this.#options.stepWasmUrl,
+      jsRunnerUrl: this.#options.jsRunnerUrl,
+      onCrash,
+    });
+    if (this.#viewerTextures) {
+      const { maxTextureSize, options } = this.#viewerTextures;
+      void client
+        .send({
+          kind: "prepareViewerTextures",
+          maxTextureSize,
+          probes: options?.probes,
+          includeRawArrays: options?.includeRawArrays,
+        })
+        .catch(() => undefined);
+    }
+    return client;
   }
 
   async #openSession(create: (sessionId: number) => RequestBody): Promise<PlaterSession> {

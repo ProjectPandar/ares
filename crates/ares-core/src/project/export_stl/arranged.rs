@@ -48,7 +48,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
     presets: LoadSettingsRequest<'_>,
     options: ArrangedExportOptions<'_>,
     (clones, filament_ids): (&[i32], &[i32]),
-) -> Result<Vec<StlExport>, SliceError> {
+) -> Result<(Vec<StlExport>, Vec<crate::SavedProjectDiagnostic>), SliceError> {
     let ArrangedExportOptions {
         arrange,
         orient,
@@ -130,7 +130,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
         orient: orient.is_some(),
         sliced_plate: &mut sliced_plate,
     };
-    let placements = crate::project_slice::arranged_instance_placements(
+    let (placements, palette_events) = crate::project_slice::arranged_instance_placements(
         models,
         request,
         arrange_options,
@@ -164,7 +164,7 @@ pub(super) fn export_stls_arranged_inner<'a>(
                 .flatten(),
         });
     }
-    Ok(artifacts)
+    Ok((artifacts, palette_events))
 }
 
 type ArrangedInputResult =

@@ -181,6 +181,7 @@ pub fn option_metadata(key: &str) -> Option<&'static OptionMetadata> {
         .map(|index| &METADATA[index])
 }
 
+/// Whether the option value accepts `nil` elements like upstream's ConfigOption.
 pub(crate) fn option_accepts_nil(key: &str) -> bool {
     option_metadata(key).is_some_and(|metadata| metadata.nullable)
         || option_definition(key)

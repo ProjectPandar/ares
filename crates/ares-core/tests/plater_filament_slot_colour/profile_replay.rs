@@ -47,7 +47,7 @@ fn gcode_value(gcode: &[u8], key: &str) -> Option<String> {
         .find_map(|line| line.strip_prefix(&marker).map(str::to_owned))
 }
 
-async fn sliced(session: &PlaterSession, request: ProfileSliceRequest<'_>) -> Vec<u8> {
+async fn sliced(session: &mut PlaterSession, request: ProfileSliceRequest<'_>) -> Vec<u8> {
     let metadata = GenerationMetadata::default();
     slice_plater_with_profiles(session, request, false, metadata, SlicerContext::new(0))
         .await
@@ -91,7 +91,7 @@ async fn a_recolour_replayed_over_the_selected_presets_reaches_the_gcode_and_sav
     session
         .edit_filament_slots(colour(2, &["#00C1AE", "#0055FF"], true))
         .unwrap();
-    let gcode = sliced(&session, request).await;
+    let gcode = sliced(&mut session, request).await;
     assert_eq!(
         gcode_value(&gcode, "filament_colour").as_deref(),
         Some("#CF3020;#00C1AE")

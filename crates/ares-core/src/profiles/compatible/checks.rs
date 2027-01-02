@@ -162,6 +162,48 @@ impl Candidate {
     }
 }
 
+/// Non-library filament presets that share an alias with a selected library
+/// filament whose `compatible_printers` is empty: the Orca Filament Library
+/// exclusions need their documents.
+pub(in crate::profiles) fn selection_library_exclusion_positions(
+    catalog: &Catalog,
+    selected_filaments: &[usize],
+) -> Vec<usize> {
+    let aliases: BTreeSet<String> = selected_filaments
+        .iter()
+        .filter_map(|&position| {
+            let candidate = Candidate::load(catalog, position).ok()?;
+            (candidate.vendor == ORCA_FILAMENT_LIBRARY
+                && candidate
+                    .compatible
+                    .compatible_printers
+                    .as_ref()
+                    .is_none_or(|values| values.is_empty()))
+            .then_some(candidate.alias)
+        })
+        .collect();
+    if aliases.is_empty() {
+        return Vec::new();
+    }
+    catalog
+        .selectable_positions(ProfileKind::Filament)
+        .iter()
+        .copied()
+        .filter(|&position| {
+            let Ok(candidate) = Candidate::load(catalog, position) else {
+                return false;
+            };
+            !candidate.vendor.is_empty()
+                && candidate
+                    .compatible
+                    .compatible_printers
+                    .as_ref()
+                    .is_some_and(|values| !values.is_empty())
+                && aliases.contains(&candidate.alias)
+        })
+        .collect()
+}
+
 /// `Preset.cpp:4482-4514` (v2.5.5): a printer-specific profile supersedes
 /// the generic one with the same alias, whether it lives in a vendor bundle
 /// or in the library itself; only presets without a vendor are skipped.
@@ -169,7 +211,7 @@ pub(in crate::profiles) fn library_exclusions(
     catalog: &Catalog,
 ) -> BTreeMap<usize, BTreeSet<String>> {
     let mut by_alias: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for position in catalog.selectable_positions(ProfileKind::Filament) {
+    for &position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
             continue;
         };
@@ -187,7 +229,7 @@ pub(in crate::profiles) fn library_exclusions(
         }
     }
     let mut excluded: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
-    for position in catalog.selectable_positions(ProfileKind::Filament) {
+    for &position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
             continue;
         };

@@ -80,7 +80,7 @@ pub(crate) fn select_imported_project_presets(
         &catalog,
         project,
         &project.documents().project_settings_raw,
-        filename,
+        Some(filename),
         Some(file_version),
         true,
     )?;
@@ -157,22 +157,35 @@ pub(crate) fn select_imported_project_presets(
     opened.apply(project, &ConfigOverrides::default())?;
     if let Some(columns) = crate::project::grow_opened_project_filaments(project, &original_names)?
     {
-        let slots = crate::profiles::project_refresh::preset::strings(
-            &project.documents().project_settings_raw,
-            "filament_settings_id",
-        )
-        .len();
-        if let Some(last) = opened.selection.filaments.last().cloned() {
-            opened.selection.filaments.resize(slots, last);
+        let raw = project.documents().project_settings_raw.clone();
+        let names = crate::profiles::project_refresh::preset::strings(&raw, "filament_settings_id");
+        let old_len = opened.selection.filaments.len();
+        if names.len() > old_len
+            && let Some(template) = last_physical_state(&opened, &raw, old_len)
+        {
+            opened.selection.filaments.resize(names.len(), template);
         }
         if let Some(first) = opened.selection.filaments.first() {
             opened.selection.filament = first.clone();
         }
         opened.grown_columns = columns;
-        opened.raw = project.documents().project_settings_raw.clone();
+        opened.raw = raw;
+        project.documents_mut().preset_selection =
+            Some(std::sync::Arc::new(opened.selection.clone()));
     }
     opened.refresh_documents()?;
     Ok(opened)
+}
+
+fn last_physical_state(
+    opened: &OpenedSelection,
+    raw: &ProjectSettingsRaw,
+    old_len: usize,
+) -> Option<super::super::PresetCollectionState> {
+    let last_physical = (0..old_len)
+        .rev()
+        .find(|&slot| !crate::options::slot_is_mixed(raw, slot))?;
+    opened.selection.filaments.get(last_physical).cloned()
 }
 
 impl OpenedSelection {
@@ -187,6 +200,23 @@ impl OpenedSelection {
             selection,
             ..self.clone()
         })
+    }
+
+    pub(crate) fn selected_names(&self) -> (String, String, Vec<String>) {
+        let filaments = if self.selection.filaments.is_empty() {
+            vec![self.selection.filament.selected.name.clone()]
+        } else {
+            self.selection
+                .filaments
+                .iter()
+                .map(|state| state.selected.name.clone())
+                .collect()
+        };
+        (
+            self.selection.printer.selected.name.clone(),
+            self.selection.process.selected.name.clone(),
+            filaments,
+        )
     }
 
     pub(crate) fn apply(

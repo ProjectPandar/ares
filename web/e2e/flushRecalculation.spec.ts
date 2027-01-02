@@ -236,12 +236,11 @@ test("loading an STL keeps the selected printer's remembered filament colours an
   expect((await remembered(page)).flushVolumesMatrix).toEqual(STORED);
 });
 
-// The palette and flush data a 3MF's project config gave the selection go with that project on New Project. The STL
-// then slices with no project open: the default flush_volumes_vector (PrintConfig.cpp:8275) cut to a load/unload pair
-// per filament (update_multi_material_filament_presets, PresetBundle.cpp:8633-8643), the value the preset slice's STL
-// reference takes. As in the preset slice, a system printer with nothing remembered is picked after the 3MF opens,
-// and the selection takes the open 3MF's flush data.
-test("an STL in a new project after a 3MF with a longer purge vector saves one load/unload pair per filament", async ({
+// New Project keeps the palette and flush data a 3MF's project config gave the selection (Plater.cpp:16112-16200,
+// :10858-10943): the STL added afterwards keeps the four load/unload pairs, as the real window does. As in the preset
+// slice, a system printer with nothing remembered is picked after the 3MF opens, and the selection takes the open
+// 3MF's flush data.
+test("an STL in a new project after a 3MF with a longer purge vector keeps the project's flush vector", async ({
   page,
 }, info) => {
   test.setTimeout(180_000);
@@ -261,8 +260,8 @@ test("an STL in a new project after a 3MF with a longer purge vector saves one l
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
   const settings = await savedSettings(page, info.outputPath("stl.3mf"));
   expect(settings.filament_settings_id, "the STL keeps the selected filament").toEqual(project.filament_settings_id);
-  expect(settings.flush_volumes_vector, "one load/unload pair per filament, as with no project open").toEqual(
-    settings.filament_settings_id.flatMap(() => ["140", "140"]),
+  expect(settings.flush_volumes_vector, "New Project keeps the 3MF's four load/unload pairs").toEqual(
+    project.flush_volumes_vector,
   );
 });
 
@@ -362,4 +361,59 @@ test("a printer chosen while a filament pick recalculates applies after the pick
   expect(x1c.filaments[1], "the pick is stored under the X1C").toBe(name);
   expect(x1c.flushVolumesMatrix[1], "slot 2 recalculated before the printer changed").not.toBe(333);
   expect([x1c.flushVolumesMatrix[2], x1c.flushVolumesMatrix[6]], "the other slots keep the edit").toEqual([333, 333]);
+});
+
+test("a colour change uses an edited printer nozzle volume", async ({ page }) => {
+  test.setTimeout(180_000);
+  await rememberPrinter(page);
+  await importCube(page);
+  await choosePrinter(page);
+  const baseline = await (async () => {
+    const dialog = await openDialog(page);
+    const values = await recalculated(dialog, 3);
+    return values;
+  })();
+  await page.keyboard.press("Control+f");
+  const search = page.getByTestId("settings-search-dialog");
+  await expect(search).toBeVisible();
+  await page.getByTestId("settings-search-input").fill("Nozzle volume");
+  await page.locator('[data-testid="settings-search-result"][data-key="nozzle_volume"]').first().click();
+  await expect(search).toHaveCount(0);
+  const printer = page.getByRole("dialog", { name: "Printer settings" });
+  await expect(printer).toBeVisible();
+  const volume = printer.getByRole("textbox", { name: "nozzle_volume", exact: true });
+  await volume.fill("200");
+  await volume.blur();
+  await expect(volume).toHaveValue("200");
+  await printer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(printer).toHaveCount(0);
+  for (const [slot, hex] of [
+    [1, "00C1AE"],
+    [2, "123456"],
+    [3, "654321"],
+  ] as const) {
+    await page.getByTestId(`filament-swatch-${slot}`).click();
+    const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
+    await expect(picker).toBeVisible();
+    const field = picker.getByRole("textbox", { name: "Hex color", exact: true });
+    await field.fill(hex);
+    await field.press("Enter");
+    await picker.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(picker).toHaveCount(0);
+  }
+  let dialog = await openDialog(page);
+  const shown = await cells(dialog, 3);
+  const fresh = await recalculated(dialog, 3);
+  expect(fresh).not.toEqual(baseline);
+  expect(shown).toEqual(fresh);
+  const combo = page.getByRole("button", { name: "Filament 2 preset", exact: true });
+  await combo.click();
+  const other = page.getByRole("option").filter({ hasNotText: PLA }).filter({ hasText: "@BBL X1C" }).first();
+  const name = (await other.getAttribute("title"))!;
+  await other.click();
+  await expect(combo).toHaveAttribute("title", name, { timeout: 60_000 });
+  dialog = await openDialog(page);
+  const picked = await cells(dialog, 3);
+  const pickedFresh = await recalculated(dialog, 3);
+  for (const key of ["1-2", "2-1", "2-3", "3-2"]) expect(picked[key], key).toBe(pickedFresh[key]);
 });

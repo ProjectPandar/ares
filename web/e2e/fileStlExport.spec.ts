@@ -190,9 +190,11 @@ for (const lane of lanes) {
       .getByRole("treeitem")
       .filter({ hasText: /^Instance 1$/ });
     await instanceRow.click({ button: "right" });
-    menu = page.getByRole("menu", { name: "Object menu" });
-    await expect(menu.getByRole("menuitem", { name: "Export as one STL...", exact: true })).toBeDisabled();
-    results.push({ mode: "single-full-instance", disabled: true });
+    const instanceMenu = page.getByRole("menu", { name: "Instance menu", exact: true });
+    await expect(
+      instanceMenu.getByRole("menuitem", { name: "Set as An Individual Object", exact: true }),
+    ).toBeEnabled();
+    results.push({ mode: "single-full-instance", menu: "instance" });
 
     writeFileSync(`${artifacts}selection-${lane}.json`, `${JSON.stringify(results, null, 2)}\n`);
   });

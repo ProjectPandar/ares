@@ -26,6 +26,7 @@ export type CatalogRequest = Extract<
   {
     kind:
       | "catalogCreate"
+      | "catalogJson"
       | "catalogAddVendor"
       | "catalogAddImport"
       | "catalogFilter"
@@ -35,6 +36,19 @@ export type CatalogRequest = Extract<
       | "catalogPrinterPresetVariant"
       | "catalogPrinterPresetOfVariant"
       | "catalogPresetValues"
+      | "catalogFilamentCreateChoices"
+      | "catalogFilamentCreatePlan"
+      | "catalogFilamentCreateId"
+      | "catalogCloneFilamentPresets"
+      | "catalogCustomFilaments"
+      | "catalogPrinterCreateOptions"
+      | "catalogPrinterCreateChoices"
+      | "catalogPrinterCreatePlan"
+      | "catalogCreatePrinterPresets"
+      | "catalogPrinterPage2Choices"
+      | "catalogPrinterPage2Presets"
+      | "catalogPrinterCreateNameExists"
+      | "catalogPrinterCreateMessage"
       | "catalogProcessConfig"
       | "catalogProcessNameTaken"
       | "catalogProcessDirtyOptions"
@@ -59,6 +73,9 @@ export type CatalogRequest = Extract<
       | "catalogPresetDeleteReplacement"
       | "catalogPresetUserPresetsForPrinter"
       | "catalogPresetTemperatureWarning"
+      | "catalogBedAssets"
+      | "catalogPresetExportChoices"
+      | "catalogExportPresetBundle"
       | "catalogReplaceImport"
       | "catalogPrinterModelInfo"
       | "catalogInstalledFilaments"
@@ -90,6 +107,8 @@ export function handleCatalog(
   }
   const catalog = catalogFor(request.catalogId, catalogs);
   switch (request.kind) {
+    case "catalogJson":
+      return [catalog.catalogJson(), []];
     case "catalogAddVendor":
       catalog.addVendor(request.input);
       return [undefined, []];
@@ -135,6 +154,35 @@ export function handleCatalog(
         JSON.parse(catalog.presetCheckName(request.presetKind, request.name, request.selected, request.context)),
         [],
       ];
+    case "catalogFilamentCreateChoices":
+      return [
+        JSON.parse(catalog.filamentCreateChoices(request.filamentType, JSON.stringify(request.installed ?? []))),
+        [],
+      ];
+    case "catalogFilamentCreatePlan":
+      return [JSON.parse(catalog.filamentCreatePlan(request.request)), []];
+    case "catalogFilamentCreateId":
+      return [catalog.filamentCreateId(request.presetName, request.tableJson, request.timestamp), []];
+    case "catalogCloneFilamentPresets":
+      return [JSON.parse(catalog.cloneFilamentPresets(request.request)), []];
+    case "catalogCustomFilaments":
+      return [JSON.parse(catalog.customFilaments()), []];
+    case "catalogPrinterCreateOptions":
+      return [JSON.parse(catalog.printerCreateOptions()), []];
+    case "catalogPrinterCreateChoices":
+      return [JSON.parse(catalog.printerCreateChoices()), []];
+    case "catalogPrinterCreatePlan":
+      return [JSON.parse(catalog.printerCreatePlan(request.request)), []];
+    case "catalogCreatePrinterPresets":
+      return [JSON.parse(catalog.createPrinterPresets(request.request)), []];
+    case "catalogPrinterPage2Choices":
+      return [JSON.parse(catalog.printerPage2Choices(request.vendor, request.selectedPrinter, request.nozzle)), []];
+    case "catalogPrinterPage2Presets":
+      return [JSON.parse(catalog.printerPage2Presets(request.basePrinter, request.template)), []];
+    case "catalogPrinterCreateNameExists":
+      return [catalog.printerCreateNameExists(request.printerName), []];
+    case "catalogPrinterCreateMessage":
+      return [catalog.printerCreateMessage(request.messageKind, request.failures), []];
     case "catalogPresetInfo":
       return [JSON.parse(catalog.presetInfo(request.presetKind, request.name)), []];
     case "catalogPresetCanDelete":
@@ -155,6 +203,19 @@ export function handleCatalog(
       return [catalog.deletePreset(request.presetKind, request.name), []];
     case "catalogPresetTemperatureWarning":
       return [catalog.presetTemperatureWarning(request.name, request.edits), []];
+    case "catalogBedAssets":
+      return [JSON.parse(catalog.bedAssets(request.name, request.edits, request.bedType)), []];
+    case "catalogPresetExportChoices":
+      return [JSON.parse(catalog.presetExportChoices()), []];
+    case "catalogExportPresetBundle":
+      return [
+        catalog.exportPresetBundle(
+          JSON.stringify(request.request),
+          request.bedFiles.map((file) => file.name),
+          request.bedFiles.map((file) => file.bytes),
+        ),
+        [],
+      ];
     case "catalogReplaceImport":
       catalog.replaceImport(request.input, request.filename);
       return [undefined, []];

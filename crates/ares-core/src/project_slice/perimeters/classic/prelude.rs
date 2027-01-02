@@ -34,7 +34,8 @@ pub(super) fn prepare_object(
         return crate::parallel::par_range_map_try(records.len(), cancel, |index| {
             match (&records[index], &validated.records[index]) {
                 (Some(record), Some(config)) => {
-                    prepare_record_shared(object, record, *config, scale, Vec::new()).map(Some)
+                    prepare_record_shared(object, record, (*config, scale), Vec::new(), cancel)
+                        .map(Some)
                 }
                 (None, None) => Ok(None),
                 _ => unreachable!("Classic validation slots must remain aligned with Task 22N"),
@@ -49,7 +50,7 @@ pub(super) fn prepare_object(
             cancel.check()?;
             match (record, config) {
                 (Some(record), Some(config)) => {
-                    prepare_record(object, record, config, scale).map(Some)
+                    prepare_record(object, record, config, scale, cancel).map(Some)
                 }
                 (None, None) => Ok(None),
                 _ => unreachable!("Classic validation slots must remain aligned with Task 22N"),
@@ -63,7 +64,9 @@ fn prepare_record(
     record: &PerimeterInputRecord,
     config: ValidatedClassicConfig,
     scale: CoordinateScale,
+    cancel: &crate::CancelToken,
 ) -> Result<ClassicPreludeRecord, SliceError> {
+    cancel.check()?;
     let perimeter_spacing = scaled_flow(scale, record.perimeter_flow.spacing)?;
     let external_width = scaled_flow(scale, record.ext_perimeter_flow.width)?;
     let printable_lower_slices = object
@@ -77,6 +80,7 @@ fn prepare_record(
         })
         .transpose()
         .map_err(geometry_error)?;
+    cancel.check()?;
     let counterbore_fill = super::counterbore::process(
         object,
         record,
@@ -88,18 +92,19 @@ fn prepare_record(
         object,
         record,
         (config, scale),
-        printable_lower_slices,
-        counterbore_fill,
+        (printable_lower_slices, counterbore_fill),
+        cancel,
     )
 }
 
 fn prepare_record_shared(
     object: &PostPerimeterInputPrintObject,
     record: &PerimeterInputRecord,
-    config: ValidatedClassicConfig,
-    scale: CoordinateScale,
+    (config, scale): (ValidatedClassicConfig, CoordinateScale),
     counterbore_fill: Vec<ExPolygon>,
+    cancel: &crate::CancelToken,
 ) -> Result<ClassicPreludeRecord, SliceError> {
+    cancel.check()?;
     let printable_lower_slices = object
         .lower_slices(record)
         .map(|lower| {
@@ -111,12 +116,13 @@ fn prepare_record_shared(
         })
         .transpose()
         .map_err(geometry_error)?;
+    cancel.check()?;
     finish_record(
         object,
         record,
         (config, scale),
-        printable_lower_slices,
-        counterbore_fill,
+        (printable_lower_slices, counterbore_fill),
+        cancel,
     )
 }
 
@@ -124,9 +130,10 @@ fn finish_record(
     object: &PostPerimeterInputPrintObject,
     record: &PerimeterInputRecord,
     (config, scale): (ValidatedClassicConfig, CoordinateScale),
-    printable_lower_slices: Option<Vec<ExPolygon>>,
-    counterbore_fill: Vec<ExPolygon>,
+    (printable_lower_slices, counterbore_fill): (Option<Vec<ExPolygon>>, Vec<ExPolygon>),
+    cancel: &crate::CancelToken,
 ) -> Result<ClassicPreludeRecord, SliceError> {
+    cancel.check()?;
     let perimeter_width = scaled_flow(scale, record.perimeter_flow.width)?;
     let perimeter_spacing = scaled_flow(scale, record.perimeter_flow.spacing)?;
     let external_width = scaled_flow(scale, record.ext_perimeter_flow.width)?;
@@ -171,14 +178,20 @@ fn finish_record(
         // PerimeterGenerator.cpp:3216 reads the nozzle without the filament map.
         let nozzle_diameter = config.support_nozzle_diameter as f32;
         let lower_polygons_series =
-            lower_series(lower, record.perimeter_flow, nozzle_diameter, scale)?;
+            lower_series(lower, record.perimeter_flow, nozzle_diameter, scale, cancel)?;
         let external_lower_polygons_series = if external_width == perimeter_width {
             lower_polygons_series.clone()
         } else {
-            lower_series(lower, record.ext_perimeter_flow, nozzle_diameter, scale)?
+            lower_series(
+                lower,
+                record.ext_perimeter_flow,
+                nozzle_diameter,
+                scale,
+                cancel,
+            )?
         };
         let smaller_external_lower_polygons_series =
-            lower_series(lower, smaller_external_flow, nozzle_diameter, scale)?;
+            lower_series(lower, smaller_external_flow, nozzle_diameter, scale, cancel)?;
         (
             lower_polygons_series,
             external_lower_polygons_series,
@@ -187,7 +200,7 @@ fn finish_record(
     } else {
         (Vec::new(), Vec::new(), Vec::new())
     };
-    let surfaces = prepare_surfaces(object, record, config)?;
+    let surfaces = prepare_surfaces(object, record, config, cancel)?;
     Ok(ClassicPreludeRecord {
         spiral_mode: record.spiral_mode,
         perimeter_width,
@@ -218,6 +231,7 @@ fn prepare_surfaces(
     object: &PostPerimeterInputPrintObject,
     record: &PerimeterInputRecord,
     config: ValidatedClassicConfig,
+    cancel: &crate::CancelToken,
 ) -> Result<Vec<PreparedClassicSurface>, SliceError> {
     // Arachne records carry no classic surfaces: `process_arachne` owns
     // their wall generation and materializes entities at the layer-region
@@ -235,6 +249,7 @@ fn prepare_surfaces(
     order
         .into_iter()
         .map(|source_index| {
+            cancel.check()?;
             let (kind, expolygon, _, _, _, extra_perimeters) = sources[source_index].as_parts();
             let mut polygons = Vec::new();
             append_simplified_expolygon(
@@ -265,6 +280,7 @@ fn lower_series(
     flow: Flow,
     nozzle_diameter: f32,
     scale: CoordinateScale,
+    cancel: &crate::CancelToken,
 ) -> Result<Vec<Vec<Polygon>>, SliceError> {
     let Some(lower) = lower else {
         return Ok(Vec::new());
@@ -272,7 +288,10 @@ fn lower_series(
     let offsets = lower_sample_offsets(flow.width, nozzle_diameter);
     offsets
         .into_iter()
-        .map(|offset| offset_paths(lower, f64::from(offset), scale))
+        .map(|offset| {
+            cancel.check()?;
+            offset_paths(lower, f64::from(offset), scale)
+        })
         .collect()
 }
 

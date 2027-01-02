@@ -26,15 +26,16 @@ fn parse_processor_list(list: &str) -> Vec<usize> {
 }
 
 fn available_processors() -> Vec<usize> {
-    if let Ok(list) = fs::read_to_string("/sys/fs/cgroup/cpuset.cpus.effective") {
-        return parse_processor_list(&list);
-    }
     let status = fs::read_to_string("/proc/self/status").unwrap();
     let list = status
         .lines()
         .find_map(|line| line.strip_prefix("Cpus_allowed_list:"))
         .unwrap();
     parse_processor_list(list)
+}
+
+pub(super) fn first_processor() -> usize {
+    available_processors()[0]
 }
 
 fn processor_pair() -> (usize, usize) {

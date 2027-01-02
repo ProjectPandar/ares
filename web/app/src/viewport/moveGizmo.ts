@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { gouraudLightMaterial, hexToRgba } from "./gouraud";
 import type { GizmoFrame } from "./handleFrame";
 
 /** `GLGizmoBase::AXES_COLOR` (ColorRGBA::X/Y/Z), the Bed3D axis colours. */
@@ -21,11 +22,7 @@ export function buildMoveGizmo(frame: GizmoFrame, pixel: number) {
     const length = half.getComponent(index) + OFFSET_PX * pixel;
     const tipLength = 12 * pixel;
     const arrow = new THREE.Group();
-    const material = new THREE.MeshBasicMaterial({
-      color: AXIS_COLORS[index],
-      depthTest: false,
-      side: THREE.DoubleSide,
-    });
+    const material = gouraudLightMaterial(hexToRgba(AXIS_COLORS[index]));
     const stem = new THREE.Mesh(
       new THREE.CylinderGeometry(pixel, pixel, length, 8).translate(0, length / 2, 0),
       material,

@@ -103,7 +103,7 @@ fn filament_pa(settings: &crate::ProjectSettings, filament: usize) -> Option<f64
     })
 }
 
-pub(super) fn command(
+pub(crate) fn command(
     pa: f64,
     flavor: crate::GCodeFlavor,
     is_bbl: bool,
@@ -141,7 +141,7 @@ pub(super) fn command(
     }
 }
 
-fn format_pa(value: f64) -> String {
+pub(crate) fn format_pa(value: f64) -> String {
     if value == 0.0 {
         return if value.is_sign_negative() { "-0" } else { "0" }.to_owned();
     }

@@ -8,22 +8,20 @@ import init, {
   type PreparedGeometry,
   type ZipArchiveHandle,
   allPlatesStats,
-  cadTriangleCount,
+  BedShapeSession,
   exportPlateSlicedFile,
   filamentTypeDisplay,
   guideModels,
-  loadScene,
   optionScopes,
   orcaSlicerVersion,
   parseLayerRangeBound,
   parsePresetBundle,
+  parsePresetImport,
   openZipArchive,
   placementScene,
   printConfigDef,
   processExtruderSwitch,
-  readModelFile,
   readModelFileGeometry,
-  readStepGeometry,
   readThreeMfGeometry,
   profileSettings,
   recalculateFlushingVolumes,
@@ -39,30 +37,46 @@ import init, {
 } from "./wasm/ares_wasm.js";
 import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
-import { handlePlaterEdit, handlePlaterMisc, sessionFor } from "./platerEdit.js";
+import {
+  handlePlaterEdit,
+  handlePlaterMisc,
+  handleSvgVolumeFile,
+  handleSvgVolumeSettings,
+  handleTextFontMetadata,
+  handleTextMissingGlyphs,
+  handleTextVolumeSettings,
+  sessionFor,
+} from "./platerEdit.js";
 import { handlePlaterFixModel } from "./platerFixModel.js";
+import { handlePlaterMeshBoolean } from "./platerMeshBoolean.js";
 import { handleBrimEars } from "./workerBrimEars.js";
 import { handleCenterOfMass } from "./workerCenterOfMass.js";
-import { handleModelFile } from "./modelFileWorker.js";
+import { handleModelFile, handleNamedModelFile } from "./modelFileWorker.js";
+import { handleTextureImport } from "./textureImportWorker.js";
+import type { TextureImportHandle } from "./wasm/ares_wasm.js";
 import { handleLayerRangePlan } from "./layerRangesWorker.js";
 import { handleObjectTable } from "./objectTableWorker.js";
 import { handleConfigValues } from "./workerConfigValues.js";
 import { handlePlaterQueries } from "./workerPlaterQueries.js";
+import { handleStepRequest, readStepGeometryModelFile, setStepWasmUrl } from "./workerStep.js";
 import { sceneResult } from "./workerScene.js";
 import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
 import type { WorkerRequest } from "./protocol.js";
 import { startWorker } from "./workerQueue.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
 import { reportStatus } from "./workerErrors.js";
-import { bytesResult, exportStlResult, picturePayload } from "./workerExport.js";
+import { bytesResult, exportDrcResult, exportStlResult, picturePayload } from "./workerExport.js";
 import { loadJsRunner } from "./workerJsRunner.js";
 import { paintStep, paintedFacets } from "./workerPaint.js";
 import { handlePlaterSource } from "./workerPlaterSource.js";
 import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
+import { handleCutPlane } from "./workerCutPlane.js";
+import { acceptSliceHandOverResult, sliceHandOverResult } from "./workerHandOver.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
+import { imexModesResult } from "./workerImex.js";
 import { handleConfigRuleRequest } from "./workerConfigRules.js";
 import { handleMeasure } from "./workerMeasure.js";
 import {
@@ -79,16 +93,14 @@ import {
 const catalogs = new Map<number, PresetCatalog>();
 const sessions = new Map<number, PlaterSession>();
 const modelFiles = new Map<number, ModelFileHandle>();
+const sectionTokens = new Map<number, number>();
 const preparedGeometry = new Map<string, PreparedGeometry>();
+const textureImports = new Map<number, TextureImportHandle>();
 const zipArchives = new Map<number, ZipArchiveHandle>();
 const session = (id: number) => sessionFor(id, sessions);
 
-function takeModelFile(handleId: number): ModelFileHandle {
-  const modelHandle = modelFiles.get(handleId);
-  if (!modelHandle) throw new Error(`model file handle ${handleId} is not open`);
-  modelFiles.delete(handleId);
-  return modelHandle;
-}
+const bedShapeSessions = new Map<number, BedShapeSession>();
+let nextBedShapeSession = 0;
 let clipboard: PlaterClipboard | undefined;
 const platerClipboard = () => (clipboard ??= new PlaterClipboard());
 let jsRunnerUrl: string | undefined;
@@ -102,6 +114,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "init":
       await init({ module_or_path: request.wasmUrl });
       jsRunnerUrl = request.jsRunnerUrl;
+      setStepWasmUrl(request.stepWasmUrl);
       return [undefined, []];
     case "printConfigDef": {
       const definition: PrintConfigDef = JSON.parse(new TextDecoder().decode(printConfigDef()));
@@ -123,67 +136,78 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [parseLayerRangeBound(request.text), []];
     case "platerLayerRangePlan":
       return [handleLayerRangePlan(request, sessions), []];
+    case "bedShapeCreate": {
+      const bedShape = new BedShapeSession(request.points, request.texture, request.model);
+      const sessionId = nextBedShapeSession++;
+      bedShapeSessions.set(sessionId, bedShape);
+      return [{ ...JSON.parse(bedShape.state()), sessionId }, []];
+    }
+    case "bedShapeRequest": {
+      const bedShape = bedShapeSessions.get(request.sessionId);
+      if (!bedShape) throw new Error("Bed Shape session is not open");
+      const response = JSON.parse(bedShape.request(request.op, request.a, request.b));
+      response.state.sessionId = request.sessionId;
+      return [response, []];
+    }
+    case "bedShapeLoadStl": {
+      const bedShape = bedShapeSessions.get(request.sessionId);
+      if (!bedShape) throw new Error("Bed Shape session is not open");
+      const response = JSON.parse(bedShape.load_stl(request.filename, request.input));
+      response.state.sessionId = request.sessionId;
+      return [response, []];
+    }
+    case "bedShapeClose": {
+      const bedShape = bedShapeSessions.get(request.sessionId);
+      if (bedShape) {
+        bedShapeSessions.delete(request.sessionId);
+        bedShape.free();
+      }
+      return [undefined, []];
+    }
+    case "platerCutSection": {
+      const latest = sectionTokens.get(request.sessionId) ?? 0;
+      if (request.token < latest) return [null, []];
+      sectionTokens.set(request.sessionId, request.token);
+      const section = session(request.sessionId).cutSection(request.fill, request.fromBelow);
+      return [section, [section.buffer]];
+    }
+    case "platerCutGroovePreview": {
+      const latest = sectionTokens.get(request.sessionId) ?? 0;
+      if (request.token < latest) return [null, []];
+      sectionTokens.set(request.sessionId, request.token);
+      const halves = session(request.sessionId).cutGroovePreview(
+        JSON.stringify(request.frame),
+        JSON.stringify(request.groove),
+      );
+      return [halves, [halves.buffer]];
+    }
+    case "platerSectionCaps": {
+      const latest = sectionTokens.get(request.sessionId) ?? 0;
+      if (request.token < latest) return [null, []];
+      sectionTokens.set(request.sessionId, request.token);
+      const caps = session(request.sessionId).sectionCaps(
+        Float64Array.from(request.normal),
+        request.ratio,
+        request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
+      );
+      return [caps, [caps.buffer]];
+    }
     case "cadTriangleCount":
-      return [cadTriangleCount(request.input, request.linearDeflection, request.angleDeflection), []];
     case "loadScene":
-      return sceneResult(loadScene(request.input, request.filename));
-    case "modelFileRead": {
-      const modelHandle = readModelFile(request.input, request.filename);
-      try {
-        const info = JSON.parse(modelHandle.info());
-        modelFiles.set(request.handleId, modelHandle);
-        return [info, []];
-      } catch (error) {
-        modelHandle.free();
-        throw error;
-      }
-    }
-    case "modelFileFinish": {
-      const modelHandle = takeModelFile(request.handleId);
-      try {
-        return sceneResult(
-          modelHandle.finish(request.decisions, request.preferredOrientation, request.bedX, request.bedY),
-        );
-      } finally {
-        modelHandle.free();
-      }
-    }
-    case "modelFileFinishWithProfiles": {
-      const modelHandle = takeModelFile(request.handleId);
-      try {
-        const created = modelHandle.finishWithProfiles(
-          request.decisions,
-          catalogHandleFor(request.catalog, catalogs),
-          request.selection,
-          request.options,
-        );
-        try {
-          sessions.set(request.sessionId, created);
-          const result = sceneResult(created.scene());
-          return [{ scene: result[0], sessionId: request.sessionId }, result[1]];
-        } catch (error) {
-          sessions.delete(request.sessionId);
-          created.free();
-          throw error;
-        }
-      } finally {
-        modelHandle.free();
-      }
-    }
+    case "platerCreateFromStep":
+    case "platerCreateFromStepWithProfiles":
+      return handleStepRequest(request, sessions, catalogs);
+    case "modelFileRead":
+    case "modelFileFinish":
+    case "modelFileFinishWithProfiles":
+    case "modelFileDiscard":
+      return handleNamedModelFile(request, sessions, modelFiles, catalogs, sectionTokens);
     case "geometryFileRead": {
       const modelHandle =
         request.geometry === "model"
           ? readModelFileGeometry(request.input, request.filename)
           : request.geometry === "step"
-            ? readStepGeometry(
-                request.input,
-                JSON.stringify({
-                  filename: request.filename,
-                  linearDeflection: request.linearDeflection,
-                  angleDeflection: request.angleDeflection,
-                  splitCompound: request.splitCompound,
-                }),
-              )
+            ? await readStepGeometryModelFile(request)
             : readThreeMfGeometry(
                 request.input,
                 catalogHandleFor(request.catalog!, catalogs),
@@ -203,10 +227,20 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         throw error;
       }
     }
-    case "modelFileDiscard":
-      modelFiles.get(request.handleId)?.free();
-      modelFiles.delete(request.handleId);
-      return [undefined, []];
+    case "textureImportLoad":
+    case "textureImportCompute":
+    case "textureImportMatch":
+    case "textureImportRetarget":
+    case "textureImportPreview":
+    case "textureImportClose":
+      return handleTextureImport(request, textureImports);
+    case "platerApplyTexturedImport": {
+      const textureHandle = textureImports.get(request.textureHandle);
+      if (!textureHandle) throw new Error(`texture import handle ${request.textureHandle} is not open`);
+      const result = JSON.parse(session(request.sessionId).applyTexturedMeshImport(request.object, textureHandle));
+      dropPlateViewers(request.sessionId);
+      return [result, []];
+    }
     case "zipArchiveOpen": {
       const archiveHandle = openZipArchive(request.input);
       try {
@@ -254,8 +288,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
               request.plate,
               request.overrides,
               catalogHandleFor(request.catalog, catalogs),
+              request.cancel,
             )
-          : await sliceProjectPlateProcessedWithCatalog(request.input, request.plate, request.overrides, undefined);
+          : await sliceProjectPlateProcessedWithCatalog(
+              request.input,
+              request.plate,
+              request.overrides,
+              undefined,
+              request.cancel,
+            );
       return processedResult(output);
     }
     case "projectSessionOpen":
@@ -264,9 +305,9 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "projectSessionClose":
       return handleProjectSession(request);
     case "sliceWithProfiles": {
-      const { input, filename, catalog, selection, options } = request;
+      const { input, filename, catalog, selection, options, cancel } = request;
       return processedResult(
-        sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
+        sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options, cancel),
       );
     }
     case "validateWithProfiles": {
@@ -286,8 +327,18 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       ];
     }
     case "recalculateFlushingVolumes": {
-      const { catalogId, selection, options, slot } = request;
-      return [JSON.parse(recalculateFlushingVolumes(catalogFor(catalogId, catalogs), selection, options, slot)), []];
+      const { catalogId, selection, options, slots } = request;
+      return [
+        JSON.parse(
+          recalculateFlushingVolumes(
+            catalogFor(catalogId, catalogs),
+            selection,
+            options,
+            slots === undefined ? undefined : Int32Array.from(slots),
+          ),
+        ),
+        [],
+      ];
     }
     case "sliceStl":
       replaceViewer();
@@ -298,6 +349,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "parsePresetBundle":
       return [JSON.parse(parsePresetBundle(request.input, request.filename)), []];
+    case "parsePresetImport":
+      return [JSON.parse(parsePresetImport(request.inputs, JSON.stringify(request.names))), []];
     case "filterCompatiblePresets":
       return [
         JSON.parse(catalogHandleFor(request.catalog, catalogs).filterCompatible(request.printer, request.process)),
@@ -309,6 +362,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "guideModels":
       return [JSON.parse(guideModels(request.input)), []];
     case "catalogCreate":
+    case "catalogJson":
     case "catalogAddVendor":
     case "catalogAddImport":
     case "catalogFilter":
@@ -318,6 +372,19 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPrinterPresetVariant":
     case "catalogPrinterPresetOfVariant":
     case "catalogPresetValues":
+    case "catalogFilamentCreateChoices":
+    case "catalogFilamentCreatePlan":
+    case "catalogFilamentCreateId":
+    case "catalogCloneFilamentPresets":
+    case "catalogCustomFilaments":
+    case "catalogPrinterCreateOptions":
+    case "catalogPrinterCreateChoices":
+    case "catalogPrinterCreatePlan":
+    case "catalogCreatePrinterPresets":
+    case "catalogPrinterPage2Choices":
+    case "catalogPrinterPage2Presets":
+    case "catalogPrinterCreateNameExists":
+    case "catalogPrinterCreateMessage":
     case "catalogProcessConfig":
     case "catalogProcessNameTaken":
     case "catalogProcessDirtyOptions":
@@ -342,6 +409,9 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogPresetDeleteReplacement":
     case "catalogPresetUserPresetsForPrinter":
     case "catalogPresetTemperatureWarning":
+    case "catalogBedAssets":
+    case "catalogPresetExportChoices":
+    case "catalogExportPresetBundle":
     case "catalogReplaceImport":
     case "catalogPrinterModelInfo":
     case "catalogInstalledFilaments":
@@ -365,22 +435,42 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerCreateEmptyWithProfiles":
     case "platerCreateFromModelFiles":
     case "platerCreateFromModelFilesWithProfiles":
+    case "platerCreateTemperatureCalibration":
+    case "platerCreatePressureAdvanceCalibration":
+    case "platerCreateFlowRateCalibration":
     case "platerCreateFromStlFiles":
     case "platerCreateFromStlFilesWithProfiles":
-    case "platerCreateFromStep":
-    case "platerCreateFromStepWithProfiles":
     case "platerProfileSettings":
       return [handlePlaterSource(request, sessions, catalogs), []];
+    case "platerCutPlane":
+      return handleCutPlane(request, sessions);
     case "platerTakeSnapshot":
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
     case "platerScene":
     case "platerPublishedOpen":
     case "platerOpenedPresets":
+    case "platerTakeCalibrationEdits":
+    case "platerTakeCalibrationNotices":
     case "platerLayOnFacePlanes":
+    case "platerListDropTargets":
     case "platerInvalidValues":
     case "platerArrangeSettings":
       return handlePlaterQueries(request, sessions);
+    case "platerSelectionGeometry":
+      return [
+        JSON.parse(session(request.sessionId).selectionGeometry(Uint32Array.from(request.keys), request.coordinates)),
+        [],
+      ];
+    case "platerSinkingContours": {
+      const contours = session(request.sessionId).sinkingContours() as {
+        object: number;
+        volume: number;
+        instance: number;
+        vertices: Float32Array;
+      }[];
+      return [contours, contours.map((entry) => entry.vertices.buffer)];
+    }
     case "platerApplyConfigChange": {
       const plater = session(request.sessionId);
       const bedChanged = await plater.applyConfigChange(
@@ -392,20 +482,58 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "platerPlateTicks":
       return plateTicksResult(request, sessions, catalogs);
+    case "platerPlateImexModes":
+      return imexModesResult(request, sessions, catalogs);
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
+    case "platerCanSetInstanceToObject":
+      return [session(request.sessionId).canSetInstanceToObject(request.object), []];
+    case "platerCopyProcessSettings":
+      return [
+        JSON.parse(session(request.sessionId).copyProcessSettings(request.object, request.volume ?? undefined)),
+        [],
+      ];
+    case "platerPasteProcessSettings": {
+      const plater = session(request.sessionId);
+      const changed = plater.pasteProcessSettings(
+        JSON.stringify({
+          targets: request.targets,
+          clipboard: request.clipboard,
+          selection: request.selection,
+          options: request.options,
+        }),
+        catalogHandleFor(request.catalog, catalogs),
+      );
+      return [{ changed, layout: JSON.parse(plater.layout()) }, []];
+    }
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerTextVolumeSettings":
+      return handleTextVolumeSettings(request, sessions);
+    case "platerTextFontMetadata":
+      return handleTextFontMetadata(request, sessions);
+    case "platerTextMissingGlyphs":
+      return handleTextMissingGlyphs(request, sessions);
+    case "platerSvgVolumeSettings":
+      return handleSvgVolumeSettings(request, sessions);
+    case "platerSvgVolumeFile":
+      return handleSvgVolumeFile(request, sessions);
     case "platerApplySimplifiedMesh":
       return handlePlaterSimplify(request, session(request.sessionId));
     case "platerFixModel":
       return [handlePlaterFixModel(request, session(request.sessionId)), []];
+    case "platerMeshBoolean":
+      return [handlePlaterMeshBoolean(request, session(request.sessionId)), []];
     case "platerObjectInfo":
-      return [JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection))), []];
+      return [
+        JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection), request.useInches)),
+        [],
+      ];
     case "platerAddModelFile":
     case "platerLoadPartFile":
+    case "platerReplaceVolumeWithModelFile":
     case "platerPrepareGeometryFiles":
     case "platerAddGeometryFiles":
     case "platerDiscardGeometryFiles":
@@ -443,6 +571,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
           request.overrides,
           request.allowMixTemp ?? false,
           reportStatus(request.id),
+          request.cancel,
         ),
       );
       keepPlateViewer(request.sessionId, request.plate);
@@ -474,23 +603,58 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       ];
     }
     case "platerSliceWithProfiles": {
-      const { sessionId, plate, catalog, selection, options } = request;
+      const { sessionId, plate, catalog, selection, options, cancel } = request;
       const result = processedResult(
         await session(sessionId).sliceWithProfilesProcessed(
           catalogHandleFor(catalog, catalogs),
           selection,
           options,
           reportStatus(request.id),
+          cancel,
         ),
       );
       keepPlateViewer(sessionId, plate);
       return result;
     }
+    case "platerSourceFilename":
+      return [session(request.sessionId).sourceFilename(), []];
+    case "platerSelectionCatalogJson":
+      return [
+        session(request.sessionId).selectionCatalogJson(catalogHandleFor(request.catalog, catalogs), request.selection),
+        [],
+      ];
+    case "platerEnableSliceHandOver":
+      session(request.sessionId).enableSliceHandOver();
+      return [undefined, []];
+    case "platerAcceptSliceHandOver":
+      return acceptSliceHandOverResult(request.sessionId, request.plate, request.handover, session(request.sessionId));
+    case "platerSliceHandOver": {
+      const { sessionId, plate, overrides, allowMixTemp } = request;
+      const output = await session(sessionId).sliceProcessed(
+        plate,
+        overrides,
+        allowMixTemp ?? false,
+        reportStatus(request.id),
+        request.cancel,
+      );
+      return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
+    }
+    case "platerSliceWithProfilesHandOver": {
+      const { sessionId, plate, catalog, selection, options, cancel } = request;
+      const output = await session(sessionId).sliceWithProfilesProcessed(
+        catalogHandleFor(catalog, catalogs),
+        selection,
+        options,
+        reportStatus(request.id),
+        cancel,
+      );
+      return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
+    }
     case "platerLayerHeightProfile": {
       const { sessionId, object, edit, settings } = request;
       const active = session(sessionId);
       const json = JSON.stringify(edit);
-      const profile =
+      const result = (
         "overrides" in settings
           ? active.editLayerHeightProfile(object, json, settings.overrides)
           : active.editLayerHeightProfileWithProfiles(
@@ -498,10 +662,11 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
               json,
               catalogHandleFor(settings.catalog, catalogs),
               JSON.stringify([settings.selection, settings.options]),
-            );
+            )
+      ) as { profile: Float64Array<ArrayBuffer>; hasVariableLayer: boolean };
       if (edit.op === "adaptive" || edit.op === "smooth" || edit.op === "reset" || edit.op === "brushAccept")
         dropPlateViewers(sessionId);
-      return [profile, [profile.buffer]];
+      return [result, [result.profile.buffer]];
     }
     case "platerLayerHeightTexture": {
       const texture = session(request.sessionId).layerHeightBrushTexture(request.object);
@@ -544,6 +709,14 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     }
     case "platerExportStl":
       return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);
+    case "platerExportDrc":
+      return exportDrcResult(
+        session(request.sessionId),
+        request.targetsJson,
+        request.selectionJson,
+        request.multiDrcs,
+        request.bits,
+      );
     case "processExtruderSwitch":
       return [JSON.parse(processExtruderSwitch(request.config)), []];
     case "configRules":
@@ -608,6 +781,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
           preparedGeometry.delete(id);
         }
       }
+      sectionTokens.delete(request.sessionId);
       return handlePlaterQueries(request, sessions);
     case "decodeConfigValues":
     case "encodeConfigValues":

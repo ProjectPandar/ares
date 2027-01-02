@@ -1,8 +1,14 @@
 mod archive;
 pub use archive::{ArchiveBrowseEntry, ZipArchiveReader};
 mod brim_ear_points;
+mod cut_connector;
 pub use brim_ear_points::BrimPoint;
 mod cut_information;
+pub use cut_connector::{
+    CutConnector, CutConnectorAttributes, CutConnectorShape, CutConnectorStyle, CutConnectorType,
+};
+pub(crate) use cut_connector::{column_major, rotation_transform};
+pub(crate) use cut_information::CutIdentityUpdate;
 
 mod domain;
 pub(crate) use domain::assembly;
@@ -29,7 +35,12 @@ pub(crate) mod model_file;
 mod model_identity;
 mod model_settings;
 pub(crate) mod obj;
+pub use domain::texture_import;
 pub(crate) use model_settings::Metadata;
+pub use model_settings::{
+    EmbossShape, EmbossStyle, EmbossStyleType, FontProp, HorizontalAlign, SvgFile,
+    TextConfiguration, VerticalAlign,
+};
 mod model_xml;
 mod numeric;
 pub(crate) use numeric::{
@@ -52,12 +63,16 @@ pub use model_file::{
     ModelUnitScale, finish_model_file, leaf_name, read_model_file, uses_model_file,
 };
 mod geometry_file;
-pub use geometry_file::{read_model_file_geometry, read_step_geometry, read_three_mf_geometry};
+pub use geometry_file::{
+    read_model_file_geometry, read_step_geometry, read_step_geometry_from_meshes,
+    read_three_mf_geometry,
+};
 pub use settings_export::{
     SettingsArrange, export_project_settings, export_project_settings_with_catalog,
 };
 pub(crate) use settings_export::{
     export_loaded_project_settings, export_loaded_settings, export_prepared_settings, write_flush,
+    write_preset_document,
 };
 mod transform;
 mod upward_machine;
@@ -66,10 +81,16 @@ mod xml;
 
 pub use amf::AmfLoadError;
 pub(crate) use archive::{ArchiveLimits, PackagePath, ProjectArchive};
+pub(crate) use domain::connector_unit_bounds;
 pub(crate) use domain::mixed_filament::{
     check_mixed_load, check_mixed_load_raw, embedded_mixed_metadata, inherits_group_warning,
 };
+pub use domain::process_settings::ProcessSettingsClipboard;
+pub use domain::process_settings::ProcessSettingsTarget;
+pub use domain::replace::ReplaceVolumeOutcome;
 pub(crate) use domain::stl_units::PlainInstance;
+pub(crate) use domain::svg::SvgVolumeData;
+pub(crate) use domain::text::TextVolumeData;
 pub use domain::{
     CliModel, CliModelLoad, CliTransformTarget, ImportedStl, MeshHealth, PaintChannel,
     PlateMetadata, Point3d, PreciseSeamType, Project, ProjectInstance, ProjectMesh, ProjectModel,
@@ -80,15 +101,18 @@ pub(crate) use domain::{
     CliPlatePlacement, FixSelection, InstancePvs, ModelSnapshot, ProjectFix, SelectedProfile,
     uses_plate_name,
 };
-pub(crate) use domain::{compute_colum_count, plate_dimensions, plate_origin_at};
+pub(crate) use domain::{ContourCut, PartSelection};
+pub(crate) use domain::{
+    compute_colum_count, plate_dimensions, plate_origin_at, raw_stl_mesh_vertices,
+};
 pub use export::{
     AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest, CliSavedSlicedProject,
-    CliUnsliced3mf, PublishedExport, SavedSlicedReplacement, WindowStlExport, WindowStlFile,
-    WindowStlTarget, export_3mf, export_arranged_sliced_3mf, export_assembled_project_3mf,
-    export_cli_assemble_3mf, export_imported_stl_3mf, export_imported_stl_3mf_with_arrange_options,
-    export_imported_stl_3mf_with_orientation, export_imported_stl_3mf_with_overrides,
-    export_imported_stl_3mf_with_refresh, export_imported_stl_models_3mf,
-    export_imported_stl_models_3mf_with_arrange_options,
+    CliUnsliced3mf, PublishedExport, SavedExportOptions, SavedSlicedReplacement, WindowStlExport,
+    WindowStlFile, WindowStlTarget, export_3mf, export_arranged_sliced_3mf,
+    export_assembled_project_3mf, export_cli_assemble_3mf, export_imported_stl_3mf,
+    export_imported_stl_3mf_with_arrange_options, export_imported_stl_3mf_with_orientation,
+    export_imported_stl_3mf_with_overrides, export_imported_stl_3mf_with_refresh,
+    export_imported_stl_models_3mf, export_imported_stl_models_3mf_with_arrange_options,
     export_imported_stl_models_3mf_with_custom_gcodes, export_project_3mf, export_saved_sliced_3mf,
     export_saved_sliced_3mf_with_gcode, export_sliced_3mf, is_published_3mf_archive,
     print_object_id, print_object_id_for_project, validate_stl_preset_stages,
@@ -120,7 +144,7 @@ pub use load::{
 pub(crate) use load::{
     LoadedProfileProject, load_project_for_profiles, load_project_with_preparation,
     read_embedded_project_settings, reject_empty_crash_slicing_vectors,
-    reject_empty_slicing_vectors,
+    reject_empty_slicing_vectors, with_load_cancel,
 };
 pub use paint_summary::{paint_summary, paint_summary_json, replace_invalid_utf8};
 pub use plate_custom_gcodes::{CustomGCodeInfo, CustomGCodeMode};

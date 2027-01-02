@@ -19,6 +19,7 @@ impl PlaterSession {
         if imported.info.effective_strategy != ThreeMfImportDecision::Project {
             return Self::from_import(imported);
         }
+        imported.model.make_instance_labels_unique();
         imported.model.ensure_window_on_bed(true);
         imported.model.initialize_import_plate();
         let published = imported
@@ -88,6 +89,7 @@ impl PlaterSession {
     }
 
     pub fn from_import(mut imported: ThreeMfImport) -> Result<Self, crate::SliceError> {
+        imported.model.make_instance_labels_unique();
         if imported.info.effective_strategy == ThreeMfImportDecision::Geometry {
             // Plater.cpp:9998–9999, 10011–10015: ground and center single-file
             // geometry on the current bed after the config-load decision.

@@ -32,16 +32,18 @@ pub(super) struct EntryBuilder<'a> {
     pub(super) boundary_slices: std::rc::Rc<[ExPolygon]>,
 }
 
+type EntryLayers<'a> = (&'a [Vec<Vec<ExPolygon>>], &'a [Vec<Vec<CurledLine>>]);
+
 impl<'a> EntryBuilder<'a> {
     pub(super) fn new(
         traversal: &'a PreparedPostClassicTraversal,
-        top_surfaces: &'a [Vec<Vec<ExPolygon>>],
-        curled_lines: &'a [Vec<Vec<CurledLine>>],
+        (top_surfaces, curled_lines): EntryLayers<'a>,
         nearest_seam_plans: &'a [Vec<NearestSeamLayer>],
         island_predecessor: &'a PreparedPostExtrusionIslands,
+        cancel: &crate::CancelToken,
     ) -> Self {
         let empty_boundary = Arc::new(LowerBoundaryIndex::empty());
-        let lower_boundaries = build_lower_boundaries(traversal, &empty_boundary);
+        let lower_boundaries = build_lower_boundaries(traversal, &empty_boundary, cancel);
         Self {
             traversal,
             top_surfaces,
@@ -171,6 +173,7 @@ impl<'a> EntryBuilder<'a> {
 fn build_lower_boundaries(
     traversal: &PreparedPostClassicTraversal,
     empty_boundary: &Arc<LowerBoundaryIndex>,
+    cancel: &crate::CancelToken,
 ) -> Vec<Vec<Arc<LowerBoundaryIndex>>> {
     let overhang_fan = traversal
         .resolved
@@ -218,8 +221,7 @@ fn build_lower_boundaries(
             }
         }
     }
-    let cancel = crate::CancelToken::new();
-    let built = crate::parallel::par_range_map_try(tasks.len(), &cancel, |idx| {
+    let built = crate::parallel::par_range_map_try(tasks.len(), cancel, |idx| {
         let (_, _, slices) = tasks[idx];
         Ok(Arc::new(LowerBoundaryIndex::from_slices(
             slices,

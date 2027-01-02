@@ -54,7 +54,10 @@ pub(crate) use perimeters::classic::shortest_path::chain_polylines;
 pub(crate) mod inspect_project;
 pub(crate) mod option_stl;
 mod perimeters;
-pub(crate) use perimeters::flow::{skirt_flow_width_spacing, support_and_interface_widths};
+pub(crate) use perimeters::flow::{
+    calibration_auto_width, calibration_flow_volume, skirt_flow_width_spacing,
+    support_and_interface_widths,
+};
 mod validate;
 pub(crate) use validate::validate_source;
 mod planning;
@@ -139,6 +142,7 @@ use source::ProjectBytes;
 pub(crate) use source::{ProfileInput, ProjectInput, ProjectSource};
 pub(crate) use state::used_slots;
 pub(crate) use state::{BedShape, Circle, ObjectState, PrintVolume, instance_partly_outside};
+pub use state::{PrintVolumeBed, PrintVolumeShading, print_volume_shading};
 mod support_material;
 pub use support_material::{InstalledSupport, SupportLayerView, SupportPath};
 mod top_empty_layers;
@@ -246,7 +250,9 @@ fn slice_plate_to_sink(
     // (`Fill.cpp:199-200`).
     group_fills::reset_rand_state();
     context.check_canceled()?;
-    let walls = prepare(sliced_plate.as_deref_mut(), context)?;
+    let cancel = context.cancel_token();
+    let walls =
+        crate::project::with_load_cancel(cancel, || prepare(sliced_plate.as_deref_mut(), context))?;
     context.check_canceled()?;
     if archive.is_some()
         && context.uses_plugin_step(crate::plugin::SlicingPipelineStep::GCodePostProcess)
@@ -332,7 +338,7 @@ struct PreparedPostClosing {
 
 struct PreparedPostRegions {
     project: Project,
-    resolved: BoundedResolvedProjectConfig,
+    resolved: Box<BoundedResolvedProjectConfig>,
     config_block: Option<Vec<u8>>,
     scale: CoordinateScale,
     objects: Vec<region_slices::PostRegionPrintObject>,

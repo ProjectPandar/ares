@@ -153,6 +153,8 @@ test("a project with an out-of-range value warns at load like Plater::load_files
     .setInputFiles(project("raft-expansion.3mf", { raft_first_layer_expansion: "-1" }));
   // Plater.cpp:9466-9481: one "-key: message" line per invalid value, and the project loads.
   const warning = page.getByTestId("load-warning");
+  await expect(warning).toHaveClass(/notification error/);
+  await expect(warning).toHaveAttribute("data-level", "error");
   await expect(warning).toContainText("Invalid values found in the 3MF:", { timeout: 60_000 });
   await expect(warning).toContainText("-raft_first_layer_expansion: -1 not in range");
   await expect(warning).toContainText("Please correct them in the Param tabs");

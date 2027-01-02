@@ -15,6 +15,7 @@ pub(crate) fn export_window_sliced_3mf(
     settings: Vec<u8>,
     slices: Vec<(u32, &WindowSliceSnapshot, Vec<u8>)>,
     pictures: Option<&PlatePictures>,
+    auxiliary: &[(String, Vec<u8>)],
 ) -> Result<Vec<u8>, SliceError> {
     if slices.is_empty() {
         return Err(crate::SliceError::InvalidInput(
@@ -79,7 +80,7 @@ pub(crate) fn export_window_sliced_3mf(
             &model.metadata,
             Vec::new(),
             previews,
-            &[],
+            auxiliary,
             stored_members,
             None,
             None,

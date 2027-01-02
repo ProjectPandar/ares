@@ -5,7 +5,7 @@ mod instance_box;
 
 use instance_box::merge_instance_volume_bounds;
 
-use super::{Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume};
+use super::{Point3d, Project, ProjectInstance, ProjectObject, ProjectVolume, ProjectVolumeType};
 use crate::plater::transformation::{rotation, with_rotation};
 
 /// `libslic3r.h:52`: the no-op threshold for centering shifts.
@@ -14,6 +14,27 @@ const EPSILON: f64 = 1e-4;
 const SINKING_Z_THRESHOLD: f64 = -0.001_f32 as f64;
 /// `SINKING_MIN_Z_THRESHOLD` (`Model.hpp:1973`).
 const SINKING_MIN_Z_THRESHOLD: f64 = 0.05;
+
+impl ProjectObject {
+    /// `Plater::layers_height_allowed()` (`Plater.cpp:15189-15200`): the object's first
+    /// instance has a model part whose `ModelObject::max_z()` (`Model.cpp:1651-1685`) is above
+    /// `SINKING_Z_THRESHOLD`. Uses the mesh's cached local bounds and convex hull; no per-vertex
+    /// walk when the cached bounds apply.
+    pub fn layer_height_allowed(&self) -> bool {
+        let Some(first) = self.instances.first() else {
+            return false;
+        };
+        let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+        for volume in self
+            .volumes
+            .iter()
+            .filter(|volume| volume.volume_type() == ProjectVolumeType::ModelPart)
+        {
+            merge_instance_volume_bounds(&mut bbox, first.transform(), volume);
+        }
+        bbox.1[2] > SINKING_Z_THRESHOLD
+    }
+}
 
 impl Project {
     /// `Model::center_instances_around_point`: shift every instance offset by
@@ -162,7 +183,17 @@ impl Project {
     pub(crate) fn ensure_objects_on_bed(&mut self, objects: &[usize]) {
         for &object in objects {
             if let Some(object) = self.objects.get_mut(object) {
-                ground_object(object);
+                object.ensure_on_bed();
+            }
+        }
+    }
+
+    /// `Plater::changed_object` (`Plater.cpp:22371-22378`) FFF grounding:
+    /// `ModelObject::ensure_on_bed(true)` (`Model.cpp:1909-1932`).
+    pub(crate) fn ensure_objects_on_bed_allow_negative_z(&mut self, objects: &[usize]) {
+        for &object in objects {
+            if let Some(object) = self.objects.get_mut(object) {
+                object.ensure_on_bed_allow_negative_z();
             }
         }
     }
@@ -221,25 +252,25 @@ impl super::ProjectObject {
         let Some(first) = self.instances.first() else {
             return;
         };
-        let mut min_z = f64::MAX;
-        let mut max_z = f64::MIN;
+        let mut min_z = f64::INFINITY;
+        let mut max_z = f64::NEG_INFINITY;
+        let mut parts = 0usize;
         for volume in self
             .volumes
             .iter()
             .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
         {
-            let matrix = first.transform.then(volume.transform);
+            parts += 1;
+            let matrix = first.transform.then(volume.transform());
             for vertex in volume.mesh().vertices() {
                 let z = matrix.transform_point(*vertex).z;
                 min_z = min_z.min(z);
                 max_z = max_z.max(z);
             }
         }
-        let parts = self
-            .volumes
-            .iter()
-            .filter(|volume| volume.volume_type() == super::ProjectVolumeType::ModelPart)
-            .count();
+        if parts == 0 {
+            return;
+        }
         let z_offset = if parts == 1 {
             if min_z >= SINKING_Z_THRESHOLD || max_z < 0.0 {
                 -min_z
@@ -251,12 +282,17 @@ impl super::ProjectObject {
         } else {
             0.0
         };
-        if z_offset != 0.0 {
-            for instance in self.instances.iter_mut().chain(&mut self.import_instances) {
-                instance.transform = instance
-                    .transform
-                    .pretranslated(Point3d::new(0.0, 0.0, z_offset));
-            }
+        if z_offset == 0.0 {
+            return;
+        }
+        for instance in self
+            .instances
+            .iter_mut()
+            .chain(self.import_instances.iter_mut())
+        {
+            instance.transform = instance
+                .transform
+                .pretranslated(Point3d::new(0.0, 0.0, z_offset));
         }
     }
 }

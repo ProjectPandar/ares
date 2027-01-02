@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { vendorProfiles } from "./filamentOracle";
 import { projectConfig } from "./settingsOracle";
+import { importPresets } from "./importPresets";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const orca = process.env.ORCA_SLICER_DIR ?? `${repositoryRoot}OrcaSlicer/`;
@@ -138,10 +139,10 @@ test("imported printer presets list the compatible processes and filaments", asy
   await expect(sliceButton).toBeEnabled();
 
   // MainFrame::load_config_file: File > Import > Import Configs.
-  await page
-    .getByTestId("preset-import-input")
-    .setInputFiles([expected.bundle, expected.filament].map((name) => `${repositoryRoot}tests/presets/${name}`));
-  // The input change starts importPresetFiles without waiting for it; the worker parses the files after.
+  await importPresets(
+    page,
+    [expected.bundle, expected.filament].map((name) => `${repositoryRoot}tests/presets/${name}`),
+  );
   await expect
     .poll(() => groupOptions(page, "Printer preset", "User presets"), { timeout: 30_000 })
     .toEqual([expected.printer]);
@@ -280,4 +281,39 @@ test("imported printer presets list the compatible processes and filaments", asy
     )}\n`,
   );
   expect(errors).toEqual([]);
+});
+
+test("Import Configs imports the readable files and reports the imported count", async ({ page }) => {
+  test.setTimeout(120_000);
+  mkdirSync(artifacts, { recursive: true });
+  const broken = `${artifacts}broken-config.json`;
+  writeFileSync(broken, "{");
+  const good = `${repositoryRoot}tests/presets/My Creality PLA.json`;
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("preset-import-input").setInputFiles([good, broken]);
+  const dialog = page.getByRole("dialog", { name: "Import result", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("There is 1 config imported. (Only non-system and compatible configs)");
+  await expect(dialog).not.toContainText("Hint: Make sure you have added");
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("Import Configs with only a broken file reports zero and the printer hint", async ({ page }) => {
+  test.setTimeout(120_000);
+  mkdirSync(artifacts, { recursive: true });
+  const broken = `${artifacts}broken-only-config.json`;
+  writeFileSync(broken, "{");
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("preset-import-input").setInputFiles(broken);
+  const dialog = page.getByRole("dialog", { name: "Import result", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("There are 0 configs imported. (Only non-system and compatible configs)");
+  await expect(dialog).toContainText(
+    "Hint: Make sure you have added the corresponding printer before importing the configs.",
+  );
+  await dialog.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 });

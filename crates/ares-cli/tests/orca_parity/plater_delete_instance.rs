@@ -19,7 +19,7 @@ fn plater_delete_instance_keeps_the_plate_pairs_like_native() {
     assert_eq!(session.project().objects()[0].instances().len(), 1);
     // The pair (0, 1) now names no instance; (0, 0) names the instance that moved down.
     assert_eq!(session.plates()[0].instances, vec![(0, 0), (0, 1), (1, 0)]);
-    assert_plate_like_native("delete-instance-same-plate", &session, 1);
+    assert_plate_like_native("delete-instance-same-plate", &mut session, 1);
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn plater_delete_instance_of_a_lone_instance_deletes_the_object() {
     let ids: Vec<u32> = session.project().objects().iter().map(|o| o.id()).collect();
     assert_eq!(ids, [2]);
     assert_eq!(session.plates()[0].instances, vec![(0, 0), (0, 1)]);
-    assert_plate_like_native("delete-instance-lone", &session, 1);
+    assert_plate_like_native("delete-instance-lone", &mut session, 1);
 }
 
 #[test]
@@ -59,8 +59,8 @@ fn plater_delete_instance_keeps_cross_plate_pairs_like_native() {
     let plates = session.plates();
     assert_eq!(plates[0].instances, vec![(0, 0), (1, 0)]);
     assert_eq!(plates[1].instances, vec![(0, 1)]);
-    assert_plate_like_native("delete-instance-cross-plate", &session, 1);
-    assert_plate_like_native("delete-instance-cross-plate-2", &session, 2);
+    assert_plate_like_native("delete-instance-cross-plate", &mut session, 1);
+    assert_plate_like_native("delete-instance-cross-plate-2", &mut session, 2);
 }
 
 /// The dangling pair is exported as upstream's writer emits it (`bbs_3mf.cpp:8580-8605`).

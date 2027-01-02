@@ -8,9 +8,7 @@
 //! (`GCode.cpp:4334-4359`, `extrude_loop` seam gap).
 
 use crate::SliceError;
-use crate::geometry::{
-    CoordinateScale, JoinType, Point, Polygon, offset_paths, simplify_closed_points,
-};
+use crate::geometry::{CoordinateScale, JoinType, Point, Polygon, offset_paths};
 use crate::project_slice::gcode_emit::motion::{self, EmitState, LayerGeometry};
 use crate::project_slice::perimeters::classic::traversal::PreparedPostClassicTraversal;
 use crate::project_slice::perimeters::flow::build_nonbridging_flow;

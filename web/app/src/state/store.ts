@@ -7,6 +7,7 @@ import type {
   ConfigOverrides,
   CoordinateType,
   FilamentSlotState,
+  FlushingVolumes,
   InstanceKey,
   InstalledPrinters,
   NozzleCountState,
@@ -14,9 +15,11 @@ import type {
   OptionScopes,
   ParsedPresetBundle,
   PublishedOpenReport,
+  ProjectPresetWarning,
   SliceResult,
   PlaterSession,
   SpiralVaseNotice,
+  PlateImexModes,
   PlateSliderTicks,
   Scene,
   SelectablePrinter,
@@ -33,6 +36,8 @@ import type { LayerHeightOverlay } from "../viewport/layerHeightTexture";
 import type { FilamentSelection } from "./filamentAssignment";
 import { create } from "zustand";
 import type { NoticeDialogState, UnsavedDialogState } from "./unsavedChanges";
+import type { ProcessSettingsClipboard } from "@ares-slicer/wasm";
+import type { ConfirmDialogState } from "./confirmDialog";
 import type { FilamentInfo } from "../sidebar/filamentGroups";
 import type { GroupingInput } from "./plateGrouping";
 import type { LiveValidationState } from "./liveValidation";
@@ -40,20 +45,16 @@ import { type CloudSession, storedConfig } from "./persistence";
 import { loadShowCenterOfMass } from "./centerOfMassPersistence";
 import { DEFAULT_PREFERENCES, type PreferencesConfig } from "./preferences";
 import type { PrinterPanel } from "./printerPanel";
+import type { SequenceInput } from "./plateSequences";
 import type { TypedSettings } from "./typedSettings";
 import type { ModelFilePrompt } from "./modelPrompt";
 import type { ModelFileQuestion } from "./modelFilePrompt";
+import type { TextureImportDialogState } from "./textureImport";
 import type { PrimitivePrompt } from "./primitiveSize";
 import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 import type { ArchivePrompt } from "./zipArchive";
 
 export type Theme = "dark" | "light";
-
-export interface FixModelNotice {
-  id: number;
-  level: "info" | "warning";
-  text: string;
-}
 
 /** Settings visibility of ModeSwitchButton (`comSimple`..`comExpert`). */
 export type ViewMode = "simple" | "advanced" | "expert";
@@ -175,6 +176,7 @@ export interface AppState {
   closeProjectPrompt: ((answer: CloseProjectAnswer, remember: boolean) => void) | null;
   /** The open Save As name prompt; null cancels. */
   saveAsPrompt: ((name: string | null) => void) | null;
+  presetExportOpen: boolean;
   /** Recent project copies (metadata; bytes live in IndexedDB). */
   recentFiles: { id: number; filename: string; savedAt: number }[];
   /** Missing recent copy error (`The project is no longer available.`). */
@@ -230,6 +232,8 @@ export interface AppState {
   archivePrompt: ArchivePrompt | null;
   /** A single 3MF from File > Import awaiting the project/geometry choice on an occupied plate. */
   pendingImportFile: File | null;
+  /** The open project preset warning dialog (`Modified G-code` / `Customized Preset`). */
+  projectPresetWarning: ProjectPresetWarning | null;
   /** The spiral-vase notice of objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */
   spiralVasePrompt: SpiralVaseNotice[] | null;
   /** The open Simplify Model tool, or null. */
@@ -239,10 +243,14 @@ export interface AppState {
   dismissedSimplifyNotices: number[];
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`). */
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
-  /** Fix Model result and painting-removed notifications (`GUI_ObjectList.cpp:6555-6589`). */
-  fixModelNotices: FixModelNotice[];
+  /** CgalFinished result message (`GUI_ObjectList.cpp:6555-6589`), PrintInfoShort 5 s. */
+  cgalFinishedNotice: string | null;
+  /** CustomSupportsAndSeamRemovedAfterRepair (`Plater.cpp:22354-22360`), PrintInfo 10 s. */
+  paintingRemovedNotice: string | null;
   /** Object shown by `show_object_info` for the load itself, cleared by selection/Escape. */
   objectInfoLoad: number | null;
+  /** The open Calibration menu dialog (`MainFrame::run_calibration`). */
+  calibrationDialog: "temperature" | "pressureAdvance" | "flowRate" | null;
   /** The warning notification of a loaded project's invalid values (Plater.cpp:9466-9481). */
   loadWarning?: string;
   /** The opened published-project report and pending Publish selection (`Plater.cpp:9150-9262,9656-9690`). */
@@ -256,23 +264,40 @@ export interface AppState {
     };
     editedBefore: { process: boolean; printer: boolean; filaments: Record<string, boolean> };
   } | null;
+  /** Invalid values found in the 3MF (`Plater.cpp:9466-9481`), an Error notice. */
+  invalidValues?: string;
   /** Window STL export notifications (`Plater::export_stl`). */
   exportNotices?: string[];
+  /** Arrange/orient warnings from the last job (`BBLPlateInfo`). */
+  plateInfoNotice?: string;
+  /** G-code export finished notice (`NotificationManager::push_exporting_finished_notification`). */
+  exportFinishedNotice?: string;
   /** The mixed-colour sublayer warning shown by layers_editing (GUI_ObjectList.cpp:3461-3478). */
   mixedSublayerWarning: boolean;
   /** Latest live `Print::validate` result (`Plater.cpp:11525-11560`). */
   liveValidation?: LiveValidationState;
   /** The Filament grouping dialog opened from a placement notice's regroup link. */
   plateGroupingDialog: GroupingInput | null;
+  /** The flushing volumes dialog opened from the zero-flush notice's link. */
+  flushingVolumesDialog: FlushingVolumes | null;
+  plateSequencesDialog: SequenceInput | null;
   filamentSelection: FilamentSelection[];
   /** The selected height range item or its Layers root (`itLayer` / `itLayerRoot`). */
   layerRangeSelection: LayerRangeSelection | null;
+  /** HintDatabase::m_hint_id: the current daily tip, null before the first use. */
+  dailyTip: number | null;
+  /** The "Daily Tips" window is open. */
+  dailyTipsOpen: boolean;
   /** The two sidebar layer hint planes (`Selection::render_sidebar_layers_hints`). */
   layerRangeHint: LayerRangeHint | null;
   /** What was copied last; Paste and its enabled state follow it, not the current selection. */
   clipboardKind: ClipboardKind;
+  /** ObjectList::m_clipboard process-settings cache; application state, not an undo snapshot. */
+  processSettingsClipboard: ProcessSettingsClipboard | null;
   /** Incremented when a Layers/range focus closes the open gizmo (`GLCanvas3D.cpp:6250-6256`). */
   gizmoReset: number;
+  /** The open viewport gizmo (`GLGizmosManager::m_current`); `assemble` hides object info. */
+  activeGizmo: string | null;
   /** Open Clone dialog: the selected instances, or null. */
   cloneDialog: InstanceKey[] | null;
   /** Open Rename dialog (`ObjectList::rename_item`), with the target object/part and current name. */
@@ -301,6 +326,7 @@ export interface AppState {
   processBaseValues: { process: string; values: OptionMap } | null;
   unsavedDialog: UnsavedDialogState | null;
   noticeDialog: NoticeDialogState | null;
+  confirmDialog: ConfirmDialogState | null;
   /** Pending Split to objects Auto Drop question; true is Yes (keep Z), false No/close. */
   splitAutoDropPrompt: ((keepZ: boolean) => void) | null;
   /** A split refusal message (`wxMessageBox` / `warning_catcher`). */
@@ -310,7 +336,10 @@ export interface AppState {
   primitiveMessage: string | null;
   /** The Add Models unit/multipart question while open (`ModelFileQuestionDialog`). */
   modelFileQuestion: ModelFileQuestion | null;
+  /** The coloured model import window (`TextureImportDialog`). */
+  textureImportDialog: TextureImportDialogState | null;
   partMessage: string | null;
+  listSelectionConflict: string | null;
   slice: SliceState;
   /** The setup wizard's installed printer models and nozzles (AppConfig `vendors` section). */
   installedPrinters: InstalledPrinters;
@@ -341,6 +370,8 @@ export interface AppState {
    * (`IMSlider::SetTicksValues` after `Preview::update_layers_slider_mode`).
    */
   plateTicks: PlateSliderTicks | null;
+  /** The edited printer/process IDEX/IQEX modes and choices; null until answered. */
+  plateImex: PlateImexModes | null;
   /** Why the last layer-tick load failed, shown by the status bar like the other action errors. */
   plateTicksError?: string;
   /** A tool worker failure, shown by the error notice. */
@@ -392,6 +423,7 @@ export const useApp = create<AppState>(() => ({
   undoModified: false,
   closeProjectPrompt: null,
   saveAsPrompt: null,
+  presetExportOpen: false,
   recentFiles: [],
   recentError: null,
   scene: null,
@@ -409,31 +441,40 @@ export const useApp = create<AppState>(() => ({
   plateGrouping: null,
   plateGroupingRevision: 0,
   plateGroupingDialog: null,
+  flushingVolumesDialog: null,
+  plateSequencesDialog: null,
   typedSettings: null,
   loadingFile: false,
   openingStlSession: false,
   stepImport: null,
   archivePrompt: null,
   pendingImportFile: null,
+  projectPresetWarning: null,
   spiralVasePrompt: null,
   simplify: null,
   simplifyMessage: null,
   simplifyNotice: null,
   dismissedSimplifyNotices: [],
   wipeTowerNotices: [],
-  fixModelNotices: [],
+  cgalFinishedNotice: null,
+  paintingRemovedNotice: null,
   publishedOpen: null,
   publishedEdit: null,
   objectInfoLoad: null,
+  calibrationDialog: null,
   mixedSublayerWarning: false,
   selectedObject: null,
   selectedInstance: null,
   filamentSelection: [],
   layerRangeSelection: null,
+  dailyTip: null,
+  dailyTipsOpen: false,
   layerRangeHint: null,
   coordinates: "world",
   clipboardKind: "none",
+  processSettingsClipboard: null,
   gizmoReset: 0,
+  activeGizmo: null,
   cloneDialog: null,
   renameDialog: null,
   plateNameDialog: null,
@@ -447,13 +488,16 @@ export const useApp = create<AppState>(() => ({
   processBaseValues: null,
   unsavedDialog: null,
   noticeDialog: null,
+  confirmDialog: null,
   splitAutoDropPrompt: null,
   splitMessage: null,
   primitiveSizePrompt: null,
   primitiveMessage: null,
   modelFilePrompt: null,
   modelFileQuestion: null,
+  textureImportDialog: null,
   partMessage: null,
+  listSelectionConflict: null,
   slice: { status: "idle" },
   installedPrinters: storedConfig.installedPrinters,
   vendors: installedVendors(storedConfig.installedPrinters),
@@ -467,6 +511,7 @@ export const useApp = create<AppState>(() => ({
   installedFilaments: new Set(storedConfig.installedFilaments),
   printerPanel: null,
   plateTicks: null,
+  plateImex: null,
   nozzleCount: null,
   preview: DEFAULT_PREVIEW,
   gcodeWindow: storedConfig.gcodeWindow,

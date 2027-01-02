@@ -71,7 +71,7 @@ pub(in crate::profiles) fn compatible_print(
     };
     let excluded = library_exclusions(catalog);
     let mut best: Option<(i32, String)> = None;
-    for position in catalog.selectable_positions(ProfileKind::Process) {
+    for &position in catalog.selectable_positions(ProfileKind::Process) {
         if catalog.missing_parent(position).is_some() {
             continue;
         }

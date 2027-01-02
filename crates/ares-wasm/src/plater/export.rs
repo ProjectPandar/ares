@@ -41,23 +41,62 @@ impl PlaterSession {
                 .export_stl_all(&self.filename, &selection, multi_stls)
                 .map_err(js_error)?,
         };
-        let names: Vec<&str> = export.files.iter().map(|file| file.name.as_str()).collect();
-        let bytes = if multi_stls {
-            stored_zip(&export.files).map_err(js_error)?
-        } else {
-            export
-                .files
-                .first()
-                .map(|file| file.bytes.clone())
-                .unwrap_or_default()
-        };
-        let object = js_sys::Object::new();
-        let bytes = js_sys::Uint8Array::from(bytes.as_slice());
-        set(&object, "bytes", bytes.as_ref())?;
-        set(&object, "names", &serde_array(&names))?;
-        set(&object, "notices", &serde_array(&export.notices))?;
-        Ok(object.into())
+        window_export_result(export, multi_stls)
     }
+
+    /// Runs the core window DRC export with `drc_bits` and returns
+    /// `{bytes, names, notices}`; `multiDrcs` output is one stored ZIP.
+    #[wasm_bindgen(js_name = exportDrc)]
+    pub fn export_drc(
+        &self,
+        targets_json: Option<String>,
+        selection_json: Option<String>,
+        multi_drcs: bool,
+        bits: i32,
+    ) -> Result<JsValue, JsValue> {
+        let parse = |json: Option<&str>| -> Result<Vec<WindowStlTarget>, JsValue> {
+            match json.map(str::trim) {
+                Some(value) if !value.is_empty() => serde_json::from_str(value).map_err(js_error),
+                _ => Ok(Vec::new()),
+            }
+        };
+        let selection = parse(selection_json.as_deref())?;
+        let export = match targets_json.as_deref().map(str::trim) {
+            Some(json) if !json.is_empty() => {
+                let targets = parse(Some(json))?;
+                self.session
+                    .export_drc_selection(&self.filename, &targets, multi_drcs, bits)
+                    .map_err(js_error)?
+            }
+            _ => self
+                .session
+                .export_drc_all(&self.filename, &selection, multi_drcs, bits)
+                .map_err(js_error)?,
+        };
+        window_export_result(export, multi_drcs)
+    }
+}
+
+fn window_export_result(
+    export: ares_core::WindowStlExport,
+    multi: bool,
+) -> Result<JsValue, JsValue> {
+    let names: Vec<&str> = export.files.iter().map(|file| file.name.as_str()).collect();
+    let bytes = if multi {
+        stored_zip(&export.files).map_err(js_error)?
+    } else {
+        export
+            .files
+            .first()
+            .map(|file| file.bytes.clone())
+            .unwrap_or_default()
+    };
+    let object = js_sys::Object::new();
+    let bytes = js_sys::Uint8Array::from(bytes.as_slice());
+    set(&object, "bytes", bytes.as_ref())?;
+    set(&object, "names", &serde_array(&names))?;
+    set(&object, "notices", &serde_array(&export.notices))?;
+    Ok(object.into())
 }
 
 fn serde_array(values: &[impl AsRef<str>]) -> js_sys::Array {
@@ -87,6 +126,17 @@ fn stored_zip(files: &[ares_core::WindowStlFile]) -> Result<Vec<u8>, String> {
     }
     let cursor = writer.finish().map_err(|error| error.to_string())?;
     Ok(cursor.into_inner())
+}
+
+impl PlaterSession {
+    /// The same sliced-file export as `exportSlicedFile`, for native callers.
+    pub fn export_sliced_file_bytes(
+        &self,
+        overrides: &ares_core::ConfigOverrides,
+        plates: Vec<(u32, Vec<u8>)>,
+    ) -> Result<Vec<u8>, ares_core::SliceError> {
+        self.session.export_gcode_3mf(overrides, plates)
+    }
 }
 
 #[wasm_bindgen]

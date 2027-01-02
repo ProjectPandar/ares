@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 
-use super::super::{ProfileKind, keys};
+use super::super::keys;
 use super::{normalize_authored_thumbnails, preset_normalization};
 use crate::{
-    SliceError,
-    profiles::catalog::{Catalog, resolved_fields},
+    ProfileKind, SliceError,
+    profiles::catalog::{
+        Catalog, ProfileDocument, VendorChainHooks, resolve_vendor_chain, resolved_fields,
+    },
     project::raw_settings::ProjectSettingsRaw,
 };
 
@@ -46,35 +48,44 @@ pub(in crate::profiles) fn resolved_preset_config(
     }
     let mut raw = ProjectSettingsRaw::default();
     raw.extend(super::super::default_preset_fields(kind)?);
+    let layers = catalog.resolved_layers_with_scope(position)?;
     let vendor = !catalog.is_default(position);
-    for layer in catalog.resolved_layers(position)? {
-        let mut fragment = ProjectSettingsRaw::default();
-        fragment.extend(
-            layer
-                .fields
-                .iter()
-                .map(|(key, value)| (key.clone(), value.clone())),
-        );
-        fragment.handle_legacy();
-        if kind == ProfileKind::Machine {
-            normalize_authored_thumbnails(&mut fragment)?;
-        }
-        if vendor {
-            fragment
-                .normalize_authored_preset_vectors()
-                .map_err(SliceError::InvalidInput)?;
-            preset_normalization::replace_nil_from_defaults(&mut fragment, &raw)?;
-        }
-        raw.extend(
-            fragment
-                .into_entries()
-                .into_iter()
-                .filter(|(key, _)| membership.contains(key.as_str())),
-        );
-        // PresetBundle.cpp:7839–7848 completes each vendor config before it can
-        // become the parent of another preset or be adopted by the CLI merge.
-        if vendor {
-            preset_normalization::extend_default_config_length(&mut raw)?;
+    if vendor {
+        let mut hooks = VendorChainHooks {
+            before: |_: &ProfileDocument, _: &mut ProjectSettingsRaw| Ok(()),
+            after: |_: &ProfileDocument,
+                    authored: &mut ProjectSettingsRaw,
+                    _: &ProjectSettingsRaw| {
+                if kind == ProfileKind::Machine {
+                    normalize_authored_thumbnails(authored)?;
+                }
+                let drop_keys: Vec<String> = authored
+                    .entries()
+                    .map(|(key, _)| key.clone())
+                    .filter(|key| !membership.contains(key.as_str()))
+                    .collect();
+                for key in drop_keys {
+                    authored.remove(&key);
+                }
+                Ok(())
+            },
+            complete_levels: true,
+        };
+        resolve_vendor_chain(&layers, kind, &mut raw, &mut hooks)?;
+    } else {
+        for (_, layer) in &layers {
+            let mut fragment = ProjectSettingsRaw::default();
+            fragment.extend(layer.fields.clone());
+            fragment.handle_legacy();
+            if kind == ProfileKind::Machine {
+                normalize_authored_thumbnails(&mut fragment)?;
+            }
+            raw.extend(
+                fragment
+                    .into_entries()
+                    .into_iter()
+                    .filter(|(key, _)| membership.contains(key.as_str())),
+            );
         }
     }
     raw.normalize_wire_vector_shapes()

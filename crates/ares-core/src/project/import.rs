@@ -4,7 +4,7 @@ mod strategy;
 mod version;
 
 use super::model_xml::ModelMetadata;
-use crate::{ProfileSliceRequest, Project, SliceError};
+use crate::{ProfileSliceRequest, Project, ProjectPresetWarning, SliceError};
 use std::collections::BTreeMap;
 pub use strategy::LoadStrategy;
 use version::Version;
@@ -37,6 +37,7 @@ pub struct ThreeMfImportInfo {
     pub deferred_strategy_mask: u32,
     pub effective_strategy: ThreeMfImportDecision,
     pub message: Option<&'static str>,
+    pub preset_warning: Option<ProjectPresetWarning>,
     pub config_substitutions: Vec<crate::ConfigSubstitution>,
 }
 
@@ -184,6 +185,7 @@ impl ArchiveIdentity {
                 ThreeMfImportDecision::Geometry
             },
             message,
+            preset_warning: None,
             config_substitutions: Vec::new(),
         }
     }

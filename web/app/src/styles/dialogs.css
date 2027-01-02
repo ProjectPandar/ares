@@ -80,11 +80,17 @@
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }
+  & .dialog-body.project-preset-warning {
+    white-space: pre-wrap;
+  }
   & .dialog-body > :first-child {
     margin-top: 0;
   }
   & .dialog-body > :last-child {
     margin-bottom: 0;
+  }
+  & .confirm-dialog-text {
+    white-space: pre-wrap;
   }
   & .dialog-footer {
     display: flex;
@@ -169,7 +175,7 @@
   & .field > span:first-child {
     font-weight: 550;
   }
-  & .field :is(input:not([type="checkbox"], [type="range"]), select, textarea),
+  & .field :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea),
   & .search {
     min-height: var(--dialog-control-height);
     width: 100%;
@@ -184,7 +190,7 @@
   & .field :is(input, select):disabled {
     opacity: 0.65;
   }
-  & input:is([type="checkbox"], [type="range"]) {
+  & input:is([type="checkbox"], [type="radio"], [type="range"]) {
     accent-color: var(--accent-fill);
   }
   & input[type="checkbox"] {
@@ -192,6 +198,11 @@
     height: 15px;
     margin: 0;
     flex: none;
+  }
+  & .choice-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   & .stack {
     display: grid;
@@ -207,6 +218,17 @@
     align-items: center;
     gap: 8px;
     min-height: 30px;
+  }
+  & .option-radio-group {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  & .field-with-unit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   & .check-detail {
     margin-left: auto;
@@ -292,7 +314,8 @@
   top: 58px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 3;
+  /* Above the notifications (5): a tool's own links must stay reachable on a phone. */
+  z-index: 6;
   display: flex;
   flex-direction: column;
 }
@@ -341,14 +364,16 @@
   .dialog,
   .popup {
     & .button.close,
-    & .check {
+    & .check,
+    & .catalog-actions .button {
+      min-width: 44px;
       min-height: 44px;
     }
     & .button.close {
       width: 44px;
     }
     /* 16px text so iOS Safari does not zoom into a focused field. */
-    & .field :is(input:not([type="checkbox"], [type="range"]), select, textarea),
+    & .field :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea),
     & .search {
       font-size: 16px;
     }
@@ -379,5 +404,59 @@
   }
   & .archive-footer .spacer {
     flex: 1;
+  }
+}
+
+.question-box .question-text,
+.success-text {
+  white-space: pre-line;
+}
+.success-title {
+  font-weight: 600;
+}
+.guide-tabs {
+  display: flex;
+  gap: 8px;
+}
+.guide-custom-header {
+  display: flex;
+  justify-content: flex-end;
+}
+.guide-custom-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.guide-custom-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+@media (max-width: 640px) {
+  /* A tool's window stays at the bottom edge, so that the finger reaches the model above it. */
+  .popup.color-painting,
+  .popup.cut-panel,
+  .popup.simplify-panel,
+  .popup.brim-ears-panel,
+  .popup.measure-panel {
+    top: auto;
+    bottom: 10px;
+    max-height: 44%;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .popup.color-painting > :last-child,
+  .popup .cut-actions,
+  .popup .simplify-actions,
+  .popup .brim-ears-actions,
+  .popup .measure-actions,
+  .popup .dialog-footer {
+    position: sticky;
+    bottom: 0;
+    background: var(--panel);
+    z-index: 1;
   }
 }

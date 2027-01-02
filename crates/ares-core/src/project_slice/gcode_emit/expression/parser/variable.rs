@@ -93,7 +93,12 @@ impl<'a> Parser<'a> {
         // get_at(get_extruder_id())` — while every other vector
         // type throws `:1204`.
         if !matches!(self.peek(), Some(Token::LeftBracket)) {
-            self.scalarize_bare_vector(offset, definition_kind, &mut value, &mut element_index)?;
+            self.scalarize_bare_vector(
+                (name, offset),
+                definition_kind,
+                &mut value,
+                &mut element_index,
+            )?;
         }
         while self.take(Token::LeftBracket) {
             let (indexed, actual_index) = self.indexed(name, value)?;
@@ -114,7 +119,7 @@ impl<'a> Parser<'a> {
 
     fn scalarize_bare_vector(
         &mut self,
-        offset: usize,
+        (name, offset): (&str, usize),
         definition_kind: Option<Kind>,
         value: &mut Value,
         element_index: &mut Option<usize>,
@@ -140,7 +145,13 @@ impl<'a> Parser<'a> {
                 .all(|item| matches!(item, Value::Number(_) | Value::Nil))
         };
         if supported {
-            let index = if values.len() == 1 { 0 } else { *self.filament };
+            let index = if values.len() == 1 {
+                0
+            } else if crate::profiles::is_filament_override_placeholder(name) {
+                *self.filament
+            } else {
+                self.extruder_index()
+            };
             let element = values
                 .get(index)
                 .or_else(|| values.first())
@@ -159,6 +170,20 @@ impl<'a> Parser<'a> {
         const MESSAGE: &str = "Referencing a vector variable when scalar is expected";
         self.scalar_failure = Some((offset, MESSAGE));
         Err(MESSAGE.to_owned())
+    }
+
+    /// `PlaceholderParser.cpp:948-962`: `get_extruder_id()` maps the
+    /// current filament through `filament_map` when its 1-based entry is
+    /// positive, otherwise it stays on the current filament id.
+    fn extruder_index(&self) -> usize {
+        let current = *self.filament;
+        if let Some(Value::List(values)) = self.config.resolve("filament_map")
+            && let Some(id) = values.get(current).and_then(Value::as_integer)
+            && id > 0
+        {
+            return usize::try_from(id - 1).unwrap_or(current);
+        }
+        current
     }
 
     fn resolve_brace_value(

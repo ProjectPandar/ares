@@ -31,12 +31,13 @@ impl<'a> ProjectInput<'a> {
         }
     }
 
-    /// Copies need one selected plate (`OrcaSlicer.cpp:4938-4949`).
-    pub(crate) fn admit_repetitions(self, plate: Option<u32>) -> Result<(), crate::SliceError> {
-        if self.repetitions() > 1 && plate.is_none() {
-            return Err(crate::SliceError::RepetitionsOfAllPlates);
-        }
-        Ok(())
+    /// Copies need one selected plate (`OrcaSlicer.cpp:4938-4960`).
+    pub(crate) fn admit_repetitions(
+        self,
+        project: &crate::Project,
+        plate: Option<u32>,
+    ) -> Result<(), crate::SliceError> {
+        project.admit_cli_repetitions(self.repetitions(), plate)
     }
 
     pub(crate) fn has_embedded_3mf(self) -> bool {
@@ -178,11 +179,7 @@ impl<'a> ProjectInput<'a> {
                         model.copy_for_slice(),
                         preparation,
                         overrides,
-                        (
-                            validate_post_process,
-                            RetainedConnectionFields::Reset,
-                            filename,
-                        ),
+                        (validate_post_process, RetainedConnectionFields::Reset),
                     )
                 } else {
                     // Geometry imports already carry the selected presets (Plater.cpp:9451–9622).

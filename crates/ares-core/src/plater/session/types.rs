@@ -10,6 +10,8 @@ pub struct PlaterPlate {
     pub instances: Vec<(usize, usize)>,
     /// The loaded plate (0-based) this plate is, `None` for an added plate.
     pub source: Option<usize>,
+    /// The plate's own `bed_type` metadata, else None (project bed type).
+    pub bed_type: Option<String>,
     /// The grouping its dialog set, over the source plate's keys.
     pub grouping: Option<crate::PlateGrouping>,
     /// The filament sequences its dialog set, over the source plate's keys.
@@ -25,6 +27,13 @@ pub struct PlaterPlate {
     pub shape: ([f64; 2], [f64; 2]),
     /// Instances outside the plate (`instance_outside_set`).
     pub outside: Vec<(usize, usize)>,
+    /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): bed type, print sequence,
+    /// first/other-layers sequences or spiral mode is set on the plate.
+    pub has_plate_settings: bool,
+    /// `PartPlate::get_imex_mode`: the plate's stored mode (`"primary"` when absent), kept for save.
+    pub imex_mode: String,
+    /// `PartPlate::get_imex_head_filament_map`: the plate's stored map string, empty when absent.
+    pub imex_head_filament_map: String,
 }
 
 /// One `GLCanvas3D.cpp:3647-3661` prime-tower relocation notice, queued for the web layer.

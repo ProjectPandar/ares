@@ -77,59 +77,62 @@ function Dialog({ prompt }: { prompt: PrimitivePrompt }) {
     >
       <DialogHeader id="primitive-size-title" title={prompt.shape} close={() => finish(null)} />
       <form
-        className="dialog-body"
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
       >
-        {prompt.fields.map((field, index) => (
-          <label className="field" key={field.label}>
-            <span>{field.label}</span>
-            <input
-              ref={(input) => {
-                if (input) inputs.current[index] = input;
-              }}
-              type="text"
-              inputMode="decimal"
-              aria-label={field.label}
-              value={texts[index]}
-              onChange={(event) => change(index, event.target.value)}
-              onFocus={(event) => event.target.select()}
-            />
-            <span>mm</span>
-          </label>
-        ))}
-        {error && <div role="alert">{error}</div>}
-        {prompt.fields.length > 1 && (
-          <label className="field">
+        <div className="dialog-body">
+          {prompt.fields.map((field, index) => (
+            <label className="field" key={field.label}>
+              <span>{field.label}</span>
+              <span className="field-with-unit">
+                <input
+                  ref={(input) => {
+                    if (input) inputs.current[index] = input;
+                  }}
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={field.label}
+                  value={texts[index]}
+                  onChange={(event) => change(index, event.target.value)}
+                  onFocus={(event) => event.target.select()}
+                />
+                <span>mm</span>
+              </span>
+            </label>
+          ))}
+          {error && <div role="alert">{error}</div>}
+          {prompt.fields.length > 1 && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={uniform}
+                title="Changing one dimension changes the others in proportion."
+                onChange={(event) => setUniform(event.target.checked)}
+              />
+              <span>Uniform scale</span>
+            </label>
+          )}
+          <label className="check">
             <input
               type="checkbox"
-              checked={uniform}
-              title="Changing one dimension changes the others in proportion."
-              onChange={(event) => setUniform(event.target.checked)}
+              checked={saveDefault}
+              title="If enabled, these dimensions are used for this shape from now on, also when this dialog is not shown."
+              onChange={(event) => setSaveDefault(event.target.checked)}
             />
-            <span>Uniform scale</span>
+            <span>Save these settings as default</span>
           </label>
-        )}
-        <label className="field">
-          <input
-            type="checkbox"
-            checked={saveDefault}
-            title="If enabled, these dimensions are used for this shape from now on, also when this dialog is not shown."
-            onChange={(event) => setSaveDefault(event.target.checked)}
-          />
-          <span>Save these settings as default</span>
-        </label>
-        <label className="field">
-          <input
-            type="checkbox"
-            checked={dontShowAgain}
-            title="If enabled, shapes are added at their default size without asking."
-            onChange={(event) => setDontShowAgain(event.target.checked)}
-          />
-          <span>Don't show again</span>
-        </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={dontShowAgain}
+              title="If enabled, shapes are added at their default size without asking."
+              onChange={(event) => setDontShowAgain(event.target.checked)}
+            />
+            <span>Don't show again</span>
+          </label>
+        </div>
         <footer className="dialog-footer">
           <button type="button" className="button" onClick={() => finish(null)}>
             Cancel

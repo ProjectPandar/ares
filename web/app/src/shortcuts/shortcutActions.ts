@@ -1,5 +1,6 @@
 import { arrange } from "../state/arrange";
 import { slicePlate } from "../state/actions";
+import { flushEmbossText } from "../state/embossController";
 import { canExportSlicedFile, exportSlicedFile } from "../state/exports";
 import {
   canCopySelection,
@@ -10,7 +11,9 @@ import {
 } from "../state/clipboardActions";
 import { canCloneObjects, deleteSelection, selectedInstanceKeys } from "../state/clipboard";
 import { deleteLayerRangeSelection } from "../state/layerRanges";
-import { canSelectAll, selectAllPlates, selectCurrentPlateAll } from "../state/selection";
+import { canSelectAll, getSelectionOrigin, selectAllPlates, selectCurrentPlateAll } from "../state/selection";
+import { allRowsLike } from "../state/listSelection";
+import { selectRows, selectedRows, visibleRows } from "../sidebar/listClick";
 import { autoOrient, changeInstances, deleteAllObjects, rotateInstances, translateInstances } from "../state/plates";
 import { toggleAutoDrop, togglePrintableSelection } from "../state/printable";
 import { toggleGcodeWindow, toggleOneLayer } from "../state/previewActions";
@@ -18,7 +21,6 @@ import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/s
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
-import { cutAvailability } from "../state/cutOps";
 import { instanceEdits } from "../sidebar/instanceEdits";
 import { useSupportBrush, type SupportTool } from "../state/supportPainting";
 import { useSeamBrush, type SeamTool } from "../state/seamPainting";
@@ -30,6 +32,7 @@ import { STEP_CTRL, STEP_SHIFT, type ShortcutContext, type ShortcutMatch } from 
 import type { SliderKey } from "./host";
 import type { ImplementedShortcutId } from "./implemented";
 import { shortcutHost } from "./host";
+import { toggleViewMenu } from "../viewport/viewMenuState";
 
 export interface ShortcutAction {
   /** Whether the action can run now; the dispatcher calls preventDefault only when this is true. */
@@ -51,6 +54,8 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
   GizmoScale: "scale",
   GizmoFlatten: "flatten",
   GizmoCut: "cut",
+  GizmoEmboss: "emboss",
+  GizmoMeshBoolean: "meshBoolean",
   GizmoFdmSupports: "supportPainting",
   GizmoSeam: "seamPainting",
   GizmoFuzzySkin: "fuzzyPainting",
@@ -60,20 +65,6 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
   GizmoAssembly: "assemble",
 };
 
-function gizmoAvailable(mode: GizmoMode) {
-  const current = state();
-  const object = current.scene?.objects.find(({ id }) => id === current.selectedObject);
-  return (
-    current.selectedObject !== null &&
-    (mode !== "cut" || !!cutAvailability(current.scene, current.selectedObject, current.filamentSelection)) &&
-    (mode !== "brimEars" ||
-      (object !== undefined &&
-        (current.selectedInstance === null
-          ? object.instances.length === 1
-          : current.selectedInstance >= 0 && current.selectedInstance < object.instances.length)))
-  );
-}
-
 const action = (entry: ShortcutAction): ShortcutAction => entry;
 const view = (preset: ViewPreset) =>
   action({
@@ -82,11 +73,7 @@ const view = (preset: ViewPreset) =>
   });
 const gizmo = (entry: ImplementedShortcutId) =>
   action({
-    available: () => {
-      const mode = GIZMOS[entry]!;
-      const can = host().canGizmo;
-      return !!can && can(mode) && (mode === "measure" || mode === "assemble" || gizmoAvailable(mode));
-    },
+    available: () => !!host().canGizmo?.(GIZMOS[entry]!),
     run: () => host().toggleGizmo!(GIZMOS[entry]!),
   });
 
@@ -212,8 +199,10 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
       );
     },
     run: () => {
-      void slicePlate();
-      host().navigate!("/preview");
+      void flushEmbossText().then(() => {
+        void slicePlate();
+        host().navigate!("/preview");
+      });
     },
   }),
   ExportSlicedFile: action({
@@ -259,7 +248,16 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   }),
   SelectAll: action({
     available: () => canSelectAll(),
-    run: () => selectCurrentPlateAll(),
+    run: () => {
+      if (getSelectionOrigin() === "list") {
+        const list = document.querySelector('[data-testid="object-list"]');
+        if (list) {
+          selectRows(allRowsLike(visibleRows(list), state().scene?.objects.map(({ id }) => id) ?? [], selectedRows()));
+          return;
+        }
+      }
+      selectCurrentPlateAll();
+    },
   }),
   SelectAllPlates: action({
     available: () => !!state().scene?.objects.length,
@@ -348,11 +346,18 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   ViewRear: view("rear"),
   ViewLeft: view("left"),
   ViewRight: view("right"),
+  ShowLabels: action({ available: () => host().isPrepare?.() === true, run: () => toggleViewMenu("labels") }),
+  ShowWireframe: action({
+    available: () => host().isPrepare?.() === true,
+    run: () => toggleViewMenu("wireframe"),
+  }),
   GizmoMove: gizmo("GizmoMove"),
   GizmoRotate: gizmo("GizmoRotate"),
   GizmoScale: gizmo("GizmoScale"),
   GizmoFlatten: gizmo("GizmoFlatten"),
   GizmoCut: gizmo("GizmoCut"),
+  GizmoEmboss: gizmo("GizmoEmboss"),
+  GizmoMeshBoolean: gizmo("GizmoMeshBoolean"),
   GizmoFdmSupports: gizmo("GizmoFdmSupports"),
   GizmoSeam: gizmo("GizmoSeam"),
   GizmoFuzzySkin: gizmo("GizmoFuzzySkin"),
@@ -373,7 +378,10 @@ export const SHORTCUT_ACTIONS: Record<ImplementedShortcutId, ShortcutAction> = {
   SwitchView: action({
     available: (event) =>
       event.target === document.body && !event.shiftKey && (path() === "/prepare" || path() === "/preview"),
-    run: () => host().navigate!(path() === "/preview" ? "/prepare" : "/preview"),
+    run: () => {
+      const target = path() === "/preview" ? "/prepare" : "/preview";
+      void flushEmbossText().then(() => host().navigate!(target));
+    },
   }),
   DeleteSelected: action({
     available: () =>

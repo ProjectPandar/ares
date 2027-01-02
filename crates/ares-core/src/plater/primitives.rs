@@ -122,6 +122,12 @@ pub enum PartType {
     SupportBlocker,
     SupportEnforcer,
     PreciseSeam,
+    PreciseSeamCenter,
+    PreciseSeamLeft,
+    PreciseSeamRight,
+    PreciseSeamEnforced,
+    PreciseSeamBlocked,
+    PreciseSeamNeutral,
 }
 
 impl PartType {
@@ -133,6 +139,12 @@ impl PartType {
             Self::SupportBlocker => "SupportBlocker",
             Self::SupportEnforcer => "SupportEnforcer",
             Self::PreciseSeam => "PreciseSeam",
+            Self::PreciseSeamCenter => "PreciseSeamCenter",
+            Self::PreciseSeamLeft => "PreciseSeamLeft",
+            Self::PreciseSeamRight => "PreciseSeamRight",
+            Self::PreciseSeamEnforced => "PreciseSeamEnforced",
+            Self::PreciseSeamBlocked => "PreciseSeamBlocked",
+            Self::PreciseSeamNeutral => "PreciseSeamNeutral",
         }
     }
 
@@ -144,6 +156,12 @@ impl PartType {
             "SupportBlocker" => Self::SupportBlocker,
             "SupportEnforcer" => Self::SupportEnforcer,
             "PreciseSeam" => Self::PreciseSeam,
+            "PreciseSeamCenter" => Self::PreciseSeamCenter,
+            "PreciseSeamLeft" => Self::PreciseSeamLeft,
+            "PreciseSeamRight" => Self::PreciseSeamRight,
+            "PreciseSeamEnforced" => Self::PreciseSeamEnforced,
+            "PreciseSeamBlocked" => Self::PreciseSeamBlocked,
+            "PreciseSeamNeutral" => Self::PreciseSeamNeutral,
             _ => return None,
         })
     }
@@ -166,8 +184,24 @@ impl PartType {
                 Some(crate::project::PreciseSeamType::Center),
                 true,
             ),
+            Self::PreciseSeamCenter => seam_target(crate::project::PreciseSeamType::Center),
+            Self::PreciseSeamLeft => seam_target(crate::project::PreciseSeamType::Left),
+            Self::PreciseSeamRight => seam_target(crate::project::PreciseSeamType::Right),
+            Self::PreciseSeamEnforced => seam_target(crate::project::PreciseSeamType::Enforced),
+            Self::PreciseSeamBlocked => seam_target(crate::project::PreciseSeamType::Blocked),
+            Self::PreciseSeamNeutral => seam_target(crate::project::PreciseSeamType::Neutral),
         }
     }
+}
+
+fn seam_target(
+    seam: crate::project::PreciseSeamType,
+) -> (
+    ProjectVolumeType,
+    Option<crate::project::PreciseSeamType>,
+    bool,
+) {
+    (ProjectVolumeType::ParameterModifier, Some(seam), false)
 }
 
 type IndexedMesh = (Vec<[f32; 3]>, Vec<[u32; 3]>);

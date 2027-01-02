@@ -3,7 +3,7 @@
 
 use ares_core::{
     LoadedModelFile, ModelFileDecisions, ModelUnitScale, finish_model_file, read_model_file,
-    read_model_file_geometry, read_step_geometry, read_three_mf_geometry,
+    read_model_file_geometry, read_step_geometry_from_meshes, read_three_mf_geometry,
 };
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
@@ -91,10 +91,12 @@ struct StepGeometryJson {
     split_compound: bool,
 }
 
-/// STEP geometry with `StepMeshDialog` options.
+/// STEP geometry from the STEP module's solid meshes with `StepMeshDialog` options.
 #[wasm_bindgen(js_name = readStepGeometry)]
 pub fn read_step_geometry_wasm(
-    input: Vec<u8>,
+    names_json: String,
+    points: Vec<f64>,
+    triangle_counts: Vec<u32>,
     import_json: String,
 ) -> Result<ModelFileHandle, JsValue> {
     let parsed: StepGeometryJson = serde_json::from_str(&import_json)
@@ -104,8 +106,14 @@ pub fn read_step_geometry_wasm(
         angle_deflection: parsed.angle_deflection,
         split_compound: parsed.split_compound,
     };
-    let loaded =
-        read_step_geometry(&input, &parsed.filename, options).map_err(crate::plater::js_error)?;
+    options
+        .validate()
+        .map_err(ares_core::SliceError::from)
+        .map_err(crate::plater::js_error)?;
+    let meshes = crate::step_data::step_meshes(&names_json, &points, &triangle_counts)
+        .map_err(crate::plater::js_error)?;
+    let loaded = read_step_geometry_from_meshes(meshes, &parsed.filename)
+        .map_err(crate::plater::js_error)?;
     Ok(ModelFileHandle {
         loaded: Some(loaded),
         filename: parsed.filename,
@@ -190,6 +198,7 @@ impl ModelFileHandle {
                 filament_slots: None,
                 model_file: Some(info),
                 plate_rule_values: std::collections::BTreeMap::new(),
+                calibration_edits: None,
             },
         )
         .map_err(crate::plater::js_error)

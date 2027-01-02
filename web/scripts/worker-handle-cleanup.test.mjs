@@ -50,7 +50,9 @@ describe("WASM handle cleanup on overwrite and exception unwind", () => {
       viewTypes: () => [],
     }));
 
-    const { handlePlaterSource } = await import("../packages/ares-wasm-js/src/workerPlaterSource.ts");
+    const { handlePlaterSource, handleStepPlaterSource } = await import(
+      "../packages/ares-wasm-js/src/workerPlaterSource.ts"
+    );
     const { importArchive } = await import("../packages/ares-wasm-js/src/archiveImport.ts");
     const { handleProjectSession } = await import("../packages/ares-wasm-js/src/workerProjectSession.ts");
     const { sceneResult } = await import("../packages/ares-wasm-js/src/workerScene.ts");
@@ -64,8 +66,9 @@ describe("WASM handle cleanup on overwrite and exception unwind", () => {
       sessions,
       catalogs,
     );
-    handlePlaterSource(
+    handleStepPlaterSource(
       { id: 2, kind: "platerCreateFromStep", sessionId: 5, input: new Uint8Array(0), stepImport: "{}" },
+      { namesJson: "[]", points: new Float64Array(0), triangles: new Uint32Array(0) },
       sessions,
       catalogs,
     );

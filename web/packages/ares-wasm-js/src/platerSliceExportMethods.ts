@@ -27,7 +27,10 @@ export class PlaterSliceExportMethods extends PlaterFileExportMethods {
     overrides: Record<string, string | string[]> = {},
     onStatus?: (status: SlicingStatus) => void,
   ): Promise<SliceResult> {
-    return this.request(worker.sliceRequest(this.sessionId, plate, overrides), onStatus) as Promise<SliceResult>;
+    return this.request(
+      worker.sliceRequest("platerSlice", this.sessionId, plate, overrides),
+      onStatus,
+    ) as Promise<SliceResult>;
   }
 
   /** Slices `options.plate` like `AresSlicer.sliceWithProfiles` and reports status in order. */
@@ -37,8 +40,8 @@ export class PlaterSliceExportMethods extends PlaterFileExportMethods {
     options: ProfileSliceOptions,
     onStatus?: (status: SlicingStatus) => void,
   ): Promise<SliceResult> {
-    const request = worker.presetRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
-    return this.request({ ...request, plate: options.plate }, onStatus) as Promise<SliceResult>;
+    const request = worker.profileSliceRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
+    return this.request(request, onStatus) as Promise<SliceResult>;
   }
 
   /** Window STL export (`Plater::export_stl`): null targets exports all objects. */
@@ -53,6 +56,22 @@ export class PlaterSliceExportMethods extends PlaterFileExportMethods {
       targetsJson: targets === null ? null : JSON.stringify(targets),
       selectionJson: selection === null ? null : JSON.stringify(selection),
       multiStls,
+    })) as WindowStlExportResult;
+  }
+  /** Window DRC export (`Plater::export_stl` with `FT_DRC`): null targets exports all objects. */
+  async exportDrc(
+    targets: readonly WindowStlTarget[] | null,
+    multiDrcs = false,
+    selection: readonly WindowStlTarget[] | null = targets,
+    bits = 0,
+  ): Promise<WindowStlExportResult> {
+    return (await this.request({
+      kind: "platerExportDrc",
+      sessionId: this.sessionId,
+      targetsJson: targets === null ? null : JSON.stringify(targets),
+      selectionJson: selection === null ? null : JSON.stringify(selection),
+      multiDrcs,
+      bits,
     })) as WindowStlExportResult;
   }
   /** Saves the edited scene with the project's own presets. */

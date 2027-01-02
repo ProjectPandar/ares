@@ -46,7 +46,7 @@ impl Collection {
             filament_id: String::new(),
             config: PresetConfig::defaults(kind)?,
         }];
-        for position in catalog.selectable_positions(kind) {
+        for &position in catalog.selectable_positions(kind) {
             if let Some(record) = loaded_record(catalog, kind, position)? {
                 records.push(record);
             }
@@ -272,7 +272,9 @@ impl Collection {
         } else {
             &original
         };
-        let basename = filename.rsplit(['/', '\\']).next().unwrap_or(filename);
+        let basename = filename
+            .and_then(|name| name.rsplit(['/', '\\']).next())
+            .unwrap_or(filename.unwrap_or(""));
         let mut suffix = 0;
         loop {
             let number = if suffix == 0 {

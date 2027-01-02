@@ -16,6 +16,8 @@ pub struct CliInspectOptions<'a> {
     pub preloaded: Option<Project>,
     pub clone_objects: &'a [i32],
     pub load_filament_ids: &'a [i32],
+    pub repetitions: i32,
+    pub plate: Option<u32>,
 }
 
 /// Loads one or more direct inputs for CLI inspection without slicing them:
@@ -218,7 +220,17 @@ fn build_inspect_project(
         &project.documents().project_settings_raw,
         true,
     )?;
-    project.apply_cli_saved_transforms(None, options.transforms)?;
+    let plate = options.plate.filter(|_| project.documents().bbl_family_3mf);
+    if !options.transforms.is_empty() {
+        project.apply_cli_saved_transforms_checked(plate, options.transforms)?;
+    }
+    if !options
+        .transforms
+        .iter()
+        .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
+    {
+        project.admit_cli_repetitions(options.repetitions, plate)?;
+    }
     if options.orient.is_some() {
         crate::plater::apply_cli_orientation(&mut project, None, options.orient)?;
     }

@@ -1,0 +1,77 @@
+.daily-tips {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(450px, calc(100% - 24px));
+  height: min(510px, calc(100% - 24px));
+  z-index: 5;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.daily-tips-title {
+  cursor: move;
+  touch-action: none;
+}
+.daily-tip {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 0;
+  padding: 0 var(--dialog-padding) 12px;
+}
+.daily-tip-text {
+  overflow: auto;
+}
+.daily-tip-text > :first-child {
+  margin-top: 0;
+}
+.daily-tip-pages {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.daily-tip-pages button {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.daily-tip-text strong,
+.daily-tip-text em {
+  color: var(--accent);
+  font-style: normal;
+}
+.daily-tip-text a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.daily-tip-text a:hover,
+.daily-tip-text a:focus {
+  text-decoration: underline;
+}
+.daily-tip-pages {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.daily-tip-pages button {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: inherit;
+}
+.daily-tip-pages button:hover {
+  color: var(--accent);
+}
+@media (pointer: coarse) {
+  .daily-tip-pages button {
+    width: 44px;
+    height: 44px;
+  }
+}

@@ -1,3 +1,4 @@
+import { deleteSelection } from "../state/clipboard";
 import { instanceEdits } from "./instanceEdits";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -21,13 +22,19 @@ import { FilamentAssignment } from "./FilamentAssignment";
 import { ObjectFlushOptions } from "./ObjectFlushOptions";
 import { ObjectMenuAlignDistribute } from "./ObjectMenuAlignDistribute";
 import { ObjectMenuFillBed } from "./ObjectMenuFillBed";
+import { ObjectMenuSeparateInstances } from "./ObjectMenuSeparateInstances";
 import { DropItem, VolumeDropItems, useDropMenu } from "./ObjectMenuDrop";
 import { ObjectMenuSplit } from "./ObjectMenuSplit";
 import { ObjectMenuVolumes } from "./ObjectMenuVolumes";
 import { FixModelMenuItem } from "./FixModelMenu";
 import { SimplifyMenuItem } from "./SimplifyMenuItem";
+import { SmoothMeshMenuItem } from "./SmoothMeshMenuItem";
 import { ObjectMenuParameterTable } from "./ObjectMenuParameterTable";
+import { ObjectMenuProcessSettings } from "./ObjectMenuProcessSettings";
+import { ObjectMenuMore } from "./ObjectMenuMore";
 import { shortcutAria } from "../shortcuts/labels";
+import { requestEmbossOpen } from "../state/embossController";
+import { requestSvgOpen } from "../state/svgController";
 /** MenuFactory::append_menu_item_transform's mirror items (GUI_Factories.cpp:1353-1363). */
 const MIRROR = [
   { label: "Along X Axis", tooltip: "Mirror along the X axis" },
@@ -91,6 +98,16 @@ export function ObjectMenu({
   );
   const parts = partsSelection(scene ?? null, targets);
   const singleTarget = targets.length === 1 ? targets[0] : null;
+  const replaceVolume =
+    volume !== undefined
+      ? (sceneObjects?.[object]?.volumes.findIndex(({ id }) => id === volume) ?? -1)
+      : (sceneObjects?.[object]?.volumes.length ?? 0) === 1
+        ? 0
+        : -1;
+  const replaceTarget =
+    singleTarget && object >= 0 && sceneObjects?.[object]?.isCut !== true && replaceVolume >= 0
+      ? { object, volume: replaceVolume }
+      : null;
   // Whole-object multi-selection, as object indices, for the multi-selection
   // menu's Center (GUI_Factories.cpp:2224); volume/instance targets keep the
   // single-target menu only (deferred volume mode).
@@ -122,6 +139,27 @@ export function ObjectMenu({
   // Flush Options is the object menu's (GUI_Factories.cpp:2134), for one whole object the core shows it for.
   const wholeObject = volume === undefined && instance === undefined && targets.length === 1 && object >= 0;
   const [flush, setFlush] = useState<{ object: number; shown: boolean } | null>(null);
+  const [isTextVolume, setIsTextVolume] = useState(false);
+  const [isSvgVolume, setIsSvgVolume] = useState(false);
+  const editVolume =
+    volume ?? (sceneObjects?.[object]?.volumes.length === 1 ? sceneObjects[object].volumes[0]?.id : undefined);
+  useEffect(() => {
+    if (editVolume === undefined || object < 0 || !plater || !sceneObjects?.[object]) return;
+    const volumeIndex = sceneObjects[object].volumes.findIndex(({ id }) => id === editVolume);
+    if (volumeIndex < 0) return;
+    let stale = false;
+    void plater
+      .textVolumeSettings(object, volumeIndex)
+      .then((settings) => !stale && setIsTextVolume(settings !== null))
+      .catch(() => !stale && setIsTextVolume(false));
+    void plater
+      .svgVolumeSettings(object, volumeIndex)
+      .then((settings) => !stale && setIsSvgVolume(settings !== null))
+      .catch(() => !stale && setIsSvgVolume(false));
+    return () => {
+      stale = true;
+    };
+  }, [plater, sceneObjects, object, editVolume]);
   useEffect(() => {
     if (!wholeObject || !plater) return;
     let stale = false;
@@ -192,8 +230,33 @@ export function ObjectMenu({
           Rename
         </button>
       )}
+      {editVolume !== undefined && isTextVolume && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            requestEmbossOpen();
+          }}
+        >
+          Edit text
+        </button>
+      )}
+      {editVolume !== undefined && isSvgVolume && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            requestSvgOpen();
+          }}
+        >
+          Edit SVG
+        </button>
+      )}
       <FilamentAssignment targets={targets} onClose={onClose} />
       <ObjectMenuVolumes targets={targets} volume={volume} objectId={objectId} disabled={busy} onClose={onClose} />
+      {volume !== undefined && <ObjectMenuProcessSettings selection={targets} disabled={busy} onClose={onClose} />}
       {wholeObject && flush?.object === object && flush.shown && (
         <ObjectFlushOptions object={object} onClose={onClose} />
       )}
@@ -226,7 +289,6 @@ export function ObjectMenu({
           >
             Clone
           </button>
-          <ObjectMenuParameterTable {...{ objectId, volume, disabled: slicing || targets.length !== 1, onClose }} />
           {/* MenuFactory::append_menu_item_delete (GUI_Factories.cpp:584-595). */}
           <button
             type="button"
@@ -274,6 +336,13 @@ export function ObjectMenu({
             object={object}
             instance={instance ?? 0}
             disabled={busy || object < 0 || !edits.add || sceneObjects?.[object]?.isCut === true}
+            onClose={onClose}
+          />
+          <ObjectMenuSeparateInstances
+            object={object}
+            objectId={objectId}
+            targets={targets}
+            disabled={slicing || busy}
             onClose={onClose}
           />
           <div className="context-menu-label" role="presentation">
@@ -353,6 +422,8 @@ export function ObjectMenu({
           >
             Auto Drop
           </button>
+          <ObjectMenuProcessSettings selection={targets} disabled={busy} onClose={onClose} />
+          <ObjectMenuParameterTable {...{ objectId, volume, disabled: slicing || targets.length !== 1, onClose }} />
         </>
       )}
       {drop.allVolumes && (
@@ -365,6 +436,9 @@ export function ObjectMenu({
           autoDrop={drop.volumeAutoDrop}
         />
       )}
+      {volume === undefined && targets.length > 1 && multiObjects.length <= 1 && (
+        <ObjectMenuProcessSettings selection={targets} disabled={busy} onClose={onClose} />
+      )}
       {parts && multiObjects.length <= 1 && (
         <ObjectMenuAlignDistribute parts={parts} slicing={busy} onClose={onClose} />
       )}
@@ -372,6 +446,7 @@ export function ObjectMenu({
         <>
           <ObjectMenuSplit target={singleTarget} disabled={busy} onClose={onClose} />
           <SimplifyMenuItem objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
+          <SmoothMeshMenuItem objectId={objectId} volume={volume} disabled={busy} onClose={onClose} />
         </>
       )}
       <FixModelMenuItem
@@ -448,6 +523,7 @@ export function ObjectMenu({
           >
             Auto Drop
           </button>
+          <ObjectMenuProcessSettings selection={targets} disabled={busy} onClose={onClose} />
           <ObjectMenuAlignDistribute
             objects={multiObjects}
             instanceCount={multiInstanceCount}
@@ -455,8 +531,34 @@ export function ObjectMenu({
             slicing={slicing}
             onClose={onClose}
           />
+          <button
+            type="button"
+            role="menuitem"
+            title="Delete the selected objects"
+            disabled={slicing}
+            onClick={() => {
+              onClose();
+              void deleteSelection("canvas");
+            }}
+          >
+            Delete
+          </button>
         </>
       )}
+      {replaceTarget && (
+        <ObjectMenuMore object={replaceTarget.object} volume={replaceTarget.volume} disabled={busy} onClose={onClose} />
+      )}
+      {volume === undefined &&
+        targets.length > 1 &&
+        targets.every((item) => item.object === objectId && item.volume === undefined) && (
+          <ObjectMenuSeparateInstances
+            object={object}
+            objectId={objectId}
+            targets={targets}
+            disabled={slicing || busy}
+            onClose={onClose}
+          />
+        )}
       {volume === undefined && (
         <ObjectMenuStlExport targets={targets} busy={busy} onClose={onClose} multiple={targets.length > 1} />
       )}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -79,6 +79,23 @@ test("unchanged release resources build and expose Snapmaker U1 multi-bed suppor
   });
 });
 
+const templateIndex = {
+  name: "Template",
+  machine_model_list: [],
+  machine_list: [],
+  process_list: [{ sub_path: "process/template.json" }],
+  filament_list: [],
+};
+const templateDocument = { type: "process", name: "Template", version: "2.5.0" };
+function writeTemplate(source) {
+  mkdirSync(join(source, "resources/profiles_template/Template/process"), { recursive: true });
+  writeFileSync(join(source, "resources/profiles_template/Template.json"), JSON.stringify(templateIndex));
+  writeFileSync(
+    join(source, "resources/profiles_template/Template/process/template.json"),
+    JSON.stringify(templateDocument),
+  );
+}
+
 async function controlled(name, prefix, succeeds) {
   const root = workspace(name);
   const source = join(root, "source");
@@ -100,6 +117,7 @@ async function controlled(name, prefix, succeeds) {
     { flag: "wx" },
   );
   writeFileSync(join(source, "resources/profiles/Fixture/process/fixture.json"), bytes, { flag: "wx" });
+  writeTemplate(source);
   execFileSync("git", ["init", "--quiet"], { cwd: source });
   execFileSync("git", ["add", "resources"], { cwd: source });
   execFileSync(
@@ -141,6 +159,9 @@ async function controlled(name, prefix, succeeds) {
   const vendor = await catalog.loadVendor("Fixture");
   assert.deepEqual(vendor.index, index);
   assert.deepEqual(vendor.files["process/fixture.json"], document);
+  const template = await catalog.loadVendor("Template");
+  assert.deepEqual(template.index, templateIndex);
+  assert.deepEqual(template.files["process/template.json"], templateDocument);
   save(join(root, "PARSED-VENDOR.json"), vendor);
 }
 
@@ -157,3 +178,62 @@ for (const [name, prefix] of [
 ]) {
   test(name + " prefix is rejected", () => controlled(name, prefix, false));
 }
+
+test("referenced bed files and bed-type SVG parts are copied, missing references skipped", async () => {
+  const root = workspace("bed-assets");
+  const source = join(root, "source");
+  const vendor = join(source, "resources/profiles/Fixture");
+  mkdirSync(join(vendor, "machine"), { recursive: true });
+  mkdirSync(join(source, "resources/images"), { recursive: true });
+  const index = {
+    name: "Fixture",
+    machine_model_list: [{ name: "Model", sub_path: "machine/model.json" }],
+    machine_list: [{ sub_path: "machine/fdm.json" }],
+  };
+  writeFileSync(join(source, "resources/profiles/Fixture.json"), JSON.stringify(index));
+  writeFileSync(
+    join(vendor, "machine/model.json"),
+    JSON.stringify({ name: "Model", nozzle_diameter: "0.4", bed_model: "bed.stl", bed_texture: "logo.svg" }),
+  );
+  writeFileSync(
+    join(vendor, "machine/fdm.json"),
+    JSON.stringify({ type: "machine", name: "fdm", bed_model: "bed.stl", bed_texture: "missing.svg" }),
+  );
+  writeFileSync(join(vendor, "bed.stl"), "solid bed\nendsolid bed\n");
+  writeFileSync(join(vendor, "logo.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  writeFileSync(join(source, "resources/images/bbl_bed_test.svg"), "<svg/>");
+  writeFileSync(join(source, "resources/images/orca_bed_pct_left.svg"), "<svg/>");
+  writeFileSync(join(source, "resources/images/other.svg"), "<svg/>");
+  writeTemplate(source);
+  execFileSync("git", ["init", "--quiet"], { cwd: source });
+  execFileSync("git", ["add", "resources"], { cwd: source });
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "user.name=Profile fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "--quiet",
+      "--no-gpg-sign",
+      "-m",
+      "test: bed assets",
+    ],
+    { cwd: source },
+  );
+  const result = build(root, source, "synthetic bed asset fixture");
+  assert.equal(result.status, 0, result.stderr.toString("utf8"));
+  const dist = join(root, "package/dist");
+  assert.equal(readFileSync(join(dist, "files/Fixture/bed.stl"), "utf8"), "solid bed\nendsolid bed\n");
+  assert.equal(readFileSync(join(dist, "files/Fixture/logo.svg"), "utf8"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  assert.equal(readFileSync(join(dist, "files/images/bbl_bed_test.svg"), "utf8"), "<svg/>");
+  assert.equal(readFileSync(join(dist, "files/images/orca_bed_pct_left.svg"), "utf8"), "<svg/>");
+  assert.equal(existsSync(join(dist, "files/Fixture/missing.svg")), false);
+  assert.equal(existsSync(join(dist, "files/images/other.svg")), false);
+  const catalog = await import(pathToFileURL(join(dist, "index.js")));
+  assert.equal(typeof catalog.loadVendorAsset, "function");
+  assert.equal(typeof catalog.loadBedTypeAsset, "function");
+});

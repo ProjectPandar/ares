@@ -13,19 +13,20 @@ parallel = ["dep:rayon"]
 crc32fast = "=1.5.0"
 miniz_oxide = "=0.8.9"
 num-traits = "=0.2.19"
+ares-cad = { workspace = true }
 boostvoronoi = { workspace = true }
-cadmpeg-codec-step = { workspace = true }
-cadmpeg-core = { workspace = true }
-cadmpeg-ir = { workspace = true }
-cadmpeg-tessellate = { workspace = true }
+manifold-rust = { workspace = true }
 draco-core = { workspace = true }
 quick-xml = { workspace = true }
 regex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 zip = { workspace = true }
+postcard = { workspace = true }
 md-5 = { workspace = true }
 web-time = "=1.1.0"
+ttf-parser = "=0.25.1"
+smallvec = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rayon = { workspace = true, optional = true }
@@ -52,8 +53,32 @@ name = "arrange"
 path = "tests/arrange/main.rs"
 
 [[test]]
+name = "preset_export"
+path = "tests/preset_export.rs"
+
+[[test]]
+name = "bed_assets"
+path = "tests/bed_assets.rs"
+
+[[test]]
+name = "bed_parts"
+path = "tests/bed_parts.rs"
+
+[[test]]
+name = "plater_move_plate"
+path = "tests/plater_move_plate.rs"
+
+[[test]]
+name = "imex_plate_modes"
+path = "tests/imex_plate_modes.rs"
+
+[[test]]
 name = "fix_model"
 path = "tests/fix_model.rs"
+
+[[test]]
+name = "texture_import"
+path = "tests/texture_import.rs"
 
 [[test]]
 name = "split_painting"
@@ -72,6 +97,14 @@ name = "window_sliced_custom_gcode"
 path = "tests/window_sliced_custom_gcode.rs"
 
 [[test]]
+name = "window_sliced_auxiliaries"
+path = "tests/window_sliced_auxiliaries.rs"
+
+[[test]]
+name = "window_export_filename"
+path = "tests/window_export_filename.rs"
+
+[[test]]
 name = "settings_search"
 path = "tests/settings_search.rs"
 
@@ -84,5 +117,41 @@ name = "object_table"
 path = "tests/object_table.rs"
 
 [[test]]
+name = "vendor_bundle_from_marker"
+path = "tests/vendor_bundle_from_marker.rs"
+
+[[test]]
 name = "hidden_gcode_flavors"
 path = "tests/hidden_gcode_flavors.rs"
+
+[[test]]
+name = "user_filament_rules"
+path = "tests/user_filament_rules.rs"
+
+[[test]]
+name = "bed_shape"
+path = "tests/bed_shape.rs"
+
+[[test]]
+name = "project_preset_warning"
+path = "tests/project_preset_warning.rs"
+
+[[test]]
+name = "project_repeated_instance_labels"
+path = "tests/project_repeated_instance_labels.rs"
+
+[[test]]
+name = "cut_section"
+path = "tests/cut_section.rs"
+
+[[test]]
+name = "custom_gcode"
+path = "tests/custom_gcode.rs"
+
+[[test]]
+name = "preset_create"
+path = "tests/preset_create.rs"
+
+[[test]]
+name = "preset_create_printer"
+path = "tests/preset_create_printer.rs"

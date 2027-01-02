@@ -1,0 +1,106 @@
+/* GLGizmoMeshBoolean's window sits at the canvas's right, below the toolbar. */
+.popup.mesh-boolean-panel {
+  --width: 340px;
+  left: auto;
+  right: 18px;
+  top: 64px;
+  transform: none;
+  width: 340px;
+
+  & .mesh-boolean-tabs {
+    display: flex;
+    margin-bottom: 8px;
+  }
+
+  & .mesh-boolean-tabs button {
+    flex: 1;
+    min-height: 26px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 12px;
+  }
+
+  & .mesh-boolean-tabs button + button {
+    border-left: 0;
+  }
+
+  & .mesh-boolean-tabs button.selected,
+  & .mesh-boolean-tabs button:hover:not(:disabled) {
+    border-color: var(--accent-fill);
+    background: var(--accent-fill);
+    color: var(--accent-text);
+  }
+
+  & .mesh-boolean-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    margin: 4px 0;
+  }
+
+  & .mesh-boolean-row > span:first-child {
+    flex: 0 0 96px;
+  }
+
+  & .mesh-boolean-select {
+    flex: 0 0 84px;
+    min-height: 24px;
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--text);
+    font-size: 12px;
+  }
+
+  & .mesh-boolean-select.selected,
+  & .mesh-boolean-select:hover:not(:disabled) {
+    border-color: var(--accent-fill);
+    background: var(--accent-fill);
+    color: var(--accent-text);
+  }
+
+  & .mesh-boolean-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+
+  & .mesh-boolean-clear {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-dim);
+    font-size: 15px;
+    line-height: 18px;
+  }
+
+  & .mesh-boolean-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 6px 0;
+    font-size: 12px;
+  }
+
+  & .mesh-boolean-operate {
+    width: auto;
+    min-height: 26px;
+    margin-top: 4px;
+  }
+
+  & .mesh-boolean-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+  }
+}

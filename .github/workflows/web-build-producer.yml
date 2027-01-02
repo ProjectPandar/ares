@@ -60,6 +60,9 @@ jobs:
         if: steps.select.outputs.produce == 'true'
         with:
           tool: wasm-bindgen-cli@0.2.121
+      - name: Setup pinned wasm-opt
+        if: steps.select.outputs.produce == 'true'
+        run: bash scripts/ci/install-wasm-opt.sh
       - name: Clear tree-specific WebAssembly outputs
         if: steps.select.outputs.produce == 'true'
         run: |

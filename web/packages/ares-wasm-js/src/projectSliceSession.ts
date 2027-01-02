@@ -3,7 +3,7 @@ import type { SliceResult } from "./toolpaths.js";
 import type { DirectProjectSliceOptions } from "./types.js";
 
 /** The Worker request channel, as PlaterSession takes it: the internal WorkerClient is not part of the package. */
-type Call = <T>(body: RequestBody) => Promise<T>;
+type Call = <T>(body: RequestBody, signal?: AbortSignal) => Promise<T>;
 
 export interface ProjectSessionSliceResult {
   output: SliceResult;
@@ -34,12 +34,18 @@ export class ProjectSliceSession {
   }
 
   /** Slices with the attachment current when this request starts in the Worker. */
-  slice(overrides: Record<string, string | string[]> = {}): Promise<ProjectSessionSliceResult> {
-    return this.#call({
-      kind: "projectSessionSlice",
-      sessionId: this.#sessionId,
-      overrides: JSON.stringify(overrides),
-    });
+  slice(
+    overrides: Record<string, string | string[]> = {},
+    options?: { signal?: AbortSignal },
+  ): Promise<ProjectSessionSliceResult> {
+    return this.#call(
+      {
+        kind: "projectSessionSlice",
+        sessionId: this.#sessionId,
+        overrides: JSON.stringify(overrides),
+      },
+      options?.signal,
+    );
   }
 
   close(): Promise<void> {

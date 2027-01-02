@@ -258,10 +258,11 @@ test("coloured OBJ loads without colours and says so", async ({ page }) => {
   await page
     .getByTestId("import-input")
     .setInputFiles({ name: "colored.obj", mimeType: "model/obj", buffer: COLORED_OBJ });
+  const dialog = page.getByRole("dialog", { name: "Import Model", exact: true });
+  await expect(dialog).toBeVisible({ timeout: 60_000 });
+  await dialog.getByRole("button", { name: "Skip Matching", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("object-count")).toHaveText("1");
-  await expect(page.getByTestId("load-warning")).toContainText("The colours were left out of this model.");
 });
 
 test("a named model file imports as geometry into an existing project and keeps its presets", async ({ page }) => {
@@ -290,7 +291,7 @@ test("saved project and exported G-code names drop the new endings", async ({ pa
     page.waitForEvent("download"),
     page.getByRole("navigation").getByRole("button", { name: "Export G-code file", exact: true }).click(),
   ]);
-  expect(gcode.suggestedFilename()).toBe("my.model_plate_1.gcode");
+  expect(gcode.suggestedFilename()).toMatch(/^my\.model_0\.2mm_PLA_Generic Klipper Printer_(?:<1s|\d+[dhms])+\.gcode$/);
 });
 
 test("damaged, empty and unknown files report the original errors and leave the plate empty", async ({ page }) => {

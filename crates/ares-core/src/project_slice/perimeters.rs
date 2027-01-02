@@ -37,7 +37,8 @@ pub(super) fn prepare_post_perimeter_inputs<'a>(
     project: impl ProjectBytes<'a>,
     context: &mut crate::SlicerContext,
 ) -> Result<PreparedPostPerimeterInputs, SliceError> {
-    finish_post_perimeter_inputs(prepare_post_compensation(project, context)?)
+    let cancel = context.cancel_token();
+    finish_post_perimeter_inputs(prepare_post_compensation(project, context)?, &cancel)
 }
 
 fn classic_infill_boundary(
@@ -45,6 +46,7 @@ fn classic_infill_boundary(
     context: &mut crate::SlicerContext,
 ) -> Result<classic::PreparedPostClassicInfillBoundary, SliceError> {
     let cancel = context.cancel_token();
+    let calibration = context.calibration.clone();
     let has_classic = prelude.objects.iter().any(|object| {
         object
             .object
@@ -56,12 +58,12 @@ fn classic_infill_boundary(
     });
     if !has_classic {
         cancel.check()?;
-        return classic::finish_arachne_only_infill_boundary(prelude);
+        return classic::finish_arachne_only_infill_boundary(prelude, calibration);
     }
     let top_split = classic::finish_classic_top_split(prelude, &cancel)?;
     let onion = classic::finish_classic_onion(top_split, &cancel)?;
     let hierarchy = classic::finish_classic_hierarchy(onion, &cancel)?;
-    let traversal = classic::finish_classic_traversal(hierarchy, &cancel)?;
+    let traversal = classic::finish_classic_traversal(hierarchy, &cancel, calibration)?;
     let raw_paths = classic::finish_classic_raw_paths(Box::new(traversal), context)?;
     let chained_loops = classic::finish_classic_chained_loops(raw_paths, &cancel)?;
     let entity_collections = classic::finish_classic_entity_collections(chained_loops, &cancel)?;
@@ -145,8 +147,13 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
             .predecessor
             .predecessor
             .object;
-        groups::clip::apply(input, output, prepared.predecessor.scale)?;
-        groups::redistribute::apply(input, output)?;
+        groups::clip::apply(
+            input,
+            output,
+            prepared.predecessor.scale,
+            context.cancel_ref(),
+        )?;
+        groups::redistribute::apply(input, output, context.cancel_ref())?;
     }
     for object_index in 0..prepared.objects.len() {
         super::perimeter_plugin::run(context, &mut prepared, object_index)?;
@@ -156,6 +163,7 @@ pub(super) fn prepare_post_layer_region_perimeters<'a>(
 
 pub(super) fn finish_post_perimeter_inputs(
     prepared: PreparedPostCompensation,
+    cancel: &crate::CancelToken,
 ) -> Result<PreparedPostPerimeterInputs, SliceError> {
     let PreparedPostCompensation {
         project,
@@ -167,6 +175,7 @@ pub(super) fn finish_post_perimeter_inputs(
         reuse_shared,
         loaded,
     } = prepared;
+    let resolved = *resolved;
     if loaded.is_some() {
         return Ok(PreparedPostPerimeterInputs {
             project,
@@ -184,9 +193,9 @@ pub(super) fn finish_post_perimeter_inputs(
     let flows = preflight_perimeter_flows(
         &objects,
         &resolved.objects,
-        initial_layer_width,
-        nozzle_diameters,
+        (initial_layer_width, nozzle_diameters),
         reuse_shared,
+        cancel,
     )?;
     let objects = prepare_perimeter_contexts(
         objects,
@@ -198,6 +207,7 @@ pub(super) fn finish_post_perimeter_inputs(
             scale,
             &resolved.views.full.project.gcode.filament_map.0,
         ),
+        cancel,
     )?;
     Ok(PreparedPostPerimeterInputs {
         project,

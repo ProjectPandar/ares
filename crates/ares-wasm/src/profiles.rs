@@ -20,6 +20,32 @@ pub fn parse_preset_bundle(input: Vec<u8>, filename: String) -> Result<String, J
     parse_preset_bundle_json(&input, &filename).map_err(|error| JsValue::from_str(&error))
 }
 
+#[wasm_bindgen(js_name = parsePresetImport)]
+pub fn parse_preset_import(inputs: js_sys::Array, names_json: String) -> Result<String, JsValue> {
+    let names: Vec<String> = serde_json::from_str(&names_json)
+        .map_err(|error| JsValue::from_str(&format!("invalid import names JSON: {error}")))?;
+    if inputs.length() as usize != names.len() {
+        return Err(JsValue::from_str("each preset input needs a filename"));
+    }
+    let bytes: Vec<Vec<u8>> = inputs
+        .iter()
+        .map(|value| {
+            value
+                .dyn_into::<js_sys::Uint8Array>()
+                .map(|bytes| bytes.to_vec())
+                .map_err(|_| JsValue::from_str("preset inputs must be Uint8Array values"))
+        })
+        .collect::<Result<_, _>>()?;
+    let files: Vec<(&str, &[u8])> = names
+        .iter()
+        .zip(bytes.iter())
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
+    serde_json::to_string(&ares_core::import_preset_files(&files)).map_err(|error| {
+        JsValue::from_str(&format!("preset import result cannot serialize: {error}"))
+    })
+}
+
 pub fn parse_preset_bundle_json(input: &[u8], filename: &str) -> Result<String, String> {
     let bundle = ares_core::parse_preset_bundle(input, filename).map_err(|e| e.to_string())?;
     serde_json::to_string(&bundle)
@@ -187,12 +213,14 @@ pub async fn slice_with_profiles_bytes(
 }
 
 #[wasm_bindgen(js_name = sliceWithProfilesProcessed)]
+#[allow(clippy::too_many_arguments)]
 pub fn slice_with_profiles_processed(
     input: Vec<u8>,
     filename: String,
     catalog: &PresetCatalog,
     selection_json: String,
     options_json: String,
+    cancel: Option<js_sys::SharedArrayBuffer>,
 ) -> Result<crate::SliceOutput, JsValue> {
     let (output, custom_gcodes) =
         crate::poll_ready(slice_with_profiles_processed_with_custom_gcodes_bytes(
@@ -201,6 +229,7 @@ pub fn slice_with_profiles_processed(
             catalog.catalog_json(),
             &selection_json,
             &options_json,
+            cancel,
         ))
         .map_err(SliceFailure::from)
         .and_then(|res| res)
@@ -208,12 +237,14 @@ pub fn slice_with_profiles_processed(
     Ok(crate::SliceOutput::from_processed(output).with_custom_gcodes(&custom_gcodes))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn slice_with_profiles_processed_with_custom_gcodes_bytes(
     input: Vec<u8>,
     filename: &str,
     catalog_json: &str,
     selection_json: &str,
     options_json: &str,
+    cancel: Option<js_sys::SharedArrayBuffer>,
 ) -> Result<
     (
         ares_core::gcode_processor::ProcessedGCode,
@@ -236,11 +267,14 @@ async fn slice_with_profiles_processed_with_custom_gcodes_bytes(
         input,
         request,
         ares_core::GenerationMetadata::default(),
-        SlicerContext::new(options.seed)
-            .with_gui_path_conflict_check()
-            .with_render_thumbnails(options.render_thumbnails)
-            .with_allow_mix_temp(options.allow_mix_temp)
-            .with_validation_warning(&mut collect),
+        crate::status::with_cancel(
+            SlicerContext::new(options.seed)
+                .with_gui_path_conflict_check()
+                .with_render_thumbnails(options.render_thumbnails)
+                .with_allow_mix_temp(options.allow_mix_temp)
+                .with_validation_warning(&mut collect),
+            cancel,
+        ),
     )
     .await
     .map_err(|error| collected.failure(error))

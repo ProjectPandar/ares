@@ -6,6 +6,7 @@ import { pickProjectDrop, projectDropDialog } from "./projectDrop";
 import { unzipSync, zipSync } from "fflate";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { chooseHeldGeometryPreset, openHeldGeometryWithPresets } from "./heldGeometryPresets";
+import { importPresets } from "./importPresets";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = `${root}target/web-e2e/three-mf-import/`;
@@ -251,7 +252,7 @@ test("File Import offers project and geometry on an occupied plate and Cancel pr
   await page.getByTestId("import-input").setInputFiles(`${root}tests/parity/cube10.stl`);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice");
   const object = page.getByRole("treeitem").filter({ hasText: "cube10" });
-  await object.click();
+  // The imported STL is selected on load (Plater.cpp:10272-10290).
   await expect(object).toHaveAttribute("aria-selected", "true");
 
   await chooseImportFile(page, "tests/parity/arachne/default-prisms.3mf");
@@ -296,7 +297,8 @@ test("normal import opens a generated configless 3MF with selected presets", asy
       filament_diameter: [1.75],
     },
   ].map((profile) => ({ ...profile, version: "2.5.0.0" }));
-  await page.getByTestId("preset-import-input").setInputFiles(
+  await importPresets(
+    page,
     profiles.map((profile) => ({
       name: `${profile.name}.json`,
       mimeType: "application/json",

@@ -42,7 +42,7 @@ pub(in crate::project_slice) fn snapshot(
     if context.capture_slicedata
         && let Some(sliced_plate) = target.as_deref_mut()
     {
-        let objects = capture(ordered)?;
+        let objects = capture(ordered, context.cancel_ref())?;
         sliced_plate.set_slicedata(objects);
     }
     Ok(())

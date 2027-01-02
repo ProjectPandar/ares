@@ -10,6 +10,8 @@ use crate::runner::OrcaRunner;
 
 /// Two 10 mm cubes on an Ender-3: object 2 with two instances, object 3 with one.
 const CUBES: &str = "tests/parity/byobject-perobject-multi-copy-brim/combined-brim.3mf";
+/// One object with three parts (part 1 at the object origin).
+const THREE_PARTS: &str = "tests/parity/belt-placement/ir3-v2-multipart-three-parts-one-slot.3mf";
 
 #[test]
 fn plater_delete_instance_export_loads_and_slices_like_native() {
@@ -53,4 +55,12 @@ fn assert_export_like_native(label: &str, session: &PlaterSession, plate: u32) {
         ))
         .unwrap();
     crate::golden::compare_ordered_bytes_generator_only(&native.reference, &actual).unwrap();
+}
+
+#[test]
+fn plater_delete_two_volumes_export_slices_like_native() {
+    let mut session = load(THREE_PARTS);
+    session.delete_volume(0, 2).unwrap();
+    session.delete_volume(0, 0).unwrap();
+    assert_export_like_native("delete-two-volumes", &session, 1);
 }

@@ -183,7 +183,6 @@ test("moved, rotated, scaled and pasted objects keep their state and undo across
 
 test("a cut and an opened painted object keep their parts and paint across preset changes", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.addInitScript(installReplyHold, "platerScene");
   await seed(page);
   await page.getByTestId("import-input").setInputFiles(CUBE);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
@@ -200,11 +199,9 @@ test("a cut and an opened painted object keep their parts and paint across prese
   await expectKept(page, cut);
 
   await openPainted(page);
-  await holdReplies(page);
   await pickPrinter(page, "Bambu Lab P1S");
-  await expect.poll(() => heldReplies(page), { timeout: 60_000 }).toBeGreaterThan(0);
-  await releaseReplies(page);
-  await expect.poll(() => bedPolygon(page)).toEqual(SQUARE(256));
+  // The printer's one filament slot reaches the session after its bed; the paint with filament 2 no longer counts then.
+  await expect.poll(async () => (await objectsOf(page)).map((object) => object.usedFilaments)).toEqual([[1]]);
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
   const painted = await objectsOf(page);
   expect(painted.some((object) => Object.values(object.painted).some(Boolean))).toBe(true);

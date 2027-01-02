@@ -6,6 +6,7 @@
 
 mod folding;
 mod fuzzy;
+pub(crate) use folding::fold_utf8_to_ascii;
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

@@ -153,7 +153,7 @@ impl PostCompensationPrintObject {
 
 pub(super) struct PreparedPostCompensation {
     pub(super) project: Project,
-    pub(super) resolved: BoundedResolvedProjectConfig,
+    pub(super) resolved: Box<BoundedResolvedProjectConfig>,
     pub(super) config_block: Option<Vec<u8>>,
     pub(super) scale: CoordinateScale,
     pub(super) objects: Vec<PostCompensationPrintObject>,

@@ -155,9 +155,6 @@ pub(in crate::project::export) fn from_saved_selection(
 
 /// The highest id that the build items of all plates restore (`bbs_3mf.cpp:4400-4406`).
 pub(in crate::project::export) fn backup_id_floor(project: &crate::Project) -> i64 {
-    if !project.documents().bbl_family_3mf {
-        return 0;
-    }
     let ids = project
         .objects()
         .iter()

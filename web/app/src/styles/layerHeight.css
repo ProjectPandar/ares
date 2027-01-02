@@ -1,34 +1,76 @@
-.layer-height-value {
-  grid-template-columns: minmax(0, 1fr) 3.5rem;
-  align-items: center;
+.popup.layer-height-panel {
+  --width: 380px;
+  position: fixed;
+  transform: none;
+  z-index: 6;
+  overflow: visible;
+
+  & .dialog-body {
+    padding: 10px 12px;
+    display: grid;
+    gap: 8px;
+  }
+
+  & .layer-height-row {
+    display: grid;
+    grid-template-columns: auto 108px minmax(0, 1fr) 64px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  & .layer-height-action {
+    min-width: 78px;
+    justify-content: flex-start;
+  }
+
+  & .layer-height-label {
+    white-space: nowrap;
+  }
+
+  & .layer-height-slider {
+    min-width: 0;
+    width: 100%;
+  }
+
+  & .layer-height-number {
+    width: 64px;
+  }
+
+  & .layer-height-keep {
+    min-height: 0;
+    margin: 0;
+  }
+
+  & .layer-height-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    margin-top: 2px;
+  }
+
+  & .layer-height-reset {
+    margin-left: auto;
+  }
+
+  & .layer-height-done {
+    min-width: 64px;
+  }
 }
 
-.layer-height-value > label {
-  grid-column: 1 / -1;
-  font-weight: 550;
-}
-
-.layer-height-brush-layout {
-  display: grid;
-  grid-template-columns: 3.25rem minmax(0, 1fr);
-  gap: 0.75rem;
-  padding-block: 0.75rem;
-  border-block-start: 1px solid var(--border);
-}
-
-.layer-height-brush {
-  position: relative;
-  height: 10rem;
+.layer-height-bar {
+  position: fixed;
+  z-index: 5;
   overflow: hidden;
-  border-radius: 6px;
-  outline: 1px solid var(--border);
   background: var(--field);
+  border-left: 1px solid var(--border);
   cursor: crosshair;
   touch-action: none;
   user-select: none;
 }
 
-.layer-height-brush canvas {
+.layer-height-bar canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -36,7 +78,7 @@
   pointer-events: none;
 }
 
-.layer-height-brush svg {
+.layer-height-bar svg {
   position: relative;
   display: block;
   width: 100%;
@@ -44,51 +86,65 @@
   pointer-events: none;
 }
 
-.layer-height-brush line,
-.layer-height-brush polyline {
+.layer-height-bar line,
+.layer-height-bar polyline {
   fill: none;
   vector-effect: non-scaling-stroke;
 }
 
-.layer-height-brush line {
-  stroke: var(--text-dim);
+.layer-height-bar line {
+  stroke: #000;
   stroke-dasharray: 2 2;
+  stroke-width: 1px;
 }
 
-.layer-height-brush polyline {
-  stroke: var(--accent-fill);
-  stroke-width: 2px;
+.layer-height-bar polyline {
+  stroke: #0000ff;
+  stroke-width: 1.5px;
 }
 
-.layer-height-brush .brush-band {
-  fill: var(--accent-soft);
+.layer-height-bar .brush-band {
+  fill: #ffff00;
+  fill-opacity: 0.35;
 }
 
-.layer-height-brush-help {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-content: start;
-  gap: 0.25rem 0.5rem;
-}
-
-.layer-height-brush-help output {
+.layer-height-tooltip {
+  position: fixed;
+  z-index: 30;
+  padding: 2px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
-.layer-height-brush-help span,
-.layer-height-brush-help dl {
-  grid-column: 1 / -1;
+@media (max-width: 640px) {
+  .popup.layer-height-panel {
+    --width: 340px;
+    left: 8px !important;
+    width: min(340px, calc(100vw - 16px));
+  }
+  .popup.layer-height-panel .layer-height-row {
+    grid-template-columns: auto 92px minmax(0, 1fr) 60px;
+  }
 }
 
-.layer-height-brush-help dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.25rem 0.5rem;
-  margin: 0.5rem 0 0;
-}
-
-.layer-height-brush-help dd {
-  min-width: 0;
-  margin: 0;
-  color: var(--text-dim);
+@media (pointer: coarse) {
+  .popup.layer-height-panel .button,
+  .popup.layer-height-panel input[type="number"],
+  .popup.layer-height-panel input[type="range"],
+  .popup.layer-height-panel .check {
+    min-height: 44px;
+  }
+  .popup.layer-height-panel .shortcut-help-button {
+    width: 44px;
+    height: 44px;
+  }
+  .popup.layer-height-panel .layer-height-number {
+    width: 68px;
+    font-size: 16px;
+  }
 }

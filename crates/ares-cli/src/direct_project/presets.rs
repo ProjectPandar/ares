@@ -1,18 +1,13 @@
 use std::io;
 use std::path::Path;
 
-use ares_core::{
-    CliPresetProject, LoadSettingsRequest, SliceError, UpwardMachineInput, UpwardMachineSource,
-};
+use ares_core::{CliPresetProject, UpwardMachineInput, UpwardMachineSource};
 
 use crate::{
     args::DirectSliceArgs,
     diagnostics::DiagnosticLog,
-    failure::{
-        CliFailure, mixed_filament_load_failure, preset_stage_failure, slice_error_to_failure,
-    },
+    failure::{CliFailure, slice_error_to_failure},
     native_refresh,
-    preset_sources::{ExportPresets, PresetReadContext, as_load_settings_files},
 };
 
 pub(super) enum ProjectPresets<'a> {
@@ -26,42 +21,6 @@ pub(super) enum ProjectPresets<'a> {
 }
 
 impl ProjectPresets<'_> {
-    fn log_vendors(&self, diagnostics: &mut DiagnosticLog, uptodate: bool) {
-        if let Self::Saved {
-            source,
-            catalog,
-            refresh,
-            ..
-        } = self
-        {
-            diagnostics.project_vendors(
-                source.as_ref(),
-                (&[], &[], None),
-                (refresh.as_deref(), catalog.as_deref(), uptodate),
-                None,
-            );
-        }
-    }
-
-    pub(super) fn invalid_plate(
-        &self,
-        project: Option<(&CliPresetProject, &ares_core::ConfigOverrides)>,
-        diagnostics: &mut DiagnosticLog,
-        ((selection, total), repetitions): ((i32, usize), bool),
-        output: &Path,
-    ) -> Result<Vec<String>, CliFailure> {
-        if let Some((project, overrides)) = project {
-            diagnostics.saved_project_load_diagnostics(project, overrides);
-        }
-        let upward_report = self.upward_report(output)?;
-        if repetitions {
-            diagnostics.repetitions_invalid_plate(selection, total);
-        } else {
-            diagnostics.invalid_plate_selection(selection, total);
-        }
-        Ok(upward_report)
-    }
-
     fn upward_report(&self, output: &Path) -> Result<Vec<String>, CliFailure> {
         let Self::Saved {
             source,
@@ -176,124 +135,4 @@ pub(super) fn load<'a>(
         }
         (settings, filaments) => ProjectPresets::Replace(settings.unwrap_or_default(), filaments),
     })
-}
-
-/// `OrcaSlicer.cpp:2280-3005,4228-4242` run before `:5291-5299` plate selection.
-pub(super) fn admit_invalid_plate(
-    (mut project, presets): (CliPresetProject, ProjectPresets<'_>),
-    refresh: (bool, native_refresh::RefreshInputs<'_>),
-    files: (Option<&[String]>, Option<&[String]>),
-    (diagnostics, output, overrides, refresh_settings): (
-        &mut DiagnosticLog,
-        &Path,
-        &ares_core::ConfigOverrides,
-        Option<&str>,
-    ),
-    (invalid, repetitions): ((i32, usize), bool),
-) -> Result<Vec<String>, CliFailure> {
-    let uptodate = refresh.0;
-    let datadir = refresh.1.datadir;
-    if files == (None, None) {
-        presets.log_vendors(diagnostics, uptodate);
-        diagnostics.saved_project_load_diagnostics(&project, overrides);
-        if let Err(error) = check_embedded(project, &presets, (overrides, uptodate)) {
-            let upward = presets.upward_report(output)?;
-            return Err(match error {
-                SliceError::MixedFilamentInvalid { .. } => {
-                    mixed_filament_load_failure(error, output, upward)
-                }
-                error => slice_error_to_failure(
-                    error,
-                    output,
-                    #[cfg(target_os = "linux")]
-                    0,
-                )
-                .with_upward_report(upward),
-            });
-        }
-        return presets.invalid_plate(None, diagnostics, (invalid, repetitions), output);
-    }
-    let loaded = {
-        let mut ctx = PresetReadContext::new(datadir, output, Some(diagnostics), None);
-        ExportPresets::load(
-            datadir,
-            files.0.unwrap_or_default(),
-            files.1.unwrap_or_default(),
-            &mut ctx,
-        )?
-    };
-    loaded.validate(output)?;
-    let settings = as_load_settings_files(&loaded.settings);
-    let filaments = as_load_settings_files(&loaded.filaments);
-    let (native_refresh, uptodate) = if project.is_cli_bbl_3mf() {
-        native_refresh::load_for_replacement(
-            native_refresh::RefreshInputs {
-                datadir,
-                resources_dir: None,
-                settings: refresh_settings,
-                filaments: None,
-                #[cfg(target_os = "linux")]
-                output,
-            },
-            &mut project,
-            (&settings, &filaments, &loaded.sources),
-            Some(diagnostics),
-        )?
-    } else {
-        (None, false)
-    };
-    let upward = crate::compatible_machine::project_upward(&project, native_refresh.as_ref())?;
-    let request = loaded.request(&settings, &filaments, overrides);
-    let mut refreshed = match project.into_refreshed_project(
-        &request,
-        native_refresh.as_ref(),
-        None,
-        (uptodate, false),
-    ) {
-        Ok(project) => project,
-        Err(error) => {
-            return Err(match error {
-                ares_core::SliceError::MixedFilamentInvalid { .. } => {
-                    mixed_filament_load_failure(error, output, upward)
-                }
-                ares_core::SliceError::MachineSwitchDefaultProcess { .. } => {
-                    preset_stage_failure(error, diagnostics, output).with_upward_report(upward)
-                }
-                error => preset_stage_failure(error, diagnostics, output),
-            });
-        }
-    };
-    for event in refreshed.take_saved_project_load_events() {
-        diagnostics.saved_project_diagnostic(event);
-    }
-    let presets = ProjectPresets::Replace(files.0.unwrap_or_default(), files.1);
-    presets.invalid_plate(None, diagnostics, (invalid, repetitions), output)
-}
-
-/// The mixed-slot and value checks of a project without preset files, after its `--uptodate` refresh.
-fn check_embedded(
-    project: CliPresetProject,
-    presets: &ProjectPresets<'_>,
-    (overrides, uptodate): (&ares_core::ConfigOverrides, bool),
-) -> Result<(), SliceError> {
-    if let ProjectPresets::Saved {
-        refresh: Some(refresh),
-        ..
-    } = presets
-    {
-        let request = LoadSettingsRequest {
-            settings: &[],
-            filaments: &[],
-            loaded_sources: None,
-            overrides,
-        };
-        return project
-            .into_refreshed_project(&request, Some(refresh), None, (uptodate, false))
-            .map(drop);
-    }
-    project.check_mixed_filament_load()?;
-    match project.project() {
-        Some(loaded) => loaded.validate_loaded_config(),
-        None => Ok(()),
-    }
 }

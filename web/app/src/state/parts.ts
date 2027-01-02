@@ -27,6 +27,20 @@ export const CHANGE_TYPES: readonly { label: string; type: PartVolumeType }[] = 
   { label: "Precise Seam", type: "PreciseSeam" },
 ];
 
+/** The part menu's Precise Seam Type entries (`GUI_Factories.cpp:1526-1533`). */
+export const PRECISE_SEAM_TYPES: readonly {
+  label: string;
+  type: PartVolumeType;
+  wire: string;
+}[] = [
+  { label: "Seam Center", type: "PreciseSeamCenter", wire: "precise_seam_center" },
+  { label: "Seam Left", type: "PreciseSeamLeft", wire: "precise_seam_left" },
+  { label: "Seam Right", type: "PreciseSeamRight", wire: "precise_seam_right" },
+  { label: "Seam Enforced", type: "PreciseSeamEnforced", wire: "precise_seam_enforced" },
+  { label: "Seam Blocked", type: "PreciseSeamBlocked", wire: "precise_seam_blocked" },
+  { label: "Seam Neutral", type: "PreciseSeamNeutral", wire: "precise_seam_neutral" },
+];
+
 /** `ObjectList::load_generic_subobject` (`GUI_ObjectList.cpp:2645-2753`). */
 export async function addPart(objectId: number, instance: number, shape: PrimitiveShape, volumeType: PartVolumeType) {
   const { plater, scene, currentPlate } = useApp.getState();

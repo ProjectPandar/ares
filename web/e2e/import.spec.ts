@@ -197,13 +197,10 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   await page.screenshot({ path: `${artifacts}prepare-top.png` });
   // The view cube follows the camera: from the top, its Top face is square to the viewer and painted.
   const views = shownTab(page).getByTestId("view-toolbar");
-  const faceBox = async (face: string) => (await views.locator(`.view-cube-face.${face}`).boundingBox())!;
-  /** How far a face moved or resized on screen since `before`, in px. */
-  const faceShift = async (face: string, before: Awaited<ReturnType<typeof faceBox>>) => {
-    const after = await faceBox(face);
-    return Math.hypot(after.x - before.x, after.y - before.y, after.width - before.width, after.height - before.height);
-  };
-  const top = await faceBox("top");
+  const topFace = views.locator(".view-cube-face.top");
+  /** Every turn of the cube changes the face's transform; some turns leave the box of a square alike. */
+  const topTurn = () => topFace.evaluate((face) => getComputedStyle(face).transform);
+  const top = (await topFace.boundingBox())!;
   expect(Math.abs(top.width - top.height)).toBeLessThan(1);
   expect(top.width).toBeGreaterThan(40);
   expect(
@@ -212,13 +209,14 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   // Dragging the cube orbits the camera like a canvas drag (GLCanvas3D::on_mouse Dragging,
   // Camera::rotate_on_sphere) and turns the cube with it; the press on its Top face selects no view.
   const topFrame = await canvasFingerprint(page);
+  const fromTop = await topTurn();
   const stage = (await views.locator(".view-cube-stage").boundingBox())!;
   await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
   await page.mouse.down();
   await page.mouse.move(stage.x + stage.width / 2 + 60, stage.y + stage.height / 2 + 40, { steps: 6 });
   await page.mouse.up();
   await expect(views.locator("[aria-pressed=true]")).toHaveCount(0);
-  expect(await faceShift("top", top)).toBeGreaterThan(1);
+  expect(await topTurn()).not.toBe(fromTop);
   await expect
     .poll(
       async () =>
@@ -226,13 +224,13 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
     )
     .toBe(true);
   // An orbit on the canvas turns the cube too.
-  const dragged = await faceBox("top");
+  const dragged = await topTurn();
   const canvasBox = (await viewport.locator("canvas").boundingBox())!;
   await page.mouse.move(canvasBox.x + canvasBox.width * 0.8, canvasBox.y + canvasBox.height * 0.3);
   await page.mouse.down();
   await page.mouse.move(canvasBox.x + canvasBox.width * 0.7, canvasBox.y + canvasBox.height * 0.35, { steps: 6 });
   await page.mouse.up();
-  await expect.poll(() => faceShift("top", dragged)).toBeGreaterThan(1);
+  await expect.poll(topTurn).not.toBe(dragged);
   // The view cube turns its Top face to the viewer; its iso corner turns the Front face back.
   const orbited = await canvasFingerprint(page);
   await page.getByRole("button", { name: "Iso view", exact: true }).click();

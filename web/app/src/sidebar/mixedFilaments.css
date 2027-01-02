@@ -32,3 +32,17 @@
   color: inherit;
   cursor: pointer;
 }
+
+@media (max-width: 600px) {
+  .mixed-filament-form {
+    min-width: 0;
+  }
+  .mixed-filament-form .filament-row {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .mixed-filament-form select {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
