@@ -1,6 +1,6 @@
 //! Open cut plane section (`ObjectClipper::render_cut`, `GLGizmosCommon.cpp:313-341`).
 
-use super::super::PlaterSession;
+use super::super::{PlaterSession, SinkingContour};
 use crate::SliceError;
 use crate::geometry::section_cut::{ClippingPlane, SectionCutOptions, cut_mesh};
 
@@ -62,6 +62,47 @@ impl PlaterSession {
             }
         }
         Ok(section)
+    }
+
+    /// The 0.4 mm bed outline of an edited copy (`InstancesHider::on_update`/`render_cut`,
+    /// `GLGizmosCommon.cpp:147-224`): every part, modifiers included, cut at z = -0.001.
+    pub fn edited_bed_outline(
+        &self,
+        object: usize,
+        instance: usize,
+    ) -> Result<Vec<SinkingContour>, SliceError> {
+        self.check(object, instance)?;
+        let plane = ClippingPlane::new([0.0, 0.0, -1.0], f64::from(0.001_f32))?;
+        let source = &self.project.objects()[object];
+        let placed = source.instances()[instance].transform();
+        let mut outlines = Vec::new();
+        for (volume, part) in source.volumes().iter().enumerate() {
+            let rows = *placed.then(part.transform()).as_matrix();
+            let cut = cut_mesh(
+                part.mesh().vertices(),
+                part.mesh().triangles(),
+                rows,
+                plane,
+                SectionCutOptions {
+                    limiting_plane: None,
+                    fill: false,
+                    contour_width: 0.4,
+                },
+            )?;
+            let mut vertices = Vec::new();
+            for island in cut.islands {
+                extend_triangles(&mut vertices, island.contour);
+            }
+            if !vertices.is_empty() {
+                outlines.push(SinkingContour {
+                    object,
+                    volume,
+                    instance,
+                    vertices,
+                });
+            }
+        }
+        Ok(outlines)
     }
 }
 

@@ -226,6 +226,7 @@ export type WorkerRequest =
       coordinates: CoordinateType;
     }
   | { id: number; kind: "platerSinkingContours"; sessionId: number }
+  | { id: number; kind: "platerEditedBedOutline"; sessionId: number; object: number; instance: number }
   | { id: number; kind: "platerTakeCalibrationEdits"; sessionId: number }
   | { id: number; kind: "platerTakeCalibrationNotices"; sessionId: number }
   | { id: number; kind: "platerPrimitiveSizeFields"; sessionId: number; shape: PrimitiveShape }

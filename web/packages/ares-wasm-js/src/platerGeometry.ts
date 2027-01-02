@@ -77,6 +77,12 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
     return (await this.request(request)) as SinkingContour[];
   }
 
+  /** The 0.4 mm bed outline of one edited copy, every part including modifiers. */
+  async editedBedOutline(object: number, instance: number): Promise<SinkingContour[]> {
+    const request = { kind: "platerEditedBedOutline" as const, sessionId: this.sessionId, object, instance };
+    return (await this.request(request)) as SinkingContour[];
+  }
+
   /** Sets one Position coordinate in `coordinates` (the Position fields, `change_position_value`). */
   setPosition(
     object: number,

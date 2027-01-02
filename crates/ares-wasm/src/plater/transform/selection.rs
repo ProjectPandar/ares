@@ -127,24 +127,21 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = sinkingContours)]
     pub fn sinking_contours(&self) -> Result<js_sys::Array, JsValue> {
         let entries = self.session.sinking_contours().map_err(js_error)?;
-        let array = js_sys::Array::new();
-        for entry in entries {
-            let object = js_sys::Object::new();
-            let set = |key: &str, value: &JsValue| {
-                js_sys::Reflect::set(&object, &JsValue::from_str(key), value)
-            };
-            let fail = |value: JsValue| js_error(format!("{value:?}"));
-            set("object", &JsValue::from_f64(entry.object as f64)).map_err(fail)?;
-            set("volume", &JsValue::from_f64(entry.volume as f64)).map_err(fail)?;
-            set("instance", &JsValue::from_f64(entry.instance as f64)).map_err(fail)?;
-            set(
-                "vertices",
-                &js_sys::Float32Array::from(entry.vertices.as_slice()).into(),
-            )
-            .map_err(fail)?;
-            array.push(&object.into());
-        }
-        Ok(array)
+        contour_array(entries)
+    }
+
+    /// The 0.4 mm bed outline of one edited copy, every part including modifiers (`InstancesHider::render_cut`).
+    #[wasm_bindgen(js_name = editedBedOutline)]
+    pub fn edited_bed_outline(
+        &self,
+        object: usize,
+        instance: usize,
+    ) -> Result<js_sys::Array, JsValue> {
+        let entries = self
+            .session
+            .edited_bed_outline(object, instance)
+            .map_err(js_error)?;
+        contour_array(entries)
     }
 
     #[wasm_bindgen(js_name = transformSelection)]
@@ -163,4 +160,27 @@ impl PlaterSession {
             )
             .map_err(js_error)
     }
+}
+
+fn contour_array(
+    entries: Vec<ares_core::plater::SinkingContour>,
+) -> Result<js_sys::Array, JsValue> {
+    let array = js_sys::Array::new();
+    for entry in entries {
+        let object = js_sys::Object::new();
+        let set = |key: &str, value: &JsValue| {
+            js_sys::Reflect::set(&object, &JsValue::from_str(key), value)
+        };
+        let fail = |value: JsValue| js_error(format!("{value:?}"));
+        set("object", &JsValue::from_f64(entry.object as f64)).map_err(fail)?;
+        set("volume", &JsValue::from_f64(entry.volume as f64)).map_err(fail)?;
+        set("instance", &JsValue::from_f64(entry.instance as f64)).map_err(fail)?;
+        set(
+            "vertices",
+            &js_sys::Float32Array::from(entry.vertices.as_slice()).into(),
+        )
+        .map_err(fail)?;
+        array.push(&object.into());
+    }
+    Ok(array)
 }

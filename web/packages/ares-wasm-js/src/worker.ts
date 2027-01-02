@@ -425,6 +425,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         JSON.parse(session(request.sessionId).selectionGeometry(Uint32Array.from(request.keys), request.coordinates)),
         [],
       ];
+    case "platerEditedBedOutline": {
+      const outlines = session(request.sessionId).editedBedOutline(request.object, request.instance) as {
+        object: number;
+        volume: number;
+        instance: number;
+        vertices: Float32Array;
+      }[];
+      return [outlines, outlines.map((entry) => entry.vertices.buffer)];
+    }
     case "platerSinkingContours": {
       const contours = session(request.sessionId).sinkingContours() as {
         object: number;
