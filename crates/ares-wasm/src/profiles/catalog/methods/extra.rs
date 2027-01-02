@@ -82,6 +82,39 @@ impl PresetCatalog {
         Ok(deleted)
     }
 
+    pub fn preset_compatible_value(
+        &self,
+        kind: &str,
+        name: &str,
+        printer: Option<&str>,
+        process: Option<&str>,
+    ) -> Result<bool, String> {
+        let kind = match kind {
+            "machine" | "printer" => ares_core::ProfileKind::Machine,
+            "process" => ares_core::ProfileKind::Process,
+            "filament" => ares_core::ProfileKind::Filament,
+            _ => return Err("unsupported preset kind".to_owned()),
+        };
+        Ok(self.handle.preset_compatible(kind, name, printer, process))
+    }
+
+    pub fn dependency_choices_json(
+        &self,
+        kind: &str,
+        active_printer: Option<&str>,
+    ) -> Result<String, String> {
+        let kind = match kind {
+            "machine" => ares_core::ProfileKind::Machine,
+            "process" => ares_core::ProfileKind::Process,
+            _ => return Err("unsupported dependency preset kind".to_owned()),
+        };
+        let choices = self
+            .handle
+            .dependency_choices(kind, active_printer)
+            .map_err(|error| error.to_string())?;
+        Ok(serde_json::to_string(&choices).expect("dependency choices are preset names"))
+    }
+
     pub fn filter_compatible_json(
         &self,
         printer: &str,

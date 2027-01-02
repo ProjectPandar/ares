@@ -51,8 +51,16 @@ export async function saveFilamentPreset(
     },
     options,
   );
-  if (useApp.getState().presetSelection?.filaments[slot] === name)
-    await updateCompatible(undefined, () => true, "never");
+  if (useApp.getState().presetSelection?.filaments[slot] === name) {
+    const fits = await (
+      await presetCatalog()
+    ).presetCompatible("filament", name, options.active_printer, options.active_process);
+    await updateCompatible(
+      undefined,
+      () => fits || useApp.getState().presetSelection?.filaments[slot] === name,
+      "never",
+    );
+  }
 }
 
 /** Delete a saved user Filament preset and replace its slot with a compatible filament. */

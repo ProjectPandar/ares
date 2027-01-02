@@ -56,6 +56,30 @@ impl PresetCatalog {
             .map_err(|error| JsValue::from_str(&error))
     }
 
+    /// Whether a named preset fits the active printer and process.
+    #[wasm_bindgen(js_name = presetCompatible)]
+    pub fn preset_compatible(
+        &self,
+        kind: &str,
+        name: &str,
+        printer: Option<String>,
+        process: Option<String>,
+    ) -> Result<bool, JsValue> {
+        self.preset_compatible_value(kind, name, printer.as_deref(), process.as_deref())
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
+    /// Dependency dialog choices (`Tab.cpp:8663-8682`) as a JSON array of names.
+    #[wasm_bindgen(js_name = dependencyChoices)]
+    pub fn dependency_choices(
+        &self,
+        kind: &str,
+        active_printer: Option<String>,
+    ) -> Result<String, JsValue> {
+        self.dependency_choices_json(kind, active_printer.as_deref())
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
     #[wasm_bindgen(js_name = filterCompatible)]
     pub fn filter_compatible(
         &self,

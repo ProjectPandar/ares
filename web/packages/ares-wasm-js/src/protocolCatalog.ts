@@ -151,6 +151,22 @@ export type WorkerRequestHead =
       printer: string;
       process: string | undefined;
     }
+  | {
+      id: number;
+      kind: "catalogPresetCompatible";
+      catalogId: number;
+      presetKind: PresetKind;
+      name: string;
+      printer: string | undefined;
+      process: string | undefined;
+    }
+  | {
+      id: number;
+      kind: "catalogDependencyChoices";
+      catalogId: number;
+      presetKind: PresetKind;
+      activePrinter: string | undefined;
+    }
   | { id: number; kind: "catalogPrinters"; catalogId: number }
   | { id: number; kind: "catalogPrinterModels"; catalogId: number }
   | {

@@ -92,6 +92,31 @@ export class PresetCatalog extends PresetCatalogBase {
   }
 
   /**
+   * Dependency dialog choices (`Tab.cpp:8663-8682`): every non-default preset of
+   * the kind in collection order; printers keep the active printer's technology.
+   */
+  async dependencyChoices(kind: PresetKind, activePrinter?: string): Promise<string[]> {
+    return (await this.call({
+      kind: "catalogDependencyChoices",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      activePrinter,
+    })) as string[];
+  }
+
+  /** Whether a named preset fits the active printer and process (`Preset.cpp:771-851`). */
+  async presetCompatible(kind: PresetKind, name: string, printer?: string, process?: string): Promise<boolean> {
+    return (await this.call({
+      kind: "catalogPresetCompatible",
+      catalogId: this.catalogId,
+      presetKind: kind,
+      name,
+      printer,
+      process,
+    })) as boolean;
+  }
+
+  /**
    * Printers a printer combo lists, in collection order with the vendors'
    * printers first and imported ones (`vendor` "user") last. Printers with
    * `instantiation` "false" or an unloaded parent are left out

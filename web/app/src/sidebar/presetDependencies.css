@@ -1,0 +1,62 @@
+.dependency-dialog {
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+}
+.dependency-widget {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.dependency-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.dependency-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dependency-filter .search {
+  flex: 1;
+  min-width: 0;
+}
+.dependency-link {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+.dependency-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 360px;
+  overflow: auto;
+}
+.dependency-option {
+  min-height: 28px;
+}
+.dependency-menu {
+  position: relative;
+}
+.dependency-menu-button {
+  padding: 4px;
+  min-height: 24px;
+  border: 0;
+  background: none;
+}
+.context-menu.dependency-filter-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 10;
+  min-width: 160px;
+}
+.process-tab.edited,
+.dialog-heading p.edited {
+  color: var(--modified);
+}
