@@ -10,8 +10,10 @@ import {
   setProjection,
   sub,
 } from "./cameraProjectionSupport";
-import { poll, viewport as fixtureViewport } from "./measureFixture";
+import { fixture as sectionFixture, poll, viewport as fixtureViewport } from "./measureFixture";
+import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
 import { shownTab } from "./shownTab";
+import { swipe } from "./touch";
 import { viewport } from "./groupTransformSupport";
 
 type Preset = "iso" | "plate" | "top" | "bottom" | "front" | "rear" | "left" | "right";
@@ -137,4 +139,60 @@ test("An automatic switch updates the View menu and stored use_perspective_camer
   await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"perspective"/);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).usePerspectiveCamera)).toBe(true);
   await poll(async () => await fixtureViewport(page).getAttribute("data-drawing")).toBe(null);
+});
+
+test("Auto Perspective follows mouse orbit drags and the view cube", async ({ page }) => {
+  test.setTimeout(300_000);
+  await openFixture(page);
+  await setAutoPerspective(page, true);
+  await page.keyboard.press("Control+1");
+  await waitPreset(page, [0, -1e-4, 1]);
+  await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"orthographic"/);
+  await shownTab(page).locator(".view-cube-face.top").click();
+  await waitPreset(page, [0, -1e-4, 1]);
+  await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"orthographic"/);
+  await shownTab(page).locator(".view-cube-corner").click();
+  await waitPreset(page, [-0.5, -0.5, Math.SQRT1_2]);
+  await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"perspective"/);
+  await page.keyboard.press("Control+1");
+  await waitPreset(page, [0, -1e-4, 1]);
+  await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"orthographic"/);
+  const stage = (await shownTab(page).locator(".view-cube-stage").boundingBox())!;
+  await page.mouse.move(stage.x + stage.width / 2, stage.y + stage.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(stage.x + stage.width / 2 + 30, stage.y + stage.height / 2 + 10, { steps: 5 });
+  await page.mouse.up();
+  await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"perspective"/);
+  await page.keyboard.press("Control+1");
+  await waitPreset(page, [0, -1e-4, 1]);
+  await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"orthographic"/);
+  const canvas = (await shownTab(page).locator(".viewport canvas").boundingBox())!;
+  await page.mouse.move(canvas.x + canvas.width * 0.5, canvas.y + canvas.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(canvas.x + canvas.width * 0.5 + 60, canvas.y + canvas.height * 0.5 + 10, { steps: 6 });
+  await page.mouse.up();
+  await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"perspective"/);
+});
+
+test.describe("touch orbit", () => {
+  test.use({ hasTouch: true, viewport: { width: 1600, height: 900 } });
+
+  test("touch rotation switches orthographic back to perspective when Auto Perspective is on", async ({ page }) => {
+    test.setTimeout(300_000);
+    await openApp(page);
+    await importAppFixture(page, "section-pixels.3mf", new Uint8Array(sectionFixture()));
+    await poll(async () => (await uiProbe(page)).objects.length).toBe(2);
+    await setAutoPerspective(page, true);
+    await page.keyboard.press("Control+1");
+    await waitPreset(page, [0, -1e-4, 1]);
+    await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"orthographic"/);
+    const canvas = (await shownTab(page).locator(".viewport canvas").boundingBox())!;
+    await swipe(
+      page,
+      { x: canvas.x + canvas.width * 0.25, y: canvas.y + canvas.height * 0.75 },
+      { x: canvas.x + canvas.width * 0.25 + 90, y: canvas.y + canvas.height * 0.75 + 20 },
+    );
+    await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"perspective"/);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).usePerspectiveCamera)).toBe(true);
+  });
 });
