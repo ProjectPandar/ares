@@ -256,6 +256,9 @@ test("Object handles of one copy of a two-copy object sync the other copy and sl
   test.setTimeout(300_000);
   const dir = `${artifacts}copies/`;
   const project = await openProject(page, dir, COPIES, "two-instances.3mf");
+  const list = page.getByTestId("object-list");
+  await list.getByRole("button", { name: "Toggle parts" }).click();
+  await list.getByRole("treeitem", { name: "Instance 1", exact: true }).click();
   await setField(page, "Rotate (relative)", "Z", "45");
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
