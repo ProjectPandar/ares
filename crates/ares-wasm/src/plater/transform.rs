@@ -165,7 +165,7 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = scaleToFit)]
     pub fn scale_to_fit(&mut self, object: usize, instance: usize) -> Result<(), JsValue> {
         self.session
-            .scale_to_fit(object, instance)
+            .scale_to_fit(&[(object, instance)])
             .map_err(js_error)
     }
 

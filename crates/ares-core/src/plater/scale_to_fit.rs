@@ -2,14 +2,15 @@
 //! `Plater.cpp:11092-11112` at v2.5.0-beta `345efec64`; `Selection::scale_to_fit_print_volume`,
 //! `Selection.cpp:1481-1580`). See `docs/architecture/web-plater-scale-to-fit.md`.
 
-use super::plate_list::{BoundingBox, InstanceKey};
-use super::selection::{self, TransformationType};
+use super::plate_list::BoundingBox;
+use super::selection::{self};
 use super::{CoordinateType, PlaterSession};
+use super::{SelectionMode, SelectionOperation};
 use crate::SliceError;
 use crate::arrangement::SCALING_FACTOR;
 use crate::geometry::enclosing_circle::smallest_enclosing_circle_welzl;
 use crate::geometry::{Point, convex_hull};
-use crate::project::ProjectVolumeType;
+use crate::project::{ProjectVolume, ProjectVolumeType, Transform3d};
 use crate::project_slice::{BedShape, Circle, PrintVolume};
 
 /// `BuildVolume::SceneEpsilon` (`BuildVolume.hpp:110`).
@@ -19,13 +20,18 @@ const SCENE_EPSILON: f64 = 1e-4;
 type ExcludeBox = ([f64; 2], [f64; 2]);
 
 impl PlaterSession {
-    /// Fits one full instance into the current plate's free build volume.
-    pub fn scale_to_fit(&mut self, object: usize, instance: usize) -> Result<(), SliceError> {
-        self.check(object, instance)?;
+    /// Fits the selected instances into the current plate's free build volume.
+    pub fn scale_to_fit(&mut self, instances: &[(usize, usize)]) -> Result<(), SliceError> {
+        if instances.is_empty() {
+            return Ok(());
+        }
+        for &(object, instance) in instances {
+            self.check(object, instance)?;
+        }
         // `this->bed.build_volume()` (`Plater.cpp:11095`): the bed at the first plate.
         match PrintVolume::at(&self.project, (0.0, 0.0))?.shape() {
             BedShape::Rectangle { .. } => {}
-            BedShape::Circle(circle) => return self.fit_circle((object, instance), circle),
+            BedShape::Circle(circle) => return self.fit_circle(instances, circle),
             BedShape::Convex { .. } | BedShape::Custom { .. } | BedShape::Invalid => {
                 return Ok(());
             }
@@ -43,14 +49,14 @@ impl PlaterSession {
         } else {
             free_print_volumes(&bed_box, &excludes)
         };
-        self.fit_rectangle((object, instance), &print_volumes);
+        self.fit_rectangle(instances, &print_volumes);
         Ok(())
     }
 
     /// `fit_rectangle` (`Selection.cpp:1511-1532`): the volume giving the strictly largest
     /// `min(sx, sy, sz)`, the first of equals.
-    fn fit_rectangle(&mut self, key: InstanceKey, print_volumes: &[BoundingBox]) {
-        let bbox = selection::selection_bounding_box(&self.project, key);
+    fn fit_rectangle(&mut self, instances: &[(usize, usize)], print_volumes: &[BoundingBox]) {
+        let bbox = union_box(&self.project, instances);
         let box_size: [f64; 3] = std::array::from_fn(|axis| bbox.1[axis] - bbox.0[axis] + 0.02);
         let mut best_s = 0.0;
         let mut best = None;
@@ -68,59 +74,47 @@ impl PlaterSession {
             let offset = std::array::from_fn(|axis| {
                 0.5 * (best.0[axis] + best.1[axis]) - 0.5 * (bbox.0[axis] + bbox.1[axis])
             });
-            self.fit(key, best_s, offset);
+            self.fit(instances, best_s, offset);
         }
     }
 
     /// `fit_circle` (`Selection.cpp:1534-1569`): the selection's 2D hull points' enclosing circle and
     /// hull height into the bed circle (`BuildVolume::circle()`, scaled) and printable height,
     /// centred on the current plate's bed circle.
-    fn fit_circle(&mut self, key: InstanceKey, print_circle: &Circle) -> Result<(), SliceError> {
+    fn fit_circle(
+        &mut self,
+        instances: &[(usize, usize)],
+        print_circle: &Circle,
+    ) -> Result<(), SliceError> {
         let print_circle_radius = unscale(print_circle.radius);
         if print_circle_radius == 0.0 {
             return Ok(());
         }
-        let object = &self.project.objects()[key.0];
-        // A non-model-part volume has no `GLVolume` convex hull (`3DScene.cpp:921-927`), which
-        // upstream dereferences: undefined behaviour, refused.
-        if object
-            .volumes()
-            .iter()
-            .any(|volume| volume.volume_type() != ProjectVolumeType::ModelPart)
-        {
-            return Err(SliceError::InvalidInput(
-                "scale to build volume on a circular bed needs every volume to be a model part"
-                    .to_owned(),
-            ));
-        }
-        let instance = object.instances()[key.1].transform();
         let mut points = Vec::new();
         let mut max_z: f64 = 0.0;
-        for volume in object.volumes() {
-            // The hull mesh through the world matrix, its vertices stored as floats
-            // (`TriangleMesh::transform`); the 3D hull keeps every extreme vertex of the mesh.
-            let world = instance.then(volume.transform());
-            let vertices: Vec<[f64; 3]> = volume
-                .mesh()
-                .vertices()
+        for &(object_index, instance_index) in instances {
+            let object = &self.project.objects()[object_index];
+            // A non-model-part volume has no `GLVolume` convex hull (`3DScene.cpp:921-927`), which
+            // upstream dereferences: undefined behaviour, refused.
+            if object
+                .volumes()
                 .iter()
-                .map(|vertex| {
-                    let p = world.transform_point(*vertex);
-                    [p.x, p.y, p.z].map(|value| f64::from(value as f32))
-                })
-                .collect();
-            let (min_z, top_z) = vertices
-                .iter()
-                .fold((f64::MAX, f64::MIN), |(low, high), v| {
-                    (low.min(v[2]), high.max(v[2]))
-                });
-            max_z = max_z.max(top_z - min_z);
-            // `TriangleMesh::convex_hull` (`TriangleMesh.cpp:436-445`): `Point::new_scale`, truncating.
-            let projected: Vec<Point> = vertices
-                .iter()
-                .map(|v| Point::new(scaled(v[0]), scaled(v[1])))
-                .collect();
-            points.extend(convex_hull(&projected));
+                .any(|volume| volume.volume_type() != ProjectVolumeType::ModelPart)
+            {
+                return Err(SliceError::InvalidInput(
+                    "scale to build volume on a circular bed needs every volume to be a model part"
+                        .to_owned(),
+                ));
+            }
+            let instance = object.instances()[instance_index].transform();
+            for volume in object.volumes() {
+                add_volume_hull(
+                    volume,
+                    instance.then(volume.transform()),
+                    &mut points,
+                    &mut max_z,
+                );
+            }
         }
         if points.is_empty() {
             return Ok(());
@@ -134,7 +128,7 @@ impl PlaterSession {
         let printer = &self.project.settings().printer.remaining;
         let printable_height = printer.printable_height.0;
         let s = (print_circle_radius / circle_radius).min(printable_height / max_z);
-        let bbox = selection::selection_bounding_box(&self.project, key);
+        let bbox = union_box(&self.project, instances);
         let sel_center: [f64; 3] = std::array::from_fn(|axis| 0.5 * (bbox.0[axis] + bbox.1[axis]));
         let circle_center = [
             unscale(circle.center[0]),
@@ -160,27 +154,76 @@ impl PlaterSession {
         let translation = std::array::from_fn(|axis| {
             (print_center[axis] + plate_shift[axis]) - (sel_center[axis] + offset[axis])
         });
-        self.fit(key, s, translation);
+        self.fit(instances, s, translation);
         Ok(())
     }
 
     /// `fit` (`Selection.cpp:1483-1509`): a world, relative, joint scale and `do_scale`, then a
     /// relative world translate by `offset` with Z replaced by the scaled selection's lift onto
     /// the bed, and `do_move`.
-    fn fit(&mut self, key: InstanceKey, s: f64, mut offset: [f64; 3]) {
+    fn fit(&mut self, instances: &[(usize, usize)], s: f64, mut offset: [f64; 3]) {
         if s <= 0.0 || s == 1.0 {
             return;
         }
-        self.scale_and_drop(
-            key,
-            ([s; 3], TransformationType::Relative),
-            CoordinateType::World,
+        let keys = selection::selection_keys_of_instances(&self.project, instances);
+        self.transform_selection(
+            SelectionMode::Instance,
+            &keys,
+            SelectionOperation::Scale {
+                factor: [s; 3],
+                coordinates: CoordinateType::World,
+                absolute: false,
+            },
         )
-        .expect("the fitted instance scales");
-        offset[2] = -selection::selection_bounding_box(&self.project, key).0[2];
-        self.translate_instance(key.0, key.1, offset)
-            .expect("the fitted instance exists");
+        .expect("the fitted instances scale");
+        let bbox = union_box(&self.project, instances);
+        offset[2] = -bbox.0[2];
+        self.translate_instances(instances, offset)
+            .expect("the fitted instances exist");
     }
+}
+
+fn add_volume_hull(
+    volume: &ProjectVolume,
+    world: Transform3d,
+    points: &mut Vec<Point>,
+    max_z: &mut f64,
+) {
+    // The hull mesh through the world matrix, its vertices stored as floats
+    // (`TriangleMesh::transform`); the 3D hull keeps every extreme vertex of the mesh.
+    let vertices: Vec<[f64; 3]> = volume
+        .mesh()
+        .vertices()
+        .iter()
+        .map(|vertex| {
+            let p = world.transform_point(*vertex);
+            [p.x, p.y, p.z].map(|value| f64::from(value as f32))
+        })
+        .collect();
+    let (min_z, top_z) = vertices
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(low, high), v| {
+            (low.min(v[2]), high.max(v[2]))
+        });
+    *max_z = max_z.max(top_z - min_z);
+    // `TriangleMesh::convex_hull` (`TriangleMesh.cpp:436-445`): `Point::new_scale`, truncating.
+    let projected: Vec<Point> = vertices
+        .iter()
+        .map(|v| Point::new(scaled(v[0]), scaled(v[1])))
+        .collect();
+    points.extend(convex_hull(&projected));
+}
+
+fn union_box(project: &crate::project::Project, instances: &[(usize, usize)]) -> BoundingBox {
+    let mut bbox = ([f64::MAX; 3], [f64::MIN; 3]);
+    for &key in instances {
+        let (min, max) = selection::selection_bounding_box(project, key);
+        for axis in 0..3 {
+            bbox.0[axis] = bbox.0[axis].min(min[axis]);
+            bbox.1[axis] = bbox.1[axis].max(max[axis]);
+        }
+    }
+    bbox
 }
 
 /// `PartPlate::get_exclude_areas` (`m_exclude_bounding_box`, `PartPlate.cpp:626-643`): every four

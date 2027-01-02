@@ -73,7 +73,7 @@ fn plater_scale_to_fit_fills_the_printable_height_on_the_plate_centre_like_nativ
     // (110, 110), so it only grows; its bottom stays on the bed.
     let mut session = load(SINGLE);
     make_tall(&mut session, (0, 0));
-    session.scale_to_fit(0, 0).unwrap();
+    session.scale_to_fit(&[(0, 0)]).unwrap();
     let s = z_limited_factor(250.0);
     assert_instance_transform(&session, (0, 0), fitted_at(s, [110.0, 110.0]));
     assert_plate_like_native("scale-to-fit-plain", &session, 1);
@@ -94,7 +94,7 @@ fn plater_scale_to_fit_centres_in_the_first_free_volume_beside_a_bed_exclude_are
         )],
     );
     make_tall(&mut session, (0, 0));
-    session.scale_to_fit(0, 0).unwrap();
+    session.scale_to_fit(&[(0, 0)]).unwrap();
     let s = z_limited_factor(250.0);
     let centre = [0.5 * (-EPS + 150.0), 0.5 * (-EPS + 220.0)];
     assert_instance_transform(&session, (0, 0), fitted_at(s, centre));
@@ -114,7 +114,7 @@ fn plater_scale_to_fit_centres_on_the_area_every_nozzle_reaches_like_native() {
         )],
     );
     make_tall(&mut session, (0, 0));
-    session.scale_to_fit(0, 0).unwrap();
+    session.scale_to_fit(&[(0, 0)]).unwrap();
     let s = z_limited_factor(250.0);
     let centre = [
         0.5 * ((20.0 - EPS) + (220.0 + EPS)),
@@ -130,7 +130,7 @@ fn plater_scale_to_fit_scales_the_sibling_instance_but_moves_only_the_fitted_one
     // both drop onto the bed; the translate moves the fitted instance alone.
     let mut session = load(SIBLINGS);
     make_tall(&mut session, (0, 0));
-    session.scale_to_fit(0, 0).unwrap();
+    session.scale_to_fit(&[(0, 0)]).unwrap();
     let s = z_limited_factor(250.0);
     assert_instance_transform(&session, (0, 0), fitted_at(s, [110.0, 110.0]));
     assert_instance_transform(&session, (0, 1), fitted_at(s, [130.0, 110.0]));
@@ -150,7 +150,7 @@ fn plater_scale_to_fit_on_a_convex_bed_changes_nothing() {
         )],
     );
     let before = export(&session);
-    session.scale_to_fit(0, 0).unwrap();
+    session.scale_to_fit(&[(0, 0)]).unwrap();
     assert!(export(&session) == before, "the session changed");
     assert_plate_like_native("scale-to-fit-convex-bed", &session, 1);
 }
@@ -200,7 +200,7 @@ fn plater_scale_to_fit_fills_the_printable_height_on_a_circular_bed_like_native(
     // bed's, so `s = printable_height / max_z`; its centre goes to the bed circle's, on the bed.
     let mut session = circular_bed(SINGLE, ENDER3_AREA);
     make_tall(&mut session, (0, 0));
-    session.scale_to_fit(0, 0).unwrap();
+    session.scale_to_fit(&[(0, 0)]).unwrap();
     let s = 250.0 / TALL;
     assert_instance_transform(&session, (0, 0), fitted_at(s, [110.0, 110.0]));
     assert_plate_like_native("scale-to-fit-circle-height", &session, 1);
@@ -214,7 +214,7 @@ fn plater_scale_to_fit_fills_the_bed_circle_with_a_wide_cube_like_native() {
     let mut session = circular_bed(SINGLE, ENDER3_AREA);
     set_size(&mut session, 0, 100.0);
     set_size(&mut session, 1, 100.0);
-    session.scale_to_fit(0, 0).unwrap();
+    session.scale_to_fit(&[(0, 0)]).unwrap();
     let s = f64::from(CIRCLE_RADIUS) / (50.0 * std::f64::consts::SQRT_2 + EPS + 0.01);
     assert_instance_transform(
         &session,
@@ -238,7 +238,7 @@ fn plater_scale_to_fit_centres_on_the_bed_circle_of_plate_two_like_native() {
     session.select_plate(1).unwrap();
     set_size(&mut session, 0, 100.0);
     set_size(&mut session, 1, 100.0);
-    session.scale_to_fit(0, 0).unwrap();
+    session.scale_to_fit(&[(0, 0)]).unwrap();
     let s = f64::from(CIRCLE_RADIUS) / (50.0 * std::f64::consts::SQRT_2 + EPS + 0.01);
     assert_instance_transform(
         &session,
@@ -262,7 +262,7 @@ fn plater_scale_to_fit_refuses_a_modifier_on_a_circular_bed() {
     );
     let before = export(&session);
     assert!(matches!(
-        session.scale_to_fit(0, 0),
+        session.scale_to_fit(&[(0, 0)]),
         Err(SliceError::InvalidInput(text)) if text == SCALE_TO_FIT_MODIFIER
     ));
     assert!(export(&session) == before, "the session changed");
