@@ -61,6 +61,8 @@ export function useEmbossEditor(onClose: () => void) {
   const flushRef = useRef<() => Promise<void>>(async () => {});
   const pendingRef = useRef<ResolvedEmbossFont | null>(null);
   const metadataRef = useRef<TextFontMetadata | null>(null);
+  /** The scene of a typed distance is not read back: the window keeps the value (`StyleManager::Style::distance`). */
+  const movingRef = useRef(false);
 
   const putSettings = useCallback((next: TextVolumeSettings) => {
     settingsRef.current = next;
@@ -174,7 +176,10 @@ export function useEmbossEditor(onClose: () => void) {
   }, [ready, settings, unknownMissing, drain]);
 
   const canReload = () =>
-    !runningRef.current && targetRef.current !== null && JSON.stringify(settingsRef.current) === appliedRef.current;
+    !movingRef.current &&
+    !runningRef.current &&
+    targetRef.current !== null &&
+    JSON.stringify(settingsRef.current) === appliedRef.current;
 
   const reloadFromScene = async (active: EmbossTarget): Promise<SceneReloadResult> => {
     if (!plater || !canReload()) return "skipped";
@@ -312,6 +317,7 @@ export function useEmbossEditor(onClose: () => void) {
     if (!plater || !targetRef.current || !base) return;
     const previous = base.fromSurface ?? null;
     const next = { ...base, fromSurface: value };
+    movingRef.current = true;
     appliedRef.current = JSON.stringify(next);
     putSettings(next);
     try {
@@ -321,6 +327,8 @@ export function useEmbossEditor(onClose: () => void) {
       appliedRef.current = JSON.stringify(base);
       putSettings(base);
       setError(messageOf(failure));
+    } finally {
+      movingRef.current = false;
     }
   };
   const update = (change: Partial<TextVolumeSettings>) => {
