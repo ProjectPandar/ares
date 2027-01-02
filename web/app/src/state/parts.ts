@@ -3,7 +3,7 @@ import { storedConfig, saveConfig } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { applySavedPrimitiveSize, askPrimitiveSize, formatSavedSize, PRIMITIVE_SHAPES } from "./primitiveSize";
 import { useApp } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 export { PRIMITIVE_SHAPES };
 
@@ -61,7 +61,7 @@ export async function addPart(objectId: number, instance: number, shape: Primiti
   const previous = new Set(scene.objects[object].volumes.map(({ id }) => id));
   takeSnapshot("Add primitive");
   try {
-    const edit = await plater.addPart(object, instance, shape, values, volumeType);
+    const edit = await structuralEdit(plater.addPart(object, instance, shape, values, volumeType));
     if (useApp.getState().plater !== plater) return;
     const refreshed = applyRefreshed(plater, edit, currentPlate);
     if (!refreshed) return;
@@ -111,7 +111,7 @@ export async function setPartType(targets: readonly { object: number; volume?: n
     scene: import("@ares-slicer/wasm").Scene;
   };
   try {
-    result = await plater.setPartType(selection, target);
+    result = await structuralEdit(plater.setPartType(selection, target));
   } catch (error) {
     await discardSnapshot();
     if (useApp.getState().plater === plater)
@@ -143,7 +143,7 @@ export async function addPartFiles(
   try {
     for (const file of files) {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      edit = await plater.loadPartFile(object, instance, file.name, bytes, volumeType);
+      edit = await structuralEdit(plater.loadPartFile(object, instance, file.name, bytes, volumeType));
     }
     if (!edit || useApp.getState().plater !== plater) return;
     const refreshed = applyRefreshed(plater, edit, currentPlate);

@@ -15,7 +15,7 @@ import {
 } from "./embossFonts";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 /** `is_text_empty` (`GLGizmoEmboss.cpp:1439-1440`). */
 export function isEmbossTextEmpty(text: string) {
@@ -85,7 +85,7 @@ export async function addEmbossObject(settings: TextVolumeSettings): Promise<Emb
   const previous = new Set(scene?.objects.map(({ id }) => id) ?? []);
   takeSnapshot("Add Emboss text object");
   try {
-    const layout = await plater.addTextObject(settings);
+    const layout = await structuralEdit(plater.addTextObject(settings));
     const refreshed = await refresh(plater, layout);
     if (!refreshed) {
       await discardSnapshot();
@@ -120,7 +120,7 @@ export async function addEmbossVolume(
   const previousVolumes = new Set(scene.objects[object].volumes.map(({ id }) => id));
   takeSnapshot("Add Emboss text Volume");
   try {
-    const layout = await plater.addTextVolume(object, volumeType, settings);
+    const layout = await structuralEdit(plater.addTextVolume(object, volumeType, settings));
     const refreshed = await refresh(plater, layout);
     if (!refreshed) {
       await discardSnapshot();
@@ -201,7 +201,7 @@ export async function updateEmbossVolume(target: EmbossTarget, settings: TextVol
   if (!indices) return false;
   takeSnapshot("Emboss attribute change");
   try {
-    const layout = await plater.updateTextVolume(indices.object, indices.volume, settings);
+    const layout = await structuralEdit(plater.updateTextVolume(indices.object, indices.volume, settings));
     if (!(await refresh(plater, layout))) {
       await discardSnapshot();
       return false;
@@ -221,7 +221,9 @@ export async function setEmbossFromSurface(target: EmbossTarget, distance: numbe
   if (!indices) return false;
   takeSnapshot("Text move");
   try {
-    const layout = await plater.setTextVolumeFromSurface(indices.object, indices.volume, distance, previous);
+    const layout = await structuralEdit(
+      plater.setTextVolumeFromSurface(indices.object, indices.volume, distance, previous),
+    );
     if (!(await refresh(plater, layout))) {
       await discardSnapshot();
       return false;
@@ -244,7 +246,7 @@ export async function changeEmbossOperation(
   if (!indices) return null;
   takeSnapshot("Change Text Type");
   try {
-    const layout = await plater.setTextVolumeType(indices.object, indices.volume, volumeType);
+    const layout = await structuralEdit(plater.setTextVolumeType(indices.object, indices.volume, volumeType));
     const refreshed = await refresh(plater, layout);
     if (!refreshed) {
       await discardSnapshot();
@@ -275,7 +277,7 @@ export async function deleteEmptyEmbossVolume(target: EmbossTarget, text: string
   if (!indices) return false;
   takeSnapshot("Delete");
   try {
-    const layout = await plater.closeTextVolume(indices.object, indices.volume, text);
+    const layout = await structuralEdit(plater.closeTextVolume(indices.object, indices.volume, text));
     const refreshed = await refresh(plater, layout);
     if (!refreshed) {
       await discardSnapshot();

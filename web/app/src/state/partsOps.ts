@@ -1,7 +1,7 @@
 import type { CoordinateType } from "@ares-slicer/wasm";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 type AlignType = "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top";
 type DistributeType = "x" | "y" | "z";
@@ -50,7 +50,9 @@ export async function alignParts(
   if (!plater) return;
   takeSnapshot(alignSnapshot(alignType, parent));
   try {
-    const edit = await plater.alignParts(object, instance, volumes, mode, alignType, parent, coordinates);
+    const edit = await structuralEdit(
+      plater.alignParts(object, instance, volumes, mode, alignType, parent, coordinates),
+    );
     applyRefreshed(plater, edit, currentPlate);
   } catch {
     await discardSnapshot();
@@ -70,7 +72,9 @@ export async function distributeParts(
   if (!plater) return;
   takeSnapshot(`Distribute ${distributeType.toUpperCase()}`);
   try {
-    const edit = await plater.distributeParts(object, instance, volumes, mode, distributeType, coordinates);
+    const edit = await structuralEdit(
+      plater.distributeParts(object, instance, volumes, mode, distributeType, coordinates),
+    );
     applyRefreshed(plater, edit, currentPlate);
   } catch {
     await discardSnapshot();
@@ -83,7 +87,7 @@ export async function dropParts(parts: readonly [number, number, number][]) {
   if (!plater) return;
   takeSnapshot("Move object");
   try {
-    const edit = await plater.dropParts(parts);
+    const edit = await structuralEdit(plater.dropParts(parts));
     applyRefreshed(plater, edit, currentPlate);
   } catch {
     await discardSnapshot();

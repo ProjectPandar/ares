@@ -3,7 +3,7 @@ import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
 import { refuseWhenGizmoOpen } from "./toolbarConflict";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 import type { SimplifyWorkerRequest, SimplifyWorkerResponse } from "./simplifyWorker";
 
 export const DETAIL_ERRORS = [1e-3, 1e-2, 0.1, 0.5, 1.0] as const;
@@ -265,12 +265,14 @@ export async function applySimplify() {
   if (!tool || !plater || tool.running || !tool.preview) return;
   takeSnapshot(`Simplify ${tool.volumeName}`);
   try {
-    const result = await plater.applySimplifiedMesh(
-      tool.objectId,
-      tool.volumeId,
-      tool.preview.vertices,
-      tool.preview.indices,
-      keepPaintingAfterMeshChange(),
+    const result = await structuralEdit(
+      plater.applySimplifiedMesh(
+        tool.objectId,
+        tool.volumeId,
+        tool.preview.vertices,
+        tool.preview.indices,
+        keepPaintingAfterMeshChange(),
+      ),
     );
     if (useApp.getState().plater !== plater) return;
     const refreshed = applyRefreshed(plater, result, useApp.getState().currentPlate);

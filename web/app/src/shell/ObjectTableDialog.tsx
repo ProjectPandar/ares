@@ -5,7 +5,7 @@ import { applyLayout } from "../state/plates";
 import { applyRefreshed } from "../state/platerOps";
 import { closeObjectTable } from "../state/objectTable";
 import { useApp } from "../state/store";
-import { discardSnapshot, takeSnapshot } from "../state/undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "../state/undoRedo";
 import { DialogHeader } from "./DialogHeader";
 import { SidePanel } from "./objectTable/SidePanel";
 import { TableGrid, selectionBlock } from "./objectTable/TableGrid";
@@ -64,7 +64,7 @@ export function ObjectTableDialog() {
     takeSnapshot(`Change Option ${key}`);
     setBusy(true);
     try {
-      const result = await plater.objectTableEdit(request);
+      const result = await structuralEdit(plater.objectTableEdit(request));
       await applyResult(result, refreshScene);
       if (result.outcome.changed === 0) {
         await discardSnapshot();
@@ -98,13 +98,15 @@ export function ObjectTableDialog() {
       takeSnapshot(`Change Option ${snapshotKey}`);
       setBusy(true);
       const writer: RuleChangeWriter = async (edits) => {
-        const result = await plater.objectTableEdit({
-          op: "apply",
-          object: row.object,
-          volume: row.volume,
-          category,
-          edits: edits.map(({ key: editKey, value: editValue }) => ({ key: editKey, value: editValue })),
-        });
+        const result = await structuralEdit(
+          plater.objectTableEdit({
+            op: "apply",
+            object: row.object,
+            volume: row.volume,
+            category,
+            edits: edits.map(({ key: editKey, value: editValue }) => ({ key: editKey, value: editValue })),
+          }),
+        );
         applied = true;
         changed += result.outcome.changed;
         await applyResult(result, false);
@@ -251,13 +253,15 @@ export function ObjectTableDialog() {
           const key = column.targetKey ?? column.key;
           const context = await loadRuleContext(plater, defs, target, column.category);
           const writer: RuleChangeWriter = async (edits) => {
-            const result = await plater.objectTableEdit({
-              op: "apply",
-              object: target.object,
-              volume: target.volume,
-              category: column.category,
-              edits: edits.map(({ key: editKey, value: editValue }) => ({ key: editKey, value: editValue })),
-            });
+            const result = await structuralEdit(
+              plater.objectTableEdit({
+                op: "apply",
+                object: target.object,
+                volume: target.volume,
+                category: column.category,
+                edits: edits.map(({ key: editKey, value: editValue }) => ({ key: editKey, value: editValue })),
+              }),
+            );
             applied = true;
             changed += result.outcome.changed;
             await applyResult(result, false);
@@ -272,13 +276,15 @@ export function ObjectTableDialog() {
           });
           await runner.editOption(key, item.value as OptionValue, cell.original, writer);
         } else {
-          const result = await plater.objectTableEdit({
-            op: "cell",
-            object: target.object,
-            volume: target.volume,
-            column: column.key,
-            value: item.value,
-          });
+          const result = await structuralEdit(
+            plater.objectTableEdit({
+              op: "cell",
+              object: target.object,
+              volume: target.volume,
+              column: column.key,
+              value: item.value,
+            }),
+          );
           applied = true;
           changed += result.outcome.changed;
           await applyResult(result, column.key === "name");

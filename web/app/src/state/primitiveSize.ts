@@ -2,7 +2,7 @@ import type { PrimitiveShape, PrimitiveSizeField } from "@ares-slicer/wasm";
 import { storedConfig, saveConfig } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 /** The primitive shapes in `MenuFactory::append_submenu_add_generic` order (`GUI_Factories.cpp:619-637`). */
 export const PRIMITIVE_SHAPES: readonly PrimitiveShape[] = ["Cube", "Cylinder", "Sphere", "Cone", "Disc", "Torus"];
@@ -111,7 +111,7 @@ export async function addPrimitive(shape: PrimitiveShape) {
   const previous = new Set(scene.objects.map(({ id }) => id));
   takeSnapshot("Add Primitive");
   try {
-    const edit = await plater.addPrimitive(shape, values, selectionActive);
+    const edit = await structuralEdit(plater.addPrimitive(shape, values, selectionActive));
     if (useApp.getState().plater !== plater) return;
     const refreshed = applyRefreshed(plater, edit, currentPlate);
     if (!refreshed) return;

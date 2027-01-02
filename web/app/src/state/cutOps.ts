@@ -3,7 +3,7 @@ import type { FilamentSelection } from "./filamentAssignment";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
-import { discardSnapshot, takeSnapshot } from "./undoRedo";
+import { discardSnapshot, structuralEdit, takeSnapshot } from "./undoRedo";
 
 /**
  * `GLGizmoCut3D::on_is_activable` (`GLGizmoCut.cpp:1662-1678`): Cut opens for a single full
@@ -43,7 +43,7 @@ async function performCut(cut: (plater: PlaterSession) => Promise<PlaterEditScen
   const previous = new Set(scene?.objects.map(({ id }) => id) ?? []);
   takeSnapshot("Cut by Plane");
   try {
-    const edit = await cut(plater);
+    const edit = await structuralEdit(cut(plater));
     const refreshed = applyRefreshed(plater, edit, currentPlate);
     if (!refreshed) {
       await discardSnapshot();
