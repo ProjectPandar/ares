@@ -51,12 +51,7 @@ impl Catalog {
             return Err(invalid("profile inheritance cycle"));
         }
         let record = &self.records[position];
-        if let Some(parent) = record
-            .document
-            .inherits
-            .as_deref()
-            .filter(|name| !name.is_empty())
-        {
+        if let Some(parent) = record.document.parent() {
             let parent_position = self.parent_position(record, parent).ok_or_else(|| {
                 invalid(format!(
                     "parent profile '{parent}' was not found for '{}'",

@@ -122,6 +122,13 @@ impl<'de> Deserialize<'de> for ProfileDocument {
 }
 
 impl ProfileDocument {
+    /// The parent whose values this document extends; a complete preset has all values itself.
+    pub(in crate::profiles) fn parent(&self) -> Option<&str> {
+        self.inherits
+            .as_deref()
+            .filter(|name| !name.is_empty() && !self.complete)
+    }
+
     pub(in crate::profiles) fn deserialize_sanitized<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Self, D::Error> {

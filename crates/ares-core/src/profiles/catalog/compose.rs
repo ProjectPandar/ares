@@ -230,13 +230,8 @@ impl Catalog {
             .ok_or_else(|| invalid(format!("selectable profile '{name}' was not found")))?;
         // Typed sparse files bypass preset resolution (OrcaSlicer.cpp:2121-2123).
         let user_inherited = !self.records[position].direct
-            && !self.document(position).complete
             && self.is_user_scope(position)
-            && self
-                .document(position)
-                .inherits
-                .as_deref()
-                .is_some_and(|parent| !parent.is_empty());
+            && self.document(position).parent().is_some();
         let mut layers: Vec<Cow<'_, super::ProfileDocument>> = if self.records[position].direct {
             vec![Cow::Borrowed(self.document(position))]
         } else if user_inherited {
