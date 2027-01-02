@@ -1,13 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { chooseProjectDrop, pickProjectDrop, projectDropDialog } from "./projectDrop";
-import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
-import { withoutCliGroups } from "./platerExport";
-import { openedSelection, withGuiProjectOptions, withSelectedPresets } from "./selectedPresetLines";
+import { openedSelection } from "./selectedPresetLines";
+import { expectNative } from "./presetDraftNative";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -292,16 +289,14 @@ test("drag-drop import, object list, camera views", async ({ page }) => {
   const gcode = readFileSync(gcodePath);
   const selection = openedSelection(prisms, `${artifacts}selection/`);
   if (selection) {
-    const nativePath = `${artifacts}native.gcode`;
-    const comparison = withGuiProjectOptions(prisms, selection, `${artifacts}reference/`);
-    execFileSync(`${repositoryRoot}target/release/ares`, ["slice", "--plate", "1", "-o", nativePath, comparison]);
-    const expected = withoutCliGroups(withSelectedPresets(readFileSync(nativePath, "utf8"), selection), selection);
-    writeFileSync(`${artifacts}expected.gcode`, expected);
-    const browser = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(gcode);
-    const comparable = await browserGcodeForHeadlessComparison(page, browser, expected);
-    expect(sha256(Buffer.from(comparable)), "browser G-code must match headless Ares CLI bytes").toBe(
-      sha256(Buffer.from(expected)),
-    );
+    const saved = `${artifacts}saved.3mf`;
+    await page.getByRole("button", { name: "File", exact: true }).click();
+    const [projectDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("menuitem", { name: "Save Project", exact: true }).click(),
+    ]);
+    await projectDownload.saveAs(saved);
+    await expectNative(gcodePath, saved, `${artifacts}expected/`);
   } else {
     test.info().annotations.push({
       type: "skip",

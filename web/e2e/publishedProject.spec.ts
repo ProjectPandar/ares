@@ -240,7 +240,7 @@ test("a published project saves as a new project, reopens and slices with the ov
   await loadProjectDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
   await expect(page.locator(".titlebar-title")).toHaveText("Published Copy.3mf - Ares");
-  await expect(combo(page, "Process preset")).toHaveText(PROCESS);
+  await expect(combo(page, "Process preset")).toHaveText(`* ${PROCESS}`);
   await expect(page.getByTestId("process-edited")).toHaveCount(0);
   const settings = page.getByTestId("process-settings");
   await settings.getByRole("tab", { name: "Quality", exact: true }).click();
@@ -266,7 +266,8 @@ test("opening a published project over an unsaved project asks before replacing 
   const unsaved = page.getByRole("alertdialog", { name: "Ares - Save" });
   await expect(unsaved).toBeVisible();
   await discardProject(page);
-  await expect(loadProjectDialog(page)).toHaveCount(0);
+  await expect(loadProjectDialog(page)).toBeVisible();
+  await loadProjectDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares", { timeout: 60_000 });
   await expect(combo(page, "Process preset")).toContainText("0.20mm");
   await expect(combo(page, "Process preset")).not.toContainText("*");
@@ -323,7 +324,8 @@ test("a published project keeps the external presets of an opened ordinary proje
   await chooseProjectDrop(page, "Open as project");
   await expect(page.getByRole("alertdialog", { name: "Ares - Save" })).toBeVisible();
   await discardProject(page);
-  await expect(loadProjectDialog(page)).toHaveCount(0);
+  await expect(loadProjectDialog(page)).toBeVisible();
+  await loadProjectDialog(page).getByRole("button", { name: "Discard", exact: true }).click();
   await expect(page.locator(".titlebar-title")).toHaveText("*Untitled - Ares", { timeout: 60_000 });
   await expect(combo(page, "Process preset")).toContainText("0.20mm");
   await expect(combo(page, "Process preset")).not.toContainText("*");

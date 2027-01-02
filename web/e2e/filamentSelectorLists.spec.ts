@@ -378,7 +378,8 @@ async function expectSelections(
     filament_presets: string[];
   },
 ) {
-  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveText(
+  await expect(page.getByRole("button", { name: "Printer preset", exact: true })).toHaveAttribute(
+    "title",
     native.printer.selected.name,
   );
   await expect(page.getByRole("button", { name: "Process preset", exact: true })).toHaveText(
