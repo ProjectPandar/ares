@@ -63,6 +63,7 @@ describe("app state snapshot rollback and stale-session guards", () => {
       saveConfig: () => undefined,
     }));
     mock.module("../app/src/state/undoRedo.ts", () => ({
+      structuralEdit: (request) => request,
       takeSnapshot: () => {
         taken++;
       },
