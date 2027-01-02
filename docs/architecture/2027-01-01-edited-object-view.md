@@ -39,3 +39,5 @@ Below the bed the edited tool sets clipping plane 0 to `ClippingPlane(UnitZ(), -
 Merge note: `PAINTING_TOOLS` in `web/app/src/viewport/gizmos.ts` is the single list of the painting tools (currently support, seam, fuzzy, colour); W33's relief tool (`GLGizmoTextureDisplacement.cpp:846`) is the fifth and is added there at the merge. The tool section slider's limiting plane for the bed outline (`ObjectClipper`, `clipper->set_limiting_plane`) is deferred until the painting tools get the section slider.
 
 In W39's assembly view there is no bed clip and no bed outline (`InstancesHider::on_update`, `z_min = max` for `CanvasAssembleView`).
+
+W36 merge note (batch 10e): `web/app/src/viewport/gouraud.ts` and `xray.ts` must end identical on both sides (the `mvPosition` rename is already in 10e), and `web/app/src/viewport/models.ts::setClippingPlane(plane, source)` needs the two sources `"view"` and `"bed"` so the section plane and the bed plane coexist.
