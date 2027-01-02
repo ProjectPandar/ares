@@ -146,3 +146,24 @@ Rows above marked "still different" and the remaining visible differences, each 
 ## Merge follow-up (2027-01-02)
 
 - The assembly view's second click path (`onPickTarget`) must later go through `state/canvasClick.ts::clickCanvas`, like the Prepare canvas click.
+
+## Merge audit c005c84597 (lost lines)
+
+Full list: `~/ares-evidence/w39/lost-c005.txt` (27 files of 178). Blocks checked:
+
+| File | Verdict |
+|---|---|
+| `crates/ares-core/Cargo.toml` | lost → restored: `assemble_loaded_project`, `assemble_edits` registered in 07398aa0e2 |
+| `crates/ares-core/src/lib.rs` | replaced by 10e's export list; `SelectionFrame`, `ViewedCopy` restored on 10e's lines |
+| `crates/ares-core/src/plater/session.rs` | moved to `session/fields.rs` (`ViewedCopy`, field edits); `mod fields` + `initialize_assemble` restored |
+| `crates/ares-wasm/src/scene.rs` | moved to `scene/model.rs`; `partly_inside`/`has_assemble_view`/`assemble_*` restored there |
+| `web/app/src/shell/NotificationHost.tsx` | `hidden={assembleView}` restored alongside 10e's class |
+| `web/app/src/viewport/NumberField.tsx` | replaced by 10e's file; our Enter→blur `onKeyDown` restored |
+| `web/app/src/viewport/PlaterToolbar.tsx` | `canOpenAssemblyTool` deliberately replaced by 10e's `state/gizmoAvailability.ts::gizmoActivable` (assembly rule moved there) |
+| `web/app/src/viewport/Viewport.ts` | wireframe switch replaced by 10e's `#syncWireframes`; our `setViewWireframe`/`#rebuildViewWireframe` lines lost |
+| `web/app/src/viewport/ViewportView.tsx` | `setViewWireframe` effect lost; section token effect lost (still open) |
+| `web/app/src/viewport/sectionViewState.ts` | `sectionPlaneFor` lost; assembly section plane selection currently has no caller (still open) |
+| `web/app/src/sidebar/ObjectList.tsx` | instance-qualified part clicks lost (10e replaced by its list); still open |
+| `web/app/src/viewport/bed.ts` | overlays/`setBedView` lost; 10e's bed rebuild owns it (still open) |
+| `web/app/src/project_slice/state/print_volume.rs` | `Rectangle` variant lost; 10e's print volume replaced it (still open) |
+| `web/packages/ares-wasm-js/src/*` | `frame` fields kept; `sectionTokens`/`ScenePrintVolume` present in 10e's lines |
