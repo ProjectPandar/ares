@@ -100,6 +100,7 @@ export class Viewport {
   readonly #meshBooleanFrames = new THREE.Group();
   readonly cutSection: CutSectionView;
   readonly #primeTowers = new PrimeTowers();
+  #primeTowersKey = "";
   #bed = new THREE.Group();
   readonly #bedScene: BedScene;
   readonly #plateTexts = new PlateTextCache();
@@ -1500,6 +1501,15 @@ export class Viewport {
   }
 
   setPrimeTowers(towers: PrimeTowerPreview[]) {
+    const colours = towers.flatMap(({ filaments }) =>
+      filaments.map((filament) => this.#modelMaterials.get("ModelPart", false, filament)),
+    );
+    const key = JSON.stringify([
+      towers,
+      colours.map((material) => Array.from(material.uniforms.uniformColor!.value as ArrayLike<number>).join(",")),
+    ]);
+    if (key === this.#primeTowersKey) return;
+    this.#primeTowersKey = key;
     this.#primeTowers.set(towers, (filament) => this.#modelMaterials.get("ModelPart", false, filament));
     this.render();
   }
