@@ -9,6 +9,8 @@ type Camera = {
   target: [number, number, number];
   viewUp: [number, number, number];
   zoom: number;
+  projection?: "perspective" | "orthographic";
+  orthoHalfHeight?: number;
 };
 const FOV = 35;
 const sub = (a: readonly number[], b: readonly number[]) => a.map((value, index) => value - b[index]);
@@ -29,14 +31,32 @@ async function cameraBasis(page: Page) {
   const forward = normalize(sub(camera.target, camera.position));
   const right = normalize(cross(forward, camera.viewUp));
   const up = cross(right, forward);
+  const orthographic = camera.projection === "orthographic";
   const tanY = Math.tan((FOV * Math.PI) / 360);
   const tanX = tanY * (box.width / box.height);
-  return { camera, box, forward, right, up, tanX, tanY };
+  const halfHeight = orthographic ? (camera.orthoHalfHeight ?? 0) / camera.zoom : 0;
+  return {
+    camera,
+    box,
+    forward,
+    right,
+    up,
+    tanX,
+    tanY,
+    orthographic,
+    halfHeight,
+  };
 }
 
 export async function project(page: Page, point: readonly number[]) {
-  const { camera, box, forward, right, up, tanX, tanY } = await cameraBasis(page);
+  const { camera, box, forward, right, up, tanX, tanY, orthographic, halfHeight } = await cameraBasis(page);
   const view = sub(point, camera.position);
+  if (orthographic) {
+    const halfWidth = halfHeight * (box.width / box.height);
+    const ndcX = dot(view, right) / halfWidth;
+    const ndcY = dot(view, up) / halfHeight;
+    return [((ndcX + 1) / 2) * box.width, ((1 - ndcY) / 2) * box.height] as Point;
+  }
   const depth = dot(view, forward);
   const ndcX = (dot(view, right) * camera.zoom) / (depth * tanX);
   const ndcY = (dot(view, up) * camera.zoom) / (depth * tanY);
@@ -44,9 +64,21 @@ export async function project(page: Page, point: readonly number[]) {
 }
 
 async function screenRay(page: Page, point: Point) {
-  const { camera, box, forward, right, up, tanX, tanY } = await cameraBasis(page);
+  const { camera, box, forward, right, up, tanX, tanY, orthographic, halfHeight } = await cameraBasis(page);
   const ndcX = (point[0] / box.width) * 2 - 1;
   const ndcY = 1 - (point[1] / box.height) * 2;
+  if (orthographic) {
+    const halfWidth = halfHeight * (box.width / box.height);
+    const onTarget = camera.target.map(
+      (value, index) => value + right[index] * ndcX * halfWidth + up[index] * ndcY * halfHeight,
+    );
+    const distance = Math.hypot(...sub(camera.position, camera.target));
+    return {
+      origin: onTarget.map((value, index) => value - forward[index] * distance),
+      direction: forward,
+      box,
+    };
+  }
   const direction = normalize([
     forward[0] + (right[0] * (ndcX * tanX)) / camera.zoom + (up[0] * (ndcY * tanY)) / camera.zoom,
     forward[1] + (right[1] * (ndcX * tanX)) / camera.zoom + (up[1] * (ndcY * tanY)) / camera.zoom,
@@ -92,12 +124,14 @@ export async function moveArrow(
   size: [number, number, number],
 ) {
   const shown = JSON.parse((await viewport(page).getAttribute("data-gizmo"))!) as Record<string, Point>;
-  const { zoom } = JSON.parse((await viewport(page).getAttribute("data-camera"))!) as Camera;
+  const camera = JSON.parse((await viewport(page).getAttribute("data-camera"))!) as Camera;
   const from = shown[handle];
   const ray = await screenRay(page, from);
   const height = (await canvas(page).boundingBox())!.height;
-  const distance = Math.hypot(...sub(ray.origin, center));
-  const pixel = (2 * distance * Math.tan((FOV * Math.PI) / 360)) / zoom / height;
+  const orthographic = camera.projection === "orthographic";
+  const pixel = orthographic
+    ? (2 * ((camera.orthoHalfHeight ?? 0) / camera.zoom)) / height
+    : (2 * Math.hypot(...sub(ray.origin, center)) * Math.tan((FOV * Math.PI) / 360)) / camera.zoom / height;
   const axisIndex = axis.findIndex((value) => value !== 0);
   const length = size[axisIndex] / 2 + 20 * pixel;
   const base = center.map((value, index) => value + axis[index] * length);
@@ -110,7 +144,14 @@ export async function moveArrow(
 export async function setView(page: Page, name: "Top" | "Bottom" | "Front" | "Right" | "Iso") {
   if (name === "Iso") await shownTab(page).locator(".view-cube-corner").click();
   else
-    await page.keyboard.press({ Top: "Control+1", Bottom: "Control+2", Front: "Control+3", Right: "Control+6" }[name]);
+    await page.keyboard.press(
+      {
+        Top: "Control+1",
+        Bottom: "Control+2",
+        Front: "Control+3",
+        Right: "Control+6",
+      }[name],
+    );
   const want =
     name === "Iso"
       ? normalize([-0.5, -0.5, Math.SQRT1_2])

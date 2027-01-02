@@ -1,7 +1,14 @@
 import type { Page } from "@playwright/test";
 import { shownTab } from "./shownTab";
 
-type Camera = { position: number[]; target: number[]; viewUp: number[]; zoom: number };
+type Camera = {
+  position: number[];
+  target: number[];
+  viewUp: number[];
+  zoom: number;
+  projection?: "perspective" | "orthographic";
+  orthoHalfHeight?: number;
+};
 const FOV = 35;
 const sub = (a: readonly number[], b: readonly number[]) => a.map((value, index) => value - b[index]);
 const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, index) => sum + value * b[index], 0);
@@ -24,6 +31,13 @@ export async function project(page: Page, point: readonly number[]): Promise<[nu
   const right = normalize(cross(forward, camera.viewUp));
   const up = cross(right, forward);
   const view = sub(point, camera.position);
+  if (camera.projection === "orthographic") {
+    const halfHeight = (camera.orthoHalfHeight ?? 0) / camera.zoom;
+    const halfWidth = halfHeight * (box.width / box.height);
+    const ndcX = dot(view, right) / halfWidth;
+    const ndcY = dot(view, up) / halfHeight;
+    return [((ndcX + 1) / 2) * box.width, ((1 - ndcY) / 2) * box.height];
+  }
   const depth = dot(view, forward);
   const tanY = Math.tan((FOV * Math.PI) / 360);
   const tanX = tanY * (box.width / box.height);
