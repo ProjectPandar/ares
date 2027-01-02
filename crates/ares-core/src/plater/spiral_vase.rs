@@ -255,6 +255,7 @@ impl PlaterSession {
         {
             self.spiral_vase_on_new_plate(plate, key, is_new);
         }
+        let _ = self.plates.refresh_instance_outside(&self.project, key);
     }
 
     /// Registers an instance without running the vase step (instances after the first of a new

@@ -348,6 +348,25 @@ impl PlateList {
         Ok(index.saturating_sub(1))
     }
 
+    /// Refreshes the outside flag of one instance on the plate holding it (`PartPlate::notify_instance_update`,
+    /// `PartPlate.cpp:7399`), with the same inputs as `recheck_outside`.
+    pub(in crate::plater) fn refresh_instance_outside(
+        &mut self,
+        project: &Project,
+        key: InstanceKey,
+    ) -> Result<(), SliceError> {
+        let config = DynamicPrintConfig::new(project.settings())?;
+        let zones = self.imex_zones(project, &config);
+        if let Some(index) = self
+            .plates
+            .iter()
+            .position(|plate| plate.instances.contains(&key))
+        {
+            self.update_outside(index, [key], (project, &config, &zones))?;
+        }
+        Ok(())
+    }
+
     /// Applies `check_outside` to `keys`, replacing their membership in the outside set.
     pub(super) fn update_outside(
         &mut self,
