@@ -20,6 +20,7 @@ export function StatusBar() {
     loadError,
     importMessage,
     loadingFile,
+    stepImport,
     openingStlSession,
     arranging,
     arrangeError,
@@ -31,11 +32,13 @@ export function StatusBar() {
   } = useApp();
   const blocker = scene && presetSelection ? presetSliceBlocker(presetSelection, scene) : null;
   const progress = slice.status === "slicing" ? slice.progress : undefined;
+  // Nothing loads while a STEP file waits for the answers of its dialog.
+  const loading = (loadingFile && !stepImport) || openingStlSession;
   let message: string;
   if (engineCrash) message = engineCrash;
   else if (engine === "loading") message = "Loading slicing engine…";
   else if (engine === "error") message = `Engine failed: ${engineError}`;
-  else if (loadingFile || openingStlSession) message = "Loading model…";
+  else if (loading) message = "Loading model…";
   else if (loadError) message = `Import failed: ${loadError}`;
   else if (saveError) message = `Save Project failed: ${saveError}`;
   else if (plateTicksError) message = `Layer ticks failed: ${plateTicksError}`;
@@ -67,12 +70,9 @@ export function StatusBar() {
         className={error ? "status-message error" : message === blocker ? "status-message warning" : "status-message"}
         data-testid="status"
       >
-        {(slice.status === "slicing" ||
-          loadingFile ||
-          openingStlSession ||
-          arranging ||
-          orienting ||
-          engine === "loading") && <span className="spinner" />}
+        {(slice.status === "slicing" || loading || arranging || orienting || engine === "loading") && (
+          <span className="spinner" />
+        )}
         {message}
         {progress && (
           <progress className="slice-progress" data-testid="slice-progress" max={100} value={progress.percent} />
