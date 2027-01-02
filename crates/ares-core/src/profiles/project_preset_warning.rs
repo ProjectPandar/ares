@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use super::ProfileKind;
 use super::catalog::Catalog;
 use super::project_refresh::preset::{is_gcode_key, strings};
-use crate::SliceError;
+use super::project_selection::loaded_catalog;
 use crate::project::raw_settings::{ProjectSettingsRaw, RawConfigValue};
+use crate::{Project, SliceError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -36,7 +37,26 @@ fn validate_preset(catalog: &Catalog, kind: ProfileKind, name: &str, inherit: &s
     !inherit.is_empty() && catalog.trusted_preset(kind, inherit)
 }
 
-pub(crate) fn validate_project_presets(
+/// The presets of an opened file against the installed ones; a published file has no presets of its own.
+pub(crate) fn project_preset_warning(
+    project: &Project,
+    catalog_json: &str,
+) -> Result<Option<ProjectPresetWarning>, SliceError> {
+    let documents = project.documents();
+    let published = documents
+        .model_metadata
+        .get("orca_published")
+        .is_some_and(|value| value == "1");
+    if published {
+        return Ok(None);
+    }
+    validate_project_presets(
+        &documents.project_settings_raw,
+        &loaded_catalog(catalog_json)?.catalog,
+    )
+}
+
+fn validate_project_presets(
     settings: &ProjectSettingsRaw,
     catalog: &Catalog,
 ) -> Result<Option<ProjectPresetWarning>, SliceError> {

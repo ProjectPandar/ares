@@ -13,6 +13,8 @@ impl PlaterSession {
         if imported.info.effective_strategy != ThreeMfImportDecision::Project {
             return Self::from_import(imported);
         }
+        imported.info.preset_warning =
+            crate::profiles::project_preset_warning(&imported.model, catalog_json)?;
         imported.model.make_instance_labels_unique();
         imported.model.ensure_window_on_bed(true);
         imported.model.initialize_import_plate();

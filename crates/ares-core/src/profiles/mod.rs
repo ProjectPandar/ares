@@ -27,7 +27,7 @@ mod preset_normalization;
 mod project_preset_warning;
 mod project_refresh;
 mod project_selection;
-pub(crate) use project_preset_warning::validate_project_presets;
+pub(crate) use project_preset_warning::project_preset_warning;
 pub use project_preset_warning::{ProjectPresetWarning, ProjectPresetWarningKind};
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
@@ -60,7 +60,7 @@ pub use project_selection::{
     update_custom_filaments,
 };
 pub(crate) use project_selection::{
-    FullFffGroups, loaded_catalog, number_filament_columns, project_embedded_presets,
+    FullFffGroups, number_filament_columns, project_embedded_presets,
 };
 
 mod filament_slots;
