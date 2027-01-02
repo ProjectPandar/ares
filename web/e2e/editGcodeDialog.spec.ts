@@ -226,7 +226,7 @@ test("reserved keywords warn once or twice after an in-place edit and after OK w
   await expect(warning).toBeVisible({ timeout: 30_000 });
   await expect(warning).toContainText("Following line :");
   await warning.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(field).toHaveValue(";TYPE:Custom");
+  await expect(field).toHaveValue(";TYPE:Custom, ; Filament gcode\n");
 
   dialog = await openDialog(page, filament, "filament_start_gcode");
   await dialog.getByRole("textbox", { name: "G-code", exact: true }).fill(";TYPE:Custom\n;WIPE_START");
@@ -236,7 +236,7 @@ test("reserved keywords warn once or twice after an in-place edit and after OK w
   await expect(warning).toContainText("Following lines :");
   await expect(warning).toContainText(";WIPE_START");
   await warning.getByRole("button", { name: "OK", exact: true }).click();
-  await expect(field).toHaveValue(";TYPE:Custom\n;WIPE_START");
+  await expect(field).toHaveValue(";TYPE:Custom\n;WIPE_START, ; Filament gcode\n");
 });
 
 test("machine start, specific group, search hits and reserved keyword pictures match the document states", async ({
