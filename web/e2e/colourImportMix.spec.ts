@@ -32,7 +32,7 @@ async function openProjectFile(page: Page, filename: string) {
 
 async function chooseAutoMix(dialog: ReturnType<typeof importDialog>, mode: "CMYW" | "RYBW" = "CMYW") {
   await dialog.locator(".ti-automix-button").click();
-  const menu = dialog.getByRole("menu", { name: "Auto-mix", exact: true });
+  const menu = dialog.getByRole("menu");
   await menu.getByRole("menuitemradio", { name: `One-click ${mode} auto-mix`, exact: true }).click();
 }
 

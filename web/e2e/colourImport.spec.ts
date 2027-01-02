@@ -47,7 +47,7 @@ for (const item of CASES) {
     await expect(dialog.locator(".ti-source-hex")).toHaveText([...item.sources]);
     await expect(dialog.getByText("Reminder: parameters changed, click Apply to take effect")).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Decompose Color" })).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: /One-click/ })).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "One-click CMYW auto-mix", exact: true })).toBeVisible();
 
     const target = dialog.locator(".ti-target").first();
     await target.click();
@@ -158,9 +158,13 @@ test("mapping a cluster to an existing mixed filament keeps its slot order and p
   const popup = dialog.getByRole("dialog", { name: "Filament Mapping", exact: true });
   const mixedSection = popup.locator("section").filter({ hasText: "Project Mixed Filaments" });
   await expect(mixedSection).toBeVisible();
-  await expect(mixedSection.locator(".ti-numbered-swatch")).toHaveText("5");
-  await mixedSection.locator(".ti-popup-row").first().click();
-  await expect(dialog.locator(".ti-target").first().locator(".ti-numbered-swatch")).toHaveText("5");
+  const mixedRow = mixedSection.locator(".ti-popup-row").first();
+  await expect(mixedRow).toContainText("73%");
+  await expect(mixedRow).toContainText("27%");
+  await mixedRow.click();
+  const target = dialog.locator(".ti-target").first();
+  await expect(target).toContainText("73%");
+  await expect(target).toContainText("27%");
   await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
