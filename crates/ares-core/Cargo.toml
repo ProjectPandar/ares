@@ -38,6 +38,10 @@ tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [[test]]
+name = "scale_to_fit_several"
+path = "tests/scale_to_fit_several.rs"
+
+[[test]]
 name = "mirror_parts"
 path = "tests/mirror_parts.rs"
 
