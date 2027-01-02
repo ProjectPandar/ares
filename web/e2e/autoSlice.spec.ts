@@ -32,7 +32,11 @@ function seedAutoSlice(page: Page, enabled: boolean, delaySeconds: number) {
     },
     {
       ...FIRST_RUN_CONFIG,
-      preferences: { autoSliceAfterChange: enabled, autoSliceChangeDelaySeconds: delaySeconds },
+      preferences: {
+        ...FIRST_RUN_CONFIG.preferences,
+        autoSliceAfterChange: enabled,
+        autoSliceChangeDelaySeconds: delaySeconds,
+      },
     },
   );
 }
