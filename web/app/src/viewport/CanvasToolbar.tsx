@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Viewport } from "./Viewport";
 import { toggleCenterOfMass } from "../state/centerOfMass";
 import { useApp } from "../state/store";
+import { OrcaIcon } from "../shell/icons";
 import { toggleViewMenu, useViewMenu, type ViewMenuKey } from "./viewMenuState";
 import {
   alignSectionView,
@@ -84,6 +85,25 @@ export function CanvasToolbar({
   }, [panelOpen]);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRoot = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const down = (event: PointerEvent) => {
+      if (!menuRoot.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [menuOpen]);
   const view = useViewMenu();
   const showCenterOfMass = useApp((state) => state.showCenterOfMass);
   const prepare = canvas === "prepare";
@@ -98,28 +118,6 @@ export function CanvasToolbar({
   ];
   return (
     <div className="canvas-toolbar" role="toolbar" aria-label="Canvas toolbar">
-      {menuOpen && (
-        <div className="popup view-menu" role="menu" aria-label="View menu">
-          {rows.map((row) => (
-            <button
-              key={row.key}
-              type="button"
-              role="menuitemcheckbox"
-              aria-checked={row.checked}
-              disabled={!row.enabled}
-              onClick={() => {
-                if (row.key === "centerOfMass") toggleCenterOfMass();
-                else {
-                  toggleViewMenu(row.key);
-                  if (row.key === "focusMode" && !view.focusMode) viewport?.zoomTo("plate");
-                }
-              }}
-            >
-              {row.label}
-            </button>
-          ))}
-        </div>
-      )}
       {panelOpen && (
         <section className="popup section-panel" aria-label="Section view">
           <details className="section-tips">
@@ -166,18 +164,42 @@ export function CanvasToolbar({
           title="Fit camera to scene or selected object."
           onClick={() => viewport?.zoomFit()}
         >
-          <span aria-hidden="true">⌖</span>
+          <OrcaIcon name="canvas_zoom" themePair hoverPair />
         </button>
       )}
-      <button
-        type="button"
-        className="button canvas-toolbar-button"
-        aria-label="View menu"
-        aria-expanded={menuOpen}
-        onClick={() => setMenuOpen(!menuOpen)}
-      >
-        View
-      </button>
+      <div className="canvas-toolbar-menu" ref={menuRoot}>
+        {menuOpen && (
+          <div className="popup view-menu" role="menu" aria-label="View menu">
+            {rows.map((row) => (
+              <button
+                key={row.key}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={row.checked}
+                disabled={!row.enabled}
+                onClick={() => {
+                  if (row.key === "centerOfMass") toggleCenterOfMass();
+                  else {
+                    toggleViewMenu(row.key);
+                    if (row.key === "focusMode" && !view.focusMode) viewport?.zoomTo("plate");
+                  }
+                }}
+              >
+                {row.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className="button canvas-toolbar-button"
+          aria-label="View menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          <OrcaIcon name="canvas_menu" themePair hoverPair />
+        </button>
+      </div>
       <button
         type="button"
         className="button canvas-toolbar-button"
@@ -197,7 +219,7 @@ export function CanvasToolbar({
           }
         }}
       >
-        Section view
+        <OrcaIcon name={ratio !== 0 ? "canvas_section_active" : "canvas_section"} themePair hoverPair />
       </button>
     </div>
   );

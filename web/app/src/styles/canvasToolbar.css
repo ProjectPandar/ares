@@ -1,14 +1,18 @@
 .canvas-toolbar {
+  --left: 152px;
   position: absolute;
-  left: 152px;
+  left: var(--left);
   bottom: 12px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  z-index: 5;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 4px;
+  z-index: 11;
 }
 .canvas-toolbar .section-panel {
+  inset: auto auto calc(100% + 6px) 0;
+  transform: none;
+  width: max-content;
   padding: 8px;
   max-width: min(460px, calc(100vw - 24px));
 }
@@ -27,4 +31,106 @@
 .canvas-toolbar .section-tips ul {
   margin: 4px 0;
   padding-left: 18px;
+}
+.canvas-toolbar .canvas-toolbar-button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+.canvas-toolbar .canvas-toolbar-menu {
+  position: relative;
+  display: flex;
+}
+.canvas-toolbar .view-menu {
+  position: absolute;
+  z-index: 12;
+  top: auto;
+  right: auto;
+  left: 0;
+  bottom: 0;
+  height: auto;
+  transform: none;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+}
+.canvas-toolbar .canvas-toolbar-button,
+.canvas-toolbar .canvas-toolbar-button:hover:not(:disabled),
+.canvas-toolbar .canvas-toolbar-button:active {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.canvas-toolbar .canvas-toolbar-button .orca-icon {
+  width: 36px;
+  height: 36px;
+}
+.canvas-toolbar .canvas-toolbar-button .orca-icon-hover {
+  display: none;
+}
+:root:not([data-theme="dark"]) .canvas-toolbar .canvas-toolbar-button:hover .orca-icon-light.orca-icon-hover {
+  display: block;
+}
+:root[data-theme="dark"] .canvas-toolbar .canvas-toolbar-button:hover .orca-icon-dark.orca-icon-hover {
+  display: block;
+}
+.canvas-toolbar .canvas-toolbar-button:hover .orca-icon:not(.orca-icon-hover) {
+  display: none;
+}
+
+/* The moves slider of a window this wide starts below the toolbar. */
+@media (max-width: 1200px) {
+  .viewport:has(.moves-slider) .canvas-toolbar {
+    bottom: 56px;
+  }
+}
+/* Narrow windows: beside the view cube, above the G-code window and the moves slider. */
+@media (max-width: 1024px) {
+  .viewport:has(.gcode-panel) .canvas-toolbar {
+    bottom: 184px;
+  }
+}
+/* Touch screens: 44x44 targets right of the view cube's 44px actions. */
+@media (pointer: coarse) {
+  .canvas-toolbar {
+    --left: 184px;
+  }
+  .canvas-toolbar .canvas-toolbar-button,
+  .canvas-toolbar .canvas-toolbar-button .orca-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .canvas-toolbar .view-menu button {
+    min-height: 44px;
+  }
+}
+@media (pointer: coarse) and (max-width: 1024px) {
+  .viewport:has(.gcode-panel) .canvas-toolbar {
+    bottom: 208px;
+  }
+}
+/* Phones: one row above the view cube, whose stage is 64px * 94 / 56 high, right of the 44px Iso view. */
+@media (pointer: coarse) and (max-width: 640px) {
+  .canvas-toolbar {
+    --above-cube: calc(64px * 94 / 56 + 4px);
+    --left: 54px;
+    bottom: calc(4px + var(--above-cube));
+    flex-direction: row;
+  }
+  .viewport:has(.gcode-panel) .canvas-toolbar {
+    bottom: calc(200px + var(--above-cube));
+  }
+  .viewport:has(.gcode-panel) .canvas-toolbar .view-menu {
+    top: 0;
+    bottom: auto;
+  }
+}
+/* The section panel needs more room than a narrow window has right of the toolbar. */
+@media (max-width: 640px) {
+  .canvas-toolbar .section-panel {
+    left: calc(12px - var(--left));
+  }
 }
