@@ -311,10 +311,7 @@ test("Preview shows the same bed model as Prepare", async ({ page }) => {
   await page.getByRole("link", { name: "Preview", exact: true }).click();
   await expect(page).toHaveURL(/#\/preview$/);
   await expect(viewport(page)).toHaveAttribute("data-camera");
-  await shownTab(page)
-    .getByTestId("view-toolbar")
-    .getByRole("button", { name: "Fit camera to scene or selected object." })
-    .click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await settled(page);
   await viewTop(page);
   const preview = await pixelAt(page, [128, 262, 0]);

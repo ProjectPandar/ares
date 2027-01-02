@@ -188,10 +188,7 @@ test("move front puts the clicked plate first and undo restores the old order", 
     .getByRole("treeitem", { name: /Plate 2 \(Shim plate\)/ })
     .locator(".object-name")
     .click();
-  await shownTab(page)
-    .getByTestId("view-toolbar")
-    .getByRole("button", { name: "Fit camera to scene or selected object." })
-    .click();
+  await page.getByRole("button", { name: "Fit camera to scene or selected object." }).click();
   await settled(page);
   await clickIcon(page, 1, "moveFront");
   await expect(page.getByRole("treeitem", { name: /Plate 1 \(Shim plate\)/ })).toBeVisible({ timeout: 60_000 });
