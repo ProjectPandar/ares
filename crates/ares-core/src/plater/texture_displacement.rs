@@ -84,6 +84,7 @@ impl PlaterSession {
                 "Nothing is visible from this angle - turn the model to face the part you want to project onto.".into(),
             ));
         }
+        self.close_texture_paint(target.object, target.slot);
         Ok(())
     }
 
@@ -132,8 +133,7 @@ impl PlaterSession {
         object: u32,
         slot: u8,
     ) -> Result<Option<&'static str>, SliceError> {
-        self.texture_paint_selectors
-            .retain(|&(id, _, selector_slot), _| id != object || selector_slot != slot);
+        self.close_texture_paint(object, slot);
         self.project.select_whole_model_texture(object, slot)
     }
 
@@ -142,8 +142,7 @@ impl PlaterSession {
         object: u32,
         slot: u8,
     ) -> Result<Option<&'static str>, SliceError> {
-        self.texture_paint_selectors
-            .retain(|&(id, _, selector_slot), _| id != object || selector_slot != slot);
+        self.close_texture_paint(object, slot);
         self.project.erase_whole_model_texture(object, slot)
     }
 
