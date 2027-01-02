@@ -106,14 +106,24 @@ export function switchedPlaterExport(
  * which sets it to the selected printer's saved or default bed type (PresetBundle.cpp:4046-4055,
  * Preset.cpp:1140-1171). extruder_nozzle_stats is seeded on the printer load (Tab.cpp:6512-6520).
  */
-export function withPlaterProjectOptions(selection: NativeSelection, opened: string, out: string) {
+export function withPlaterProjectOptions(
+  selection: NativeSelection,
+  opened: string,
+  out: string,
+  tower?: { wipe_tower_x: string[]; wipe_tower_y: string[] },
+) {
   const entries = unzipSync(readFileSync(opened));
   const { curr_bed_type, extruder_nozzle_stats } = JSON.parse(selection.full_fff_config) as {
     curr_bed_type: string;
     extruder_nozzle_stats: string[];
   };
   entries[PROJECT_CONFIG] = strToU8(
-    JSON.stringify({ ...JSON.parse(strFromU8(entries[PROJECT_CONFIG])), curr_bed_type, extruder_nozzle_stats }),
+    JSON.stringify({
+      ...JSON.parse(strFromU8(entries[PROJECT_CONFIG])),
+      curr_bed_type,
+      extruder_nozzle_stats,
+      ...(tower ?? {}),
+    }),
   );
   writeFileSync(out, zipSync(entries));
   return out;

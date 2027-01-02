@@ -70,7 +70,16 @@ fn prime_tower_starts_and_restarts_where_the_window_puts_it() {
     let mut ours = vec![tower("new-project", &opened(&session))];
     let mut native = vec![tower("new-project", &window)];
     // The P1S has the X1C's bed: the choice alone puts the tower back.
-    for printer in ["p1s", "a1", "a2l", "h2d", "ender3", "q5", "x1c"] {
+    for printer in [
+        "p1s",
+        "a1",
+        "a2l",
+        "h2d",
+        "ender3",
+        "lh-stinger",
+        "q5",
+        "x1c",
+    ] {
         session.move_prime_tower(0, [[0.0, 0.0], [20.0, 20.0]], [50.0, 50.0]);
         let window = saved(printer);
         with_presets(&catalog, &window, |request| {

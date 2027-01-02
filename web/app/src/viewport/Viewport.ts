@@ -101,6 +101,7 @@ export class Viewport {
   readonly cutSection: CutSectionView;
   readonly #primeTowers = new PrimeTowers();
   #primeTowersKey = "";
+  #primeTowerMaterials: THREE.Material[] = [];
   #bed = new THREE.Group();
   readonly #bedScene: BedScene;
   readonly #plateTexts = new PlateTextCache();
@@ -1508,8 +1509,12 @@ export class Viewport {
       towers,
       colours.map((material) => Array.from(material.uniforms.uniformColor!.value as ArrayLike<number>).join(",")),
     ]);
-    if (key === this.#primeTowersKey) return;
+    const sameMaterials =
+      colours.length === this.#primeTowerMaterials.length &&
+      colours.every((material, index) => material === this.#primeTowerMaterials[index]);
+    if (key === this.#primeTowersKey && sameMaterials) return;
     this.#primeTowersKey = key;
+    this.#primeTowerMaterials = colours;
     this.#primeTowers.set(towers, (filament) => this.#modelMaterials.get("ModelPart", false, filament));
     this.render();
   }

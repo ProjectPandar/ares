@@ -41,6 +41,7 @@ Measured in the window of 2.5.5 (one 10 mm cube, a second filament, a copy of th
 | Printer choice (`a2l.3mf`), its own start height (`N9`) | Bambu Lab A2L | 16.1427 / 160 |
 | Printer choice, the box cut to both nozzles (`h2d.3mf`) | Bambu Lab H2D | 165 / 250 |
 | Printer choice (`ender3.3mf`) | Creality Ender-3 | 18.1996 / 188.96 |
+| Printer choice (`lh-stinger.3mf`; bed 18x38 to 218x238) | Creality LH Stinger | 165 / 213.335 |
 | Printer choice, round bed (`q5.3mf`) | FLSun Q5 | 39.6614 / 39.6614 |
 
 **One difference on purpose.** When the original starts with a remembered printer, it places the tower before the plate has a size: a project begun
