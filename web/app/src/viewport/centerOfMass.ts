@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { markerCenter, detailsPayload, fillDetails } from "./centerOfMassDetails";
-import { markerRadius, projectPoint, projectedRadius, worldPerPixel } from "./centerOfMassGeometry";
+import { markerRadius, projectPoint, projectedRadius } from "./centerOfMassGeometry";
+import { worldUnitsPerPixel } from "./viewCamera";
 import { buildOctantSpheres, MARKER_COLORS, markerMaterial, type OctantSpheres } from "./centerOfMassShaders";
 import { type SectionPlaneData, sectionPointVisible } from "./sectionViewState";
 
@@ -277,7 +278,7 @@ export class CenterOfMassOverlay {
     camera.updateMatrixWorld();
     const width = this.#container.clientWidth;
     const height = this.#container.clientHeight;
-    const target = worldPerPixel(camera, this.#target, height);
+    const target = worldUnitsPerPixel(camera, this.#target, height);
     for (const { marker, node } of this.#meshes) {
       const center = markerCenter(marker);
       const world = target * markerRadius(marker.kind);

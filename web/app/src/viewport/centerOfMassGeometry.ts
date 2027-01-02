@@ -20,11 +20,6 @@ export function projectPoint(
   return [(projected.x * 0.5 + 0.5) * width, (0.5 - projected.y * 0.5) * height];
 }
 
-/** World units of one CSS pixel on the plane through `point` (`Camera.cpp:292-331`). */
-export function worldPerPixel(camera: THREE.PerspectiveCamera, point: THREE.Vector3, height: number): number {
-  return worldUnitsPerPixel(camera, point, height);
-}
-
 /** The camera's right axis in world space (`Camera::get_dir_right`). */
 export function cameraRight(camera: THREE.Camera): THREE.Vector3 {
   return new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
@@ -40,7 +35,7 @@ export function projectedRadius(
   target: THREE.Vector3,
 ): number {
   const right = cameraRight(camera);
-  const world = worldPerPixel(camera, target, height) * markerRadius(kind);
+  const world = worldUnitsPerPixel(camera, target, height) * markerRadius(kind);
   const end: [number, number, number] = [
     center[0] + right.x * world,
     center[1] + right.y * world,

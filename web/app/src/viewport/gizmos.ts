@@ -138,6 +138,17 @@ export class Gizmos {
     readonly placed: () => void,
   ) {}
 
+  /** World length of one screen pixel at `center` (`GLGizmoBase::INV_ZOOM`, GLCanvas3D.cpp:10477). */
+  #pixelSize(center: THREE.Vector3) {
+    const height = this.container.clientHeight;
+    return isOrthographic(this.camera)
+      ? worldUnitsPerPixel(this.camera, center, height)
+      : (2 *
+          this.camera.position.distanceTo(center) *
+          Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
+          height;
+  }
+
   /**
    * GLGizmoRotate::init_data_from_selection reads Selection::get_bounding_sphere on every render
    * (GLGizmoRotate.cpp:170-171, 235-249), and the Move/Scale widgets read the box of
@@ -256,14 +267,7 @@ export class Gizmos {
       center = sphere?.center ?? frame.center;
       publishedCenter = center;
     }
-    const height = this.container.clientHeight;
-    // World length of one screen pixel at the gizmo centre (`GLGizmoBase::INV_ZOOM`, GLCanvas3D.cpp:10477).
-    const pixel = isOrthographic(this.camera)
-      ? worldUnitsPerPixel(this.camera, center, height)
-      : (2 *
-          this.camera.position.distanceTo(center) *
-          Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
-        height;
+    const pixel = this.#pixelSize(center);
     const handles: Record<string, THREE.Vector3> = {};
     let ring: { center: number[]; radius: number } | undefined;
     if (this.mode === "move") {
@@ -330,13 +334,7 @@ export class Gizmos {
     const center = new THREE.Vector3(...geometry.center);
     const size = new THREE.Vector3(...geometry.size);
     const sphere = new THREE.Sphere(new THREE.Vector3(...geometry.sphereCenter), geometry.sphereRadius);
-    const height = this.container.clientHeight;
-    const pixel = isOrthographic(this.camera)
-      ? worldUnitsPerPixel(this.camera, center, height)
-      : (2 *
-          this.camera.position.distanceTo(center) *
-          Math.tan(THREE.MathUtils.degToRad(this.camera.getEffectiveFOV() / 2))) /
-        height;
+    const pixel = this.#pixelSize(center);
     const handles: Record<string, THREE.Vector3> = {};
     let ring: { center: number[]; radius: number } | undefined;
     let publishedCenter = center;
