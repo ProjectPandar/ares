@@ -73,6 +73,7 @@ test("sends the sliced plate to Bambu and Moonraker printers through a Pandar Hu
   await expect(exportGcode).toBeEnabled({ timeout: 120_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), exportGcode.click()]);
   const preview = new Uint8Array(readFileSync((await download.path())!));
+  const previewName = download.suggestedFilename();
 
   // Not signed in yet: the Cloud sign-in comes first, then the send dialog.
   await outputOptions.click();
@@ -111,8 +112,9 @@ test("sends the sliced plate to Bambu and Moonraker printers through a Pandar Hu
     auto_offset_cali: "0",
     timelapse: "false",
   };
-  expect(bambu.fields).toEqual({ filename: "project.gcode.3mf", ...options });
-  expect(moonraker.fields).toEqual({ filename: "project_plate_1.gcode", ...options });
+  expect(previewName).toMatch(/^project_[A-Z]+_.*\.gcode$/);
+  expect(bambu.fields).toEqual({ filename: previewName.replace(/\.gcode$/, ".gcode.3mf"), ...options });
+  expect(moonraker.fields).toEqual({ filename: previewName, ...options });
 
   // The Bambu job is the GUI's print-job file: the current plate G-code and its pictures without the model
   // (Plater::send_gcode, Plater.cpp:21285-21312; export_3mf renders the pictures, :20557-20625).

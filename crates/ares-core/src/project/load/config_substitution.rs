@@ -5,7 +5,8 @@ use super::{model_settings, settings, volume_metadata};
 
 /// One value the 3MF load replaced (`ConfigSubstitution`, `Config.hpp:263-267`): the option key,
 /// the wire text it carried and the value it now holds, serialized.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConfigSubstitution {
     pub key: String,
     pub old_value: String,

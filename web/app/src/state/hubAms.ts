@@ -1,5 +1,7 @@
 import { tenantRequest } from "./cloud";
+import { currentPreferences } from "./preferenceActions";
 import { presetCatalog, setInstalledFilaments } from "./presetCatalog";
+import { recalculatedProject } from "./flushingVolumes";
 import { saveSelection } from "./presetPersistence";
 import { invalidatedSlices, useApp } from "./store";
 
@@ -35,6 +37,7 @@ export async function syncPrinterAms(id: string) {
     installed_filaments: [...installedFilaments],
     state,
     mode: { kind: "overwrite" },
+    auto_calculate_flush: currentPreferences().autoCalculateFlush,
   });
   const current = useApp.getState();
   if (
@@ -56,6 +59,13 @@ export async function syncPrinterAms(id: string) {
     filamentProject: project,
     filamentMap: filamentMap && project.filament_map.map(String),
   };
+  if (result.flush_recalculation_slots.length > 0) {
+    const recalculated = await recalculatedProject(
+      updated,
+      result.flush_recalculation_slots.map((slot) => slot + 1),
+    );
+    if (recalculated) updated.filamentProject = recalculated;
+  }
   const draft = { ...processDraft };
   if (support_filament !== state.support_filament) draft.support_filament = support_filament;
   if (support_interface_filament !== state.support_interface_filament) {

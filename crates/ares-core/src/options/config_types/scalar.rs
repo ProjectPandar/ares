@@ -206,6 +206,14 @@ impl Default for FloatOrPercent {
 }
 
 impl FloatOrPercent {
+    /// `ConfigOptionFloatOrPercent::get_abs_value`: percentage of `ratio_over` or the millimetre value.
+    pub(crate) fn absolute_value(self, ratio_over: f64) -> f64 {
+        match self {
+            Self::Float(value) => value,
+            Self::Percent(percent) => ratio_over * percent.0 / 100.0,
+        }
+    }
+
     pub(crate) fn is_non_positive(self) -> bool {
         match self {
             Self::Float(value) => value <= 0.0,

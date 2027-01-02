@@ -74,7 +74,7 @@ fn write_project(cwd: &Path, project: Project) {
 fn run_side(base: &Path, side: &str, bin: &Path, args: &[&str]) -> (Output, PathBuf) {
     let cwd = base.join(side);
     let tmp = cwd.join("tmp");
-    let appdir = base.join(format!("{side}-app"));
+    let appdir = crate::orca_job_appdir::job_appdir(base.join(format!("{side}-app")));
     fs::create_dir_all(&tmp).unwrap();
     fs::create_dir_all(cwd.join("out")).unwrap();
     let output = Command::new(bin)

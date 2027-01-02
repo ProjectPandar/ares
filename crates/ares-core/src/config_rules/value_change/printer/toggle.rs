@@ -34,6 +34,13 @@ pub(super) fn reset_input_shaper(session: &mut Session<'_>) {
 }
 
 pub(super) fn belt_update(session: &mut Session<'_>) {
+    let previous_silent = session.silent_message;
+    session.silent_message = true;
+    belt_update_inner(session);
+    session.silent_message = previous_silent;
+}
+
+fn belt_update_inner(session: &mut Session<'_>) {
     let belt = session.boolean("belt_printer");
     if belt {
         let (tilt_x, tilt_y) = if session.enum_is("belt_slice_rotation", "x") {
@@ -49,25 +56,34 @@ pub(super) fn belt_update(session: &mut Session<'_>) {
         if session.float("build_plate_tilt_y") != tilt_y {
             apply_float(session, "build_plate_tilt_y", tilt_y);
         }
-        session.state.printer_belt_synced_tilt_x = tilt_x;
-        session.state.printer_belt_synced_tilt_y = tilt_y;
-    } else if session.state.printer_was_belt {
-        if session.float("build_plate_tilt_x") == session.state.printer_belt_synced_tilt_x {
+        session.state.belt_synced_tilt_x = tilt_x;
+        session.state.belt_synced_tilt_y = tilt_y;
+    } else if session.state.was_belt_printer {
+        if session.float("build_plate_tilt_x") == session.state.belt_synced_tilt_x {
             apply_float(session, "build_plate_tilt_x", 0.0);
         }
-        if session.float("build_plate_tilt_y") == session.state.printer_belt_synced_tilt_y {
+        if session.float("build_plate_tilt_y") == session.state.belt_synced_tilt_y {
             apply_float(session, "build_plate_tilt_y", 0.0);
         }
     }
-    session.state.printer_was_belt = belt;
+    session.state.was_belt_printer = belt;
 }
 
-pub(super) fn toggle_value_changes(session: &mut Session<'_>, facts: &ConfigRuleFacts) {
-    match facts.printer_page {
+pub(super) fn before_fields(session: &mut Session<'_>, page: crate::config_rules::PrinterRulePage) {
+    match page {
         PrinterRulePage::Multimaterial => multimaterial(session),
-        PrinterRulePage::Extruder => extruder(session, facts),
         PrinterRulePage::MotionAbility => reset_input_shaper(session),
         _ => {}
+    }
+}
+
+pub(super) fn after_fields(
+    session: &mut Session<'_>,
+    facts: &ConfigRuleFacts,
+    page: crate::config_rules::PrinterRulePage,
+) {
+    if page == PrinterRulePage::Extruder {
+        extruder(session, facts);
     }
 }
 

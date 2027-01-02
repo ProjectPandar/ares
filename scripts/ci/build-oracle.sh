@@ -3,10 +3,11 @@
 # program of scripts/ci/oracles.tsv or a runtime dependency for CI and prints the
 # resulting /nix/store path(s) on stdout.
 # build-oracle.sh --list prints every variant of the table, build-oracle.sh --key
-# <variant> the derivation it would build.
+# <variant> the derivation it would build, build-oracle.sh --out <variant> the
+# store path that derivation yields.
 set -euo pipefail
 
-usage="usage: build-oracle.sh --list | [--key] <variant>"
+usage="usage: build-oracle.sh --list | [--key | --out] <variant>"
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 table="$repo/scripts/ci/oracles.tsv"
 
@@ -14,11 +15,11 @@ if [ "${1:-}" = "--list" ]; then
   awk '!/^#/ && NF { print $1; if ($2 == "two") print $1 "-seeded" }' "$table"
   exit
 fi
-key=0
-if [ "${1:-}" = "--key" ]; then
-  key=1
-  shift
-fi
+attribute=""
+case "${1:-}" in
+  --key) attribute=drvPath; shift ;;
+  --out) attribute=outPath; shift ;;
+esac
 variant="${1:?$usage}"
 
 case "$variant" in
@@ -61,7 +62,7 @@ if [ "$variant" != "$recipe" ]; then
   export "ORCA_$(tr 'a-z-' 'A-Z_' <<<"$recipe")_SEEDED=1" ORCA_REPLAY_SEED=0
 fi
 recipe="$repo/tools/chain-probe/$recipe.nix"
-if [ "$key" = 1 ]; then
-  exec nix eval --impure --raw --file "$recipe" drvPath
+if [ -n "$attribute" ]; then
+  exec nix eval --impure --raw --file "$recipe" "$attribute"
 fi
 exec nix build --impure "${jobs_flag[@]}" --no-link --print-out-paths --file "$recipe"

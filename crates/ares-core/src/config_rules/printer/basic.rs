@@ -84,7 +84,12 @@ fn information(t: &mut Toggle<'_>) {
 
 fn accessories(t: &mut Toggle<'_>) {
     let support_parallel_printheads = t.boolean("support_parallel_printheads");
-    let extruder_count = t.facts.printer.nozzle_diameter.len().max(1);
+    let extruder_count = match t.config.option("nozzle_diameter") {
+        crate::project_slice::gcode_emit::wipe_tower_estimate::config::ConfigValue::Floats(
+            values,
+        ) => values.len().max(1),
+        _ => 1,
+    };
     let per_extruder = t.enum_is("bed_exclude_volume_mode", "per_extruder");
     let support_cooling_filter = t.boolean("support_cooling_filter");
     t.line(

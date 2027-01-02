@@ -132,7 +132,6 @@ Remaining gaps keep the future-milestone gate: spec first with the named upstrea
 - **Ares destination:** `crates/ares-core/src/calibration/`, `crates/ares-core/src/project_slice/gcode_emit/calibration/`, `crates/ares-core/src/plater/calibration.rs`, `crates/ares-wasm/src/plater/calibration.rs`, the web menu/dialogs and lazily loaded model files, and `tools/chain-probe/calibration.nix`.
 - **Order:** shared state/probe + temperature tower (upright, then belt sectioned/overhang) → pressure advance tower → pattern → line → flow ratio → max volumetric speed → retraction → VFA → input shaping frequency and damping → cornering. Device/`Auto_PA_Line` workflows are deferred.
 - **Exit criteria:** each slice has an architecture record, prepared settings/placement compared with original-derived values, complete-G-code parity in official and seeded lanes, browser e2e for its menu/dialog, no output change without calibration, and all Tier-1 checks pass.
-- **Settled slices:** temperature tower (slice 1), pressure-advance tower (slice 2), and pressure-advance Line/Pattern (slice 3, `docs/architecture/calibration-pa-line-pattern.md`).
 
 ### Global acceptance exit
 - **Upstream boundary:** all source-owned domains across OrcaSlicer v2.5.0 (`40ecc66f7`).
@@ -140,22 +139,40 @@ Remaining gaps keep the future-milestone gate: spec first with the named upstrea
 - **Exit criteria:** range min/max/interior and active-dependency coverage have their complete source-owned witnesses; a fresh non-empty all-PASS full inventory passes unchanged complete comparators and Tier-1 verification; raw Native errors, crashes, and incomplete domains are not counted as PASS; completed individual closures do not substitute for this global exit.
 
 ### Not reachable from the command line or web app
-- **Wipe tower timing counter:** `WipeTower2.cpp:1015` only copies `elapsed_time` into the tower result; no CLI/web consumer reads it.
-- **Stealth times and M73 silent values:** `GCodeProcessor.cpp:798-810,1413-1414,2827-2828` never enable the Stealth time mode.
-- **`skippable_part_time`:** `GCodeProcessor.cpp:644-647` records that it has no G-code-emitting consumer.
-- **Switcher target cap:** `GCodeProcessor.cpp:2168-2190,3168-3169` gates on a value absent from the static config path; the CLI flag does not reach the branch.
-- **PA calibration modes and `is_pa_calib` exemption:** `MainFrame.cpp:4711-4727` and `calib_dlg.cpp:144-384` open the GUI calibration dialog; `OrcaSlicer.cpp` has no `calib_mode`/`set_calib` CLI entry, and `Plater.cpp:21280` is the calibration wizard.
-- **Public complete-output tests for PA calibration:** no CLI or web project producer can author `calib_mode` (same GUI-only path; `Print.cpp:423-426`).
-- **Belt PA calibration:** the same GUI-only calibration dialog (`calib_dlg.cpp:144-384`) plus `calib.cpp:891-904`; no CLI/web producer.
-- **STEP colours, materials and PMI:** `Format/STEP.cpp:503-522,556-680` reads names and meshes only; no colour/material/PMI model or output path exists.
-- **Emboss:** `GLGizmosManager.cpp:255` registers `GLGizmoEmboss`; the web toolbar only lists it as disabled (`web/app/src/viewport/PlaterToolbar.tsx:19-45`) and no CLI option exists.
-- **CutSurface:** `libslic3r/CutSurface.cpp:561` is called only from Emboss GUI jobs (`GUI/Jobs/EmbossJob.cpp:497,519`); the web toolbar does not open it.
-- **Texture displacement/painting/colour:** `GLGizmosManager.cpp:254` registers the GUI gizmo; `web/app/src/viewport/PlaterToolbar.tsx:19-45` keeps it outside the six implemented web modes.
-- **CAD design:** `SLIC3R_CAD` gates the preference (`Preferences.cpp:1839-1843`) and design panel (`Plater.cpp:10294-10302`); no CLI action or web design surface exists.
-- **Measure:** `GLGizmosManager.cpp:257` registers `GLGizmoMeasure`; `web/app/src/viewport/PlaterToolbar.tsx:19-45` does not implement it and no CLI option exists.
-- **Mesh Boolean:** `GLGizmosManager.cpp:248` registers `GLGizmoMeshBoolean`; `web/app/src/viewport/PlaterToolbar.tsx:19-45` does not implement it and no CLI option exists.
-- **Publish settings:** `MainFrame.cpp:2014` and `Tab.cpp:6350` are GUI-only publish/allowlist consumers; no CLI/web publish dialog exists.
-- **Adaptive PA calibration spec stub:** the calibration admission blocker is unreachable for the same GUI-only reason (`Plater.cpp:12644,13215`; no `OrcaSlicer.cpp` entry); the spec now marks it unreachable rather than an open implementation obligation.
+
+Corrected from `docs/architecture/2026-12-31-window-function-inventory.md` (2.5.5
+window source checked against `origin/coord/batch10c-1230`). The old list of
+"not reachable" entries was too broad: Measure and Assembly have browser
+implementations; Emboss, Mesh Boolean, Cut and the G-code section view are
+already scheduled work rather than permanently unreachable features.
+
+- **Calibration menu/dialog:** `MainFrame.cpp:1647`, `calib_dlg.cpp:144-384`; no
+  calibration menu in the browser app and no CLI calibration entry.
+- **Publish 3MF:** in work: TODO 738 (`PublishSettingsDialog.cpp`,
+  `PresetBundle.cpp` publish flow).
+- **Emboss:** in work: TODO 728 (`GLGizmosManager.cpp:255`); CLI has no emboss
+  option; the browser gizmo entry is not active yet.
+- **Mesh Boolean:** in work: TODO 734 (`GLGizmosManager.cpp:248`); browser
+  toolbar entry is not active yet.
+- **Cut tool:** in work: TODO 686 (`GLGizmosManager.cpp:243-260`); browser Cut
+  entry is only partially connected.
+- **G-code section view/clipping:** in work: TODO 723 (`GCodeViewer.cpp`).
+- **Texture displacement:** `GLGizmosManager.cpp:254` registers the gizmo; the
+  browser gizmo bar does not open it and there is no CLI option.
+- **Export toolpaths as OBJ:** `MainFrame.cpp:3172`; the browser File > Export
+  entry exists but has no action.
+- **Device monitor / print-host Send:** `Plater.cpp` monitor page,
+  `PrintHostDialogs.cpp`; browser has a Devices page but no live device monitor
+  or Octoprint/Klipper upload transport.
+- **Cloud/preset bundle operations:** `FileMenu` Sync Presets / Preset Bundle /
+  Export Preset Bundle (TODO 746 for bundle export) are unavailable or disabled.
+- **Preferences completeness:** `Preferences.cpp:1695-2150` rows for language,
+  3Dconnexion, background slice, full preview/network options are not all
+  present in `PreferencesDialog.tsx`.
+- **Native-only window/menu surfaces:** new window, configuration folder, quit,
+  network test and native 3D scene benchmark have no browser equivalent.
+- **CAD design (`SLIC3R_CAD`):** `Preferences.cpp:1839-1843`, `Plater.cpp:10294-10302`;
+  no browser design surface (STEP/DRC model opening is separate and available).
 
 ### Closed by this audit
 - Wipe tower remainder: compacted/post-plan clearance, warnings, mixed footprint, Type 1 grouping, second gap travel and controls verified by `print_validation::compacted_tower_post_plan`, `print_validation/tower_clearance_warnings.rs`, the H2C layered Type 1 test, `wipe_tower2_gap_travel.rs` and the paired fixture runs.

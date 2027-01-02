@@ -1,7 +1,16 @@
 /** Request and outcome of the OrcaSlicer 2.5.5 process field rules (`ConfigManipulation`). */
 export type RulePage = "global" | "plate" | "object" | "part" | "heightRange";
+export type RulePrinterPage =
+  | "basic"
+  | "basic_information"
+  | "machineGcode"
+  | "machine_gcode"
+  | "multimaterial"
+  | "extruder"
+  | "motionAbility"
+  | "motion_ability"
+  | "other";
 export type RuleFilamentPage = "cooling" | "filament" | "setting_overrides" | "multimaterial";
-export type RulePrinterPage = "basic" | "machineGcode" | "multimaterial" | "extruder" | "motionAbility" | "other";
 export type RuleMode = "simple" | "advanced" | "expert" | "develop";
 export type RuleDialogAnswer = "ok" | "yes" | "no" | "cancel";
 
@@ -37,18 +46,18 @@ export interface RuleState {
   supportMaterialOverhangsQueried: boolean;
   mixedSublayerWarned: boolean;
   lastSparseInfillRotateTemplateValue: string;
-  printerWasBelt: boolean;
-  printerBeltSyncedTiltX: number;
-  printerBeltSyncedTiltY: number;
+  wasBeltPrinter?: boolean;
+  beltSyncedTiltX?: number;
+  beltSyncedTiltY?: number;
 }
 
 export const DEFAULT_RULE_STATE: RuleState = {
   supportMaterialOverhangsQueried: false,
   mixedSublayerWarned: false,
   lastSparseInfillRotateTemplateValue: "",
-  printerWasBelt: false,
-  printerBeltSyncedTiltX: 0,
-  printerBeltSyncedTiltY: 0,
+  wasBeltPrinter: false,
+  beltSyncedTiltX: 0,
+  beltSyncedTiltY: 0,
 };
 
 export interface ConfigRulesRequest {
@@ -60,8 +69,9 @@ export interface ConfigRulesRequest {
     | "filament_update"
     | "filament_change"
     | "printer_toggle"
+    | "printer_change"
     | "printer_update"
-    | "printer_change";
+    | "printer_extruder_count";
   /** Effective process values: serialized tokens or typed values as `OptionMap` holds them. */
   config: Record<string, unknown>;
   facts: RuleFacts;
@@ -69,6 +79,11 @@ export interface ConfigRulesRequest {
   optKey?: string;
   answers?: RuleDialogAnswer[];
   checkboxes?: boolean[];
+  printerPage?: string;
+  autoCalculateFlush?: boolean;
+  activeExtruder?: number;
+  presetLoaded?: boolean;
+  extruderCount?: number;
 }
 
 export interface RuleSceneFacts {
@@ -103,6 +118,7 @@ export interface RuleCall {
   reason: string;
   label: string;
   values?: string[];
+  page?: string;
 }
 
 export interface RuleChange {

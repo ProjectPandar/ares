@@ -20,6 +20,7 @@ The package is ESM-only and ships three entry points:
 | `@ares-slicer/wasm`                   | `AresSlicer` client, types, `MOVE_TYPES`, `EXTRUSION_ROLES`, `VERTEX_VALUES` |
 | `@ares-slicer/wasm/worker`            | Module worker script that hosts the WebAssembly module                       |
 | `@ares-slicer/wasm/ares_wasm_bg.wasm` | The WebAssembly binary (about 9 MB, 3 MB gzip)                               |
+| `@ares-slicer/wasm/ares_step_bg.wasm` | The lazy STEP reader, fetched on the first STEP action (about 4 MB)          |
 
 ## Usage
 
@@ -29,8 +30,9 @@ With Vite:
 import { AresSlicer } from "@ares-slicer/wasm";
 import AresWorker from "@ares-slicer/wasm/worker?worker";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
+import stepWasmUrl from "@ares-slicer/wasm/ares_step_bg.wasm?url";
 
-const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl });
+const slicer = new AresSlicer({ worker: new AresWorker(), wasmUrl, stepWasmUrl });
 
 const bytes = new Uint8Array(await file.arrayBuffer());
 const scene = await slicer.loadScene(bytes); // meshes, plates and project settings
@@ -47,13 +49,14 @@ With other bundlers, start `@ares-slicer/wasm/worker` as a module worker
 
 ## API
 
-### `new AresSlicer({ worker, wasmUrl, onCrash })`
+### `new AresSlicer({ worker, wasmUrl, stepWasmUrl, onCrash })`
 
-| Option    | Type                        | Description                                                                                                                                                                                       |
-| --------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `worker`  | `Worker`                    | A module worker running `@ares-slicer/wasm/worker`. The client takes it over: it sets the worker's `onmessage` and `onerror` handlers.                                                            |
-| `wasmUrl` | `string \| URL`             | URL of `ares_wasm_bg.wasm`.                                                                                                                                                                       |
-| `onCrash` | `(message: string) => void` | Optional. Called once when the module traps, with the text `A fatal error occurred: "<panic message and location>"` and `Please save your project and restart the application.` on the next line. |
+| Option        | Type                        | Description                                                                                                                                                                                       |
+| ------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `worker`      | `Worker`                    | A module worker running `@ares-slicer/wasm/worker`. The client takes it over: it sets the worker's `onmessage` and `onerror` handlers.                                                            |
+| `wasmUrl`     | `string \| URL`             | URL of `ares_wasm_bg.wasm`.                                                                                                                                                                       |
+| `stepWasmUrl` | `string \| URL`             | Optional. URL of `ares_step_bg.wasm`, fetched once when the first STEP action starts. STL, 3MF and slicing never request it.                                                                      |
+| `onCrash`     | `(message: string) => void` | Optional. Called once when the module traps, with the text `A fatal error occurred: "<panic message and location>"` and `Please save your project and restart the application.` on the next line. |
 
 The constructor starts loading the module right away. Each method waits for
 it to finish loading, so you don't need to call `ready()` first.
@@ -158,7 +161,7 @@ You need Node.js, a Rust toolchain with the `wasm32-unknown-unknown` target,
 and a `wasm-bindgen` CLI that matches the workspace's `wasm-bindgen` version.
 
 ```sh
-npm run build:wasm   # cargo build + wasm-bindgen into src/wasm/
+npm run build:wasm   # cargo build + wasm-bindgen + wasm-opt -O3 into src/wasm/
 npm run build        # Vite library build + .d.ts into dist/
 npm pack             # prepack rebuilds dist/ and adds LICENSE
 ```

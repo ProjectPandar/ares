@@ -1,5 +1,7 @@
-import { boundingSphere, moveInstance, rotateInstance, scaleInstance } from "../state/plates";
+import { boundingSphere, moveInstance, rotateInstance, scaleInstance, transformSelection } from "../state/plates";
 import { instanceFrame } from "../state/objectHandles";
+import { selectionTransform } from "../state/selectionTransform";
+import { useApp } from "../state/store";
 import { takeSnapshot } from "../state/undoRedo";
 import type { EditHandlers } from "./instanceDrag";
 
@@ -20,6 +22,20 @@ export function instanceEditHandlers(select: (object: number) => void): EditHand
     scale: (target, factor, coordinates) => {
       takeSnapshot();
       return scaleInstance(target, factor, coordinates);
+    },
+    selection: {
+      state: () => {
+        const { scene, filamentSelection } = useApp.getState();
+        const state = selectionTransform(scene, filamentSelection);
+        // Multi-copy objects and parts use the shared selection frame (GizmoObjectManipulation.cpp:115-200);
+        // one full instance keeps the single-instance handles and Object frame.
+        return state && !state.single ? { mode: state.mode, keys: state.keys, single: state.single } : null;
+      },
+      geometry: (keys, coordinates) => useApp.getState().plater!.selectionGeometry(keys, coordinates),
+      transform: async (mode, keys, operation) => {
+        takeSnapshot();
+        await transformSelection(mode, keys, operation);
+      },
     },
   };
 }

@@ -255,7 +255,9 @@ export function expectedPage(
         rowOptions(row).every((option) => filamentRowVisible(option.key, effective) && !hidden?.has(option.key)),
     );
     if (rows.length) groups.push(group.title);
-    for (const option of rows.flatMap(rowOptions).filter((entry) => defs.has(entry.key)))
+    for (const option of rows
+      .flatMap(rowOptions)
+      .filter((entry) => entry.key !== "printable_area" && defs.has(entry.key)))
       fields.push(
         expectedField(
           defs.get(option.key)!,

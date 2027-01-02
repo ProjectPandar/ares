@@ -1,16 +1,12 @@
-use std::collections::BTreeMap;
-
+use super::tokens::{Rng, random_value, switched_value};
 use ares_core::config_rules::{
     ConfigRuleFacts, ConfigRulePage, FilamentRuleFacts, PrinterRuleFacts,
 };
 use ares_core::{
     BeltRotationAxis, GCodeFlavor, OptionMode, PrinterStructure, WipeTowerType, option_definition,
 };
-
-use super::tokens::{Rng, random_value, switched_value};
-
+use std::collections::BTreeMap;
 const RULE_KEYS: &str = "accel_to_decel_enable accel_to_decel_factor adaptive_infill_gradient adaptive_infill_interior_density adaptive_infill_mode belt_purge_tower_width bottom_layer_direction bottom_shell_layers bottom_shell_thickness bottom_surface_density bottom_surface_filament_id bottom_surface_fill_order bottom_surface_pattern bridge_acceleration bridge_angle bridge_no_support bridge_speed brim_ears_detection_length brim_ears_max_angle brim_ears_outer_only brim_flow_ratio brim_object_gap brim_type brim_use_efc_outline brim_width center_of_surface_pattern combine_brims default_acceleration default_jerk default_junction_deviation detect_overhang_wall detect_thin_wall draft_shield elefant_foot_compensation elefant_foot_compensation_layers elefant_foot_layers_density enable_arc_fitting enable_overhang_speed enable_prime_tower enable_support enable_tower_interface_cooldown_during_tower enable_tower_interface_features enable_wrapping_detection ensure_vertical_shell_thickness exclude_object exclude_object_tolerance extra_brim_width extra_perimeters_on_overhangs extrusion_rate_smoothing_external_perimeter_only fill_multiline filter_out_gap_fill first_layer_flow_ratio flush_into_infill flush_into_objects flush_into_support fuzzy_skin fuzzy_skin_first_layer fuzzy_skin_layers_between_ripple_offset fuzzy_skin_mode fuzzy_skin_noise_type fuzzy_skin_octaves fuzzy_skin_persistence fuzzy_skin_point_distance fuzzy_skin_ripple_offset fuzzy_skin_ripples_per_layer fuzzy_skin_scale fuzzy_skin_thickness gap_fill_flow_ratio gap_fill_target gap_infill_speed gyroid_optimized hole_to_polyhole hole_to_polyhole_max_edges hole_to_polyhole_threshold hole_to_polyhole_twisted independent_support_layer_height infill_anchor infill_anchor_max infill_combination infill_combination_max_layer_height infill_complete_top infill_direction infill_jerk infill_lock_depth infill_overhang_angle infill_shift_step infill_wall_overlap initial_layer_acceleration initial_layer_jerk initial_layer_min_bead_width initial_layer_travel_acceleration initial_layer_travel_jerk inner_wall_acceleration inner_wall_filament_id inner_wall_flow_ratio inner_wall_jerk inner_wall_line_width inner_wall_speed interlocking_beam interlocking_beam_layer_count interlocking_beam_width interlocking_boundary_avoidance interlocking_depth interlocking_orientation internal_bridge_angle internal_bridge_speed internal_solid_filament_id internal_solid_infill_acceleration internal_solid_infill_flow_ratio internal_solid_infill_pattern ironing_angle ironing_angle_fixed ironing_expansion ironing_flow ironing_inset ironing_pattern ironing_spacing ironing_speed ironing_type lateral_lattice_angle_1 lateral_lattice_angle_2 leading_brim_length lightning_overhang_angle lightning_prune_angle lightning_straightening_angle make_overhang_printable make_overhang_printable_angle make_overhang_printable_hole_size max_bridge_length max_travel_detour_distance max_volumetric_extrusion_rate_slope max_volumetric_extrusion_rate_slope_segment_length min_bead_width min_feature_size min_length_factor min_skirt_length min_width_top_surface minimum_sparse_infill_area mmu_segmented_region_interlocking_depth only_one_wall_first_layer only_one_wall_top ooze_prevention outer_wall_acceleration outer_wall_filament_id outer_wall_flow_ratio outer_wall_jerk outer_wall_line_width outer_wall_speed overhang_1_4_speed overhang_2_4_speed overhang_3_4_speed overhang_4_4_speed overhang_flow_ratio overhang_reverse overhang_reverse_internal_only overhang_reverse_threshold preheat_steps preheat_time prime_tower_brim_width prime_tower_enable_framework prime_tower_infill_gap prime_tower_skip_points prime_tower_width prime_volume print_order print_sequence raft_contact_distance raft_expansion raft_first_layer_density raft_first_layer_expansion raft_layers reduce_crossing_wall relative_bridge_angle role_based_wipe_speed scarf_angle_threshold scarf_joint_flow_ratio scarf_joint_speed scarf_overhang_threshold seam_position seam_slope_conditional seam_slope_entire_loop seam_slope_inner_walls seam_slope_min_length seam_slope_start_height seam_slope_steps seam_slope_type separated_infills set_other_flow_ratios single_extruder_multi_material_priming single_loop_draft_shield skeleton_infill_density skeleton_infill_line_width skin_infill_density skin_infill_depth skin_infill_line_width skirt_distance skirt_height skirt_loops skirt_speed skirt_start_angle skirt_type slowdown_for_curled_perimeters small_area_infill_flow_compensation small_area_infill_flow_compensation_model small_perimeter_speed small_perimeter_threshold small_support_perimeter_speed small_support_perimeter_threshold solid_infill_direction solid_infill_rotate_template sparse_infill_acceleration sparse_infill_density sparse_infill_filament_id sparse_infill_flow_ratio sparse_infill_line_width sparse_infill_pattern sparse_infill_rotate_template sparse_infill_smooth_factor sparse_infill_speed spiral_finishing_flow_ratio spiral_mode spiral_mode_max_xy_smoothing spiral_mode_smooth spiral_starting_flow_ratio staggered_inner_seams standby_temperature_delta support_angle support_base_pattern support_base_pattern_spacing support_bottom_interface_spacing support_bottom_z_distance support_critical_regions_only support_expansion support_filament support_flow_ratio support_interface_bottom_layers support_interface_filament support_interface_flow_ratio support_interface_loop_pattern support_interface_not_for_body support_interface_pattern support_interface_spacing support_interface_top_layers support_ironing support_ironing_flow support_ironing_pattern support_ironing_spacing support_object_first_layer_gap support_object_xy_distance support_on_build_plate_only support_style support_threshold_angle support_threshold_overlap support_top_z_distance support_type symmetric_infill_y_axis timelapse_type toolchange_cyclic_first_layer toolchange_cyclic_order toolchange_ordering top_layer_direction top_shell_layers top_shell_thickness top_surface_acceleration top_surface_density top_surface_expansion top_surface_expansion_direction top_surface_expansion_margin top_surface_filament_id top_surface_fill_order top_surface_jerk top_surface_line_width top_surface_pattern top_surface_speed travel_acceleration travel_jerk tree_support_angle_slow tree_support_auto_brim tree_support_branch_angle tree_support_branch_angle_organic tree_support_branch_diameter tree_support_branch_diameter_angle tree_support_branch_diameter_organic tree_support_branch_distance tree_support_branch_distance_organic tree_support_brim_width tree_support_tip_diameter tree_support_top_rate unsupported_wall_last wall_distribution_count wall_generator wall_loops wall_maximum_deviation wall_maximum_resolution wall_sequence wall_transition_angle wall_transition_filter_deviation wall_transition_length wipe_inward wipe_inward_distance wipe_speed wipe_tower_bridging wipe_tower_cone_angle wipe_tower_extra_flow wipe_tower_extra_rib_length wipe_tower_extra_spacing wipe_tower_fillet_wall wipe_tower_max_purge_speed wipe_tower_no_sparse_layers wipe_tower_rib_width wipe_tower_rotation_angle wipe_tower_sparse_layers_combination wipe_tower_wall_type zaa_dont_alternate_fill_direction zaa_enabled zaa_min_z zaa_minimize_perimeter_height";
-
 #[derive(Clone)]
 pub enum CaseCall {
     Toggle,
@@ -50,19 +46,23 @@ pub enum CaseCall {
         answers: Vec<&'static str>,
         checkboxes: Vec<bool>,
     },
-    PrinterToggle,
-    PrinterUpdate {
+    PrinterToggle {
+        page: &'static str,
         answers: Vec<&'static str>,
         checkboxes: Vec<bool>,
     },
+    PrinterUpdate(super::printer_update_cases::PrinterUpdateCall),
+    PrinterExtruderCount(super::printer_extruder_count_cases::ExtruderCountCall),
     PrinterChange {
+        page: &'static str,
         opt_key: &'static str,
         value: &'static str,
+        auto_calculate_flush: bool,
+        active_extruder: i32,
         answers: Vec<&'static str>,
         checkboxes: Vec<bool>,
     },
 }
-
 pub struct Sequence {
     pub label: String,
     pub steps: Vec<Case>,
@@ -186,7 +186,7 @@ pub(super) fn context(index: usize) -> ConfigRuleFacts {
         printer: profile(index),
         page: page(index / 3),
         filament_page: ares_core::config_rules::FilamentRulePage::Filament,
-        printer_page: ares_core::PrinterRulePage::default(),
+        printer_page: Default::default(),
         project_bed_type: Some(ares_core::ProjectBedType::CoolPlate),
         mode: mode(index / 7),
         variant_index: (index % 4) as i32,
@@ -259,7 +259,7 @@ fn random_facts(rng: &mut Rng) -> ConfigRuleFacts {
         printer: random_printer(rng),
         page: page((rng.next() % 5) as usize),
         filament_page: ares_core::config_rules::FilamentRulePage::Filament,
-        printer_page: ares_core::PrinterRulePage::default(),
+        printer_page: Default::default(),
         project_bed_type: None,
         mode: mode((rng.next() % 4) as usize),
         variant_index: (rng.next() % 4) as i32,

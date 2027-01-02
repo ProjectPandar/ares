@@ -30,7 +30,9 @@ The data matches the files OrcaSlicer reads in
 from `Preset.hpp`). Every top-level `*.json` is a vendor index, which
 includes `OrcaFilamentLibrary`; other vendors' filaments can inherit from it.
 Each JSON value is the same as in the source. Files no vendor index lists
-are left out, and so are the cover images and bed models.
+are left out, and so are the cover images; referenced bed models/textures (`bed_model`,
+`bed_texture` in machine files) and the built-in bed-type SVG parts are copied under
+`dist/files/` (one folder per vendor plus `images/`) for `loadVendorAsset`/`loadBedTypeAsset`.
 
 Bundlers turn each vendor into its own chunk. All 66 vendors together come to
 about 1.2 MB gzip.

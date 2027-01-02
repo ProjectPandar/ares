@@ -1,38 +1,42 @@
+use serde::{Deserialize, Serialize};
+
 use crate::Transform3d;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct EmbossShape {
-    pub(crate) scale: f64,
-    pub(crate) is_healed: bool,
-    pub(crate) depth: f64,
-    pub(crate) use_surface: bool,
-    pub(crate) fix_3mf_tr: Option<Transform3d>,
-    pub(crate) svg_file: Option<SvgFile>,
+pub struct EmbossShape {
+    pub scale: f64,
+    pub is_healed: bool,
+    pub depth: f64,
+    pub use_surface: bool,
+    pub fix_3mf_tr: Option<Transform3d>,
+    pub svg_file: Option<SvgFile>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct SvgFile {
-    pub(crate) path: String,
-    pub(crate) path_in_3mf: String,
-    pub(crate) file_data: Option<Vec<u8>>,
+pub struct SvgFile {
+    pub path: String,
+    pub path_in_3mf: String,
+    pub file_data: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct TextConfiguration {
-    pub(crate) style: EmbossStyle,
-    pub(crate) text: String,
+pub struct TextConfiguration {
+    pub style: EmbossStyle,
+    pub text: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct EmbossStyle {
-    pub(crate) name: String,
-    pub(crate) path: String,
-    pub(crate) kind: EmbossStyleType,
-    pub(crate) prop: FontProp,
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmbossStyle {
+    pub name: String,
+    pub path: String,
+    pub kind: EmbossStyleType,
+    pub prop: FontProp,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum EmbossStyleType {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EmbossStyleType {
     Undefined,
     FilePath,
     WxWinFontDescr,
@@ -40,32 +44,54 @@ pub(crate) enum EmbossStyleType {
     WxMacFontDescr,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct FontProp {
-    pub(crate) char_gap: Option<i32>,
-    pub(crate) line_gap: Option<i32>,
-    pub(crate) boldness: Option<f32>,
-    pub(crate) skew: Option<f32>,
-    pub(crate) collection_number: Option<u32>,
-    pub(crate) per_glyph: bool,
-    pub(crate) align: (HorizontalAlign, VerticalAlign),
-    pub(crate) size_in_mm: f32,
-    pub(crate) family: Option<String>,
-    pub(crate) face_name: Option<String>,
-    pub(crate) style: Option<String>,
-    pub(crate) weight: Option<String>,
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FontProp {
+    pub char_gap: Option<i32>,
+    pub line_gap: Option<i32>,
+    pub boldness: Option<f32>,
+    pub skew: Option<f32>,
+    pub collection_number: Option<u32>,
+    pub per_glyph: bool,
+    pub align: (HorizontalAlign, VerticalAlign),
+    pub size_in_mm: f32,
+    pub family: Option<String>,
+    pub face_name: Option<String>,
+    pub style: Option<String>,
+    pub weight: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HorizontalAlign {
+impl Default for FontProp {
+    fn default() -> Self {
+        Self {
+            char_gap: None,
+            line_gap: None,
+            boldness: None,
+            skew: None,
+            collection_number: None,
+            per_glyph: false,
+            align: (HorizontalAlign::Center, VerticalAlign::Center),
+            size_in_mm: 10.0,
+            family: None,
+            face_name: None,
+            style: None,
+            weight: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HorizontalAlign {
     Left,
     Center,
     Right,
     Undefined,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum VerticalAlign {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VerticalAlign {
     Top,
     Center,
     Bottom,

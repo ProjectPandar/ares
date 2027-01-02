@@ -28,6 +28,7 @@ fn field(
         label: "",
         checked: false,
         values: Vec::new(),
+        page: "",
     });
 }
 
@@ -47,6 +48,7 @@ fn line(
         label: "",
         checked: false,
         values: Vec::new(),
+        page: "",
     });
 }
 

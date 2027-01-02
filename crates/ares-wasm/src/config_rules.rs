@@ -5,10 +5,11 @@ use std::collections::BTreeMap;
 use ares_core::DynamicPrintConfig;
 use ares_core::config_rules::{
     AppConfigWrite, ConfigChangeOutcome, ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange,
-    ConfigRuleOutcome, DialogAnswer, DialogButtons, DialogMessage, PRINTER_RULE_KEYS, RuleRun,
-    ValueChangeResult, ValueChangeState, change_print_fff_config, config_from_option_map,
-    fields_print_fff_config, filament_change, filament_toggle_options, filament_update,
-    open_print_fff_config, plate_filament_selector_defaults, printer_change,
+    ConfigRuleOutcome, DialogAnswer, DialogButtons, DialogMessage, PRINTER_RULE_KEYS,
+    PrinterRuleInput, PrinterRulePage, RuleRun, ValueChangeResult, ValueChangeState,
+    change_print_fff_config, config_from_option_map, fields_print_fff_config, filament_change,
+    filament_toggle_options, filament_update, open_print_fff_config,
+    plate_filament_selector_defaults, printer_change, printer_extruder_count,
     printer_toggle_options, printer_update,
 };
 use serde_json::{Map, Value, json};
@@ -75,6 +76,24 @@ fn result_json(result: &ValueChangeResult) -> Value {
     }
 }
 
+fn printer_input(
+    page: Option<&str>,
+    auto_calculate_flush: bool,
+    active_extruder: Option<i32>,
+) -> Result<PrinterRuleInput, String> {
+    let page = page
+        .map(|token| {
+            PrinterRulePage::parse(token).ok_or_else(|| format!("unknown printer page {token}"))
+        })
+        .transpose()?
+        .unwrap_or_default();
+    Ok(PrinterRuleInput {
+        page,
+        auto_calculate_flush,
+        active_extruder: active_extruder.unwrap_or(0),
+    })
+}
+
 #[derive(Default)]
 struct FieldState {
     enabled: Option<bool>,
@@ -99,10 +118,7 @@ fn field_json(state: FieldState) -> Value {
         map.insert("reason".to_owned(), Value::String(reason));
     }
     if let Some(values) = state.values {
-        map.insert(
-            "values".to_owned(),
-            Value::Array(values.into_iter().map(Value::String).collect()),
-        );
+        map.insert("values".to_owned(), json!(values));
     }
     Value::Object(map)
 }
@@ -188,6 +204,7 @@ fn value_outcome(output: Output, state: &ValueChangeState) -> Value {
                 "index": call.index,
                 "reason": call.reason,
                 "label": call.label,
+                "page": call.page,
             });
             if call.kind == ConfigRuleCallKind::Override {
                 value["checked"] = json!(call.checked);
@@ -279,22 +296,24 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
                 .ok_or_else(|| "filament change evaluation requires optKey".to_owned())?;
             filament_change(&mut config, &facts, opt_key, &answers, &request.checkboxes).into()
         }
-        "printer_toggle" => printer_toggle_options(&mut config, &facts).into(),
-        "printer_update" => printer_update(
-            &mut config,
-            RuleRun {
-                facts: &facts,
-                state: &mut state,
-                answers: &answers,
-                checkboxes: &request.checkboxes,
-            },
-        )
-        .into(),
+        "printer_toggle" => {
+            let input = printer_input(
+                request.printer_page.as_deref(),
+                request.auto_calculate_flush.unwrap_or(false),
+                request.active_extruder,
+            )?;
+            printer_toggle_options(&mut config, &facts, input, &answers, &request.checkboxes).into()
+        }
         "printer_change" => {
             let opt_key = request
                 .opt_key
                 .as_deref()
                 .ok_or_else(|| "printer change evaluation requires optKey".to_owned())?;
+            let input = printer_input(
+                request.printer_page.as_deref(),
+                request.auto_calculate_flush.unwrap_or(false),
+                request.active_extruder,
+            )?;
             printer_change(
                 &mut config,
                 RuleRun {
@@ -303,7 +322,49 @@ pub fn config_rules_text(request_json: &str) -> Result<String, String> {
                     answers: &answers,
                     checkboxes: &request.checkboxes,
                 },
+                input,
                 opt_key,
+            )
+            .into()
+        }
+        "printer_extruder_count" => {
+            let count = request.extruder_count.ok_or_else(|| {
+                "printer extruder count evaluation requires extruderCount".to_owned()
+            })?;
+            let input = printer_input(
+                request.printer_page.as_deref(),
+                request.auto_calculate_flush.unwrap_or(false),
+                request.active_extruder,
+            )?;
+            printer_extruder_count(
+                &mut config,
+                RuleRun {
+                    facts: &facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes: &request.checkboxes,
+                },
+                input,
+                count,
+            )
+            .into()
+        }
+        "printer_update" => {
+            let input = printer_input(
+                request.printer_page.as_deref(),
+                request.auto_calculate_flush.unwrap_or(false),
+                request.active_extruder,
+            )?;
+            printer_update(
+                &mut config,
+                RuleRun {
+                    facts: &facts,
+                    state: &mut state,
+                    answers: &answers,
+                    checkboxes: &request.checkboxes,
+                },
+                input,
+                request.preset_loaded.unwrap_or(false),
             )
             .into()
         }

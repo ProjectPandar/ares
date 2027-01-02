@@ -1,0 +1,12 @@
+{
+  "type": "filament",
+  "from": "User",
+  "name": "My PLA Variant @BBL X1C",
+  "version": "2.5.0.0",
+  "instantiation": "true",
+  "inherits": "My PLA @BBL X1C",
+  "filament_settings_id": "My PLA Variant @BBL X1C",
+  "filament_max_volumetric_speed": [
+    "15"
+  ]
+}

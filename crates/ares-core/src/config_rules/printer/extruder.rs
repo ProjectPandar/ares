@@ -4,7 +4,12 @@
 use super::super::print_toggle::Toggle;
 
 pub(super) fn run(t: &mut Toggle<'_>) {
-    let extruder_count = t.facts.printer.nozzle_diameter.len().max(1);
+    let extruder_count = match t.config.option("nozzle_diameter") {
+        crate::project_slice::gcode_emit::wipe_tower_estimate::config::ConfigValue::Floats(
+            values,
+        ) => values.len().max(1),
+        _ => 1,
+    };
     let variant = t.variant_index().max(0);
     let use_firmware_retraction = t.boolean("use_firmware_retraction");
     let have_retract_length = t.float_at("retraction_length", variant) > 0.0;
@@ -132,10 +137,11 @@ fn material_change(t: &mut Toggle<'_>, variant: i32, use_firmware_retraction: bo
 }
 
 fn travel_slope(t: &mut Toggle<'_>, variant: i32) {
-    let z_hop_type = t
-        .token("z_hop_types")
+    let token = t.token("z_hop_types");
+    let z_hop_type = token
         .split(',')
         .nth(variant as usize)
+        .or_else(|| token.split(',').next())
         .unwrap_or("")
         .trim();
     t.field(

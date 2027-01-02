@@ -7,9 +7,9 @@ All line references are to OrcaSlicer v2.5.0 (`40ecc66f78ed72dc368e0c1ebe40d77f0
 - `src/OrcaSlicer.cpp:1759, 1823, 1893, 2528-2529`: `filament_count` starts at
   `0`, is seeded from `current_filaments_name.size()` only inside
   `if (is_bbl_3mf)` (`:1893`), and takes `load_filament_count` when
-  `filament_count == 0` (`:2528-2529`). Loading more filaments than a nonzero
-  embedded `filament_count` reads past Native's per-variant tables and stays
-  refused with `LoadedFilamentsExceedProject`
+  `filament_count == 0` (`:2528-2529`). One extra loaded file beyond a nonzero
+  embedded `filament_count` writes the extra slot like Native; two or more
+  extra reads stay refused with `LoadedFilamentsExceedProject`
   ([ard-0123-loaded-filament-refusal.md](ard-0123-loaded-filament-refusal.md)).
 - `src/OrcaSlicer.cpp:3593-3622`: during `--load-filaments` overlay,
   `filament_settings_id` and `filament_ids` are written per loaded filament

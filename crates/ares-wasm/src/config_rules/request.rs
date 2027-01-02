@@ -22,7 +22,6 @@ pub(super) struct RawFacts {
     printer: BTreeMap<String, Value>,
     page: Option<String>,
     filament_page: Option<String>,
-    printer_page: Option<String>,
     bed_type: Option<String>,
     mode: Option<String>,
     variant_index: Option<i32>,
@@ -71,15 +70,6 @@ impl RawFacts {
                 "multimaterial" => FilamentRulePage::Multimaterial,
                 other => return Err(format!("unknown filament page {other}")),
             },
-            printer_page: match self.printer_page.as_deref().unwrap_or("basic") {
-                "basic" => PrinterRulePage::BasicInformation,
-                "machineGcode" | "machine_gcode" => PrinterRulePage::MachineGcode,
-                "multimaterial" => PrinterRulePage::Multimaterial,
-                "extruder" => PrinterRulePage::Extruder,
-                "motionAbility" | "motion_ability" => PrinterRulePage::MotionAbility,
-                "other" => PrinterRulePage::Other,
-                other => return Err(format!("unknown printer page {other}")),
-            },
             project_bed_type: self
                 .bed_type
                 .as_deref()
@@ -97,6 +87,7 @@ impl RawFacts {
                 other => return Err(format!("unknown settings mode {other}")),
             },
             variant_index: self.variant_index.unwrap_or(-1),
+            printer_page: PrinterRulePage::default(),
             is_bbl_printer: self.is_bbl_printer.unwrap_or(false),
             filaments: self
                 .filaments
@@ -128,11 +119,11 @@ pub(super) struct RawState {
     #[serde(default)]
     last_sparse_infill_rotate_template_value: String,
     #[serde(default)]
-    printer_was_belt: bool,
+    was_belt_printer: bool,
     #[serde(default)]
-    printer_belt_synced_tilt_x: f64,
+    belt_synced_tilt_x: f64,
     #[serde(default)]
-    printer_belt_synced_tilt_y: f64,
+    belt_synced_tilt_y: f64,
 }
 
 impl RawState {
@@ -141,9 +132,9 @@ impl RawState {
             support_material_overhangs_queried: self.support_material_overhangs_queried,
             mixed_sublayer_warned: self.mixed_sublayer_warned,
             last_sparse_infill_rotate_template_value: self.last_sparse_infill_rotate_template_value,
-            printer_was_belt: self.printer_was_belt,
-            printer_belt_synced_tilt_x: self.printer_belt_synced_tilt_x,
-            printer_belt_synced_tilt_y: self.printer_belt_synced_tilt_y,
+            was_belt_printer: self.was_belt_printer,
+            belt_synced_tilt_x: self.belt_synced_tilt_x,
+            belt_synced_tilt_y: self.belt_synced_tilt_y,
         }
     }
 
@@ -154,9 +145,9 @@ impl RawState {
             last_sparse_infill_rotate_template_value: state
                 .last_sparse_infill_rotate_template_value
                 .clone(),
-            printer_was_belt: state.printer_was_belt,
-            printer_belt_synced_tilt_x: state.printer_belt_synced_tilt_x,
-            printer_belt_synced_tilt_y: state.printer_belt_synced_tilt_y,
+            was_belt_printer: state.was_belt_printer,
+            belt_synced_tilt_x: state.belt_synced_tilt_x,
+            belt_synced_tilt_y: state.belt_synced_tilt_y,
         }
     }
 }
@@ -176,6 +167,11 @@ pub(super) struct Request {
     pub(super) answers: Vec<String>,
     #[serde(default)]
     pub(super) checkboxes: Vec<bool>,
+    pub(super) printer_page: Option<String>,
+    pub(super) auto_calculate_flush: Option<bool>,
+    pub(super) active_extruder: Option<i32>,
+    pub(super) preset_loaded: Option<bool>,
+    pub(super) extruder_count: Option<usize>,
 }
 
 fn parse_bool_value(value: &Value) -> Result<bool, String> {

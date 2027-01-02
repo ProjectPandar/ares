@@ -19,6 +19,7 @@ pub(super) struct Toggle<'a> {
     pub(super) calls: Vec<ConfigRuleCall>,
     pub(super) changes: Vec<ConfigRuleChange>,
     pub(super) reload: Option<ReloadCallback<'a>>,
+    pub(super) page: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,8 @@ pub struct ConfigRuleCall {
     pub label: &'static str,
     pub checked: bool,
     pub values: Vec<String>,
+    /// Printer page of the call; empty for process/filament pages whose key is unique.
+    pub page: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,6 +88,7 @@ pub(crate) fn toggle_print_fff_options_with_reload(
             calls: Vec::new(),
             changes: Vec::new(),
             reload: Some(reload),
+            page: "",
         };
         extrusion::run(&mut toggle);
         infill::run(&mut toggle);
@@ -138,6 +142,7 @@ impl Toggle<'_> {
             label: "",
             checked: false,
             values: Vec::new(),
+            page: self.page,
         });
     }
 
@@ -157,6 +162,7 @@ impl Toggle<'_> {
             label: "",
             checked: false,
             values: Vec::new(),
+            page: self.page,
         });
     }
 
@@ -176,6 +182,7 @@ impl Toggle<'_> {
             label,
             checked: false,
             values: Vec::new(),
+            page: self.page,
         });
     }
 

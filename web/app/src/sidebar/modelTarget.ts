@@ -49,7 +49,7 @@ export function targetSpec(
   }
   if (selection.length !== 1) return null;
   const target = selection[0];
-  if (target.instance !== undefined) return null;
+  if (target.instance !== undefined && target.volume === undefined) return null;
   if (!scene?.objects.some((object) => object.id === target.object)) return null;
   if (target.volume !== undefined) return { kind: "part", objectId: target.object, volumeId: target.volume };
   return { kind: "object", objectId: target.object };

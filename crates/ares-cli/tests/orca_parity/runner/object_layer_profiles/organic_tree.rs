@@ -55,7 +55,7 @@ fn project(style: &str, adaptive: bool, support: bool) -> Vec<u8> {
                 &overrides,
             )
             .unwrap();
-        let mut heights = profile.iter().skip(5).step_by(2);
+        let mut heights = profile.profile.iter().skip(5).step_by(2);
         let first = heights.next().unwrap();
         assert!(heights.any(|height| height != first));
     }

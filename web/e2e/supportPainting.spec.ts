@@ -3,8 +3,10 @@
 import { expect, type Page } from "@playwright/test";
 import {
   expectNativeSlice,
+  expectPaintChanged,
   fresh,
   openPainted,
+  paintStamps,
   PAINTED,
   saveProject,
   sliceAndExport,
@@ -151,7 +153,6 @@ test("Overhang filter blocks top-face painting until disabled and Circle paints 
   await setSlider(page, /Highlight overhangs/, "30");
   await supportTool(page, "Fill").click();
   await press(page, top[2]);
-  await page.waitForTimeout(200);
   const filtered = `${work}filtered.3mf`;
   await saveProject(page, filtered);
   expect(triangles(filtered)).toEqual(withoutSupport());
@@ -196,8 +197,9 @@ test("A drag with several moves is one undo step, and leaving and re-entering th
   await saveProject(page, dragged);
   expect(triangles(dragged).some((triangle) => triangle.includes("paint_supports="))).toBe(true);
 
+  const beforeUndo = await paintStamps(page);
   await page.keyboard.press("Control+z");
-  await page.waitForTimeout(500);
+  await expectPaintChanged(page, beforeUndo);
   const undone = `${work}undone.3mf`;
   await saveProject(page, undone);
   expect(triangles(undone)).toEqual(withoutSupport());
@@ -323,8 +325,9 @@ test("Gap Fill Apply recolours a small fragment to its neighbour state under one
   await supportTool(page, "Gap Fill").click();
   await expect(supportPanel(page).getByLabel(/Gap area/)).toBeVisible();
   await setSlider(page, /Gap area/, "5");
+  const beforeGapFill = await paintStamps(page);
   await supportPanel(page).getByRole("button", { name: "Apply", exact: true }).click();
-  await page.waitForTimeout(500);
+  await expectPaintChanged(page, beforeGapFill);
   const filled = `${work}filled.3mf`;
   await saveProject(page, filled);
   const after = triangles(filled)
@@ -332,8 +335,9 @@ test("Gap Fill Apply recolours a small fragment to its neighbour state under one
     .flatMap(leafStates);
   expect(after.filter((state) => state > 0)).toEqual([]);
 
+  const beforeGapUndo = await paintStamps(page);
   await page.keyboard.press("Control+z");
-  await page.waitForTimeout(500);
+  await expectPaintChanged(page, beforeGapUndo);
   const undone = `${work}undone.3mf`;
   await saveProject(page, undone);
   const restored = triangles(undone)
@@ -359,4 +363,53 @@ test("Color Painting's Gap Fill control is shared and only applies on Apply", as
   await gapFill.click();
   await expect(colorPanel.getByLabel(/Gap area/)).toBeVisible();
   await expect(colorPanel.getByRole("button", { name: "Apply", exact: true })).toBeVisible();
+});
+
+test("Ctrl+wheel changes Gap area in both Color Painting and Support Painting", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPainted(page);
+  const wheelSteps = async (direction: 1 | -1, count: number) => {
+    const canvas = (await viewport(page).locator("canvas").boundingBox())!;
+    await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+    await page.keyboard.down("Control");
+    for (let index = 0; index < count; index += 1) await page.mouse.wheel(0, direction * -100);
+    await page.keyboard.up("Control");
+  };
+  const check = async (region: ReturnType<typeof supportPanel>) => {
+    const gap = region.getByLabel(/Gap area/);
+    await expect(gap).toHaveValue("0");
+    await wheelSteps(1, 3);
+    await expect(gap).toHaveValue("0.6");
+    await expect(region.getByText("0.60", { exact: true })).toBeVisible();
+    await wheelSteps(1, 30);
+    await expect(gap).toHaveValue("5");
+    await expect(region.getByText("5.00", { exact: true })).toBeVisible();
+    await wheelSteps(-1, 30);
+    await expect(gap).toHaveValue("0");
+    await expect(region.getByText("0.00", { exact: true })).toBeVisible();
+  };
+  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Color Painting", exact: true })
+    .click();
+  const colorPanel = page.getByRole("region", { name: "Color Painting", exact: true });
+  await expect(colorPanel).toBeVisible();
+  await colorPanel
+    .getByRole("group", { name: "Tool type", exact: true })
+    .getByRole("button", { name: "Gap Fill", exact: true })
+    .click();
+  await check(colorPanel);
+  await colorPanel.getByRole("button", { name: "Shortcuts", exact: true }).hover();
+  await expect(colorPanel.getByRole("tooltip")).toContainText("Gap area");
+  await colorPanel.getByRole("button", { name: "Done", exact: true }).click();
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Support Painting", exact: true })
+    .click();
+  await expect(supportPanel(page)).toBeVisible();
+  await supportTool(page, "Gap Fill").click();
+  await check(supportPanel(page));
+  await supportPanel(page).getByRole("button", { name: "Shortcuts", exact: true }).hover();
+  await expect(supportPanel(page).getByRole("tooltip")).toContainText("Gap area");
 });

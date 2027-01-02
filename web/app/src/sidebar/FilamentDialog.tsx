@@ -1,8 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
+import { presetCatalog } from "../state/presetCatalog";
 import { dialogFilaments, setInstalledFilaments } from "../state/presets";
 import { useApp } from "../state/store";
 import { checkedItems, type DialogModel, dialogModel, installedAfter, itemShown, matches } from "./filamentDialog";
+import type { CustomFilament } from "@ares-slicer/wasm";
+
+const CreateFilamentDialog = lazy(() =>
+  import("./CreateFilamentDialog").then((module) => ({ default: module.CreateFilamentDialog })),
+);
 
 const toggled = (set: ReadonlySet<string>, value: string, on: boolean) => {
   const next = new Set(set);
@@ -153,32 +159,101 @@ function Columns({ model, onDone }: { model: DialogModel; onDone: (checked: Read
 export function FilamentDialog({ printer, onClose }: { printer: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [filaments, setFilaments] = useState<Awaited<ReturnType<typeof dialogFilaments>> | null>(null);
+  const [tab, setTab] = useState<"system" | "custom">("system");
+  const [custom, setCustom] = useState<CustomFilament[]>([]);
+  const [creating, setCreating] = useState(false);
+  const refreshCustom = useCallback(() => {
+    void presetCatalog()
+      .then((catalog) => catalog.customFilaments())
+      .then(setCustom);
+  }, []);
   useEffect(() => {
     dialog.current!.showModal();
     void dialogFilaments(printer).then(setFilaments);
-  }, [printer]);
+    refreshCustom();
+  }, [printer, refreshCustom]);
   const model = useMemo(() => filaments && dialogModel(filaments), [filaments]);
   return (
-    <dialog ref={dialog} className="dialog wide sheet" aria-labelledby="filaments-title" onClose={onClose}>
-      <DialogHeader
-        id="filaments-title"
-        title="Filament selection"
-        description={printer}
-        close={() => dialog.current!.close()}
-      />
-      {model ? (
-        <Columns
-          model={model}
-          onDone={(checked) => {
-            setInstalledFilaments(installedAfter(useApp.getState().installedFilaments, model.items, checked));
-            dialog.current!.close();
-          }}
+    <>
+      <dialog ref={dialog} className="dialog wide sheet" aria-labelledby="filaments-title" onClose={onClose}>
+        <DialogHeader
+          id="filaments-title"
+          title="Filament selection"
+          description={printer}
+          close={() => dialog.current!.close()}
         />
-      ) : (
-        <div className="dialog-body">
-          <div className="side-empty">Loading filaments…</div>
+        <div className="dialog-body guide-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "system"}
+            className={tab === "system" ? "button primary" : "button"}
+            onClick={() => setTab("system")}
+          >
+            System Filaments
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "custom"}
+            className={tab === "custom" ? "button primary" : "button"}
+            onClick={() => {
+              setTab("custom");
+              refreshCustom();
+            }}
+          >
+            Custom Filaments
+          </button>
         </div>
+        {tab === "system" ? (
+          model ? (
+            <Columns
+              model={model}
+              onDone={(checked) => {
+                setInstalledFilaments(installedAfter(useApp.getState().installedFilaments, model.items, checked));
+                dialog.current!.close();
+              }}
+            />
+          ) : (
+            <div className="dialog-body">
+              <div className="side-empty">Loading filaments…</div>
+            </div>
+          )
+        ) : (
+          <>
+            <div className="dialog-body">
+              <div className="guide-custom-header">
+                <button type="button" className="button primary" onClick={() => setCreating(true)}>
+                  Create New
+                </button>
+              </div>
+              <div className="guide-custom-list">
+                {custom.map((item) => (
+                  <div key={`${item.id}-${item.name}`} className="guide-custom-item">
+                    <span title={item.name}>{item.name}</span>
+                  </div>
+                ))}
+                {custom.length === 0 && <div className="side-empty">No items</div>}
+              </div>
+            </div>
+            <footer className="dialog-footer">
+              <button type="button" className="button primary" onClick={() => dialog.current!.close()}>
+                Done
+              </button>
+            </footer>
+          </>
+        )}
+      </dialog>
+      {creating && (
+        <Suspense>
+          <CreateFilamentDialog
+            onClose={() => {
+              setCreating(false);
+              refreshCustom();
+            }}
+          />
+        </Suspense>
       )}
-    </dialog>
+    </>
   );
 }

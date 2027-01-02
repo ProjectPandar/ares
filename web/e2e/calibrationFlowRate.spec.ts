@@ -112,26 +112,20 @@ test("Calibration > Flow ratio dialog matches FlowRateCalibrationDialog and prep
   await expect(flow.getByRole("button", { name: "OK", exact: true })).toBeEnabled();
   expect(calibrationRequests).toEqual([]);
 
-  for (const item of cases) {
+  for (const [index, item] of cases.entries()) {
     if (!(await flow.isVisible())) await openDialog(page);
     const current = dialog(page);
     await current.getByRole("radio", { name: item.label, exact: true }).check();
     await current.getByRole("button", { name: "OK", exact: true }).click();
     await expect(current).toBeHidden({ timeout: 60_000 });
-    const save = page.getByRole("alertdialog", { name: "Ares - Save" });
-    await expect
-      .poll(
-        async () => (await save.isVisible()) || (await page.getByTestId("status").textContent()) === "Ready to slice",
-        {
-          timeout: 30_000,
-        },
-      )
-      .toBe(true);
-    if (await save.isVisible()) {
-      await save.getByRole("button", { name: "No", exact: true }).click();
+    if (index > 0) {
+      const question = page.getByRole("alertdialog", { name: "Ares - Save" });
+      await expect(question).toBeVisible();
+      await question.getByRole("button", { name: "No", exact: true }).click();
+      await expect(question).toHaveCount(0);
       const presetChanges = page.getByRole("dialog", { name: "Creating a new project", exact: true });
       await expect(presetChanges).toBeVisible();
-      await presetChanges.getByRole("button", { name: "Transfer", exact: true }).click();
+      await presetChanges.getByRole("button", { name: "Discard", exact: true }).click();
       await expect(presetChanges).toHaveCount(0);
     }
     await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 120_000 });

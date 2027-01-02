@@ -6,11 +6,13 @@ import { normalize } from "./orcaGcode";
 import { guiExport, matrix, orcaPlate, probedTowers } from "./platerOracle";
 import { prismProject } from "./prismProject";
 import { shownTab } from "./shownTab";
+import { poll } from "./measureFixture";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/plate-object-handles/", import.meta.url));
 const CUBE = "tests/parity/orca_cli_ender3.3mf";
 const COPIES = "tests/parity/plater-scale/two-instances.3mf";
+const MIRRORED_B = "tests/parity/plater-scale/two-instances-mirror-b.3mf";
 
 type Axis = "X" | "Y" | "Z";
 type GizmoProbe = {
@@ -256,6 +258,8 @@ test("Object handles of one copy of a two-copy object sync the other copy and sl
   test.setTimeout(300_000);
   const dir = `${artifacts}copies/`;
   const project = await openProject(page, dir, COPIES, "two-instances.3mf");
+  await page.getByTestId("object-list").getByRole("button", { name: "Toggle parts" }).click();
+  await page.getByTestId("object-list").getByRole("treeitem", { name: "Instance 1", exact: true }).click();
   await setField(page, "Rotate (relative)", "Z", "45");
   await coordinates(page).selectOption("object");
   await expect.poll(() => coordinates(page).inputValue()).toBe("object");
@@ -320,7 +324,16 @@ async function expectHandlesStay(page: Page, name: string, rest: GizmoProbe, pre
     `${name}: x handle moves during drag`,
   ).toBeGreaterThan(2);
   await previewMatchesRelease(page, preview);
-  await page.waitForTimeout(200);
+  await expect
+    .poll(async () => {
+      const settled = (await shownGizmo(page))!;
+      return Math.max(
+        ...(["center", "x", "y", "z", "uniform"] as const).flatMap((key) =>
+          settled[key]!.map((value, index) => Math.abs(value - frame[key]![index])),
+        ),
+      );
+    })
+    .toBeLessThanOrEqual(1);
   const settled = (await shownGizmo(page))!;
   for (const key of ["center", "x", "y", "z", "uniform"] as const) {
     const a = settled[key]!;
@@ -391,4 +404,77 @@ test("Object Scale handles follow a body drag during the drag and stay there aft
   const frame = (await shownGizmo(page))!;
   await page.mouse.up();
   await expectHandlesStay(page, "body drag", rest, preview, frame);
+});
+
+test("Object coordinates move each selected copy along its own rotation", async ({ page }) => {
+  test.setTimeout(300_000);
+  const dir = `${artifacts}copies-object-move/`;
+  await openProject(page, dir, COPIES, "two-instances.3mf");
+  const list = page.getByTestId("object-list");
+  await list.getByRole("button", { name: "Toggle parts" }).click();
+  await list.getByRole("treeitem", { name: "Instance 1", exact: true }).click();
+  await setField(page, "Rotate (relative)", "Z", "45");
+  // Whole object: both copies selected. The arrow follows the first selected volume's instance
+  // axes (`Selection::get_bounding_box_in_reference_system`, copy A's Rz45), while each copy
+  // moves along its own rotation (`Selection::translate`, `Selection.cpp:1283-1297`).
+  await list.locator(".object-row:not(.plate-row)").first().click();
+  await coordinates(page).selectOption("object");
+  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await gizmoButton(page, "Move").click();
+  await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "move", coordinates: "object" });
+  const before = await matrices(page);
+  const preview = await dragHandle(page, "x", 0.8);
+  const after = await previewMatchesRelease(page, preview, 0);
+  // Copy B keeps identity rotation and moves along world X by the same length as copy A's own X.
+  const a = [(after[12] - before[0][12]) / c, (after[13] - before[0][13]) / c, 0];
+  expect(a[0]).toBeGreaterThan(0.2);
+  expect(Math.abs(a[0] - a[1])).toBeLessThan(1e-6);
+  expect(Math.abs(after[12] - before[0][12] - (after[13] - before[0][13]))).toBeLessThan(1e-6);
+  await expect
+    .poll(async () => {
+      const now = await matrices(page);
+      return Math.max(Math.abs(now[1][12] - before[1][12] - a[0]), Math.abs(now[1][13] - before[1][13]));
+    }, "copy B moves along its own X by the same length")
+    .toBeLessThan(1e-6);
+  expect(distance(after.slice(0, 12), RZ45), "copy A keeps Rz45 linear").toBeLessThan(1e-6);
+  expect(preview.length).toBe(16);
+});
+
+test("Object coordinates move a turned and a mirrored copy along their own axes in preview", async ({ page }) => {
+  test.setTimeout(300_000);
+  const dir = `${artifacts}mirrored-preview/`;
+  await openProject(page, dir, MIRRORED_B, "two-instances-mirror-b.3mf");
+  const list = page.getByTestId("object-list");
+  await list.getByRole("button", { name: "Toggle parts" }).click();
+  await list.getByRole("treeitem", { name: "Instance 1", exact: true }).click();
+  await setField(page, "Rotate (relative)", "Z", "45");
+  await list.locator(".object-row:not(.plate-row)").first().click();
+  await coordinates(page).selectOption("object");
+  await page.getByRole("button", { name: "Fit to objects", exact: true }).click();
+  await gizmoButton(page, "Move").click();
+  await expect.poll(() => shownGizmo(page)).toMatchObject({ mode: "move", coordinates: "object" });
+  const box = (await canvas(page).boundingBox())!;
+  const shown = (await shownGizmo(page))!;
+  const at = shown.x;
+  const [gx, gy] = [box.x + at[0], box.y + at[1]];
+  const [dx, dy] = [at[0] - shown.center[0], at[1] - shown.center[1]];
+  await page.mouse.move(gx, gy);
+  await page.mouse.down();
+  await page.mouse.move(gx + 0.8 * dx, gy + 0.8 * dy, { steps: 10 });
+  await poll(async () => canvas(page).getAttribute("data-drawing")).toBe(null);
+  const preview = JSON.parse((await canvas(page).getAttribute("data-drag-matrices"))!) as number[][];
+  const gizmoDuring = (await shownGizmo(page))!;
+  await page.mouse.up();
+  await expect
+    .poll(async () => {
+      const now = await matrices(page);
+      return Math.max(...now.flatMap((m, i) => m.map((v, j) => Math.abs(v - preview[i][j]))));
+    }, "preview matrices equal release")
+    .toBeLessThan(1e-3);
+  await expect
+    .poll(async () => {
+      const now = (await shownGizmo(page))!;
+      return Math.max(Math.abs(now.center[0] - gizmoDuring.center[0]), Math.abs(now.center[1] - gizmoDuring.center[1]));
+    }, "gizmo centre follows the previewed box")
+    .toBeLessThan(1);
 });

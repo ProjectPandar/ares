@@ -10,14 +10,26 @@ mod filament_random;
 mod filament_variant_cases;
 #[path = "printer_cases.rs"]
 mod printer_cases;
+#[path = "printer_extruder_count_cases.rs"]
+mod printer_extruder_count_cases;
+#[path = "printer_page_cases.rs"]
+mod printer_page_cases;
+#[path = "printer_random.rs"]
+mod printer_random;
+#[path = "printer_update_cases.rs"]
+mod printer_update_cases;
 #[path = "printer_value_cases.rs"]
 mod printer_value_cases;
+#[path = "printer_variant_cases.rs"]
+mod printer_variant_cases;
 #[path = "probe.rs"]
 mod probe;
 #[path = "probe_case.rs"]
 mod probe_case;
 #[path = "probe_filaments.rs"]
 mod probe_filaments;
+#[path = "probe_rust.rs"]
+mod probe_rust;
 #[path = "probe_sequences.rs"]
 mod probe_sequences;
 #[path = "tokens.rs"]
@@ -139,7 +151,7 @@ fn empty_nullable_vector_lists_reach_rules_without_panic() {
         },
         page: ConfigRulePage::Global,
         filament_page: ares_core::config_rules::FilamentRulePage::Filament,
-        printer_page: ares_core::PrinterRulePage::default(),
+        printer_page: Default::default(),
         project_bed_type: None,
         mode: OptionMode::Simple,
         variant_index: 0,
@@ -206,13 +218,112 @@ fn value_change_rules_match_the_real_probe() {
 }
 
 #[test]
+fn printer_toggle_rules_match_the_real_probe() {
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_CONFIG_RULES_BIN") else {
+        return;
+    };
+    let targeted = printer_cases::toggle_cases();
+    let random_count = std::env::var("ARES_CONFIG_RULES_PRINTER_RANDOM")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(120);
+    let random = printer_random::toggle_random_cases(random_count);
+    let mut failures = Vec::new();
+    for (name, cases) in [
+        ("printer toggle targeted", targeted.as_slice()),
+        ("printer toggle random", random.as_slice()),
+    ] {
+        if let Err(error) = probe::check_cases(&probe, cases) {
+            failures.push(format!("{name}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn printer_change_rules_match_the_real_probe() {
+    let Some(probe) = crate::native_environment::binary("ARES_ORCA_CONFIG_RULES_BIN") else {
+        return;
+    };
+    let mut targeted = printer_cases::change_cases();
+    targeted.extend(printer_variant_cases::cases());
+    targeted.extend(printer_update_cases::cases());
+    targeted.extend(printer_extruder_count_cases::cases());
+    let random_count = std::env::var("ARES_CONFIG_RULES_PRINTER_CHANGE_RANDOM")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(80);
+    let random = printer_random::change_random_cases(random_count);
+    let mut failures = Vec::new();
+    for (name, cases) in [
+        ("printer change targeted", targeted.as_slice()),
+        ("printer change random", random.as_slice()),
+    ] {
+        if let Err(error) = probe::check_cases(&probe, cases) {
+            failures.push(format!("{name}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn printer_extruder_dead_retract_length_and_last_wipe_distance_call() {
+    use ares_core::config_rules::{PrinterRuleInput, PrinterRulePage, printer_toggle_options};
+    use ares_core::{DynamicPrintConfig, encode_config_value_by_key};
+
+    let mut config = DynamicPrintConfig::full_print_config();
+    config
+        .set_deserialize_strict("use_firmware_retraction", "1")
+        .unwrap();
+    config
+        .set_deserialize_strict("retraction_length", "0.8")
+        .unwrap();
+    config
+        .set_deserialize_strict("retract_before_wipe", "50")
+        .unwrap();
+    config
+        .set_deserialize_strict(
+            "wipe",
+            &encode_config_value_by_key("wipe", "[true]").unwrap(),
+        )
+        .unwrap();
+    let facts = cases::context(0);
+    let outcome = printer_toggle_options(
+        &mut config,
+        &facts,
+        PrinterRuleInput {
+            page: PrinterRulePage::Extruder,
+            auto_calculate_flush: true,
+            active_extruder: 0,
+        },
+        &[ares_core::config_rules::DialogAnswer::Yes],
+        &[],
+    );
+    let calls = &outcome.fields.calls;
+    assert!(!calls.iter().any(|call| call.key == "retract_length"));
+    assert!(!calls.iter().any(|call| call.key == "retraction_length"));
+    let wipe_distance: Vec<_> = calls
+        .iter()
+        .filter(|call| call.key == "wipe_distance")
+        .collect();
+    assert_eq!(wipe_distance.len(), 2);
+    assert!(calls.iter().all(|call| call.page == "extruder"));
+    assert!(
+        outcome
+            .messages
+            .iter()
+            .any(|message| message.title == "Firmware Retraction")
+    );
+}
+
+#[test]
 fn printer_rules_match_the_real_probe() {
     let Some(probe) = crate::native_environment::binary("ARES_ORCA_CONFIG_RULES_BIN") else {
         return;
     };
-    let cases = printer_cases::cases();
+    let cases = printer_page_cases::cases();
     probe::check_cases(&probe, &cases).unwrap();
-    printer_cases::check_shaper_values(&cases);
+    printer_page_cases::check_shaper_values(&cases);
 }
 
 #[test]

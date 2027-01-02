@@ -34,6 +34,20 @@ mod delete_instance_import;
 mod delete_object;
 #[path = "plater_drop.rs"]
 mod drop;
+#[path = "plater_emboss_followup.rs"]
+mod emboss_followup;
+#[path = "plater_emboss_ground.rs"]
+mod emboss_ground;
+#[path = "plater_emboss_rules.rs"]
+mod emboss_rules;
+#[path = "plater_emboss_shared_mesh_plates.rs"]
+mod emboss_shared_mesh_plates;
+#[path = "plater_emboss_surface.rs"]
+mod emboss_surface;
+#[path = "plater_emboss_svg.rs"]
+mod emboss_svg;
+#[path = "plater_emboss_text.rs"]
+mod emboss_text;
 #[path = "plater_fill_bed.rs"]
 mod fill_bed;
 #[path = "plater_geometry_add.rs"]
@@ -66,6 +80,14 @@ mod primitives;
 mod primitives_parts;
 #[path = "plater_primitives_review.rs"]
 mod primitives_review;
+#[path = "plater_process_settings.rs"]
+mod process_settings;
+#[path = "plater_replace_3d.rs"]
+mod replace_3d;
+#[path = "plater_selection_transform.rs"]
+mod selection_transform;
+#[path = "plater_smooth_mesh.rs"]
+mod smooth_mesh;
 #[path = "plater_split.rs"]
 mod split;
 #[path = "plater_tower_positions.rs"]

@@ -89,7 +89,7 @@ fn stage_surface(
                         .map_err(|_| SliceError::InvalidInput(VORONOI_ERROR.to_owned()))?,
                 );
             }
-            Ok(output)
+            Ok::<_, SliceError>(output)
         })
         .transpose()?;
     Ok(StagedSurface { polylines })

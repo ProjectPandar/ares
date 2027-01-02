@@ -11,6 +11,7 @@ import type {
   GuideModel,
   OptionMap,
   ParsedPresetBundle,
+  PresetImportResult,
   ModelFileDecisions,
   ModelFileInfo,
   ZipArchiveEntry,
@@ -24,6 +25,8 @@ import type {
 } from "./types.js";
 import { profilePayload, stlBatchPayload, WorkerClient } from "./workerClient.js";
 import { ConfigMethods } from "./configMethods.js";
+import { bedShapeArgs, type BedShapeOperation, type BedShapeResponse, type BedShapeState } from "./bedShape.js";
+import { createTextureImportClient } from "./textureImportClient.js";
 
 function modelDecisions(decisions: ModelFileDecisions) {
   return { unitScale: decisions.unitScale ?? null, mergeMultipart: decisions.mergeMultipart ?? false };
@@ -41,6 +44,8 @@ export class AresSlicer extends ConfigMethods {
   #nextCatalogId = 0;
   #nextSessionId = 0;
   #nextModelFileId = 0;
+  #nextTextureImportId = 0;
+  readonly textureImport: ReturnType<typeof createTextureImportClient>;
   #nextZipArchiveId = 0;
   /** Reads the app's edited global process config for every plater session this slicer creates. */
   readGlobalProcessOverrides?: () => Promise<Record<string, string | string[]>>;
@@ -49,6 +54,10 @@ export class AresSlicer extends ConfigMethods {
     const client = new WorkerClient(options);
     super(client);
     this.#client = client;
+    this.textureImport = createTextureImportClient(
+      () => this.#nextTextureImportId++,
+      (body) => this.#client.send(body),
+    );
   }
 
   /** Resolves once the WebAssembly module is instantiated in the worker. */
@@ -120,6 +129,32 @@ export class AresSlicer extends ConfigMethods {
   /** Statistics of All Plates from the core slice results (`GCodeViewer.cpp:3452-3760`). */
   allPlatesStats(plates: AllPlatesInput[], useInches = false): Promise<AllPlatesStats> {
     return this.#client.call({ kind: "allPlatesStats", plates, useInches });
+  }
+
+  /** Opens the Bed Shape dialog state for a printable area (`BedShapeDialog.cpp`). */
+  bedShapeCreate(points: readonly (readonly [number, number])[], texture = "", model = ""): Promise<BedShapeState> {
+    return this.#client.call({ kind: "bedShapeCreate", points: JSON.stringify(points), texture, model });
+  }
+
+  /** Applies one Bed Shape dialog operation; returns its message and OK values. */
+  bedShapeRequest(state: BedShapeState, operation: BedShapeOperation): Promise<BedShapeResponse> {
+    const [op, a, b] = bedShapeArgs(operation);
+    return this.#client.call({ kind: "bedShapeRequest", sessionId: state.sessionId, op, a, b });
+  }
+
+  /** Loads a custom bed contour from STL bytes (`BedShapePanel::load_stl`). */
+  bedShapeLoadStl(state: BedShapeState, filename: string, input: Uint8Array): Promise<BedShapeResponse> {
+    return this.#client.call({
+      kind: "bedShapeLoadStl",
+      sessionId: state.sessionId,
+      filename,
+      input: input.slice(),
+    });
+  }
+
+  /** Releases the WASM Bed Shape dialog session. */
+  bedShapeClose(sessionId: number): Promise<void> {
+    return this.#client.call({ kind: "bedShapeClose", sessionId });
   }
 
   /** Preview facet count for a STEP CAD file (`Step::get_triangle_num`). */
@@ -471,6 +506,19 @@ export class AresSlicer extends ConfigMethods {
    */
   parsePresetBundle(input: Uint8Array, filename: string): Promise<ParsedPresetBundle> {
     return this.#client.call({ kind: "parsePresetBundle", input: input.slice(), filename });
+  }
+
+  /**
+   * Imports a batch of config files (`PresetBundle::import_presets`): skips
+   * unreadable or invalid files and returns the imported count used by the
+   * `Import result` dialog.
+   */
+  parsePresetImport(inputs: Uint8Array[], names: string[]): Promise<PresetImportResult> {
+    return this.#client.call({
+      kind: "parsePresetImport",
+      inputs: inputs.map((input) => input.slice()),
+      names,
+    });
   }
 
   /**

@@ -137,6 +137,7 @@ impl ProjectVolume {
             saved_painting.as_ref(),
             target_shift,
             provenance,
+            false,
         )?;
         Ok(VolumeRepair::Repaired)
     }

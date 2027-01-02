@@ -70,6 +70,7 @@ describe("remaining plater-edit snapshot rollback and stale-session guards", () 
       },
     }));
     mock.module("../app/src/state/presetCatalog.ts", () => ({ presetCatalog: async () => ({}) }));
+    mock.module("../app/src/state/persistence.ts", () => ({ storedConfig: {}, saveConfig: () => undefined }));
     mock.module("../app/src/state/presetSlice.ts", () => ({
       overrideTokens: async () => ({}),
       profileSliceRequest: async () => ({ profiles: {}, request: {} }),
@@ -78,6 +79,7 @@ describe("remaining plater-edit snapshot rollback and stale-session guards", () 
       extruderState: () => ({ map: [1], storedMap: ["1"], volumeTypes: [] }),
       isDual: () => false,
     }));
+    mock.module("../app/src/state/slicer.ts", () => ({ slicer: {} }));
     mock.module("zustand", () => ({
       create: (init) => {
         let s = init(() => undefined);
@@ -131,7 +133,8 @@ describe("remaining plater-edit snapshot rollback and stale-session guards", () 
       paintFacets: fail("paint failed"),
       erasePaint: fail("erase failed"),
       editLayerHeightProfile: async (_obj, edit) => {
-        if (edit.op === "brushStart") return new Float64Array([10, 0.2, 0.3, 0, 0, 0.2]);
+        if (edit.op === "brushStart")
+          return { profile: new Float64Array([10, 0.2, 0.3, 0, 0, 0.2]), hasVariableLayer: false };
         throw new Error(`lh ${edit.op} failed`);
       },
       setPlateSpiralMode: fail("spiral failed"),

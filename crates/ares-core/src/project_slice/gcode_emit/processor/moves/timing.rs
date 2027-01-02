@@ -3,8 +3,8 @@ use super::super::estimate::options_z::{Corrector, MoveIds};
 use super::super::motion::Trapezoid;
 use super::MoveRecorder;
 use super::dynamics::PreviewMachine;
-use super::tags::{BBL_TAGS, COMPATIBLE_TAGS};
 use crate::ExtrusionRole;
+use crate::custom_gcode::reserved::{BAMBU_TAGS, COMPATIBLE_TAGS};
 use crate::gcode_processor::{ChunkedMoves, MoveVertex};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -103,9 +103,9 @@ impl<'a> MoveRecorder<'a> {
                 Corrector::new()
             },
             tags: if config.limits.bbl_printer {
-                &BBL_TAGS
+                BAMBU_TAGS
             } else {
-                &COMPATIBLE_TAGS
+                COMPATIBLE_TAGS
             },
             role: ExtrusionRole::None,
             processing_start_custom_gcode: false,

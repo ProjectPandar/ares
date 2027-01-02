@@ -200,6 +200,8 @@ test("a cut and an opened painted object keep their parts and paint across prese
 
   await openPainted(page);
   await pickPrinter(page, "Bambu Lab P1S");
+  // The printer's one filament slot reaches the session after its bed; the paint with filament 2 no longer counts then.
+  await expect.poll(async () => (await objectsOf(page)).map((object) => object.usedFilaments)).toEqual([[1]]);
   await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
   const painted = await objectsOf(page);
   expect(painted.some((object) => Object.values(object.painted).some(Boolean))).toBe(true);

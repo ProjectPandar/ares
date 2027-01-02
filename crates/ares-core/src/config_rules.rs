@@ -3,7 +3,7 @@
 pub(crate) mod facts;
 mod filament;
 mod print_toggle;
-mod printer;
+pub(crate) mod printer;
 mod value_change;
 
 pub use facts::{
@@ -13,12 +13,15 @@ pub use facts::{
 };
 pub use filament::{filament_change, filament_toggle_options, filament_update};
 pub use print_toggle::{ConfigRuleCall, ConfigRuleCallKind, ConfigRuleChange, ConfigRuleOutcome};
-pub use printer::printer_toggle_options;
+pub use printer::{
+    PrinterRuleInput, printer_change, printer_extruder_count, printer_preset_loaded,
+    printer_toggle_options, printer_update,
+};
 pub use value_change::{
     AppConfigWrite, ConfigChangeOutcome, DialogAnswer, DialogButtons, DialogChoice, DialogMessage,
     RuleRun, ValueChangeOutcome, ValueChangeResult, ValueChangeState, change_print_fff_config,
-    check_layer_height, fields_print_fff_config, open_print_fff_config, printer_change,
-    printer_update, show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
+    check_layer_height, fields_print_fff_config, open_print_fff_config,
+    show_spiral_mode_settings_dialog, tab_value_change, update_print_fff_config,
 };
 
 use crate::DynamicPrintConfig;

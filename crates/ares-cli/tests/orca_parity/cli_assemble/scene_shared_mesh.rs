@@ -1,7 +1,7 @@
 use crate::runner::native_command::Command;
 use std::{fs, path::Path};
 
-use ares_core::{ConfigOverrides, CutFrame, CutGroove, PlaterSession};
+use ares_core::{ConfigOverrides, CutFrame, CutGroove, CutGrooveCut, CutPlacement, PlaterSession};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use super::{route_harness::parity_fixture, shared_mesh::with_subtype};
@@ -181,16 +181,21 @@ fn scene_save_dovetail_cut_keeps_shared_mesh_round_trip() {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
             },
-            CutGroove {
-                depth: 1.0,
-                width: 4.0,
-                flap_angle_degrees: 60.0,
-                groove_angle_degrees: 0.0,
-                depth_tolerance: 0.1,
-                width_tolerance: 0.1,
-                count: 2,
-                gap: 10.0,
+            CutGrooveCut {
+                groove: CutGroove {
+                    depth: 1.0,
+                    width: 4.0,
+                    flap_angle_degrees: 60.0,
+                    groove_angle_degrees: 0.0,
+                    depth_tolerance: 0.1,
+                    width_tolerance: 0.1,
+                    count: 2,
+                    gap: 10.0,
+                },
+                keep: [true, true],
+                placement: CutPlacement::default(),
             },
+            false,
         )
         .unwrap();
     let reopen = |project| {

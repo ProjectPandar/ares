@@ -13,17 +13,22 @@ export function SplitAction({
   primary = false,
   busy = false,
   title,
+  selectedLabel,
+  onSelect,
 }: {
   label: string;
   actions: readonly [ToolbarAction, ...ToolbarAction[]];
   primary?: boolean;
   busy?: boolean;
   title?: string;
+  selectedLabel?: string;
+  onSelect?: (label: string) => void;
 }) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
-  const [selection, setSelection] = useState(actions[0].label);
+  const [localSelection, setLocalSelection] = useState<string | null>(null);
+  const selection = localSelection ?? selectedLabel ?? actions[0].label;
   const [open, setOpen] = useState(false);
   const selected = actions.find((action) => action.label === selection) ?? actions[0];
   const optionsLabel = `${label} options`;
@@ -108,7 +113,8 @@ export function SplitAction({
             tabIndex={-1}
             className="action-option"
             onClick={() => {
-              setSelection(action.label);
+              setLocalSelection(action.label);
+              onSelect?.(action.label);
               close();
             }}
           >

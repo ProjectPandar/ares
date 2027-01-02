@@ -205,6 +205,10 @@ pub struct CustomGCodeTime {
 pub struct PathConflict {
     pub object_names: [String; 2],
     pub bottom_z_mm: f32,
+    /// Model object ids of the two conflicting instances; `None` is the wipe tower.
+    pub object_ids: [Option<u32>; 2],
+    /// Model instance ids of the two conflicting instances; `None` is the wipe tower.
+    pub instance_ids: [Option<u32>; 2],
 }
 
 /// `GCodeProcessor.hpp:176-185` `GCodeCheckResult`: bit meanings match the original
@@ -293,6 +297,13 @@ pub struct GCodeProcessorResult {
     pub exclusion_volume_conflict_extruder_id: i32,
     pub exclusion_volume_conflict_region_id: usize,
     pub exclusion_volume_conflict_used_unknown_z: bool,
+    /// `Print::output_filename` with the finished statistics, folded like
+    /// `Plater::export_gcode` (`Plater.cpp:19590`).
+    pub finished_filename: String,
+    /// The same finished name with `Plater::export_gcode_3mf`'s `.gcode.3mf` extension.
+    pub finished_sliced_filename: String,
+    /// `Processing of the filename_format template failed.` when the finished name failed.
+    pub finished_filename_error: Option<String>,
 }
 
 impl GCodeProcessorResult {

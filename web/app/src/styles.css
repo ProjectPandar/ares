@@ -1,6 +1,7 @@
 @import "./styles/tokens.css";
 @import "./styles/shell.css";
 @import "./styles/notifications.css";
+@import "./styles/dailyTips.css";
 @import "./styles/sidebar.css";
 @import "./styles/printer.css";
 @import "./styles/plateGrouping.css";
@@ -10,6 +11,7 @@
 @import "./styles/layerTicks.css";
 @import "./styles/viewCube.css";
 @import "./styles/preview.css";
+@import "./styles/canvasToolbar.css";
 @import "./styles/mobile.css";
 @import "./styles/compact.css";
 @import "./styles/touch.css";

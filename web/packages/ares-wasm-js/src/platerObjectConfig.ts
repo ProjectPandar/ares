@@ -1,5 +1,17 @@
 import { PlaterSpiralVaseMethods } from "./platerSpiralVase.js";
-import type { PlaterLayout } from "./types.js";
+import type { PresetCatalog } from "./presetCatalog.js";
+import type {
+  PlaterLayout,
+  ProcessSettingsClipboard,
+  ProfileSelection,
+  ProjectPresetSelection,
+  ProfileSliceOptions,
+} from "./types.js";
+
+export interface SmoothMeshResult {
+  layout: PlaterLayout;
+  notice: string | null;
+}
 
 /** The object tab's edits of a model object's config (`TabPrintModel`, Tab.cpp:3927-4055). */
 export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
@@ -114,5 +126,40 @@ export class PlaterObjectConfigMethods extends PlaterSpiralVaseMethods {
    */
   async showsFlushOptions(object: number): Promise<boolean> {
     return (await this.request({ kind: "platerShowsFlushOptions", sessionId: this.sessionId, object })) as boolean;
+  }
+
+  /** ObjectList::copy_settings_to_clipboard: the application clipboard value. */
+  async copyProcessSettings(object: number, volume: number | null = null): Promise<ProcessSettingsClipboard> {
+    return (await this.request({
+      kind: "platerCopyProcessSettings",
+      sessionId: this.sessionId,
+      object,
+      volume,
+    })) as ProcessSettingsClipboard;
+  }
+
+  /** `ObjectList::smooth_mesh`: the layout plus the first broken-part notice, if any. */
+  smoothMesh(object: number, volume: number | null, keepPainting: boolean): Promise<SmoothMeshResult> {
+    return this.edit<SmoothMeshResult>({ op: "smoothMesh", object, volume, keepPainting });
+  }
+
+  /** ObjectList::paste_settings_into_list: snapshot owned by the caller; returns the new layout. */
+  async pasteProcessSettings(
+    targets: readonly (readonly [number, number | null])[],
+    clipboard: ProcessSettingsClipboard,
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection | ProjectPresetSelection,
+    options: ProfileSliceOptions,
+  ): Promise<{ changed: boolean; layout: PlaterLayout }> {
+    const ref = typeof catalog === "string" ? catalog : catalog.workerId;
+    return (await this.request({
+      kind: "platerPasteProcessSettings",
+      sessionId: this.sessionId,
+      targets,
+      clipboard,
+      catalog: ref,
+      selection: JSON.stringify(selection),
+      options: JSON.stringify(options),
+    })) as { changed: boolean; layout: PlaterLayout };
   }
 }

@@ -13,6 +13,8 @@ export interface AresSlicerOptions {
   worker: Worker;
   /** URL of `@ares-slicer/wasm/ares_wasm_bg.wasm`. */
   wasmUrl: string | URL;
+  /** URL of the lazy `@ares-slicer/wasm/ares_step_bg.wasm` STEP reader. */
+  stepWasmUrl?: string | URL;
   /** URL of the separate `@ares-slicer/wasm/ares-gcode-js-runner.wasm` asset. */
   jsRunnerUrl?: string | URL;
   /** Called once with the HardCrash text when the module traps; every call fails with it from then on. */

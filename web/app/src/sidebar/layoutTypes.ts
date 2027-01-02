@@ -34,6 +34,8 @@ export interface LayoutGroup {
 
 export interface LayoutPage {
   title: string;
+  /** Core rule page token for pages that evaluate rules; pages without one are not evaluated. */
+  rulePage?: string;
   groups: LayoutGroup[];
   /** Extruder page index (0-based) for the printer window's per-extruder pages. */
   extruder?: number;

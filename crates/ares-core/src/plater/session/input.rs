@@ -64,6 +64,11 @@ impl PlaterSession {
         &self.auxiliary
     }
 
+    /// Marks this session's plate list as the CLI `PartPlateList` (`m_plater == nullptr`).
+    pub(in crate::plater) fn mark_command_line(&mut self) {
+        self.plates.mark_command_line();
+    }
+
     /// `Plater.cpp:9004` (`load_files`): loading a model ends calibration mode.
     pub(in crate::plater) fn clear_calibration(&mut self) {
         self.calibration = None;

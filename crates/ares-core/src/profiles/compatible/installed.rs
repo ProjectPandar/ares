@@ -26,7 +26,7 @@ pub(in crate::profiles) fn installed_filaments(
         .map(|position| Candidate::load(catalog, position))
         .collect::<Result<Vec<_>, _>>()?;
     let mut section: BTreeSet<String> = installed.iter().cloned().collect();
-    for position in catalog.selectable_positions(ProfileKind::Machine) {
+    for &position in catalog.selectable_positions(ProfileKind::Machine) {
         if catalog.missing_parent(position).is_some() || !catalog.has_vendor_models(position) {
             continue;
         }

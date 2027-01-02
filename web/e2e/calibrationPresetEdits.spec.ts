@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { chooseProjectDrop, projectDropDialog } from "./projectDrop";
 
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/calibration-preset-edits/", import.meta.url));
 const processButton = (page: Page) => page.getByRole("button", { name: "Process preset", exact: true });
@@ -41,11 +42,17 @@ async function installCreality(page: Page) {
   });
 }
 
-async function discardTransfer(page: Page) {
-  const transfer = page.getByRole("dialog", { name: "Transfer or discard changes", exact: true });
-  await expect(transfer).toBeVisible();
-  await transfer.getByRole("button", { name: "Discard", exact: true }).click();
-  await expect(transfer).toHaveCount(0);
+const unsaved = (page: Page) => page.getByRole("dialog", { name: "Transfer or discard changes", exact: true });
+
+async function discardUnsaved(page: Page) {
+  const dialog = unsaved(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+async function noUnsaved(page: Page) {
+  await expect(unsaved(page)).toHaveCount(0);
 }
 
 async function sliceConfig(page: Page, filename: string) {
@@ -98,9 +105,10 @@ test("calibration tower keeps edited presets through selection, edits, save and 
   expect(Number(initial("outer_wall_speed"))).toBeGreaterThan(100);
 
   // (a) another filament replaces the edited filament preset; the process edit stays.
+  // The changed filament asks with Transfer or discard changes; Discard drops only its edit.
   await filamentButton(page).click();
   await option(page, "Generic ABS @Creality").click();
-  await discardTransfer(page);
+  await discardUnsaved(page);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
     timeout: 60_000,
   });
@@ -110,9 +118,10 @@ test("calibration tower keeps edited presets through selection, edits, save and 
   expect(Number(newFilament("outer_wall_speed"))).toBeGreaterThan(100);
 
   // (b) another process replaces the edited process preset; the new process values count.
+  // The changed process asks with Transfer or discard changes; Discard drops its edit.
   await processButton(page).click();
   await option(page, "0.12mm Fine @Creality Ender3 0.4").click();
-  await discardTransfer(page);
+  await discardUnsaved(page);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
     timeout: 60_000,
   });
@@ -121,7 +130,7 @@ test("calibration tower keeps edited presets through selection, edits, save and 
   expect(newProcess("outer_wall_speed")).toBe("40");
   expect(newProcess("nozzle_temperature")).toBe("260");
 
-  // (c) editing a process value overrides the selected process.
+  // (c) editing a process value overrides the selected process; an edit asks no dialog.
   const layerHeight = page.getByRole("textbox", {
     name: "layer_height",
     exact: true,
@@ -129,32 +138,32 @@ test("calibration tower keeps edited presets through selection, edits, save and 
   await layerHeight.fill("0.3");
   await layerHeight.press("Enter");
   await expect(layerHeight).toHaveValue("0.3");
+  await noUnsaved(page);
   const edited = await sliceConfig(page, "edited-process.gcode");
   expect(edited("layer_height")).toBe("0.3");
   expect(edited("outer_wall_speed")).toBe("40");
   expect(edited("nozzle_temperature")).toBe("260");
 
   // (d) saving keeps the selection and edits; reopening the project slices the same values.
+  // Save Project asks Save file as because the project has no file name yet; Save downloads it.
   await page.getByRole("button", { name: "File", exact: true }).click();
-  const [projectDownload] = await Promise.all([
-    page.waitForEvent("download"),
-    (async () => {
-      await page.getByRole("menuitem", { name: "Save Project", exact: true }).click();
-      const saveAs = page.getByRole("dialog", { name: "Save file as" });
-      await expect(saveAs).toBeVisible();
-      await saveAs.getByRole("button", { name: "Save", exact: true }).click();
-    })(),
-  ]);
+  const saveDialog = page.getByRole("dialog", { name: "Save file as", exact: true });
+  const projectDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Save Project", exact: true }).click();
+  await expect(saveDialog).toBeVisible();
+  await saveDialog.getByRole("button", { name: "Save", exact: true }).click();
+  const projectDownload = await projectDownloadPromise;
   const saved = `${artifacts}saved.3mf`;
   await projectDownload.saveAs(saved);
   await page.getByTestId("import-input").setInputFiles(saved);
-  const drop = page.getByRole("dialog", { name: "Drop project file" });
-  await expect(drop).toBeVisible();
-  await drop.getByRole("radio", { name: "Open as project", exact: true }).check();
-  await drop.getByRole("button", { name: "OK", exact: true }).click();
+  // Opening the saved 3MF asks Drop project file; Open as project then asks Load project
+  // about the changed process; Discard loads the saved project.
+  await expect(projectDropDialog(page)).toBeVisible();
+  await chooseProjectDrop(page, "Open as project");
   const loadProject = page.getByRole("dialog", { name: "Load project", exact: true });
   await expect(loadProject).toBeVisible();
   await loadProject.getByRole("button", { name: "Discard", exact: true }).click();
+  await expect(loadProject).toHaveCount(0);
   await expect(page.getByTestId("status")).toContainText(/Ready to slice|Slice complete/, { timeout: 120_000 });
   const reopened = await sliceConfig(page, "reopened.gcode");
   expect(reopened("outer_wall_speed")).toBe("40");
@@ -188,14 +197,16 @@ test("calibration edits reset on A -> B -> A and on another printer", async ({ p
   expect(Number(calibrated("outer_wall_speed"))).toBeGreaterThan(100);
 
   // A -> B -> A: the filament edit belongs to A and is gone after another filament.
+  // A -> B asks about the changed filament; Discard drops it. B -> A asks nothing.
   await filamentButton(page).click();
   await option(page, "Generic ABS @Creality").click();
-  await discardTransfer(page);
+  await discardUnsaved(page);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
     timeout: 60_000,
   });
   await filamentButton(page).click();
   await option(page, "Generic PLA @Creality").click();
+  await noUnsaved(page);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
     timeout: 60_000,
   });
@@ -207,19 +218,23 @@ test("calibration edits reset on A -> B -> A and on another printer", async ({ p
   expect(readFileSync(`${artifacts}back-to-a.gcode`, "utf8")).toContain("; total layers count = 130");
 
   // Another printer drops the calibration drafts; the selected presets' own values count.
+  // The changed process asks on the printer switch; Discard drops it. The process and filament
+  // picks after it ask nothing.
   await page.getByRole("button", { name: "Printer preset", exact: true }).click();
   await option(page, "Creality Ender-3 Pro").click();
-  await discardTransfer(page);
+  await discardUnsaved(page);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
     timeout: 60_000,
   });
   await processButton(page).click();
   await option(page, "0.20mm Standard @Creality Ender3 Pro 0.4").click();
+  await noUnsaved(page);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
     timeout: 60_000,
   });
   await filamentButton(page).click();
   await option(page, "Generic PLA @Creality").click();
+  await noUnsaved(page);
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, {
     timeout: 60_000,
   });
@@ -240,7 +255,9 @@ test("starting a PA tower keeps an edited process value the tower does not touch
   await layerHeight.press("Enter");
   await expect(layerHeight).toHaveValue("0.3");
   await expect(page.getByTestId("process-edited")).toContainText("1 modified option");
+  await noUnsaved(page);
 
+  // Starting the tower keeps the edited process and asks no dialog.
   await page.getByRole("button", { name: "Calibration", exact: true }).click();
   await page.getByRole("menu", { name: "Calibration" }).getByRole("menuitem", { name: "Pressure advance" }).click();
   const pa = page.getByRole("dialog", { name: "PA Calibration" });

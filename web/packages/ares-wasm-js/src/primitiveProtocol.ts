@@ -73,4 +73,14 @@ export type ModelFileRequest =
       filename: string;
       input: Uint8Array;
       volumeType: PartVolumeType;
+    }
+  | {
+      id: number;
+      kind: "platerReplaceVolumeWithModelFile";
+      sessionId: number;
+      object: number;
+      volume: number;
+      handleId: number;
+      filename: string;
+      keepPainting: boolean;
     };

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
+import type { RulePrinterPage } from "@ares-slicer/wasm";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { withoutCliGroups } from "./platerExport";
@@ -50,7 +51,68 @@ function hiddenLines(
   mode: (typeof MODES)[number],
   title: string,
 ): Promise<HiddenRules> {
-  if (name === "printer") return Promise.resolve({ rows: new Set(), reasons: new Map() });
+  if (name === "printer") {
+    const page = PRINTER_PAGES.find((layout) => layout.title === title)?.rulePage as RulePrinterPage | undefined;
+    if (!page) return Promise.resolve({ rows: new Set(), reasons: new Map() });
+    const cacheKey = `printer:${mode}:${page}`;
+    let cached = hiddenCache.get(cacheKey);
+    if (!cached) {
+      const known = (values: Record<string, unknown>) =>
+        Object.fromEntries(Object.entries(values).filter(([key]) => defs.has(key)));
+      const effective = known({ ...config, ...TYPED.printer });
+      const printer = known({ ...config, ...TYPED.printer });
+      const filamentType = Array.isArray(effective.filament_type)
+        ? effective.filament_type[0]
+        : effective.filament_type;
+      cached = coreConfigRules({
+        call: "printer_update",
+        config: effective,
+        facts: {
+          printer,
+          page: "global",
+          filamentPage: "filament",
+          printerPage: page,
+          bedType: config.curr_bed_type as string,
+          mode,
+          variantIndex: 0,
+          isBblPrinter: false,
+          filaments: [
+            { filamentType: String(filamentType ?? "PLA"), filamentSoluble: false, filamentIsSupport: false },
+          ],
+          mixedFilaments: [false],
+          modelMaterials: [],
+          hasVariableLayer: false,
+          noWarnMixedSublayerVariableLayer: false,
+          plateFilamentIds: {},
+        },
+        state: {
+          supportMaterialOverhangsQueried: false,
+          mixedSublayerWarned: false,
+          lastSparseInfillRotateTemplateValue: "",
+          wasBeltPrinter: false,
+          beltSyncedTiltX: 0,
+          beltSyncedTiltY: 0,
+        },
+        printerPage: page,
+        activeExtruder: 0,
+        autoCalculateFlush: false,
+        presetLoaded: false,
+      }).then((result) => ({
+        rows: new Set(
+          Object.entries(result.fields)
+            .filter(([, state]) => state.visible === false)
+            .map(([optionKey]) => optionKey),
+        ),
+        reasons: new Map(
+          Object.entries(result.fields)
+            .filter(([, state]) => state.enabled === false && state.reason)
+            .map(([optionKey, state]) => [optionKey, state.reason!]),
+        ),
+      }));
+      hiddenCache.set(cacheKey, cached);
+    }
+    return cached;
+  }
   const filamentPage =
     title === "Cooling"
       ? "cooling"
@@ -89,9 +151,9 @@ function hiddenLines(
         supportMaterialOverhangsQueried: false,
         mixedSublayerWarned: false,
         lastSparseInfillRotateTemplateValue: "",
-        printerWasBelt: false,
-        printerBeltSyncedTiltX: 0,
-        printerBeltSyncedTiltY: 0,
+        wasBeltPrinter: false,
+        beltSyncedTiltX: 0,
+        beltSyncedTiltY: 0,
       },
     }).then((result) => ({
       rows: new Set(
@@ -139,68 +201,71 @@ async function fullShot(page: Page, target: Locator, scroller: Locator, path: st
 /** Every rendered option of the active page: its control kind and the metadata it displays. */
 const renderedFields = (scope: Locator) =>
   scope.locator(".option-value [data-option]").evaluateAll((elements) =>
-    elements.map((element) => {
-      // PointCtrl (Field.cpp:2123): an x and a y TextInput.
-      if (element.classList.contains("option-point")) {
-        const inputs = [...element.querySelectorAll("input")];
+    elements
+      .filter((element) => !element.classList.contains("button"))
+      .map((element) => {
+        // PointCtrl (Field.cpp:2123): an x and a y TextInput.
+        if (element.classList.contains("option-point")) {
+          const inputs = [...element.querySelectorAll("input")];
+          const label =
+            element.closest(".option-subfield")?.querySelector(".option-sublabel") ??
+            element.closest(".option-row")!.querySelector(".option-label");
+          return {
+            key: element.getAttribute("data-option"),
+            control: "point",
+            label: label!.textContent,
+            unit: element.closest(".option-value")!.querySelector(".option-unit")?.textContent ?? null,
+            tooltip: element.getAttribute("title"),
+            value: inputs.map((input) => input.value).join(","),
+          };
+        }
+        if (element.classList.contains("filament-select")) {
+          const label =
+            element.closest(".option-subfield")?.querySelector(".option-sublabel") ??
+            element.closest(".option-row")!.querySelector(".option-label");
+          return {
+            key: element.getAttribute("data-option"),
+            control: "filament",
+            label: label!.textContent,
+            unit: element.closest(".option-value")!.querySelector(".option-unit")?.textContent ?? null,
+            tooltip: element.getAttribute("title"),
+            value: element.getAttribute("data-filament-value"),
+          };
+        }
+        const control = element as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+        const kind =
+          control instanceof HTMLSelectElement
+            ? "choice"
+            : control.type === "checkbox"
+              ? "checkbox"
+              : control instanceof HTMLTextAreaElement
+                ? "code"
+                : control.list
+                  ? "combo"
+                  : control.type === "number"
+                    ? "spin"
+                    : "text";
         const label =
           element.closest(".option-subfield")?.querySelector(".option-sublabel") ??
           element.closest(".option-row")!.querySelector(".option-label");
-        return {
+        const field: Record<string, unknown> = {
           key: element.getAttribute("data-option"),
-          control: "point",
+          control: kind,
           label: label!.textContent,
           unit: element.closest(".option-value")!.querySelector(".option-unit")?.textContent ?? null,
           tooltip: element.getAttribute("title"),
-          value: inputs.map((input) => input.value).join(","),
         };
-      }
-      if (element.classList.contains("filament-select")) {
-        const label =
-          element.closest(".option-subfield")?.querySelector(".option-sublabel") ??
-          element.closest(".option-row")!.querySelector(".option-label");
-        return {
-          key: element.getAttribute("data-option"),
-          control: "filament",
-          label: label!.textContent,
-          unit: element.closest(".option-value")!.querySelector(".option-unit")?.textContent ?? null,
-          tooltip: element.getAttribute("title"),
-          value: element.getAttribute("data-filament-value"),
-        };
-      }
-      const control = element as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-      const kind =
-        control instanceof HTMLSelectElement
-          ? "choice"
-          : control.type === "checkbox"
-            ? "checkbox"
-            : control instanceof HTMLTextAreaElement
-              ? "code"
-              : control.list
-                ? "combo"
-                : control.type === "number"
-                  ? "spin"
-                  : "text";
-      const label =
-        element.closest(".option-subfield")?.querySelector(".option-sublabel") ??
-        element.closest(".option-row")!.querySelector(".option-label");
-      const field: Record<string, unknown> = {
-        key: element.getAttribute("data-option"),
-        control: kind,
-        label: label!.textContent,
-        unit: element.closest(".option-value")!.querySelector(".option-unit")?.textContent ?? null,
-        tooltip: element.getAttribute("title"),
-      };
-      if (control instanceof HTMLSelectElement)
-        field.options = [...control.options]
-          .filter((option) => !option.hidden)
-          .map(({ value, text }) => ({ value, text }));
-      if (control instanceof HTMLInputElement && control.list)
-        field.options = [...control.list.options].map(({ value, text }) => ({ value, text: text || value }));
-      if (kind === "spin") Object.assign(field, { min: control.getAttribute("min"), max: control.getAttribute("max") });
-      field.value = control.type === "checkbox" ? String((control as HTMLInputElement).checked) : control.value;
-      return field;
-    }),
+        if (control instanceof HTMLSelectElement)
+          field.options = [...control.options]
+            .filter((option) => !option.hidden)
+            .map(({ value, text }) => ({ value, text }));
+        if (control instanceof HTMLInputElement && control.list)
+          field.options = [...control.list.options].map(({ value, text }) => ({ value, text: text || value }));
+        if (kind === "spin")
+          Object.assign(field, { min: control.getAttribute("min"), max: control.getAttribute("max") });
+        field.value = control.type === "checkbox" ? String((control as HTMLInputElement).checked) : control.value;
+        return field;
+      }),
   );
 
 /** Visits every page of a tab in every mode: listed pages, groups, controls and metadata per PrintConfigDef. */

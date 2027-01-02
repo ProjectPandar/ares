@@ -59,6 +59,7 @@ fn field_call(
             label: "",
             checked: false,
             values: Vec::new(),
+            page: "",
         },
     );
 }
@@ -81,6 +82,7 @@ fn line_call(
             label: "",
             checked: false,
             values: Vec::new(),
+            page: "",
         },
     );
 }
@@ -97,6 +99,7 @@ fn override_call(calls: &mut Vec<ConfigRuleCall>, key: &'static str, enabled: bo
             label: "",
             checked,
             values: Vec::new(),
+            page: "",
         },
     );
 }

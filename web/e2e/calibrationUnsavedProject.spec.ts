@@ -44,7 +44,6 @@ async function loadMovedProject(page: Page) {
   await installCreality(page);
   await page.getByTestId("import-input").setInputFiles(project);
   await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
-  await page.getByTestId("object-list").getByRole("treeitem").nth(1).click();
   const positionX = page.getByRole("textbox", { name: "Position X", exact: true });
   await expect(positionX).toHaveValue("110.00");
   await positionX.fill("145.5");

@@ -71,6 +71,7 @@ impl Project {
             saved.as_ref(),
             Point3d::new(0.0, 0.0, 0.0),
             None,
+            false,
         )?;
         working.replace_mesh(new_mesh);
         object.ensure_on_bed();

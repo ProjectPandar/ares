@@ -107,6 +107,7 @@ pub async fn validate_plater_plate(
             custom_gcodes: None,
             downward: None,
             hub_ams: None,
+            stop_after_validation: false,
             edits: &edits,
             orientation_diagnostic: None,
         },
@@ -189,6 +190,7 @@ pub async fn slice_plater_plate(
             cli_mixed_filament_checks: false,
             validate_config: false,
             validate_loaded_config: false,
+            stop_after_validation: false,
             skip_modified_gcodes: false,
             orient: false,
             transforms: Vec::new(),
@@ -226,11 +228,14 @@ pub async fn slice_plater_with_profiles<'a>(
     let composition = request.composition();
     let raw = request.request();
     let plate = raw.plate;
+    let source_filename = raw.filename.to_owned();
     let request = ProfileSliceRequest {
         placement: crate::Placement::None,
         ..raw
     };
-    let context = with_session_calibration(session, context).with_gui_toolpath_outside_ok(true);
+    let context = with_session_calibration(session, context)
+        .with_gui_toolpath_outside_ok(true)
+        .with_source_filename(source_filename);
     let params = session.calibration.clone();
     let mut edits = session.edits_with_reloaded_towers()?;
     let mut refreshed = None;

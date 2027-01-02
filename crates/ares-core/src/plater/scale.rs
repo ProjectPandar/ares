@@ -3,10 +3,8 @@
 //! `Selection::scale` (`Selection.cpp:1475-1478, 1627-1719`) with the instance sync (`:3045`) and
 //! `GLCanvas3D::do_scale` (`GLCanvas3D.cpp:5889-5985`). See `docs/architecture/web-plater-scale.md`.
 
-use std::collections::BTreeSet;
-
 use super::plate_list::InstanceKey;
-use super::selection::TransformationType;
+use super::selection::{self, SelectionMode, SelectionOperation, TransformationType};
 use super::session::check_axis;
 use super::{CoordinateType, PlaterSession};
 use crate::SliceError;
@@ -205,12 +203,18 @@ impl PlaterSession {
     pub(super) fn scale_and_drop(
         &mut self,
         key: InstanceKey,
-        factor: ([f64; 3], TransformationType),
+        (factor, kind): ([f64; 3], TransformationType),
         coordinates: CoordinateType,
     ) -> Result<(), SliceError> {
-        let min_zs = self.min_zs();
-        super::coordinates::scale(&mut self.project, key, factor, coordinates)?;
-        self.finish_transform(&BTreeSet::from([key.0]), min_zs);
-        Ok(())
+        let keys = selection::selection_keys_of_instances(&self.project, &[key]);
+        self.transform_selection(
+            SelectionMode::Instance,
+            &keys,
+            SelectionOperation::Scale {
+                factor,
+                coordinates,
+                absolute: matches!(kind, TransformationType::Absolute),
+            },
+        )
     }
 }

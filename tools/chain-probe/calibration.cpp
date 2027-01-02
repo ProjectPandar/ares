@@ -809,6 +809,9 @@ int main(int argc, char **argv) {
                 if (const ConfigOption *option = saved.option(key))
                     bundle.project_config.set_key_value(key, option->clone());
             }
+            // PresetBundle.cpp:6590-6604: the window fills its AMS counts from the project on open.
+            bundle.extruder_ams_counts = get_extruder_ams_count(
+                saved.option<ConfigOptionStrings>("extruder_ams_count", true)->values);
             if (!saved.has("filament_multi_colour")) {
                 auto *colours = bundle.project_config.option<ConfigOptionStrings>("filament_colour");
                 auto *multi = bundle.project_config.option<ConfigOptionStrings>("filament_multi_colour", true);

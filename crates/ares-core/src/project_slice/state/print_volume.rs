@@ -3,21 +3,17 @@
 
 mod all_paths;
 mod bounds;
-mod circle;
-mod convex;
 mod extruders;
 mod height;
 mod instances;
+mod object_state;
 
 pub(super) use instances::check_instances;
 
+pub(crate) use crate::bed_shape::classify::{
+    BedShape, Circle, SCENE_EPSILON, classify as classify_bed, extents,
+};
 use crate::{Project, SliceError};
-use bounds::extents;
-use circle::fit_circle;
-use convex::{convex_hull, is_convex_polygon, is_scaled_rectangle};
-
-/// `BuildVolume.hpp:106`: the plater-level epsilon.
-const SCENE_EPSILON: f64 = 1e-4;
 
 /// `BuildVolume.hpp:91-99`: object-level containment classification.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -27,24 +23,6 @@ pub(crate) enum ObjectState {
     Outside,
     Below,
     Limited,
-}
-
-/// RANSAC-fitted circle in fixed coordinates (`BuildVolume.cpp:38-63`).
-pub(crate) struct Circle {
-    pub(crate) center: [f64; 2],
-    pub(crate) radius: f64,
-}
-
-/// `BuildVolume.cpp:15-21`: the bed's classified shape. `Rectangle` uses
-/// `volume_state_bbox`; `Circle`, `Convex`, and `Custom` test per transformed
-/// mesh vertex (`BuildVolume.cpp:384-422 object_state`); `Invalid` (fewer than
-/// three points) keeps the bed extents for the bounding-box overlap precheck.
-pub(crate) enum BedShape {
-    Rectangle { min: [f64; 2], max: [f64; 2] },
-    Circle(Circle),
-    Convex { hull: Vec<[f64; 2]> },
-    Custom { hull: Vec<[f64; 2]> },
-    Invalid,
 }
 
 /// A classified print volume ready for containment tests.
@@ -113,23 +91,7 @@ impl PrintVolume {
             .collect::<Vec<_>>();
         let area = &translated;
         let (bed_min, bed_max) = extents(area);
-        let shape = if is_scaled_rectangle(area) {
-            BedShape::Rectangle {
-                min: bed_min,
-                max: bed_max,
-            }
-        } else if area.len() < 3 {
-            BedShape::Invalid
-        } else if let Some(circle) = fit_circle(area) {
-            BedShape::Circle(circle)
-        } else {
-            let hull = convex_hull(area);
-            if is_convex_polygon(area, &hull) {
-                BedShape::Convex { hull }
-            } else {
-                BedShape::Custom { hull }
-            }
-        };
+        let shape = classify_bed(area);
         let extruders = extruders::extruder_volumes(settings, origin, area, &shape);
         Ok(Self {
             shape,
@@ -140,6 +102,135 @@ impl PrintVolume {
             extruders,
         })
     }
+}
+
+/// `print_volume` data for the scene shader (`GLCanvas3D.cpp:9719-9745`):
+/// rectangle 0, circle 1, other 2. Bounds are already in world/plate space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PrintVolumeBed {
+    Rectangle { min: [f64; 2], max: [f64; 2] },
+    Circle { center: [f64; 2], radius: f64 },
+    Other,
+}
+
+/// Bed classification and `GLVolumeCollection::check_outside_state`'s
+/// `partly_inside` per object/instance/volume.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PrintVolumeShading {
+    pub bed: PrintVolumeBed,
+    pub max_z: f64,
+    pub partly_inside: Vec<Vec<Vec<bool>>>,
+    pub extruder_printable_heights: Option<[f64; 2]>,
+}
+
+impl PrintVolume {
+    pub fn shading(&self, project: &Project) -> PrintVolumeShading {
+        let bed = match &self.shape {
+            BedShape::Rectangle { min, max } => PrintVolumeBed::Rectangle {
+                min: [min[0] - SCENE_EPSILON, min[1] - SCENE_EPSILON],
+                max: [max[0] + SCENE_EPSILON, max[1] + SCENE_EPSILON],
+            },
+            BedShape::Circle(circle) => {
+                let scale = crate::geometry::CoordinateScale::Normal.factor();
+                PrintVolumeBed::Circle {
+                    center: [circle.center[0] * scale, circle.center[1] * scale],
+                    radius: (circle.radius + SCENE_EPSILON) * scale,
+                }
+            }
+            BedShape::Convex { .. } | BedShape::Custom { .. } | BedShape::Invalid => {
+                PrintVolumeBed::Other
+            }
+        };
+        let heights = &project
+            .settings()
+            .printer
+            .remaining
+            .extruder_printable_height
+            .0;
+        let extruder_printable_heights = (heights.len() > 1).then(|| {
+            [0, 1].map(|index| match heights.get(index) {
+                Some(crate::Nullable::Value(value)) => value.0,
+                _ => 0.0,
+            })
+        });
+        PrintVolumeShading {
+            bed,
+            max_z: self.max_z,
+            extruder_printable_heights,
+            partly_inside: project
+                .objects()
+                .iter()
+                .map(|object| {
+                    object
+                        .instances()
+                        .iter()
+                        .map(|instance| self.instance_partly_inside(object, instance))
+                        .collect()
+                })
+                .collect(),
+        }
+    }
+
+    fn instance_partly_inside(
+        &self,
+        object: &crate::ProjectObject,
+        instance: &crate::ProjectInstance,
+    ) -> Vec<bool> {
+        let matrix = instance.transform();
+        let mut states = Vec::with_capacity(object.volumes().len());
+        let mut flags = (false, false, false);
+        for volume in object.volumes() {
+            let Some(state) = self.volume_shading_state(volume, matrix) else {
+                states.push(None);
+                continue;
+            };
+            let below = state == ObjectState::Below;
+            if !below {
+                record_shading_state(state, &mut flags);
+            }
+            states.push(Some((below, state == ObjectState::Colliding)));
+        }
+        let instance_partly = flags.2 || (flags.0 && flags.1);
+        states
+            .into_iter()
+            .map(|state| match state {
+                Some((below, colliding)) => {
+                    instance.printable() && !below && (colliding || instance_partly)
+                }
+                None => false,
+            })
+            .collect()
+    }
+
+    fn volume_shading_state(
+        &self,
+        volume: &crate::ProjectVolume,
+        instance_matrix: crate::Transform3d,
+    ) -> Option<ObjectState> {
+        if volume.volume_type() != crate::ProjectVolumeType::ModelPart {
+            return None;
+        }
+        Some(self.volume_state(volume, instance_matrix.then(volume.transform())))
+    }
+}
+
+fn record_shading_state(state: ObjectState, flags: &mut (bool, bool, bool)) {
+    match state {
+        ObjectState::Colliding => {
+            flags.0 = true;
+            flags.1 = true;
+            flags.2 = true;
+        }
+        ObjectState::Outside => flags.1 = true,
+        ObjectState::Inside | ObjectState::Limited => flags.0 = true,
+        ObjectState::Below => {}
+    }
+}
+
+/// The current plate's bed kind and per-volume `partly_inside` flags.
+pub fn print_volume_shading(project: &Project) -> Result<PrintVolumeShading, SliceError> {
+    let volume = PrintVolume::new(project)?;
+    Ok(volume.shading(project))
 }
 
 mod state;

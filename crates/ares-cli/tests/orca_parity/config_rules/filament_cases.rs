@@ -350,22 +350,22 @@ pub fn targeted_cases() -> Vec<Case> {
         change("filament_diameter", "1.75", &[]),
     ));
     cases.push(case(
-        "long retractions warning on",
+        "long retractions indexed field has no warning on",
         &[
             ("filament_long_retractions_when_cut", "1"),
             ("filament_max_volumetric_speed", "1"),
         ],
         facts(FilamentRulePage::SettingOverrides),
-        change("filament_long_retractions_when_cut", "1", &["ok"]),
+        change("filament_long_retractions_when_cut#0", "1", &[]),
     ));
     cases.push(case(
-        "long retractions warning off",
+        "long retractions indexed field has no warning off",
         &[
             ("filament_long_retractions_when_cut", "0"),
             ("filament_max_volumetric_speed", "1"),
         ],
         facts(FilamentRulePage::SettingOverrides),
-        change("filament_long_retractions_when_cut", "0", &[]),
+        change("filament_long_retractions_when_cut#0", "0", &[]),
     ));
 
     cases.extend(super::filament_variant_cases::cases());

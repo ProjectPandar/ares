@@ -19,8 +19,8 @@ assert recipe != "";
   buildFlags = [ "calibration-probe" ];
   installPhase = ''
     cmake --install . --component calibration-probe
-    mkdir -p $out/share/calibration-probe
-    printf '%s\n' '3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a' > $out/share/calibration-probe/source-pin
+    mkdir -p $out/share/calibration-observer
+    printf '%s\n' '3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a' > $out/share/calibration-observer/source-pin
   '';
   postInstall = "";
   postFixup = "";

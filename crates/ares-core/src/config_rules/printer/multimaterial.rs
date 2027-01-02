@@ -7,7 +7,12 @@ pub(super) fn run(t: &mut Toggle<'_>) {
     let is_belt = t.boolean("belt_printer");
     let supports_wipe_tower_2 = !is_bbl && t.enum_is("wipe_tower_type", "type2");
     let semm = t.boolean("single_extruder_multi_material");
-    let extruder_count = t.facts.printer.nozzle_diameter.len().max(1);
+    let extruder_count = match t.config.option("nozzle_diameter") {
+        crate::project_slice::gcode_emit::wipe_tower_estimate::config::ConfigValue::Floats(
+            values,
+        ) => values.len().max(1),
+        _ => 1,
+    };
     let is_imex = t.boolean("is_imex");
     t.line(
         "enable_belt_purge_tower",

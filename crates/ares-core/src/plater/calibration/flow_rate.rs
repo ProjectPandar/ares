@@ -1,8 +1,6 @@
 //! `Plater::calib_flowrate` preparation (`Plater.cpp:17270-17434`).
 
-use std::collections::BTreeSet;
-
-use super::super::selection::{self, SelectionScaleMode};
+use super::super::selection::{self, SelectionKey, SelectionMode};
 use crate::calibration::flow_rate;
 use crate::{
     CalibrationPresetEdits, FlowRateParams, PlaterSession, ProfileSliceRequest, SliceError,
@@ -56,21 +54,20 @@ impl PlaterSession {
         } else {
             [1.0, 1.0, z_scale]
         };
-        let keys: BTreeSet<(usize, usize, usize)> = self
+        let keys: Vec<SelectionKey> = self
             .project
             .objects()
             .iter()
             .enumerate()
             .flat_map(|(object, item)| {
-                (0..item.volumes().len()).map(move |volume| (object, 0, volume))
+                (0..item.volumes().len()).map(move |volume| SelectionKey {
+                    object,
+                    volume,
+                    instance: 0,
+                })
             })
             .collect();
-        selection::scale_selection(
-            &mut self.project,
-            SelectionScaleMode::Instance,
-            &keys,
-            factor,
-        )?;
+        selection::scale_relative(&mut self.project, SelectionMode::Instance, &keys, factor)?;
         let mut edits = self.project.apply_flow_rate_calibration_settings(
             params,
             nozzle_diameter,

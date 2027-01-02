@@ -50,8 +50,6 @@ pub(in crate::profiles) fn select_compatible_filaments(
             candidates.push(filament(catalog, position)?);
         }
     }
-    // PresetCollection keeps its presets sorted by name.
-    candidates.sort_by(|a, b| a.name.cmp(&b.name));
     let printer = catalog
         .selectable_position(ProfileKind::Machine, printer)
         .expect("filter_with_catalog found the printer");

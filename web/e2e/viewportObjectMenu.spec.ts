@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { shownTab } from "./shownTab";
+import { clickCanvas, project, volumeWorldPoint } from "./cameraProjection";
+import { uiProbe } from "./platerOpsOracle";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/viewport-object-menu/", import.meta.url));
@@ -125,4 +127,66 @@ test("a right click on an object in the canvas shows the object menu, a right dr
       2,
     )}\n`,
   );
+});
+
+const partsFixture = `${repositoryRoot}tests/parity/acceleration-jerk-variants/endpoint-contact.3mf`;
+const modifierFixture = `${repositoryRoot}tests/parity/planar-cut/assemble-modifier-bounds.3mf`;
+
+test("e right click on a part of a two-part object opens the object menu with the object row selected", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(partsFixture);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const probe = await uiProbe(page);
+  const point = volumeWorldPoint(probe.objects[0].instances[0].matrix, probe.objects[0].volumes[0].matrix);
+  await clickCanvas(page, await project(page, point), "right");
+  await expect(objectMenu(page)).toBeVisible();
+  const row = page.getByTestId("object-list").locator(".object-row[data-object-id]").first();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await expect(objectMenu(page).locator('[title="Rename the selected object"]')).toHaveCount(1);
+});
+
+test("f a part chosen in the list stays selected when right-clicked in the canvas", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(partsFixture);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("button", { name: "Toggle parts" }).first().click();
+  const part = tree.locator(".object-row.object-part").first();
+  await part.click();
+  await expect(part).toHaveAttribute("aria-selected", "true");
+  const probe = await uiProbe(page);
+  const point = volumeWorldPoint(probe.objects[0].instances[0].matrix, probe.objects[0].volumes[0].matrix);
+  await clickCanvas(page, await project(page, point), "right");
+  await expect(objectMenu(page)).toBeVisible();
+  await expect(part).toHaveAttribute("aria-selected", "true");
+  await expect(objectMenu(page).locator('[title="Rename the selected part"]')).toHaveCount(1);
+});
+
+test("g right click on a modifier opens the part menu of that modifier", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(page.locator(".engine-dot.ready")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("import-input").setInputFiles(modifierFixture);
+  await expect(page.getByTestId("status")).toHaveText("Ready to slice", { timeout: 60_000 });
+  const tree = page.getByTestId("object-list");
+  await tree.getByRole("button", { name: "Toggle parts" }).first().click();
+  const row = tree.locator('.object-row.object-part[title="ParameterModifier"]').first();
+  await row.click();
+  const move = page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Move", exact: true });
+  await move.click();
+  const viewport = shownTab(page).getByTestId("viewport");
+  await expect(viewport).toHaveAttribute("data-gizmo", /"mode":"move"/);
+  const center = (JSON.parse((await viewport.getAttribute("data-gizmo"))!) as { center: [number, number] }).center;
+  await move.click();
+  const box = (await viewport.locator("canvas").boundingBox())!;
+  await page.mouse.click(box.x + center[0], box.y + center[1], { button: "right" });
+  await expect(objectMenu(page)).toBeVisible();
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  await expect(objectMenu(page).locator('[title="Rename the selected part"]')).toHaveCount(1);
 });

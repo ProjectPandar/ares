@@ -3,7 +3,6 @@
 //! edited through the ordinary plater operations. The model bytes are given
 //! by the caller; `ares-core` has no filesystem access.
 
-use crate::PlaterSession;
 use crate::calibration::CalibrationPresetEdits;
 use crate::calibration::temperature;
 use crate::{
@@ -11,6 +10,7 @@ use crate::{
     ProcessSeamScarfType, ProfileSliceRequest, SliceError,
     gcode_processor::{CustomGCodeItem, CustomGCodeType},
 };
+use crate::{CutPlacement, CutPlacementChoice, CutSeparate, PlaterSession};
 
 impl PlaterSession {
     /// `Plater::calib_temp` (`Plater.cpp:17448-17647`) with a fresh project
@@ -54,6 +54,10 @@ impl PlaterSession {
         let start_temp = temperature::rounded_temperature(params.start);
         let scale = nozzle / temperature::BASE_NOZZLE_DIAMETER;
         let (upper, lower) = temperature::upright_cut_heights(params.start, params.end);
+        let placement = CutPlacement {
+            upper: CutPlacementChoice::KeepOrientation,
+            lower: CutPlacementChoice::KeepOrientation,
+        };
         let height = |session: &PlaterSession| {
             let (min, max) =
                 super::super::selection::instance_bounding_box(&session.project, (0, 0));
@@ -62,12 +66,28 @@ impl PlaterSession {
         if let Some(z) = upper
             && z < height(self)
         {
-            super::cut_calibration(self, (0, 0), z, [false, true])?;
+            self.cut_horizontal(
+                (0, 0),
+                z,
+                CutSeparate {
+                    keep: [false, true],
+                    placement,
+                    keep_paint: false,
+                },
+            )?;
         }
         if let Some(z) = lower
             && z < height(self)
         {
-            super::cut_calibration(self, (0, 0), z, [true, false])?;
+            self.cut_horizontal(
+                (0, 0),
+                z,
+                CutSeparate {
+                    keep: [true, false],
+                    placement,
+                    keep_paint: false,
+                },
+            )?;
         }
         if params.nozzle_based_resize && (scale - 1.0).abs() > crate::calibration::EPSILON {
             self.project.scale_calibration_volume(0, [scale; 3]);
@@ -209,6 +229,10 @@ impl PlaterSession {
         let end_temp = temperature::rounded_temperature(params.end);
         let n_blocks = ((start_temp - end_temp) / temperature::TEMPERATURE_STEP + 1).max(1);
         let scale = nozzle / temperature::BASE_NOZZLE_DIAMETER;
+        let placement = CutPlacement {
+            upper: CutPlacementChoice::KeepOrientation,
+            lower: CutPlacementChoice::KeepOrientation,
+        };
         let template = self.project.objects()[0].clone();
         let height = |session: &PlaterSession, object: usize| {
             let (min, max) =
@@ -230,19 +254,25 @@ impl PlaterSession {
                 .round()
                 * temperature::BASE_BLOCK_HEIGHT;
             if block_bottom + temperature::BASE_BLOCK_HEIGHT < height(self, object) {
-                super::cut_calibration(
-                    self,
+                self.cut_horizontal(
                     (object, 0),
                     block_bottom + temperature::BASE_BLOCK_HEIGHT - crate::calibration::EPSILON,
-                    [false, true],
+                    CutSeparate {
+                        keep: [false, true],
+                        placement,
+                        keep_paint: false,
+                    },
                 )?;
             }
             if block_bottom > 0.0 {
-                super::cut_calibration(
-                    self,
+                self.cut_horizontal(
                     (object, 0),
                     block_bottom + crate::calibration::EPSILON,
-                    [true, false],
+                    CutSeparate {
+                        keep: [true, false],
+                        placement,
+                        keep_paint: false,
+                    },
                 )?;
             }
             if (scale - 1.0).abs() > crate::calibration::EPSILON {

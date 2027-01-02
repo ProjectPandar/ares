@@ -188,25 +188,38 @@ pub(crate) fn normalize_authored_preset_vectors(
     values: &mut BTreeMap<String, RawConfigValue>,
 ) -> Result<(), String> {
     for (key, value) in values {
-        let Some(definition) = option_definition(key) else {
-            continue;
-        };
-        let kind = definition.kind;
-        if kind == OptionValueKind::PercentsNullable {
-            nullable_percent::saturate_nullable_percent_raw(value);
-        }
-        let decoded = match value {
-            RawConfigValue::Text(text) if is_vector(kind) => decode(kind, text),
-            RawConfigValue::List(items)
-                if matches!(kind, OptionValueKind::Ints | OptionValueKind::IntsNullable)
-                    && is_string_array(items) =>
-            {
-                decode_array(kind, items)
-            }
-            _ => continue,
-        };
-        *value = decoded.map_err(|error| format!("invalid Orca option {key}: {error}"))?;
+        normalize_authored_preset_vector(key, value)?;
     }
+    Ok(())
+}
+
+pub(crate) fn normalize_authored_preset_vector(
+    key: &str,
+    value: &mut RawConfigValue,
+) -> Result<(), String> {
+    let Some(definition) = option_definition(key) else {
+        return Ok(());
+    };
+    let kind = definition.kind;
+    if kind == OptionValueKind::PercentsNullable {
+        nullable_percent::saturate_nullable_percent_raw(value);
+    }
+    let decoded = match value {
+        RawConfigValue::Text(text) if is_vector(kind) => decode(kind, text),
+        RawConfigValue::List(items)
+            if matches!(
+                kind,
+                OptionValueKind::Ints
+                    | OptionValueKind::IntsNullable
+                    | OptionValueKind::Floats
+                    | OptionValueKind::FloatsNullable
+            ) && is_string_array(items) =>
+        {
+            decode_array(kind, items)
+        }
+        _ => return Ok(()),
+    };
+    *value = decoded.map_err(|error| format!("invalid Orca option {key}: {error}"))?;
     Ok(())
 }
 

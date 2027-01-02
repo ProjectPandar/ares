@@ -6,9 +6,10 @@
 use super::super::selection;
 use crate::calibration::CalibrationPresetEdits;
 use crate::{
-    BeltRotationAxis, CalibMode, CalibParams, PlaterSession, ProcessBrimType, ProcessSeamPosition,
-    ProcessSeamScarfType, ProcessSupportBasePattern, ProcessSupportStyle, ProcessSupportType,
-    ProfileSliceRequest, SliceError, geometry::Matrix3,
+    BeltRotationAxis, CalibMode, CalibParams, CutPlacement, CutPlacementChoice, CutSeparate,
+    PlaterSession, ProcessBrimType, ProcessSeamPosition, ProcessSeamScarfType,
+    ProcessSupportBasePattern, ProcessSupportStyle, ProcessSupportType, ProfileSliceRequest,
+    SliceError, geometry::Matrix3,
 };
 
 impl PlaterSession {
@@ -93,9 +94,21 @@ impl PlaterSession {
             self.set_object_option(0, key, Some(&token))?;
         }
         let new_height = ((params.end - params.start) / params.step).ceil() + 1.0;
+        let placement = CutPlacement {
+            upper: CutPlacementChoice::KeepOrientation,
+            lower: CutPlacementChoice::KeepOrientation,
+        };
         let (min, max) = selection::instance_bounding_box(&self.project, (0, 0));
         if new_height < max[2] - min[2] {
-            super::cut_calibration(self, (0, 0), new_height, [false, true])?;
+            self.cut_horizontal(
+                (0, 0),
+                new_height,
+                CutSeparate {
+                    keep: [false, true],
+                    placement,
+                    keep_paint: false,
+                },
+            )?;
         }
         edits.merge(self.apply_belt_calibration_mode()?);
         self.finish_pressure_advance_calibration(Some(params))?;

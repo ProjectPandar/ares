@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm" viewBox="0 0 100 100">
+  <g display="none"><rect x="5" y="5" width="20" height="20" fill="#000"/></g>
+  <path d="M30 10 H50 V30 H30 Z" fill="#000" opacity="0"/>
+  <path d="M60 10 H80 V30 H60 Z" fill="#000" display="none"/>
+  <path d="M10 50 H50 V90 H10 Z" fill="#000" opacity="0.5" fill-opacity="0.5"/>
+  <path d="M60 60 L90 90" fill="none" stroke="#000" stroke-width="3" stroke-opacity="0.25"/>
+</svg>

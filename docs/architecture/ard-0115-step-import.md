@@ -21,6 +21,9 @@ The upstream reference is OrcaSlicer v2.5.0 at
 | `deps/OCCT/OCCT.cmake` (`V8_0_1`), `deps/OCCT/0001-BRepMesh-seam-pcurve-at-edge-parameter.patch` | OpenCASCADE kernel and conical tilted-seam pcurve fix | Replaced by pure-Rust `cadmpeg` stack below |
 | `tests/libslic3r/test_step.cpp` | Upstream STEP fixture contract (`utf8_part_names`, `security_classification`, `cone_tilted_seam_pcurve`, `surface_model_geometric_set`) | `crates/ares-core/tests/` |
 
+The STEP reader, import types and tessellator moved to `crates/ares-cad/`
+(ARD-0143); `crates/ares-core/src/step.rs` keeps the format dispatch.
+
 Upstream `Model::read_from_file` (`src/libslic3r/Model.cpp:318-500`) and
 `src/OrcaSlicer.cpp` do not handle `.step`/`.stp`; upstream routes STEP solely
 through `Plater.cpp` calling `Model::read_from_step`. Upstream

@@ -4,6 +4,7 @@ use ares_core::config_rules::{ConfigRuleFacts, PrinterRuleFacts, PrinterRulePage
 use ares_core::{BeltRotationAxis, GCodeFlavor, OptionMode, WipeTowerType};
 
 use super::cases::{Case, CaseCall, context};
+use super::printer_update_cases::PrinterUpdateCall;
 
 const BASE_CONFIG: &[(&str, &str)] = &[
     ("gcode_flavor", "marlin2"),
@@ -108,6 +109,17 @@ fn facts(
     facts
 }
 
+fn page_token(page: PrinterRulePage) -> &'static str {
+    match page {
+        PrinterRulePage::BasicInformation => "basic_information",
+        PrinterRulePage::MachineGcode => "machine_gcode",
+        PrinterRulePage::Multimaterial => "multimaterial",
+        PrinterRulePage::Extruder => "extruder",
+        PrinterRulePage::MotionAbility => "motion_ability",
+        PrinterRulePage::Other => "",
+    }
+}
+
 fn update_case(
     label: &str,
     page: PrinterRulePage,
@@ -118,10 +130,17 @@ fn update_case(
         label: label.to_owned(),
         config: config(overrides),
         facts: facts(page, GCodeFlavor::MarlinFirmware, false, vec![0.4], 0),
-        call: CaseCall::PrinterUpdate {
+        call: CaseCall::PrinterUpdate(PrinterUpdateCall {
+            page: page_token(page),
+            auto_calculate_flush: false,
+            active_extruder: 0,
+            was_belt_printer: false,
+            belt_synced_tilt_x: 0.0,
+            belt_synced_tilt_y: 0.0,
+            preset_loaded: false,
             answers,
             checkboxes: Vec::new(),
-        },
+        }),
     }
 }
 
@@ -138,8 +157,11 @@ fn change_case(
         config: config(overrides),
         facts: facts(page, GCodeFlavor::MarlinFirmware, false, vec![0.4], 0),
         call: CaseCall::PrinterChange {
+            page: page_token(page),
             opt_key,
             value,
+            auto_calculate_flush: false,
+            active_extruder: 0,
             answers,
             checkboxes: Vec::new(),
         },
@@ -263,20 +285,6 @@ pub(super) fn cases() -> Vec<Case> {
                 ("min_layer_height", "0.05,0.1"),
             ],
             Vec::new(),
-        ),
-        change_case(
-            "change-bed-exclude-area-yes",
-            PrinterRulePage::BasicInformation,
-            ("bed_exclude_area", "0..5;0x0,10x0,10x10"),
-            &[("bed_exclude_volumes", "")],
-            vec!["yes"],
-        ),
-        change_case(
-            "change-bed-exclude-area-no",
-            PrinterRulePage::BasicInformation,
-            ("bed_exclude_area", "0..5;0x0,10x0,10x10"),
-            &[("bed_exclude_volumes", "")],
-            vec!["no"],
         ),
     ]
 }

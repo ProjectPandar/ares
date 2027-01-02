@@ -1,7 +1,7 @@
 //! Upstream `ConfigManipulation` value-change dialogs and corrections.
 
 mod layer_height;
-mod printer;
+pub(crate) mod printer;
 mod session;
 mod spiral;
 mod tab;
@@ -10,7 +10,6 @@ mod update;
 use crate::DynamicPrintConfig;
 use crate::config_rules::{ConfigRuleChange, ConfigRuleFacts, ConfigRuleOutcome, print_fff_rules};
 
-pub use printer::{printer_change, printer_update};
 pub use session::{AppConfigWrite, DialogAnswer, DialogButtons, DialogChoice, DialogMessage};
 
 /// Mutable page/process state of the upstream `ConfigManipulation` object. Callers own it and
@@ -24,9 +23,9 @@ pub struct ValueChangeState {
     /// `Tab::m_last_sparse_infill_rotate_template_value` (`:2507-2537`).
     pub last_sparse_infill_rotate_template_value: String,
     /// `TabPrinter::m_was_belt_printer`, `m_belt_synced_tilt_{x,y}` (`Tab.cpp:737-739`).
-    pub printer_was_belt: bool,
-    pub printer_belt_synced_tilt_x: f64,
-    pub printer_belt_synced_tilt_y: f64,
+    pub was_belt_printer: bool,
+    pub belt_synced_tilt_x: f64,
+    pub belt_synced_tilt_y: f64,
 }
 
 /// One rule invocation's inputs: typed facts, caller-owned state and the dialog answers.

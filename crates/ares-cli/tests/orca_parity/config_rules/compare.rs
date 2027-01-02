@@ -17,8 +17,6 @@ fn answer_token(answer: DialogAnswer) -> &'static str {
 
 pub(super) enum Outcome {
     Toggle(ConfigRuleOutcome),
-    PrinterToggle(ConfigRuleOutcome),
-    PrinterValue(ConfigChangeOutcome),
     Value(ValueChangeOutcome),
     Change(ConfigChangeOutcome),
 }
@@ -75,6 +73,12 @@ fn compare_calls(calls: &[ConfigRuleCall], probe: &Value) -> Result<(), String> 
             return Err(format!(
                 "call {index}: probe {} vs rust key={} kind={} index={}",
                 actual, expected.key, kind, expected.index
+            ));
+        }
+        if !expected.page.is_empty() && actual["page"] != expected.page {
+            return Err(format!(
+                "call {index} page: probe {} vs rust {}",
+                actual["page"], expected.page
             ));
         }
         if expected.kind == ConfigRuleCallKind::Label {
@@ -249,16 +253,6 @@ pub(super) fn compare(probe: &Value, outcome: &Outcome) -> Result<(), String> {
     }
     match outcome {
         Outcome::Toggle(outcome) => compare_toggle(outcome, probe),
-        Outcome::PrinterToggle(outcome) => compare_calls(&outcome.calls, probe),
-        Outcome::PrinterValue(outcome) => {
-            let value = ValueChangeOutcome {
-                messages: outcome.messages.clone(),
-                changes: outcome.changes.clone(),
-                app_config_writes: outcome.app_config_writes.clone(),
-                result: outcome.result.clone(),
-            };
-            compare_value_inner(&value, probe, false)
-        }
         Outcome::Value(outcome) => compare_value(outcome, probe),
         Outcome::Change(outcome) => compare_change(outcome, probe),
     }

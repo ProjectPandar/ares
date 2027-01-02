@@ -5,7 +5,7 @@ use crate::options::RegionOptionOverrides;
 use crate::project::{
     PackagePath, ProjectArchive, ProjectInstance, ProjectModel, ProjectObject, ProjectVolume,
     model_settings::MeshStatistics,
-    model_xml::{Mesh, ModelUnit, Triangle, Triangles, Vertex, Vertices},
+    model_xml::{Mesh, ModelUnit, Triangles, Vertex, Vertices},
     xml::{XmlRole, deserialize_xml},
 };
 use crate::{OrcaInt, Point3d, SliceError, Transform3d};
@@ -250,21 +250,29 @@ fn make_volume(
         version,
         ..
     } = *geometry;
-    let triangles = if let Some(range) = range {
-        source
-            .triangles
-            .triangles
-            .get(range.first..=range.last)
-            .ok_or_else(failed)?
+    let (triangles, base, last) = if let Some(range) = range {
+        (
+            source
+                .triangles
+                .triangles
+                .get(range.first..=range.last)
+                .ok_or_else(failed)?,
+            range.first,
+            range.last,
+        )
     } else {
-        source.triangles.triangles.as_slice()
+        (
+            source.triangles.triangles.as_slice(),
+            0,
+            source.triangles.triangles.len().saturating_sub(1),
+        )
     };
     if triangles.is_empty() {
         return Err(failed());
     }
     let indices = triangles
         .iter()
-        .flat_map(|triangle| [triangle.v1, triangle.v2, triangle.v3]);
+        .flat_map(|triangle| triangle.iter().copied());
     let (min, max) = indices.fold((u32::MAX, 0), |(min, max), index| {
         (min.min(index), max.max(index))
     });
@@ -291,20 +299,29 @@ fn make_volume(
         .collect();
     let triangles = triangles
         .iter()
-        .map(|triangle| Triangle {
-            v1: triangle.v1 - min,
-            v2: triangle.v2 - min,
-            v3: triangle.v3 - min,
-            paint_supports: triangle.paint_supports.clone(),
-            paint_color: triangle.paint_color.clone(),
-            paint_fuzzy_skin: triangle.paint_fuzzy_skin.clone(),
-            paint_seam: triangle.paint_seam.clone(),
-            face_property: triangle.face_property.clone(),
-        })
+        .map(|triangle| [triangle[0] - min, triangle[1] - min, triangle[2] - min])
         .collect();
+    let codes = |entries: &[(u32, crate::project::facets_annotation::TriangleCodes)]| {
+        entries
+            .iter()
+            .filter(|(index, _)| *index as usize >= base && *index as usize <= last)
+            .map(|(index, codes)| (*index - base as u32, codes.clone()))
+            .collect::<Vec<_>>()
+    };
+    let properties = source
+        .face_properties
+        .iter()
+        .filter(|(index, _)| *index as usize >= base && *index as usize <= last)
+        .map(|(index, property)| (*index - base as u32, property.clone()))
+        .collect::<Vec<_>>();
     let mesh = Mesh {
         vertices: Vertices { vertices },
         triangles: Triangles { triangles },
+        paint_supports: codes(&source.paint_supports),
+        paint_color: codes(&source.paint_color),
+        paint_fuzzy_skin: codes(&source.paint_fuzzy_skin),
+        paint_seam: codes(&source.paint_seam),
+        face_properties: properties,
     };
     let prepared = mesh_prepare::prepare(
         &mesh,

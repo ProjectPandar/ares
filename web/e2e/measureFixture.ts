@@ -69,8 +69,16 @@ export function cube(): { vertices: Vec3[]; triangles: [number, number, number][
 }
 
 /** The two-plates project with a known D-prism (object 2) and cube (object 3) side by side on plate 1. */
+export function templateEntries() {
+  return unzipSync(readFileSync(TEMPLATE));
+}
+
+export function packEntries(entries: Record<string, Uint8Array>): Buffer {
+  return Buffer.from(zipSync(entries));
+}
+
 export function fixture(): Buffer {
-  const entries = unzipSync(readFileSync(TEMPLATE));
+  const entries = templateEntries();
   const d = dPrism();
   const c = cube();
   const model = `<?xml version="1.0" encoding="UTF-8"?>
@@ -128,6 +136,7 @@ export const EYE = {
   top: [0, -1e-4, 1] as Vec3,
   bottom: [0, -1e-4, -1] as Vec3,
   plate: [0, -Math.SQRT1_2, Math.SQRT1_2] as Vec3,
+  front: [0, -1, 0] as Vec3,
 };
 export let currentView: keyof typeof EYE = "top";
 
@@ -142,7 +151,9 @@ export const cross = (a: Vec3, b: Vec3): Vec3 => [
 export const norm = (a: Vec3) => Math.hypot(...a);
 export const unit = (a: Vec3): Vec3 => mul(a, 1 / norm(a));
 
-export function basis(eye: Vec3, aspect: number) {
+export function basis(eye: Vec3, aspect: number, box = { min: BOX_MIN, max: BOX_MAX }) {
+  const half = mul(sub(box.max, box.min), 0.5);
+  const centre = [box.min[0] + half[0], box.min[1] + half[1], box.min[2] + half[2]] as Vec3;
   const z = unit(eye);
   const right = unit(cross([0, 0, 1], z));
   const up = cross(z, right);
@@ -150,10 +161,10 @@ export function basis(eye: Vec3, aspect: number) {
   const tanY = Math.tan((35 * Math.PI) / 360);
   const tanX = tanY * aspect;
   let distance = 0;
-  for (const x of [BOX_MIN[0], BOX_MAX[0]]) {
-    for (const y of [BOX_MIN[1], BOX_MAX[1]]) {
-      for (const zz of [BOX_MIN[2], BOX_MAX[2]]) {
-        const corner = sub([x, y, zz], CENTER);
+  for (const x of [box.min[0], box.max[0]]) {
+    for (const y of [box.min[1], box.max[1]]) {
+      for (const zz of [box.min[2], box.max[2]]) {
+        const corner = sub([x, y, zz], centre);
         const depth = dot(corner, forward) * 1.25;
         distance = Math.max(
           distance,
@@ -163,15 +174,19 @@ export function basis(eye: Vec3, aspect: number) {
       }
     }
   }
-  return { right, up, forward, tanX, tanY, distance };
+  return { right, up, forward, tanX, tanY, distance, centre };
 }
 
-export async function screenPoint(page: Page, point: Vec3): Promise<[number, number]> {
+export async function screenPoint(
+  page: Page,
+  point: Vec3,
+  bounds = { min: BOX_MIN, max: BOX_MAX },
+): Promise<[number, number]> {
   await settled(page);
   const canvas = viewport(page).locator("canvas");
   const box = (await canvas.boundingBox())!;
-  const camera = basis(EYE[currentView], box.width / box.height);
-  const relative = sub(point, CENTER);
+  const camera = basis(EYE[currentView], box.width / box.height, bounds);
+  const relative = sub(point, camera.centre);
   // `zoomToBox` places the camera 1000 mm back and scales by its zoom instead of moving the eye.
   const depth = 1000 + dot(relative, camera.forward);
   const zoom = 1000 / camera.distance;
@@ -200,6 +215,7 @@ const VIEWS = {
   Top: ["ControlOrMeta+1", "top"],
   Bottom: ["ControlOrMeta+2", "bottom"],
   "Current plate": ["ControlOrMeta+7", "plate"],
+  Front: ["ControlOrMeta+3", "front"],
 } as const;
 
 export async function view(page: Page, name: keyof typeof VIEWS) {
@@ -245,3 +261,7 @@ export const CUBE_BOTTOM_EDGE: Vec3 = [140, 114.7, 0];
 export const CUBE_SIDE_EDGE: Vec3 = [135.1, 110, 10];
 export const CUBE_A: Vec3 = [135.3, 105.3, 10];
 export const CUBE_B: Vec3 = [135.3, 114.7, 10];
+
+export async function frontView(page: Page) {
+  await view(page, "Front");
+}

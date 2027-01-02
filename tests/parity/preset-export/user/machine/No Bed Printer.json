@@ -1,0 +1,9 @@
+{
+  "type": "machine",
+  "from": "User",
+  "name": "No Bed Printer",
+  "version": "2.5.0.0",
+  "instantiation": "true",
+  "inherits": "Bambu Lab X1 Carbon 0.4 nozzle",
+  "printer_settings_id": "No Bed Printer"
+}

@@ -23,6 +23,7 @@ import type { WorkerRequest } from "./protocol.js";
 import { freeSnapshots, sessionFor } from "./platerEdit.js";
 import { catalogHandleFor } from "./workerCatalog.js";
 import { dropPlateViewers } from "./workerViewer.js";
+import type { StepGeometryData } from "./stepModule.js";
 
 function replaceSession(sessions: Map<number, PlaterSession>, sessionId: number, next: PlaterSession) {
   if (sessions.has(sessionId)) {
@@ -53,8 +54,6 @@ type Request = Extract<
       | "platerCreateVfaCalibration"
       | "platerCreateFromStlFiles"
       | "platerCreateFromStlFilesWithProfiles"
-      | "platerCreateFromStep"
-      | "platerCreateFromStepWithProfiles"
       | "platerProfileSettings";
   }
 >;
@@ -306,24 +305,6 @@ export function handlePlaterSource(
       );
       return;
     }
-    case "platerCreateFromStep":
-      replaceSession(sessions, request.sessionId, createPlaterSessionFromStep(request.input, request.stepImport));
-      return;
-    case "platerCreateFromStepWithProfiles": {
-      const { sessionId, input, stepImport, catalog, selection, options } = request;
-      replaceSession(
-        sessions,
-        sessionId,
-        createPlaterSessionFromStepWithProfiles(
-          input,
-          stepImport,
-          catalogHandleFor(catalog, catalogs),
-          selection,
-          options,
-        ),
-      );
-      return;
-    }
     case "platerProfileSettings": {
       const { sessionId, catalog, selection, options } = request;
       return JSON.parse(
@@ -331,4 +312,34 @@ export function handlePlaterSource(
       );
     }
   }
+}
+
+type StepSourceRequest = Extract<WorkerRequest, { kind: "platerCreateFromStep" | "platerCreateFromStepWithProfiles" }>;
+
+export function handleStepPlaterSource(
+  request: StepSourceRequest,
+  geometry: StepGeometryData,
+  sessions: Map<number, PlaterSession>,
+  catalogs: Map<number, PresetCatalog>,
+): void {
+  if (request.kind === "platerCreateFromStep") {
+    replaceSession(
+      sessions,
+      request.sessionId,
+      createPlaterSessionFromStep(geometry.namesJson, geometry.points, geometry.triangles, request.stepImport),
+    );
+    return;
+  }
+  const { sessionId, stepImport, catalog, selection, options } = request;
+  replaceSession(
+    sessions,
+    sessionId,
+    createPlaterSessionFromStepWithProfiles(
+      geometry.namesJson,
+      geometry.points,
+      geometry.triangles,
+      JSON.stringify({ stepImport, selection, options }),
+      catalogHandleFor(catalog, catalogs),
+    ),
+  );
 }

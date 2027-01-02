@@ -17,7 +17,7 @@ pub(super) fn on_value_change(session: &mut Session<'_>, opt_key: &str) {
     let variant = session.facts.variant_index.max(0) as usize;
     let index = hash_index.unwrap_or(variant);
     if base == "retract_before_wipe" || base == "retract_after_wipe" {
-        wipe_change(session, index);
+        wipe_change(session, base, index);
     }
     if base == "bed_exclude_area" && bed_exclude_area_change(session) {
         return;
@@ -38,42 +38,78 @@ pub(super) fn on_value_change(session: &mut Session<'_>, opt_key: &str) {
     if base == "parallel_printheads_count" || base == "parallel_printheads_bed_exclude_areas" {
         parallel_printheads_change(session);
     }
-    if session.facts.printer.nozzle_diameter.len() > 1 && session.facts.is_bbl_printer {
+    let nozzle_count = match session.config.option("nozzle_diameter") {
+        ConfigValue::Floats(values) => values.len().max(1),
+        _ => 1,
+    };
+    if base == "single_extruder_multi_material"
+        && session.boolean("single_extruder_multi_material")
+        && extruder_count(session) > 1
+    {
+        crate::config_rules::printer::set_num_extruders(session.config, 1);
+    }
+    if base == "long_retractions_when_cut"
+        && bool_value_at(session, "long_retractions_when_cut", index)
+    {
+        session.ask(
+            DialogSpec {
+                text: "Experimental feature: Retracting and cutting off the filament at a greater distance during filament changes to minimize flush. Although it can notably reduce flush, it may also elevate the risk of nozzle clogs or other printing complications.".to_owned(),
+                title: "",
+                buttons: DialogButtons::Ok,
+                ok_label: None,
+                yes_label: None,
+                no_label: None,
+                dsa: false,
+                apply_guard: false,
+            },
+            vec![(DialogAnswer::Ok, Vec::new())],
+            None,
+        );
+    }
+    if nozzle_count > 1 && session.facts.is_bbl_printer {
         layer_height_change(session, base, index);
     }
     pellet_change(session, base);
 }
 
-fn wipe_change(session: &mut Session<'_>, index: usize) {
+fn wipe_change(session: &mut Session<'_>, base: &str, index: usize) {
     let raw_before = float_at(session, "retract_before_wipe", index);
     let raw_after = float_at(session, "retract_after_wipe", index);
-    let before = raw_before.clamp(0.0, 100.0);
-    let mut after = raw_after.clamp(0.0, 100.0);
+    let incoming = if base == "retract_before_wipe" {
+        raw_before
+    } else {
+        raw_after
+    };
+    let before = if base == "retract_before_wipe" && !incoming.is_nan() {
+        incoming.clamp(0.0, 100.0)
+    } else {
+        raw_before.clamp(0.0, 100.0)
+    };
+    let after = if base == "retract_after_wipe" && !incoming.is_nan() {
+        incoming.clamp(0.0, 100.0)
+    } else {
+        raw_after.clamp(0.0, 100.0)
+    };
+    if base == "retract_before_wipe" && before != incoming {
+        set_percent_at(session, "retract_before_wipe", index, before);
+    } else if base == "retract_after_wipe" && after != incoming {
+        set_percent_at(session, "retract_after_wipe", index, after);
+    }
     if after > 100.0 - before {
-        after = 100.0 - before;
+        set_percent_at(session, "retract_after_wipe", index, 100.0 - before);
     }
-    if before != raw_before {
-        let mut values = match session.config.option("retract_before_wipe") {
-            ConfigValue::Floats(values) => values,
-            _ => Vec::new(),
-        };
-        if index >= values.len() {
-            values.resize(index + 1, 0.0);
-        }
-        values[index] = before;
-        apply_floats(session, "retract_before_wipe", &values);
+}
+
+fn set_percent_at(session: &mut Session<'_>, key: &'static str, index: usize, value: f64) {
+    let mut values = match session.config.option(key) {
+        ConfigValue::Floats(values) => values,
+        _ => Vec::new(),
+    };
+    if index >= values.len() {
+        values.resize(index + 1, 0.0);
     }
-    if after != raw_after {
-        let mut values = match session.config.option("retract_after_wipe") {
-            ConfigValue::Floats(values) => values,
-            _ => Vec::new(),
-        };
-        if index >= values.len() {
-            values.resize(index + 1, 0.0);
-        }
-        values[index] = after;
-        apply_floats(session, "retract_after_wipe", &values);
-    }
+    values[index] = value;
+    apply_floats(session, key, &values);
 }
 
 fn bed_exclude_area_change(session: &mut Session<'_>) -> bool {
@@ -157,7 +193,7 @@ fn bed_exclude_volume_mode_change(session: &mut Session<'_>) {
         _ => String::new(),
     };
     let count = extruder_count(session);
-    if current.iter().all(String::is_empty) && !shared.is_empty() && count > 0 {
+    if current.iter().all(String::is_empty) && count > 0 {
         let valid = crate::bed_exclusion::is_valid_bed_exclude_volumes_string(&shared, f64::MAX);
         let next = vec![if valid { shared } else { String::new() }; count];
         apply_strings(session, "extruder_bed_exclude_volumes", &next);
@@ -199,12 +235,24 @@ fn layer_height_change(session: &mut Session<'_>, base: &str, index: usize) {
 
 fn pellet_change(session: &mut Session<'_>, base: &str) {
     if base == "pellet_flow_coefficient" {
-        let coefficient = session.float("pellet_flow_coefficient");
+        let coefficient = super::float_at(session, "pellet_flow_coefficient", 0);
         let diameter = (4.0 / (std::f64::consts::PI * coefficient)).sqrt();
         apply_floats(session, "filament_diameter", &[diameter]);
     } else if base == "filament_diameter" {
-        let diameter = session.float("filament_diameter");
+        let diameter = super::float_at(session, "filament_diameter", 0);
         let coefficient = 4.0 / (diameter * diameter * std::f64::consts::PI);
         apply_floats(session, "pellet_flow_coefficient", &[coefficient]);
+    }
+}
+
+fn bool_value_at(session: &Session<'_>, key: &str, index: usize) -> bool {
+    match session.config.option(key) {
+        ConfigValue::Bool(value) => value,
+        ConfigValue::Bools(values) => values
+            .get(index)
+            .or_else(|| values.first())
+            .copied()
+            .unwrap_or(false),
+        _ => false,
     }
 }

@@ -151,11 +151,11 @@ impl PlaterSession {
 }
 
 /// The selection's flush keys after `auto_calc_flushing_volumes` (`Plater.cpp:6988-7026`), which
-/// runs on the preset bundle whether or not a model is loaded: the 1-based `slot`'s transitions,
-/// or every slot's without one.
+/// runs on the preset bundle whether or not a model is loaded: the 1-based `slots`' transitions,
+/// or every slot's without a list.
 pub fn recalculate_flushing_volumes<'a>(
     request: impl ProfileRequest<'a>,
-    slot: Option<i32>,
+    slots: Option<Vec<i32>>,
 ) -> Result<FlushData, SliceError> {
     let composition = request.composition();
     let request = ProfileSliceRequest {
@@ -170,8 +170,9 @@ pub fn recalculate_flushing_volumes<'a>(
         &super::NO_EDITS,
         |source| {
             let mut project = crate::project_slice::load_profile_project(&source)?;
-            let slot = recalculated_slot(slot, project.filament_slots().len())?;
-            project.recalculate_flush(slot);
+            let slots = recalculated_slots(slots, project.filament_slots().len())?;
+            project.refresh_current_slot_settings()?;
+            project.recalculate_flush_slots(&slots);
             let stored = project.stored_slots();
             Ok(FlushData {
                 flush_volumes_matrix: stored.flush_volumes_matrix,
@@ -190,4 +191,19 @@ fn recalculated_slot(slot: Option<i32>, count: usize) -> Result<Option<usize>, S
         ))),
     })
     .transpose()
+}
+
+fn recalculated_slots(slots: Option<Vec<i32>>, count: usize) -> Result<Vec<usize>, SliceError> {
+    let Some(slots) = slots else {
+        return Ok((0..count).collect());
+    };
+    slots
+        .into_iter()
+        .map(|slot| match usize::try_from(slot) {
+            Ok(slot @ 1..) if slot <= count => Ok(slot - 1),
+            _ => Err(SliceError::InvalidInput(format!(
+                "filament slot {slot} does not exist"
+            ))),
+        })
+        .collect()
 }

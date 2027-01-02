@@ -20,6 +20,9 @@ pub struct SliceOutput {
     prime_tower_outside: bool,
     estimation: crate::estimation::Estimation,
     pub(crate) custom_gcode_overview: Vec<CustomGCodeOverviewRow>,
+    filename: String,
+    sliced_filename: String,
+    filename_error: Option<String>,
 }
 
 mod processed;
@@ -53,11 +56,18 @@ impl SliceOutput {
     }
 
     /// Non-fatal path conflict as JSON, when the completed slice found one.
+    /// The viewer layer index is added here (`GCodeViewer.cpp:1860-1861`).
     #[wasm_bindgen(getter, js_name = pathConflict)]
     pub fn path_conflict(&self) -> Option<String> {
-        self.path_conflict
-            .as_ref()
-            .map(|conflict| serde_json::to_string(conflict).expect("PathConflict serializes"))
+        let conflict = self.path_conflict.as_ref()?;
+        let mut value = serde_json::to_value(conflict).expect("PathConflict serializes");
+        if let serde_json::Value::Object(map) = &mut value {
+            map.insert(
+                "layer".to_owned(),
+                serde_json::Value::from(self.vertices.viewer.get_layer_id_at(conflict.bottom_z_mm)),
+            );
+        }
+        Some(value.to_string())
     }
 
     /// `GCodeProcessorResult::gcode_check_result` as JSON (`{errorCode, printAreaErrorInfos,
@@ -83,6 +93,24 @@ impl SliceOutput {
     #[wasm_bindgen(getter)]
     pub fn estimation(&self) -> String {
         serde_json::to_string(&self.estimation).expect("Estimation serializes")
+    }
+
+    /// The finished `Print::output_filename` of this plate (`Plater.cpp:19560-19612`).
+    #[wasm_bindgen(getter)]
+    pub fn filename(&self) -> String {
+        self.filename.clone()
+    }
+
+    /// The finished sliced-file name (`Plater.cpp:19666-19749`).
+    #[wasm_bindgen(getter, js_name = slicedFilename)]
+    pub fn sliced_filename(&self) -> String {
+        self.sliced_filename.clone()
+    }
+
+    /// `Processing of the filename_format template failed.` when the name failed.
+    #[wasm_bindgen(getter, js_name = filenameError)]
+    pub fn filename_error(&self) -> Option<String> {
+        self.filename_error.clone()
     }
 }
 
