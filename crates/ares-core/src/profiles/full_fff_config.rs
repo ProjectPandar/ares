@@ -18,6 +18,15 @@ pub(super) fn full_fff_config(
 ) -> Result<(), SliceError> {
     let presets = filament_presets(filaments);
     apply_preset_values(result, &process.edited, &printer.edited, &presets.to_vec())?;
+    for key in [
+        "inherits",
+        "compatible_prints",
+        "compatible_prints_condition",
+        "compatible_printers",
+        "compatible_printers_condition",
+    ] {
+        result.remove(key);
+    }
     groups(process, printer, filaments)?.apply(result);
     // PresetBundle.cpp:6121-6123: selected preset names are written once at the end.
     result.insert(
