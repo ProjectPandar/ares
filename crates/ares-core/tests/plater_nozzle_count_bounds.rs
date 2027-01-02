@@ -37,3 +37,21 @@ fn nozzle_count_dialog_handles_third_extruder_without_underflow() {
         "upstream signed 1 - 2 = -1 yields total 0, setting force_no_zero"
     );
 }
+
+#[test]
+fn nozzle_stats_seed_uses_printer_default_volume_type() {
+    let mut session = PlaterSession::load(SINGLE.to_vec()).unwrap();
+    let printer = NozzleCountPrinter::from_config_json(
+        r#"{
+            "nozzle_diameter": ["0.4"],
+            "extruder_max_nozzle_count": ["2"],
+            "default_nozzle_volume_type": ["High Flow"]
+        }"#,
+    )
+    .unwrap();
+    session.seed_nozzle_stats(Some(printer), &[NozzleVolumeType::Standard]);
+    let high_flow = session
+        .nozzle_count_state(&[NozzleVolumeType::HighFlow])
+        .expect("stats were seeded");
+    assert_eq!(high_flow.badges, vec![Some(2)]);
+}

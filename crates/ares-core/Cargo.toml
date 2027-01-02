@@ -25,6 +25,7 @@ zip = { workspace = true }
 md-5 = { workspace = true }
 web-time = "=1.1.0"
 ttf-parser = "=0.25.1"
+smallvec = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rayon = { workspace = true, optional = true }
@@ -73,6 +74,10 @@ path = "tests/imex_plate_modes.rs"
 [[test]]
 name = "fix_model"
 path = "tests/fix_model.rs"
+
+[[test]]
+name = "texture_import"
+path = "tests/texture_import.rs"
 
 [[test]]
 name = "split_painting"
@@ -137,3 +142,7 @@ path = "tests/project_repeated_instance_labels.rs"
 [[test]]
 name = "cut_section"
 path = "tests/cut_section.rs"
+
+[[test]]
+name = "custom_gcode"
+path = "tests/custom_gcode.rs"

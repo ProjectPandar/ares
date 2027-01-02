@@ -96,7 +96,7 @@ fn native_warnings(fixture: &str) -> Option<NativeWarnings> {
         .keep();
     let cwd = root.join("cwd");
     std::fs::create_dir_all(cwd.join("out")).unwrap();
-    let appdir = root.join("app");
+    let appdir = crate::orca_job_appdir::job_appdir(root.join("app"));
     let project = repo().join(fixture);
     let mut command = Command::new(&bin);
     command

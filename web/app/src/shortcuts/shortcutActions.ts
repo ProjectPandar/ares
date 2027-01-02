@@ -21,8 +21,6 @@ import { promptSaveProjectAs, saveProject, saveProjectBlocker } from "../state/s
 import { sliceReadyForPrint } from "../state/sliceCheck";
 import { useApp } from "../state/store";
 import { canRedo, canUndo, redo, undo } from "../state/undoRedo";
-import { cutAvailability } from "../state/cutOps";
-import { meshBooleanFullCopy } from "../viewport/meshBoolean/availability";
 import { instanceEdits } from "../sidebar/instanceEdits";
 import { useSupportBrush, type SupportTool } from "../state/supportPainting";
 import { useSeamBrush, type SeamTool } from "../state/seamPainting";
@@ -67,22 +65,6 @@ const GIZMOS: Partial<Record<ImplementedShortcutId, GizmoMode>> = {
   GizmoAssembly: "assemble",
 };
 
-function gizmoAvailable(mode: GizmoMode) {
-  if (mode === "emboss") return true;
-  const current = state();
-  const object = current.scene?.objects.find(({ id }) => id === current.selectedObject);
-  return (
-    current.selectedObject !== null &&
-    (mode !== "cut" || !!cutAvailability(current.scene, current.selectedObject, current.filamentSelection)) &&
-    (mode !== "meshBoolean" || meshBooleanFullCopy(current.scene, current.filamentSelection) !== null) &&
-    (mode !== "brimEars" ||
-      (object !== undefined &&
-        (current.selectedInstance === null
-          ? object.instances.length === 1
-          : current.selectedInstance >= 0 && current.selectedInstance < object.instances.length)))
-  );
-}
-
 const action = (entry: ShortcutAction): ShortcutAction => entry;
 const view = (preset: ViewPreset) =>
   action({
@@ -91,11 +73,7 @@ const view = (preset: ViewPreset) =>
   });
 const gizmo = (entry: ImplementedShortcutId) =>
   action({
-    available: () => {
-      const mode = GIZMOS[entry]!;
-      const can = host().canGizmo;
-      return !!can && can(mode) && (mode === "measure" || mode === "assemble" || gizmoAvailable(mode));
-    },
+    available: () => !!host().canGizmo?.(GIZMOS[entry]!),
     run: () => host().toggleGizmo!(GIZMOS[entry]!),
   });
 

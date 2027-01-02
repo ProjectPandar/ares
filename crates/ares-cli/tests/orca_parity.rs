@@ -8,6 +8,9 @@
 mod bed_assets;
 #[path = "orca_parity/bed_shape.rs"]
 mod bed_shape;
+#[cfg(unix)]
+#[path = "orca_parity/catalog_default_selection.rs"]
+mod catalog_default_selection;
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
 #[path = "orca_parity/emboss_per_glyph.rs"]
@@ -379,6 +382,8 @@ mod sync_time;
 #[path = "orca_parity/vg1_flush_state.rs"]
 mod vg1_flush_state;
 
+#[path = "orca_parity/gcode_placeholders.rs"]
+mod gcode_placeholders;
 #[path = "stock_project_whole_file/golden.rs"]
 mod golden;
 // Diagnostic-only semantic behavior tests; never a whole-output acceptance gate.
