@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
-import { slicePlate } from "./actions";
-import { liveValidationHasError } from "./liveValidation";
+import { slicePlates } from "./actions";
 import { useApp } from "./store";
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,8 +52,8 @@ function triggerAutoReslice() {
     afterCancel = true;
     return;
   }
-  if (state.liveValidation?.plate === state.currentPlate && liveValidationHasError(state.liveValidation.result)) return;
-  void slicePlate();
+  // `reslice()` validates the edited plate itself (`Plater.cpp:20934`); the last live check can be older than the edit.
+  void slicePlates([state.currentPlate]);
 }
 
 /** `Plater::priv::schedule_auto_reslice_if_needed` (`Plater.cpp:11164-11238`). */
