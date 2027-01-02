@@ -19,7 +19,15 @@ import type {
 import { profilePayload } from "./workerClient.js";
 import type {
   CloneFilamentPresetsRequest,
+  CloneFilamentPresetsResult,
   ClonePresetsResult,
+  CreatePrinterPresetsRequest,
+  PrinterCreateChoices,
+  PrinterCreateInput,
+  PrinterPage2Choices,
+  PrinterPage2Presets,
+  PrinterCreateOptions,
+  PrinterCreatePlan,
   CustomFilament,
   FilamentCreateChoices,
   FilamentCreateInput,
@@ -28,7 +36,18 @@ import type {
 } from "./presetCatalogTypes.js";
 export type {
   CloneFilamentPresetsRequest,
+  CloneFilamentPresetsResult,
   ClonePresetsResult,
+  CreatePrinterPresetsRequest,
+  GeneratedPreset,
+  PrinterCreateChoice,
+  PrinterCreateChoices,
+  PrinterCreateInput,
+  PrinterPage2Choices,
+  PrinterPage2Model,
+  PrinterPage2Presets,
+  PrinterCreateOptions,
+  PrinterCreatePlan,
   CustomFilament,
   FilamentBaseChoice,
   FilamentCloneRow,
@@ -60,6 +79,11 @@ import type {
  * replaced.
  */
 export class PresetCatalog extends PresetCatalogBase {
+  /** The catalog's `{vendors, imports}` JSON, e.g. to open the same catalog in a helper engine. */
+  async catalogJson(): Promise<string> {
+    return (await this.call({ kind: "catalogJson", catalogId: this.catalogId })) as string;
+  }
+
   /**
    * Adds one vendor `{id, index, files}` as JSON bytes, e.g. the UTF-8 of
    * `JSON.stringify(await loadVendor(id))`. Add OrcaFilamentLibrary first,
@@ -549,12 +573,82 @@ export class PresetCatalog extends PresetCatalogBase {
     return second;
   }
 
-  async cloneFilamentPresets(request: CloneFilamentPresetsRequest): Promise<ClonePresetsResult> {
+  async printerCreateOptions(): Promise<PrinterCreateOptions> {
+    return (await this.call({
+      kind: "catalogPrinterCreateOptions",
+      catalogId: this.catalogId,
+    })) as PrinterCreateOptions;
+  }
+
+  async printerCreateChoices(): Promise<PrinterCreateChoices> {
+    return (await this.call({
+      kind: "catalogPrinterCreateChoices",
+      catalogId: this.catalogId,
+    })) as PrinterCreateChoices;
+  }
+
+  async printerPage2Choices(
+    vendor: string | null,
+    selectedPrinter: string | null,
+    nozzle: number,
+  ): Promise<PrinterPage2Choices> {
+    return (await this.call({
+      kind: "catalogPrinterPage2Choices",
+      catalogId: this.catalogId,
+      vendor,
+      selectedPrinter,
+      nozzle,
+    })) as PrinterPage2Choices;
+  }
+
+  async printerPage2Presets(basePrinter: string | null, template: boolean): Promise<PrinterPage2Presets> {
+    return (await this.call({
+      kind: "catalogPrinterPage2Presets",
+      catalogId: this.catalogId,
+      basePrinter,
+      template,
+    })) as PrinterPage2Presets;
+  }
+
+  async printerCreateNameExists(printerName: string): Promise<boolean> {
+    return (await this.call({
+      kind: "catalogPrinterCreateNameExists",
+      catalogId: this.catalogId,
+      printerName,
+    })) as boolean;
+  }
+
+  async printerCreateMessage(kind: string, failures: string[] = []): Promise<string> {
+    return (await this.call({
+      kind: "catalogPrinterCreateMessage",
+      catalogId: this.catalogId,
+      messageKind: kind,
+      failures: JSON.stringify(failures),
+    })) as string;
+  }
+
+  async printerCreatePlan(input: PrinterCreateInput): Promise<PrinterCreatePlan> {
+    return (await this.call({
+      kind: "catalogPrinterCreatePlan",
+      catalogId: this.catalogId,
+      request: JSON.stringify(input),
+    })) as PrinterCreatePlan;
+  }
+
+  async createPrinterPresets(request: CreatePrinterPresetsRequest): Promise<ClonePresetsResult> {
+    return (await this.call({
+      kind: "catalogCreatePrinterPresets",
+      catalogId: this.catalogId,
+      request: JSON.stringify(request),
+    })) as ClonePresetsResult;
+  }
+
+  async cloneFilamentPresets(request: CloneFilamentPresetsRequest): Promise<CloneFilamentPresetsResult> {
     return (await this.call({
       kind: "catalogCloneFilamentPresets",
       catalogId: this.catalogId,
       request: JSON.stringify(request),
-    })) as ClonePresetsResult;
+    })) as CloneFilamentPresetsResult;
   }
 
   /** Releases the worker's catalog. */

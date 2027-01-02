@@ -26,9 +26,11 @@ pub(super) fn prepare(
     regions: &[PostRegion],
     layer_count: usize,
     filament_map: &[crate::OrcaInt],
+    cancel: &crate::CancelToken,
 ) -> Result<Vec<PerimeterGroup>, SliceError> {
     let mut groups = Vec::new();
     for layer_index in 0..layer_count {
+        cancel.check()?;
         prepare_layer(regions, layer_index, &mut groups, filament_map)?;
     }
     Ok(groups)
@@ -85,8 +87,10 @@ fn prepare_layer(
 pub(super) fn merge(
     regions: &[PostRegion],
     groups: &mut [PerimeterGroup],
+    cancel: &crate::CancelToken,
 ) -> Result<(), SliceError> {
     for group in groups {
+        cancel.check()?;
         if group.members.len() > 1 || !group.clipped.is_empty() {
             group.merged_surfaces = Some(merge_surfaces(regions, &group.members, &group.clipped)?);
         }

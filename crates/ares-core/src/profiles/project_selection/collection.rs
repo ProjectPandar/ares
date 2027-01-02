@@ -92,7 +92,7 @@ impl Collection {
             filament_id: String::new(),
             config: PresetConfig::defaults(kind)?,
         }];
-        for position in catalog.selectable_positions(kind) {
+        for &position in catalog.selectable_positions(kind) {
             if let Some(record) = loaded_record(catalog, kind, position)? {
                 records.push(record);
             }
@@ -307,7 +307,8 @@ impl Collection {
         } else {
             &original
         };
-        let basename = filename.rsplit(['/', '\\']).next().unwrap_or(filename);
+        let basename =
+            filename.map(|filename| filename.rsplit(['/', '\\']).next().unwrap_or(filename));
         let mut suffix = 0;
         loop {
             let number = if suffix == 0 {
@@ -317,7 +318,10 @@ impl Collection {
             } else {
                 format!("-{suffix}")
             };
-            let name = format!("{prefix}{number}({basename})");
+            let name = match basename {
+                Some(basename) => format!("{prefix}{number}({basename})"),
+                None => format!("{prefix}{number}"),
+            };
             let found = self.exact(&name);
             if let Some(index) = found
                 && self.records[index].config.same(&config)?
@@ -428,7 +432,8 @@ impl Collection {
 fn catalog_affected(catalog: &Catalog, kind: ProfileKind, name: &str) -> Vec<String> {
     catalog
         .selectable_positions(kind)
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|&position| {
             catalog.chain_positions(position).is_ok_and(|chain| {
                 chain

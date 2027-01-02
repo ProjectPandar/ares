@@ -24,3 +24,14 @@ pub(crate) fn context<'a>(
     }
     context
 }
+
+/// Attaches the page's `SharedArrayBuffer` cancellation flag to `context`.
+pub(crate) fn with_cancel<'a>(
+    context: SlicerContext<'a>,
+    cancel: Option<js_sys::SharedArrayBuffer>,
+) -> SlicerContext<'a> {
+    match cancel {
+        Some(buffer) => context.with_cancel_token(crate::cancel::token(buffer)),
+        None => context,
+    }
+}

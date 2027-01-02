@@ -257,22 +257,31 @@ fn mesh_volume(positions: &[f32]) -> f64 {
 }
 
 fn object_volume(session: &PlaterSession) -> f64 {
-    let mut total = 0.0;
-    for object in session.project().objects() {
-        for volume in object.volumes() {
-            let world = object.instances()[0].transform().then(volume.transform());
-            let vertices = volume.mesh().vertices();
-            let mut positions = Vec::new();
-            for tri in volume.mesh().triangles() {
-                for &index in tri {
-                    let p = world.transform_point(vertices[index as usize]);
-                    positions.extend_from_slice(&[p.x as f32, p.y as f32, p.z as f32]);
-                }
-            }
-            total += mesh_volume(&positions);
-        }
-    }
-    total
+    let volume_of = |object: &ares_core::ProjectObject, volume: &ares_core::ProjectVolume| {
+        let world = object.instances()[0].transform().then(volume.transform());
+        let vertices = volume.mesh().vertices();
+        let positions: Vec<f32> = volume
+            .mesh()
+            .triangles()
+            .iter()
+            .flatten()
+            .map(|&index| world.transform_point(vertices[index as usize]))
+            .flat_map(|p| [p.x as f32, p.y as f32, p.z as f32])
+            .collect();
+        mesh_volume(&positions)
+    };
+    session
+        .project()
+        .objects()
+        .iter()
+        .map(|object| {
+            object
+                .volumes()
+                .iter()
+                .map(|volume| volume_of(object, volume))
+                .sum::<f64>()
+        })
+        .sum()
 }
 
 #[test]
@@ -299,7 +308,21 @@ fn dovetail_preview_matches_perform_and_leaves_the_session_alone() {
     let name = session.project().objects()[0].name().to_owned();
     let parts = session.cut_groove_preview(frame, groove).unwrap();
     assert_eq!(parts.len(), 2);
-    assert!(parts[0].upper && !parts[1].upper);
+    assert_ne!(parts[0].upper, parts[1].upper);
+    let upper = parts.iter().find(|part| part.upper).unwrap();
+    let z = upper
+        .positions
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|p| p[2])
+        .sum::<f32>()
+        / (upper.positions.len() / 3) as f32;
+    assert!(
+        z > frame.center[2] as f32,
+        "upper part z {z} vs {}",
+        frame.center[2]
+    );
     assert!(parts.iter().all(|part| part.model_part));
     assert_eq!(session.project().objects().len(), before);
     assert_eq!(session.project().objects()[0].name(), name);

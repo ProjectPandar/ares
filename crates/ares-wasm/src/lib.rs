@@ -1,6 +1,7 @@
 mod actual_speed_profile;
 mod all_plates_stats;
 mod bed_shape;
+mod cancel;
 mod center_of_mass;
 mod colors;
 mod config_rules;
@@ -8,6 +9,7 @@ mod custom_gcode_overview;
 mod direct_project;
 mod estimation;
 mod filament_legend;
+mod handover;
 mod heights_widths;
 mod layer_colors;
 mod model_file;
@@ -28,6 +30,7 @@ mod simplify;
 mod status;
 mod step_data;
 mod step_scene;
+mod texture_import;
 mod toolpaths_obj;
 mod warnings;
 mod zip_archive;
@@ -42,6 +45,7 @@ pub use direct_project::{
     slice_project_plate_processed_with_catalog_failure_bytes,
     slice_project_plate_processed_with_catalog_handle, slice_project_plate_with_catalog,
 };
+pub use handover::{PreviewHandOver, SliceHandOver};
 pub use moves::{SliceOutput, VertexBuffers, option_types};
 pub use option_scopes::option_scopes;
 pub use plater::{
@@ -75,6 +79,7 @@ pub use scene::{SceneData, load_scene, scene_from_bytes, scene_from_bytes_named}
 pub use search::{search_settings, search_settings_text};
 pub use simplify::{SimplifiedMeshData, simplify_mesh};
 pub use step_scene::load_step_scene;
+pub use texture_import::{TextureImportHandle, load_texture_import};
 
 /// Preview facet count for a STEP CAD file (`Step::get_triangle_num`).
 #[wasm_bindgen(js_name = cadTriangleCount)]

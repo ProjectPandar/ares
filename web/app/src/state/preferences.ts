@@ -16,6 +16,10 @@ export interface PreferencesConfig {
   maxRecentCount: number;
   /** `recent_models` (`AppConfig.cpp:632-634`), default off. */
   recentModels: boolean;
+  /** Indices of the tips already shown (hints.cereal). */
+  shownTips: number[];
+  /** show_hints (AppConfig.cpp:388). */
+  showHints: boolean;
   /** `auto_calculate_flush` (`AppConfig.cpp:536-538`). */
   autoCalculateFlush: AutoCalculateFlush;
   /** `auto_arrange` (`AppConfig.cpp:512-513`). */
@@ -68,6 +72,8 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   rememberPrintAction: false,
   maxRecentCount: 18,
   recentModels: false,
+  shownTips: [],
+  showHints: false,
   autoCalculateFlush: "all",
   autoArrange: true,
   projectLoadBehaviour: "ask_when_relevant",
@@ -213,5 +219,7 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
       clean[key] = [0, 1, 2].includes(value[key] as number)
         ? (value[key] as MouseDragAction)
         : DEFAULT_PREFERENCES[key];
+  if (Array.isArray(value.shownTips))
+    clean.shownTips = value.shownTips.filter((tip): tip is number => Number.isInteger(tip) && (tip as number) >= 0);
   return clean;
 }

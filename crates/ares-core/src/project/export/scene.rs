@@ -130,7 +130,7 @@ pub(crate) fn write(
                 .collect::<Result<Vec<_>, SliceError>>()?;
             Ok(geometry::Object {
                 name: object.name().to_owned(),
-                backup_id: None,
+                backup_id: object.backup_id,
                 backup_id_floor: 0,
                 creation_order: 0,
                 instances: object

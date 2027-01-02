@@ -13,43 +13,44 @@ export function NotificationHost({ children }: { children?: ReactNode }) {
   return (
     <div className={`notifications${layerHeightOpen ? " layer-height-open" : ""}`}>
       {children}
-      {notices.map((notice) => (
-        <div
-          key={notice.id}
-          onPointerEnter={() => notifications.pauseFade(notice.id)}
-          onPointerLeave={() => notifications.resumeFade(notice.id)}
-          className={`notification ${notice.level}`}
-          role={notice.role}
-          {...notice.attrs}
-          data-level={notice.level}
-          data-testid={notice.testId}
-          hidden={notice.hidden}
-        >
-          <div className="notification-body">
-            <p>{notice.text}</p>
-            {notice.link && (
+      {notices
+        .filter((notice) => !notice.hidden)
+        .map((notice) => (
+          <div
+            key={notice.id}
+            onPointerEnter={() => notifications.pauseFade(notice.id)}
+            onPointerLeave={() => notifications.resumeFade(notice.id)}
+            className={`notification ${notice.level}`}
+            role={notice.role}
+            {...notice.attrs}
+            data-level={notice.level}
+            data-testid={notice.testId}
+          >
+            <div className="notification-body">
+              <p>{notice.text}</p>
+              {notice.link && (
+                <button
+                  type="button"
+                  className="notification-link"
+                  data-testid={notice.link.testId}
+                  onClick={() => notice.link?.onClick()}
+                >
+                  {notice.link.label}
+                </button>
+              )}
+            </div>
+            {notice.closable && (
               <button
                 type="button"
-                className="notification-link"
-                data-testid={notice.link.testId}
-                onClick={() => notice.link?.onClick()}
+                className="notification-close"
+                aria-label="Close"
+                onClick={() => notifications.dismiss(notice.id)}
               >
-                {notice.link.label}
+                {"✕"}
               </button>
             )}
           </div>
-          {notice.closable && (
-            <button
-              type="button"
-              className="notification-close"
-              aria-label="Close"
-              onClick={() => notifications.dismiss(notice.id)}
-            >
-              {"✕"}
-            </button>
-          )}
-        </div>
-      ))}
+        ))}
     </div>
   );
 }

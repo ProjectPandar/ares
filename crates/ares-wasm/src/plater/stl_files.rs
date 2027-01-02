@@ -88,6 +88,7 @@ pub fn create_plater_session_from_stl_files(
         session,
         filename: import.names[0].clone(),
         calibration_edits: None,
+        hand_over: None,
     })
 }
 
@@ -112,6 +113,7 @@ pub fn create_plater_session_empty_with_profiles(
         session,
         filename: "combined".to_owned(),
         calibration_edits: None,
+        hand_over: None,
     })
 }
 
@@ -145,5 +147,6 @@ pub fn create_plater_session_from_stl_files_with_profiles(
         session,
         filename: import.names[0].clone(),
         calibration_edits: None,
+        hand_over: None,
     })
 }

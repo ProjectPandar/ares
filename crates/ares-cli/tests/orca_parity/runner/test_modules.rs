@@ -304,6 +304,8 @@ mod project_export_metadata;
 #[path = "project_text_escapes.rs"]
 mod project_text_escapes;
 #[cfg(test)]
+#[path = "random_real_printers.rs"]
+mod random_real_printers;
 #[path = "scarf_default_threshold.rs"]
 mod scarf_default_threshold;
 #[cfg(test)]

@@ -6,6 +6,8 @@ pub(super) mod save;
 
 use std::{collections::BTreeMap, fmt::Display};
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     SliceError,
     gcode_processor::{CustomGCodeItem, CustomGCodeType},
@@ -21,7 +23,7 @@ const CUSTOM_GCODE_PER_PRINT_Z_FILE: &str = "Metadata/custom_gcode_per_layer.xml
 const ROOT: &[u8] = b"custom_gcodes_per_layer";
 
 /// `CustomGCode::Mode` (`CustomGCode.hpp:68-76`).
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub enum CustomGCodeMode {
     #[default]
     Undef,
@@ -31,7 +33,7 @@ pub enum CustomGCodeMode {
 }
 
 /// `CustomGCode::Info` (`CustomGCode.hpp:82-92`).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CustomGCodeInfo {
     pub mode: CustomGCodeMode,
     pub gcodes: Vec<CustomGCodeItem>,

@@ -154,7 +154,7 @@ pub struct PrintEstimatedStatistics {
 }
 
 /// `CustomGCode::Type` (`CustomGCode.hpp:14-22`).
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[repr(u8)]
 pub enum CustomGCodeType {
     ColorChange,
@@ -180,11 +180,10 @@ impl CustomGCodeType {
 }
 
 /// Processor custom event (`CustomGCode.hpp:24-43`), with one-based tool id.
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CustomGCodeItem {
     pub print_z: f64,
     pub kind: CustomGCodeType,
-    #[serde(skip)]
     pub raw_kind: i32,
     pub extruder: i32,
     pub color: String,
@@ -336,7 +335,7 @@ impl GCodeProcessorResult {
 /// The `PrintStatistics` totals (`Print.hpp:789-816`) that
 /// `DoExport::update_print_estimated_stats` writes after
 /// `GCodeProcessor::finalize` (`GCode.cpp:1904-1940, 2176`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PrintStatistics {
     /// mm³, every `total_volumes_per_extruder` entry.
     pub total_extruded_volume: f64,

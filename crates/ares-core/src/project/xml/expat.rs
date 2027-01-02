@@ -6,10 +6,12 @@ use std::collections::BTreeMap;
 
 use quick_xml::{Reader, events::Event};
 
+use super::super::model_xml::Mesh;
 use super::XmlRole;
 
 mod entities;
 mod escape;
+mod mesh;
 mod normalizer;
 mod output;
 mod validate;
@@ -19,6 +21,14 @@ pub(crate) fn normalize<'a>(
     role: XmlRole,
     backup_ids: Option<&mut BTreeMap<u32, i32>>,
 ) -> Result<Cow<'a, [u8]>, String> {
+    normalize_with_meshes(input, role, backup_ids).map(|(bytes, _)| bytes)
+}
+
+pub(crate) fn normalize_with_meshes<'a>(
+    input: &'a [u8],
+    role: XmlRole,
+    backup_ids: Option<&mut BTreeMap<u32, i32>>,
+) -> Result<(Cow<'a, [u8]>, Vec<Mesh>), String> {
     match super::encoding::decode(input)? {
         Cow::Borrowed(bytes) => {
             let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
@@ -27,8 +37,8 @@ pub(crate) fn normalize<'a>(
             match line {
                 Cow::Borrowed(text) => run(text, role, backup_ids, false),
                 Cow::Owned(text) => {
-                    let result = run(&text, role, backup_ids, false)?;
-                    Ok(Cow::Owned(result.into_owned()))
+                    let (result, meshes) = run(&text, role, backup_ids, false)?;
+                    Ok((Cow::Owned(result.into_owned()), meshes))
                 }
             }
         }
@@ -36,8 +46,8 @@ pub(crate) fn normalize<'a>(
             let text = std::str::from_utf8(&bytes).map_err(|error| error.to_string())?;
             let line = normalize_line_endings(text);
             reject_illegal_characters(line.as_ref())?;
-            let result = run(line.as_ref(), role, backup_ids, false)?;
-            Ok(Cow::Owned(result.into_owned()))
+            let (result, meshes) = run(line.as_ref(), role, backup_ids, false)?;
+            Ok((Cow::Owned(result.into_owned()), meshes))
         }
     }
 }
@@ -52,7 +62,7 @@ pub(crate) fn normalize_tolerant(input: &[u8], role: XmlRole) -> Vec<u8> {
     let line = normalize_line_endings(text);
     let end = illegal_position(line.as_bytes()).unwrap_or(line.len());
     run(&line[..end], role, None, true)
-        .map(Cow::into_owned)
+        .map(|(bytes, _)| bytes.into_owned())
         .unwrap_or_default()
 }
 
@@ -81,7 +91,7 @@ fn run<'a>(
     role: XmlRole,
     backup_ids: Option<&mut BTreeMap<u32, i32>>,
     tolerant: bool,
-) -> Result<Cow<'a, [u8]>, String> {
+) -> Result<(Cow<'a, [u8]>, Vec<Mesh>), String> {
     let direct_bytes = text.len();
     let source = text.as_bytes();
     let mut reader = Reader::from_str(text);
@@ -89,7 +99,12 @@ fn run<'a>(
     reader.config_mut().check_comments = true;
     reader.config_mut().check_end_names = true;
     let mut normalizer = normalizer::Normalizer::new(role, backup_ids, direct_bytes, source);
+    let mut events = 0usize;
     loop {
+        events += 1;
+        if events.is_multiple_of(1024) && crate::project::load::load_canceled() {
+            return Err("canceled".to_owned());
+        }
         let start = reader.buffer_position() as usize;
         let event = match reader.read_event() {
             Ok(event) => event,
@@ -131,7 +146,7 @@ fn run<'a>(
         }
     }
     if tolerant {
-        Ok(Cow::Owned(normalizer.into_output()))
+        Ok((Cow::Owned(normalizer.into_output()), Vec::new()))
     } else {
         normalizer.finish()
     }

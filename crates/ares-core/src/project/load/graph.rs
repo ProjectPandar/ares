@@ -6,7 +6,7 @@ use super::super::{
     PackagePath, ProjectArchive,
     model_xml::{ModelDocument, ModelObject},
     relationships::{Relationships, is_model_relationship_type},
-    xml::{XmlRole, deserialize_root_model, deserialize_xml},
+    xml::{deserialize_resource_model, deserialize_root_model},
 };
 
 pub(super) struct ModelGraph {
@@ -167,8 +167,7 @@ pub(super) fn load(
         } else if empty_directory {
             ModelDocument::empty()
         } else {
-            deserialize_xml::<ModelDocument<Option<serde::de::IgnoredAny>>>(&bytes, XmlRole::Model)?
-                .into_resource_document()
+            deserialize_resource_model(&bytes)?.into_resource_document()
         };
         document.inherit_metadata_names();
         document.validate()?;

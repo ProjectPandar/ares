@@ -67,7 +67,7 @@ pub(crate) fn select_imported_project_presets(
         &catalog,
         project,
         &project.documents().project_settings_raw,
-        filename,
+        Some(filename),
         Some(file_version),
     )?;
     let mut opened = OpenedSelection {
@@ -114,6 +114,23 @@ fn last_physical_state(
 }
 
 impl OpenedSelection {
+    pub(crate) fn selected_names(&self) -> (String, String, Vec<String>) {
+        let filaments = if self.selection.filaments.is_empty() {
+            vec![self.selection.filament.selected.name.clone()]
+        } else {
+            self.selection
+                .filaments
+                .iter()
+                .map(|state| state.selected.name.clone())
+                .collect()
+        };
+        (
+            self.selection.printer.selected.name.clone(),
+            self.selection.process.selected.name.clone(),
+            filaments,
+        )
+    }
+
     pub(super) fn apply(
         &self,
         project: &mut Project,

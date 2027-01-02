@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { project, setView } from "./groupTransformPointer";
-import { importAppFixture, openApp } from "./platerOpsOracle";
+import { importAppFixture, openApp, uiProbe } from "./platerOpsOracle";
 import { shownTab } from "./shownTab";
 
 const fixture = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
@@ -13,13 +13,19 @@ const cubeFixture = fileURLToPath(
 const panel = (page: Page) => page.locator(".cut-panel");
 const viewport = (page: Page) => shownTab(page).getByTestId("viewport");
 
-async function openCut(page: Page, cube = false) {
+async function openCut(page: Page, cube = false, secondCube = false) {
   await openApp(page);
   await importAppFixture(
     page,
     cube ? "cube20.stl" : "cut-prism.3mf",
     new Uint8Array(readFileSync(cube ? cubeFixture : fixture)),
   );
+  if (secondCube) {
+    await importAppFixture(page, "cube20.stl", new Uint8Array(readFileSync(cubeFixture)));
+    const positionX = page.getByLabel("Position X", { exact: true });
+    await positionX.fill("165");
+    await positionX.press("Enter");
+  }
   await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
   await expect(panel(page)).toBeVisible();
@@ -237,4 +243,79 @@ test("Cut section is visible from below with the ring, fill while editing and th
   await expect
     .poll(async () => magenta(await pixel(page, below)), { message: "near half hidden from below" })
     .toBe(false);
+});
+
+test("Dovetail shows its two halves in place of every object", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openCut(page, true, true);
+  await setView(page, "Front");
+  const { center } = JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!) as {
+    center: [number, number, number];
+  };
+  const [x, y, z] = center;
+  const side = async (point: readonly [number, number, number]) => {
+    const colour = await pixel(page, point);
+    return cyan(colour) ? "upper" : magenta(colour) ? "lower" : "none";
+  };
+  const middle = [z + 0.5, z - 0.5].map((height) => [x, y - 10.2, height] as const);
+  const colours = () => Promise.all(middle.map(side));
+  await expect.poll(colours).toEqual(["upper", "lower"]);
+  const mode = panel(page).getByLabel("Cut mode", { exact: true });
+  await mode.selectOption("groove");
+  const depth = panel(page).getByRole("spinbutton", { name: "Dovetail depth", exact: true });
+  await depth.fill("3");
+  await depth.press("Enter");
+  const width = panel(page).getByRole("spinbutton", { name: "Dovetail width", exact: true });
+  await width.fill("4");
+  await width.press("Enter");
+  await expect.poll(async () => new Set(await colours()).size).toBe(1);
+  expect(await side([x - 8, y - 10.2, z + 4])).toBe("upper");
+  expect(await side([x - 8, y - 10.2, z - 4])).toBe("lower");
+  const probe = await uiProbe(page);
+  const cut = probe.objects.find(
+    (object) => Math.abs(object.instances[0].matrix[12] - x) < 1 && Math.abs(object.instances[0].matrix[13] - y) < 1,
+  )!;
+  const other = probe.objects.find((object) => object !== cut)!;
+  const secondPoint = [
+    x + other.instances[0].matrix[12] - cut.instances[0].matrix[12],
+    y + other.instances[0].matrix[13] - cut.instances[0].matrix[13] - 10.2,
+    z,
+  ] as const;
+  const secondColour = await pixel(page, secondPoint);
+  expect(cyan(secondColour) || magenta(secondColour)).toBe(false);
+  await mode.selectOption("planar");
+  await expect.poll(colours).toEqual(["upper", "lower"]);
+});
+
+test("Dovetail shows the object while the depth slider is held and halves after release", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openCut(page, true);
+  await setView(page, "Front");
+  const { center } = JSON.parse((await page.locator("[data-cut-plane]").first().getAttribute("data-cut-plane"))!) as {
+    center: [number, number, number];
+  };
+  const [x, y, z] = center;
+  const side = async (point: readonly [number, number, number]) => {
+    const colour = await pixel(page, point);
+    return cyan(colour) ? "upper" : magenta(colour) ? "lower" : "none";
+  };
+  const middle = [z + 0.5, z - 0.5].map((height) => [x, y - 10.2, height] as const);
+  const colours = () => Promise.all(middle.map(side));
+  const mode = panel(page).getByLabel("Cut mode", { exact: true });
+  await mode.selectOption("groove");
+  const depth = panel(page).getByRole("spinbutton", { name: "Dovetail depth", exact: true });
+  await depth.fill("3");
+  await depth.press("Enter");
+  const width = panel(page).getByRole("spinbutton", { name: "Dovetail width", exact: true });
+  await width.fill("4");
+  await width.press("Enter");
+  await expect.poll(async () => new Set(await colours()).size).toBe(1);
+  const slider = panel(page).getByRole("slider", { name: "Dovetail depth slider" });
+  const box = (await slider.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 12, box.y + box.height / 2);
+  await expect.poll(colours).toEqual(["upper", "lower"]);
+  await page.mouse.up();
+  await expect.poll(async () => new Set(await colours()).size).toBe(1);
 });

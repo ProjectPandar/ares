@@ -152,7 +152,7 @@ fn compare_case(case: Case) {
     for directory in [&home, &tmp] {
         fs::create_dir(directory).unwrap();
     }
-    let appdir = root.join("native-appdir");
+    let appdir = crate::orca_job_appdir::job_appdir(root.join("native-appdir"));
     let envs = [
         ("HOME", home.to_str().unwrap()),
         ("XDG_CONFIG_HOME", home.to_str().unwrap()),

@@ -1,3 +1,4 @@
+mod all_positions;
 mod chain;
 mod user_presets_for_printer;
 pub(in crate::profiles) use chain::filament_installed;
@@ -22,6 +23,7 @@ mod printer_admission;
 mod printer_models;
 #[allow(unused_imports)]
 mod raw;
+mod selection_catalog;
 pub(super) use raw::applies as applies_loaded_option;
 mod source_records;
 mod store;
@@ -82,6 +84,10 @@ pub(crate) struct Catalog {
     source_records: Vec<source_records::SourceRecord>,
     index: BTreeMap<(Scope, ProfileKind, String), usize>,
     selectable: BTreeMap<(ProfileKind, String), usize>,
+    /// Selectable record positions per kind in `PresetCollection` order
+    /// (`Preset.hpp:1036-1044`), computed on first use and cleared by
+    /// `catalog_changed`.
+    selectable_order: std::sync::OnceLock<BTreeMap<ProfileKind, Vec<usize>>>,
     /// PresetBundle.cpp:724–758. A selected but unusable bundle leaves a miss.
     pub(super) system_overrides: BTreeMap<(ProfileKind, String), Option<ProjectSettingsRaw>>,
     /// Vendor index name per vendor scope (`VendorProfile::name`).
@@ -113,10 +119,10 @@ pub(in crate::profiles) struct Record {
 }
 
 #[derive(Deserialize)]
-struct SelectionInput {
-    machine: String,
-    process: String,
-    filaments: Vec<String>,
+pub(crate) struct SelectionInput {
+    pub(crate) machine: String,
+    pub(crate) process: String,
+    pub(crate) filaments: Vec<String>,
 }
 
 /// One selectable printer for the listing API: `PresetComboBoxes.cpp:1170-1186`
@@ -158,7 +164,7 @@ mod bambu_ids;
 use bambu_ids::BambuFilamentIds;
 
 impl PresetCatalogHandle {
-    pub(super) fn catalog(&self) -> &Catalog {
+    pub(in crate::profiles) fn catalog(&self) -> &Catalog {
         let Some(lazy) = &self.lazy else {
             return &self.catalog;
         };

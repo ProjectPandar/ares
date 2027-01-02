@@ -45,7 +45,9 @@ fn patched(source: &Path, mut edit: impl FnMut(&mut Value)) -> Vec<u8> {
 fn run_side(base: &Path, side: &str, bin: &Path, args: &[&str], model: &str) -> (Output, PathBuf) {
     let cwd = base.join(side);
     let tmp = cwd.join("tmp");
-    let appdir = artifacts::root_from_env().unwrap().join("orca-app-250");
+    let appdir = crate::orca_job_appdir::job_appdir(
+        artifacts::root_from_env().unwrap().join("orca-app-250"),
+    );
     fs::create_dir_all(&tmp).unwrap();
     fs::create_dir_all(cwd.join("out")).unwrap();
     let output = Command::new(bin)

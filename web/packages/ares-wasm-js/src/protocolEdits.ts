@@ -117,6 +117,8 @@ export type PlaterEdit =
       order: "name" | "filament" | "height" | "size";
       allPlates: boolean;
     }
+  | { op: "moveObject"; from: number; to: number }
+  | { op: "moveVolume"; object: number; from: number; to: number }
   | { op: "invalidateCut"; object: number }
   | { op: "deleteAllConnectors"; object: number }
   | { op: "splitInstances"; object: number; instances: readonly number[] }

@@ -3,12 +3,12 @@
 //! slice runs in `ares_core::PlaterSession`; this adapter converts arguments
 //! and results.
 
-use ares_core::{ArrangeScope, ProfileSliceRequest};
-use wasm_bindgen::prelude::*;
-
 use crate::SceneData;
 use crate::profiles::{PresetCatalog, ProfileSliceOptions};
 use crate::scene::{self, ScenePlate};
+use ares_core::{ArrangeScope, ProfileSliceRequest};
+use std::collections::BTreeMap;
+use wasm_bindgen::prelude::*;
 
 mod assemble;
 mod brim_ears;
@@ -22,6 +22,7 @@ mod emboss_text;
 mod filament;
 mod flushing_volumes;
 mod grouping;
+mod handover;
 mod imex;
 mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
@@ -62,11 +63,11 @@ mod spiral_vase;
 mod split;
 mod step;
 mod stl_files;
+mod texture_import;
 mod transform;
 mod volume_config;
 pub use calibration::create_temperature_calibration_session;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
-
 pub use model_files::{
     create_plater_session_from_model_file_with_profiles, create_plater_session_from_model_files,
     create_plater_session_from_model_files_with_profiles,
@@ -81,12 +82,24 @@ pub use center_of_mass::CenterOfMassPrepareData;
 pub use clipboard::PlaterClipboard;
 pub use snapshot::PlaterSnapshot;
 
+pub(crate) fn parse_hex_color(hex: &str) -> [f32; 4] {
+    let clean = hex.strip_prefix('#').unwrap_or(hex);
+    let channel = |start: usize| {
+        clean
+            .get(start..start + 2)
+            .and_then(|value| u8::from_str_radix(value, 16).ok())
+            .map_or(1.0, |value| f32::from(value) / 255.0)
+    };
+    [channel(0), channel(2), channel(4), 1.0]
+}
+
 #[wasm_bindgen]
 pub struct PlaterSession {
     session: ares_core::PlaterSession,
     /// The loaded file's name, for preset slicing (`ProfileSliceRequest::filename`).
     filename: String,
     calibration_edits: Option<ares_core::CalibrationPresetEdits>,
+    hand_over: Option<BTreeMap<u32, crate::PreviewHandOver>>,
 }
 
 /// Loads a model with selected presets into a plater session: an STL lands on the bed centre
@@ -116,6 +129,7 @@ pub fn create_plater_session_with_profiles(
         session,
         filename,
         calibration_edits: None,
+        hand_over: None,
     })
 }
 
@@ -347,6 +361,7 @@ impl PlaterSession {
             session,
             filename,
             calibration_edits: None,
+            hand_over: None,
         }
     }
 
@@ -368,6 +383,7 @@ impl PlaterSession {
             session,
             filename,
             calibration_edits: None,
+            hand_over: None,
         })
     }
 

@@ -26,6 +26,7 @@ export type CatalogRequest = Extract<
   {
     kind:
       | "catalogCreate"
+      | "catalogJson"
       | "catalogAddVendor"
       | "catalogAddImport"
       | "catalogFilter"
@@ -40,6 +41,14 @@ export type CatalogRequest = Extract<
       | "catalogFilamentCreateId"
       | "catalogCloneFilamentPresets"
       | "catalogCustomFilaments"
+      | "catalogPrinterCreateOptions"
+      | "catalogPrinterCreateChoices"
+      | "catalogPrinterCreatePlan"
+      | "catalogCreatePrinterPresets"
+      | "catalogPrinterPage2Choices"
+      | "catalogPrinterPage2Presets"
+      | "catalogPrinterCreateNameExists"
+      | "catalogPrinterCreateMessage"
       | "catalogProcessConfig"
       | "catalogProcessNameTaken"
       | "catalogProcessDirtyOptions"
@@ -98,6 +107,8 @@ export function handleCatalog(
   }
   const catalog = catalogFor(request.catalogId, catalogs);
   switch (request.kind) {
+    case "catalogJson":
+      return [catalog.catalogJson(), []];
     case "catalogAddVendor":
       catalog.addVendor(request.input);
       return [undefined, []];
@@ -156,6 +167,22 @@ export function handleCatalog(
       return [JSON.parse(catalog.cloneFilamentPresets(request.request)), []];
     case "catalogCustomFilaments":
       return [JSON.parse(catalog.customFilaments()), []];
+    case "catalogPrinterCreateOptions":
+      return [JSON.parse(catalog.printerCreateOptions()), []];
+    case "catalogPrinterCreateChoices":
+      return [JSON.parse(catalog.printerCreateChoices()), []];
+    case "catalogPrinterCreatePlan":
+      return [JSON.parse(catalog.printerCreatePlan(request.request)), []];
+    case "catalogCreatePrinterPresets":
+      return [JSON.parse(catalog.createPrinterPresets(request.request)), []];
+    case "catalogPrinterPage2Choices":
+      return [JSON.parse(catalog.printerPage2Choices(request.vendor, request.selectedPrinter, request.nozzle)), []];
+    case "catalogPrinterPage2Presets":
+      return [JSON.parse(catalog.printerPage2Presets(request.basePrinter, request.template)), []];
+    case "catalogPrinterCreateNameExists":
+      return [catalog.printerCreateNameExists(request.printerName), []];
+    case "catalogPrinterCreateMessage":
+      return [catalog.printerCreateMessage(request.messageKind, request.failures), []];
     case "catalogPresetInfo":
       return [JSON.parse(catalog.presetInfo(request.presetKind, request.name)), []];
     case "catalogPresetCanDelete":

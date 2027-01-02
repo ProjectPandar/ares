@@ -38,7 +38,7 @@ fn invoke(bin: &Path, dir: &Path, fixture: &str, flags: &[&str]) -> std::process
         presets.join("machine.json").display(),
         presets.join("process.json").display()
     );
-    let appdir = dir.join("app");
+    let appdir = crate::orca_job_appdir::job_appdir(dir.join("app"));
     let tmp = dir.join("tmp");
     fs::create_dir_all(&appdir).unwrap();
     fs::create_dir_all(&tmp).unwrap();

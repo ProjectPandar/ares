@@ -76,10 +76,10 @@ async function openMenu(page: Page) {
   await topThumb(page).click({ button: "right" });
 }
 
-async function sliceAndExport(page: Page, work: string) {
+async function sliceAndExport(page: Page, work: string, pattern = /^ticks_0\.16mm_(\d+h)?\d+m\d+s_J1\.gcode$/) {
   await slicePlate(page);
   const [download] = await Promise.all([page.waitForEvent("download"), action(page, "Export G-code file").click()]);
-  expect(download.suggestedFilename()).toMatch(/_[A-Z]+_.*\.gcode$/);
+  expect(download.suggestedFilename()).toMatch(pattern);
   const capture = `${work}${download.suggestedFilename()}`;
   await download.saveAs(capture);
   return { capture, lines: readFileSync(capture, "utf8").split("\n") };
@@ -241,7 +241,7 @@ test("an STL session with the X1C preset shows and slices its selected pause scr
   const { layer, z } = await pickLayer(page);
   await openMenu(page);
   await menuItem(page, "Add Pause").click();
-  const capture = await sliceAndExport(page, work);
+  const capture = await sliceAndExport(page, work, /^cube10_PLA_(\d+h)?\d+m\d+s\.gcode$/);
   await expect(marker(page, "Pause", layer)).toHaveAttribute("title", /^[^\n]+\nPause: "M400 U1"$/);
   expect(layerLines(capture.lines, z).some((line) => line.includes("M400 U1"))).toBe(true);
   const saved = await saveProject(page, `${work}x1c-pause.3mf`);

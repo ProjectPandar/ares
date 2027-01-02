@@ -88,13 +88,11 @@ pub(super) fn parse(input: &[u8]) -> Result<(Vec<Facet>, ReadStats), SliceError>
             *vertex = Point3::new(x, y, z);
         }
         cursor.skip_space();
-        let endloop = cursor.line(END_LINE_MAX).ok_or_else(malformed)?;
-        if !marker_line(&endloop, b"endloop") {
+        if !cursor.marker_line(b"endloop") {
             return Err(malformed());
         }
         cursor.skip_space();
-        let endfacet = cursor.line(END_LINE_MAX).ok_or_else(malformed)?;
-        if !marker_line(&endfacet, b"endfacet") {
+        if !cursor.marker_line(b"endfacet") {
             return Err(malformed());
         }
         if has_nan_vertex(&vertices) {
@@ -164,34 +162,25 @@ impl<'a> Cursor<'a> {
         Some(value)
     }
 
-    fn line(&mut self, max: usize) -> Option<Vec<u8>> {
-        if self.pos >= self.bytes.len() {
-            return None;
+    fn marker_line(&mut self, marker: &[u8]) -> bool {
+        let rest = &self.bytes[self.pos..];
+        let Some(&next) = rest.get(marker.len()) else {
+            return false;
+        };
+        if !rest.starts_with(marker) || !matches!(next, b'\r' | b'\n' | b' ' | b'\t') {
+            return false;
         }
-        let mut line = Vec::new();
-        while line.len() < max {
-            let Some(byte) = self.peek() else {
-                break;
-            };
-            self.pos += 1;
-            line.push(byte);
-            if byte == b'\n' {
-                break;
-            }
-        }
-        Some(line)
+        let line = &rest[..rest.len().min(END_LINE_MAX)];
+        self.pos += line
+            .iter()
+            .position(|&byte| byte == b'\n')
+            .map_or(line.len(), |at| at + 1);
+        true
     }
 }
 
 fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\x0b' | b'\x0c' | b'\r')
-}
-
-fn marker_line(line: &[u8], marker: &[u8]) -> bool {
-    line.starts_with(marker)
-        && line
-            .get(marker.len())
-            .is_some_and(|byte| matches!(byte, b'\r' | b'\n' | b' ' | b'\t'))
 }
 
 // glibc scanf %f uses strtof with one byte of lookahead.

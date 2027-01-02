@@ -16,7 +16,7 @@ struct RunSpec<'a> {
 }
 
 fn run_engine(executable: &Path, spec: RunSpec<'_>, root: &Path) -> Output {
-    let appdir = root.join("appdir");
+    let appdir = crate::orca_job_appdir::job_appdir(root.join("appdir"));
     let tmpdir = root.join("tmp");
     let input_name = spec.input.unwrap_or("missing.3mf");
     fs::create_dir_all(&appdir).expect("create appdir");

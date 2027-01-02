@@ -225,7 +225,7 @@ fn filter_compatible_presets_lists_names_and_diagnostics() {
     // templates never appear.
     assert_eq!(
         result["processes"],
-        json!(["0.20mm Standard @AcmeM1", "0.10mm Broken @AcmeM1"])
+        json!(["0.10mm Broken @AcmeM1", "0.20mm Standard @AcmeM1"])
     );
     // Preset.cpp:837-840 list match, :828-834 condition match, :789-791
     // compatible_prints gating drops "Acme Picky" (its list targets a
@@ -237,10 +237,10 @@ fn filter_compatible_presets_lists_names_and_diagnostics() {
     assert_eq!(
         result["filaments"],
         json!([
-            "Acme PLA @Acme M1",
-            "Acme Conditional @Acme",
+            "Generic PLA @Acme M1",
             "Acme CondPrint @Acme",
-            "Generic PLA @Acme M1"
+            "Acme Conditional @Acme",
+            "Acme PLA @Acme M1"
         ])
     );
     let diagnostics = result["diagnostics"].as_array().unwrap();
@@ -262,16 +262,16 @@ fn filter_compatible_presets_without_process_keeps_printer_scope() {
     assert_eq!(
         result["filaments"],
         json!([
-            "Acme PLA @Acme M1",
-            "Acme Conditional @Acme",
+            "Generic PLA @Acme M1",
             "Acme CondPrint @Acme",
-            "Acme Picky @Acme M1",
-            "Generic PLA @Acme M1"
+            "Acme Conditional @Acme",
+            "Acme PLA @Acme M1",
+            "Acme Picky @Acme M1"
         ])
     );
     assert_eq!(
         result["processes"],
-        json!(["0.20mm Standard @AcmeM1", "0.10mm Broken @AcmeM1"])
+        json!(["0.10mm Broken @AcmeM1", "0.20mm Standard @AcmeM1"])
     );
 }
 

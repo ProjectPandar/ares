@@ -35,7 +35,6 @@ impl CubicSpline {
         assert!(!observations.is_empty());
         assert_eq!(observations.len(), points.len());
         assert_eq!(observations.len(), weights.len());
-        assert!(segment_count <= observations.len());
         let start = points[0];
         let segment_size = (points[points.len() - 1] - start) / segment_count as f32;
         let parameter_count = segment_count + 1;

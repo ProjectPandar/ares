@@ -68,13 +68,6 @@ fn prepare_strong_segment(
     }
 }
 
-fn is_strong(mode: PreciseSeamType) -> bool {
-    matches!(
-        mode,
-        PreciseSeamType::Center | PreciseSeamType::Left | PreciseSeamType::Right
-    )
-}
-
 /// Clips a prepared, unchanged perimeter (>= 3 vertices, no consecutive
 /// duplicates, either direction) against a modifier's regions and returns
 /// its segments; strong targets are prepared only where needed
@@ -201,7 +194,7 @@ pub(super) fn extract_perimeter_segments(
         result.full_containment = single_segment_gap_containment(&result.segments[0], perimeter);
     }
     // Strong skips full containment; neither needs strong data for it.
-    if !result.full_containment && is_strong(mode) {
+    if !result.full_containment && mode.is_strong() {
         let compare_lengths = result.segments.len() > 1;
         for segment in &mut result.segments {
             prepare_strong_segment(segment, mode, compare_lengths);

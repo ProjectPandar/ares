@@ -109,6 +109,34 @@ fn parsed(key: &str, kind: OptionValueKind, wire: &str) -> Result<RawConfigValue
 
 /// `is_filament_extruder_override_key` (`PrintConfig.cpp:130-139`) over
 /// `filament_extruder_override_keys` (`PrintConfig.cpp:97-122`).
+/// `PlaceholderParser.cpp:1315-1320`: bare vector placeholders are indexed by
+/// `current_extruder_id` only when `"filament_" + key` is in
+/// `filament_extruder_override_keys` (`PrintConfig.cpp:97-122`).
+pub(crate) fn is_filament_override_placeholder(name: &str) -> bool {
+    matches!(
+        name,
+        "retraction_length"
+            | "z_hop"
+            | "z_hop_types"
+            | "retract_lift_above"
+            | "retract_lift_below"
+            | "retract_lift_enforce"
+            | "retraction_speed"
+            | "deretraction_speed"
+            | "retract_restart_extra"
+            | "retraction_minimum_travel"
+            | "retract_length_toolchange"
+            | "retract_restart_extra_toolchange"
+            | "wipe_distance"
+            | "retract_when_changing_layer"
+            | "wipe"
+            | "retract_before_wipe"
+            | "retract_after_wipe"
+            | "long_retractions_when_cut"
+            | "retraction_distances_when_cut"
+    )
+}
+
 pub(in crate::profiles) fn is_filament_extruder_override_key(key: &str) -> bool {
     matches!(
         key,
