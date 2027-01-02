@@ -94,7 +94,7 @@ pub(super) fn suggested_stl_name(
     } else {
         project_name.clone()
     };
-    if project_name != "Untitled" {
+    if output.is_empty() && project_name != "Untitled" {
         output = format!("{project_name}.3mf");
     }
     if output.is_empty() {
