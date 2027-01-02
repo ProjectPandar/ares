@@ -3,8 +3,14 @@ import { slicePlate } from "../state/actions";
 import { setMode } from "../state/appearance";
 import { arrange } from "../state/arrange";
 import { deleteSelection, selectedInstanceKeys } from "../state/clipboard";
-import { exportGeneric3mf, exportStl, exportSlicedFile } from "../state/exports";
+import { requestEmbossOpen } from "../state/embossController";
+import { addEmbossObjectFromMenu } from "../state/embossText";
+import { exportDrc, exportGeneric3mf, exportStl, exportSlicedFile } from "../state/exports";
 import { exportGcode } from "../state/gcodeExport";
+import { loadHandyModel } from "../state/handyModels";
+import { addSvgObject } from "../state/svgText";
+import { requestSvgOpen } from "../state/svgController";
+import { showToolError } from "../state/toolError";
 import {
   addPlate,
   autoOrient,
@@ -81,6 +87,48 @@ function mirror(axis: 0 | 1 | 2) {
   if (index !== null) void mirrorInstance({ object: index, instance: selectedInstance(current) }, axis);
 }
 
+function prepareView() {
+  shortcutHost().navigate!("/prepare");
+}
+
+function calibration(kind: "temperature" | "pressureAdvance" | "flowRate") {
+  prepareView();
+  useApp.setState({ calibrationDialog: kind });
+}
+
+function addText() {
+  prepareView();
+  void addEmbossObjectFromMenu()
+    .then((target) => {
+      if (target) requestEmbossOpen();
+    })
+    .catch(showToolError);
+}
+
+function addSvg() {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".svg";
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    prepareView();
+    void addSvgObject(file)
+      .then((target) => {
+        if (target) requestSvgOpen();
+      })
+      .catch(showToolError);
+  });
+  input.click();
+}
+
+function handy(index: number) {
+  return () => {
+    prepareView();
+    void loadHandyModel(index);
+  };
+}
+
 export const runs: Record<SpeedDialCommandId, (param?: string) => void | Promise<void>> = {
   go_to_layer: goToLayer,
   go_to_tab: goToTab,
@@ -100,6 +148,9 @@ export const runs: Record<SpeedDialCommandId, (param?: string) => void | Promise
   export_3mf: () => void exportGeneric3mf(),
   export_sliced_file: () => void exportSlicedFile(false),
   export_all_sliced_file: () => void exportSlicedFile(true),
+  calib_temperature: () => calibration("temperature"),
+  calib_pressure_advance: () => calibration("pressureAdvance"),
+  calib_flow_ratio: () => calibration("flowRate"),
   view_top: () => shortcutHost().setView!("top"),
   view_bottom: () => shortcutHost().setView!("bottom"),
   view_front: () => shortcutHost().setView!("front"),
@@ -153,6 +204,18 @@ export const runs: Record<SpeedDialCommandId, (param?: string) => void | Promise
   add_primitive_cone: () => void addPrimitive("Cone"),
   add_primitive_disc: () => void addPrimitive("Disc"),
   add_primitive_torus: () => void addPrimitive("Torus"),
+  add_primitive_text: addText,
+  add_primitive_svg: addSvg,
+  add_handy_orca_cube: handy(0),
+  add_handy_orcasliced_combo: handy(1),
+  add_handy_orca_badge: handy(2),
+  add_handy_orca_tolerance_test: handy(3),
+  add_handy_3dbenchy: handy(4),
+  add_handy_cali_cat: handy(5),
+  add_handy_autodesk_fdm_test: handy(6),
+  add_handy_voron_cube: handy(7),
+  add_handy_stanford_bunny: handy(8),
+  add_handy_orca_string_hell: handy(9),
   plate_add: () => void addPlate(),
   plate_duplicate: () => void duplicatePlate(),
   plate_delete: () => void deletePlate(state().currentPlate),
@@ -176,8 +239,12 @@ export const runs: Record<SpeedDialCommandId, (param?: string) => void | Promise
   import_zip_archive: () => document.querySelector<HTMLInputElement>('[data-testid="zip-import-input"]')?.click(),
   import_configs: () => document.querySelector<HTMLInputElement>('[data-testid="preset-import-input"]')?.click(),
   export_stl_multi: () => void exportStl(null, true, state().filamentSelection),
+  export_drc_single: () => void exportDrc(null, false, state().filamentSelection),
+  export_drc_multi: () => void exportDrc(null, true, state().filamentSelection),
   export_toolpaths_obj: () => void exportToolpathsObj(),
+  export_config: () => useApp.setState({ presetExportOpen: true }),
   help_keyboard_shortcuts: () => shortcutHost().openShortcuts!(),
   help_setup_wizard: () => useApp.setState({ wizard: "first-run" }),
+  help_tip_of_the_day: () => useApp.setState({ dailyTipsOpen: true }),
   help_about: () => shortcutHost().openAbout!(),
 };
