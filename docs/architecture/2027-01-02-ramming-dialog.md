@@ -58,14 +58,11 @@ space before every pair; read with `operator>>` float.
 ## Ares destination
 
 - Core `crates/ares-core/src/profiles/ramming.rs`: `Ramming { width, spacing, samples,
-  points }` is the JSON state (points keep full precision while the window is open; the
-  text is written only by OK); `RammingEdit` covers width, spacing, time in ms and drag;
-  fewer than two points in reach produce no speeds. Arithmetic matches the original's
-  `float`/`double` types, pixel ratios and volume rounding.
-- One WASM function takes the parameter text, moved point (index + y, Ctrl flag) and the
-  time and returns `{ line, speeds, volume, parameters }`; the page only draws an SVG chart
-  and sends the drag.
-- OK always rewrites the text from the sampled line, even without an edit; there is no
-  byte-for-byte round trip of the legacy default text. Tests compare with original reference
-  texts: OK without change; one point dragged up; same with Ctrl; Time 2500 → 2000 and
-  2500 → 3000 ms; Width 120 → 121.
+  points }` is the JSON state; `RammingEdit` covers width, spacing, time in ms and drag;
+  fewer than two points in reach produce no speeds.
+- WASM `crates/ares-wasm/src/ramming.rs`: `openRamming(text)` and
+  `editRamming(state_json, edit_json)` both return `{ state, line, volume, text }`; every
+  edit sends the full-precision state back (points keep more digits than the text); the
+  text is written only by OK. The page only draws an SVG of the 430×310 line.
+- Tests compare with original reference texts: OK without change; one point dragged up;
+  same with Ctrl; Time 2500 → 2000 and 2500 → 3000 ms; Width 120 → 121.

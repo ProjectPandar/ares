@@ -18,6 +18,7 @@ mod panic_hook;
 mod panic_probe;
 mod plater;
 mod profiles;
+mod ramming;
 mod raw_moves;
 #[cfg(target_arch = "wasm32")]
 mod resident_project;

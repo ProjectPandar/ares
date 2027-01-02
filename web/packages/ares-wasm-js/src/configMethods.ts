@@ -4,7 +4,7 @@ import type { SettingsSearchMatch } from "./settingsSearch.js";
 import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 import type { NozzleCountState } from "./nozzleCount.js";
 import type { PurgeModeState } from "./purgeMode.js";
-import type { ConfigValue, OptionMap, OptionScopes } from "./types.js";
+import type { ConfigValue, OptionMap, OptionScopes, RammingEdit, RammingState, RammingView } from "./types.js";
 import { type ViewerChannel, ViewerMethods } from "./viewerMethods.js";
 
 /** Option metadata and option value calls of `AresSlicer`. */
@@ -51,6 +51,16 @@ export class ConfigMethods extends ViewerMethods {
       printer: JSON.stringify(printer),
       volumeTypes: JSON.stringify(volumeTypes),
     });
+  }
+
+  /** Opens the Ramming customization window from the filament parameter text. */
+  openRamming(parameters: string): Promise<RammingView> {
+    return this.#client.call({ kind: "openRamming", parameters });
+  }
+
+  /** Applies one edit to the full-precision ramming state and returns the redrawn chart. */
+  editRamming(state: RammingState, edit: RammingEdit): Promise<RammingView> {
+    return this.#client.call({ kind: "editRamming", state: JSON.stringify(state), edit: JSON.stringify(edit) });
   }
 
   /** `DynamicPrintConfig::get_filament_type` displayed type for one filament slot. */

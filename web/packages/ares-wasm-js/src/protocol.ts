@@ -543,6 +543,8 @@ export type WorkerRequest =
     }
   | { id: number; kind: "platerFree"; sessionId: number }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
+  | { id: number; kind: "openRamming"; parameters: string }
+  | { id: number; kind: "editRamming"; state: string; edit: string }
   | ConfigRuleWorkerRequest
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }
   | { id: number; kind: "encodeConfigValues"; entries: [string, ConfigValue][] }

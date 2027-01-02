@@ -11,6 +11,8 @@ import init, {
   BedShapeSession,
   exportPlateSlicedFile,
   filamentTypeDisplay,
+  openRamming,
+  editRamming,
   guideModels,
   optionScopes,
   orcaSlicerVersion,
@@ -127,6 +129,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [resolveDefaultBedType(request.hint, request.modelId), []];
     case "filamentTypeDisplay":
       return [filamentTypeDisplay(request.config, request.slot), []];
+    case "openRamming":
+      return [JSON.parse(openRamming(request.parameters)), []];
+    case "editRamming":
+      return [JSON.parse(editRamming(request.state, request.edit)), []];
     case "orcaSlicerVersion":
       return [orcaSlicerVersion(), []];
     case "allPlatesStats":

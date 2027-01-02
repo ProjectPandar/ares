@@ -712,3 +712,12 @@ export interface SectionCut {
   matrix: number[];
   islands: SectionIsland[];
 }
+
+export type RammingState = { width: number; spacing: number; samples: number; points: [number, number][] };
+export type RammingEdit =
+  | { kind: "width"; percent: number }
+  | { kind: "spacing"; percent: number }
+  | { kind: "time"; milliseconds: number }
+  | { kind: "drag"; point: number; speed: number; constant: boolean };
+/** `line` holds the height of each of the chart's 430 pixel columns, downwards from 0 to 309; empty = no ramming. */
+export type RammingView = { state: RammingState; line: number[]; volume: number; text: string };
