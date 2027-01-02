@@ -82,11 +82,11 @@ test("move and size fields and the cut tool follow Units", async ({ page }) => {
   await expect(panel.getByLabel("Cut position", { exact: true })).toBeVisible();
   await expect(panel.locator(".cut-unit")).toHaveText("in");
   await expect(panel.locator(".cut-size")).toContainText(" in");
-  await panel.getByLabel("Cut position", { exact: true }).fill("0.5");
-  await expect(panel.getByLabel("Cut position", { exact: true })).toHaveValue("0.5");
+  await panel.getByLabel("Cut position", { exact: true }).fill("0.2");
+  await expect(panel.getByLabel("Cut position", { exact: true })).toHaveValue("0.2");
   await setUnits(page, "Metric (mm, g)");
   await expect(panel.locator(".cut-unit")).toHaveText("mm");
-  await expect(panel.getByLabel("Cut position", { exact: true })).toHaveValue("12.7");
+  await expect(panel.getByLabel("Cut position", { exact: true })).toHaveValue("5.08");
   await panel.getByRole("button", { name: "Cancel", exact: true }).click();
 });
 

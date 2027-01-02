@@ -27,9 +27,18 @@ export function selectedRows(): ListRow[] {
 export function selectRows(rows: readonly ListRow[]) {
   const layer = rows.findLast((row) => row.kind === "layer");
   if (layer) return selectLayerRange(layer.object, layer.min, layer.max);
+  const state = useApp.getState();
   setTargets(
     rows.flatMap((row) => {
       if (row.kind === "layer") return [];
+      if (row.kind === "part") {
+        const object = state.scene?.objects.find(({ id }) => id === row.object);
+        const instance =
+          state.selectedInstance !== null && state.selectedInstance < (object?.instances.length ?? 0)
+            ? state.selectedInstance
+            : 0;
+        return [{ object: row.object, volume: row.volume, instance }];
+      }
       const { kind: _, ...target } = row;
       return [target];
     }),
