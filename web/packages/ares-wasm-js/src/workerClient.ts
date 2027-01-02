@@ -9,6 +9,8 @@ import type {
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
+  PublishedExportRoute,
+  PublishedMaterialEntry,
   SlicingStatus,
   StlFile,
   StlImportOptions,
@@ -290,4 +292,31 @@ export function stlBatchPayload(files: readonly StlFile[], choices: StlImportOpt
     inputs: files.map(({ bytes }) => bytes.slice()),
     batch: JSON.stringify({ names: files.map(({ name }) => name), ...choices }),
   };
+}
+
+export function publishedExportRequest(
+  sessionId: number,
+  route: PublishedExportRoute<PresetCatalog>,
+  publishedKeys: readonly string[],
+  materialEntries: readonly PublishedMaterialEntry[],
+  pictures?: import("./types.js").PlatePictures,
+) {
+  const payload = {
+    published: JSON.stringify([publishedKeys, materialEntries]),
+    ...(pictures ? { pictures } : {}),
+  };
+  if ("catalog" in route) {
+    return {
+      kind: "platerExportPublished3mfWithProfiles",
+      sessionId,
+      ...presetFields(route.catalog, route.selection, route.options),
+      ...payload,
+    } as const;
+  }
+  return {
+    kind: "platerExportPublished3mf",
+    sessionId,
+    overrides: JSON.stringify(route.overrides),
+    ...payload,
+  } as const;
 }

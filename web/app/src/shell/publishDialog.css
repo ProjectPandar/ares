@@ -1,0 +1,234 @@
+.publish-dialog {
+  width: 530px;
+  height: 530px;
+  max-width: min(1300px, 90vw);
+  max-height: min(850px, 90vh);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.publish-dialog[open] {
+  display: flex;
+}
+
+.publish-head {
+  padding: 14px 16px 4px;
+}
+
+.publish-message {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
+.publish-toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.publish-search-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.publish-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 7px;
+  display: flex;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.publish-search {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 2px 8px 2px 28px;
+  border: 1px solid var(--accent-fill);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.publish-search::placeholder {
+  color: var(--text-dim);
+}
+
+.publish-search:focus::placeholder {
+  color: transparent;
+}
+
+.publish-link,
+.publish-filter {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: var(--accent-fill);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.publish-filter {
+  padding: 2px;
+  color: var(--text-dim);
+}
+
+.publish-chip {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.publish-filter-menu {
+  position: absolute;
+  top: 28px;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+}
+
+.publish-filter-menu button {
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.publish-filter-menu button:hover {
+  background: var(--dialog-muted);
+}
+
+.publish-filter-menu button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.publish-menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+}
+
+.publish-tabs,
+.publish-inner-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.publish-inner-tabs {
+  gap: 14px;
+  padding-top: 6px;
+}
+
+.publish-mixed-tabs {
+  padding-top: 2px;
+}
+
+.publish-outer-tab,
+.publish-inner-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 8px 2px 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.publish-outer-tab.active,
+.publish-inner-tab.active {
+  border-bottom-color: var(--accent-fill);
+  color: var(--text);
+}
+
+.publish-dot {
+  width: 6px;
+  height: 6px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: var(--accent-fill);
+}
+
+.publish-variant-switch {
+  display: flex;
+  align-self: center;
+  justify-content: center;
+  margin: 6px auto 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.publish-switch-option {
+  min-width: 120px;
+  padding: 6px 14px;
+  border: 0;
+  background: var(--dialog-muted);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.publish-switch-option.active {
+  background: var(--accent-fill);
+  color: var(--accent-text);
+}
+
+.publish-slot-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: #d9d9d9;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-shadow: 0 0 2px rgb(0 0 0 / 80%);
+}

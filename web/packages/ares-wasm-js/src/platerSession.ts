@@ -28,8 +28,10 @@ import type {
   LayerHeightProfileEditResult,
   LayOnFacePlane,
   LayerHeightProfileSettings,
+  OpenedPresets,
   OptionMap,
   ParsedPresetBundle,
+  PublishedOpenReport,
   PlateImexModes,
   PlateImexModesSettings,
   PlaterLayout,
@@ -58,6 +60,19 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   async currentProfiles(overrides: Record<string, string | string[]> = {}): Promise<ParsedPresetBundle> {
     const request = worker.platerOverridesRequest("platerCurrentProfiles", this.sessionId, overrides);
     return (await this.request(request)) as ParsedPresetBundle;
+  }
+
+  /** The presets selected when a project opened, or null for a non-project session. */
+  async openedPresets(): Promise<OpenedPresets | null> {
+    return (await this.request({ kind: "platerOpenedPresets", sessionId: this.sessionId })) as OpenedPresets | null;
+  }
+
+  /** The opened published-project report, or null for an ordinary project. */
+  async publishedOpen(): Promise<PublishedOpenReport | null> {
+    return (await this.request({
+      kind: "platerPublishedOpen",
+      sessionId: this.sessionId,
+    })) as PublishedOpenReport | null;
   }
 
   /** The IDEX/IQEX plate modes from the edited presets or option overrides. */

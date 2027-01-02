@@ -51,6 +51,8 @@ import { RenameDialog } from "./RenameDialog";
 import { PlateNameDialog } from "./PlateNameDialog";
 import { CloseProjectDialog, SaveProjectAsDialog } from "./ProjectDialogs";
 import { ExportPresetBundleDialog } from "./ExportPresetBundleDialog";
+import { PublishDialog } from "./PublishDialogHost";
+import { PublishErrorDialog } from "./PublishErrorDialog";
 import { FileArchiveDialog } from "./FileArchiveDialog";
 import { ProjectDropDialog } from "./ProjectDropDialog";
 import { TabBar, TitleBar } from "./TopBar";
@@ -207,6 +209,8 @@ export function Shell() {
       </main>
       <CloseProjectDialog />
       <SaveProjectAsDialog />
+      <PublishDialog />
+      <PublishErrorDialog />
       {pendingImportFile && (
         <ProjectDropDialog
           key={pendingImportFile.name}

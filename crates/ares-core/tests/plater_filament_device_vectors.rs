@@ -108,9 +108,18 @@ async fn editing_physical_slots_keeps_whole_device_vectors_with_their_presets() 
         overrides: &ConfigOverrides::default(),
         placement: Placement::None,
     };
-    let mut session = PlaterSession::load_with_profiles(project(), request)
-        .await
-        .unwrap();
+    let imported = ares_core::import_three_mf(
+        project(),
+        ares_core::LoadStrategy::LOAD_MODEL
+            | ares_core::LoadStrategy::LOAD_CONFIG
+            | ares_core::LoadStrategy::LOAD_AUXILIARY,
+        request,
+    )
+    .await
+    .unwrap();
+    let mut session =
+        PlaterSession::from_import_with_presets(imported, "two-materials.3mf", &catalog, &[])
+            .unwrap();
     assert_eq!(
         emitted_temperatures(&mut session, request).await,
         "35,37,41,43,47"
@@ -140,9 +149,18 @@ async fn reopening_a_project_saved_with_its_presets_keeps_only_surviving_filamen
         overrides: &ConfigOverrides::default(),
         placement: Placement::None,
     };
-    let mut session = PlaterSession::load_with_profiles(project(), GuiProfileSliceRequest(request))
-        .await
-        .unwrap();
+    let imported = ares_core::import_three_mf(
+        project(),
+        ares_core::LoadStrategy::LOAD_MODEL
+            | ares_core::LoadStrategy::LOAD_CONFIG
+            | ares_core::LoadStrategy::LOAD_AUXILIARY,
+        request,
+    )
+    .await
+    .unwrap();
+    let mut session =
+        PlaterSession::from_import_with_presets(imported, "two-materials.3mf", &catalog, &[])
+            .unwrap();
     let before = session.filament_slots();
     assert_eq!(before.slots.len(), 2);
     assert_eq!(before.slots[0].preset, "First PLA");

@@ -38,6 +38,7 @@ pub struct ThreeMfImportInfo {
     pub effective_strategy: ThreeMfImportDecision,
     pub message: Option<&'static str>,
     pub preset_warning: Option<ProjectPresetWarning>,
+    pub config_substitutions: Vec<crate::ConfigSubstitution>,
 }
 
 #[derive(Debug)]
@@ -45,6 +46,7 @@ pub struct ThreeMfImport {
     pub model: Project,
     pub info: ThreeMfImportInfo,
     pub(crate) auxiliary: Vec<(String, Vec<u8>)>,
+    pub published: Option<crate::project::load::PublishedConfig>,
 }
 
 /// Import a 3MF archive using Native request bits and project or current presets.
@@ -184,6 +186,7 @@ impl ArchiveIdentity {
             },
             message,
             preset_warning: None,
+            config_substitutions: Vec::new(),
         }
     }
 }

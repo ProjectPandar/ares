@@ -67,7 +67,7 @@ async fn open(catalog: &str) -> Result<PlaterSession, SliceError> {
         },
     )
     .await?;
-    PlaterSession::from_import_with_presets(imported, "four-x1c.3mf", catalog)
+    PlaterSession::from_import_with_presets(imported, "four-x1c.3mf", catalog, &[])
 }
 
 #[tokio::test]

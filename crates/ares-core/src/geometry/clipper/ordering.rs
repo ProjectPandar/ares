@@ -2,7 +2,7 @@ mod gcc;
 mod heap;
 mod stable;
 mod unordered_map;
-pub(crate) use gcc::fixed_gcc_sort_by;
+pub(crate) use gcc::{fixed_gcc_partial_sort_by, fixed_gcc_sort_by};
 use heap::{make_heap, sort_heap};
 pub(crate) use stable::stable_sort_by;
 pub(crate) use unordered_map::{GccHashKey, GccHashMap, GccIntHashMap};

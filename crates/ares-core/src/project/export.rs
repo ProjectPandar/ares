@@ -8,6 +8,7 @@ mod package;
 pub(crate) use package::json_bed_type;
 use package::{EffectivePlate, SavedPlate};
 mod project_settings;
+mod published;
 mod saved_assets;
 mod saved_presets;
 mod scene;
@@ -23,6 +24,8 @@ pub use assemble::{
     AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest,
     export_assembled_project_3mf, export_cli_assemble_3mf,
 };
+pub use published::{PublishedExport, is_published_3mf_archive};
+pub(crate) use published::{PublishedExportRequest, export_published_3mf};
 pub(crate) use saved_assets::archive_auxiliaries;
 pub(crate) use saved_presets::sliced_plate_instances;
 pub use saved_presets::{CliUnsliced3mf, SavedExportOptions};
@@ -166,8 +169,14 @@ fn write_package(
         project_presets,
         cut_information,
     ): PackageMetadata<'_>,
-    (scene, skip_model, split_model): (Option<&scene::SceneLayout<'_>>, bool, bool),
+    (scene, skip_model, split_model, mode): (
+        Option<&scene::SceneLayout<'_>>,
+        bool,
+        bool,
+        ProjectExportMode<'_>,
+    ),
 ) -> Result<Vec<u8>, SliceError> {
+    let minimal_published = matches!(mode, ProjectExportMode::Published(_));
     let sharing = sliced
         .as_mut()
         .and_then(|s| s.mesh_resources.take())
@@ -235,7 +244,7 @@ fn write_package(
             loaded_metadata,
             &cover_targets,
             &model_metadata,
-            split_model,
+            (split_model, minimal_published),
         )
         .into_bytes(),
     ));
@@ -249,7 +258,7 @@ fn write_package(
         entries.extend(model_objects.iter().map(|object| {
             (
                 object.path.clone(),
-                xml::mesh_model(object, &model_metadata).into_bytes(),
+                xml::mesh_model(object, &model_metadata, minimal_published).into_bytes(),
             )
         }));
     }
@@ -262,8 +271,15 @@ fn write_package(
     entries.extend(custom_member);
     // bbs_3mf.cpp:6749: the custom G-codes go in before the project settings.
     entries.extend(scene.and_then(scene::SceneLayout::custom_gcodes));
-    entries.push((SETTINGS.to_owned(), settings));
+    if !minimal_published {
+        entries.push((SETTINGS.to_owned(), settings));
+    }
     let mut preset_counts = [0usize; 3];
+    let project_presets = if minimal_published {
+        Vec::new()
+    } else {
+        project_presets
+    };
     for preset in project_presets {
         let (prefix, slot) = match preset.kind {
             crate::project::ProjectPresetKind::Print => ("process_settings", &mut preset_counts[0]),

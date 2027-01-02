@@ -4,6 +4,7 @@ import type { SettingsSearchMatch } from "./settingsSearch.js";
 import type { ProcessExtruderSwitch, ProcessExtruderSwitchInput } from "./extruderSwitch.js";
 import type { NozzleCountState } from "./nozzleCount.js";
 import type { PurgeModeState } from "./purgeMode.js";
+import type { GradientPreview, PublishKeyLists } from "./publish.js";
 import type { ConfigValue, OptionMap, OptionScopes } from "./types.js";
 import { type ViewerChannel, ViewerMethods } from "./viewerMethods.js";
 
@@ -19,6 +20,16 @@ export class ConfigMethods extends ViewerMethods {
   /** `PrintConfigDef` option metadata (labels, units, enums, ranges, modes) for settings UIs. */
   printConfigDef(): Promise<PrintConfigDef> {
     return this.#client.call({ kind: "printConfigDef" });
+  }
+
+  /** The Publish dialog's allowlist, denylist, mixed keys and full-publish keys from the core. */
+  publishKeyLists(): Promise<PublishKeyLists> {
+    return this.#client.call({ kind: "publishKeyLists" });
+  }
+
+  /** The Publish dialog's gradient preview: anchors and 257 samples from the core. */
+  mixedGradientPreview(range: string, curve: string): Promise<GradientPreview> {
+    return this.#client.call({ kind: "mixedGradientPreview", range, curve });
   }
 
   /** GUI settings search (Search.cpp/fts_fuzzy_match.h) over the catalog JSON built from config defs + layouts. */

@@ -375,7 +375,12 @@ impl CliSavedSlicedProject<'_> {
                 project_presets,
                 model.cut_information,
             ),
-            (None, false, true),
+            (
+                None,
+                false,
+                true,
+                crate::project::export::ProjectExportMode::Project,
+            ),
         )
         .map_err(Into::into)
     }

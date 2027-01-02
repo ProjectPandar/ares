@@ -1,6 +1,7 @@
 use super::Project;
+use crate::options::mixed_gradient::gradient_reversed;
 use crate::project::raw_settings::RawConfigValue;
-use crate::{FilamentSlot, FilamentSlotState, MixedSlots};
+use crate::{FilamentSlot, FilamentSlotState, MixedSlots, mixed_gradient_ramp};
 
 impl Project {
     /// The slots `PresetBundle::export_selections` stores (`PresetBundle.cpp:4485-4560`), with the
@@ -94,6 +95,18 @@ impl Project {
             .documents
             .project_settings_raw
             .get("filament_mixed_gradient");
+        let gradient_ranges = self
+            .documents
+            .project_settings_raw
+            .get("filament_mixed_gradient_range");
+        let gradient_curves = self
+            .documents
+            .project_settings_raw
+            .get("filament_mixed_gradient_curve");
+        let gradient_per_parts = self
+            .documents
+            .project_settings_raw
+            .get("filament_mixed_gradient_per_part");
         settings
             .filament
             .gcode
@@ -110,20 +123,46 @@ impl Project {
                 };
                 let is_mixed = flag(flags);
                 let (colours, gradient) = self.slot_colours(index, colour);
+                let mixed_gradient = is_mixed && flag(gradients);
+                let mixed_gradient_range = gradient_ranges
+                    .filter(|_| is_mixed)
+                    .and_then(|values| values.element(index))
+                    .and_then(RawConfigValue::token)
+                    .unwrap_or_default();
+                let mixed_gradient_curve = gradient_curves
+                    .filter(|_| is_mixed)
+                    .and_then(|values| values.element(index))
+                    .and_then(RawConfigValue::token)
+                    .unwrap_or_default();
+                let components = components
+                    .filter(|_| is_mixed)
+                    .and_then(|values| values.element(index))
+                    .and_then(RawConfigValue::token)
+                    .as_deref()
+                    .map(parse_mixed_components)
+                    .unwrap_or_default();
+                let mixed_gradient_reversed =
+                    mixed_gradient && gradient_reversed(&mixed_gradient_range);
+                let gradient_ramp = mixed_gradient_ramp(
+                    mixed_gradient,
+                    &components,
+                    &settings.filament.gcode.filament_colour.0,
+                    &mixed_gradient_range,
+                    &mixed_gradient_curve,
+                );
                 FilamentSlot {
                     preset: names.get(index).cloned().unwrap_or_default(),
                     colour: colour.clone(),
                     colours,
                     gradient,
                     is_mixed,
-                    mixed_gradient: is_mixed && flag(gradients),
-                    components: components
-                        .filter(|_| is_mixed)
-                        .and_then(|values| values.element(index))
-                        .and_then(RawConfigValue::token)
-                        .as_deref()
-                        .map(parse_mixed_components)
-                        .unwrap_or_default(),
+                    mixed_gradient,
+                    mixed_gradient_range,
+                    mixed_gradient_curve,
+                    mixed_gradient_per_part: is_mixed && flag(gradient_per_parts),
+                    mixed_gradient_reversed,
+                    gradient_ramp,
+                    components,
                     percentages: ratios
                         .filter(|_| is_mixed)
                         .and_then(|values| values.element(index))

@@ -67,6 +67,14 @@ export class PresetCatalogBase {
     })) as PresetExportArchive[];
   }
 
+  async publishSettingIds(names: readonly string[]): Promise<string[]> {
+    return (await this.call({
+      kind: "catalogPublishSettingIds",
+      catalogId: this.catalogId,
+      names: [...names],
+    })) as string[];
+  }
+
   async presetConfig(kind: PresetKind, name: string): Promise<OptionMap> {
     return (await this.call({
       kind: "catalogPresetConfig",

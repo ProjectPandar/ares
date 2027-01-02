@@ -4,8 +4,10 @@ use std::io::{Cursor, Read};
 
 use ares_core::{
     Clipboard, ConfigOverrides, CutDowel, CutDowelShape, FilamentTarget, PlaterSession,
-    ProjectVolumeType, SliceError, StlFile, StlImportOptions,
+    ProjectVolumeType, SliceError,
 };
+
+use crate::stl_session::load_default_session;
 
 /// Two 50 x 14 x 12 prisms at (80, 50, 6) and (200, 80, 6) on a 270 x 270 bed.
 const TWO_OBJECTS: &[u8] =
@@ -275,24 +277,8 @@ fn filament_applies_after_each_member_sort() {
 
 #[test]
 fn a_single_part_keeps_its_own_extruder_when_its_object_has_none() {
-    let files = [
-        StlFile {
-            name: "first.stl",
-            bytes: CUBE_STL,
-        },
-        StlFile {
-            name: "second.stl",
-            bytes: CUBE_STL,
-        },
-    ];
-    let mut session = PlaterSession::load_stl_files(
-        &files,
-        StlImportOptions {
-            as_multipart: false,
-            auto_drop: true,
-        },
-    )
-    .unwrap();
+    let files = [("first.stl", CUBE_STL), ("second.stl", CUBE_STL)];
+    let mut session = load_default_session(&files, false, true).unwrap();
     let object = &session.project().objects()[0];
     assert_eq!(object.filament(), None);
     let part = FilamentTarget {

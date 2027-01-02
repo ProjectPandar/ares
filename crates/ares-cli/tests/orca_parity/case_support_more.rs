@@ -120,6 +120,34 @@ mod cli_second_differences;
 mod cli_sequential_clearance_order;
 #[path = "cli_slicing_error_warnings.rs"]
 mod cli_slicing_error_warnings;
+#[path = "mixed_open_colour.rs"]
+mod mixed_open_colour;
+#[path = "published_cli.rs"]
+mod published_cli;
+#[path = "published_load.rs"]
+mod published_load;
+#[path = "published_materials.rs"]
+mod published_materials;
+#[path = "published_materials_rest.rs"]
+mod published_materials_rest;
+#[path = "published_metadata_xml.rs"]
+mod published_metadata_xml;
+#[path = "published_overlay.rs"]
+mod published_overlay;
+#[path = "published_overlay_fixture.rs"]
+mod published_overlay_fixture;
+#[path = "published_overlay_support.rs"]
+mod published_overlay_support;
+#[path = "published_visibility.rs"]
+mod published_visibility;
+#[path = "published_visibility_more.rs"]
+mod published_visibility_more;
+#[path = "published_window.rs"]
+mod published_window;
+#[path = "published_writer.rs"]
+mod published_writer;
+#[path = "published_writer_open.rs"]
+mod published_writer_open;
 #[path = "timelapse_picker_hole_edge.rs"]
 mod timelapse_picker_hole_edge;
 

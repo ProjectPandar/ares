@@ -4,7 +4,7 @@ mod measured;
 mod model;
 
 /// `parse_hex` (`FilamentMixer.cpp:100-108`): `#%02x%02x%02x` of a string of seven or more characters.
-fn parse_hex(hex: &str) -> Option<[u8; 3]> {
+pub(crate) fn parse_hex(hex: &str) -> Option<[u8; 3]> {
     let digits = hex.strip_prefix('#')?.get(..6)?;
     let channel = |index: usize| u8::from_str_radix(&digits[2 * index..2 * index + 2], 16).ok();
     Some([channel(0)?, channel(1)?, channel(2)?])
@@ -14,15 +14,24 @@ fn format_hex([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 
-/// `blend_color_multi` (`FilamentMixer.cpp:124-170`) of two colours: the measured table's colour, else the
+/// `blend_color_multi` (`FilamentMixer.cpp:124-170`): the measured table's colour, else the
 /// polynomial blend accumulated pairwise. A colour that does not parse is 128,128,128.
-pub(crate) fn blend_color_multi(colours: [&str; 2], weights: [i32; 2]) -> String {
-    if let Some(measured) = measured::lookup_measured_blend_color(colours, weights) {
+pub(crate) fn blend_color_multi(colours: &[&str], weights: &[i32]) -> String {
+    if colours.len() >= 2
+        && colours.len() == weights.len()
+        && let Some(measured) = measured::lookup_measured_blend_color(colours, weights)
+    {
         return measured;
+    }
+    if colours.is_empty() {
+        return "#000000".to_owned();
+    }
+    if colours.len() == 1 {
+        return format_hex(parse_hex(colours[0]).unwrap_or([128; 3]));
     }
     let mut rgb = [128; 3];
     let mut accumulated = 0;
-    for (colour, weight) in colours.into_iter().zip(weights) {
+    for (colour, &weight) in colours.iter().zip(weights) {
         if weight <= 0 {
             continue;
         }

@@ -78,13 +78,14 @@ function withExternalName(profile: ImportedPreset, name: string): ImportedPreset
 export async function currentThreeMfRequest() {
   const state = useApp.getState();
   let currentCatalog: string | undefined;
+  let externalProfiles: ImportedPreset[] = [];
   let selection: ProfileSelection | null = null;
   const current = state.presetSelection;
   const [catalogHandle, overrides] = await Promise.all([presetCatalog(), overrideTokens(state.overrides)]);
   if (current?.process && current.filaments.length > 0 && current.filaments.every(Boolean)) {
     selection = { machine: current.printer, process: current.process, filaments: current.filaments };
   } else if (!current && state.plater && state.file) {
-    const bundle = await state.plater.currentProfiles(overrides);
+    const bundle = await state.plater.currentProfiles();
     const machine = bundle.profiles.find(({ type }) => type === "machine")!;
     const process = bundle.profiles.find(({ type }) => type === "process")!;
     const filaments = bundle.profiles.filter(({ type }) => type === "filament");
@@ -119,11 +120,13 @@ export async function currentThreeMfRequest() {
       }
       // Plater::load_project resets the old project presets before selecting the incoming file's.
       // The auxiliary presets only supply geometry imports with the current settings.
-      if (freshProfiles.length > 0)
+      if (freshProfiles.length > 0) {
+        externalProfiles = freshProfiles;
         currentCatalog = JSON.stringify({
           ...catalog,
           imports: [...catalog.imports, { ...bundle, profiles: freshProfiles }],
         });
+      }
       selection = {
         machine: selectedNames.get(profileKey(machine)) ?? (machine.name as string),
         process: selectedNames.get(profileKey(process)) ?? (process.name as string),
@@ -131,18 +134,24 @@ export async function currentThreeMfRequest() {
       };
     }
   }
-  return { catalogHandle, overrides, selection, currentCatalog };
+  return { catalogHandle, overrides, selection, currentCatalog, externalProfiles };
 }
 
 export async function importThreeMf(bytes: Uint8Array, filename: string, strategy: number) {
-  const { catalogHandle, overrides, selection, currentCatalog } = await currentThreeMfRequest();
-  return slicer.importThreeMf(
+  const { catalogHandle, overrides, selection, currentCatalog, externalProfiles } = await currentThreeMfRequest();
+  const imported = await slicer.importThreeMf(
     bytes,
     filename,
     strategy,
     catalogHandle,
     selection,
-    { seed: 0, overrides, placement: "none" },
+    {
+      seed: 0,
+      overrides,
+      placement: "none",
+      installed_filaments: [...useApp.getState().installedFilaments],
+    },
     currentCatalog,
   );
+  return { ...imported, externalProfiles };
 }

@@ -6,7 +6,20 @@ use crate::{
     project::raw_settings::ProjectSettingsRaw,
 };
 
-pub(in crate::profiles::project_selection) fn load_config(
+pub(in crate::profiles) fn filament_id(
+    catalog: &Catalog,
+    position: usize,
+) -> Result<String, SliceError> {
+    let mut id = String::new();
+    for layer in catalog.resolved_layers(position)? {
+        if let Some(value) = layer.fields.get("filament_id") {
+            id = value.token().unwrap_or_default();
+        }
+    }
+    Ok(id)
+}
+
+pub(in crate::profiles) fn load_config(
     catalog: &Catalog,
     kind: ProfileKind,
     position: usize,
@@ -31,6 +44,7 @@ pub(in crate::profiles::project_selection) fn load_config(
             "inherits",
             catalog.leaf_inherits(position).unwrap_or_default(),
         );
+        super::super::super::preset_normalization::normalize(&mut config.0, kind)?;
         return Ok((config, filament_id));
     }
     let allowed: std::collections::BTreeSet<String> =

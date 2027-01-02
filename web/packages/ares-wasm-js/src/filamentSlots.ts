@@ -12,6 +12,16 @@ export interface FilamentSlots {
     isMixed: boolean;
     /** A mixed slot's `filament_mixed_gradient`. */
     mixedGradient: boolean;
+    /** A mixed slot's `filament_mixed_gradient_range`. */
+    mixedGradientRange: string;
+    /** A mixed slot's `filament_mixed_gradient_curve`. */
+    mixedGradientCurve: string;
+    /** A mixed slot's `filament_mixed_gradient_per_part`. */
+    mixedGradientPerPart: boolean;
+    /** A gradient slot's component order reverses when the range's end is not below its start. */
+    mixedGradientReversed: boolean;
+    /** A mixed gradient slot's vertical fade, bottom-to-top. */
+    gradientRamp: string[];
     components: number[];
     percentages: number[];
   }[];

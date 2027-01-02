@@ -165,10 +165,6 @@ describe("app state undo/redo, session import, catalog, and split lifecycle", ()
       setProcessOverride: () => undefined,
     }));
     mock.module("../app/src/state/engineRecovery.ts", () => ({ recoverSession: async () => undefined }));
-    mock.module("../app/src/state/stlSession.ts", () => ({
-      stlSessionOpened: () => Promise.resolve(),
-      rememberOpenedModelSession: () => undefined,
-    }));
     mock.module("../app/src/state/threeMfImport.ts", () => ({
       importThreeMf: async () => null,
       currentThreeMfRequest: async () => ({ selection: null }),

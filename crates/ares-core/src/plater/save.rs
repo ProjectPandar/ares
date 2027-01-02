@@ -242,9 +242,12 @@ impl PlaterSession {
         overrides: &ConfigOverrides,
         work: impl FnOnce(&Project) -> Result<T, SliceError>,
     ) -> Result<T, SliceError> {
-        let (mut project, _) =
-            self.source()
-                .load(overrides, None, None, (false, false, None, ""))?;
+        let (mut project, _) = self.source().load(
+            overrides,
+            None,
+            None,
+            (false, false, None, &self.source_filename),
+        )?;
         project.apply_purge_mode(self.purge_mode);
         project.apply_nozzle_stats(
             self.nozzle_stats
@@ -297,6 +300,55 @@ impl PlaterSession {
                         .map(super::nozzle_stats::NozzleStats::wire),
                 );
                 work(&project)
+            },
+        )
+    }
+}
+
+impl PlaterSession {
+    /// `Plater::export_published_3mf` (`Plater.cpp:19816-19986`): writes a
+    /// `MinimalPublished` archive from the session's current full config.
+    pub fn export_published_3mf(
+        &self,
+        overrides: &ConfigOverrides,
+        published_keys: &[String],
+        material_entries: &[crate::PublishedMaterialEntry],
+        pictures: Option<&PlatePictures>,
+    ) -> Result<crate::PublishedExport, SliceError> {
+        self.with_session_project(overrides, |project| {
+            self.export_published_project(project, published_keys, material_entries, pictures)
+        })
+    }
+
+    /// Published export composed from the selected presets, as Save Project with profiles.
+    pub fn export_published_3mf_with_profiles<'a>(
+        &self,
+        request: impl ProfileRequest<'a>,
+        published_keys: &[String],
+        material_entries: &[crate::PublishedMaterialEntry],
+        pictures: Option<&PlatePictures>,
+    ) -> Result<crate::PublishedExport, SliceError> {
+        self.with_profile_project(request, |project| {
+            self.export_published_project(project, published_keys, material_entries, pictures)
+        })
+    }
+
+    fn export_published_project(
+        &self,
+        project: &Project,
+        published_keys: &[String],
+        material_entries: &[crate::PublishedMaterialEntry],
+        pictures: Option<&PlatePictures>,
+    ) -> Result<crate::PublishedExport, SliceError> {
+        let raw = self.window_project_settings(project.documents().project_settings_raw.clone())?;
+        crate::project::export::export_published_3mf(
+            crate::project::export::PublishedExportRequest {
+                project,
+                raw: &raw,
+                published_keys,
+                material_entries,
+                auxiliary: self.auxiliary(),
+                pictures,
             },
         )
     }

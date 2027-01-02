@@ -94,8 +94,13 @@ export function MixedFilaments({
       ) : (
         <section className="mixed-filaments" aria-labelledby="mixed-filaments-title">
           <h3 id="mixed-filaments-title">Mixed Filament</h3>
-          {mixed.map(({ index, components, percentages, mixedGradient }) => {
+          {mixed.map(({ index, components, percentages, mixedGradient, mixedGradientReversed }) => {
             const editable = !disabled && !mixedGradient && components.length === 2;
+            // A gradient row draws [from] → [to] in the range's direction (`Plater.cpp:4596-4720`).
+            const reversed = mixedGradient && mixedGradientReversed && components.length === 2;
+            const shownComponents = reversed ? [components[1]!, components[0]!] : components;
+            const shownPercentages = reversed ? [percentages[1], percentages[0]] : percentages;
+            const separator = mixedGradient ? " → " : " + ";
             // A ratio count other than the components' resets to an even split (Plater.cpp:5228-5238).
             const ratios = percentages.length === 2 ? percentages : [50, 50];
             const open = () =>
@@ -118,19 +123,19 @@ export function MixedFilaments({
                 <button
                   type="button"
                   className="mixed-filament-components"
-                  title={components
-                    .map((component, position) => `${component} (${percentages[position] ?? 0}%)`)
-                    .join(" + ")}
+                  title={shownComponents
+                    .map((component, position) => `${component} (${shownPercentages[position] ?? 0}%)`)
+                    .join(separator)}
                   disabled={!editable}
                   onClick={open}
                 >
-                  {components.map((component, position) => (
+                  {shownComponents.map((component, position) => (
                     <Fragment key={position}>
-                      {position > 0 && " + "}
+                      {position > 0 && separator}
                       <span className="filament-swatch" style={swatchStyle(swatches[component - 1])}>
                         {component}
                       </span>
-                      {` ${percentages[position] ?? 0}%`}
+                      {!mixedGradient && ` ${shownPercentages[position] ?? 0}%`}
                     </Fragment>
                   ))}
                 </button>
@@ -146,6 +151,7 @@ export function MixedFilaments({
             title={dialog === "add" ? "Add Mixed Filament" : "Edit Mixed Filament"}
             physical={physical}
             initial={dialog === "add" ? undefined : dialog.initial}
+            preview={dialog === "add" ? undefined : swatches[dialog.slot - 1]}
             onOk={({ components, ratios }) =>
               edit(
                 dialog === "add"

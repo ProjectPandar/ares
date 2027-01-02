@@ -712,3 +712,61 @@ export interface SectionCut {
   matrix: number[];
   islands: SectionIsland[];
 }
+
+/** How the published export is composed: as `saveProject` with `overrides`, or as `saveProjectWithProfiles`. */
+export type PublishedExportRoute<Catalog = number> = FlushingVolumesRoute<Catalog>;
+
+/** Options of one 3MF import; `installed_filaments` is an import argument, not a slice option. */
+export interface ImportThreeMfOptions extends ProfileSliceOptions {
+  /** Installed filament names passed to a published-project open (`PresetBundle::load_installed_filaments`). */
+  installed_filaments?: string[];
+}
+
+export type OpenedPresetValue = string | (string | null)[];
+export interface OpenedPreset {
+  name: string;
+  dirty: boolean;
+  dirty_options: string[];
+  values: Record<string, OpenedPresetValue>;
+  origin: "system" | "project_embedded" | "external" | "user";
+  inherits: string | null;
+  colour: string | null;
+  compatible: boolean;
+}
+export interface OpenedPresetDocument {
+  kind: "machine" | "process" | "filament";
+  name: string;
+  origin: "system" | "project_embedded" | "external" | "user";
+  document: string;
+}
+export interface OpenedPresets {
+  printer: OpenedPreset;
+  process: OpenedPreset;
+  filaments: OpenedPreset[];
+  project_presets: { name: string; kind: "machine" | "process" | "filament"; parent: string | null }[];
+  documents: OpenedPresetDocument[];
+}
+export interface PublishedMaterialEntry {
+  filament_type: string;
+  filament_vendor: string;
+  filament_id: string;
+  setting_id: string;
+  preset_name: string;
+  slot: number;
+  keys: string[];
+  full: boolean;
+  full_keys: string[];
+  publish_type: boolean;
+  publish_type_value: string;
+  publish_color: boolean;
+  color: string;
+}
+export interface PublishedOpenReport {
+  pending_published_keys: string[];
+  pending_material_keys: PublishedMaterialEntry[];
+  pending_legacy_process: boolean;
+  skipped_keys: string[];
+  material_replacements: string[];
+  mixed_slot_relocations: Record<string, number>;
+  notifications: string[];
+}

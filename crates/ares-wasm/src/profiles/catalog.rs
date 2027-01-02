@@ -191,6 +191,16 @@ impl PresetCatalog {
         serde_json::to_string(&config).map_err(|error| JsValue::from_str(&error.to_string()))
     }
 
+    /// `setting_id` of each filament preset, for the Publish dialog's material entries.
+    #[wasm_bindgen(js_name = publishSettingIds)]
+    pub fn publish_setting_ids(&self, names_json: String) -> Result<String, JsValue> {
+        let names: Vec<String> = serde_json::from_str(&names_json)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let ids = ares_core::publish_setting_ids(self.catalog_json(), &names)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        serde_json::to_string(&ids).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     #[wasm_bindgen(js_name = presetNameTaken)]
     pub fn preset_name_taken(&self, kind: &str, name: &str) -> Result<bool, JsValue> {
         ares_core::preset_name_taken(self.catalog_json(), kind, name)

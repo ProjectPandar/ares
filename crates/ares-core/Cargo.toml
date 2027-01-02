@@ -146,3 +146,11 @@ path = "tests/cut_section.rs"
 [[test]]
 name = "custom_gcode"
 path = "tests/custom_gcode.rs"
+
+[[test]]
+name = "mixed_gradient_preview"
+path = "tests/mixed_gradient_preview.rs"
+
+[[test]]
+name = "mixed_gradient_ramp"
+path = "tests/mixed_gradient_ramp.rs"

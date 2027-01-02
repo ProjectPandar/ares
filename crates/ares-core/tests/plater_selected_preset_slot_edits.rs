@@ -76,10 +76,9 @@ async fn slot_edits_reach_save_project_and_the_dialog_over_explicitly_selected_p
         overrides: &overrides,
         placement: Placement::Center,
     });
-    // One STL opens as the web opens it (`createPlaterSessionWithProfiles`).
-    let mut session = PlaterSession::load_with_profiles(CUBE.to_vec(), request)
-        .await
-        .unwrap();
+    // One STL opens through the model-file profile path.
+    let loaded = ares_core::read_model_file("cube10.stl", CUBE).unwrap();
+    let mut session = PlaterSession::load_loaded_model_with_profiles(&loaded, request).unwrap();
     assert_eq!(
         session
             .flushing_volumes_with_profiles(request)

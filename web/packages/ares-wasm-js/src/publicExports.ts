@@ -54,6 +54,7 @@ export type * from "./configRules.js";
 export type { NozzleCountDialog, NozzleCountState, NozzleVolumeType } from "./nozzleCount.js";
 export type { PurgeMode, PurgeModeState } from "./purgeMode.js";
 export type * from "./bedShape.js";
+export type * from "./publish.js";
 export type * from "./configDef.js";
 export type * from "./settingsSearch.js";
 export type * from "./bedAssets.js";

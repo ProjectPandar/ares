@@ -104,6 +104,7 @@ export type WorkerRequest =
       bedType: string;
     }
   | { id: number; kind: "catalogPresetExportChoices"; catalogId: number }
+  | { id: number; kind: "catalogPublishSettingIds"; catalogId: number; names: string[] }
   | {
       id: number;
       kind: "catalogExportPresetBundle";
@@ -147,6 +148,7 @@ export type WorkerRequest =
       currentCatalog?: string;
       selection: string;
       options: string;
+      installed_filaments?: string[];
     }
   | {
       id: number;
@@ -251,6 +253,8 @@ export type WorkerRequest =
       options: string;
     }
   | { id: number; kind: "platerScene"; sessionId: number }
+  | { id: number; kind: "platerPublishedOpen"; sessionId: number }
+  | { id: number; kind: "platerOpenedPresets"; sessionId: number }
   | {
       id: number;
       kind: "platerSelectionGeometry";
@@ -418,6 +422,24 @@ export type WorkerRequest =
     }
   | {
       id: number;
+      kind: "platerExportPublished3mf";
+      sessionId: number;
+      overrides: string;
+      published: string;
+      pictures?: PlatePictures;
+    }
+  | {
+      id: number;
+      kind: "platerExportPublished3mfWithProfiles";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+      options: string;
+      published: string;
+      pictures?: PlatePictures;
+    }
+  | {
+      id: number;
       kind: "platerExportStl";
       sessionId: number;
       targetsJson: string | null;
@@ -456,6 +478,7 @@ export type WorkerRequest =
       gcodes: Uint8Array[];
       pictures?: PlatePictures;
     }
+  | { id: number; kind: "platerPublishUsedFilamentSlots"; sessionId: number }
   | { id: number; kind: "platerPreview"; sessionId: number; plate: number }
   | {
       id: number;

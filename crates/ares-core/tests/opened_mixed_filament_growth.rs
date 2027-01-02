@@ -168,7 +168,7 @@ async fn opened_mixed_names(pla_density: &str) -> (Vec<String>, Value, Value, St
     .await
     .unwrap();
     let mut session =
-        PlaterSession::from_import_with_presets(imported, "mixed.3mf", &catalog).unwrap();
+        PlaterSession::from_import_with_presets(imported, "mixed.3mf", &catalog, &[]).unwrap();
     let selection = session
         .project()
         .preset_selection()

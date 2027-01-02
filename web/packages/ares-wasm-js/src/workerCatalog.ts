@@ -1,4 +1,4 @@
-import { PresetCatalog } from "./wasm/ares_wasm.js";
+import { PresetCatalog, mixedGradientPreview, publishKeyLists } from "./wasm/ares_wasm.js";
 import type { WorkerRequest } from "./protocol.js";
 
 /** Cached handle for the most recent raw `catalogJson` string caller (reused across repeated calls). */
@@ -25,6 +25,9 @@ export type CatalogRequest = Extract<
   WorkerRequest,
   {
     kind:
+      | "publishKeyLists"
+      | "mixedGradientPreview"
+      | "catalogPublishSettingIds"
       | "catalogCreate"
       | "catalogAddVendor"
       | "catalogAddImport"
@@ -86,6 +89,9 @@ export function handleCatalog(
   request: CatalogRequest,
   catalogs: Map<number, PresetCatalog>,
 ): [unknown, Transferable[]] {
+  if (request.kind === "publishKeyLists") return [JSON.parse(publishKeyLists()), []];
+  if (request.kind === "mixedGradientPreview")
+    return [JSON.parse(mixedGradientPreview(request.range, request.curve)), []];
   if (request.kind === "catalogCreate") {
     catalogs.get(request.catalogId)?.free();
     catalogs.set(request.catalogId, new PresetCatalog());
@@ -98,6 +104,8 @@ export function handleCatalog(
   }
   const catalog = catalogFor(request.catalogId, catalogs);
   switch (request.kind) {
+    case "catalogPublishSettingIds":
+      return [JSON.parse(catalog.publishSettingIds(JSON.stringify(request.names))), []];
     case "catalogAddVendor":
       catalog.addVendor(request.input);
       return [undefined, []];

@@ -15,6 +15,8 @@ import type {
   OptionScopes,
   ParsedPresetBundle,
   ProjectPresetWarning,
+  PublishedMaterialEntry,
+  PublishedOpenReport,
   SliceResult,
   PlaterSession,
   SpiralVaseNotice,
@@ -54,6 +56,12 @@ import type { LayerRangeHint, LayerRangeSelection } from "./layerRanges";
 import type { ArchivePrompt } from "./zipArchive";
 
 export type Theme = "dark" | "light";
+
+export interface FixModelNotice {
+  id: number;
+  level: "info" | "warning";
+  message: string;
+}
 
 /** Settings visibility of ModeSwitchButton (`comSimple`..`comExpert`). */
 export type ViewMode = "simple" | "advanced" | "expert";
@@ -176,6 +184,10 @@ export interface AppState {
   /** The open Save As name prompt; null cancels. */
   saveAsPrompt: ((name: string | null) => void) | null;
   presetExportOpen: boolean;
+  /** The open `Publish 3MF...` dialog (`Plater::publish_project`). */
+  publishDialogOpen: boolean;
+  /** The separate failed-export message window (`Plater.cpp:19835,19967,19977`). */
+  publishError: string | null;
   /** Recent project copies (metadata; bytes live in IndexedDB). */
   recentFiles: { id: number; filename: string; savedAt: number }[];
   /** Missing recent copy error (`The project is no longer available.`). */
@@ -242,6 +254,7 @@ export interface AppState {
   dismissedSimplifyNotices: number[];
   /** Prime-tower relocation notices (`GLCanvas3D.cpp:3647-3661`). */
   wipeTowerNotices: (WipeTowerNotice & { id: number })[];
+  fixModelNotices: FixModelNotice[];
   /** CgalFinished result message (`GUI_ObjectList.cpp:6555-6589`), PrintInfoShort 5 s. */
   cgalFinishedNotice: string | null;
   /** CustomSupportsAndSeamRemovedAfterRepair (`Plater.cpp:22354-22360`), PrintInfo 10 s. */
@@ -254,6 +267,10 @@ export interface AppState {
   loadWarning?: string;
   /** Invalid values found in the 3MF (`Plater.cpp:9466-9481`), an Error notice. */
   invalidValues?: string;
+  /** The opened published-project report and pending Publish selection (`Plater.cpp:9150-9262,9656-9690`). */
+  publishedOpen: PublishedOpenReport | null;
+  /** The Publish dialog selection remembered by the session (`Plater.cpp:19991-20009`). */
+  publishedPending: { keys: string[]; material: PublishedMaterialEntry[]; legacy: boolean } | null;
   /** Window STL export notifications (`Plater::export_stl`). */
   exportNotices?: string[];
   /** Arrange/orient warnings from the last job (`BBLPlateInfo`). */
@@ -412,6 +429,8 @@ export const useApp = create<AppState>(() => ({
   closeProjectPrompt: null,
   saveAsPrompt: null,
   presetExportOpen: false,
+  publishDialogOpen: false,
+  publishError: null,
   recentFiles: [],
   recentError: null,
   scene: null,
@@ -446,6 +465,9 @@ export const useApp = create<AppState>(() => ({
   wipeTowerNotices: [],
   cgalFinishedNotice: null,
   paintingRemovedNotice: null,
+  fixModelNotices: [],
+  publishedOpen: null,
+  publishedPending: null,
   objectInfoLoad: null,
   calibrationDialog: null,
   mixedSublayerWarning: false,

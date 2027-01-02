@@ -10,7 +10,7 @@ const LABELS: Record<PurgeMode, string> = { Default: "Standard", Fast: "Fast", S
 export function PurgeModeButton({ disabled }: { disabled: boolean }) {
   const plater = useApp((state) => state.plater);
   const selection = useApp((state) => state.presetSelection);
-  const pending = useApp((state) => state.printerSelectionPending || state.loadingFile || state.openingStlSession);
+  const pending = useApp((state) => state.printerSelectionPending || state.loadingFile);
   const purge = useApp((state) => state.printerPanel?.purgeMode);
   const [opened, setOpened] = useState<{ plater: PlaterSession; selection: typeof selection; mode: PurgeMode }>();
   const [working, setWorking] = useState(false);

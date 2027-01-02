@@ -29,6 +29,12 @@ mod project_refresh;
 mod project_selection;
 pub(crate) use project_preset_warning::validate_project_presets;
 pub use project_preset_warning::{ProjectPresetWarning, ProjectPresetWarningKind};
+pub use project_refresh::{
+    OpenedOrigin, OpenedPreset, OpenedPresetDocument, OpenedPresets, OpenedValue,
+    ProjectEmbeddedPreset,
+};
+pub mod published;
+pub(crate) use project_refresh::keys::is_printer_option_key as printer_option_key;
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
     SystemNames, apply_retained_preset_defaults, filament_definition_default_value,

@@ -116,3 +116,47 @@ impl Project {
         }
     }
 }
+
+impl Project {
+    /// `remap_model_filament_slots` (`Model.cpp:4362-4397`): one-based
+    /// object/volume `extruder` overrides and painted states follow the
+    /// published mixed-slot relocations.
+    pub(crate) fn remap_published_filament_slots(
+        &mut self,
+        relocations: &std::collections::BTreeMap<usize, usize>,
+    ) {
+        if relocations.is_empty() {
+            return;
+        }
+        let one_based = relocations
+            .iter()
+            .filter_map(|(&from, &to)| {
+                Some((i32::try_from(from + 1).ok()?, i32::try_from(to + 1).ok()?))
+            })
+            .collect::<std::collections::BTreeMap<_, _>>();
+        let remap_extruder = |config: &mut crate::options::RegionOptionOverrides| {
+            if let Some(extruder) = config.extruder
+                && let Some(&target) = one_based.get(&extruder.0)
+            {
+                config.extruder = Some(OrcaInt(target));
+            }
+        };
+        for object in &mut self.objects {
+            remap_extruder(&mut object.region_overrides);
+            for volume in &mut object.volumes {
+                remap_extruder(&mut volume.region_overrides);
+                volume
+                    .mesh
+                    .mmu_segmentation_facets
+                    .remap_states(|state| remap_published_state(&one_based, state));
+            }
+        }
+    }
+}
+
+fn remap_published_state(one_based: &std::collections::BTreeMap<i32, i32>, state: u8) -> u8 {
+    one_based
+        .get(&i32::from(state))
+        .and_then(|target| u8::try_from(*target).ok())
+        .unwrap_or(state)
+}

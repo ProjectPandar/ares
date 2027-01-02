@@ -40,8 +40,12 @@ mod section_cut;
 pub struct PlaterSession {
     pub(super) input: SessionInput,
     import_info: Option<crate::ThreeMfImportInfo>,
+    /// Archive name used when reloading the session source (`PartPlate::source_file`).
+    pub(super) source_filename: String,
     /// The presets selected when the project opened (`load_config_model`).
     opened_selection: Option<crate::profiles::OpenedSelection>,
+    /// Opened published-file report (`Plater.cpp:9519-9530,9656-9690,16204-16330`).
+    published_open: Option<crate::PublishedOpenReport>,
     /// Built by the CLI arrange (`arrange_cli_all`): allocated labels are
     /// live identities on its plates (`OrcaSlicer.cpp:5619`).
     pub(super) cli_arrange: bool,
@@ -283,7 +287,9 @@ impl PlaterSession {
         Self {
             input,
             import_info: None,
+            source_filename: String::new(),
             opened_selection: None,
+            published_open: None,
             cli_arrange: false,
             project,
             window_slices: BTreeMap::new(),
@@ -322,6 +328,13 @@ impl PlaterSession {
             calibration: None,
             calibration_notices: Vec::new(),
         }
+    }
+
+    /// The presets selected when a project was opened, or `None` for a non-project session.
+    pub fn opened_presets(&self) -> Option<crate::profiles::OpenedPresets> {
+        self.opened_selection
+            .as_ref()
+            .map(crate::profiles::OpenedSelection::presets)
     }
 
     pub fn project(&self) -> &Project {

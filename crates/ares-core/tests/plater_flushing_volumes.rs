@@ -332,17 +332,26 @@ async fn the_dialog_edits_the_selected_presets_matrix_that_the_saved_project_fol
               "flush_multiplier":["0.5"]}"##,
     )
     .unwrap();
-    let request = GuiProfileSliceRequest(ProfileSliceRequest {
+    let request = ProfileSliceRequest {
         filename: "two-slots.3mf",
         catalog_json: &catalog,
         selection_json: r#"{"from_project":true,"load_and_select":"always"}"#,
         plate: None,
         overrides: &overrides,
         placement: Placement::None,
-    });
-    let mut session = PlaterSession::load_with_profiles(project, request)
-        .await
-        .unwrap();
+    };
+    let imported = ares_core::import_three_mf(
+        project,
+        ares_core::LoadStrategy::LOAD_MODEL
+            | ares_core::LoadStrategy::LOAD_CONFIG
+            | ares_core::LoadStrategy::LOAD_AUXILIARY,
+        request,
+    )
+    .await
+    .unwrap();
+    let mut session =
+        PlaterSession::from_import_with_presets(imported, "two-slots.3mf", &catalog, &[]).unwrap();
+    let request = GuiProfileSliceRequest(request);
     let dialog = session.flushing_volumes_with_profiles(request).unwrap();
     assert_eq!(dialog.colours, ["#CF3020", "#307CC0"]);
     assert_eq!(dialog.nozzles.len(), 1);

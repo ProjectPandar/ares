@@ -406,6 +406,9 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogSystemPrinter":
     case "catalogCompatiblePrint":
     case "catalogGuideFilaments":
+    case "publishKeyLists":
+    case "mixedGradientPreview":
+    case "catalogPublishSettingIds":
     case "catalogFree":
       return handleCatalog(request, catalogs);
     case "importThreeMf":
@@ -431,6 +434,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerLoadSnapshot":
     case "platerDropSnapshots":
     case "platerScene":
+    case "platerPublishedOpen":
+    case "platerOpenedPresets":
     case "platerTakeCalibrationEdits":
     case "platerTakeCalibrationNotices":
     case "platerLayOnFacePlanes":
@@ -634,6 +639,12 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       const [meta, pixels] = picturePayload(request.pictures);
       return bytesResult(session(request.sessionId).exportGeneric3mf(request.overrides, meta, pixels));
     }
+    case "platerExportPublished3mf": {
+      const [meta, pixels] = picturePayload(request.pictures);
+      return bytesResult(
+        session(request.sessionId).exportPublished3mf(request.overrides, request.published, meta, pixels),
+      );
+    }
     case "platerExportSliced": {
       const [meta, pixels] = picturePayload(request.pictures);
       const ids = request.plateIds ?? [];
@@ -651,6 +662,21 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         ),
       );
     }
+    case "platerExportPublished3mfWithProfiles": {
+      const { sessionId, catalog, selection, options, published } = request;
+      const [meta, pixels] = picturePayload(request.pictures);
+      const pictures = meta !== undefined && pixels !== undefined ? [meta, pixels] : undefined;
+      return bytesResult(
+        session(sessionId).exportPublished3mfWithProfiles(
+          catalogHandleFor(catalog, catalogs),
+          JSON.stringify([selection, options]),
+          published,
+          pictures,
+        ),
+      );
+    }
+    case "platerPublishUsedFilamentSlots":
+      return [JSON.parse(session(request.sessionId).publishUsedFilamentSlots()), []];
     case "platerExportStl":
       return exportStlResult(session(request.sessionId), request.targetsJson, request.selectionJson, request.multiStls);
     case "platerExportDrc":

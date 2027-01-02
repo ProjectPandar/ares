@@ -61,6 +61,7 @@ use crate::{
     project::raw_settings::{ProjectSettingsRaw, RawConfigValue},
 };
 pub use collection::{PresetCollectionState, PresetOutcome, PresetRecord};
+pub(in crate::profiles) use collection::{filament_id as published_filament_id, load_config};
 pub use config::PresetConfig;
 pub(in crate::profiles) use explicit::compose as explicit;
 pub(crate) use groups::FullFffGroups;

@@ -88,6 +88,11 @@ pub(crate) fn export_window_sliced_3mf(
             project.documents().project_presets.clone(),
             cut_information,
         ),
-        (None, true, true),
+        (
+            None,
+            true,
+            true,
+            crate::project::export::ProjectExportMode::Project,
+        ),
     )
 }

@@ -9,6 +9,8 @@ import type {
   ProfileSelection,
   ProfileSliceOptions,
   ProjectPresetSelection,
+  PublishedExportRoute,
+  PublishedMaterialEntry,
   SlicingStatus,
   WindowStlExportResult,
   WindowStlTarget,
@@ -107,6 +109,25 @@ export class PlaterSliceExportMethods extends PlaterFileExportMethods {
   /** The Flushing volumes dialog's data, composed as the matching save composes the project. */
   async flushingVolumes(route: FlushingVolumesRoute<PresetCatalog>): Promise<FlushingVolumes> {
     return (await this.request(worker.flushingVolumesRequest(this.sessionId, route))) as FlushingVolumes;
+  }
+
+  /** Zero-based filament slots the Publish dialog offers (`PublishSettingsDialog.cpp:383-484`). */
+  async publishUsedFilamentSlots(): Promise<number[]> {
+    return (await this.request({
+      kind: "platerPublishUsedFilamentSlots",
+      sessionId: this.sessionId,
+    })) as number[];
+  }
+
+  /** Window Publish 3MF: writes the published archive with the project's own or selected presets. */
+  async exportPublished3mf(
+    route: PublishedExportRoute<PresetCatalog>,
+    publishedKeys: readonly string[],
+    materialEntries: readonly PublishedMaterialEntry[],
+    pictures?: PlatePictures,
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    const request = worker.publishedExportRequest(this.sessionId, route, publishedKeys, materialEntries, pictures);
+    return (await this.request(request)) as Uint8Array<ArrayBuffer>;
   }
 
   /** Saves the edited scene with the selected presets and option edits. */

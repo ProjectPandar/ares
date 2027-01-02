@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { DialogHeader } from "../shell/DialogHeader";
+import { type SlotColours, swatchStyle } from "../state/filamentColours";
 
 /** `MIN_COMPONENT_RATIO` (MixedFilamentDialog.cpp:56). */
 const MIN_RATIO = 10;
@@ -37,12 +38,14 @@ export function MixedFilamentDialog({
   title,
   physical,
   initial = { components: [1, 2], ratios: [50, 50] },
+  preview,
   onOk,
   onClose,
 }: {
   title: "Add Mixed Filament" | "Edit Mixed Filament";
   physical: PhysicalFilament[];
   initial?: MixedRecipe;
+  preview?: SlotColours;
   onOk: (recipe: MixedRecipe) => void;
   onClose: () => void;
 }) {
@@ -72,6 +75,11 @@ export function MixedFilamentDialog({
         close={() => dialog.current!.close()}
       />
       <div className="dialog-body mixed-filament-form">
+        {preview && (
+          <div className="mixed-filament-preview" data-testid="mixed-filament-preview" aria-hidden="true">
+            <span className="mixed-filament-preview-swatch" style={swatchStyle(preview)} />
+          </div>
+        )}
         {([0, 1] as const).map((row) => (
           <div className="filament-row" key={row}>
             <span className="filament-swatch" style={swatch(components[row])}>

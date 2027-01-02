@@ -9,6 +9,13 @@ use crate::{
 const FILAMENT_COLOUR: &str = "filament_colour";
 
 impl ConfigOverrides {
+    /// Collects the validated override tokens as a raw config map.
+    pub(crate) fn raw_map(&self) -> std::collections::BTreeMap<String, RawConfigValue> {
+        self.raw_entries()
+            .map(|(key, value)| (key.clone(), value))
+            .collect()
+    }
+
     /// The values written over the settings as they are. The command line's
     /// `filament_colour` is not one of them: `OrcaSlicer.cpp:3871-3873` takes it
     /// out of `m_extra_config`, and [`Self::apply`] merges it.

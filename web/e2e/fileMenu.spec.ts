@@ -21,6 +21,8 @@ const FILE_ROWS: Row[] = [
   ["Save Project", "S", "Open or import a model to save a project."],
   ["Save Project as…", "Shift+S", "Open or import a model to save a project."],
   "-",
+  ["Publish 3MF…", "Shift+E", "Open or import a model to publish."],
+  "-",
   ["Import", "", ""],
   ["Export", "", ""],
   "-",
@@ -156,7 +158,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   await page.keyboard.press("ArrowDown");
   await expect(fileButton).toHaveAttribute("aria-expanded", "true");
   await expect(item("File", "New Window")).toBeFocused();
-  for (let step = 0; step < 6; step += 1) await page.keyboard.press("ArrowDown");
+  for (let step = 0; step < 7; step += 1) await page.keyboard.press("ArrowDown");
   await expect(item("File", "Import")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(item("Import", "Import 3MF/STL…")).toBeFocused();
@@ -223,6 +225,7 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
         ...ENABLED,
         "Recent files",
         "Save Project as…",
+        "Publish 3MF…",
         "Export all objects as one STL...",
         "Export all objects as STLs...",
         "Export all objects as one DRC…",

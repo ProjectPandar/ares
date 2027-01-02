@@ -56,6 +56,7 @@ mod simplify;
 mod smooth_mesh;
 pub(super) use settings::SettingsJson;
 mod model_files;
+mod publish;
 mod slice;
 mod snapshot;
 mod spiral_vase;

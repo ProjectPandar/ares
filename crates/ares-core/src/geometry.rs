@@ -51,7 +51,8 @@ pub(crate) use chain_points::{chain_points, chain_points_with_start, chain_segme
 pub(crate) use clipper::ClipOperation;
 pub(crate) use clipper::offset_lines;
 pub(crate) use clipper::ordering::{
-    GccHashKey, GccHashMap, GccIntHashMap, fixed_gcc_sort_by, fixed_msvc_sort_by, stable_sort_by,
+    GccHashKey, GccHashMap, GccIntHashMap, fixed_gcc_partial_sort_by, fixed_gcc_sort_by,
+    fixed_msvc_sort_by, stable_sort_by,
 };
 pub(crate) use clipper::raw_offset_paths;
 pub(crate) use clipper::union_contours;

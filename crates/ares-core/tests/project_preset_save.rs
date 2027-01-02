@@ -64,17 +64,26 @@ async fn a_preset_saved_in_the_project_is_written_with_its_parent_and_changes() 
     import["type"] = json!("filament");
     let catalog = catalog(&json!([{"profiles": [import]}]));
     let overrides = ConfigOverrides::default();
-    let request = GuiProfileSliceRequest(ProfileSliceRequest {
+    let request = ProfileSliceRequest {
         filename: "project.3mf",
         catalog_json: &catalog,
         selection_json: r#"{"machine":"Acme One 0.4 nozzle","process":"Acme Fine","filaments":["Project PLA","Acme PLA"]}"#,
         plate: None,
         overrides: &overrides,
         placement: Placement::None,
-    });
-    let session = PlaterSession::load_with_profiles(CUBE.to_vec(), request)
-        .await
-        .unwrap();
+    };
+    let imported = ares_core::import_three_mf(
+        CUBE.to_vec(),
+        ares_core::LoadStrategy::LOAD_MODEL
+            | ares_core::LoadStrategy::LOAD_CONFIG
+            | ares_core::LoadStrategy::LOAD_AUXILIARY,
+        request,
+    )
+    .await
+    .unwrap();
+    let session =
+        PlaterSession::from_import_with_presets(imported, "project.3mf", &catalog, &[]).unwrap();
+    let request = GuiProfileSliceRequest(request);
     let project = session.save_project_with_profiles(request).unwrap();
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(project)).unwrap();
     let mut member =

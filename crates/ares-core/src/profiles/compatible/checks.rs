@@ -170,7 +170,9 @@ impl Candidate {
 /// `Preset.cpp:3705-3736`: Orca Filament Library presets with an empty
 /// `compatible_printers` list are excluded from the printers claimed by a
 /// same-alias preset in a concrete vendor.
-pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<String>> {
+pub(in crate::profiles) fn library_exclusions(
+    catalog: &Catalog,
+) -> BTreeMap<usize, BTreeSet<String>> {
     let mut by_alias: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for &position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
@@ -215,6 +217,38 @@ pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<
         }
     }
     excluded
+}
+
+/// `Preset::is_compatible_with_printer` (`Preset.cpp:936-957`) over resolved configs.
+pub(in crate::profiles) fn config_compatible_with_printer(
+    candidate: &crate::profiles::project_selection::PresetConfig,
+    printer_name: &str,
+    printer_config: &crate::profiles::project_selection::PresetConfig,
+    printer_system: bool,
+    printer_inherits: Option<&str>,
+) -> bool {
+    let list = match candidate.0.get("compatible_printers") {
+        Some(RawConfigValue::List(items)) => items
+            .iter()
+            .filter_map(RawConfigValue::token)
+            .collect::<Vec<_>>(),
+        Some(value) => value.token().map(|text| vec![text]).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let condition = candidate
+        .0
+        .get("compatible_printers_condition")
+        .and_then(RawConfigValue::token)
+        .unwrap_or_default();
+    let raw = raw_expression_config(&printer_config.0);
+    let rule = PrinterRule {
+        name: printer_name,
+        is_system: printer_system,
+        inherits: printer_inherits,
+        config: &raw,
+    };
+    let list = (!list.is_empty()).then_some(list.as_slice());
+    printer_rule_matches(&condition, list, &rule, false).unwrap_or(true)
 }
 
 /// `Preset.cpp:809-840` `is_compatible_with_printer`.
@@ -370,5 +404,83 @@ fn raw_text(value: &RawConfigValue) -> Option<&str> {
     match value {
         RawConfigValue::Text(text) => Some(text),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod opened_compatibility_tests {
+    use super::*;
+    use crate::profiles::project_selection::PresetConfig;
+
+    fn filament(list: &[&str], condition: &str) -> PresetConfig {
+        let mut config = PresetConfig::defaults(ProfileKind::Filament).unwrap();
+        config.0.insert(
+            "compatible_printers".to_owned(),
+            RawConfigValue::List(
+                list.iter()
+                    .map(|v| RawConfigValue::Text((*v).to_owned()))
+                    .collect(),
+            ),
+        );
+        if !condition.is_empty() {
+            config.0.insert(
+                "compatible_printers_condition".to_owned(),
+                RawConfigValue::Text(condition.to_owned()),
+            );
+        }
+        config
+    }
+
+    fn printer(model: &str) -> PresetConfig {
+        let mut config = PresetConfig::defaults(ProfileKind::Machine).unwrap();
+        config.0.insert(
+            "printer_model".to_owned(),
+            RawConfigValue::Text(model.to_owned()),
+        );
+        config
+    }
+
+    #[test]
+    fn own_printer_with_parent_in_list_is_compatible() {
+        assert!(config_compatible_with_printer(
+            &filament(&["Bambu Lab X1 Carbon 0.4 nozzle"], ""),
+            "My X1C",
+            &printer("Bambu Lab X1 Carbon"),
+            false,
+            Some("Bambu Lab X1 Carbon 0.4 nozzle"),
+        ));
+    }
+
+    #[test]
+    fn own_printer_without_parent_is_not_compatible() {
+        assert!(!config_compatible_with_printer(
+            &filament(&["Bambu Lab X1 Carbon 0.4 nozzle"], ""),
+            "My Printer",
+            &printer("My Model"),
+            false,
+            None,
+        ));
+    }
+
+    #[test]
+    fn condition_stands_in_for_an_empty_list() {
+        assert!(config_compatible_with_printer(
+            &filament(&[], "printer_model == \"Model\""),
+            "Printer",
+            &printer("Model"),
+            true,
+            None,
+        ));
+    }
+
+    #[test]
+    fn uninstalled_name_is_not_compatible() {
+        assert!(!config_compatible_with_printer(
+            &filament(&["Missing Printer"], ""),
+            "Other Printer",
+            &printer("Model"),
+            true,
+            None,
+        ));
     }
 }

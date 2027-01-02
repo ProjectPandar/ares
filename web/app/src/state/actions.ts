@@ -12,9 +12,8 @@ import { setSelectionOrigin } from "./selection";
 import { mergeWipeTowerNotices } from "./platesNotices";
 import { currentPreferences, setPreference } from "./preferenceActions";
 import { askProjectPresetWarning } from "./projectPresetWarning";
-import { storedConfig } from "./persistence";
-import { setOverride } from "./overrideEdits";
 import { presetCatalog } from "./presetCatalog";
+import * as publishedProject from "./publishedProject";
 import { addRecentProject, recentError } from "./recentFiles";
 import { markProjectClean } from "./projectDirty";
 import {
@@ -29,11 +28,11 @@ import {
 import { projectFilamentState, saveProjectSelection } from "./presetPersistence";
 import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
 import { FROM_PROJECT } from "./projectPresets";
-import { stlSessionOpened } from "./stlSession";
 import { beginSessionImport, cancelSessionImports, handOffPreviousSession } from "./importSession";
 import { invalidValuesWarning, substitutionDialog } from "./loadText";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
+import { resetProjectNozzleTypes } from "./projectNozzleTypes";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
 import { drawTip } from "./dailyTip";
@@ -44,7 +43,6 @@ import { setSliceResult } from "./gcodeExport";
 import { showNotice } from "./unsavedChanges";
 import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
 import { type SlicedPlate, useApp } from "./store";
-import { firstString, stringList } from "../sidebar/options";
 export { setMode, setTheme, showFieldError } from "./appearance";
 
 const configDefs = slicer.printConfigDef().then(({ options }) => {
@@ -98,11 +96,11 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     // A pending filament pick commits before the load reads the selection, as its event ends before this one.
     await filamentPicksCommitted();
     if (!isCurrent()) return;
-    const imported = /\.3mf$/i.test(file.name) ? await importThreeMf(bytes, file.name, strategy) : null;
-    const plater = imported?.session ?? null;
+    const imported = await importThreeMf(bytes, file.name, strategy);
+    const plater = imported.session;
     pending = plater;
     if (!isCurrent()) {
-      void plater?.free();
+      void plater.free();
       pending = null;
       return;
     }
@@ -117,6 +115,8 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       if (dontShow) setPreference({ noWarnWhenModifiedGcodes: true });
     }
     if (plater) await installVendors(plater);
+    const [publishedOpen, opened] = await publishedProject.readPublishedOpen(plater);
+    const published = Boolean(publishedOpen && opened);
     const selected = plater ? await plater.selectPlate(0) : null;
     if (!isCurrent()) {
       void plater?.free();
@@ -129,35 +129,56 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const invalidValues = plater ? invalidValuesWarning(await plater.invalidValues()) : undefined;
     const substitutions = scene.substitutedSettings ?? [];
     const typedSettings = scene.settings && (await decodeSettings(await configDefs, scene.settings));
-    const arrange = plater ? await readArrangeSettings(plater) : null;
-    // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623).
-    const projectPresets = imported?.info.effective_strategy === "project";
+    const arrange = await readArrangeSettings(plater);
+    // A 3MF's config replaces the current presets (Plater.cpp:9514-9515, :9623); a published
+    // project keeps the receiver selection and applies its overlay as edits of those presets.
+    const projectPresets = imported.info.effective_strategy === "project" && !published;
     const replacedPrinter = projectPresets ? useApp.getState().presetSelection : null;
     const previousPrinterBase = replacedPrinter
       ? (replacedPrinter.printerBase ?? (await printerBaseName(replacedPrinter.printer)))
       : "";
+    const publishedFiles =
+      publishedOpen && opened ? await publishedProject.preparePublishedImport(opened, imported.externalProfiles) : null;
     if (!isCurrent()) {
-      void plater?.free();
+      void plater.free();
       pending = null;
       return;
     }
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
+    const publishedPatch =
+      publishedOpen && opened ? publishedProject.publishedImport(opened, publishedOpen, scene.settings) : null;
+    const publishedPending = publishedPatch
+      ? {
+          keys: publishedPatch.publishedOpen.pending_published_keys,
+          material: publishedPatch.publishedOpen.pending_material_keys,
+          legacy: publishedPatch.publishedOpen.pending_legacy_process,
+        }
+      : null;
+    const appliedPresetImports =
+      publishedPatch && publishedFiles ? publishedProject.applyPublishedPresetFiles(publishedFiles) : null;
     const geometry = imported?.info.effective_strategy === "geometry";
     // Plater.cpp:9451–9622 only loads the project presets and project config when config was loaded; any other file
     // adds its model only (Model::read_from_file, Plater.cpp:9835), so the selection keeps its palette and flush data.
     useApp.setState({
-      presetSelection: projectPresets ? null : selection,
-      ...(projectPresets
-        ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
-        : {}),
+      presetSelection: publishedPatch?.presetSelection ?? (projectPresets ? null : selection),
+      ...(publishedPatch
+        ? { publishedPending }
+        : {
+            publishedOpen: geometry ? useApp.getState().publishedOpen : null,
+            publishedPending: geometry && useApp.getState().publishedOpen ? useApp.getState().publishedPending : null,
+            ...(projectPresets
+              ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
+              : {}),
+          }),
+      ...(appliedPresetImports ? { presetImports: appliedPresetImports } : {}),
       file: { kind: "single", name: file.name, bytes },
       scene,
       sessionSettings: scene.settings ?? null,
       plater,
       currentPlate: 0,
       arrange,
-      importMessage: imported ? importMessage(imported.info) : undefined,
+      importMessage: importMessage(imported.info),
       arrangeError: undefined,
       plateTicksError: undefined,
       plateImex: null,
@@ -194,9 +215,12 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     if (!isCurrent()) return;
     // A model file keeps the selection, and its filament count can add slots.
     if (projectPresets) {
+      publishedProject.clearProjectImportFiles();
       if (scene.settings) saveProjectSelection(scene.settings);
       await selectPrinter(null);
       if (isCurrent()) await resetProjectNozzleTypes(previousPrinterBase, scene);
+    } else if (published && opened) {
+      await publishedProject.finishPublishedImport(plater, scene);
     } else if (!geometry && selection) await updateCompatible();
     else if (!selection) {
       await updatePrinterPanel();
@@ -204,7 +228,8 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       if (isCurrent()) await seedNozzleCount();
     }
     if (isCurrent() && strategy === 30) {
-      useApp.setState({ projectFile: projectStem(file.name, "Untitled") });
+      if (published) useApp.setState({ projectName: "Untitled", projectFile: null });
+      else useApp.setState({ projectFile: projectStem(file.name, "Untitled") });
       markProjectClean();
     }
   } catch (error) {
@@ -229,6 +254,7 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
 export async function newProject() {
   cancelSessionImports();
   await filamentPicksCommitted();
+  publishedProject.clearProjectImportFiles();
   const { plater, presetSelection: selection, scene } = useApp.getState();
   const savedProject =
     selection && !selection.filamentProject ? projectFilamentState(scene?.settings ?? null) : undefined;
@@ -266,6 +292,9 @@ export async function newProject() {
     exportFinishedNotice: undefined,
     cgalFinishedNotice: null,
     paintingRemovedNotice: null,
+    publishedOpen: null,
+    publishedPending: null,
+    fixModelNotices: [],
     objectInfoLoad: null,
   });
   void plater?.free();
@@ -332,8 +361,6 @@ async function slicePlates(indices: number[]) {
     exportError: undefined,
     saveError: undefined,
   });
-  const opened = stlSessionOpened();
-  await opened;
   await filamentPicksCommitted();
   const { file, scene, overrides, processDraft, presetSelection, plater } = useApp.getState();
   if (!file || !scene || (presetSelection && presetSliceBlocker(presetSelection, scene))) {
@@ -345,7 +372,6 @@ async function slicePlates(indices: number[]) {
     return (
       current.file !== file ||
       current.overrides !== overrides ||
-      stlSessionOpened() !== opened ||
       (presetSelection && (current.presetSelection !== presetSelection || current.processDraft !== processDraft))
     );
   };
@@ -464,27 +490,5 @@ export {
   toggleGcodeWindow,
   toggleOneLayer,
 } from "./previewActions";
-
-/**
- * TabPrinter::on_preset_loaded (Tab.cpp:6509-6521): a printer family change replaces
- * nozzle_volume_type with the app config's stored types for the new base printer, else with
- * the printer's default_nozzle_volume_type.
- */
-async function resetProjectNozzleTypes(
-  previousBase: string,
-  scene: NonNullable<ReturnType<typeof useApp.getState>["scene"]>,
-) {
-  if (!scene.settings || !previousBase) return;
-  const values = { ...scene.settings.project, ...scene.settings.printer };
-  const projectPrinter = firstString(values, "printer_settings_id") ?? "";
-  if (!projectPrinter) return;
-  const projectBase = await printerBaseName(projectPrinter);
-  if (previousBase === projectBase) return;
-  const stored = storedConfig.nozzleVolumeTypes[projectBase];
-  const types = stored?.length ? stored : stringList(values, "default_nozzle_volume_type");
-  const current = stringList(scene.settings.project, "nozzle_volume_type");
-  if (!types.length || JSON.stringify(types) === JSON.stringify(current)) return;
-  setOverride("nozzle_volume_type", types, current);
-}
 
 export { resetOverrides, setOverride } from "./overrideEdits";

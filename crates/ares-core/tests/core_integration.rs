@@ -9,6 +9,9 @@ pub(crate) mod slice_project_plate_validated_support;
 #[path = "../../../tests/support/slice_project.rs"]
 pub(crate) mod slice_project_support;
 
+#[path = "support/stl_session.rs"]
+pub(crate) mod stl_session;
+
 #[path = "adaptive_isolation.rs"]
 mod adaptive_isolation;
 #[path = "adaptive_layer_height.rs"]
@@ -194,6 +197,9 @@ mod preset_catalog_handle;
 mod preset_catalog_printers;
 #[path = "user_presets_for_printer.rs"]
 mod user_presets_for_printer;
+
+#[path = "opened_presets.rs"]
+mod opened_presets;
 
 #[path = "preset_delete_replacement.rs"]
 mod preset_delete_replacement;

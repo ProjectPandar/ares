@@ -36,14 +36,15 @@ pub(super) struct SceneLayout<'a> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProjectExportMode {
+pub(crate) enum ProjectExportMode<'a> {
     Project,
     Generic,
+    Published(&'a BTreeMap<String, String>),
 }
 
 /// What a session adds to the project it writes.
 pub(crate) struct ProjectExtras<'a> {
-    pub(crate) mode: ProjectExportMode,
+    pub(crate) mode: ProjectExportMode<'a>,
     pub(crate) pictures: Option<&'a PlatePictures>,
     /// Auxiliary archive files carried from the opened project.
     pub(crate) auxiliary: &'a [(String, Vec<u8>)],
@@ -72,7 +73,11 @@ pub(crate) fn write(
     plates: Option<&[crate::PlaterPlate]>,
     extras: ProjectExtras<'_>,
 ) -> Result<Vec<u8>, SliceError> {
-    let generic = extras.mode == ProjectExportMode::Generic;
+    let generic = matches!(extras.mode, ProjectExportMode::Generic);
+    let minimal_published = match extras.mode {
+        ProjectExportMode::Published(metadata) => Some(metadata),
+        ProjectExportMode::Project | ProjectExportMode::Generic => None,
+    };
     let docs = &project.documents().model_settings;
     let objects = project
         .objects()
@@ -152,7 +157,12 @@ pub(crate) fn write(
         })
         .collect::<Result<Vec<_>, SliceError>>()?;
     let scene = SceneLayout::new(project, plates, raw);
-    let settings = project_settings::write_secure(raw)?;
+    let settings = if minimal_published.is_some() {
+        Vec::new()
+    } else {
+        project_settings::write_secure(raw)?
+    };
+    let loaded_metadata = minimal_published.unwrap_or(&project.documents().model_metadata);
     let previews = extras
         .pictures
         .map(|pictures| PlateImages::from_pictures(pictures, None))
@@ -162,7 +172,7 @@ pub(crate) fn write(
         (settings, &[]),
         None,
         (
-            &project.documents().model_metadata,
+            loaded_metadata,
             Vec::new(),
             previews,
             extras.auxiliary,
@@ -177,7 +187,7 @@ pub(crate) fn write(
             extras.presets.to_vec(),
             scene.cut_information()?,
         ),
-        (Some(&scene), false, !generic),
+        (Some(&scene), false, !generic, extras.mode),
     )
 }
 

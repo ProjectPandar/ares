@@ -32,7 +32,8 @@ pub(super) struct CliPresetOverlay {
     pub filament: FilamentOptionsBuilder,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ProfileKind {
     Process,
     Filament,

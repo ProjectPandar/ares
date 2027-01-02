@@ -399,7 +399,12 @@ impl<'a> CliUnsliced3mf<'a> {
                 project_presets,
                 writer_members.cut_information,
             ),
-            (None, self.min_save, true),
+            (
+                None,
+                self.min_save,
+                true,
+                crate::project::export::ProjectExportMode::Project,
+            ),
         )?;
         Ok(bytes)
     }

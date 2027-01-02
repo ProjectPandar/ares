@@ -9,6 +9,7 @@ import type {
   CompatiblePresets,
   DirectProjectSliceOptions,
   GuideModel,
+  ImportThreeMfOptions,
   OptionMap,
   ParsedPresetBundle,
   PresetImportResult,
@@ -498,11 +499,12 @@ export class AresSlicer extends ConfigMethods {
     strategy: number,
     catalog: string | PresetCatalog,
     selection: ProfileSelection | null,
-    options: ProfileSliceOptions = { seed: 0 },
+    options: ImportThreeMfOptions = { seed: 0 },
     currentCatalog?: string,
   ): Promise<{ session: PlaterSession; info: ThreeMfImportInfo }> {
     await this.#client.ready();
     const sessionId = this.#nextSessionId++;
+    const { installed_filaments: installedFilaments = [], ...sliceOptions } = options;
     const info = (await this.#client.send({
       kind: "importThreeMf",
       sessionId,
@@ -512,7 +514,8 @@ export class AresSlicer extends ConfigMethods {
       catalog: typeof catalog === "string" ? catalog : catalog.workerId,
       currentCatalog,
       selection: JSON.stringify(selection ?? { from_project: true }),
-      options: JSON.stringify({ ...options, seed: options.seed ?? 0 }),
+      options: JSON.stringify({ ...sliceOptions, seed: sliceOptions.seed ?? 0 }),
+      installed_filaments: installedFilaments,
     })) as ThreeMfImportInfo;
     const session = this.#newSession(sessionId);
     return { session, info };

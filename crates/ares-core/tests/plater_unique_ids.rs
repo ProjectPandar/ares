@@ -4,7 +4,9 @@ use std::collections::BTreeSet;
 
 use std::io::{Cursor, Read, Write};
 
-use ares_core::{Clipboard, PlaterSession, StlFile, StlImportOptions};
+use ares_core::{Clipboard, PlaterSession};
+
+use crate::stl_session::load_default_session;
 
 const ENDER3: &[u8] = include_bytes!("../../../tests/parity/orca_cli_ender3.3mf");
 
@@ -60,25 +62,9 @@ fn split_paths_keep_object_and_volume_ids_unique() {
 #[test]
 fn stl_import_placement_keeps_object_and_volume_ids_unique() {
     let cube = include_bytes!("../../../tests/parity/cube10.stl");
-    let files = [
-        StlFile {
-            name: "first.stl",
-            bytes: cube,
-        },
-        StlFile {
-            name: "second.stl",
-            bytes: cube,
-        },
-    ];
+    let files = [("first.stl", &cube[..]), ("second.stl", &cube[..])];
     for (as_multipart, auto_drop) in [(true, true), (false, true), (false, false)] {
-        let mut session = PlaterSession::load_stl_files(
-            &files,
-            StlImportOptions {
-                as_multipart,
-                auto_drop,
-            },
-        )
-        .unwrap();
+        let mut session = load_default_session(&files, as_multipart, auto_drop).unwrap();
         assert_unique(&session, "stl import");
         let mut clipboard = Clipboard::default();
         session

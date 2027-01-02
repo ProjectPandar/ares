@@ -273,9 +273,8 @@ fn selection_overrides() -> ConfigOverrides {
 
 /// The defaults the dialog shows for the same selection, through a model's session.
 async fn defaults(request: GuiProfileSliceRequest<'_>) -> Vec<f64> {
-    let session = PlaterSession::load_with_profiles(CUBE.to_vec(), request)
-        .await
-        .unwrap();
+    let loaded = ares_core::read_model_file("cube10.stl", CUBE).unwrap();
+    let session = PlaterSession::load_loaded_model_with_profiles(&loaded, request).unwrap();
     let dialog = session.flushing_volumes_with_profiles(request).unwrap();
     dialog.nozzles[0].defaults.clone()
 }

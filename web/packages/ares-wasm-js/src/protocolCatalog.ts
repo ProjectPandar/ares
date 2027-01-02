@@ -6,6 +6,8 @@ import type { LayerRangeWorkerRequest } from "./layerRangesProtocol.js";
 export type WorkerRequestHead =
   | { id: number; kind: "init"; wasmUrl: string; stepWasmUrl?: string; jsRunnerUrl?: string }
   | { id: number; kind: "printConfigDef" }
+  | { id: number; kind: "publishKeyLists" }
+  | { id: number; kind: "mixedGradientPreview"; range: string; curve: string }
   | {
       id: number;
       kind: "settingsSearch";
