@@ -63,6 +63,8 @@ and renders the Prepare canvas without a project (`web/app/src/prepare/PreparePa
 `objectLabels.ts` bring it, and the free-area menu row then uses that state.
 `projectPresetSelection` and `storedPrinterSelection` are only needed while an opened project has
 `presetSelection = null`; both functions are deleted when 754 is merged.
+A model added to the empty project slices with the window's composition (the whole configuration,
+not `--load-settings` on a bare STL).
 
 ## Design: the empty session
 
