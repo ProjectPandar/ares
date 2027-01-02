@@ -141,6 +141,25 @@ test("Fill enforces support on the flat top face, right-click blocks it and Eras
   expect(triangles(erased)).toEqual(withoutSupport());
 });
 
+test("Support Painting paints after the Texture displacement tool was open", async ({ page }) => {
+  test.setTimeout(180_000);
+  await openPainted(page);
+  await page.getByTestId("object-list").getByRole("treeitem").filter({ hasText: "two-region-prism" }).first().click();
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Texture displacement", exact: true })
+    .click();
+  const relief = page.getByRole("region", { name: "Texture displacement", exact: true });
+  await expect(relief).toBeVisible();
+  await relief.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(relief).toHaveCount(0);
+  await openSupport(page);
+  const top = await topTriangles(page);
+  await supportTool(page, "Circle").click();
+  await press(page, top[2]);
+  await expect.poll(() => supportPainted(page)).toBe(true);
+});
+
 test("Overhang filter blocks top-face painting until disabled and Circle paints splits", async ({ page }) => {
   test.setTimeout(600_000);
   const work = fresh("support-painting", "overhang");
