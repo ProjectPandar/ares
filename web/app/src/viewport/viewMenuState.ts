@@ -10,6 +10,7 @@ export type ViewMenuKey =
   | "xray"
   | "realisticView"
   | "perspective"
+  | "autoPerspective"
   | "axes"
   | "gridlines"
   | "focusMode"
@@ -24,6 +25,7 @@ export interface ViewMenuState {
   xray: boolean;
   realisticView: boolean;
   perspective: boolean;
+  autoPerspective: boolean;
   axes: boolean;
   gridlines: boolean;
   focusMode: boolean;
@@ -40,6 +42,7 @@ const initial = (): ViewMenuState => ({
   xray: false,
   realisticView: storedConfig.realisticView ?? false,
   perspective: storedConfig.usePerspectiveCamera ?? true,
+  autoPerspective: storedConfig.autoPerspective ?? false,
   axes: storedConfig.showAxes ?? true,
   gridlines: storedConfig.showPlateGridlines ?? true,
   focusMode: storedConfig.focusMode ?? false,
@@ -55,6 +58,7 @@ const persisted: Partial<Record<ViewMenuKey, string>> = {
   outline: "showOutline",
   realisticView: "realisticView",
   perspective: "usePerspectiveCamera",
+  autoPerspective: "autoPerspective",
   gridlines: "showPlateGridlines",
   focusMode: "focusMode",
   labels: "showLabels",
