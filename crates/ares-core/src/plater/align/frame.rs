@@ -89,19 +89,25 @@ pub(super) fn axis_displacement(basis: Matrix3, axis: usize, shift: f64) -> [f64
 impl PlaterSession {
     /// `Selection::translate(obj, inst, displacement)` (`Selection.cpp:1758-1772`)
     /// with the plate notification of `GLCanvas3D::do_move`.
-    pub(super) fn translate_alignment(&mut self, key: (usize, usize), displacement: [f64; 3]) {
+    pub(super) fn translate_alignment(
+        &mut self,
+        key: (usize, usize),
+        displacement: [f64; 3],
+    ) -> Result<(), crate::SliceError> {
         selection::translate(&mut self.project, key, displacement);
-        self.notify_instance_update(key, false);
+        self.notify_instance_update(key, false)?;
+        Ok(())
     }
 
     /// `GLCanvas3D::do_move`'s sinking/flying fix (`GLCanvas3D.cpp:5762-5774`):
     /// every Auto-Drop instance whose bottom is above the threshold is lowered
     /// onto the bed after the move.
-    pub(in crate::plater) fn drop_after_alignment(&mut self) {
+    pub(in crate::plater) fn drop_after_alignment(&mut self) -> Result<(), crate::SliceError> {
         for key in keys(&self.project) {
             if selection::drop_after_move(&mut self.project, key) {
-                self.notify_instance_update(key, false);
+                self.notify_instance_update(key, false)?;
             }
         }
+        Ok(())
     }
 }

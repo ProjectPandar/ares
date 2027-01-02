@@ -348,21 +348,31 @@ impl PlateList {
         Ok(index.saturating_sub(1))
     }
 
-    /// Refreshes the outside flag of one instance on the plate holding it (`PartPlate::notify_instance_update`,
-    /// `PartPlate.cpp:7399`), with the same inputs as `recheck_outside`.
-    pub(in crate::plater) fn refresh_instance_outside(
+    /// Refreshes the outside flags of `keys` on the plates holding them, building the config and
+    /// IMEX zones once for the whole edit (`PartPlate::notify_instance_update`, `PartPlate.cpp:7399`).
+    pub(in crate::plater) fn refresh_instances_outside(
         &mut self,
         project: &Project,
-        key: InstanceKey,
+        keys: &[InstanceKey],
     ) -> Result<(), SliceError> {
+        if keys.is_empty() {
+            return Ok(());
+        }
         let config = DynamicPrintConfig::new(project.settings())?;
         let zones = self.imex_zones(project, &config);
-        if let Some(index) = self
-            .plates
-            .iter()
-            .position(|plate| plate.instances.contains(&key))
-        {
-            self.update_outside(index, [key], (project, &config, &zones))?;
+        let mut by_plate: std::collections::BTreeMap<usize, Vec<InstanceKey>> =
+            std::collections::BTreeMap::new();
+        for &key in keys {
+            if let Some(index) = self
+                .plates
+                .iter()
+                .position(|plate| plate.instances.contains(&key))
+            {
+                by_plate.entry(index).or_default().push(key);
+            }
+        }
+        for (index, keys) in by_plate {
+            self.update_outside(index, keys, (project, &config, &zones))?;
         }
         Ok(())
     }

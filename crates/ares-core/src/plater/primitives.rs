@@ -309,7 +309,7 @@ impl PlaterSession {
         self.project.ensure_objects_on_bed(&[object]);
         let transform = self.project.objects()[object].instances()[0].transform();
         self.project.set_instance_assemble(object, 0, transform);
-        self.notify_instance_update((object, 0), true);
+        self.notify_instance_update((object, 0), true)?;
         Ok(Some(object))
     }
 
@@ -334,7 +334,7 @@ impl PlaterSession {
             (vertices, triangles),
             (volume_type, precise_seam),
         )?;
-        self.finish_object_edit(object);
+        self.finish_object_edit(object)?;
         Ok(index)
     }
 
@@ -375,20 +375,21 @@ impl PlaterSession {
                 .filter(|&object| self.project.objects().get(object).is_some())
                 .collect();
             for object in objects {
-                self.finish_object_edit(object);
+                self.finish_object_edit(object)?;
             }
         }
         Ok(changed)
     }
 
-    pub(super) fn finish_object_edit(&mut self, object: usize) {
+    pub(super) fn finish_object_edit(&mut self, object: usize) -> Result<(), crate::SliceError> {
         let id = self.project.objects()[object].id();
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);
         }
         let instances = self.project.objects()[object].instances().len();
         for instance in 0..instances {
-            self.notify_instance_update((object, instance), false);
+            self.notify_instance_update((object, instance), false)?;
         }
+        Ok(())
     }
 }

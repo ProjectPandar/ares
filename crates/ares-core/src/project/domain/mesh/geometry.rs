@@ -1,10 +1,12 @@
 //! Mesh data shared by the volumes cloned from one source, with the convex hull derived from
 //! its vertices (`ModelVolume::m_convex_hull`, `Model.cpp:2811-2815,2846-2894`).
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::{
-    geometry::{ConvexHull3d, convex_hull_3d},
+    Transform3d,
+    arrangement::SCALING_FACTOR,
+    geometry::{ConvexHull3d, Point, convex_hull, convex_hull_3d},
     project::{domain::Point3d, model_settings::MeshStatistics},
 };
 
@@ -18,6 +20,8 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// drops it; `scale` changes the vertices but keeps it, so a sharer without an own hull
     /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
+    /// Cached 2D projection of the 3D hull for one linear transform (`ModelVolume::m_cached_2d_polygon`).
+    hull_2d: Arc<Mutex<Option<([f64; 9], Vec<[i64; 2]>)>>>,
     face_topology: OnceLock<FaceTopology>,
     pre_center_hull: Option<PreCenterHull>,
     local_bounds: OnceLock<Option<([f64; 3], [f64; 3])>>,
@@ -82,6 +86,7 @@ impl MeshGeometry {
             face_properties,
             repair_statistics,
             convex_hull: OnceLock::new(),
+            hull_2d: Arc::new(Mutex::new(None)),
             face_topology: OnceLock::new(),
             pre_center_hull: None,
             local_bounds: OnceLock::new(),
@@ -105,6 +110,7 @@ impl MeshGeometry {
             // `TriangleMesh(std::move(result))` (MeshRepair.cpp:1218) has fresh stats.
             repair_statistics: MeshStatistics::default(),
             convex_hull: OnceLock::new(),
+            hull_2d: Arc::new(Mutex::new(None)),
             face_topology: OnceLock::new(),
             pre_center_hull: None,
             local_bounds: OnceLock::new(),
@@ -124,14 +130,14 @@ impl MeshGeometry {
             vertices: Arc::from(vertices),
             shift,
         });
-        self.convex_hull = OnceLock::new();
+        self.clear_convex_hull();
     }
 
     /// AMF and 3MF recalculate the hull from the centered mesh
     /// (`bbs_3mf.cpp:5364,5573`, `AMF.cpp:677`).
     pub(in crate::project::domain) fn clear_pre_center_hull(&mut self) {
         self.pre_center_hull = None;
-        self.convex_hull = OnceLock::new();
+        self.clear_convex_hull();
     }
 
     pub(in crate::project::domain) fn vertices(&self) -> &[Point3d] {
@@ -139,7 +145,7 @@ impl MeshGeometry {
     }
 
     pub(in crate::project::domain) fn vertices_mut(&mut self) -> &mut [Point3d] {
-        self.convex_hull = OnceLock::new();
+        self.clear_convex_hull();
         self.pre_center_hull = None;
         self.local_bounds = OnceLock::new();
         &mut self.vertices
@@ -149,6 +155,7 @@ impl MeshGeometry {
     /// left unchanged: a sharer without an own hull keeps it until its conversion visit.
     pub(in crate::project::domain) fn scale(&mut self, factor: f32) {
         self.local_bounds = OnceLock::new();
+        self.clear_hull_2d();
         for vertex in &mut self.vertices {
             *vertex = Point3d::new(
                 f64::from(vertex.x as f32 * factor),
@@ -188,6 +195,51 @@ impl MeshGeometry {
         *self
             .local_bounds
             .get_or_init(|| vertex_bounds(&self.vertices))
+    }
+
+    fn clear_convex_hull(&mut self) {
+        self.convex_hull = OnceLock::new();
+        self.clear_hull_2d();
+    }
+
+    fn clear_hull_2d(&self) {
+        if let Ok(mut cache) = self.hull_2d.lock() {
+            *cache = None;
+        }
+    }
+
+    /// `ModelVolume::calculate_convex_hull_2d` / `get_convex_hull_2d`: the projected 2D hull
+    /// without translation, cached for the current linear transform (`m_cached_2d_polygon`).
+    pub(super) fn projected_convex_hull_2d(&self, linear: Transform3d) -> Option<Vec<[i64; 2]>> {
+        let rows = linear.as_matrix();
+        let key = [
+            rows[0][0], rows[0][1], rows[0][2], rows[1][0], rows[1][1], rows[1][2], rows[2][0],
+            rows[2][1], rows[2][2],
+        ];
+        if let Ok(cache) = self.hull_2d.lock()
+            && let Some((cached, points)) = cache.as_ref()
+            && *cached == key
+        {
+            return Some(points.clone());
+        }
+        let hull = self.convex_hull_3d()?;
+        let projected: Vec<Point> = hull
+            .vertices
+            .iter()
+            .map(|&[x, y, z]| {
+                let p =
+                    linear.transform_point(Point3d::new(f64::from(x), f64::from(y), f64::from(z)));
+                Point::new((p.x / SCALING_FACTOR) as i64, (p.y / SCALING_FACTOR) as i64)
+            })
+            .collect();
+        let points: Vec<[i64; 2]> = convex_hull(&projected)
+            .into_iter()
+            .map(|point| [point.x(), point.y()])
+            .collect();
+        if let Ok(mut cache) = self.hull_2d.lock() {
+            *cache = Some((key, points.clone()));
+        }
+        Some(points)
     }
 
     /// `TriangleMesh::convex_hull_3d` of the float vertices; none for a flat or non-finite mesh.

@@ -202,7 +202,7 @@ impl PlaterSession {
             .collect();
         self.place_new_instances(&new_instances, plate_empty, &build_volume, center);
         for (object, instance) in added_instances {
-            self.notify_instance_update((object, instance), instance == 0);
+            self.notify_instance_update((object, instance), instance == 0)?;
         }
         if keep_relative {
             return self.split_kept_relative(added_objects);

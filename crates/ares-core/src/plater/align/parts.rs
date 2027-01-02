@@ -162,8 +162,8 @@ impl PlaterSession {
                     frame::axis_displacement(basis, axis, shift),
                 )?;
             }
-            self.finish_parts_edit(object);
-            self.drop_after_alignment();
+            self.finish_parts_edit(object)?;
+            self.drop_after_alignment()?;
             return Ok(());
         }
         if align_is_center(align.align_type) {
@@ -176,8 +176,8 @@ impl PlaterSession {
                     frame::axis_displacement(basis, axis, shift),
                 )?;
             }
-            self.finish_parts_edit(object);
-            self.drop_after_alignment();
+            self.finish_parts_edit(object)?;
+            self.drop_after_alignment()?;
             return Ok(());
         }
         let reference = extremum(&boxes, align.align_type);
@@ -191,8 +191,8 @@ impl PlaterSession {
                 )?;
             }
         }
-        self.finish_parts_edit(object);
-        self.drop_after_alignment();
+        self.finish_parts_edit(object)?;
+        self.drop_after_alignment()?;
         Ok(())
     }
 
@@ -251,8 +251,8 @@ impl PlaterSession {
                 )?;
             }
         }
-        self.finish_parts_edit(object);
-        self.drop_after_alignment();
+        self.finish_parts_edit(object)?;
+        self.drop_after_alignment()?;
         Ok(())
     }
 
@@ -302,14 +302,18 @@ impl PlaterSession {
     /// volumes are shared by every copy of the object in the model, all
     /// instances are notified to the plate list (`GLCanvas3D.cpp:5724-5731`),
     /// and session slicing carries the edited object from `PlaterEdits`.
-    pub(in crate::plater) fn finish_parts_edit(&mut self, object: usize) {
+    pub(in crate::plater) fn finish_parts_edit(
+        &mut self,
+        object: usize,
+    ) -> Result<(), crate::SliceError> {
         let id = self.project.objects()[object].id();
         if !self.split_objects.contains(&id) {
             self.split_objects.push(id);
         }
         let instances = self.project.objects()[object].instances().len();
         for instance in 0..instances {
-            self.notify_instance_update((object, instance), false);
+            self.notify_instance_update((object, instance), false)?;
         }
+        Ok(())
     }
 }

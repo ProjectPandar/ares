@@ -101,7 +101,7 @@ impl PlaterSession {
         let fixed = self
             .project
             .fix_model_selection(FixSelection::Objects(&selected), keep_painting)?;
-        Ok(self.finish_fix_model(fixed))
+        self.finish_fix_model(fixed)
     }
 
     /// Part/volume selection `Fix Model`: only the selected volumes of one object.
@@ -137,7 +137,7 @@ impl PlaterSession {
             },
             keep_painting,
         )?;
-        Ok(self.finish_fix_model(fixed))
+        self.finish_fix_model(fixed)
     }
 
     /// `Fix All` on the current plate or `Fix All Plates` over the whole model.
@@ -161,7 +161,7 @@ impl PlaterSession {
         self.fix_model_objects(&objects, keep_painting)
     }
 
-    fn finish_fix_model(&mut self, fixed: ProjectFix) -> FixModelReport {
+    fn finish_fix_model(&mut self, fixed: ProjectFix) -> Result<FixModelReport, crate::SliceError> {
         let mut report = FixModelReport {
             painting_removed: fixed.painting_removed,
             ..FixModelReport::default()
@@ -189,9 +189,9 @@ impl PlaterSession {
                 self.split_objects.push(id);
             }
             if !self.project.objects()[object].instances().is_empty() {
-                self.notify_instance_update((object, 0), false);
+                self.notify_instance_update((object, 0), false)?;
             }
         }
-        report
+        Ok(report)
     }
 }

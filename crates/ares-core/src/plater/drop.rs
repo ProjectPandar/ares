@@ -62,9 +62,9 @@ impl PlaterSession {
             objects.insert(*object);
         }
         for object in objects {
-            self.finish_parts_edit(object);
+            self.finish_parts_edit(object)?;
         }
-        self.drop_after_alignment();
+        self.drop_after_alignment()?;
         Ok(())
     }
 

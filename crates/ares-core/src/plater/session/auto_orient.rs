@@ -27,9 +27,9 @@ impl PlaterSession {
             let object_id = self.project.objects()[object].id();
             let instance_id = self.project.objects()[object].instances()[instance].instance_id();
             auto_orient_instance(&mut self.project, object_id, instance_id)?;
-            self.notify_instance_update(key, false);
+            self.notify_instance_update(key, false)?;
             if selection::drop_after_transform(&mut self.project, key, min_z_before) {
-                self.notify_instance_update(key, false);
+                self.notify_instance_update(key, false)?;
             }
         }
         Ok(())

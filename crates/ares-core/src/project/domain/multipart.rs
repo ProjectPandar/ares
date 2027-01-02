@@ -103,8 +103,11 @@ impl ProjectVolume {
         if let Some(raw_vertices) = raw_vertices {
             mesh.set_raw_vertices(raw_vertices);
         }
-        if center_f32 != [0.0; 3] && mesh.triangles().len() > 1 {
-            mesh.set_pre_center_hull(pre_center, center_f32);
+        if mesh.triangles().len() > 1 {
+            if center_f32 != [0.0; 3] {
+                mesh.set_pre_center_hull(pre_center, center_f32);
+            }
+            let _ = mesh.convex_hull_3d();
         }
         let mut volume = ProjectVolume::new(
             source_model_path.to_owned(),

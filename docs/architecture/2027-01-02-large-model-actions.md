@@ -212,6 +212,30 @@ The second profile, with the thumbnail work removed from Prepare, was 75 ms for 
    469,303,296 bytes (+132,055,040); after this commit both are 337,248,256 bytes (+0 bytes)
    and `plater.scene()` is 23.8 ms (was 35.5 ms in the same setup).
 
+## Point 5: outside flag refresh on move (2027-01-02)
+
+Native release test (`cargo test --release -p ares-core --lib measure_move_outside_parts -- --nocapture`,
+temporary test removed after measuring), one move of the 1,000,000-triangle sphere and one move of
+20 selected cubes from `thirty-objects.3mf`:
+
+| part | sphere before | sphere after | 20 cubes before | 20 cubes after |
+|---|---:|---:|---:|---:|
+| `DynamicPrintConfig::new` per edit | 0.594 ms | 0.617 ms | 0.777 ms × 20 keys | 0.769 ms × 1 |
+| `imex_zones` per edit | 0.011 ms | 0.028 ms | 0.014 ms × 20 keys | 0.014 ms × 1 |
+| `instance_bounding_box` for keys | 1.200 ms | 1.385 ms | 0.039 ms | 0.046 ms |
+| `convex_hull_3d` first touch on move | 758.556 ms | 0 (computed at load) | 113.647 ms | 0 (computed at load) |
+| `convex_hull_2d` first projection | 5.558 ms | 6.259 ms | 14.758 ms | 0.958 ms |
+| `translate_instances` total | 3.255 ms | 3.016 ms | 16.336 ms | 3.907 ms |
+
+The first hull was not a lost cache: the 3MF loader never computed it (`ModelVolume` constructs
+its convex hull eagerly, `Model.hpp:1218-1225`); Ares computed it on the first outside check.
+`project/load/mesh_prepare.rs` now computes it at load, and `MeshGeometry` caches the projected
+2D hull per linear transform (`ModelVolume::m_cached_2d_polygon`, `Model.cpp:2831-2906`), so
+translation moves reuse the 2D polygon. Config and zones are built once per edit in
+`PlateList::refresh_instances_outside` for all moved keys; `notify_instance_update` now returns
+the error instead of discarding it, and the plate-only part is batched in transforms and finish
+steps.
+
 ## List carried forward (not changed in this step)
 
 - W25 one-pass reader merge (row 14): replace the loader thread-local `with_load_cancel` /

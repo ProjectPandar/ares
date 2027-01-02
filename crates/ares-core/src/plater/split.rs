@@ -50,7 +50,7 @@ impl PlaterSession {
         self.project.settle_split_objects(first, keep_z);
         self.plates.notify_object_removed(object);
         for result in 0..replacements.len() {
-            self.notify_instance_update((first + result, 0), true);
+            self.notify_instance_update((first + result, 0), true)?;
         }
         for (index, members) in memberships.into_iter().enumerate() {
             if members.is_empty() {

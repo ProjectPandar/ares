@@ -92,7 +92,7 @@ impl PlaterSession {
             }
             let instances = self.project.objects()[object].instances().len();
             for instance in 0..instances {
-                self.notify_instance_update((object, instance), false);
+                self.notify_instance_update((object, instance), false)?;
             }
             self.project
                 .ensure_objects_on_bed_allow_negative_z(&[object]);

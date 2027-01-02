@@ -9,7 +9,7 @@ use super::super::{selection, transformation};
 use crate::arrangement::{ArrangePolygon, SCALING_FACTOR};
 use crate::geometry::{ExPolygon, Point, Polygon, convex_hull};
 use crate::options::{ObjectOptions, ProcessSupportType, ProjectBedType, ProjectSettings};
-use crate::{OrcaInt, Point3d, Project, ProjectObject, ProjectVolumeType, Transform3d};
+use crate::{OrcaInt, Project, ProjectObject, ProjectVolumeType, Transform3d};
 
 /// `MaterialType::all()` (`MaterialType.cpp:18-98`): each type's maximum nozzle temperature.
 const MAX_TEMPERATURES: [(&str, i32); 76] = [
@@ -148,24 +148,15 @@ pub(crate) fn convex_hull_2d(object: &ProjectObject, instance: Transform3d) -> P
     for volume in model_parts(object) {
         let matrix = instance.then(volume.transform());
         let linear = transformation::without_offset(matrix);
-        let project = |vertex| {
-            let p = linear.transform_point(vertex);
-            Point::new(scaled(p.x), scaled(p.y))
-        };
-        let Some(hull) = volume.mesh().convex_hull_3d() else {
+        let Some(projected) = volume.mesh().projected_convex_hull_2d(linear) else {
             continue;
         };
-        let projected: Vec<_> = hull
-            .vertices
-            .iter()
-            .map(|&[x, y, z]| project(Point3d::new(f64::from(x), f64::from(y), f64::from(z))))
-            .collect();
         let offset = matrix.as_matrix();
         let shift = Point::new(scaled(offset[0][3]), scaled(offset[1][3]));
         points.extend(
-            convex_hull(&projected)
+            projected
                 .into_iter()
-                .map(|point| Point::new(point.x() + shift.x(), point.y() + shift.y())),
+                .map(|[x, y]| Point::new(x + shift.x(), y + shift.y())),
         );
     }
     Polygon::new(convex_hull(&points))

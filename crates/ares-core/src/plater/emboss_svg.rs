@@ -136,7 +136,7 @@ impl PlaterSession {
             identify_id,
         )?;
         self.project.ensure_objects_on_bed(&[object]);
-        self.notify_instance_update((object, 0), true);
+        self.notify_instance_update((object, 0), true)?;
         Ok(object)
     }
 

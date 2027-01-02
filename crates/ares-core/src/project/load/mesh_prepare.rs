@@ -65,6 +65,9 @@ pub(super) fn prepare(
         crate::project::facets_annotation::FacetsAnnotation::from_sparse(&source.paint_fuzzy_skin);
     mesh.seam_facets =
         crate::project::facets_annotation::FacetsAnnotation::from_sparse(&source.paint_seam);
+    if mesh.triangles().len() > 1 {
+        let _ = mesh.convex_hull_3d();
+    }
     PreparedMesh {
         mesh,
         transform: component_transform.translated(shift),

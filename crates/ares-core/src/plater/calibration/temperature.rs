@@ -247,7 +247,7 @@ impl PlaterSession {
             } else {
                 let identify = self.next_identify_id();
                 let appended = self.project.append_clipboard_object(&template, identify);
-                self.notify_instance_update((appended, 0), true);
+                self.notify_instance_update((appended, 0), true)?;
                 appended
             };
             let block_bottom = ((500 - temp) as f64 / f64::from(temperature::TEMPERATURE_STEP))

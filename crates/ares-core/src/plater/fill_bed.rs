@@ -104,7 +104,7 @@ impl PlaterSession {
             return Ok(0);
         }
         run(self, &mut job)?;
-        Ok(finalize(self, job))
+        finalize(self, job)
     }
 }
 
@@ -243,14 +243,14 @@ fn run(session: &PlaterSession, job: &mut FillJob) -> Result<(), SliceError> {
     Ok(())
 }
 
-fn finalize(session: &mut PlaterSession, job: FillJob) -> usize {
+fn finalize(session: &mut PlaterSession, job: FillJob) -> Result<usize, crate::SliceError> {
     let added = job
         .selected
         .iter()
         .filter(|selected| selected.ap.priority == 0 && selected.ap.bed_idx == 0)
         .count();
     if added == 0 {
-        return 0;
+        return Ok(0);
     }
     let reposition = job.selected.len() <= 100;
     for selected in job.selected {
@@ -263,11 +263,11 @@ fn finalize(session: &mut PlaterSession, job: FillJob) -> usize {
             session.plates.move_to_plate(&mut ap, true);
         }
         match selected.key {
-            Some(key) => apply_item(session, key, &ap, None),
-            None => append_item(session, job.source, job.instances, &ap),
+            Some(key) => apply_item(session, key, &ap, None)?,
+            None => append_item(session, job.source, job.instances, &ap)?,
         }
     }
-    added
+    Ok(added)
 }
 
 fn apply_item(
@@ -275,9 +275,9 @@ fn apply_item(
     (object, instance): InstanceKey,
     ap: &ArrangePolygon,
     update: Option<bool>,
-) {
+) -> Result<(), crate::SliceError> {
     if !ap.is_arranged() {
-        return;
+        return Ok(());
     }
     let item = &session.project.objects()[object];
     let id = (item.id(), item.instances()[instance].instance_id());
@@ -293,7 +293,10 @@ fn apply_item(
     session.arrange_orders.insert(id, ap.itemid);
     match update {
         Some(is_new) => session.notify_instance_update((object, instance), is_new),
-        None => session.register_instance_update((object, instance)),
+        None => {
+            session.register_instance_update((object, instance));
+            Ok(())
+        }
     }
 }
 
@@ -302,13 +305,13 @@ fn append_item(
     source: InstanceKey,
     instances: bool,
     ap: &ArrangePolygon,
-) {
+) -> Result<(), crate::SliceError> {
     if instances {
         let object = source.0;
         let instance = session.project.objects()[object].instances().len();
         let ids = [session.next_instance_id(object), session.next_identify_id()];
         session.project.add_instance_copy(object, source.1, ids);
-        apply_item(session, (object, instance), ap, Some(true));
+        apply_item(session, (object, instance), ap, Some(true))?;
     } else {
         let object = source.0;
         let name = session.project.objects()[object].name().to_owned();
@@ -320,7 +323,8 @@ fn append_item(
         let count = session.project.objects()[appended].instances().len();
         for instance in 0..count {
             let update = (instance == 0).then_some(true);
-            apply_item(session, (appended, instance), ap, update);
+            apply_item(session, (appended, instance), ap, update)?;
         }
     }
+    Ok(())
 }

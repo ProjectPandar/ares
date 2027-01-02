@@ -68,12 +68,13 @@ impl PlaterSession {
         same_object: bool,
         target: VolumeKey,
         min_zs: Vec<((usize, usize), f64)>,
-    ) {
+    ) -> Result<(), SliceError> {
         let objects = BTreeSet::from([target.0]);
         if same_object {
-            self.finish_parts_edit(target.0);
+            self.finish_parts_edit(target.0)?;
         }
-        self.finish_transform(&objects, min_zs);
+        self.finish_transform(&objects, min_zs)?;
+        Ok(())
     }
 
     fn translate_selection(
@@ -155,7 +156,7 @@ impl PlaterSession {
             self.project
                 .set_instance_transform(target.0, target.1, rotated_instance(inst, matrix));
         }
-        self.finish_assembly_edit(same_object, target, min_zs);
+        self.finish_assembly_edit(same_object, target, min_zs)?;
         Ok(())
     }
 
@@ -215,7 +216,7 @@ impl PlaterSession {
             let before = self.worlds();
             let min_zs = self.min_zs();
             self.translate_set_distance(same, target, displacement)?;
-            self.finish_assembly_edit(same, target, min_zs);
+            self.finish_assembly_edit(same, target, min_zs)?;
             self.update_selected_features_after(&before, 1.0);
         }
         Ok(())
@@ -254,7 +255,7 @@ impl PlaterSession {
                 mat_around_a_point_rotate(inst, center.0, axis.0, angle),
             );
         }
-        self.finish_assembly_edit(same, target, min_zs);
+        self.finish_assembly_edit(same, target, min_zs)?;
         self.update_selected_features_after(&before, 1.0);
         Ok(())
     }
@@ -288,7 +289,7 @@ impl PlaterSession {
                 mat_around_a_point_rotate(inst, center.0, normal.0, angle),
             );
         }
-        self.finish_assembly_edit(same, target, min_zs);
+        self.finish_assembly_edit(same, target, min_zs)?;
         self.update_selected_features_after(&before, 1.0);
         Ok(())
     }
@@ -310,7 +311,7 @@ impl PlaterSession {
         let before = self.worlds();
         let min_zs = self.min_zs();
         self.translate_selection(same, target, displacement.0)?;
-        self.finish_assembly_edit(same, target, min_zs);
+        self.finish_assembly_edit(same, target, min_zs)?;
         self.update_selected_features_after(&before, 1.0);
         Ok(())
     }
@@ -321,7 +322,7 @@ impl PlaterSession {
         let before = self.worlds();
         let min_zs = self.min_zs();
         self.translate_set_distance(same, target, displacement)?;
-        self.finish_assembly_edit(same, target, min_zs);
+        self.finish_assembly_edit(same, target, min_zs)?;
         self.update_selected_features_after(&before, 1.0);
         Ok(())
     }

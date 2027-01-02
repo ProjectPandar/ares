@@ -27,8 +27,8 @@ impl PlaterSession {
         }
         let delta = f64::from(distance.unwrap_or(0.0)) - f64::from(previous.unwrap_or(0.0));
         emboss_surface::move_local_z(&mut self.project, object, volume, delta);
-        self.finish_parts_edit(object);
-        self.drop_after_alignment();
+        self.finish_parts_edit(object)?;
+        self.drop_after_alignment()?;
         Ok(())
     }
 

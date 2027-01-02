@@ -156,10 +156,10 @@ impl PlaterSession {
         let objects: BTreeSet<usize> = keys.iter().map(|&(object, _, _)| object).collect();
         if self.measure.selection_mode == crate::plater::SelectionMode::Volume {
             for &object in &objects {
-                self.finish_parts_edit(object);
+                self.finish_parts_edit(object)?;
             }
         }
-        self.finish_transform(&objects, min_zs);
+        self.finish_transform(&objects, min_zs)?;
         for selection in self.measure.selected.iter_mut().flatten() {
             let delta = selection.volume.and_then(|key| {
                 let (_, old_world) = before.iter().find(|(k, _)| *k == key)?;

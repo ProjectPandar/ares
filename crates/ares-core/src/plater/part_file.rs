@@ -104,7 +104,7 @@ impl PlaterSession {
             volume,
             (filename, volume_type, source_shift),
         );
-        self.finish_object_edit(object);
+        self.finish_object_edit(object)?;
         Ok(index)
     }
 }

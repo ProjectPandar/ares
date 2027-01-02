@@ -133,10 +133,10 @@ impl PlaterSession {
             };
             if is_center || shift.abs() > MIN_DISPLACEMENT {
                 let displacement = frame::axis_displacement(basis, axis, shift);
-                self.translate_alignment(key, displacement);
+                self.translate_alignment(key, displacement)?;
             }
         }
-        self.drop_after_alignment();
+        self.drop_after_alignment()?;
         Ok(())
     }
 
@@ -169,10 +169,10 @@ impl PlaterSession {
             let offset = min_coord + i as f64 * interval - coord;
             if offset.abs() > MIN_DISPLACEMENT {
                 let displacement = frame::axis_displacement(basis, axis, offset);
-                self.translate_alignment(key, displacement);
+                self.translate_alignment(key, displacement)?;
             }
         }
-        self.drop_after_alignment();
+        self.drop_after_alignment()?;
         Ok(())
     }
 }

@@ -111,6 +111,33 @@ impl ProjectMesh {
         }
         Some((min, max))
     }
+    /// The volume's projected 2D hull without translation, reusing the geometry cache when
+    /// this volume has no own hull snapshot.
+    pub(crate) fn projected_convex_hull_2d(&self, linear: Transform3d) -> Option<Vec<[i64; 2]>> {
+        if self.own_hull.is_none() {
+            return self.geometry.projected_convex_hull_2d(linear);
+        }
+        let hull = self.own_hull.as_deref()?;
+        let projected: Vec<crate::geometry::Point> = hull
+            .vertices
+            .iter()
+            .map(|&[x, y, z]| {
+                let p =
+                    linear.transform_point(Point3d::new(f64::from(x), f64::from(y), f64::from(z)));
+                crate::geometry::Point::new(
+                    (p.x / crate::arrangement::SCALING_FACTOR) as i64,
+                    (p.y / crate::arrangement::SCALING_FACTOR) as i64,
+                )
+            })
+            .collect();
+        Some(
+            crate::geometry::convex_hull(&projected)
+                .into_iter()
+                .map(|point| [point.x(), point.y()])
+                .collect(),
+        )
+    }
+
     /// Loader mesh-cache identity (`bbs_3mf.cpp` mesh reuse): volumes
     /// cloned from the same cached mesh compare equal for
     /// `shares_print_toolpaths` (`Print.cpp:2211` `mesh_ptr()`).

@@ -136,7 +136,7 @@ impl PlaterSession {
             identify_id,
         )?;
         self.project.ensure_objects_on_bed(&[object]);
-        self.notify_instance_update((object, 0), true);
+        self.notify_instance_update((object, 0), true)?;
         Ok(object)
     }
 
@@ -349,7 +349,7 @@ impl PlaterSession {
             self.split_objects.push(id);
         }
         for instance in 0..instances {
-            self.notify_instance_update((object, instance), false);
+            self.notify_instance_update((object, instance), false)?;
         }
         self.project
             .ensure_objects_on_bed_allow_negative_z(&[object]);

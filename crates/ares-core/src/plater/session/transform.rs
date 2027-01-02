@@ -130,7 +130,7 @@ impl PlaterSession {
             &[((object, instance), old)],
             SyncRotationType::General,
         );
-        self.finish_transform(&BTreeSet::from([object]), min_zs);
+        self.finish_transform(&BTreeSet::from([object]), min_zs)?;
         Ok(())
     }
 
@@ -152,21 +152,24 @@ impl PlaterSession {
         &mut self,
         objects: &BTreeSet<usize>,
         min_zs: Vec<(InstanceKey, f64)>,
-    ) {
+    ) -> Result<(), crate::SliceError> {
+        let mut moved = Vec::new();
         for &object in objects {
             for instance in 0..self.project.objects()[object].instances().len() {
-                self.notify((object, instance));
+                let key = (object, instance);
+                self.notify_instance_update_plate(key, false);
+                moved.push(key);
             }
         }
         for (key, min_z) in min_zs {
             if selection::drop_after_transform(&mut self.project, key, min_z) {
-                self.notify(key);
+                self.notify_instance_update_plate(key, false);
+                moved.push(key);
             }
         }
-    }
-
-    fn notify(&mut self, key: InstanceKey) {
-        self.notify_instance_update(key, false);
+        self.plates
+            .refresh_instances_outside(&self.project, &moved)?;
+        Ok(())
     }
 
     pub(in crate::plater) fn selected(

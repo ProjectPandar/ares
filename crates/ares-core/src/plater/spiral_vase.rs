@@ -248,14 +248,23 @@ impl PlaterSession {
     }
 
     /// `PartPlateList::notify_instance_update` (`PartPlate.cpp:7253-7385`) with the vase step.
-    pub(super) fn notify_instance_update(&mut self, key: InstanceKey, is_new: bool) {
+    pub(super) fn notify_instance_update(
+        &mut self,
+        key: InstanceKey,
+        is_new: bool,
+    ) -> Result<(), crate::SliceError> {
+        self.notify_instance_update_plate(key, is_new);
+        self.plates.refresh_instances_outside(&self.project, &[key])
+    }
+
+    /// Plate assignment and vase setup for a batch of keys; the caller refreshes outside once.
+    pub(super) fn notify_instance_update_plate(&mut self, key: InstanceKey, is_new: bool) {
         if let Some(plate) = self
             .plates
             .notify_instance_update(&Model(&mut self.project), key)
         {
             self.spiral_vase_on_new_plate(plate, key, is_new);
         }
-        let _ = self.plates.refresh_instance_outside(&self.project, key);
     }
 
     /// Registers an instance without running the vase step (instances after the first of a new

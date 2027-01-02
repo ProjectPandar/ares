@@ -159,11 +159,12 @@ impl PlaterSession {
         })
     }
 
-    fn notify_volume_move(&mut self, keys: &[SelectionKey]) {
+    fn notify_volume_move(&mut self, keys: &[SelectionKey], moved: &mut Vec<InstanceKey>) {
         for object in selected_objects(keys) {
             let instances = self.project.objects()[object].instances().len();
             for instance in 0..instances {
-                self.notify_instance_update((object, instance), false);
+                self.notify_instance_update_plate((object, instance), false);
+                moved.push((object, instance));
             }
         }
     }
@@ -180,6 +181,7 @@ impl PlaterSession {
                 "translation displacement must be finite".into(),
             ));
         }
+        let mut moved = Vec::new();
         match mode {
             SelectionMode::Instance => {
                 let selected = selected_instances(keys);
@@ -195,7 +197,8 @@ impl PlaterSession {
                     ),
                 }
                 for key in &selected {
-                    self.notify_instance_update(*key, false);
+                    self.notify_instance_update_plate(*key, false);
+                    moved.push(*key);
                 }
             }
             SelectionMode::Volume => {
@@ -213,14 +216,17 @@ impl PlaterSession {
                 };
                 volume::apply_volume_transforms(&mut self.project, updates);
                 volume::ensure_not_below_bed(&mut self.project, keys, info.kind.any_volume());
-                self.notify_volume_move(keys);
+                self.notify_volume_move(keys, &mut moved);
             }
         }
         for key in instance_keys(&self.project) {
             if super::drop_after_move(&mut self.project, key) {
-                self.notify_instance_update(key, false);
+                self.notify_instance_update_plate(key, false);
+                moved.push(key);
             }
         }
+        self.plates
+            .refresh_instances_outside(&self.project, &moved)?;
         Ok(())
     }
 
@@ -254,7 +260,7 @@ impl PlaterSession {
                 volume::apply_volume_transforms(&mut self.project, updates);
             }
         }
-        self.finish_transform(&objects, min_zs);
+        self.finish_transform(&objects, min_zs)?;
         Ok(())
     }
 
@@ -287,7 +293,7 @@ impl PlaterSession {
             }
             (_, _) => scale::scale_relative(&mut self.project, mode, keys, relative)?,
         }
-        self.finish_transform(&objects, min_zs);
+        self.finish_transform(&objects, min_zs)?;
         Ok(())
     }
 }

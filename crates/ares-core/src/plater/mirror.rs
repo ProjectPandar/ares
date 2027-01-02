@@ -27,7 +27,7 @@ impl PlaterSession {
             CoordinateType::World,
         )?;
         for key in keys(&self.project) {
-            self.notify_instance_update(key, false);
+            self.notify_instance_update(key, false)?;
         }
         Ok(())
     }
