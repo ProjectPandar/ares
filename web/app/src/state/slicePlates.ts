@@ -100,30 +100,17 @@ async function sliceRequest(
   };
 }
 
-async function slicePlates(indices: number[]) {
-  await flushEmbossText();
-  const initial = useApp.getState();
-  if (
-    !initial.file ||
-    !initial.scene ||
-    initial.printerSelectionPending ||
-    initial.slice.status === "slicing" ||
-    indices.length === 0
-  )
-    return;
-  if (initial.presetSelection && presetSliceBlocker(initial.presetSelection, initial.scene)) return;
-  const engines = sliceEngines(indices.length, {
-    cores: navigator.hardwareConcurrency,
-    memoryGb: deviceMemoryGb(),
-    touch: isTouchDevice(),
-  });
-  const firstStartedAt = performance.now();
-  // on_slicing_began (Plater.cpp:13320) draws a tip and closes its window.
+/** A running slice: when it began, how it is aborted, and how it ends without a result. */
+type SliceRun = { startedAt: number; controller: AbortController; stop: () => void };
+
+/** `on_slicing_began` (Plater.cpp:13320) draws a tip and closes its window. */
+function beginSlice(firstPlate: number): SliceRun {
+  const startedAt = performance.now();
   drawTip();
   useApp.setState({
     dailyTipsOpen: false,
-    currentPlate: indices[0],
-    slice: { status: "slicing", startedAt: firstStartedAt },
+    currentPlate: firstPlate,
+    slice: { status: "slicing", startedAt },
     arrangeError: undefined,
     plateTicksError: undefined,
     exportError: undefined,
@@ -135,142 +122,131 @@ async function slicePlates(indices: number[]) {
     canceled = true;
     controller.abort();
   };
-  /** Ends this slice without a result; a newer slice keeps its own state. */
+  // A newer slice keeps its own state.
   const stop = () =>
-    useApp.setState(({ slice: running }) =>
-      running.status === "slicing" && running.startedAt === firstStartedAt
+    useApp.setState(({ slice }) =>
+      slice.status === "slicing" && slice.startedAt === startedAt
         ? { slice: canceled ? { status: "idle", canceled: true } : { status: "idle" } }
         : {},
     );
-  let unsubscribe: (() => void) | undefined;
+  return { startedAt, controller, stop };
+}
+
+/** Shows each plate as it reports; the page follows the first plate still slicing. */
+function plateReports(run: SliceRun, indexByPlate: Map<number, number>, superseded: () => boolean) {
+  const order = [...indexByPlate.values()];
+  const active = new Set(order);
+  const plateStartedAt = new Map<number, number>();
+  let shown = order[0]!;
+  const onStatus = (plate: number, progress: SlicingStatus) => {
+    const index = indexByPlate.get(plate);
+    if (index === undefined || superseded()) return;
+    if (!plateStartedAt.has(index)) plateStartedAt.set(index, performance.now());
+    if (index !== shown) return;
+    useApp.setState(({ slice }) =>
+      slice.status === "slicing" && slice.startedAt === run.startedAt ? { slice: { ...slice, progress } } : {},
+    );
+  };
+  const onPlate = (plate: number, answer: SliceResult | Error) => {
+    const index = indexByPlate.get(plate);
+    if (index === undefined || superseded()) return;
+    applySliceOutcome(index, answer, performance.now() - (plateStartedAt.get(index) ?? run.startedAt), false);
+    active.delete(index);
+    const next = order.find((candidate) => active.has(candidate));
+    if (next === undefined || next === shown) return;
+    shown = next;
+    useApp.setState({
+      currentPlate: next,
+      slice: { status: "slicing", startedAt: run.startedAt },
+      exportFinishedNotice: undefined,
+    });
+  };
+  return { onStatus, onPlate };
+}
+
+async function runSlice(run: SliceRun, indices: number[], engines: number) {
+  const opened = stlSessionOpened();
+  await opened;
+  await filamentPicksCommitted();
+  await sessionConfigApplied();
+  const { file, scene, overrides, processDraft, presetSelection, plater } = useApp.getState();
+  const blocked = presetSelection && scene && presetSliceBlocker(presetSelection, scene);
+  if (run.controller.signal.aborted || !file || !scene || !plater || blocked) {
+    run.stop();
+    return;
+  }
+  const superseded = () => {
+    if (run.controller.signal.aborted) return true;
+    const current = useApp.getState();
+    return Boolean(
+      current.file !== file ||
+      current.scene !== scene ||
+      current.overrides !== overrides ||
+      current.engineCrash !== undefined ||
+      stlSessionOpened() !== opened ||
+      (presetSelection && (current.presetSelection !== presetSelection || current.processDraft !== processDraft)),
+    );
+  };
+  const unsubscribe = useApp.subscribe(() => {
+    if (superseded()) run.controller.abort();
+  });
   try {
-    const opened = stlSessionOpened();
-    await opened;
-    await filamentPicksCommitted();
-    await sessionConfigApplied();
-    if (controller.signal.aborted) {
-      stop();
-      return;
-    }
-    const state = useApp.getState();
-    const { file, scene, overrides, processDraft, presetSelection, plater } = state;
-    if (!file || !scene || (presetSelection && presetSliceBlocker(presetSelection, scene)) || !plater) {
-      stop();
-      return;
-    }
-    const superseded = () => {
-      if (controller.signal.aborted) return true;
-      const current = useApp.getState();
-      return Boolean(
-        current.file !== file ||
-        current.scene !== scene ||
-        current.overrides !== overrides ||
-        current.engineCrash !== undefined ||
-        stlSessionOpened() !== opened ||
-        (presetSelection && (current.presetSelection !== presetSelection || current.processDraft !== processDraft)),
-      );
-    };
-    if (superseded()) {
-      stop();
-      return;
-    }
     const sorted = [...indices].sort((left, right) => left - right);
     const plateIds = sorted.map((index) => scene.plates[index]?.id ?? index + 1);
     const indexByPlate = new Map(plateIds.map((plate, position) => [plate, sorted[position]!]));
     const allowMixTemp = currentPreferences().enableHighLowTempMixedPrinting;
-    let request: SliceAllRequest;
-    try {
-      request = await sliceRequest(file, scene, presetSelection, processDraft, overrides, plateIds[0]!, allowMixTemp);
-    } catch (error) {
-      if (useApp.getState().file === file) {
-        useApp.setState({
-          slice: { status: "error", error: error instanceof Error ? error.message : String(error), warnings: [] },
-        });
-      }
-      return;
-    }
-    if (superseded()) {
-      stop();
-      return;
-    }
-    const active = new Set(sorted);
-    let shown = sorted[0]!;
-    const plateStartedAt = new Map<number, number>();
-    unsubscribe = useApp.subscribe(() => {
-      if (superseded()) controller.abort();
+    const request = await sliceRequest(
+      file,
+      scene,
+      presetSelection,
+      processDraft,
+      overrides,
+      plateIds[0]!,
+      allowMixTemp,
+    );
+    if (superseded()) return;
+    await sliceAll(plater, plateIds, {
+      engines,
+      request,
+      signal: run.controller.signal,
+      ...plateReports(run, indexByPlate, superseded),
     });
-    const onStatus = (plate: number, progress: SlicingStatus) => {
-      const index = indexByPlate.get(plate);
-      if (index === undefined) return;
-      if (!plateStartedAt.has(index)) plateStartedAt.set(index, performance.now());
-      if (index !== shown) return;
-      useApp.setState(({ slice: running }) =>
-        running.status === "slicing" && running.startedAt === firstStartedAt && !superseded()
-          ? { slice: { ...running, progress } }
-          : {},
-      );
-    };
-    const onPlate = (plate: number, answer: SliceResult | Error) => {
-      const index = indexByPlate.get(plate);
-      if (index === undefined || controller.signal.aborted || superseded()) return;
-      const startedAt = plateStartedAt.get(index) ?? firstStartedAt;
-      applySliceOutcome(index, answer, performance.now() - startedAt, false);
-      active.delete(index);
-      if (active.size === 0) return;
-      const next = sorted.find((candidate) => active.has(candidate))!;
-      if (next !== shown) {
-        shown = next;
-        useApp.setState({
-          currentPlate: next,
-          slice: { status: "slicing", startedAt: firstStartedAt },
-          exportFinishedNotice: undefined,
-        });
-      }
-    };
-    try {
-      await sliceAll(plater, plateIds, {
-        engines,
-        request,
-        signal: controller.signal,
-        onStatus,
-        onPlate,
-      });
-      if (superseded()) {
-        stop();
-        return;
-      }
-      const last = sorted[sorted.length - 1]!;
-      useApp.setState({ currentPlate: last });
-      const finished = useApp.getState();
-      const lastSlice = finished.plateSlices[last];
-      const lastError = finished.plateErrors[last];
-      if (lastError) {
-        useApp.setState({ slice: lastError });
-      } else if (lastSlice) {
-        if (lastSlice.toolpaths) await plater.preview(scene.plates[last]?.id ?? last + 1);
-        if (useApp.getState().file !== file) return;
-        if (superseded()) {
-          stop();
-          return;
-        }
-        applySliceOutcome(last, lastSlice, lastSlice.elapsedMs, true);
-      }
-    } catch (error) {
-      if (controller.signal.aborted || superseded()) {
-        stop();
-        return;
-      }
-      if (useApp.getState().file === file) {
-        useApp.setState({
-          slice: { status: "error", error: error instanceof Error ? error.message : String(error), warnings: [] },
-        });
-      }
-    } finally {
-      cancelRunning = undefined;
-      unsubscribe?.();
+    if (superseded()) return;
+    const last = sorted[sorted.length - 1]!;
+    useApp.setState({ currentPlate: last });
+    const { plateSlices, plateErrors } = useApp.getState();
+    const result = plateSlices[last];
+    const failure = plateErrors[last];
+    if (failure) {
+      useApp.setState({ slice: failure });
+    } else if (result) {
+      if (result.toolpaths) await plater.preview(plateIds[plateIds.length - 1]!);
+      if (!superseded()) applySliceOutcome(last, result, result.elapsedMs, true);
     }
+  } catch (error) {
+    if (!superseded())
+      useApp.setState({
+        slice: { status: "error", error: error instanceof Error ? error.message : String(error), warnings: [] },
+      });
+  } finally {
+    unsubscribe();
+    if (superseded()) run.stop();
+  }
+}
+
+export async function slicePlates(indices: number[]) {
+  await flushEmbossText();
+  const { file, scene, printerSelectionPending, slice, presetSelection } = useApp.getState();
+  if (!file || !scene || printerSelectionPending || slice.status === "slicing" || indices.length === 0) return;
+  if (presetSelection && presetSliceBlocker(presetSelection, scene)) return;
+  const engines = sliceEngines(indices.length, {
+    cores: navigator.hardwareConcurrency,
+    memoryGb: deviceMemoryGb(),
+    touch: isTouchDevice(),
+  });
+  try {
+    await runSlice(beginSlice(indices[0]!), indices, engines);
   } finally {
     cancelRunning = undefined;
-    unsubscribe?.();
   }
 }
