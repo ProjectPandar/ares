@@ -76,6 +76,7 @@ export function useTexturePainting(viewport: Viewport | null, scene: Scene | nul
     };
   }, [viewport, plater, scene, active, activeSlot]);
   useEffect(() => {
+    if (!viewport || !active) return;
     const offPress = viewport?.painted.handlePress(async (target) => {
       try {
         const steps = await paintTexturePress(target);
@@ -97,5 +98,5 @@ export function useTexturePainting(viewport: Viewport | null, scene: Scene | nul
       offPress?.();
       offRelease?.();
     };
-  }, [viewport]);
+  }, [viewport, active]);
 }

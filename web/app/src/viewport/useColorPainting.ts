@@ -190,6 +190,7 @@ export function useColorPainting(
         showToolError(error);
       }
     };
+    if (!viewport || !active) return;
     const offPress = viewport?.painted.handlePress(async (target) => {
       try {
         const activeChannel = viewport.painted.active;
@@ -211,5 +212,5 @@ export function useColorPainting(
       offPress?.();
       offRelease?.();
     };
-  }, [viewport]);
+  }, [viewport, active]);
 }
