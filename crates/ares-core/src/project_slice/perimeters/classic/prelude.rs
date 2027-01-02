@@ -98,6 +98,7 @@ fn prepare_record(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn prepare_record_shared(
     object: &PostPerimeterInputPrintObject,
     record: &PerimeterInputRecord,
@@ -129,6 +130,7 @@ fn prepare_record_shared(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn finish_record(
     object: &PostPerimeterInputPrintObject,
     record: &PerimeterInputRecord,

@@ -33,6 +33,7 @@ pub(super) struct EntryBuilder<'a> {
 }
 
 impl<'a> EntryBuilder<'a> {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         traversal: &'a PreparedPostClassicTraversal,
         top_surfaces: &'a [Vec<Vec<ExPolygon>>],

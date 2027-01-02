@@ -54,7 +54,7 @@ pub(in crate::project_slice) fn apply(
         }
     }
     let lslices_ref: &[Vec<ExPolygon>] = lslices;
-    par_for_each_mut_try(&mut layer_major, &cancel, |layer_index, regions| {
+    par_for_each_mut_try(&mut layer_major, cancel, |layer_index, regions| {
         if layer_index == 0 || layer_index + 1 >= layer_count {
             return Ok(());
         }

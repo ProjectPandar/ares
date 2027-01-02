@@ -9,6 +9,7 @@ use super::{
     types::PreparedObjectFlows,
 };
 
+#[allow(clippy::too_many_arguments)]
 pub(in crate::project_slice) fn preflight_perimeter_flows(
     objects: &[PostCompensationPrintObject],
     resolved_objects: &[ResolvedProjectObject],

@@ -77,6 +77,7 @@ pub(in crate::project_slice) fn prepare_perimeter_contexts(
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn prepare_object_contexts(
     object: &PostCompensationPrintObject,
     flows: &PreparedObjectFlows,

@@ -20,6 +20,7 @@ struct BrimInputs<'a> {
 }
 
 impl BrimPlan {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn generate_all<'a>(
         traversal: &PreparedPostClassicTraversal,
         support: &[Vec<InstalledSupportLayer>],
@@ -98,7 +99,7 @@ impl BrimPlan {
             traversal,
             (&no_brim_area, &object_islands, tower_exclusions),
             combine,
-            &cancel,
+            cancel,
         )
     }
 
