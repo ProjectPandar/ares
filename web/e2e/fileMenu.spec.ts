@@ -263,13 +263,15 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   expect(fromMenu.suggestedFilename()).toBe(button.suggestedFilename());
   expect(await sha256(fromMenu)).toBe(await sha256(button));
 
-  // A disabled item keeps the menu open and does nothing; a click reaches it although Playwright
-  // treats it as not enabled.
+  // Export Preset Bundle is always enabled (MainFrame.cpp:3180) and opens its dialog.
   await fileButton.click();
   await item("File", "Export").hover();
-  await item("Export", "Export Preset Bundle…").click({ force: true });
-  await expect(menu("Export")).toBeVisible();
-  await status.click();
+  await item("Export", "Export Preset Bundle…").click();
+  const exportDialog = page.getByRole("dialog", { name: "Export Preset Bundle", exact: true });
+  await expect(exportDialog).toBeVisible();
+  await expect(menu("Export")).toHaveCount(0);
+  await exportDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(exportDialog).toHaveCount(0);
   expect(downloads).toEqual([button.suggestedFilename(), fromMenu.suggestedFilename()]);
 
   // Import Configs… opens the preset input with its accepted types.
@@ -277,6 +279,10 @@ test("the File menu lists upstream's rows and runs import, open, export, new pro
   expect(await configs.element().getAttribute("data-testid")).toBe("preset-import-input");
   expect(configs.isMultiple()).toBe(true);
   await configs.setFiles(PRESET);
+  const resultNotice = page.getByRole("dialog", { name: "Import result", exact: true });
+  await expect(resultNotice).toBeVisible({ timeout: 30_000 });
+  await resultNotice.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(resultNotice).toHaveCount(0);
   const printer = page.getByRole("button", { name: "Printer preset", exact: true });
   const userPrinter = page
     .getByRole("listbox", { name: "Printer preset", exact: true })
