@@ -1,4 +1,6 @@
-use super::super::{Point3d, ProjectMesh, ProjectVolume, ProjectVolumeType, Transform3d};
+use super::super::{
+    Point3d, ProjectMesh, ProjectObject, ProjectVolume, ProjectVolumeType, Transform3d,
+};
 use super::connector;
 use crate::geometry::cut_mesh::CutMesh;
 
@@ -173,4 +175,19 @@ pub(super) fn merge_solid_parts(volumes: Vec<ProjectVolume>) -> Vec<ProjectVolum
     };
     out.sort_by_key(|volume| rank(volume.volume_type));
     out
+}
+
+pub(super) fn collapse_single_volume(result: &mut ProjectObject) {
+    if result.volumes.len() != 1 {
+        return;
+    }
+    let transform = result.volumes[0].transform();
+    for instance in result
+        .instances
+        .iter_mut()
+        .chain(&mut result.import_instances)
+    {
+        instance.transform = instance.transform.then(transform);
+    }
+    result.volumes[0].set_transform_and_preparation(Transform3d::IDENTITY);
 }

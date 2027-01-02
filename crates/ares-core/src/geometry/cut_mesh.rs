@@ -11,7 +11,7 @@ mod caps;
 
 const SCALE: CoordinateScale = CoordinateScale::Normal;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct CutMesh {
     pub(crate) vertices: Vec<[f32; 3]>,
     pub(crate) triangles: Vec<[u32; 3]>,

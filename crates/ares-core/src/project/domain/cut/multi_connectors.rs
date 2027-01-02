@@ -5,24 +5,13 @@ use super::{
     CutConnectors, CutPart, CutPlane, Point3d, ProjectObject, ProjectVolume, ProjectVolumeType,
     Transform3d, cut_mesh, cut_vertex,
     dowel::DowelProfile,
+    multi::modifiers::modifier_sides,
     multi::{CutResultRequest, modifier_volume},
 };
 use crate::{
     CutConnectorEntry, CutDowel, CutDowelShape, CutOrientedConnector, CutPlacement,
     CutPlacementChoice, SliceError,
 };
-
-fn modifier_sides(to_cut: Transform3d, volume: &ProjectVolume) -> (bool, bool) {
-    let (min_z, max_z) = volume.mesh.vertices().iter().fold(
-        (f64::INFINITY, f64::NEG_INFINITY),
-        |(min, max), &point| {
-            let z = to_cut.transform_point(point).z;
-            (min.min(z), max.max(z))
-        },
-    );
-    let crossed = min_z <= 0.0 && max_z >= 0.0;
-    (min_z >= 0.0 || crossed, max_z <= 0.0 || crossed)
-}
 
 struct ConnectorResult {
     upper: Vec<ProjectVolume>,
@@ -105,7 +94,15 @@ fn distribute_modifier(
     transform: Transform3d,
     result: &mut ConnectorResult,
 ) {
-    let (up, low) = modifier_sides(to_cut, volume);
+    let (min_z, max_z) = volume.mesh.vertices().iter().fold(
+        (f64::INFINITY, f64::NEG_INFINITY),
+        |(min, max), &point| {
+            let z = to_cut.transform_point(point).z;
+            (min.min(z), max.max(z))
+        },
+    );
+    let keep = Some([Some(CutPlacementChoice::KeepOrientation); 2]);
+    let (up, low) = modifier_sides(keep, (min_z, max_z));
     if up {
         result.push_modifier(volume, transform, true);
     }
@@ -190,7 +187,7 @@ impl ProjectObject {
                 placement.lower
             };
             let id = object_id + side as u32;
-            results.push(self.cut_result_with(
+            results.push(self.cut_result(
                 id,
                 volumes,
                 CutResultRequest {
@@ -314,7 +311,7 @@ impl ProjectObject {
             [upper_id, lower_id, pin_volume_id],
         )?;
         let pin_name = pin.name.clone();
-        let mut pin_object = self.cut_result_with(
+        let mut pin_object = self.cut_result(
             cut.object_id + 2 + pin_index,
             vec![pin],
             CutResultRequest {

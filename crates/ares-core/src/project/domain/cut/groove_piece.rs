@@ -67,53 +67,13 @@ pub(super) fn flap_rotation(y_angle: f64, z_angle: f64) -> Transform3d {
 }
 
 // `add_cut_volume` centers each intermediate mesh with a component offset.
+#[derive(Clone)]
 pub(super) struct Piece {
     pub(super) mesh: CutMesh,
     pub(super) transform: Transform3d,
 }
 
-impl Clone for Piece {
-    fn clone(&self) -> Self {
-        Self {
-            mesh: CutMesh {
-                vertices: self.mesh.vertices.clone(),
-                triangles: self.mesh.triangles.clone(),
-            },
-            transform: self.transform,
-        }
-    }
-}
-
-pub(super) enum TrimSide {
-    Upper,
-    Lower,
-}
-
 impl Piece {
-    pub(super) fn split(self, plane: Plane) -> Result<[Self; 2], SliceError> {
-        let halves = self.split_mesh(&plane)?;
-        if halves.iter().any(|half| half.triangles.is_empty()) {
-            return Err(SliceError::InvalidInput(
-                "the Dovetail subcut must split the solid into nonempty parts".into(),
-            ));
-        }
-        Ok(halves.map(|mesh| Self::from_half(mesh, &plane)))
-    }
-
-    pub(super) fn trim(self, plane: Plane, keep: TrimSide) -> Result<Self, SliceError> {
-        let [upper, lower] = self.split_mesh(&plane)?;
-        let retained = match keep {
-            TrimSide::Upper => upper,
-            TrimSide::Lower => lower,
-        };
-        if retained.triangles.is_empty() {
-            return Err(SliceError::InvalidInput(
-                "a Dovetail trim must retain part of the tongue".into(),
-            ));
-        }
-        Ok(Self::from_half(retained, &plane))
-    }
-
     pub(super) fn split_mesh(self, plane: &Plane) -> Result<[CutMesh; 2], SliceError> {
         let to_cut = plane.inverse.then(self.transform);
         let vertices = self
@@ -141,6 +101,24 @@ impl Piece {
             transform: Transform3d::IDENTITY.pretranslated(center),
         }
     }
+}
+
+pub(super) fn split_pieces(
+    pieces: Vec<Piece>,
+    plane: Plane,
+) -> Result<[Vec<Piece>; 2], SliceError> {
+    let mut upper = Vec::new();
+    let mut lower = Vec::new();
+    for piece in pieces {
+        let [up, low] = piece.split_mesh(&plane)?;
+        if !up.triangles.is_empty() {
+            upper.push(Piece::from_half(up, &plane));
+        }
+        if !low.triangles.is_empty() {
+            lower.push(Piece::from_half(low, &plane));
+        }
+    }
+    Ok([upper, lower])
 }
 
 pub(super) fn transformed(matrix: Transform3d, vertex: [f32; 3]) -> [f32; 3] {

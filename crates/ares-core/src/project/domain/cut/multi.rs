@@ -8,17 +8,10 @@ use crate::geometry::cut_mesh::{CutMesh, cut_mesh};
 use crate::plater::{CutOutput, CutPlane, transformation};
 use crate::{CutPlacementChoice, SliceError};
 
-mod modifiers;
+pub(super) mod modifiers;
 
-use modifiers::prune_extra_modifiers;
-
-struct ResultSpec<'a> {
-    selected_index: usize,
-    plane: &'a CutPlane,
-    placement: Option<(usize, CutPlacementChoice)>,
-    prune: bool,
-    label: u32,
-}
+pub(super) use modifiers::distribute_modifiers;
+use modifiers::{modifier_sides, prune_extra_modifiers};
 
 pub(super) struct CutResultRequest<'a> {
     pub(super) selected_index: usize,
@@ -132,85 +125,6 @@ impl CutState {
     }
 }
 
-/// `distribute_modifiers_from_object` (`CutUtils.cpp:394-420`) for `perform_by_contour`.
-pub(super) fn distribute_modifiers(
-    volumes: &[ProjectVolume],
-    parts: &[super::CutPartSelection],
-    instance_matrix: Transform3d,
-    upper: &mut Vec<ProjectVolume>,
-    lower: &mut Vec<ProjectVolume>,
-) {
-    let bounds = |volumes: &[ProjectVolume]| -> Option<([f64; 3], [f64; 3])> {
-        let mut min = [f64::INFINITY; 3];
-        let mut max = [f64::NEG_INFINITY; 3];
-        for volume in volumes {
-            extend_bounds(
-                &mut min,
-                &mut max,
-                instance_matrix.then(volume.transform),
-                volume,
-            );
-        }
-        min[0].is_finite().then_some((min, max))
-    };
-    let upper_bounds = bounds(upper);
-    let lower_bounds = bounds(lower);
-    let intersects = |bounds: Option<([f64; 3], [f64; 3])>, volume: &ProjectVolume| {
-        let Some((min, max)) = bounds else {
-            return false;
-        };
-        let mut vmin = [f64::INFINITY; 3];
-        let mut vmax = [f64::NEG_INFINITY; 3];
-        extend_bounds(
-            &mut vmin,
-            &mut vmax,
-            instance_matrix.then(volume.transform),
-            volume,
-        );
-        (0..3).all(|axis| max[axis] > vmin[axis] && min[axis] < vmax[axis])
-    };
-    for (volume, part) in volumes.iter().zip(parts) {
-        if !part.is_modifier {
-            continue;
-        }
-        if intersects(upper_bounds, volume) {
-            upper.push(volume.clone());
-        }
-        if intersects(lower_bounds, volume) {
-            lower.push(volume.clone());
-        }
-    }
-}
-
-fn extend_bounds(
-    min: &mut [f64; 3],
-    max: &mut [f64; 3],
-    matrix: Transform3d,
-    volume: &ProjectVolume,
-) {
-    for vertex in volume.mesh.vertices() {
-        let point = matrix.transform_point(*vertex);
-        for (axis, value) in [point.x, point.y, point.z].into_iter().enumerate() {
-            min[axis] = min[axis].min(value);
-            max[axis] = max[axis].max(value);
-        }
-    }
-}
-
-fn modifier_sides(
-    placements: Option<[Option<CutPlacementChoice>; 2]>,
-    (min_z, max_z): (f64, f64),
-) -> (bool, bool) {
-    let Some(placements) = placements else {
-        return (true, false);
-    };
-    let crossed = min_z <= 0.0 && max_z >= 0.0;
-    (
-        placements[0].is_some() && (min_z >= 0.0 || crossed),
-        placements[1].is_some() && (max_z <= 0.0 || crossed),
-    )
-}
-
 pub(super) fn modifier_volume(
     volume: &ProjectVolume,
     id: u32,
@@ -283,14 +197,14 @@ impl ProjectObject {
                     "the cut would keep no result".into(),
                 ));
             }
-            let spec = ResultSpec {
+            let request = CutResultRequest {
                 selected_index,
                 plane,
                 placement: None,
                 prune: false,
                 label,
             };
-            return Ok(vec![self.cut_result(object_id, upper, spec)]);
+            return Ok(vec![self.cut_result(object_id, upper, request)]);
         };
         let mut results = Vec::new();
         for (side, (placement, volumes)) in [
@@ -305,14 +219,14 @@ impl ProjectObject {
             }
             let result_index = results.len() as u32;
             let id = object_id + result_index;
-            let spec = ResultSpec {
+            let request = CutResultRequest {
                 selected_index,
                 plane,
                 placement: Some((side, choice)),
                 prune: true,
                 label: label + result_index * self.instances.len() as u32,
             };
-            results.push(self.cut_result(id, volumes, spec));
+            results.push(self.cut_result(id, volumes, request));
         }
         if results.is_empty() {
             return Err(SliceError::InvalidInput(
@@ -322,27 +236,11 @@ impl ProjectObject {
         Ok(results)
     }
 
-    pub(super) fn cut_result_with(
-        &self,
-        object_id: u32,
-        volumes: Vec<ProjectVolume>,
-        request: CutResultRequest<'_>,
-    ) -> Self {
-        let spec = ResultSpec {
-            selected_index: request.selected_index,
-            plane: request.plane,
-            placement: request.placement,
-            prune: request.prune,
-            label: request.label,
-        };
-        self.cut_result(object_id, volumes, spec)
-    }
-
-    fn cut_result(
+    pub(super) fn cut_result(
         &self,
         object_id: u32,
         mut volumes: Vec<ProjectVolume>,
-        spec: ResultSpec<'_>,
+        spec: CutResultRequest<'_>,
     ) -> Self {
         let mut instances = Vec::with_capacity(self.instances.len());
         for (index, source) in self.instances.iter().enumerate() {

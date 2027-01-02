@@ -1,4 +1,4 @@
-//! `CutUtils.cpp` plane and groove cuts for a single solid volume and instance.
+//! `CutUtils.cpp` plane and groove cuts.
 
 use super::{
     Point3d, Project, ProjectInstance, ProjectMesh, ProjectObject, ProjectVolume,
@@ -18,13 +18,14 @@ mod groove_piece;
 mod install;
 mod multi;
 mod multi_connectors;
-mod multi_groove;
 mod one_sided;
 mod oriented;
 mod painting;
 mod part;
+mod single;
 mod snap;
 
+pub(crate) use connector::connector_unit_bounds;
 pub(crate) use contour::{ContourCut, CutPartSelection, PartSelection};
 use painting::{
     SavedPainting, is_paint_target, restore_volume_paintings, swap_triangle_winding, transform_its,
@@ -118,6 +119,14 @@ impl ProjectObject {
                 self.id
             )));
         };
+        if let CutOutput::Groove(groove, placements) = &output {
+            return self.cut_groove(
+                instance,
+                plane,
+                (*groove, *placements),
+                (object_id, volume_id, label),
+            );
+        }
         let single_solid = self.volumes.len() == 1
             && self.volumes[0].volume_type == ProjectVolumeType::ModelPart
             && !self.volumes[0].mesh.triangles().is_empty();
@@ -126,165 +135,23 @@ impl ProjectObject {
                 CutOutput::Separate(_) | CutOutput::Parts | CutOutput::Selection => {
                     self.cut_multi(instance, plane, output, (object_id, volume_id, label))
                 }
-                CutOutput::Groove(groove, placements) => self.cut_groove_multi(
-                    instance,
-                    plane,
-                    (groove, placements),
-                    (object_id, volume_id, label),
-                ),
                 CutOutput::Connectors(connectors) => self.cut_connectors_multi(
                     instance,
                     plane,
                     connectors,
                     (object_id, volume_id, label),
                 ),
+                CutOutput::Groove(_, _) => unreachable!(),
             };
         }
         let [volume] = self.volumes.as_slice() else {
             unreachable!();
         };
-
-        let instance_matrix = selected.transform();
-        let offset = instance_matrix.transform_point(Point3d::new(0.0, 0.0, 0.0));
-        let (from_cut, instance_to_cut) = plane.in_instance_frame(offset);
-        let instance_linear = instance_matrix.without_translation();
-        if let CutOutput::Groove(groove, placements) = output {
-            let rotations = [0usize, 1usize]
-                .map(|side| placements[side].map(|choice| plane.placement(side, choice)));
-            return self.cut_groove(
-                selected,
-                volume,
-                (from_cut, groove, rotations),
-                (object_id, volume_id, label),
-            );
-        }
-        let to_cut = instance_to_cut.then(instance_linear).then(volume.transform);
-        let mut triangles = volume.mesh.triangles().to_vec();
-        if to_cut.linear_determinant() < 0.0 {
-            for facet in &mut triangles {
-                facet.swap(1, 2);
-            }
-        }
-        let vertices = volume
-            .mesh
-            .vertices()
-            .iter()
-            .map(|&point| cut_vertex(to_cut, point))
-            .collect();
-        let parts = cut_mesh(vertices, &triangles, 0.0)?;
-        let materialize = |part, id| CutPart::new(part, from_cut, volume, id);
-        let placement = match output {
-            CutOutput::Separate(placement) => placement,
-            CutOutput::Groove(_, _) => unreachable!(),
-            CutOutput::Connectors(connectors) => {
-                let (count, name) = match connectors {
-                    CutConnectors::Horizontal(entries, name) => (entries.len() as u32, name),
-                    CutConnectors::Oriented(entries)
-                    | CutConnectors::OrientedPlaced(entries, _) => {
-                        (entries.len() as u32, "connector")
-                    }
-                };
-                if parts.iter().any(|part| part.triangles.is_empty()) {
-                    return Err(SliceError::InvalidInput(format!(
-                        "a {name} cut must split the solid into two nonempty halves"
-                    )));
-                }
-                let [upper, lower] = parts;
-                let halves = [
-                    materialize(upper, volume_id),
-                    materialize(lower, volume_id + 1 + count),
-                ];
-                let ids = (object_id, label);
-                return match connectors {
-                    CutConnectors::Horizontal(entries, _) => self.cut_with_connector_entries(
-                        selected,
-                        halves,
-                        (entries, offset, from_cut),
-                        ids,
-                    ),
-                    CutConnectors::Oriented(entries) => self.cut_oriented_connectors(
-                        selected,
-                        halves,
-                        (entries, plane, offset, from_cut, instance_to_cut),
-                        (ids, crate::CutPlacement::default()),
-                    ),
-                    CutConnectors::OrientedPlaced(entries, placement) => self
-                        .cut_oriented_connectors(
-                            selected,
-                            halves,
-                            (entries, plane, offset, from_cut, instance_to_cut),
-                            (ids, placement),
-                        ),
-                };
-            }
-            CutOutput::Parts | CutOutput::Selection => {
-                if matches!(output, CutOutput::Parts)
-                    && parts.iter().any(|part| part.triangles.is_empty())
-                {
-                    return Err(SliceError::InvalidInput(
-                        "a cut to parts must split the solid into two nonempty halves".into(),
-                    ));
-                }
-                let [upper, lower] = parts;
-                let mut volumes = Vec::new();
-                for (side, part, suffix, id) in [
-                    (0usize, upper, "_A", volume_id),
-                    (1usize, lower, "_B", volume_id + 1),
-                ]
-                .into_iter()
-                .filter(|(_, part, _, _)| !part.triangles.is_empty())
-                {
-                    let mut cut = materialize(part, id);
-                    cut.volume.name.push_str(suffix);
-                    volumes.push((side, cut.volume));
-                }
-                if volumes.is_empty() {
-                    return Err(SliceError::InvalidInput(
-                        "the cut would keep no result".into(),
-                    ));
-                }
-                let min_z = volumes
-                    .iter()
-                    .map(|(_, volume)| placed_min_z(volume, Transform3d::IDENTITY))
-                    .fold(f64::INFINITY, f64::min);
-                return Ok(vec![self.cut_object(
-                    selected,
-                    volumes.into_iter().map(|(_, volume)| volume).collect(),
-                    (object_id, label),
-                    (Transform3d::IDENTITY, min_z),
-                )]);
-            }
-        };
-        let halves = parts
-            .into_iter()
-            .zip(placement)
-            .enumerate()
-            .filter_map(|(side, (part, placement))| {
-                let placement = placement?;
-                if part.triangles.is_empty() {
-                    return None;
-                }
-                Some((part, plane.placement(side, placement)))
-            })
-            .enumerate()
-            .map(|(index, (part, rotation))| {
-                let index = index as u32;
-                let part = materialize(part, volume_id + index);
-                let min_z = placed_min_z(&part.volume, rotation);
-                self.cut_object(
-                    selected,
-                    vec![part.volume],
-                    (object_id + index, label + index),
-                    (rotation, min_z),
-                )
-            })
-            .collect::<Vec<_>>();
-        if halves.is_empty() {
-            return Err(SliceError::InvalidInput(
-                "the cut would keep no result".into(),
-            ));
-        }
-        Ok(halves)
+        self.cut_single_solid(
+            (selected, plane, volume),
+            output,
+            (object_id, volume_id, label),
+        )
     }
 
     fn cut_with_connector_entries(
@@ -378,45 +245,4 @@ impl ProjectObject {
             ..self.clone()
         }
     }
-}
-
-pub(crate) fn connector_unit_bounds(
-    attributes: &crate::project::CutConnectorAttributes,
-    space: f32,
-    bulge: f32,
-) -> ([f64; 3], [f64; 3]) {
-    use crate::project::{CutConnectorShape, CutConnectorStyle, CutConnectorType};
-    let sectors = match attributes.shape {
-        CutConnectorShape::Triangle => 3,
-        CutConnectorShape::Square => 4,
-        CutConnectorShape::Hexagon => 6,
-        CutConnectorShape::Circle => 360,
-    };
-    let vertices: Vec<[f32; 3]> = if attributes.kind == CutConnectorType::Snap {
-        snap::snap_mesh([space, bulge]).vertices
-    } else if attributes.style == CutConnectorStyle::Prism {
-        connector::radial_vertices(1.0, sectors)
-    } else if attributes.kind == CutConnectorType::Plug {
-        connector::radial_vertices(0.5, sectors)
-    } else {
-        let mut ring = Vec::with_capacity(sectors as usize + 2);
-        ring.push([0.0, 0.0, 1.0]);
-        ring.push([0.0, 0.0, -1.0]);
-        let step = std::f32::consts::TAU / sectors as f32;
-        for index in 0..sectors {
-            let angle = step * index as f32 + 0.25 * std::f32::consts::PI;
-            ring.push([angle.cos(), angle.sin(), 0.0]);
-        }
-        ring
-    };
-    let mut minimum = [f64::INFINITY; 3];
-    let mut maximum = [f64::NEG_INFINITY; 3];
-    for vertex in vertices {
-        for axis in 0..3 {
-            let value = f64::from(vertex[axis]);
-            minimum[axis] = minimum[axis].min(value);
-            maximum[axis] = maximum[axis].max(value);
-        }
-    }
-    (minimum, maximum)
 }
