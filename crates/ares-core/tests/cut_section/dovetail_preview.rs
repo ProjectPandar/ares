@@ -281,7 +281,7 @@ fn dovetail_preview_marks_a_cube_inside_the_tongue_upper_for_several_parts() {
         .iter()
         .filter(|part| !part.model_part && !part.positions.is_empty())
         .filter(|part| {
-            part.positions.chunks_exact(3).all(|p| {
+            part.positions.as_chunks::<3>().0.iter().all(|p| {
                 (p[0] - frame.center[0] as f32).abs() <= 0.51
                     && (p[1] - frame.center[1] as f32).abs() <= 0.51
                     && (3.69..=4.71).contains(&p[2])
