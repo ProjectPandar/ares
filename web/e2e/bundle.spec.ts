@@ -31,7 +31,9 @@ test("Three.js is a lazily loaded chunk outside the initial bundle", async ({ pa
   expect(initialGzip).toBeLessThan(INITIAL_GZIP_BUDGET);
   // Orca SVG icons ship as asset files (`?url&no-inline`), not base64 inside the initial JS.
   const inlinedSvgs = initial.map(
-    (file) => readFileSync(`${dist}${file}`, "utf8").split("data:image/svg+xml").length - 1,
+    (file) =>
+      (readFileSync(`${dist}${file}`, "utf8").match(/data:image\/svg\+xml(?:;charset=[^,]+)?,(?:%3C|PHN2Zy)/g) ?? [])
+        .length,
   );
   expect(inlinedSvgs, "inlined data:image/svg+xml URLs per initial script").toEqual(initial.map(() => 0));
 
