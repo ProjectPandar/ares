@@ -50,7 +50,7 @@ impl PlaterSession {
         request: impl ProfileRequest<'a>,
     ) -> Result<Self, SliceError> {
         let project = crate::profiles::profile_placed_loaded_project(loaded, request)?;
-        Ok(Self::with_stl_model(project))
+        Self::with_stl_model(project).with_new_project_tower()
     }
 
     /// Browser model-file profile path from bytes (a later preset change).
@@ -107,7 +107,7 @@ impl PlaterSession {
             &super::NO_EDITS,
             |source| crate::project_slice::load_and_place(&source, source.profile.unwrap()),
         )?;
-        Ok(Self::with_cad_model(project))
+        Self::with_cad_model(project).with_new_project_tower()
     }
 
     fn with_cad_model(mut project: Project) -> Self {

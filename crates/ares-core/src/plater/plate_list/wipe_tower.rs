@@ -106,24 +106,12 @@ impl Towers<'_> {
     pub(in crate::plater) fn footprint_for_extruders(
         &self,
         index: usize,
-        mut extruders: Vec<i32>,
+        extruders: Vec<i32>,
         use_global_objects: bool,
     ) -> Result<Footprint, SliceError> {
-        let (project, config) = (self.project, self.config);
-        let tower_filament = config.option("wipe_tower_filament").int() as i32;
-        if config.option("enable_prime_tower").bool()
-            && extruders.len() > 1
-            && tower_filament > 0
-            && !extruders.contains(&tower_filament)
-        {
-            extruders.push(tower_filament);
-        }
-        if extruders.is_empty() {
-            return Ok(Footprint::default());
-        }
-        let global_layer_height = config.option("layer_height").float();
+        let global_layer_height = self.config.option("layer_height").float();
         let (mut max_height, mut layer_height) = (0.0_f64, f64::MAX);
-        for (object_index, object) in project.objects().iter().enumerate() {
+        for (object_index, object) in self.project.objects().iter().enumerate() {
             if !use_global_objects && !self.contains_any_totally(index, object_index)? {
                 continue;
             }
@@ -137,6 +125,33 @@ impl Towers<'_> {
         }
         if layer_height == f64::MAX {
             layer_height = global_layer_height;
+        }
+        self.estimate(extruders, layer_height, max_height)
+    }
+
+    /// `estimate_wipe_tower_footprint(config, 2)` of a plate without objects.
+    pub(in crate::plater) fn empty_plate_footprint(&self) -> Result<Footprint, SliceError> {
+        let layer_height = self.config.option("layer_height").float();
+        self.estimate(vec![1, 2], layer_height, 0.0)
+    }
+
+    fn estimate(
+        &self,
+        mut extruders: Vec<i32>,
+        layer_height: f64,
+        max_height: f64,
+    ) -> Result<Footprint, SliceError> {
+        let config = self.config;
+        let tower_filament = config.option("wipe_tower_filament").int() as i32;
+        if config.option("enable_prime_tower").bool()
+            && extruders.len() > 1
+            && tower_filament > 0
+            && !extruders.contains(&tower_filament)
+        {
+            extruders.push(tower_filament);
+        }
+        if extruders.is_empty() {
+            return Ok(Footprint::default());
         }
         let filament_ids: Vec<u32> = extruders
             .iter()

@@ -2,8 +2,7 @@
 //! (`GLCanvas3D::reload_scene`, `GLCanvas3D.cpp:3564-3663`; `load_wipe_tower_preview`,
 //! `3DScene.cpp:987-1052`; `GLCanvas3D::get_wipe_tower_info`, `GLCanvas3D.cpp:6149-6185`;
 //! `WipeTower::get_arrange_polygon`, `ArrangeJob.cpp:122-145`), `prepare_wipe_tower`
-//! (`ArrangeJob.cpp:442-528`) with `estimate_wipe_tower_info` (`:416-430`), and the tower
-//! position of a plate the arrange adds (`PartPlateList::create_plate`, `PartPlate.cpp:6644-6646`).
+//! (`ArrangeJob.cpp:442-528`) with `estimate_wipe_tower_info` (`:416-430`).
 
 use std::collections::BTreeSet;
 
@@ -14,12 +13,14 @@ use crate::arrangement::{ArrangeParams, ArrangePolygon};
 use crate::options::{ProcessPrintSequence, ProcessTimelapseType};
 use crate::plater::plate_list::{Relocation, Towers, tower_seed_position};
 use crate::plater::{PlaterSession, TowerMoveNotice};
+use crate::project_slice::gcode_emit::wipe_tower_estimate::Footprint;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::auto_brim_by_height;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::{DynamicPrintConfig, get_at};
 
 mod compacted;
 mod shown;
 use shown::{ShownTower, preview_box};
+pub(in crate::plater) use shown::{brim_slab, shell_box};
 
 /// `EPSILON` (`libslic3r.h`).
 const EPSILON: f64 = 1e-4;
@@ -187,6 +188,69 @@ impl PlaterSession {
         Ok(size)
     }
 
+    /// One plate's tower: conditions, footprint, clamp and relocation notice; `None` = no tower.
+    pub(in crate::plater) fn tower_on_plate(
+        &self,
+        plate: usize,
+        (config, zones): (&DynamicPrintConfig, &[ImexZoneLayout]),
+        positions: &mut TowerPositions,
+        notices: Option<&mut Vec<TowerMoveNotice>>,
+    ) -> Result<Option<Footprint>, SliceError> {
+        let filaments = config.option("filament_colour").strings().len();
+        let need = config.option("timelapse_type").key() == "1"
+            || config.option("enable_wrapping_detection").bool();
+        // Classic wipe towers are suppressed on a belt printer.
+        if config.option("belt_printer").bool()
+            || !(config.option("enable_prime_tower").bool() && (need || filaments > 1))
+        {
+            return Ok(None);
+        }
+        let global_by_object = config.option("print_sequence").key() == "by object";
+        let by_object = prepare::plate_sequence(&self.project, &self.plates, plate)
+            .map_or(global_by_object, |sequence| {
+                sequence == ProcessPrintSequence::ByObject
+            });
+        if by_object && self.printable_instance_size(plate, (config, zones))? != 1 {
+            return Ok(None);
+        }
+        if self.plates.plates[plate].instances.is_empty() {
+            return Ok(None);
+        }
+        let towers = Towers {
+            plates: &self.plates,
+            project: &self.project,
+            config,
+            positions: (&positions.0, &positions.1),
+            zones,
+        };
+        let footprint = towers.footprint(plate, 0, false)?;
+        if footprint.depth <= 0.0 {
+            return Ok(None);
+        }
+        let (x, y) = (
+            get_at(&positions.0, plate) as f32,
+            get_at(&positions.1, plate) as f32,
+        );
+        let mut relocation = Relocation::default();
+        let (_, clamped, _) = towers.polygon((plate, plate), 0, false, Some(&mut relocation))?;
+        let changed = f64::from((x - clamped[0] as f32).abs()) > EPSILON
+            || f64::from((y - clamped[1] as f32).abs()) > EPSILON;
+        if changed {
+            set_at(&mut positions.0, plate, f64::from(clamped[0] as f32));
+            set_at(&mut positions.1, plate, f64::from(clamped[1] as f32));
+        }
+        if changed
+            && relocation.moved
+            && let Some(notices) = notices
+        {
+            notices.push(TowerMoveNotice {
+                plate: plate as u32 + 1,
+                overlaps_objects: relocation.overlaps_objects,
+            });
+        }
+        Ok(Some(footprint))
+    }
+
     /// The towers `reload_scene` shows, per plate, after it re-clamps each stored position.
     pub(in crate::plater) fn shown_towers(
         &self,
@@ -196,60 +260,12 @@ impl PlaterSession {
     ) -> Result<Vec<Option<ShownTower>>, SliceError> {
         let count = self.plates.plates.len();
         let mut shown = vec![None; count];
-        let filaments = config.option("filament_colour").strings().len();
-        let need = config.option("timelapse_type").key() == "1"
-            || config.option("enable_wrapping_detection").bool();
-        // Classic wipe towers are suppressed on a belt printer.
-        if config.option("belt_printer").bool()
-            || !(config.option("enable_prime_tower").bool() && (need || filaments > 1))
-        {
-            return Ok(shown);
-        }
-        let global_by_object = config.option("print_sequence").key() == "by object";
         for (plate, slot) in shown.iter_mut().enumerate() {
-            let by_object = prepare::plate_sequence(&self.project, &self.plates, plate)
-                .map_or(global_by_object, |sequence| {
-                    sequence == ProcessPrintSequence::ByObject
-                });
-            if by_object && self.printable_instance_size(plate, (config, zones))? != 1 {
+            let Some(footprint) =
+                self.tower_on_plate(plate, (config, zones), positions, notices.as_deref_mut())?
+            else {
                 continue;
-            }
-            if self.plates.plates[plate].instances.is_empty() {
-                continue;
-            }
-            let towers = Towers {
-                plates: &self.plates,
-                project: &self.project,
-                config,
-                positions: (&positions.0, &positions.1),
-                zones,
             };
-            let footprint = towers.footprint(plate, 0, false)?;
-            if footprint.depth <= 0.0 {
-                continue;
-            }
-            let (x, y) = (
-                get_at(&positions.0, plate) as f32,
-                get_at(&positions.1, plate) as f32,
-            );
-            let mut relocation = Relocation::default();
-            let (_, clamped, _) =
-                towers.polygon((plate, plate), 0, false, Some(&mut relocation))?;
-            let changed = f64::from((x - clamped[0] as f32).abs()) > EPSILON
-                || f64::from((y - clamped[1] as f32).abs()) > EPSILON;
-            if changed {
-                set_at(&mut positions.0, plate, f64::from(clamped[0] as f32));
-                set_at(&mut positions.1, plate, f64::from(clamped[1] as f32));
-            }
-            if changed
-                && relocation.moved
-                && let Some(notices) = notices.as_deref_mut()
-            {
-                notices.push(TowerMoveNotice {
-                    plate: plate as u32 + 1,
-                    overlaps_objects: relocation.overlaps_objects,
-                });
-            }
             let size = (
                 footprint.width as f32,
                 footprint.depth as f32,
@@ -355,34 +371,5 @@ impl PlaterSession {
             unlocked += 1;
         }
         Ok(items)
-    }
-
-    /// `create_plate`'s `set_default_wipe_tower_pos_for_plate(new_index, true)` for each plate from
-    /// `first` on: the stored positions resized to the plates, the new plates' positions set.
-    pub(in crate::plater) fn place_new_towers(
-        &self,
-        config: &DynamicPrintConfig,
-        positions: &mut TowerPositions,
-        first: usize,
-    ) -> Result<(), SliceError> {
-        let zones = self.plates.imex_zones(&self.project, config);
-        for plate in first..self.plates.plates.len() {
-            let count = plate + 1;
-            for values in [&mut positions.0, &mut positions.1] {
-                let front = values[0];
-                values.resize(count, front);
-            }
-            let towers = Towers {
-                plates: &self.plates,
-                project: &self.project,
-                config,
-                positions: (&positions.0, &positions.1),
-                zones: &zones,
-            };
-            let [x, y] = towers.default_position(plate)?;
-            set_at(&mut positions.0, plate, f64::from(x as f32));
-            set_at(&mut positions.1, plate, f64::from(y as f32));
-        }
-        Ok(())
     }
 }

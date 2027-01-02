@@ -42,8 +42,30 @@ impl ShownTower {
     }
 }
 
-/// The 2D box of `load_wipe_tower_preview`'s shell, its height last: the `float` cube and, with a
-/// brim, the brim slab under the first-layer outline grown by it. `None` where no volume loads.
+/// First-layer brim outline grown by the brim width, or the outline when the offset is empty;
+/// `None` under the scaled `EPSILON` area test (`its_make_rib_brim`).
+pub(in crate::plater) fn brim_slab(
+    config: &DynamicPrintConfig,
+    (width, depth, height): (f32, f32, f32),
+    brim: f32,
+    is_bbl: bool,
+) -> Option<Polygon> {
+    if brim <= 0.0 {
+        return None;
+    }
+    let outline = first_layer_outline(
+        config,
+        resolve_wipe_tower_type(config, is_bbl),
+        (f64::from(width), f64::from(depth), f64::from(height)),
+    );
+    let delta = (brim / 1e-6_f32) as i64 as f32;
+    let grown = offset_paths(std::slice::from_ref(&outline), delta, JoinType::Miter, 3.0)
+        .expect("brim outline");
+    let slab = grown.first().unwrap_or(&outline);
+    (slab.area() >= (EPSILON / 1e-6).trunc()).then(|| slab.clone())
+}
+
+/// The 2D box of `load_wipe_tower_preview`'s shell, its height last. `None` where no volume loads.
 pub(super) fn preview_box(
     config: &DynamicPrintConfig,
     (width, depth, height): (f32, f32, f32),
@@ -54,26 +76,23 @@ pub(super) fn preview_box(
         return None;
     }
     let height = if height == 0.0 { 0.1 } else { height };
-    let (mut min, mut max, mut top) = ([0.0_f32; 2], [width, depth], height);
-    if brim > 0.0 {
-        let outline = first_layer_outline(
-            config,
-            resolve_wipe_tower_type(config, is_bbl),
-            (f64::from(width), f64::from(depth), f64::from(height)),
-        );
-        let delta = (brim / 1e-6_f32) as i64 as f32;
-        let grown = offset_paths(std::slice::from_ref(&outline), delta, JoinType::Miter, 3.0)
-            .expect("brim outline");
-        let slab = grown.first().unwrap_or(&outline);
-        // `its_make_rib_brim`: no slab under an outline smaller than `scaled(EPSILON)`.
-        if slab.area() >= (EPSILON / 1e-6).trunc() {
-            for point in slab.points() {
-                let (x, y) = (point.x() as f32 * 1e-6_f32, point.y() as f32 * 1e-6_f32);
-                min = [min[0].min(x), min[1].min(y)];
-                max = [max[0].max(x), max[1].max(y)];
-            }
-            top = top.max(0.2);
-        }
-    }
+    let slab = brim_slab(config, (width, depth, height), brim, is_bbl);
+    let (min, max) = shell_box([width, depth], slab.as_ref());
+    let top = if slab.is_some() {
+        height.max(0.2)
+    } else {
+        height
+    };
     Some((min, max, top))
+}
+
+/// The box of the tower's body and its brim slab, in tower coordinates.
+pub(in crate::plater) fn shell_box(size: [f32; 2], slab: Option<&Polygon>) -> ([f32; 2], [f32; 2]) {
+    let (mut min, mut max) = ([0.0_f32; 2], size);
+    for point in slab.into_iter().flat_map(Polygon::points) {
+        let (x, y) = (point.x() as f32 * 1e-6_f32, point.y() as f32 * 1e-6_f32);
+        min = [min[0].min(x), min[1].min(y)];
+        max = [max[0].max(x), max[1].max(y)];
+    }
+    (min, max)
 }

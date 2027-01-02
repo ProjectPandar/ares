@@ -542,6 +542,20 @@ export type WorkerRequest =
       snapshotIds: number[];
     }
   | { id: number; kind: "platerFree"; sessionId: number }
+  | {
+      id: number;
+      kind: "platerPrimeTowerPreviews";
+      sessionId: number;
+      overrides?: string;
+    }
+  | {
+      id: number;
+      kind: "platerClampPrimeTower";
+      sessionId: number;
+      plate: number;
+      bounds: [[number, number], [number, number]];
+      position: [number, number];
+    }
   | { id: number; kind: "filamentTypeDisplay"; config: string; slot: number }
   | ConfigRuleWorkerRequest
   | { id: number; kind: "decodeConfigValues"; entries: [string, string][] }

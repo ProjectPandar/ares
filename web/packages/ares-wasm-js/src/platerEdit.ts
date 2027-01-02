@@ -9,6 +9,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
   switch (edit.op) {
     case "autoOrient":
       return session.autoOrient(edit.selectedObject, edit.currentPlate);
+    case "movePrimeTower":
+      return session.movePrimeTower(edit.plate, new Float64Array(edit.bounds.flat()), new Float64Array(edit.position));
     case "translate":
       return session.translate(edit.object, edit.instance, new Float64Array(edit.displacement), edit.coordinates);
     case "setPosition":

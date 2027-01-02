@@ -61,6 +61,7 @@ import { handlePlaterQueries } from "./workerPlaterQueries.js";
 import { handleStepRequest, readStepGeometryModelFile, setStepWasmUrl } from "./workerStep.js";
 import { sceneResult } from "./workerScene.js";
 import type { ObjectTableWorkerRequest } from "./objectTableProtocol.js";
+import { clampPrimeTowerResult, primeTowerPreviewsResult } from "./workerPrimeTower.js";
 import type { WorkerRequest } from "./protocol.js";
 import { startWorker } from "./workerQueue.js";
 import { catalogFor, catalogHandleFor, handleCatalog } from "./workerCatalog.js";
@@ -466,6 +467,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return imexModesResult(request, sessions, catalogs);
     case "platerBrimEars":
       return handleBrimEars(request, sessions);
+    case "platerPrimeTowerPreviews":
+      return primeTowerPreviewsResult(request, sessions);
+    case "platerClampPrimeTower":
+      return clampPrimeTowerResult(request, sessions);
     case "platerUsesPlateName":
       return [session(request.sessionId).usesPlateName(), []];
     case "platerCanSetInstanceToObject":

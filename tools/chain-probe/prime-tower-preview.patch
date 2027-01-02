@@ -1,0 +1,79 @@
+--- a/src/OrcaSlicer.cpp
++++ b/src/OrcaSlicer.cpp
+@@ -6534,7 +6534,75 @@
+                 //Print       fff_print;
+                 std::vector<size_t> plate_triangle_counts(partplate_list.get_plate_count(), 0);
+ 
+-                // The stored (or default) tower position may not fit the tower these plates
++                // ARES_PRIME_TOWER_PREVIEW_DUMP=<path>: the towers GLCanvas3D.cpp:3636-3730 hands to
++// GLVolumeCollection::load_wipe_tower_preview (3DScene.cpp:988-1053), floats as bits.
++if (const char *dump = ::getenv("ARES_PRIME_TOWER_PREVIEW_DUMP"); dump != nullptr && *dump != '\0') {
++    FILE *out = fopen(dump, "w");
++    if (out == nullptr)
++        flush_and_exit(1);
++    auto bits = [](float value) { uint32_t word; memcpy(&word, &value, sizeof word); return word; };
++    // The window builds full_config once before the loop; only project_config gets the clamped positions.
++    const DynamicPrintConfig full_config = m_print_config;
++    DynamicPrintConfig       proj_cfg    = m_print_config;
++    const unsigned int filaments_count = (unsigned int) full_config.option<ConfigOptionStrings>("filament_colour")->values.size();
++    const bool  wt = full_config.option<ConfigOptionBool>("enable_prime_tower")->value;
++    const auto *co = full_config.option<ConfigOptionEnum<PrintSequence>>("print_sequence");
++    const auto *timelapse_type = full_config.option<ConfigOptionEnum<TimelapseType>>("timelapse_type");
++    bool need_wipe_tower = timelapse_type ? (timelapse_type->value == TimelapseType::tlSmooth) : false;
++    if (full_config.has("enable_wrapping_detection"))
++        need_wipe_tower |= full_config.option<ConfigOptionBool>("enable_wrapping_detection")->value;
++    if (wt && !is_belt_printer && (need_wipe_tower || filaments_count > 1)) {
++        for (int plate_id = 0; plate_id < partplate_list.get_plate_count(); plate_id++) {
++            Slic3r::GUI::PartPlate *part_plate = partplate_list.get_plate(plate_id);
++            if (part_plate->get_print_seq() == PrintSequence::ByObject ||
++                (part_plate->get_print_seq() == PrintSequence::ByDefault && co != nullptr && co->value == PrintSequence::ByObject)) {
++                if (part_plate->printable_instance_size() != 1)
++                    continue;
++            }
++            float x = proj_cfg.option<ConfigOptionFloats>("wipe_tower_x")->get_at(plate_id);
++            float y = proj_cfg.option<ConfigOptionFloats>("wipe_tower_y")->get_at(plate_id);
++            float a = full_config.option<ConfigOptionFloat>("wipe_tower_rotation_angle")->value;
++            Vec3d plate_origin = part_plate->get_origin();
++            if (part_plate->get_objects_on_this_plate().empty()) continue;
++            const WipeTowerFootprint footprint = part_plate->estimate_wipe_tower_footprint(full_config);
++            if (footprint.depth <= 0.) continue;
++            float brim_width = float(footprint.brim_width);
++            Vec3d clamped_pos, clamped_size;
++            Slic3r::GUI::WipeTowerRelocation relocation;
++            part_plate->estimate_wipe_tower_polygon(full_config, plate_id, clamped_pos, clamped_size, 0, false, &relocation);
++            if (std::abs(x - (float) clamped_pos(0)) > EPSILON || std::abs(y - (float) clamped_pos(1)) > EPSILON) {
++                x = (float) clamped_pos(0);
++                y = (float) clamped_pos(1);
++                ConfigOptionFloat wt_x_opt(x), wt_y_opt(y);
++                proj_cfg.option<ConfigOptionFloats>("wipe_tower_x")->set_at(&wt_x_opt, plate_id, 0);
++                proj_cfg.option<ConfigOptionFloats>("wipe_tower_y")->set_at(&wt_y_opt, plate_id, 0);
++            }
++            // load_wipe_tower_preview(int obj_idx, float pos_x, float pos_y, float width, float depth, float height, float rotation_angle, …)
++            const float pos_x = x + plate_origin(0), pos_y = y + plate_origin(1);
++            const float width = (float) footprint.width, depth = (float) footprint.depth;
++            float       height = (float) footprint.height;
++            if (depth < 0.01f) continue;
++            if (height == 0.0f) height = 0.1f;
++            fprintf(out, "plate %d moved %d overlaps %d pos %08x %08x size %08x %08x %08x angle %08x filaments", plate_id, int(relocation.moved),
++                    int(relocation.overlaps_objects), bits(pos_x), bits(pos_y), bits(width), bits(depth), bits(height), bits(a));
++            for (int extruder_id : part_plate->get_extruders(true, full_config, full_config))
++                fprintf(out, " %d", extruder_id);
++            fprintf(out, " brim");
++            if (brim_width > 0.f) {
++                const Polygon  outline      = estimate_wipe_tower_first_layer_outline(full_config, resolve_wipe_tower_type(full_config), width, depth, height);
++                const Polygons brim_outline = offset(outline, scaled(brim_width));
++                const Polygon &brim         = brim_outline.empty() ? outline : brim_outline.front();
++                for (const Point &point : brim.points) // WipeTower::its_make_rib_brim, WipeTower.cpp:1953-1964
++                    fprintf(out, " %08x,%08x", bits(unscaled<float>(point.x())), bits(unscaled<float>(point.y())));
++            }
++            fprintf(out, "\n");
++        }
++    }
++    fclose(out);
++    flush_and_exit(0);
++}
++
++    // The stored (or default) tower position may not fit the tower these plates
+                 // need, and no CLI placement site runs on a plain slice - mirror the GUI's
+                 // reload clamp and fit every plate's tower into the printable area first.
+                 if (!is_belt_printer && m_print_config.option<ConfigOptionBool>("enable_prime_tower", true)->value) {

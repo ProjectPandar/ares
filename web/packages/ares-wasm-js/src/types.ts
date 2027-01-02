@@ -712,3 +712,15 @@ export interface SectionCut {
   matrix: number[];
   islands: SectionIsland[];
 }
+
+/** What the Prepare view draws for a plate's prime tower before a slice. */
+export interface PrimeTowerPreview {
+  plate: number;
+  position: [number, number];
+  rotation: number;
+  size: [number, number, number];
+  filaments: number[];
+  brim: [number, number][] | null;
+  /** Minimum and maximum of body and brim in tower coordinates. */
+  bounds: [[number, number], [number, number]];
+}

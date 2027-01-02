@@ -1,4 +1,5 @@
 import type {
+  PrimeTowerPreview,
   CoordinateType,
   PlatePictures,
   Scene,
@@ -77,6 +78,7 @@ import type { ViewportColors } from "./viewportColors";
 import { ViewportToolpaths } from "./viewportToolpaths";
 import { SinkingContours } from "./sinkingContours";
 import { CutSectionView } from "./cutSection";
+import { PrimeTowers } from "./primeTowers";
 export type { ViewportColors } from "./viewportColors";
 export type CenterOfMassDragEvent =
   { kind: "preview"; object: number; instance: number; delta: number[] } | { kind: "end"; committed: boolean };
@@ -97,6 +99,7 @@ export class Viewport {
   });
   readonly #meshBooleanFrames = new THREE.Group();
   readonly cutSection: CutSectionView;
+  readonly #primeTowers = new PrimeTowers();
   #bed = new THREE.Group();
   readonly #bedScene: BedScene;
   readonly #plateTexts = new PlateTextCache();
@@ -233,6 +236,7 @@ export class Viewport {
       this.#ghosts,
       this.#meshBooleanFrames,
       this.#sinkingContours,
+      this.#primeTowers,
     );
     this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
     this.cutSection = new CutSectionView(this.#scene);
@@ -1493,6 +1497,11 @@ export class Viewport {
     if (state.axes === this.#overlays.axes && state.gridlines === this.#overlays.grid) return;
     this.#overlays = { axes: state.axes, grid: state.gridlines };
     this.#buildBed();
+  }
+
+  setPrimeTowers(towers: PrimeTowerPreview[]) {
+    this.#primeTowers.set(towers, (filament) => this.#modelMaterials.get("ModelPart", false, filament));
+    this.render();
   }
 
   #draw() {

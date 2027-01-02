@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use crate::Project;
 use crate::arrangement::imex_zones::ImexZoneLayout;
 pub(super) use crate::project::plate_bounds::BoundingBox;
-use crate::project::plate_bounds::{self, SCENE_EPSILON, Shape};
+use crate::project::plate_bounds::{self, Shape};
 use crate::project::{compute_colum_count, plate_origin_at};
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 #[path = "plate_list/arrange.rs"]
@@ -20,9 +20,11 @@ mod model;
 mod outside;
 pub(crate) use extruders::volume_extruders;
 pub(in crate::plater) use model::Plate;
+mod shared_area;
 #[path = "plate_list/tower_default.rs"]
 mod tower_default;
 pub(super) use tower_default::tower_seed_position;
+mod tower_drag;
 #[path = "plate_list/wipe_tower.rs"]
 mod wipe_tower;
 pub(super) use wipe_tower::{Relocation, Towers};
@@ -145,55 +147,6 @@ impl PlateList {
         let origin = self.plates[index].origin;
         let (min, max) = self.shape;
         std::array::from_fn(|axis| ((min[axis] + origin[axis]) + (max[axis] + origin[axis])) / 2.0)
-    }
-
-    /// `PartPlate::get_build_volume(true)` (`PartPlate.cpp:5293-5314`) of the plate at `index`:
-    /// the box of the nozzle areas' shared polygon (`get_shared_poly` of the areas moved by the
-    /// plate origin, `set_shape` `:5150-5173`), else the plate box.
-    pub(in crate::plater) fn shared_build_volume(
-        &self,
-        index: usize,
-        extruder_areas: &[Vec<crate::Point2d>],
-        bed: &[crate::Point2d],
-    ) -> BoundingBox {
-        let origin = self.plates[index].origin;
-        if extruder_areas.is_empty() {
-            return self.plate_box(origin);
-        }
-        let moved = |area: &[crate::Point2d]| {
-            area.iter()
-                .map(|point| crate::Point2d {
-                    x: point.x + origin[0],
-                    y: point.y + origin[1],
-                })
-                .collect::<Vec<_>>()
-        };
-        let moved_areas: Vec<_> = extruder_areas.iter().map(|area| moved(area)).collect();
-        let moved_bed = moved(bed);
-        let shared = super::arrange_job::shared_poly(&moved_areas, &moved_bed);
-        if shared.is_empty() {
-            return self.plate_box(origin);
-        }
-        let unscale = |value: i64| value as f64 * crate::arrangement::SCALING_FACTOR;
-        let (mut min, mut max) = ([f64::MAX; 2], [f64::MIN; 2]);
-        for point in &shared {
-            for (axis, value) in [point.x(), point.y()].into_iter().enumerate() {
-                min[axis] = min[axis].min(unscale(value));
-                max[axis] = max[axis].max(unscale(value));
-            }
-        }
-        (
-            [
-                min[0] - SCENE_EPSILON,
-                min[1] - SCENE_EPSILON,
-                -SCENE_EPSILON,
-            ],
-            [
-                max[0] + SCENE_EPSILON,
-                max[1] + SCENE_EPSILON,
-                f64::from(self.height) + SCENE_EPSILON,
-            ],
-        )
     }
 
     pub(in crate::plater) fn plate_box(&self, origin: [f64; 2]) -> BoundingBox {

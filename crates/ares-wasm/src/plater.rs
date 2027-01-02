@@ -23,6 +23,7 @@ mod filament;
 mod flushing_volumes;
 mod grouping;
 mod imex;
+mod prime_tower;
 mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
 mod export;

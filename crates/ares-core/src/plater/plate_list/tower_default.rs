@@ -1,15 +1,19 @@
-//! The tower position of a new plate (`PartPlateList::set_default_wipe_tower_pos_for_plate`,
-//! `PartPlate.cpp:6339-6428` at v2.5.0-beta `345efec64`) with
-//! `WipeTower::move_box_inside_polygon` (`GCode/WipeTower.cpp:1826-1874`).
+//! The prime tower's default place (`PartPlateList::set_default_wipe_tower_pos_for_plate`,
+//! `PartPlate.cpp:6372-6463`, 2.5.5) with `WipeTower::move_box_inside_polygon`
+//! (`GCode/WipeTower.cpp:1826-1874`).
 
 use super::Towers;
 use super::wipe_tower::{WIPE_TOWER_AUTO_MARGIN, WIPE_TOWER_MARGIN, scaled, scaled_f32};
-use crate::SliceError;
+use crate::Point2d;
 use crate::geometry::{ExPolygon, Point, Polygon, difference_ex_polygons};
+use crate::project_slice::gcode_emit::wipe_tower_estimate::Footprint;
 
-/// `PartPlate.cpp:142-148`.
+/// `PartPlate.cpp:142-149`.
 const WIPE_TOWER_DEFAULT_POS: (f32, f32) = (165.0, 250.0);
 const I3_WIPE_TOWER_DEFAULT_POS: (f32, f32) = (0.0, 250.0);
+const N9_WIPE_TOWER_DEFAULT_Y_POS: f32 = 160.0;
+/// The only vendor model with the id "N9"; a session holds the model's name.
+const N9_PRINTER_MODEL: &str = "Bambu Lab A2L";
 /// `EPSILON` (`libslic3r.h`).
 const EPSILON: f64 = 1e-4;
 
@@ -29,16 +33,21 @@ pub(in crate::plater) fn tower_seed_position(is_i3: bool, extra_margin: f32) -> 
 }
 
 impl Towers<'_> {
-    /// `set_default_wipe_tower_pos_for_plate(index, true)`: the new plate's tower position.
-    pub(in crate::plater) fn default_position(&self, index: usize) -> Result<[f64; 2], SliceError> {
+    /// `set_default_wipe_tower_pos_for_plate(index)` for a tower of `footprint`, in the plate's
+    /// frame.
+    pub(in crate::plater) fn default_position(
+        &self,
+        index: usize,
+        footprint: &Footprint,
+    ) -> [f64; 2] {
         let structure = self.config.option("printer_structure");
-        // `get_printer_type` finds no vendor model in a session, so the N9 row never applies.
         let (mut x, mut y) = structure_defaults(structure.key() == "i3");
-        let origin = self.plates.plates[index].origin;
-        let (shape_min, shape_max) = self.plates.shape;
-        // `get_bounding_box` in the plate's frame; the session has no per-nozzle areas.
-        let (x_min, x_max, y_max) = (shape_min[0], shape_max[0], shape_max[1]);
-        let footprint = self.footprint(index, 2, false)?;
+        let printer = &self.project.settings().printer;
+        if printer.remaining.printer_model.0 == N9_PRINTER_MODEL {
+            y = N9_WIPE_TOWER_DEFAULT_Y_POS;
+        }
+        let areas = &printer.remaining.extruder_printable_area.0;
+        let ([x_min, _], [x_max, y_max]) = self.reachable_box(areas);
         let margin = (WIPE_TOWER_AUTO_MARGIN + footprint.brim_width as f32 as f64) as f32;
         if f64::from(x + margin) + footprint.width > x_max {
             x = (x_max - footprint.width - f64::from(margin)) as f32;
@@ -50,20 +59,15 @@ impl Towers<'_> {
         } else if y < margin {
             y = margin;
         }
-        // `get_shared_printable_polygon` (`Polygon::new_scale(m_shape)`, the shape at the plate's
-        // origin) moved into the plate's frame.
+        let origin = self.plates.plates[index].origin;
         let (dx, dy) = (scaled(origin[0]), scaled(origin[1]));
-        let bed = Polygon::new(
-            self.project
-                .settings()
-                .printer
-                .remaining
-                .printable_area
-                .0
-                .iter()
-                .map(|p| Point::new(scaled(p.x + origin[0]) - dx, scaled(p.y + origin[1]) - dy))
-                .collect(),
-        );
+        let bed = self
+            .plates
+            .tower_area(index, areas, &printer.remaining.printable_area.0)
+            .points()
+            .iter()
+            .map(|point| Point::new(point.x() - dx, point.y() - dy))
+            .collect();
         let tower = (
             Point::new(scaled(f64::from(x)), scaled(f64::from(y))),
             Point::new(
@@ -71,14 +75,41 @@ impl Towers<'_> {
                 scaled(f64::from(y) + footprint.depth),
             ),
         );
-        let shift = move_box_inside_polygon(tower, &bed, scaled_f32(margin));
-        Ok([f64::from(x + shift[0]), f64::from(y + shift[1])])
+        let shift = move_box_inside_polygon(tower, &Polygon::new(bed), scaled_f32(margin));
+        [f64::from(x + shift[0]), f64::from(y + shift[1])]
     }
+
+    /// The plate's box cut down to the nozzle areas, each corner taken over by its x alone
+    /// (`PartPlate.cpp:6396-6401`).
+    fn reachable_box(&self, areas: &[Vec<Point2d>]) -> ([f64; 2], [f64; 2]) {
+        let (mut min, mut max) = self.plates.shape;
+        for area in areas {
+            let low = corner(area, f64::min, f64::MAX);
+            let high = corner(area, f64::max, f64::MIN);
+            if min[0] < low[0] {
+                min = low;
+            }
+            if max[0] > high[0] {
+                max = high;
+            }
+        }
+        (min, max)
+    }
+}
+
+fn corner(area: &[Point2d], pick: fn(f64, f64) -> f64, start: f64) -> [f64; 2] {
+    area.iter().fold([start; 2], |corner, point| {
+        [pick(corner[0], point.x), pick(corner[1], point.y)]
+    })
 }
 
 /// `WipeTower::move_box_inside_polygon` for one polygon: the shift that brings `(min, max)` at
 /// least `offset` inside `bed`.
-fn move_box_inside_polygon((min, max): (Point, Point), bed: &Polygon, offset: i64) -> [f32; 2] {
+pub(super) fn move_box_inside_polygon(
+    (min, max): (Point, Point),
+    bed: &Polygon,
+    offset: i64,
+) -> [f32; 2] {
     let points = bed.points();
     if points.is_empty() {
         return [0.0, 0.0];

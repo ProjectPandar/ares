@@ -34,8 +34,8 @@ const BELT_KEYS: &[&str] = &[
 
 impl PlaterSession {
     /// `on_config_change`: composes the selected presets including drafts once, replaces the
-    /// project settings, and updates plates only when a bed key changed. Returns whether the bed
-    /// changed.
+    /// project settings, and updates plates only when a bed key changed or another printer was
+    /// chosen. Returns whether the plates changed.
     pub fn apply_config_change<'a>(
         &mut self,
         request: impl ProfileRequest<'a>,
@@ -54,25 +54,18 @@ impl PlaterSession {
         let belt_changed = BELT_KEYS
             .iter()
             .any(|key| old_config.token(key) != new_config.token(key));
+        let printer_chosen = self.project.settings().project.preset.printer_settings_id
+            != settings.project.preset.printer_settings_id;
         self.project.replace_composed_settings(raw, settings);
         let config = DynamicPrintConfig::new(self.project.settings())?;
-        if !bed_changed {
-            if belt_changed {
-                self.plates.recheck_outside(&self.project, &config)?;
-            }
-            return Ok(false);
+        let size_changed =
+            bed_changed && self.plates.apply_bed_change(&mut self.project, &config)?;
+        if belt_changed && !bed_changed {
+            self.plates.recheck_outside(&self.project, &config)?;
         }
-        if self.plates.apply_bed_change(&mut self.project, &config)? {
-            let mut positions = self.tower_positions();
-            if positions.0.is_empty() {
-                positions.0.push(0.0);
-            }
-            if positions.1.is_empty() {
-                positions.1.push(0.0);
-            }
-            self.place_new_towers(&config, &mut positions, 0)?;
-            self.wipe_tower = Some(positions);
+        if printer_chosen || size_changed {
+            self.reset_towers(&config)?;
         }
-        Ok(true)
+        Ok(bed_changed || printer_chosen)
     }
 }

@@ -26,6 +26,7 @@ import { slicer } from "../state/slicer";
 import { useApp } from "../state/store";
 import { usePlateImexModes } from "../state/plateImex";
 import { showToolError } from "../state/toolError";
+import { overrideTokens } from "../state/presetSlice";
 import { CloneDialog } from "../sidebar/CloneDialog";
 import { CopiesDialog } from "../sidebar/CopiesDialog";
 import { ObjectMenu } from "../sidebar/ObjectMenu";
@@ -792,6 +793,24 @@ export function ViewportView({
       gridlines: viewMenu.gridlines,
     });
   }, [viewport, viewMenu.axes, viewMenu.gridlines]);
+  const presetSelection = useApp((state) => state.presetSelection);
+  const overrides = useApp((state) => state.overrides);
+  useEffect(() => {
+    if (!viewport || !plater || !editable || !scene) return;
+    let cancelled = false;
+    void (async () => {
+      const list = await plater.primeTowerPreviews(
+        presetSelection === null ? JSON.stringify(await overrideTokens(overrides)) : undefined,
+      );
+      if (!cancelled) viewport.setPrimeTowers(list);
+    })().catch((error: unknown) => {
+      if (!cancelled) useApp.setState({ loadError: (error as Error).message });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewport, plater, editable, scene, overrides, presetSelection]);
+
   const instances = useMemo(() => instancesProbe(scene), [scene]);
   const paintStamps = useMemo(
     () =>

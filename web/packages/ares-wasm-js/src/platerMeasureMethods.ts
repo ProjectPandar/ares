@@ -1,6 +1,6 @@
 import type { CutFrame, CutHalf } from "./cutPlaneProtocol.js";
 import type { CutGroove } from "./publicExports.js";
-import type { MeasureFeatureView, MeasureState, PlaterLayout } from "./types.js";
+import type { MeasureFeatureView, PrimeTowerPreview, MeasureState, PlaterLayout } from "./types.js";
 import { PlaterBrimEarsMethods } from "./platerBrimEars.js";
 
 /** Measure tool session methods. */
@@ -48,6 +48,28 @@ export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
       const positions = flat.subarray(start, (start += triangles * 9));
       return { upper: upper === 1, modelPart: modelPart === 1, positions };
     });
+  }
+
+  async primeTowerPreviews(overrides?: string): Promise<PrimeTowerPreview[]> {
+    return JSON.parse(
+      (await this.request({ kind: "platerPrimeTowerPreviews", sessionId: this.sessionId, overrides })) as string,
+    ) as PrimeTowerPreview[];
+  }
+
+  /** Where the plate's tower stops when it is dragged to `position` (scene coordinates). */
+  async clampPrimeTower({ plate, bounds }: PrimeTowerPreview, position: [number, number]): Promise<[number, number]> {
+    const [x, y] = (await this.request({
+      kind: "platerClampPrimeTower",
+      sessionId: this.sessionId,
+      plate,
+      bounds,
+      position,
+    })) as Float64Array;
+    return [x!, y!];
+  }
+
+  movePrimeTower({ plate, bounds }: PrimeTowerPreview, position: [number, number]): Promise<PlaterLayout> {
+    return this.edit({ op: "movePrimeTower", plate, bounds, position });
   }
 
   async measureOpen(

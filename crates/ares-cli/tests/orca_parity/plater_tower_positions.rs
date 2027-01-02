@@ -5,14 +5,16 @@
 //! plate's entry (`OrcaSlicer.cpp:4580-4581`, `GCode.cpp:7270`). Native slices the project the GUI
 //! exports for the session; the cases compare where the prime tower prints, not the whole file.
 
-use ares_core::PlaterSession;
+use ares_core::{ConfigOverrides, PlaterSession};
 
 use super::super::plater_archive::{read_entry, rewrite_archive};
-use super::{STRIDE, export, slice_session};
+use super::{STRIDE, assert_plate_like_native, export, slice_session};
 use crate::runner::{OrcaRunner, repo_root};
 
 #[path = "custom_gcode_motion_state.rs"]
 mod custom_gcode_motion_state;
+#[path = "plater_session/prime_tower_start.rs"]
+mod prime_tower_start;
 #[path = "wipe_tower1_wall_filament.rs"]
 mod wipe_tower1_wall_filament;
 #[path = "wipe_tower2_final_purge.rs"]
@@ -171,6 +173,51 @@ fn plater_deleted_plate_drops_its_prime_tower_position_like_native() {
     );
 }
 
+/// The end of a drag (`GLCanvas3D::do_move`, `GLCanvas3D.cpp:5875-5893`): the plate's entry is where the tower was
+/// dropped, inside the bed, and undo brings the old one back.
+#[test]
+fn plater_dragged_tower_prints_where_it_was_dropped_like_native() {
+    let mut session = cubes_on_added_plate();
+    let before = session.snapshot();
+    let previews = session.prime_tower_previews().unwrap();
+    let [tower] = previews.as_slice() else {
+        panic!("one tower instead of {previews:?}");
+    };
+    assert_eq!(
+        (tower.plate, tower.position),
+        (1, [STRIDE + NEW_PLATE_TOWER[0], NEW_PLATE_TOWER[1]])
+    );
+
+    session.move_prime_tower(1, tower.bounds, [STRIDE + 75.0, 40.0]);
+    assert_tower_like_native(
+        "tower-dragged",
+        &mut session,
+        (2, [&["150", "75"], &["150", "40"]]),
+        [75.0, 40.0],
+    );
+    assert_plate_like_native("tower-dragged-gcode", &mut session, 2);
+    let saved = session.save_project(&ConfigOverrides::default()).unwrap();
+    let settings: serde_json::Value = serde_json::from_str(&read_entry(&saved, PROJECT)).unwrap();
+    assert_eq!(settings["wipe_tower_x"], serde_json::json!(["150", "75"]));
+    assert_eq!(settings["wipe_tower_y"], serde_json::json!(["150", "40"]));
+
+    session.move_prime_tower(1, tower.bounds, [STRIDE - 400.0, -400.0]);
+    assert_tower_like_native(
+        "tower-dragged-past-the-edge",
+        &mut session,
+        (2, [&["150", "1"], &["150", "1"]]),
+        [1.0, 1.0],
+    );
+
+    session.load_snapshot(&before);
+    assert_tower_like_native(
+        "tower-drag-undone",
+        &mut session,
+        (2, [&["150", "15"], &["150", "193.75"]]),
+        NEW_PLATE_TOWER,
+    );
+}
+
 /// One cube on each of two plates of an Ender-3; the project stores one tower position.
 const TWO_PLATES: &str = "tests/parity/custom-gcode-overview/two-plates.3mf";
 /// The refusal for the undefined behaviour of `docs/architecture/web-plater-tower-position-hole.md`.
@@ -224,7 +271,7 @@ fn plater_arrange_refuses_a_new_plate_on_an_emptied_tower_position_list() {
                 .to_column_major()
         })
     };
-    let before = transforms(&session);
+    let before = transforms(&mut session);
     let settings = ares_core::ArrangeSettings {
         distance: 0.0,
         enable_rotation: false,
@@ -233,7 +280,7 @@ fn plater_arrange_refuses_a_new_plate_on_an_emptied_tower_position_list() {
         align_to_y_axis: false,
     };
     assert_tower_position_hole(session.arrange(ares_core::ArrangeScope::All, settings));
-    assert_eq!(transforms(&session), before);
+    assert_eq!(transforms(&mut session), before);
     assert_eq!(session.plates().len(), 1);
 }
 
@@ -258,7 +305,7 @@ fn plater_added_plate_echoes_its_own_tower_position_like_native() {
         .unwrap()
         .expect("official v2.5.0 slicing oracle");
     let exported = runner
-        .fixture_case("plater/tower-echo-added-plate", export(&session))
+        .fixture_case("plater/tower-echo-added-plate", export(&mut session))
         .unwrap();
     let native = tower_config_lines(
         &runner
