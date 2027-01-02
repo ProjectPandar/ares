@@ -10,11 +10,26 @@ import { shownTab } from "./shownTab";
 const cube = fileURLToPath(new URL("../../tests/parity/stl-loaded-filament-ids-tower/cube20.stl", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/edited-object/", import.meta.url));
 const prism = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
+const modifierProject = fileURLToPath(
+  new URL("../../tests/parity/modifier-feature-filament/control.3mf", import.meta.url),
+);
 function blackPrism() {
   const entries = unzipSync(readFileSync(prism));
   const config = JSON.parse(strFromU8(entries["Metadata/project_settings.config"]!)) as Record<string, unknown>;
   config.filament_colour = ["#000000"];
   entries["Metadata/project_settings.config"] = strToU8(JSON.stringify(config));
+  return zipSync(entries) as Uint8Array<ArrayBuffer>;
+}
+/** `control.3mf` with its modifier 3 mm beside the model part (world x 141..146, y 118..138). */
+function modifierBeside() {
+  const entries = unzipSync(readFileSync(modifierProject));
+  const move = (name: string, from: string, to: string) => {
+    const text = strFromU8(entries[name]!);
+    if (!text.includes(from)) throw new Error(`${name} changed`);
+    entries[name] = strToU8(text.replace(from, to));
+  };
+  move("3D/3dmodel.model", "0.5 0 0 0 2 0 0 0 1 125.5 138 5", "0.5 0 0 0 2 0 0 0 1 133.5 138 5");
+  move("Metadata/model_settings.config", "0.5 0 0 125.5 0 2 0 138", "0.5 0 0 133.5 0 2 0 138");
   return zipSync(entries) as Uint8Array<ArrayBuffer>;
 }
 const panel = (page: Page) => page.locator(".cut-panel");
@@ -149,4 +164,29 @@ test("A sunk object loses its below-bed geometry while a tool is open and keeps 
   await page.getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
   await page.screenshot({ path: `${artifacts}sunk-white-band-top.png` });
   await expect.poll(async () => (await ring()).every((value) => value > 200)).toBe(true);
+});
+
+test("A sunk modifier gets the bed outline in its own colour", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "modifier.3mf", modifierBeside());
+  await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
+  const z = page.getByLabel("Position Z", { exact: true });
+  const start = Number(await z.inputValue());
+  await z.fill(String(start - 2));
+  await z.press("Enter");
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Support Painting", exact: true })
+    .click();
+  await expect(page.getByRole("region", { name: "Support Painting", exact: true })).toBeVisible();
+  await setView(page, "Top");
+  await page.getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
+  // Model part outline is orange 0.8,0.3,0.0 (GLGizmosCommon.cpp:220 -> 204,77,0); modifier is
+  // color_from_model_volume MODEL_MIDIFIER_COL 1,1,0 (3DScene.cpp:438/440, :192 -> 255,255,0).
+  const close = (actual: number[], expected: number[]) =>
+    actual.every((value, index) => Math.abs(value - expected[index]!) < 12);
+  await expect.poll(async () => close(await pixel(page, [117.8, 128, 0]), [204, 77, 0])).toBe(true);
+  await expect.poll(async () => close(await pixel(page, [140.8, 128, 0]), [255, 255, 0])).toBe(true);
+  await page.screenshot({ path: `${artifacts}sunk-modifier-outline.png` });
 });
