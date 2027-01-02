@@ -16,6 +16,8 @@ export interface ShaderProbe {
   fragment: string;
   color: [number, number, number];
   colorDirect: [number, number, number];
+  cutColorDirect?: [number, number, number];
+  clippingPlane?: [number, number, number, number];
   world: [number, number, number];
   normal: [number, number, number];
   alpha: number;
@@ -57,12 +59,14 @@ uniform mat4 viewMatrix;
 uniform bool isOrthographic;
 uniform vec3 probeColor;
 uniform vec3 probeDirect;
+uniform vec3 probeCutDirect;
 uniform vec3 probeWorld;
 uniform vec3 probeNormal;
 uniform float probeAlpha;
 uniform int probeSegment;
 out vec3 color;
 out vec3 color_direct;
+out vec3 cut_color_direct;
 out vec3 world_position;
 out vec3 shadow_normal;
 flat out int segment_id;
@@ -72,6 +76,7 @@ void main() {
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
   color = probeColor;
   color_direct = probeDirect;
+  cut_color_direct = probeCutDirect;
   world_position = probeWorld;
   shadow_normal = probeNormal;
   segment_id = probeSegment;
@@ -84,6 +89,8 @@ void main() {
 precision highp float;
 precision highp int;
 uniform mat4 viewMatrix;
+uniform mat4 projectionMatrix;
+uniform vec3 cameraPosition;
 uniform bool isOrthographic;
 ${input.fragment}`,
     );
@@ -105,6 +112,8 @@ ${input.fragment}`,
     uniform("isOrthographic", (location) => gl.uniform1i(location, input.orthographic ? 1 : 0));
     uniform("probeColor", (location) => gl.uniform3fv(location, input.color));
     uniform("probeDirect", (location) => gl.uniform3fv(location, input.colorDirect));
+    uniform("probeCutDirect", (location) => gl.uniform3fv(location, input.cutColorDirect ?? [0, 0, 0]));
+    uniform("clipping_plane", (location) => gl.uniform4fv(location, input.clippingPlane ?? [0, 0, 0, 1]));
     uniform("probeWorld", (location) => gl.uniform3fv(location, input.world));
     uniform("probeNormal", (location) => gl.uniform3fv(location, input.normal));
     uniform("probeAlpha", (location) => gl.uniform1f(location, input.alpha));
@@ -118,6 +127,10 @@ ${input.fragment}`,
     uniform("viewMatrix", (location) =>
       gl.uniformMatrix4fv(location, false, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])),
     );
+    uniform("projectionMatrix", (location) =>
+      gl.uniformMatrix4fv(location, false, new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])),
+    );
+    uniform("cameraPosition", (location) => gl.uniform3fv(location, [0, 0, 1]));
     const texture = (unit: number, data: number[]) => {
       const tex = gl.createTexture()!;
       gl.activeTexture(gl.TEXTURE0 + unit);
