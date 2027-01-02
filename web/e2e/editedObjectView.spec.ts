@@ -1,0 +1,66 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./failureDiagnostics";
+import { project, setView } from "./groupTransformPointer";
+import { importAppFixture, openApp } from "./platerOpsOracle";
+import { shownTab } from "./shownTab";
+
+const cube = fileURLToPath(new URL("../../tests/parity/stl-loaded-filament-ids-tower/cube20.stl", import.meta.url));
+const panel = (page: Page) => page.locator(".cut-panel");
+const viewport = (page: Page) => shownTab(page).getByTestId("viewport");
+
+async function setSecondCopy(page: Page) {
+  await openApp(page);
+  await importAppFixture(page, "cube20.stl", new Uint8Array(readFileSync(cube)));
+  await importAppFixture(page, "cube20.stl", new Uint8Array(readFileSync(cube)));
+  const x = page.getByLabel("Position X", { exact: true });
+  await x.fill("165");
+  await x.press("Enter");
+  await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
+  await setView(page, "Front");
+}
+async function pixel(page: Page, world: readonly [number, number, number]) {
+  const point = await project(page, world);
+  const canvas = viewport(page).locator("canvas");
+  return canvas.evaluate((node, target) => {
+    const rect = (node as HTMLCanvasElement).getBoundingClientRect();
+    const copy = document.createElement("canvas");
+    copy.width = (node as HTMLCanvasElement).width;
+    copy.height = (node as HTMLCanvasElement).height;
+    copy.getContext("2d")!.drawImage(node as HTMLCanvasElement, 0, 0);
+    const x = Math.round((target[0] / rect.width) * copy.width);
+    const y = Math.round((target[1] / rect.height) * copy.height);
+    return Array.from(copy.getContext("2d")!.getImageData(x, y, 1, 1).data).slice(0, 3);
+  }, point);
+}
+const same = (a: number[], b: number[]) => a.every((value, index) => Math.abs(value - b[index]) <= 6);
+
+test("Cut shows only the edited instance, warns, and brings everything back on close", async ({ page }) => {
+  test.setTimeout(180_000);
+  await setSecondCopy(page);
+  const other: [number, number, number] = [165, 125, 10];
+  const shown = await pixel(page, other);
+  await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(page.getByText("Only the object being edited is visible.")).toBeVisible();
+  await expect.poll(async () => same(await pixel(page, other), shown)).toBe(false);
+  const before = await page.getByTestId("object-list").locator(".object-row[aria-selected='true']").textContent();
+  const box = (await viewport(page).locator("canvas").boundingBox())!;
+  const point = await project(page, other);
+  await page.mouse.click(box.x + point[0], box.y + point[1]);
+  await expect(panel(page)).toBeVisible();
+  expect(await page.getByTestId("object-list").locator(".object-row[aria-selected='true']").textContent()).toBe(before);
+  await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByText("Only the object being edited is visible.")).toHaveCount(0);
+  await expect.poll(async () => same(await pixel(page, other), shown)).toBe(true);
+});
+
+test("A single object has no edited-object warning", async ({ page }) => {
+  await openApp(page);
+  await importAppFixture(page, "cube20.stl", new Uint8Array(readFileSync(cube)));
+  await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
+  await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
+  await expect(panel(page)).toBeVisible();
+  await expect(page.getByText("Only the object being edited is visible.")).toHaveCount(0);
+});
