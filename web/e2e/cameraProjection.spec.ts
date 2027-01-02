@@ -35,10 +35,16 @@ type CameraProbe = {
 const camera = async (page: Page) => JSON.parse((await viewport(page).getAttribute("data-camera"))!) as CameraProbe;
 
 const openView = async (page: Page) => {
-  const button = page.getByRole("button", { name: "View", exact: true });
+  const button = page.getByRole("button", { name: "Menu", exact: true });
   await expect(button).toBeVisible({ timeout: 5_000 });
   await button.click();
-  return page.getByRole("menu", { name: "View", exact: true });
+  const menu = page.getByRole("menu", { name: "Menu", exact: true });
+  const view = menu.getByRole("menuitem", { name: "View", exact: true });
+  await expect(view).toBeVisible({ timeout: 5_000 });
+  await view.click();
+  const submenu = page.getByRole("menu", { name: "View", exact: true });
+  await expect(submenu).toBeVisible();
+  return submenu;
 };
 
 const openCanvasView = async (page: Page) => {
@@ -139,6 +145,13 @@ test("View menus switch perspective and orthogonal, keep target size and persist
   });
   await expect(perspective).toHaveAttribute("aria-checked", "true");
   await expect(orthogonal).toHaveAttribute("aria-checked", "false");
+  const auto = menu.getByRole("menuitemcheckbox", { name: "Auto Perspective", exact: true });
+  await expect(auto).toBeVisible();
+  await expect(auto).toHaveAttribute("aria-checked", "false");
+  await expect(auto).toHaveAttribute(
+    "title",
+    "Automatically switch between orthographic and perspective when changing from top/bottom/side views.",
+  );
   await expect(viewport(page)).toHaveAttribute("data-camera", /"projection":"perspective"/);
   const perspectiveSize = await targetPlaneSize(page);
   await orthogonal.click();
@@ -146,6 +159,20 @@ test("View menus switch perspective and orthogonal, keep target size and persist
   const orthogonalSize = await targetPlaneSize(page);
   expect(orthogonalSize[0]).toBeCloseTo(perspectiveSize[0], 2);
   expect(orthogonalSize[1]).toBeCloseTo(perspectiveSize[1], 2);
+
+  menu = await openView(page);
+  const autoToggle = menu.getByRole("menuitemcheckbox", { name: "Auto Perspective", exact: true });
+  await autoToggle.click();
+  await expect
+    .poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).autoPerspective))
+    .toBe(true);
+  menu = await openView(page);
+  const autoOn = menu.getByRole("menuitemcheckbox", { name: "Auto Perspective", exact: true });
+  await expect(autoOn).toHaveAttribute("aria-checked", "true");
+  await autoOn.click();
+  await expect
+    .poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem("ares.config")!).autoPerspective))
+    .toBe(false);
 
   const canvasMenu = await openCanvasView(page);
   const row = canvasMenu.getByRole("menuitemcheckbox", {
