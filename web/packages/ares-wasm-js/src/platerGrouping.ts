@@ -7,6 +7,7 @@ import type {
   FlushingVolumes,
   FlushingVolumesRoute,
   LayerHeightProfileEdit,
+  LayerHeightProfileEditResult,
   LayerHeightProfileSettings,
   PlaterLayout,
   ProfileSelection,
@@ -98,9 +99,9 @@ export class PlaterGroupingMethods extends PlaterSessionHandle {
     object: number,
     edit: LayerHeightProfileEdit,
     settings: LayerHeightProfileSettings,
-  ): Promise<Float64Array<ArrayBuffer>> {
+  ): Promise<LayerHeightProfileEditResult> {
     const request = worker.layerHeightProfileRequest(this.sessionId, object, edit, settings);
-    return this.request(request) as Promise<Float64Array<ArrayBuffer>>;
+    return this.request(request) as Promise<LayerHeightProfileEditResult>;
   }
 
   /** Saves the edited scene with the project's own presets. */

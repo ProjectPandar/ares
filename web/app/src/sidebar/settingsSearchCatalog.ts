@@ -7,6 +7,7 @@ import type {
 import type { LayoutPage, LayoutRow } from "./layoutTypes";
 import { FILAMENT_PAGES, PRINTER_PAGES } from "./presetLayout";
 import { PROCESS_PAGES } from "./processLayout";
+import { bedShapeSearchEntries } from "./bedShapeSearch";
 
 type SearchKind = SettingsSearchMatch["kind"];
 
@@ -54,6 +55,7 @@ export function settingsSearchCatalogJson(defs: ReadonlyMap<string, ConfigOption
       ...entries("process", PROCESS_PAGES, defs),
       ...entries("filament", FILAMENT_PAGES, defs),
       ...entries("printer", PRINTER_PAGES, defs),
+      ...bedShapeSearchEntries(defs),
     ],
   };
   const json = JSON.stringify(catalog);

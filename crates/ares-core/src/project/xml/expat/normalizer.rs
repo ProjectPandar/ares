@@ -1,6 +1,11 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use smallvec::SmallVec;
+
+use super::mesh::Element;
+use crate::project::model_xml::Mesh;
+
 use super::super::{
     XmlRole, element,
     expat::entities::{Entities, expand_attribute, expand_text, parse_doctype},
@@ -26,6 +31,15 @@ pub(super) struct Normalizer<'s, 'b> {
     doctype_seen: bool,
     direct_bytes: usize,
     expanded_bytes: usize,
+    mesh_depth: Option<usize>,
+    current_mesh: Option<Mesh>,
+    meshes: Vec<Mesh>,
+}
+
+#[derive(Clone, Copy)]
+enum SinkKind {
+    Vertex,
+    Triangle,
 }
 
 impl<'s, 'b> Normalizer<'s, 'b> {
@@ -49,7 +63,38 @@ impl<'s, 'b> Normalizer<'s, 'b> {
             doctype_seen: false,
             direct_bytes,
             expanded_bytes: 0,
+            mesh_depth: None,
+            current_mesh: None,
+            meshes: Vec::new(),
         }
+    }
+
+    pub(super) fn take_meshes(&mut self) -> Vec<Mesh> {
+        std::mem::take(&mut self.meshes)
+    }
+
+    fn sink_kind(&self, name: &[u8], depth: usize) -> Option<SinkKind> {
+        if self.role != XmlRole::Model {
+            return None;
+        }
+        let parent = match name {
+            b"vertex" => b"vertices".as_slice(),
+            b"triangle" => b"triangles".as_slice(),
+            _ => return None,
+        };
+        let len = self.stack.len();
+        if len < 2
+            || self.stack[len - 1].name != parent
+            || self.stack[len - 2].name != b"mesh"
+            || self.mesh_depth != Some(depth.saturating_sub(2))
+        {
+            return None;
+        }
+        Some(if name == b"vertex" {
+            SinkKind::Vertex
+        } else {
+            SinkKind::Triangle
+        })
     }
 
     pub(super) fn start(
@@ -57,27 +102,7 @@ impl<'s, 'b> Normalizer<'s, 'b> {
         range: Range<usize>,
         element: &quick_xml::events::BytesStart<'_>,
     ) -> Result<(), String> {
-        let name = element.name();
-        let depth = self.stack.len();
-        self.open_depth(depth)?;
-        validate_name(name.as_ref())?;
-        let keep = depth == 0 || element::allows(self.role, name.as_ref());
-        let attrs = self.attributes(element, name.as_ref(), depth)?;
-        if keep {
-            let mut tag = Vec::new();
-            write_tag(&mut tag, b'<', name.as_ref(), &attrs, false);
-            self.output.emit(range, &tag);
-        } else {
-            self.output.drop_range(range);
-        }
-        if depth == 1 && name.as_ref() == b"resources" {
-            self.resources_depth = Some(depth);
-        }
-        self.stack.push(Frame {
-            keep,
-            name: name.as_ref().to_vec(),
-        });
-        Ok(())
+        self.element(range, element, false)
     }
 
     pub(super) fn empty(
@@ -85,27 +110,67 @@ impl<'s, 'b> Normalizer<'s, 'b> {
         range: Range<usize>,
         element: &quick_xml::events::BytesStart<'_>,
     ) -> Result<(), String> {
+        self.element(range, element, true)
+    }
+
+    fn element(
+        &mut self,
+        range: Range<usize>,
+        element: &quick_xml::events::BytesStart<'_>,
+        empty: bool,
+    ) -> Result<(), String> {
         let name = element.name();
         let depth = self.stack.len();
-        if depth == 0 {
+        if empty && depth == 0 {
             if self.root_seen || self.root_closed {
                 return Err("multiple root elements".to_owned());
             }
             self.root_seen = true;
             self.root_closed = true;
         }
-        if depth > 0 && self.root_closed {
+        if empty && depth > 0 && self.root_closed {
             return Err("content after root element".to_owned());
         }
+        if !empty {
+            self.open_depth(depth)?;
+        }
         validate_name(name.as_ref())?;
-        let keep = depth == 0 || element::allows(self.role, name.as_ref());
-        let attrs = self.attributes(element, name.as_ref(), depth)?;
-        if keep {
+        let sink = self.sink_kind(name.as_ref(), depth);
+        let mut keep = depth == 0 || element::allows(self.role, name.as_ref());
+        if sink.is_some() {
+            keep = false;
+        }
+        let attrs = self.attributes(element, name.as_ref(), depth, sink)?;
+        if sink.is_some() {
+            self.output.drop_range(range);
+        } else if keep {
             let mut tag = Vec::new();
-            write_tag(&mut tag, b'<', name.as_ref(), &attrs, true);
+            write_tag(&mut tag, b'<', name.as_ref(), &attrs, empty);
             self.output.emit(range, &tag);
         } else {
             self.output.drop_range(range);
+        }
+        if depth == 1 && name.as_ref() == b"resources" {
+            self.resources_depth = Some(depth);
+        }
+        if self.role == XmlRole::Model
+            && name.as_ref() == b"mesh"
+            && self.resources_depth == Some(1)
+            && self.stack.len() == 3
+            && self.stack[2].name == b"object"
+        {
+            if empty {
+                self.meshes.push(Mesh::default());
+            } else {
+                self.mesh_depth = Some(depth);
+                self.current_mesh = Some(Mesh::default());
+            }
+        }
+        if !empty {
+            self.stack.push(Frame {
+                keep,
+                name: name.as_ref().to_vec(),
+            });
         }
         Ok(())
     }
@@ -119,6 +184,12 @@ impl<'s, 'b> Normalizer<'s, 'b> {
         let depth = self.stack.len();
         if self.resources_depth == Some(depth) {
             self.resources_depth = None;
+        }
+        if self.role == XmlRole::Model && self.mesh_depth == Some(depth) && frame.name == b"mesh" {
+            if let Some(mesh) = self.current_mesh.take() {
+                self.meshes.push(mesh);
+            }
+            self.mesh_depth = None;
         }
         if frame.keep {
             let mut tag = b"</".to_vec();
@@ -150,6 +221,15 @@ impl<'s, 'b> Normalizer<'s, 'b> {
     pub(super) fn text(&mut self, range: Range<usize>, bytes: &[u8]) -> Result<(), String> {
         if bytes.windows(3).any(|window| window == b"]]>") {
             return Err("']]>' in character data".to_owned());
+        }
+        if self.role == XmlRole::Model
+            && self.mesh_depth == Some(self.stack.len().saturating_sub(1))
+            && self.stack.last().is_some_and(|frame| frame.name == b"mesh")
+            && bytes
+                .iter()
+                .all(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r'))
+        {
+            return Ok(());
         }
         let expanded = expand_text(
             bytes,
@@ -262,11 +342,16 @@ impl<'s, 'b> Normalizer<'s, 'b> {
         Ok(())
     }
 
-    pub(super) fn finish(self) -> Result<std::borrow::Cow<'s, [u8]>, String> {
-        if !self.root_seen || !self.root_closed || !self.stack.is_empty() {
+    pub(super) fn finish(mut self) -> Result<(std::borrow::Cow<'s, [u8]>, Vec<Mesh>), String> {
+        if !self.root_seen
+            || !self.root_closed
+            || !self.stack.is_empty()
+            || self.mesh_depth.is_some()
+        {
             return Err("missing or unclosed root element".to_owned());
         }
-        Ok(self.output.finish())
+        let meshes = self.take_meshes();
+        Ok((self.output.finish(), meshes))
     }
 
     pub(super) fn into_output(self) -> Vec<u8> {
@@ -278,6 +363,7 @@ impl<'s, 'b> Normalizer<'s, 'b> {
         element: &quick_xml::events::BytesStart<'_>,
         element_name: &[u8],
         depth: usize,
+        sink: Option<SinkKind>,
     ) -> Result<Vec<u8>, String> {
         let capture = depth == 2
             && self.resources_depth.is_some()
@@ -285,16 +371,21 @@ impl<'s, 'b> Normalizer<'s, 'b> {
             && self.backup_ids.is_some();
         let mut object_backup = capture.then(ObjectBackup::default);
         let mut out = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
+        let mut seen: SmallVec<[&[u8]; 8]> = SmallVec::new();
+        let mut sink_element = sink.map(|kind| match kind {
+            SinkKind::Vertex => Element::vertex(),
+            SinkKind::Triangle => Element::triangle(),
+        });
         let mut attributes = element.attributes();
         attributes.with_checks(false);
         for attribute in attributes {
             let attribute = attribute.map_err(|error| error.to_string())?;
-            let name = attribute.key.as_ref();
+            let name = attribute.key.into_inner();
             validate_attribute_name(name)?;
-            if !seen.insert(name.to_vec()) {
+            if seen.contains(&name) {
                 return Err("duplicate attribute".to_owned());
             }
+            seen.push(name);
             if attribute.value.contains(&b'<') {
                 return Err("less-than in attribute value".to_owned());
             }
@@ -307,13 +398,19 @@ impl<'s, 'b> Normalizer<'s, 'b> {
             if let Some(backup) = &mut object_backup {
                 backup.attribute(name, &String::from_utf8_lossy(&value));
             }
-            if let Some(output_name) = self.attribute_name(element_name, name) {
+            if let Some(element) = &mut sink_element {
+                element.attribute(name, &String::from_utf8_lossy(&value))?;
+            } else if let Some(output_name) = self.attribute_name(element_name, name) {
                 out.push(b' ');
                 out.extend_from_slice(output_name);
                 out.extend_from_slice(b"=\"");
                 escape_attribute(&mut out, &value);
                 out.push(b'"');
             }
+        }
+        if let Some(element) = sink_element {
+            let mesh = self.current_mesh.as_mut().ok_or("mesh sink outside mesh")?;
+            element.finish(mesh);
         }
         if let (Some(backup), Some(ids)) = (object_backup, self.backup_ids.as_deref_mut())
             && let Some((id, backup_id)) = backup.finish()

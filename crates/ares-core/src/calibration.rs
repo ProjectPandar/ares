@@ -1,0 +1,78 @@
+//! Active-session calibration parameters (`calib.hpp:15-58`,
+//! `Print.hpp:1348-1351,1588`, `Print.cpp:661-663`). They are caller state
+//! handed to one slice; they are never serialized into a project.
+
+pub(crate) mod edits;
+pub(crate) mod flow_rate;
+pub(crate) mod pa_box;
+pub(crate) mod pa_digits;
+pub(crate) mod pa_draw;
+pub(crate) mod pa_format;
+pub(crate) mod pa_gcode;
+pub(crate) mod pa_line;
+pub(crate) mod pa_pattern;
+pub(crate) mod pa_pattern_config;
+pub(crate) mod pa_pattern_gcode;
+pub(crate) mod temperature;
+pub use edits::{CalibrationPresetEdit, CalibrationPresetEdits};
+
+/// `Plater::calib_flowrate` arguments (`Plater.cpp:17394`): linear YOLO vs
+/// percent, pass 1/2 and the top-surface infill pattern from the dialog.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FlowRateParams {
+    pub linear: bool,
+    pub pass: i32,
+    pub pattern: crate::ProcessInfillPattern,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CalibMode {
+    #[default]
+    None,
+    PaLine,
+    PaPattern,
+    PaTower,
+    AutoPaLine,
+    FlowRate,
+    TempTower,
+    VolSpeedTower,
+    VfaTower,
+    RetractionTower,
+    InputShapingFreq,
+    InputShapingDamp,
+    Cornering,
+}
+
+/// Calibration parameters (`calib.hpp:41-58`). Slice 1 supplies the
+/// temperature fields and the PA tower step; later calibration slices add
+/// their own fields alongside these.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CalibParams {
+    pub mode: CalibMode,
+    pub extruder_id: i32,
+    pub start: f64,
+    pub end: f64,
+    pub step: f64,
+    pub print_numbers: bool,
+    pub accelerations: Vec<f64>,
+    pub speeds: Vec<f64>,
+    pub test_model: i32,
+    pub nozzle_based_resize: bool,
+}
+
+impl Default for CalibParams {
+    fn default() -> Self {
+        Self {
+            mode: CalibMode::None,
+            extruder_id: 0,
+            start: 0.0,
+            end: 1.0,
+            step: 0.1,
+            print_numbers: false,
+            accelerations: Vec::new(),
+            speeds: Vec::new(),
+            test_model: 0,
+            nozzle_based_resize: true,
+        }
+    }
+}

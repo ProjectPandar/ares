@@ -24,8 +24,8 @@ pub use assemble::{
     export_assembled_project_3mf, export_cli_assemble_3mf,
 };
 pub(crate) use saved_assets::archive_auxiliaries;
-pub use saved_presets::CliUnsliced3mf;
 pub(crate) use saved_presets::sliced_plate_instances;
+pub use saved_presets::{CliUnsliced3mf, SavedExportOptions};
 pub use scene::export_project_3mf;
 pub(crate) use scene::{ProjectExportMode, ProjectExtras, write as write_plater_project};
 pub(crate) use sliced::export_window_sliced_3mf;

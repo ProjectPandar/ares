@@ -396,3 +396,6 @@ fn painted_fuzzy_diagonal_prism_small() {
 }
 #[path = "painted_fuzzy_noise.rs"]
 mod noise;
+
+#[path = "painted_fuzzy_skin_order.rs"]
+mod skin_order;

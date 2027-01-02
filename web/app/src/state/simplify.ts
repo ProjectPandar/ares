@@ -1,8 +1,9 @@
-import type { PlaterLayout, Scene } from "@ares-slicer/wasm";
+import type { PlaterLayout } from "@ares-slicer/wasm";
 import wasmUrl from "@ares-slicer/wasm/ares_wasm_bg.wasm?url";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
 import { useApp } from "./store";
+import { refuseWhenGizmoOpen } from "./toolbarConflict";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 import type { SimplifyWorkerRequest, SimplifyWorkerResponse } from "./simplifyWorker";
 
@@ -142,6 +143,7 @@ function startPreview(
 
 /** Starts the tool on a volume; the ratio resets to 50 % for every newly worked volume. */
 export function openSimplify(objectId: number, volumeId?: number) {
+  if (refuseWhenGizmoOpen()) return;
   const { scene } = useApp.getState();
   const object = scene?.objects.find(({ id }) => id === objectId);
   if (!object) return;
@@ -287,13 +289,6 @@ export async function applySimplify() {
         current.simplify ? { simplify: { ...current.simplify, running: false, error: (error as Error).message } } : {},
       );
   }
-}
-
-/** Objects with exactly one volume and at least 1,000,000 triangles (`add_simplify_suggestion_notification`). */
-export function simplifyNoticeObjects(scene: Scene | null) {
-  return (
-    scene?.objects.filter((object) => object.volumes.length === 1 && object.volumes[0].indexCount >= 1_000_000) ?? []
-  );
 }
 
 useApp.subscribe(({ plater }, previous) => {

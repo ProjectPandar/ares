@@ -15,7 +15,7 @@ impl<'a> SlicerContext<'a> {
     #[must_use]
     pub fn with_orientation_diagnostic(
         mut self,
-        callback: crate::OrientationDiagnostic<'a>,
+        callback: crate::OrientationDiagnostic<'static>,
     ) -> Self {
         self.orientation_diagnostic = Some(callback);
         self

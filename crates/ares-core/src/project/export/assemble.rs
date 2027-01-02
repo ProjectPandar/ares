@@ -24,8 +24,8 @@ use super::{
 mod request;
 pub use request::{AssembleArchiveAssets, AssembleExportRequest, CliAssembleExportRequest};
 
-/// Loads, validates (refusing UB3), assembles, arranges, optionally slices, and
-/// packages a CLI `--assemble --export-3mf` run into 3MF bytes.
+/// Loads, validates, assembles, arranges, optionally slices, and packages a
+/// CLI `--assemble --export-3mf` run into 3MF bytes.
 pub fn export_cli_assemble_3mf(
     req: CliAssembleExportRequest<'_>,
     context: SlicerContext<'_>,
@@ -47,29 +47,6 @@ pub fn export_cli_assemble_3mf(
     let disable = matches!(req.arrange, CliArrangeMode::Disable);
     let auto = matches!(req.arrange, CliArrangeMode::Auto);
     let will_arrange = !disable && (!(saved_first && single_input) || !auto);
-
-    // UB3 (bbs_3mf.cpp:8585-8601): `--assemble` collapses `m_models[0]` to one
-    // object without shrinking `partplate_list`; exporting without arrange on a
-    // multi-object or multi-plate saved BBL 3MF dereferences `objects_data.end()`
-    // and writes garbage `object_id="32767"`. Refuse cleanly instead of porting UB.
-    let saved_has_assemble = merged
-        .objects()
-        .iter()
-        .flat_map(|object| object.instances())
-        .any(|instance| instance.assemble().is_some());
-    if saved_first
-        && !will_arrange
-        && !saved_has_assemble
-        && (merged.objects().len() > 1 || merged.plates().len() > 1)
-    {
-        merged
-            .settings()
-            .validate_loaded_config(&merged.documents().project_settings_raw, true)?;
-        return Err(SliceError::InvalidInput(
-            "cannot export assembled multi-object or multi-plate saved 3MF without --arrange 1"
-                .to_owned(),
-        ));
-    }
 
     let saved_bed = saved_first
         .then(|| merged.capture_cli_refresh_bed(&merged.documents().project_settings_raw))
@@ -302,6 +279,7 @@ pub fn export_assembled_project_3mf(
             validate_post_process: false,
             validate_config: true,
             validate_loaded_config: true,
+            stop_after_validation: false,
             skip_modified_gcodes: false,
             allow_mix_temp: context.allow_mix_temp(),
             cli: true,

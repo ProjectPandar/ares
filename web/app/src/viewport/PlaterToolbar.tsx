@@ -4,12 +4,14 @@ import { importFiles } from "../state/loadFiles";
 import { MODEL_FILE_ACCEPT } from "../state/modelFiles";
 import { addPlate, autoOrient, changeInstances, MAX_PLATES } from "../state/plates";
 import { cutAvailability } from "../state/cutOps";
+import { activeFilamentNames } from "../state/filamentAssignment";
+import { gizmoActivable } from "../state/gizmoAvailability";
+import { useShallow } from "zustand/react/shallow";
 import { splitToObjects, splitToParts } from "../state/platerOps";
 import { splitAvailability } from "../state/split";
 import { useApp } from "../state/store";
 import { instanceEdits } from "../sidebar/instanceEdits";
 import { withShortcut } from "../shortcuts/labels";
-import { filamentNames } from "../sidebar/options";
 import { ArrangeButton, ArrangePopup } from "./ArrangeMenu";
 import { ColorPaintingPanel } from "./ColorPaintingPanel";
 import { SupportPaintingPanel } from "./SupportPaintingPanel";
@@ -18,11 +20,14 @@ import { FuzzySkinPaintingPanel } from "./FuzzySkinPaintingPanel";
 import { TextureDisplacementPanel } from "./TextureDisplacementPanel";
 import { CutPanel } from "./CutPanel";
 import { BrimEarsPanel } from "./brimEars/BrimEarsPanel";
+import { MeshBooleanPanel } from "./MeshBooleanPanel";
 import { MeasureTool } from "./measure/MeasureTool";
 import { AssemblyTool } from "./measure/AssemblyTool";
-import { measureTargets } from "./measure/selection";
 import { SimplifyPanel } from "./SimplifyPanel";
+import { EmbossPanel } from "./EmbossPanel";
+import { SvgPanel } from "./SvgPanel";
 import { type LayerHeightControls, LayerHeightPopup } from "./LayerHeightPopup";
+import { closeLayerHeightTool, openLayerHeightTool, useLayerHeightTool } from "../state/layerHeight";
 import type { GizmoMode } from "./gizmos";
 import type { Viewport } from "./Viewport";
 
@@ -52,10 +57,12 @@ const MODES: Record<string, GizmoMode> = {
   Scale: "scale",
   Cut: "cut",
   "Lay on Face": "flatten",
+  "Mesh Boolean": "meshBoolean",
   "Support Painting": "supportPainting",
   "Seam painting": "seamPainting",
   "Paint-on fuzzy skin": "fuzzyPainting",
   "Color Painting": "mmuSegmentation",
+  Emboss: "emboss",
   "Texture displacement": "textureDisplacement",
   "Brim Ears": "brimEars",
   Measure: "measure",
@@ -124,9 +131,9 @@ export function PlaterToolbar({
   onLayerHeightOpenChange?: (open: boolean) => void;
 }) {
   const scene = useApp((state) => state.scene);
+  const presets = useApp((state) => state.presetSelection);
   const selected = useApp((state) => state.selectedObject);
   const selection = useApp((state) => state.filamentSelection);
-  const measured = measureTargets(scene, selection);
   const slicing = useApp((state) => state.slice.status === "slicing");
   const splitReady = useApp(
     ({ plater, loadingFile, arranging, orienting, slice }) =>
@@ -144,15 +151,19 @@ export function PlaterToolbar({
   const layerHeightBlocked = useApp(
     ({ plater, loadingFile, arranging, orienting }) => !plater || loadingFile || arranging || orienting,
   );
-  const [popup, setPopup] = useState<"arrange" | "layerHeight" | null>(null);
+  const [popup, setPopup] = useState<"arrange" | null>(null);
+  const layerHeightOpen = useLayerHeightTool((state) => state.open);
   const closeGizmo = useCallback(() => onGizmo(null), [onGizmo]);
-  const selectedInstance = useApp((state) => state.selectedInstance);
+  const activable = useApp(useShallow((state) => Object.values(MODES).filter((mode) => gizmoActivable(state, mode))));
   const input = useRef<HTMLInputElement>(null);
   const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
-  const canEditLayerHeight = index >= 0 && !slicing && !layerHeightBlocked;
-  const layerHeightOpen = popup === "layerHeight" && canEditLayerHeight;
-  useEffect(() => onLayerHeightOpenChange?.(layerHeightOpen), [layerHeightOpen, onLayerHeightOpenChange]);
-  const canFlatten = index >= 0 && scene!.objects[index].instances.length === 1;
+  const canEditLayerHeight =
+    index >= 0 && !slicing && !layerHeightBlocked && scene?.objects[index].layerHeightAllowed === true;
+  const layerHeightShown = layerHeightOpen && canEditLayerHeight;
+  useEffect(() => {
+    if (layerHeightOpen && !canEditLayerHeight) closeLayerHeightTool();
+  }, [layerHeightOpen, canEditLayerHeight]);
+  useEffect(() => onLayerHeightOpenChange?.(layerHeightShown), [layerHeightShown, onLayerHeightOpenChange]);
   const selectedObject = index >= 0 ? scene!.objects[index] : undefined;
   const splitTargets =
     selection.length === 1 ? selection : selection.length === 0 && selected !== null ? [{ object: selected }] : [];
@@ -160,18 +171,11 @@ export function PlaterToolbar({
   const canSplitObjects = !!split?.toObjects;
   const canSplitParts = !!split?.toParts;
   const cut = splitReady ? cutAvailability(scene ?? null, selected, selection) : null;
-  const canCut = cut !== null;
-  const canBrimEars =
-    index >= 0 &&
-    !slicing &&
-    !!selectedObject &&
-    (selectedInstance === null
-      ? selectedObject.instances.length === 1
-      : selectedInstance >= 0 && selectedInstance < selectedObject.instances.length);
   const edits = instanceEdits(selectedObject);
+  const embossKey = `${selected ?? "none"}:${selection.length === 1 ? (selection[0].volume ?? "object") : "multi"}`;
   const plates = scene?.plates.length ?? 0;
   const gizmos =
-    filamentNames(scene?.settings ?? null).length > 1 ? GIZMOS : GIZMOS.filter(([name]) => name !== "Color Painting");
+    activeFilamentNames(presets, scene).length > 1 ? GIZMOS : GIZMOS.filter(([name]) => name !== "Color Painting");
   return (
     <>
       <div className="plater-toolbar" data-testid="plater-toolbar">
@@ -252,8 +256,15 @@ export function PlaterToolbar({
             icon="toolbar_variable_layer_height"
             themePair
             enabled={canEditLayerHeight}
-            pressed={canEditLayerHeight && popup === "layerHeight"}
-            onClick={() => setPopup(popup === "layerHeight" ? null : "layerHeight")}
+            pressed={layerHeightShown}
+            onClick={() => {
+              if (layerHeightShown) {
+                closeLayerHeightTool();
+                return;
+              }
+              onGizmo(null);
+              openLayerHeightTool();
+            }}
           />
         </Bar>
         <span className="toolbar-separator" />
@@ -263,29 +274,21 @@ export function PlaterToolbar({
             const transform = mode === "move" || mode === "rotate" || mode === "scale";
             const measure = mode === "measure";
             const assemble = mode === "assemble";
+            const canOpen = !!mode && activable.includes(mode);
             // GLGizmoMove3D / Rotate3D / Scale3D / BrimEars / Assembly::on_get_name without a selection.
             const title =
-              transform && index < 0
+              transform && !canOpen
                 ? `${name}:\nPlease select at least one object. [${key}]`
-                : mode === "brimEars" && !canBrimEars
+                : mode === "brimEars" && !canOpen
                   ? `${name}:\nPlease select single object. [${key}]`
-                  : measure && measured.length === 0
+                  : measure && !canOpen
                     ? `${name}:\nPlease select at least one object. [${key}]`
-                    : assemble && measured.length < 2
+                    : assemble && !canOpen
                       ? `${name}:\nPlease select at least two volumes. [${key}]`
                       : `${name} [${key}]`;
             // GLToolbar::render picks the `_dark` icons in the dark theme; Texture displacement has one.
             const themePair = file !== "toolbar_texture_displacement";
-            const enabled =
-              !!mode &&
-              (measure
-                ? scene !== null && measured.length > 0
-                : assemble
-                  ? scene !== null && measured.length >= 2
-                  : index >= 0 &&
-                    (mode === "textureDisplacement"
-                      ? !slicing
-                      : transform || (mode === "cut" ? canCut : mode === "brimEars" ? canBrimEars : canFlatten)));
+            const enabled = canOpen && ((mode !== "brimEars" && mode !== "textureDisplacement") || !slicing);
             return (
               <Item
                 key={name}
@@ -294,7 +297,7 @@ export function PlaterToolbar({
                 icon={file}
                 themePair={themePair}
                 enabled={enabled}
-                pressed={gizmo === mode && !!mode}
+                pressed={(gizmo === mode || (gizmo === "svg" && mode === "emboss")) && !!mode}
                 onClick={() => onGizmo(gizmo === mode ? null : mode)}
               />
             );
@@ -310,10 +313,13 @@ export function PlaterToolbar({
       {gizmo === "mmuSegmentation" && index >= 0 && (
         <ColorPaintingPanel key={scene!.objects[index].id} object={scene!.objects[index]} onClose={closeGizmo} />
       )}
-      {gizmo === "textureDisplacement" && index >= 0 && (
-        <TextureDisplacementPanel key={scene!.objects[index].id} object={scene!.objects[index]} onClose={closeGizmo} />
+      {gizmo === "emboss" && <EmbossPanel key={embossKey} onClose={closeGizmo} />}
+      {gizmo === "svg" && <SvgPanel key={embossKey} onClose={closeGizmo} />}
+      {gizmo === "brimEars" && activable.includes("brimEars") && !slicing && <BrimEarsPanel onDone={closeGizmo} />}
+      {gizmo === "meshBoolean" && selectedObject && <MeshBooleanPanel onClose={closeGizmo} />}
+      {gizmo === "textureDisplacement" && activable.includes("textureDisplacement") && !slicing && selectedObject && (
+        <TextureDisplacementPanel key={selectedObject.id} object={selectedObject} onClose={closeGizmo} />
       )}
-      {gizmo === "brimEars" && canBrimEars && <BrimEarsPanel onDone={closeGizmo} />}
       {gizmo === "supportPainting" && index >= 0 && (
         <SupportPaintingPanel object={scene!.objects[index]} onClose={closeGizmo} />
       )}
@@ -330,11 +336,12 @@ export function PlaterToolbar({
           key={`${scene!.objects[cut.object].id}:${cut.instance}`}
           object={cut.object}
           instance={cut.instance}
+          viewport={viewport}
           onClose={closeGizmo}
         />
       )}
-      {popup === "layerHeight" && canEditLayerHeight && (
-        <LayerHeightPopup onClose={() => setPopup(null)} brushWidth={brushWidth} controls={layerHeightControls} />
+      {layerHeightShown && (
+        <LayerHeightPopup onClose={closeLayerHeightTool} brushWidth={brushWidth} controls={layerHeightControls} />
       )}
     </>
   );

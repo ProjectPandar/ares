@@ -170,6 +170,28 @@ for the browser OpenSCAD worker from pinned upstream snapshots:
   Copyright (c) 2017-2026 Revar Desmera and contributors, licensed under the
   BSD 2-Clause License (`BSD-2-Clause`).
 
+
+## manifold-rust 0.19.10 and its dependency subtree
+
+`ares-core` links `manifold-rust` 0.19.10 (pure-Rust port of Manifold 3.5.4)
+with default features disabled (single-threaded, no `parallel` feature) for
+closed-solid mesh booleans in `crates/ares-core/src/geometry/mesh_boolean/`.
+`manifold-rust` is Apache-2.0; see `LICENSES/Apache-2.0.txt`. Its subtree adds
+the following crates to the lockfile: `clipper2-rust` 2.0.4 (BSL-1.0, no build
+script, `#![forbid(unsafe_code)]`, `LICENSES/BSL-1.0.txt`), `dashu-base`
+0.5.1 (MIT OR Apache-2.0, no build script, no unsafe blocks),
+`dashu-int` 0.5.1 (MIT OR Apache-2.0, build script declares only a
+`force_bits` check-cfg, unsafe x86 carry intrinsics), `dashu-ratio` 0.5.1
+(MIT OR Apache-2.0, no build script, unsafe `transmute`/`from_static_words`),
+`num-modular` 0.6.5 (Apache-2.0, no build script, no unsafe), and
+`static_assertions` 1.1.0 (MIT OR Apache-2.0, no build script, one unsafe
+transmute in a macro body). The subtree also uses already-present `cfg-if`
+1.0.4 (MIT OR Apache-2.0, no build script, no unsafe), `num-traits` 0.2.19
+(MIT OR Apache-2.0, build script runs autocfg, unsafe cast helper), `rustc-hash`
+2.1.3 (Apache-2.0 OR MIT, no build script, no unsafe), and `rustversion`
+1.0.22 (MIT OR Apache-2.0, proc-macro, no build script, no unsafe code). MIT
+texts are in `LICENSES/MIT.txt`; no dependency has a C/C++ build step.
+
 ## FilamentMixer polynomial coefficient tables
 
 `crates/ares-core/src/filament_mixer/data/poly_coefficients.txt.deflate`

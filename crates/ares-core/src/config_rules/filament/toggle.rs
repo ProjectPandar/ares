@@ -27,6 +27,7 @@ fn field(
         reason,
         label: "",
         checked: false,
+        page: "",
     });
 }
 
@@ -45,6 +46,7 @@ fn line(
         reason,
         label: "",
         checked: false,
+        page: "",
     });
 }
 

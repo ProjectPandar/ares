@@ -86,6 +86,8 @@ pub(crate) fn slice_error_to_failure_staged(
         SliceError::MissingProjectPlate(_)
         | SliceError::InvalidPlateSelection { .. }
         | SliceError::RepetitionsOfAllPlates
+        | SliceError::RepetitionsPlateOutOfRange { .. }
+        | SliceError::CliValidationComplete
         | SliceError::GroundFacePointMiss => family(
             -2,
             #[cfg(target_os = "linux")]
@@ -227,7 +229,7 @@ pub(crate) fn slice_error_to_failure_staged(
             "Some filaments cannot be printed on the extruder mapped to.",
             String::new(),
         ),
-        SliceError::MixedFilamentInvalid { plate_index } => {
+        SliceError::MixedFilamentInvalid { plate_index, .. } => {
             #[cfg(not(target_os = "linux"))]
             let _ = plate_index;
             family(

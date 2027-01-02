@@ -89,5 +89,5 @@ fn plater_rotate_with_drop_slices_like_native() {
         &session,
         rotation_about_offset(&[about_z(45.0), about_x(90.0)], [110.0, 110.0, height]),
     );
-    assert_plate_like_native("rotate", &session, 1);
+    assert_plate_like_native("rotate", &mut session, 1);
 }

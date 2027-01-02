@@ -10,7 +10,7 @@ use ares_core::{
     UpwardMachineInput,
 };
 
-use crate::{CliFailure, args::DirectSliceArgs, direct_stl::repetitions};
+use crate::{CliFailure, args::DirectSliceArgs};
 
 use super::options::ExportReports;
 
@@ -131,43 +131,16 @@ pub(super) fn export(
     let selection = args.selection.unwrap();
     let custom_gcodes =
         options::load_custom_gcodes(args, version_report, project.is_bbl_family_3mf(), selection)?;
-    let targets = crate::downward::load_with_upward(
+    let (targets, downward_failure) = match crate::downward::load_with_upward(
         &args.project_actions,
         version_report,
         (project.saved_printer_identity().as_ref(), None),
         (source.as_ref(), upward_input()),
         warnings,
-    )?;
-    // OrcaSlicer.cpp:3005 fills the upward list before `:4938,5291` refuse these two.
-    let upward_machines = || {
-        source
-            .as_ref()
-            .map_or_else(|| Ok(Vec::new()), |source| source.select(upward_input()))
+    ) {
+        Ok(targets) => (targets, None),
+        Err(failure) => (Vec::new(), Some(failure)),
     };
-    if selection == 0
-        && let Err(failure) = repetitions::admit(args, version_report)
-    {
-        return match upward_machines() {
-            Ok(upward) => Err(failure.with_upward_report(upward)),
-            Err(error) => Ok(Err(error)),
-        };
-    }
-    if let Err(error) = project.validate_plate_selection(selection) {
-        *upward_report = match upward_machines() {
-            Ok(upward) => upward,
-            Err(error) => return Ok(Err(error)),
-        };
-        *downward_report = project.check_downward(selection, &targets);
-        if let SliceError::InvalidPlateSelection { selection, total } = &error {
-            if repetitions::active(args.repetitions) && *selection > 0 {
-                args.diagnostics
-                    .repetitions_invalid_plate(*selection, *total);
-            } else {
-                args.diagnostics.invalid_plate_selection(*selection, *total);
-            }
-        }
-        return Ok(Err(error));
-    }
     let metadata = args.model_metadata();
     let upward = CliUpwardMachine {
         source,
@@ -231,7 +204,8 @@ pub(super) fn export(
     .with_saved_project_diagnostic(&log_saved)
     .with_gcode_diagnostic(&log_gcode)
     .with_validation_warning(&mut log_validation_warning)
-    .with_orientation_diagnostic(&crate::orientation::print);
+    .with_orientation_diagnostic(&crate::orientation::print)
+    .with_cli_stop_after_validation(downward_failure.is_some());
     #[cfg(target_os = "linux")]
     let plate_count = if selection == 0 {
         project.plate_count()
@@ -287,6 +261,7 @@ pub(super) fn export(
                     tab_slicedata,
                 ),
                 &mut cache_failure.borrow_mut(),
+                &mut diagnostics.borrow_mut(),
             )?;
             #[cfg(target_os = "linux")]
             {
@@ -318,6 +293,13 @@ pub(super) fn export(
             version_report,
         ));
     };
+    if matches!(*error, SliceError::CliValidationComplete)
+        && let Some(failure) = downward_failure
+    {
+        return Err(failure
+            .with_upward_report(std::mem::take(upward_report))
+            .with_downward_report(std::mem::take(downward_report)));
+    }
     if matches!(
         *error,
         SliceError::InvalidInput(_) | SliceError::UnsupportedProjectFeature(_)

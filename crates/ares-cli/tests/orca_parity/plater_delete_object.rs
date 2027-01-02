@@ -19,7 +19,7 @@ fn plater_delete_object_leaves_the_other_object_on_its_plate_like_native() {
     let ids: Vec<u32> = session.project().objects().iter().map(|o| o.id()).collect();
     assert_eq!(ids, [3]);
     assert_eq!(session.plates()[0].instances, vec![(0, 0)]);
-    assert_plate_like_native("delete-object-same-plate", &session, 1);
+    assert_plate_like_native("delete-object-same-plate", &mut session, 1);
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn plater_delete_object_renumbers_the_objects_on_other_plates_like_native() {
     let plates = session.plates();
     assert!(plates[0].instances.is_empty());
     assert_eq!(plates[1].instances, vec![(0, 0)]);
-    assert_plate_like_native("delete-object-other-plate", &session, 2);
+    assert_plate_like_native("delete-object-other-plate", &mut session, 2);
 }
 
 #[test]

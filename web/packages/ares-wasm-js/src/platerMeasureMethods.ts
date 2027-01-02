@@ -1,8 +1,55 @@
+import type { CutFrame, CutHalf } from "./cutPlaneProtocol.js";
+import type { CutGroove } from "./publicExports.js";
 import type { MeasureFeatureView, MeasureState, PlaterLayout } from "./types.js";
 import { PlaterBrimEarsMethods } from "./platerBrimEars.js";
 
 /** Measure tool session methods. */
 export class PlaterMeasureMethods extends PlaterBrimEarsMethods {
+  /** One worker request for all section caps of the session; the first float is the plane offset. */
+  async sectionCaps(
+    normal: [number, number, number],
+    ratio: number,
+    token: number,
+    toolpathBox?: [number, number, number, number, number, number],
+  ): Promise<Float32Array | null> {
+    return (await this.request({
+      kind: "platerSectionCaps",
+      sessionId: this.sessionId,
+      normal,
+      ratio,
+      toolpathBox,
+      token,
+    })) as Float32Array | null;
+  }
+
+  async cutSection(fill: boolean, fromBelow: boolean, token: number): Promise<Float32Array | null> {
+    return (await this.request({
+      kind: "platerCutSection",
+      sessionId: this.sessionId,
+      fill,
+      fromBelow,
+      token,
+    })) as Float32Array | null;
+  }
+
+  /** The halves of the open Dovetail cut (`GLGizmoCut3D::process_contours`); null when a newer request waits. */
+  async cutGroovePreview(frame: CutFrame, groove: CutGroove, token: number): Promise<CutHalf[] | null> {
+    const flat = (await this.request({
+      kind: "platerCutGroovePreview",
+      sessionId: this.sessionId,
+      frame,
+      groove,
+      token,
+    })) as Float32Array | null;
+    if (!flat) return null;
+    let start = 1 + flat[0] * 3;
+    return Array.from({ length: flat[0] }, (_, index) => {
+      const [upper, modelPart, triangles] = flat.subarray(1 + index * 3, 4 + index * 3);
+      const positions = flat.subarray(start, (start += triangles * 9));
+      return { upper: upper === 1, modelPart: modelPart === 1, positions };
+    });
+  }
+
   async measureOpen(
     selected: number[],
     useInches: boolean,

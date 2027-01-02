@@ -25,7 +25,7 @@ fn info(mode: CustomGCodeMode, item: CustomGCodeItem) -> CustomGCodeInfo {
     }
 }
 
-async fn slice(session: &PlaterSession) -> Result<(), SliceError> {
+async fn slice(session: &mut PlaterSession) -> Result<(), SliceError> {
     let overrides = ConfigOverrides::default();
     slice_plater_plate(
         session,
@@ -52,7 +52,7 @@ async fn color_and_tool_changes_below_one_extruder_are_refused_only_when_slicing
             session
                 .set_plate_custom_gcodes(0, info(mode, item(kind, extruder)))
                 .unwrap();
-            let error = slice(&session)
+            let error = slice(&mut session)
                 .await
                 .expect_err("a non-positive change id must be refused when slicing");
             assert!(
@@ -74,7 +74,7 @@ async fn color_and_tool_changes_below_one_extruder_are_refused_only_when_slicing
             ),
         )
         .unwrap();
-    slice(&session).await.unwrap();
+    slice(&mut session).await.unwrap();
     session
         .set_plate_custom_gcodes(
             0,
@@ -84,5 +84,5 @@ async fn color_and_tool_changes_below_one_extruder_are_refused_only_when_slicing
             ),
         )
         .unwrap();
-    slice(&session).await.unwrap();
+    slice(&mut session).await.unwrap();
 }

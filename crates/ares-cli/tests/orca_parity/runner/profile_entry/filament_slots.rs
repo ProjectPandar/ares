@@ -99,7 +99,7 @@ fn differing(
 }
 
 async fn ares_lines(
-    session: &PlaterSession,
+    session: &mut PlaterSession,
     (catalog, selection): (&Value, &Value),
     overrides: &str,
 ) -> BTreeMap<String, String> {
@@ -154,10 +154,10 @@ async fn every_slot_of_a_new_project_has_the_values_of_its_own_filament() {
         ));
         assert!(expected.contains_key("nozzle_temperature"));
 
-        let session = PlaterSession::load_model_file(&input, "cube10.stl").unwrap();
+        let mut session = PlaterSession::load_model_file(&input, "cube10.stl").unwrap();
         // The page always sends the plate type; without any override the typed values are taken.
         for overrides in ["{}", r#"{"curr_bed_type":"Textured PEI Plate"}"#] {
-            let actual = ares_lines(&session, (&catalog, &selection), overrides).await;
+            let actual = ares_lines(&mut session, (&catalog, &selection), overrides).await;
             differences.extend(differing(case.machine, overrides, (&expected, &actual)));
         }
     }

@@ -13,6 +13,9 @@ pub(crate) mod slice_project_support;
 mod adaptive_isolation;
 #[path = "adaptive_layer_height.rs"]
 mod adaptive_layer_height;
+#[path = "ams_flush_recalculation.rs"]
+mod ams_flush_recalculation;
+
 #[path = "arachne_default_prisms.rs"]
 mod arachne_default_prisms;
 #[path = "auto_orientation.rs"]
@@ -38,10 +41,14 @@ mod catalog_vendor_error_order;
 mod center_of_mass;
 #[path = "compatible_print.rs"]
 mod compatible_print;
-#[path = "cubicon_empty_filament_colour_loads_empty_vector.rs"]
-mod cubicon_empty_filament_colour_loads_empty_vector;
+#[path = "cubicon_empty_filament_colour.rs"]
+mod cubicon_empty_filament_colour;
 #[path = "custom_gcode_extruder_refusal.rs"]
 mod custom_gcode_extruder_refusal;
+#[path = "cut_section.rs"]
+mod cut_section;
+#[path = "cut_then_slice.rs"]
+mod cut_then_slice;
 #[path = "default_bed_type_resolution.rs"]
 mod default_bed_type_resolution;
 #[path = "embedded_config_order.rs"]
@@ -73,6 +80,8 @@ mod instance_bounds_cache;
 mod k2_legacy_alias;
 #[path = "lay_on_face.rs"]
 mod lay_on_face;
+#[path = "layer_height_allowed.rs"]
+mod layer_height_allowed;
 #[path = "layer_height_brush.rs"]
 mod layer_height_brush;
 #[path = "layer_height_reset.rs"]
@@ -81,12 +90,16 @@ mod layer_height_reset;
 mod layer_height_texture;
 #[path = "legacy_export_guard.rs"]
 mod legacy_export_guard;
+#[path = "mesh_3mf_elements.rs"]
+mod mesh_3mf_elements;
 #[path = "multi_plate_instances_keep_global_coordinates.rs"]
 mod multi_plate_instances_keep_global_coordinates;
 #[path = "multipart_stl_import.rs"]
 mod multipart_stl_import;
 #[path = "nonfinite_latch_is_per_emission.rs"]
 mod nonfinite_latch_is_per_emission;
+#[path = "opened_damaged_filament_index.rs"]
+mod opened_damaged_filament_index;
 #[path = "opened_project_presets.rs"]
 mod opened_project_presets;
 #[path = "parallel_slicing.rs"]
@@ -127,6 +140,8 @@ mod plater_plate_custom_gcodes;
 mod plater_plate_filament_edits;
 #[path = "plater_plate_sync_and_lock_save.rs"]
 mod plater_plate_sync_and_lock_save;
+#[path = "plater_section_caps.rs"]
+mod plater_section_caps;
 #[path = "plater_selected_filament_slots.rs"]
 mod plater_selected_filament_slots;
 #[path = "plater_selected_preset_slot_edits.rs"]
@@ -239,6 +254,8 @@ mod template_errors_surface_upstream_format;
 mod three_mf_import;
 #[path = "vendor_nameless_include.rs"]
 mod vendor_nameless_include;
+#[path = "vendor_variant_chain.rs"]
+mod vendor_variant_chain;
 #[path = "version_identity.rs"]
 mod version_identity;
 
@@ -261,13 +278,41 @@ mod plater_split_auto_drop;
 
 #[path = "plater_split_flat.rs"]
 mod plater_split_flat;
+#[path = "plater_split_new_objects.rs"]
+mod plater_split_new_objects;
 
 #[path = "nlohmann_json_stream.rs"]
 mod nlohmann_json_stream;
 
+#[path = "assembly_view_writers.rs"]
+mod assembly_view_writers;
 #[path = "live_validation.rs"]
 mod live_validation;
 #[path = "placement_validation.rs"]
 mod placement_validation;
+#[path = "plate_notices.rs"]
+mod plate_notices;
+#[path = "print_volume_object_state.rs"]
+mod print_volume_object_state;
 #[path = "zip_archive_reader.rs"]
 mod zip_archive_reader;
+
+#[path = "mesh_boolean.rs"]
+mod mesh_boolean;
+#[path = "mesh_boolean_list.rs"]
+mod mesh_boolean_list;
+#[path = "mesh_boolean_mirror.rs"]
+mod mesh_boolean_mirror;
+#[path = "opened_mixed_filament_growth.rs"]
+mod opened_mixed_filament_growth;
+
+#[path = "preset_create.rs"]
+mod preset_create;
+
+#[path = "plater_delete_volumes.rs"]
+mod plater_delete_volumes;
+#[path = "preset_create_printer.rs"]
+mod preset_create_printer;
+
+#[path = "plater_separate_instances.rs"]
+mod plater_separate_instances;

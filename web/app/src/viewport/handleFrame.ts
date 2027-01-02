@@ -1,5 +1,6 @@
 import type { InstanceFrame } from "@ares-slicer/wasm";
 import * as THREE from "three";
+import { hullWorldPoints } from "./hullPoints";
 
 /** World centre, half sizes and orthonormal axes of a handle box (`get_bounding_box_in_current_reference_system`). */
 export type GizmoFrame = {
@@ -106,9 +107,8 @@ export function previewHandleFrame(group: THREE.Object3D, frame: HandleFrame, ba
   group.updateWorldMatrix(true, true);
   group.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
-    const positions = node.geometry.getAttribute("position") as THREE.BufferAttribute;
-    for (let i = 0; i < positions.count; i++) {
-      point.fromBufferAttribute(positions, i).applyMatrix4(node.matrixWorld);
+    for (const hullPoint of hullWorldPoints(node)) {
+      point.copy(hullPoint);
       frame.axes.forEach((axis, index) => {
         const value = point.dot(axis);
         if (value < min[index]) min[index] = value;

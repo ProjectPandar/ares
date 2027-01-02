@@ -11,6 +11,8 @@ const MAX_GRADIENT_COLOURS: usize = 7;
 #[derive(Clone, Debug)]
 pub(crate) enum SlotEdit {
     Slots(SlotChange),
+    /// A physical slot inserted with an explicit colour (`Sidebar::add_custom_filament`).
+    SlotsWithColour(SlotChange, String),
     Colour(SlotColour, bool),
     Mixed(super::MixedEdit),
     Flush(super::FlushEdit),

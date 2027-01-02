@@ -89,7 +89,15 @@ pub fn read_step_geometry(
     filename: &str,
     options: CadImportOptions,
 ) -> Result<LoadedModelFile, SliceError> {
-    let meshes = crate::step::load_step_meshes(input, options)?;
+    let meshes = crate::step::read_step(input, options)?;
+    read_step_geometry_from_meshes(meshes, filename)
+}
+
+/// STEP geometry built from the browser STEP module's solid meshes.
+pub fn read_step_geometry_from_meshes(
+    meshes: Vec<crate::NamedMesh>,
+    filename: &str,
+) -> Result<LoadedModelFile, SliceError> {
     let (volumes, _ground_z) = crate::cad::build_cad_volumes(filename, meshes)?;
     let leaf = leaf_name(filename);
     let object = ProjectObject::new(

@@ -10,6 +10,7 @@ BUDGET_WEB_CHECK_MS="${BUDGET_WEB_CHECK_MS:-5000}"
 BUDGET_WEB_UNIT_MS="${BUDGET_WEB_UNIT_MS:-5000}"
 BUDGET_CONFIGDEF_MS="${BUDGET_CONFIGDEF_MS:-2000}"
 BUDGET_SCRIPTS_MS="${BUDGET_SCRIPTS_MS:-2000}"
+BUDGET_MODULE_TREE_MS="${BUDGET_MODULE_TREE_MS:-2000}"
 BUDGET_RUST_FMT_MS="${BUDGET_RUST_FMT_MS:-15000}"
 BUDGET_TOTAL_RUN_MS="${BUDGET_TOTAL_RUN_MS:-20000}"
 
@@ -142,6 +143,8 @@ else
   failures+=("configdef-sync: missing OrcaSlicer/src/libslic3r/PrintConfig.cpp")
   results+=("FAIL  configdef-sync  missing OrcaSlicer checkout")
 fi
+
+run_check "rust-unreached-modules" "$BUDGET_MODULE_TREE_MS" python3 scripts/ci/unreached-rs.py .
 
 run_check "ci-scripts-syntax-and-pins" "$BUDGET_SCRIPTS_MS" bash -c '
   set -euo pipefail

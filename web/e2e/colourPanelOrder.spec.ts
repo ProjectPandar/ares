@@ -248,7 +248,8 @@ test("Help shows the active tool's shortcuts and changes with the tool", async (
   await expect(tip).toBeVisible();
   await expect(tip).toContainText("Left mouse button");
   await expect(tip).toContainText("Paint");
-  await expect(tip).not.toContainText("Toggle Wireframe");
+  await expect(tip).toContainText("Ctrl+Shift+Enter");
+  await expect(tip).toContainText("Toggle Wireframe");
   await expect(tip).not.toContainText("Gap area");
   await panel
     .getByRole("group", { name: "Tool type", exact: true })
@@ -258,6 +259,13 @@ test("Help shows the active tool's shortcuts and changes with the tool", async (
   await expect(tip).toBeVisible();
   await expect(tip).toContainText("Smart fill angle");
   await expect(tip).not.toContainText("Brush size");
+  await panel
+    .getByRole("group", { name: "Tool type", exact: true })
+    .getByRole("button", { name: "Gap Fill", exact: true })
+    .click();
+  await help.focus();
+  await expect(tip).toContainText("Gap area");
+  await expect(tip).toContainText("Toggle Wireframe");
 
   const closeAndOpen = async (button: string, region: string) => {
     await page.getByRole("button", { name: "Done", exact: true }).click();

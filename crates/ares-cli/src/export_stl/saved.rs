@@ -100,11 +100,6 @@ pub(super) fn export(
     };
     let identity = project.saved_printer_identity();
     let actions = args.actions;
-    let targets = crate::downward::load(actions, report, (identity.as_ref(), None), args.warnings)?;
-    *downward_machines = project
-        .project()
-        .map(|saved| saved.check_downward(0, &targets))
-        .unwrap_or_default();
     let upward = crate::compatible_machine::project_upward(&project, refresh.as_ref())?;
     let catalog = if loaded.is_none() && refresh.is_none() {
         let source = project.upward_source().map_err(failed)?;
@@ -117,6 +112,16 @@ pub(super) fn export(
     } else {
         None
     };
+    args.diagnostics.project_vendors(
+        project.upward_source().ok().flatten(),
+        (
+            &settings,
+            &filaments,
+            loaded.map(|presets| &presets.sources),
+        ),
+        (refresh.as_ref(), catalog.as_ref(), args.uptodate),
+        None,
+    );
     let mut project = match project.into_refreshed_project(
         &request,
         refresh.as_ref(),
@@ -125,6 +130,7 @@ pub(super) fn export(
     ) {
         Ok(project) => project,
         Err(error @ SliceError::MixedFilamentInvalid { .. }) => {
+            args.diagnostics.project_slice_error(None, 0, &error);
             return Err(mixed_filament_load_failure(error, report, upward));
         }
         Err(error @ SliceError::MachineSwitchDefaultProcess { .. }) => {
@@ -137,6 +143,19 @@ pub(super) fn export(
         Err(error) => return Err(failed(error)),
     };
     saved_events.extend(project.take_saved_project_load_events());
+    let bed_reduction = project.take_pending_bed_reduction();
+    if let Some((old, new)) = bed_reduction {
+        args.diagnostics.bed_reduction(old, new);
+    }
+    let (targets, downward_failure) =
+        match crate::downward::load(actions, report, (identity.as_ref(), None), args.warnings) {
+            Ok(targets) => (targets, None),
+            Err(failure) => (Vec::new(), Some(failure)),
+        };
+    if let Some(failure) = downward_failure {
+        return Err(failure.with_upward_report(upward));
+    }
+    *downward_machines = project.check_downward(0, &targets);
     let mut later = Vec::with_capacity(files.len() - 1);
     for ((path, (bytes, _)), model) in args.inputs.iter().zip(files).zip(models).skip(1) {
         later.push(match model {
@@ -174,8 +193,21 @@ pub(super) fn export(
                 | SliceError::PartlyOutside(_)
                 | SliceError::EmptyVolumeAfterUnrotatedArrange { .. }
                 | SliceError::InvalidValuesInProject(_)
+                | SliceError::RepetitionsOfAllPlates
+                | SliceError::RepetitionsPlateOutOfRange { .. }
+                | SliceError::InvalidScaleRatio(_)
+                | SliceError::InvalidRotationAngle(_)
         )
     {
+        if matches!(
+            error,
+            SliceError::RepetitionsOfAllPlates
+                | SliceError::RepetitionsPlateOutOfRange { .. }
+                | SliceError::InvalidScaleRatio(_)
+                | SliceError::InvalidRotationAngle(_)
+        ) {
+            args.diagnostics.project_slice_error(None, 0, error);
+        }
         return Err(failed(error.clone()).with_upward_report(upward));
     }
     Ok(exported)

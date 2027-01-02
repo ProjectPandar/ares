@@ -32,8 +32,7 @@ pub(super) fn remap_annotation(
         annotation,
         old_vertices,
         old_triangles,
-        new_vertices,
-        new_triangles,
+        (new_vertices, new_triangles, None),
     )
     .unwrap_or_default()
 }

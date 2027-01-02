@@ -32,8 +32,8 @@ fn offset(session: &PlaterSession, object: usize, instance: usize) -> [f64; 3] {
 
 fn assert_saved_like_native(label: &str, session: &PlaterSession, plate: u32) {
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    let reloaded = PlaterSession::load(saved.clone()).unwrap();
-    assert_oracle_like_native(label, &reloaded, saved, plate);
+    let mut reloaded = PlaterSession::load(saved.clone()).unwrap();
+    assert_oracle_like_native(label, &mut reloaded, saved, plate);
 }
 
 #[test]
@@ -137,5 +137,5 @@ fn cloning_a_component_offset_object_slices_live_like_native() {
         .clone_objects(&[(0, 0)], 1, Some(arrange), &mut clipboard)
         .unwrap();
     let saved = session.save_project(&ConfigOverrides::default()).unwrap();
-    assert_oracle_like_native("copy-paste-component-offset-live", &session, saved, 1);
+    assert_oracle_like_native("copy-paste-component-offset-live", &mut session, saved, 1);
 }

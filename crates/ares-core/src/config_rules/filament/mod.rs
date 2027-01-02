@@ -165,11 +165,6 @@ pub fn filament_change(
     let mut calls = Vec::new();
     retract_wipe_change(config, facts, opt_key, &mut calls);
     pellet_diameter_change(config, opt_key);
-    if opt_key == "filament_long_retractions_when_cut" {
-        let mut session = FilamentSession::new(config, facts, &mut cursor);
-        checks::check_filament_long_retractions_when_cut(&mut session);
-        messages.append(&mut session.messages);
-    }
     {
         let mut session = FilamentSession::new(config, facts, &mut cursor);
         checks::run_update_checks(&mut session);

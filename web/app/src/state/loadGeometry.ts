@@ -5,7 +5,6 @@ import type {
   PlaterLayout,
   PlaterSession,
   ProfileSliceOptions,
-  Scene,
 } from "@ares-slicer/wasm";
 import { loadArrangeSettings } from "./arrange";
 import { beginSessionImport, openStepImport } from "./importSession";
@@ -20,7 +19,16 @@ import { overrideTokens } from "./presetSlice";
 import { currentThreeMfRequest, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { rememberOpenedModelSession } from "./stlSession";
 import { slicer } from "./slicer";
+import { loadedObjectsSelection } from "./selection";
 import { type ModelFile, type PresetSelection, useApp } from "./store";
+import type { TextureImportResource } from "@ares-slicer/wasm";
+import {
+  askTextureImports,
+  loadTextureCandidates,
+  type PendingTexture,
+  type TextureCandidate,
+} from "./textureImportLoad";
+import { readBatchFiles, sceneFormat } from "./geometryBatch";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
 type GeometryKind = "model" | "step" | "threeMf";
@@ -30,6 +38,7 @@ export type GeometryInput = {
   file: File | { name: string; bytes: Uint8Array };
   kind: GeometryKind;
   options?: CadImportOptions;
+  resources?: readonly TextureImportResource[];
 };
 export type LoadOptions = {
   nameProject: boolean;
@@ -57,26 +66,6 @@ async function readGeometryHandle(input: GeometryInput): Promise<{ handleId: num
     selection,
     { seed: 0, overrides, placement: "none" },
     currentCatalog,
-  );
-}
-
-function sceneFormat(inputs: readonly GeometryInput[]): Scene["format"] {
-  const names = inputs.map(({ file }) => file.name);
-  if (names.every((name) => /\.(step|stp)$/i.test(name))) return "step";
-  if (names.some((name) => /\.3mf$/i.test(name))) return "3mf";
-  const first = names[0]?.toLowerCase() ?? "";
-  if (first.endsWith(".obj")) return "obj";
-  if (first.endsWith(".amf")) return "amf";
-  if (first.endsWith(".drc")) return "drc";
-  return "stl";
-}
-
-async function readBatchFiles(inputs: readonly GeometryInput[]) {
-  return Promise.all(
-    inputs.map(async ({ file }) => ({
-      name: file.name,
-      bytes: file instanceof File ? new Uint8Array(await file.arrayBuffer()) : file.bytes,
-    })),
   );
 }
 
@@ -140,8 +129,10 @@ export async function addGeometryBatch(
     takeSnapshot(snapshot);
     snapshotTaken = true;
   };
-  if (plater) takeSnapshotIfNeeded();
-  const handles: { handleId: number; decisions: ModelFileDecisions }[] = [];
+  const handles: { handleId: number; decisions: ModelFileDecisions; objectCount: number }[] = [];
+  const openTextureHandles = new Set<number>();
+  const textureCandidates: TextureCandidate[] = [];
+  let pendingPaints = new Map<number, number>();
   let discardHandles = true;
   let colorsDropped = false;
   let lastError: string | null = null;
@@ -159,6 +150,7 @@ export async function addGeometryBatch(
         } else {
           const chosen = await openStepImport(resolved.file as File);
           if (!chosen) continue;
+          useApp.setState({ loadingFile: true });
           resolved = { ...resolved, options: chosen };
         }
       }
@@ -172,12 +164,23 @@ export async function addGeometryBatch(
         continue;
       }
       colorsDropped ||= info.colorsDropped;
-      handles.push({ handleId, decisions: { mergeMultipart: false } });
       if (!isCurrent()) return false;
       const decisions = recovery?.decisions[inputIndex] ?? (await askFileDecisions(resolved.file.name, info));
       savedDecisions[inputIndex] = decisions;
-      handles[handles.length - 1].decisions = decisions;
-      objectCount += decisions.mergeMultipart ? 1 : Math.max(info.objectNames.length, 1);
+      const fileObjectCount = decisions.mergeMultipart ? 1 : Math.max(info.objectNames.length, 1);
+      handles.push({ handleId, decisions, objectCount: fileObjectCount });
+      objectCount += fileObjectCount;
+      if (!recovery && resolved.kind === "model" && /\.(obj|glb)$/i.test(resolved.file.name)) {
+        const bytes =
+          resolved.file instanceof File ? new Uint8Array(await resolved.file.arrayBuffer()) : resolved.file.bytes;
+        textureCandidates.push({
+          inputIndex,
+          handleId,
+          filename: resolved.file.name,
+          bytes,
+          resources: resolved.resources ?? [],
+        });
+      }
     }
     if (!handles.length) {
       if (lastError) useApp.setState({ loadError: lastError });
@@ -238,10 +241,29 @@ export async function addGeometryBatch(
       plater = opened;
       previous = new Set();
       currentPlate = 0;
-      takeSnapshotIfNeeded();
     }
     const activePlater = plater;
     if (!activePlater) return false;
+    const pendingTextures: PendingTexture[] = await loadTextureCandidates(textureCandidates, openTextureHandles);
+    if (pendingTextures.length > 0) {
+      const currentScene = await activePlater.scene();
+      const slots = (currentScene.filamentSlots?.slots ?? []).map((slot) => ({
+        preset: slot.preset,
+        colour: slot.colour,
+        isMixed: slot.isMixed,
+      }));
+      const asked = await askTextureImports(pendingTextures, openTextureHandles, slots, isCurrent);
+      if (asked.cancelled) return false;
+      pendingPaints = asked.pendingPaints;
+      if (asked.removed.size > 0) {
+        for (let index = handles.length - 1; index >= 0; index -= 1) {
+          if (asked.removed.has(handles[index].handleId)) handles.splice(index, 1);
+        }
+        if (!handles.length) return false;
+      }
+      if (asked.suppressed.size > 0) colorsDropped = false;
+    }
+    takeSnapshotIfNeeded();
     let layout: PlaterLayout | null = null;
     if (handles.length > 1 && inputs.some(({ kind }) => kind === "threeMf")) {
       for (const handle of handles) {
@@ -260,8 +282,24 @@ export async function addGeometryBatch(
       }
     }
     if (!layout || useApp.getState().plater !== activePlater) return false;
-    const refreshed = await applyRefreshed(activePlater, layout, currentPlate);
+    let refreshed = await applyRefreshed(activePlater, layout, currentPlate);
     if (!refreshed) return false;
+    if (pendingPaints.size > 0) {
+      const createdBeforePaint = refreshed.objects.filter(({ id }) => !previous.has(id));
+      let cursor = 0;
+      for (const handle of handles) {
+        const object = createdBeforePaint[cursor];
+        cursor += handle.objectCount;
+        const textureHandle = pendingPaints.get(handle.handleId);
+        if (textureHandle === undefined || !object) continue;
+        const applied = await activePlater.applyTexturedImport(object.id, textureHandle);
+        openTextureHandles.delete(textureHandle);
+        await slicer.textureImport.close(textureHandle);
+        const nextScene = await applyRefreshed(activePlater, applied.layout, currentPlate);
+        if (!nextScene) return false;
+        refreshed = nextScene;
+      }
+    }
     if (candidate && candidateFile) {
       const state = useApp.getState();
       if (state.presetSelection) {
@@ -272,9 +310,7 @@ export async function addGeometryBatch(
     const created = refreshed.objects.filter(({ id }) => !previous.has(id));
     useApp.setState({
       ...(candidateFile ? { file: candidateFile } : {}),
-      selectedObject: candidateFile ? null : (created[0]?.id ?? null),
-      selectedInstance: null,
-      filamentSelection: candidateFile ? [] : created.map(({ id }) => ({ object: id })),
+      ...loadedObjectsSelection(created),
       loadWarning: colorsDropped ? "The colours were left out of this model." : undefined,
       loadError: lastError ?? undefined,
     });
@@ -289,6 +325,9 @@ export async function addGeometryBatch(
   } catch (error) {
     if (isCurrent()) useApp.setState({ loadError: errorText(error) });
   } finally {
+    if (openTextureHandles.size > 0) {
+      await Promise.all([...openTextureHandles].map((handleId) => slicer.textureImport.close(handleId)));
+    }
     if (snapshotTaken && !added) await discardSnapshot();
     if (discardHandles) await Promise.all(handles.map(({ handleId }) => slicer.discardModelFile(handleId)));
     if (candidate) {

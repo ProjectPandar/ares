@@ -12,13 +12,17 @@ use crate::scene::{self, ScenePlate};
 
 mod assemble;
 mod brim_ears;
+mod calibration;
 mod center_of_mass;
 mod clipboard;
 mod config_rules;
 mod custom_gcodes;
+mod emboss_svg;
+mod emboss_text;
 mod filament;
 mod flushing_volumes;
 mod grouping;
+mod imex;
 mod sequences;
 pub use flushing_volumes::recalculate_flushing_volumes;
 mod export;
@@ -29,10 +33,12 @@ pub(crate) mod layer_ranges;
 mod layout;
 mod measure;
 mod menu_commands;
+mod mesh_boolean;
 mod model_file;
 mod paint;
 mod pictures;
 mod primitives;
+mod section;
 pub use extruder_switch::process_extruder_switch;
 mod nozzle_count;
 pub use nozzle_count::{choose_nozzle_count, printer_nozzle_count};
@@ -43,9 +49,11 @@ mod error;
 pub(crate) use error::js_error;
 mod fill_bed;
 mod fix_model;
+mod process_settings;
 mod save;
 mod settings;
 mod simplify;
+mod smooth_mesh;
 pub(super) use settings::SettingsJson;
 mod model_files;
 mod slice;
@@ -55,8 +63,10 @@ mod split;
 mod step;
 mod stl_files;
 mod texture_displacement;
+mod texture_import;
 mod transform;
 mod volume_config;
+pub use calibration::create_temperature_calibration_session;
 pub use import::{import_three_mf, import_three_mf_with_catalog};
 
 pub use model_files::{
@@ -73,11 +83,23 @@ pub use center_of_mass::CenterOfMassPrepareData;
 pub use clipboard::PlaterClipboard;
 pub use snapshot::PlaterSnapshot;
 
+pub(crate) fn parse_hex_color(hex: &str) -> [f32; 4] {
+    let clean = hex.strip_prefix('#').unwrap_or(hex);
+    let channel = |start: usize| {
+        clean
+            .get(start..start + 2)
+            .and_then(|value| u8::from_str_radix(value, 16).ok())
+            .map_or(1.0, |value| f32::from(value) / 255.0)
+    };
+    [channel(0), channel(2), channel(4), 1.0]
+}
+
 #[wasm_bindgen]
 pub struct PlaterSession {
     session: ares_core::PlaterSession,
     /// The loaded file's name, for preset slicing (`ProfileSliceRequest::filename`).
     filename: String,
+    calibration_edits: Option<ares_core::CalibrationPresetEdits>,
 }
 
 /// Loads a model with selected presets into a plater session: an STL lands on the bed centre
@@ -103,7 +125,11 @@ pub fn create_plater_session_with_profiles(
     let session = crate::poll_ready(ares_core::PlaterSession::load_with_profiles(input, request))
         .map_err(js_error)?
         .map_err(js_error)?;
-    Ok(PlaterSession { session, filename })
+    Ok(PlaterSession {
+        session,
+        filename,
+        calibration_edits: None,
+    })
 }
 
 #[wasm_bindgen]
@@ -150,6 +176,21 @@ impl PlaterSession {
             placement: options.placement(),
         });
         self.session.apply_config_change(request).map_err(js_error)
+    }
+
+    /// The calibration preset edits of the prepared session, handed out once.
+    #[wasm_bindgen(js_name = takeCalibrationEdits)]
+    pub fn take_calibration_edits(&mut self) -> Result<String, JsValue> {
+        let Some(edits) = self.calibration_edits.take() else {
+            return Ok("null".to_owned());
+        };
+        serde_json::to_string(&edits).map_err(js_error)
+    }
+
+    /// The calibration notifications of the last preparation, handed out once.
+    #[wasm_bindgen(js_name = takeCalibrationNotices)]
+    pub fn take_calibration_notices(&mut self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.session.take_calibration_notices()).map_err(js_error)
     }
 
     /// The installed system vendors (`PresetBundle::vendors`) the arrange job's vendor test reads.
@@ -235,6 +276,13 @@ impl PlaterSession {
         self.session.delete_plate(index)
     }
 
+    /// "Move plate to the front" (`PartPlateList::move_plate_to_index(index, 0)`): the plate and
+    /// its objects, names, locks, settings, custom G-codes and slice snapshots move; plate 0 is current.
+    #[wasm_bindgen(js_name = movePlate)]
+    pub fn move_plate(&mut self, index: usize) -> Result<bool, JsValue> {
+        self.session.move_plate_to_index(index, 0).map_err(js_error)
+    }
+
     /// Selecting a plate (`PartPlateList::select_plate`): the plate at `index` becomes current.
     #[wasm_bindgen(js_name = selectPlate)]
     pub fn select_plate(&mut self, index: usize) -> Result<(), JsValue> {
@@ -245,6 +293,29 @@ impl PlaterSession {
     #[wasm_bindgen(js_name = lockPlate)]
     pub fn lock_plate(&mut self, index: usize, locked: bool) -> Result<(), JsValue> {
         self.session.lock_plate(index, locked).map_err(js_error)
+    }
+
+    /// `PartPlate::set_imex_mode`: empty or `"primary"` erases the plate's key; anything else stores it.
+    #[wasm_bindgen(js_name = setPlateImexMode)]
+    pub fn set_plate_imex_mode(&mut self, plate: usize, mode: &str) -> Result<bool, JsValue> {
+        self.session
+            .set_plate_imex_mode(plate, mode)
+            .map_err(js_error)
+    }
+
+    /// `PartPlate::set_imex_head_filament_map`: the plate's head -> filament map; entries equal to
+    /// the default are erased and an empty map removes the key.
+    #[wasm_bindgen(js_name = setPlateImexHeadFilamentMap)]
+    pub fn set_plate_imex_head_filament_map(
+        &mut self,
+        plate: usize,
+        map_json: &str,
+    ) -> Result<bool, JsValue> {
+        let map: std::collections::BTreeMap<i32, i32> =
+            serde_json::from_str(map_json).map_err(js_error)?;
+        self.session
+            .set_plate_imex_head_filament_map(plate, &map)
+            .map_err(js_error)
     }
 
     /// "Arrange" (`ArrangeJob`): every plate, or with `plate` (0-based) that plate alone.
@@ -285,7 +356,11 @@ impl PlaterSession {
 
 impl PlaterSession {
     pub(crate) fn from_core(session: ares_core::PlaterSession, filename: String) -> Self {
-        Self { session, filename }
+        Self {
+            session,
+            filename,
+            calibration_edits: None,
+        }
     }
 
     /// Native-testable counterpart of `PlaterSession::new`, preserving `filename` for STEP.
@@ -302,7 +377,11 @@ impl PlaterSession {
                 _ => ares_core::PlaterSession::load(input)?,
             }
         };
-        Ok(Self { session, filename })
+        Ok(Self {
+            session,
+            filename,
+            calibration_edits: None,
+        })
     }
 
     /// The custom G-codes of plate `plate` (1-based; the first when omitted), which
@@ -329,12 +408,14 @@ impl PlaterSession {
             .map(|(plate, id)| ScenePlate {
                 id,
                 name: plate.name.clone(),
+                bed_type: plate.bed_type.clone(),
                 origin: Some(plate.origin),
                 locked: Some(
                     self.session
                         .is_plate_locked(id as usize - 1)
                         .expect("a listed plate"),
                 ),
+                has_plate_settings: plate.has_plate_settings,
                 // A pair whose instance "Delete" removed names nothing to show.
                 instances: plate
                     .instances

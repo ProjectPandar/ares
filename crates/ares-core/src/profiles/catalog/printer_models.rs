@@ -75,7 +75,7 @@ impl super::PresetCatalogHandle {
 
         // `:3758-3763`: candidates keyed by name (std::map ordering).
         let mut candidates = std::collections::BTreeMap::new();
-        for position in catalog.selectable_positions(ProfileKind::Machine) {
+        for &position in catalog.selectable_positions(ProfileKind::Machine) {
             if printer_variant.is_empty() && catalog.is_user_scope(position) {
                 continue;
             }
@@ -192,7 +192,7 @@ fn variant_candidates(
 ) -> std::collections::BTreeMap<String, usize> {
     let mut candidates = std::collections::BTreeMap::new();
     for user in users {
-        for position in catalog.selectable_positions(ProfileKind::Machine) {
+        for &position in catalog.selectable_positions(ProfileKind::Machine) {
             if variant_candidate(catalog, position, (selected_model, printer_variant, user)) {
                 candidates.insert(catalog.document(position).name.clone(), position);
             }

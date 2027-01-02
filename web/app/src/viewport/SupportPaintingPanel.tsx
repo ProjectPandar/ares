@@ -8,7 +8,7 @@ import { PaintActions } from "./PaintActions";
 import { PaintTools, type PaintToolEntry } from "./PaintTools";
 import { supportShortcuts } from "./paintShortcuts";
 import { usePaintTool } from "./usePaintTool";
-import { tabValues } from "../state/typedSettings";
+import { editedProcessValue } from "../state/editedProcess";
 import "./supportPainting.css";
 
 const TOOLS: PaintToolEntry<SupportTool>[] = [
@@ -140,19 +140,17 @@ function SupportValues() {
 }
 
 /** GLGizmoFdmSupports' window (GLGizmoFdmSupports.cpp:205-491): tools, overhang filter, highlight and Erase all. */
-/** GLGizmoFdmSupports' window (GLGizmoFdmSupports.cpp:205-491): tools, overhang filter, highlight and Erase all. */
 export function SupportPaintingPanel({ object, onClose }: { object: SceneObject; onClose: () => void }) {
   const slicing = useApp((state) => state.slice.status === "slicing");
-  const typed = useApp((state) => state.typedSettings);
-  const overrides = useApp((state) => state.processDraft);
-  const settings = useApp((state) => state.scene?.settings);
-  const values = typed && settings ? tabValues(settings, typed, "process") : null;
-  const option = (key: string) => object.options?.[key] ?? overrides[key] ?? values?.[key];
-  const enabled = object.enableSupport ?? option("enable_support");
+  const option = (key: string) => (state: Parameters<typeof editedProcessValue>[0]) =>
+    object.options?.[key] ?? editedProcessValue(state, key);
+  const enableSupport = useApp(option("enable_support"));
+  const supportType = String(useApp(option("support_type")) ?? "");
+  const thresholdAngle = useApp(option("support_threshold_angle"));
+  const enabled = object.enableSupport ?? enableSupport;
   const supportEnabled = enabled === true || enabled === 1 || enabled === "1";
-  const supportType = String(option("support_type") ?? "");
   const autoSupport = supportEnabled && (supportType.endsWith("(auto)") || supportType === "auto");
-  const threshold = autoSupport ? Number(option("support_threshold_angle") ?? 0) : 0;
+  const threshold = autoSupport ? Number(thresholdAngle ?? 0) : 0;
   usePaintTool(object.id, "support", onClose);
   const run = (work: Promise<unknown>) => void work.catch(showToolError);
   const titleId = useId();

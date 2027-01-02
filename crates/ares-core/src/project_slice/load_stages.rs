@@ -63,7 +63,12 @@ pub(super) fn prepare_post_closing(
                         load: context.slicedata_load.as_mut(),
                         fallback: context.cli_slicedata_fallback,
                     },
-                    (bed_reduction, report.as_deref_mut(), saved_diagnostic),
+                    (
+                        bed_reduction,
+                        report.as_deref_mut(),
+                        saved_diagnostic,
+                        context.cli_plate_selection,
+                    ),
                 )?
             };
             if let Some(report) = report {
@@ -235,7 +240,7 @@ pub(super) fn prepare_post_regions(
         return Ok(PreparedPostRegions {
             painting: Vec::new(),
             project,
-            resolved,
+            resolved: Box::new(resolved),
             config_block,
             scale,
             objects: Vec::new(),
@@ -304,7 +309,7 @@ pub(super) fn prepare_post_regions(
     Ok(PreparedPostRegions {
         painting,
         project,
-        resolved,
+        resolved: Box::new(resolved),
         config_block,
         scale,
         objects,

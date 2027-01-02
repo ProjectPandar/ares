@@ -254,6 +254,7 @@ async fn validated_and_cli_plate_streaming_match_buffered_apis() {
                 input: UpwardMachineInput::FetchOriginal(None),
                 report: upward,
             },
+            stop_after_validation: false,
         }
     }
     let (mut buf_plates, mut buf_up) = (Vec::new(), Vec::new());

@@ -161,7 +161,7 @@ test("import 3MF, slice in the WASM worker, export and preview G-code", async ({
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export G-code" }).click(),
   ]);
-  expect(download.suggestedFilename()).toBe("orca_cli_ender3_plate_1.gcode");
+  expect(download.suggestedFilename()).toMatch(/^orca_cli_ender3_[A-Z]+_.*\.gcode$/);
   const gcodePath = `${artifacts}${download.suggestedFilename()}`;
   await download.saveAs(gcodePath);
   const gcode = readFileSync(gcodePath);

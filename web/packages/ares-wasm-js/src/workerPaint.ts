@@ -1,6 +1,8 @@
 import type { PaintToolChannel } from "./textureDisplacementProtocol.js";
 import type { PaintedFacets, PaintStepResult } from "./platerPaint.js";
 import type { PlaterSession } from "./wasm/ares_wasm.js";
+import type { WorkerRequest } from "./protocol.js";
+import { sessionFor } from "./platerEdit.js";
 
 /** A model part's painted leaves, their arrays transferred. */
 export function paintedFacets(
@@ -41,4 +43,17 @@ export function paintStep(
   }
   data.free();
   return [steps, transfer];
+}
+
+type PaintRequest = Extract<WorkerRequest, { kind: "platerPaintedFacets" | "platerPaintStep" }>;
+
+export function handlePaintRequest(
+  request: PaintRequest,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const session = sessionFor(request.sessionId, sessions);
+  if (request.kind === "platerPaintedFacets") {
+    return paintedFacets(session, request.object, request.volume, request.channel);
+  }
+  return paintStep(session, request.object, request.volume, request.channel, JSON.stringify(request.press));
 }

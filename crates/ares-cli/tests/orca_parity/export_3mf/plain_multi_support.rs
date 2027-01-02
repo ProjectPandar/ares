@@ -100,7 +100,7 @@ pub(super) fn saved_base(runner: &OrcaRunner, root: &Path) -> Vec<u8> {
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("plain.3mf"), plain()).unwrap();
     let (settings, filament) = presets(root);
-    let app = root.join("fixture-saved-app");
+    let app = crate::orca_job_appdir::job_appdir(root.join("fixture-saved-app"));
     let output = Command::new(runner.bin())
         .current_dir(&dir)
         .env_remove("DISPLAY")
@@ -135,7 +135,7 @@ pub(super) fn saved_asymmetric(runner: &OrcaRunner, root: &Path) -> Vec<u8> {
     )
     .unwrap();
     let (settings, filament) = presets(root);
-    let app = root.join("fixture-saved-b-app");
+    let app = crate::orca_job_appdir::job_appdir(root.join("fixture-saved-b-app"));
     let output = Command::new(runner.bin())
         .current_dir(&dir)
         .env_remove("DISPLAY")
@@ -207,7 +207,7 @@ pub(super) fn export(
     for (name, bytes) in files {
         fs::write(cwd.join(name), bytes).unwrap();
     }
-    let appdir = base.join(format!("{side}-app"));
+    let appdir = crate::orca_job_appdir::job_appdir(base.join(format!("{side}-app")));
     let output = Command::new(bin)
         .current_dir(&cwd)
         .env_remove("DISPLAY")

@@ -25,7 +25,10 @@ pub(crate) use intersection::{
 pub(crate) use slabs::{slice_bottom_slabs, slice_mesh_slabs};
 pub(crate) use slicing_mode::{SlicingMode, apply_slicing_mode};
 pub(crate) use topology::{MeshTopology, index_mesh_edges};
-pub(crate) use vertex_face::{has_second_patch, opposite_face_neighbors};
+pub(crate) use vertex_face::{
+    has_second_patch, has_second_patch_from_neighbors, open_edges_from_neighbors,
+    opposite_face_neighbors,
+};
 
 #[derive(Clone, Copy)]
 struct MeshPlaneInput<'a> {
@@ -89,6 +92,22 @@ pub(crate) fn slice_mesh_on_planes(
         Ok(())
     })?;
     cancel.check()?;
+    Ok(lines)
+}
+
+pub(crate) fn slice_mesh_on_plane_ordered(
+    vertices: &[[f32; 3]],
+    triangles: &[[u32; 3]],
+    plane: f32,
+    topology: &MeshTopology,
+    cancel: &CancelToken,
+) -> Result<Vec<IntersectionLine>, SliceError> {
+    let planes = [plane];
+    let input = MeshPlaneInput::new(vertices, triangles, &planes);
+    let mut lines = Vec::new();
+    dispatch_facet_range(input, topology, 0..triangles.len(), cancel, |_, line| {
+        lines.push(line);
+    })?;
     Ok(lines)
 }
 

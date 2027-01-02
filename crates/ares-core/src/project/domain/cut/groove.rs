@@ -8,12 +8,63 @@ use crate::{CutGroove, SliceError, plater::transformation};
 
 mod admission;
 
+pub(crate) struct GrooveMetrics {
+    pub width: f32,
+    pub valid: bool,
+}
+
 impl ProjectObject {
+    pub(crate) fn groove_metrics(
+        &self,
+        instance: &ProjectInstance,
+        volume: &ProjectVolume,
+        frame: Transform3d,
+        groove: CutGroove,
+    ) -> GrooveMetrics {
+        let source_transform = instance
+            .transform()
+            .without_translation()
+            .then(volume.transform);
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        for &point in volume.mesh.vertices() {
+            let point = source_transform.transform_point(point);
+            for (i, coordinate) in [point.x, point.y, point.z].into_iter().enumerate() {
+                min[i] = min[i].min(coordinate);
+                max[i] = max[i].max(coordinate);
+            }
+        }
+        let extent = std::array::from_fn(|i| max[i] - min[i]);
+        let radius = (0.5
+            * extent
+                .into_iter()
+                .map(|size| size.powi(2))
+                .sum::<f64>()
+                .sqrt()) as f32;
+        let source = CutMesh {
+            vertices: volume
+                .mesh
+                .vertices()
+                .iter()
+                .map(|v| [v.x as f32, v.y as f32, v.z as f32])
+                .collect(),
+            triangles: volume.mesh.triangles().to_vec(),
+        };
+        let valid = groove.validate_count().is_ok()
+            && groove.validate_angles().is_ok()
+            && groove.validate_geometry(extent).is_ok()
+            && admission::lines_hit(&source, source_transform, frame, radius, groove);
+        GrooveMetrics {
+            width: calculate_groove_width(groove, radius),
+            valid,
+        }
+    }
+
     pub(super) fn cut_groove(
         &self,
         instance: &ProjectInstance,
         volume: &ProjectVolume,
-        (frame, groove): (Transform3d, CutGroove),
+        (frame, groove, rotations): (Transform3d, CutGroove, [Option<Transform3d>; 2]),
         (object_id, volume_id, label): (u32, u32, u32),
     ) -> Result<Vec<Self>, SliceError> {
         let source_transform = instance
@@ -111,15 +162,12 @@ impl ProjectObject {
         }
 
         let halves = [merge(upper_pieces), merge(lower_pieces)];
-        let upper_rotation = transformation::with_rotation(
-            Transform3d::IDENTITY,
-            transformation::rotation(inverse_rotation(frame)),
-        );
         Ok(halves
             .into_iter()
-            .zip([upper_rotation, Transform3d::IDENTITY])
+            .zip(rotations)
             .enumerate()
-            .map(|(side, (mesh, rotation))| {
+            .filter_map(|(side, (mesh, rotation))| {
+                let rotation = rotation?;
                 let side = side as u32;
                 let suffix = if side == 0 { "_A" } else { "_B" };
                 let name = format!("{}{suffix}", self.name);
@@ -139,6 +187,7 @@ impl ProjectObject {
                 let center = rotation.transform_point(center);
                 part.volume
                     .set_transform_and_preparation(Transform3d::IDENTITY);
+                part.volume.paint_origin = Some(center);
                 let min_z = placed_min_z(&part.volume, rotation);
                 let mut result = self.cut_object(
                     instance,
@@ -146,7 +195,6 @@ impl ProjectObject {
                     (object_id + side, label + side),
                     (rotation, min_z),
                 );
-                result.multi_groove = groove.count > 1;
                 let offset = Point3d::new(center.x, center.y, 0.0);
                 for instance in result
                     .instances
@@ -156,7 +204,7 @@ impl ProjectObject {
                     instance.transform = instance.transform.pretranslated(offset);
                 }
                 result.name = name;
-                result
+                Some(result)
             })
             .collect())
     }

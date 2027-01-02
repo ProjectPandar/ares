@@ -1,8 +1,8 @@
 /** Every openable model/project ending; one accept list for the whole app. */
-export const MODEL_FILE_ACCEPT = ".3mf,.stl,.step,.stp,.scad,.zip,.obj,.amf,.drc,.oltp";
+export const MODEL_FILE_ACCEPT = ".3mf,.stl,.step,.stp,.scad,.zip,.obj,.glb,.amf,.drc,.oltp";
 
-const MODEL_FILE_ENDING = /\.(3mf|stl|step|stp|scad|zip|obj|amf|drc|oltp)$/i;
-const NAMED_MODEL_FILE = /\.(stl|oltp|obj|amf|drc)$/i;
+const MODEL_FILE_ENDING = /\.(3mf|stl|step|stp|scad|zip|obj|glb|amf|drc|oltp)$/i;
+const NAMED_MODEL_FILE = /\.(stl|oltp|obj|glb|amf|drc)$/i;
 
 export const isNamedModelFile = (name: string) => NAMED_MODEL_FILE.test(name);
 export const isStepFile = (name: string) => /\.(step|stp)$/i.test(name);

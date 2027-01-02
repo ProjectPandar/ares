@@ -507,4 +507,16 @@ inline std::string suggested_stl_name(const Model &model, const std::string &inp
     return path.filename().string();
 }
 
+inline std::string suggested_drc_name(const Model &model, const std::string &input,
+                                      const std::vector<int> &selection)
+{
+    ExportPathShim shim(const_cast<Model &>(model), fs::path(input).stem().string());
+    shim.selection.m_model = const_cast<Model *>(&model);
+    shim.selection.selected_objects = selection;
+    shim.selection.single_idx = selection.size() == 1 ? selection.front() : -1;
+    fs::path path = shim.get_export_file_path(FT_DRC);
+    path.replace_extension("drc");
+    return path.filename().string();
+}
+
 } // namespace stl_probe

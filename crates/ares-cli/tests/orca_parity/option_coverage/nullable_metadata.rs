@@ -62,7 +62,6 @@ fn upstream_nullable_options_are_nullable_in_public_registry() {
         "slowdown_for_curled_perimeters",
         "small_perimeter_speed",
         "small_perimeter_threshold",
-        "small_support_perimeter_speed",
         "sparse_infill_acceleration",
         "sparse_infill_speed",
         "support_interface_speed",

@@ -23,18 +23,14 @@ export function ShortcutHelp({ shortcuts }: { shortcuts: readonly Shortcut[] }) 
       </button>
       {open && (
         <div id={tipId} className="shortcut-help-tooltip" role="tooltip">
-          {shortcuts.length === 0 ? (
-            <span className="shortcut-help-empty">No shortcuts</span>
-          ) : (
-            shortcuts.flatMap(([key, meaning]) => [
-              <span key={`${key}-${meaning}-key`} className="shortcut-help-key">
-                {key}
-              </span>,
-              <span key={`${key}-${meaning}-meaning`} className="shortcut-help-meaning">
-                {meaning}
-              </span>,
-            ])
-          )}
+          {shortcuts.flatMap(([key, meaning]) => [
+            <span key={`${key}-${meaning}-key`} className="shortcut-help-key">
+              {key}
+            </span>,
+            <span key={`${key}-${meaning}-meaning`} className="shortcut-help-meaning">
+              {meaning}
+            </span>,
+          ])}
         </div>
       )}
     </div>

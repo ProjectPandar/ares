@@ -261,6 +261,7 @@ pub(crate) fn build_plain_load(
         objects: sorted_objects,
         embedded,
         settings,
+        diagnostics: Vec::new(),
         mesh_resources,
         plates,
         project_presets,
@@ -325,8 +326,16 @@ pub(in crate::project::export) fn finish_plain_load(
             project.ensure_objects_on_bed(&indices);
         }
     }
+    let plate = options.plate.filter(|_| project.documents().bbl_family_3mf);
     if !options.transforms.is_empty() {
-        project.apply_cli_saved_transforms(None, options.transforms)?;
+        project.apply_cli_saved_transforms_checked(plate, options.transforms)?;
+    }
+    if !options
+        .transforms
+        .iter()
+        .any(|transform| matches!(transform, crate::CliSavedProjectTransform::Repetitions(_)))
+    {
+        project.admit_cli_repetitions(options.repetitions, plate)?;
     }
     let arrange_enabled = !options.arrange_disabled
         && (options.arrange_forced || ground)
@@ -363,6 +372,26 @@ pub(in crate::project::export) fn finish_plain_load(
     let settings = composes_presets(filename, presets)
         .then(|| composed_settings(&project, overrides, options.uptodate))
         .transpose()?;
+    let diagnostics = if embedded
+        .as_ref()
+        .is_some_and(|entry| entry.settings.is_some())
+    {
+        let raw = &project.documents().project_settings_raw;
+        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+            raw,
+            overrides,
+            project.documents().bbl_family_3mf,
+        )?;
+        crate::options::flush_matrix::saved_project_palette_events(
+            project.settings(),
+            raw,
+            &preparation,
+            overrides,
+            crate::project::MappingOutcome::default(),
+        )?
+    } else {
+        Vec::new()
+    };
     let fresh = fresh.unwrap_or_else(|| fresh_volumes(project.objects()));
     let writer_members = PlainWriterMembers::from_project(&project)?;
     if project.merged_saved_first {
@@ -384,6 +413,7 @@ pub(in crate::project::export) fn finish_plain_load(
             objects: saved.objects,
             embedded,
             settings,
+            diagnostics,
             mesh_resources,
             plates,
             project_presets,
@@ -408,6 +438,7 @@ pub(in crate::project::export) fn finish_plain_load(
     )?;
     let texture_members = std::mem::take(&mut loaded.writer_members.texture_members);
     loaded.writer_members = writer_members;
+    loaded.diagnostics = diagnostics;
     loaded.writer_members.texture_members = texture_members;
     Ok(loaded)
 }

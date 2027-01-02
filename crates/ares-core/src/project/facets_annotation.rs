@@ -10,7 +10,7 @@ pub(crate) const SELECTOR_MAX_STATE: u8 = 32;
 
 pub(crate) use selector::{
     BrushCursor, BrushKind, Selector as FacetSelector, closest_facet, ordinary_facets,
-    remap_painting, strict_annotated_facets, strict_facets,
+    remap_painting, remap_painting_onto, strict_annotated_facets, strict_facets,
 };
 
 /// `ObjectBase::s_last_timestamp` (`ObjectID.hpp:135`).
@@ -33,35 +33,33 @@ fn is_leaf_entry(entry: &[u8]) -> bool {
 pub(crate) struct TriangleCodes<const MAX_STATE: u8 = SELECTOR_MAX_STATE>(Vec<u8>);
 
 impl<const MAX_STATE: u8> TriangleCodes<MAX_STATE> {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-}
-
-impl<'de, const MAX_STATE: u8> Deserialize<'de> for TriangleCodes<MAX_STATE> {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
+    pub(crate) fn parse(text: &str) -> Result<Self, String> {
         let codes = text
             .bytes()
             .rev()
             .map(|digit| match digit {
                 b'0'..=b'9' => Ok(digit - b'0'),
                 b'A'..=b'F' => Ok(digit - b'A' + 10),
-                _ => Err(D::Error::custom(
-                    "invalid support painting hexadecimal code",
-                )),
+                _ => Err("invalid support painting hexadecimal code".to_owned()),
             })
             .collect::<Result<Vec<_>, _>>()?;
         let mut pending = usize::from(!codes.is_empty());
         let mut cursor = 0;
         while pending != 0 {
             pending -= 1;
-            pending += validate_node::<MAX_STATE>(&codes, &mut cursor).map_err(D::Error::custom)?;
+            pending += validate_node::<MAX_STATE>(&codes, &mut cursor)?;
         }
         if cursor != codes.len() {
-            return Err(D::Error::custom("trailing facet painting codes"));
+            return Err("trailing facet painting codes".to_owned());
         }
         Ok(Self(codes))
+    }
+}
+
+impl<'de, const MAX_STATE: u8> Deserialize<'de> for TriangleCodes<MAX_STATE> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::parse(&text).map_err(D::Error::custom)
     }
 }
 
@@ -130,6 +128,34 @@ fn push_state(codes: &mut Vec<u8>, state: u8) {
 }
 
 impl FacetsAnnotation {
+    /// `assign` by triangle number, dropping triangles outside the new mesh.
+    pub(crate) fn copy_triangles(&self, triangles: usize) -> Self {
+        let mut mapping = Vec::new();
+        let mut codes = Vec::new();
+        for (index, &(triangle, start)) in self.mapping.iter().enumerate() {
+            if triangle >= triangles {
+                continue;
+            }
+            let end = self
+                .mapping
+                .get(index + 1)
+                .map_or(self.codes.len(), |entry| entry.1);
+            if start > end || end > self.codes.len() {
+                continue;
+            }
+            let new_start = codes.len();
+            codes.extend_from_slice(&self.codes[start..end]);
+            mapping.push((triangle, new_start));
+        }
+        let mut result = Self {
+            mapping,
+            codes,
+            timestamp: 0,
+        };
+        result.touch();
+        result
+    }
+
     pub(crate) fn timestamp(&self) -> u64 {
         self.timestamp
     }
@@ -258,15 +284,32 @@ impl FacetsAnnotation {
         states
     }
 
-    pub(crate) fn from_triangles<'a, const MAX_STATE: u8>(
-        triangles: impl Iterator<Item = &'a TriangleCodes<MAX_STATE>>,
-    ) -> Self {
+    pub(crate) fn from_sparse(entries: &[(u32, TriangleCodes)]) -> Self {
         let mut annotation = Self::default();
-        for (triangle, codes) in triangles.enumerate() {
+        for (triangle, codes) in entries {
             if !codes.0.is_empty() {
-                annotation.mapping.push((triangle, annotation.codes.len()));
+                annotation
+                    .mapping
+                    .push((*triangle as usize, annotation.codes.len()));
                 annotation.codes.extend_from_slice(&codes.0);
             }
+        }
+        if !annotation.mapping.is_empty() {
+            annotation.touch();
+        }
+        annotation
+    }
+
+    /// A selector whose original triangles are unsplit leaves, in the
+    /// `TriangleSelector::serialize` encoding.
+    pub(crate) fn from_leaf_states(states: impl IntoIterator<Item = (usize, u8)>) -> Self {
+        let mut annotation = Self::default();
+        for (triangle, state) in states {
+            if state == 0 {
+                continue;
+            }
+            annotation.mapping.push((triangle, annotation.codes.len()));
+            push_state(&mut annotation.codes, state);
         }
         if !annotation.mapping.is_empty() {
             annotation.touch();

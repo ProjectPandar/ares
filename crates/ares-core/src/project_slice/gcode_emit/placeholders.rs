@@ -104,6 +104,9 @@ pub(super) fn base_config(
             config.insert(name, Value::String(tag.to_owned()));
         }
     }
+    if super::calibration::mode(traversal) == crate::CalibMode::PaLine {
+        config.insert("scan_first_layer", Value::Bool(false));
+    }
     config.insert("current_extruder", Value::Integer(0));
     config.insert("current_hotend", Value::Integer(-1));
     for (target, source) in [

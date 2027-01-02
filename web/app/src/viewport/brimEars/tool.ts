@@ -152,6 +152,7 @@ export class BrimEarsTool {
             deselect: event.altKey,
           };
           this.overlay.setRectangle(this.#rectangle);
+          this.#canvas?.setPointerCapture(event.pointerId);
         }
         return;
       }
@@ -159,6 +160,7 @@ export class BrimEarsTool {
         event.stopImmediatePropagation();
         event.preventDefault();
         this.#drag = { index: hovered };
+        this.#canvas?.setPointerCapture(event.pointerId);
         this.overlay.setDrag(this.#drag);
         handlers.dragStart(hovered);
         return;
@@ -187,6 +189,7 @@ export class BrimEarsTool {
     const view = this.view;
     const handlers = this.#handlers;
     if (!view || !handlers) return;
+    if (this.#canvas?.hasPointerCapture(event.pointerId)) this.#canvas.releasePointerCapture(event.pointerId);
     if (this.#drag) {
       this.#drag = null;
       this.overlay.setDrag(null);

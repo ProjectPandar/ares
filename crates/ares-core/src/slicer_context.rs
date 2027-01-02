@@ -8,6 +8,7 @@ mod rng;
 mod status;
 mod tree_support;
 mod validation;
+use crate::CalibParams;
 use crate::{GroundFace, SliceError, ThumbnailData, plugin::PluginSliceSession};
 pub use cli_arrange::CliArrangeMode;
 pub(crate) use cli_arrange::CliLoadPlacement;
@@ -34,6 +35,7 @@ pub enum CliSavedProjectTransform {
     Assemble,
     Repair,
     Orient(bool),
+    Repetitions(i32),
 }
 
 type GCodeFilename<'a> = (
@@ -61,8 +63,10 @@ pub struct SlicerContext<'a> {
     pub(crate) gcode_diagnostic: Option<&'a dyn Fn(GCodeDiagnostic<'_>)>,
     pub(crate) tree_support_diagnostic: Option<&'a (dyn Fn(TreeSupportDiagnostic) + Sync)>,
     pub(crate) saved_project_diagnostic: Option<&'a dyn Fn(SavedProjectDiagnostic)>,
-    pub(crate) orientation_diagnostic: Option<crate::OrientationDiagnostic<'a>>,
+    pub(crate) orientation_diagnostic: Option<crate::OrientationDiagnostic<'static>>,
     pub(crate) gcode_filename: Option<GCodeFilename<'a>>,
+    /// Source file name for the finished export filename (`Print::output_filename`).
+    pub(crate) source_filename: Option<String>,
     thumbnail_images: Vec<ThumbnailData>,
     pub(crate) render_thumbnails: bool,
     pub(crate) max_triangle_count: i32,
@@ -79,10 +83,12 @@ pub struct SlicerContext<'a> {
     pub(crate) cli_arrange: CliArrangeMode,
     pub(crate) cli_load_placement: bool,
     pub(crate) cli_precheck: bool,
+    pub(crate) cli_stop_after_validation: bool,
     cli_bed_reduction: Option<&'a dyn Fn([i32; 3], [i32; 3])>,
     pub(crate) cli_saved_transforms: &'a [CliSavedProjectTransform],
     pub(crate) cli_skip_objects: &'a [i32],
     pub(crate) cli_repetitions: i32,
+    pub(crate) cli_plate_selection: Option<i32>,
     pub(crate) cli_ensure_on_bed: bool,
     pub(crate) cli_orient: bool,
     pub(crate) enable_timelapse: bool,
@@ -93,6 +99,8 @@ pub struct SlicerContext<'a> {
     skip_modified_gcodes: bool,
     allow_mix_temp: bool,
     model_metadata: &'a [(String, String)],
+    /// `Print::set_calib_params` (`Print.cpp:661-663`): execution-local, never saved.
+    pub(crate) calibration: Option<CalibParams>,
 }
 
 impl<'a> SlicerContext<'a> {
@@ -117,6 +125,7 @@ impl<'a> SlicerContext<'a> {
             saved_project_diagnostic: None,
             orientation_diagnostic: None,
             gcode_filename: None,
+            source_filename: None,
             thumbnail_images: Vec::new(),
             render_thumbnails: false,
             max_triangle_count: 0,
@@ -131,10 +140,12 @@ impl<'a> SlicerContext<'a> {
             cli_arrange: CliArrangeMode::Auto,
             cli_load_placement: false,
             cli_precheck: false,
+            cli_stop_after_validation: false,
             cli_bed_reduction: None,
             cli_saved_transforms: &[],
             cli_skip_objects: &[],
             cli_repetitions: 1,
+            cli_plate_selection: None,
             cli_ensure_on_bed: false,
             cli_orient: false,
             enable_timelapse: false,
@@ -145,6 +156,7 @@ impl<'a> SlicerContext<'a> {
             skip_modified_gcodes: false,
             allow_mix_temp: false,
             model_metadata: &[],
+            calibration: None,
         }
     }
 
@@ -226,6 +238,13 @@ impl<'a> SlicerContext<'a> {
         self
     }
 
+    /// Defers the signed CLI plate-number check until after earlier refusals (`OrcaSlicer.cpp:5354-5362`).
+    #[must_use]
+    pub fn with_cli_plate_selection(mut self, selection: i32) -> Self {
+        self.cli_plate_selection = Some(selection);
+        self
+    }
+
     /// Replaces model layer events with the supplied events for one zero-based plate.
     #[must_use]
     pub fn with_custom_gcodes(mut self, plate_index: i32, info: crate::CustomGCodeInfo) -> Self {
@@ -256,6 +275,14 @@ impl<'a> SlicerContext<'a> {
             downward: (!targets.is_empty()).then_some((targets, report)),
             ..self
         }
+    }
+
+    /// The source file name used by the finished export filename
+    /// (`Print::output_filename`).
+    #[must_use]
+    pub fn with_source_filename(mut self, filename: impl Into<String>) -> Self {
+        self.source_filename = Some(filename.into());
+        self
     }
 
     /// Request the output name when the supplied G-code path is a directory.

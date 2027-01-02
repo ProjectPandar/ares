@@ -148,6 +148,24 @@ impl Transform3d {
         transform
     }
 
+    /// Post-multiplies the linear part by diag(x, y, 1) (`GLGizmoSVG::draw_size`).
+    pub(crate) fn post_scaled_xy(self, x: f64, y: f64) -> Self {
+        let mut transform = self;
+        for row in &mut transform.0[..3] {
+            row[0] *= x;
+            row[1] *= y;
+        }
+        transform
+    }
+
+    /// Post-multiplies the linear part by a mirror on local X and/or Y (`GLGizmoSVG::draw_mirroring`).
+    pub(crate) fn post_mirrored(self, mirror_x: bool, mirror_y: bool) -> Self {
+        self.post_scaled_xy(
+            if mirror_x { -1.0 } else { 1.0 },
+            if mirror_y { -1.0 } else { 1.0 },
+        )
+    }
+
     pub(crate) fn prescaled_xy(self, factor: f64) -> Self {
         let mut transform = self;
         let reciprocal = 1.0 / factor;

@@ -72,6 +72,61 @@ impl Project {
         self.saved_load.wipe_tower_captured = true;
     }
 
+    /// Palette load events for a project composed by a CLI loader
+    /// (`OrcaSlicer.cpp:3874-3891,4026-4031`).
+    pub fn cli_palette_diagnostics(
+        &self,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<Vec<crate::SavedProjectDiagnostic>, crate::SliceError> {
+        let preparation = crate::options::flush_matrix::PreparationContext::capture(
+            &self.documents().project_settings_raw,
+            overrides,
+            self.documents().bbl_family_3mf,
+        )?;
+        crate::options::flush_matrix::saved_project_palette_events(
+            &self.settings,
+            &self.documents().project_settings_raw,
+            &preparation,
+            overrides,
+            crate::project::MappingOutcome::default(),
+        )
+    }
+
+    /// Palette load events for CLI export routes that compose settings without
+    /// loading geometry (`OrcaSlicer.cpp:3850-4032`).
+    pub fn cli_palette_diagnostics_for_settings(
+        settings: &[crate::LoadSettingsFile<'_>],
+        filaments: &[crate::LoadSettingsFile<'_>],
+        loaded_sources: Option<&crate::LoadedPresetSources>,
+        overrides: &crate::ConfigOverrides,
+    ) -> Result<Vec<crate::SavedProjectDiagnostic>, crate::SliceError> {
+        let (settings_value, raw, _) =
+            crate::project_slice::option_stl::default_settings_with_overrides(
+                &crate::SliceOptions::default(),
+                overrides,
+            )?;
+        let model = Project::from_cli_models(Vec::new()).with_settings_raw(settings_value, raw);
+        let project = if settings.is_empty() && filaments.is_empty() {
+            model
+        } else {
+            let request = crate::LoadSettingsSliceRequest {
+                filename: "",
+                catalog_json: None,
+                loaded_sources,
+                uptodate: false,
+                settings,
+                filaments,
+                plate: None,
+                overrides,
+                placement: crate::profiles::Placement::None,
+                orient: false,
+                sliced_plate: &mut Default::default(),
+            };
+            crate::profiles::entry::load_settings::compose_project_for_model(&model, request, Ok)?
+        };
+        project.cli_palette_diagnostics(overrides)
+    }
+
     /// Ordered saved-project load events for the CLI diagnostic sink:
     /// palette, skip-modified, mapping, bed reduction, nozzle per plate, then
     /// plate wipe-tower position reuse.

@@ -26,7 +26,7 @@ impl PlaterSession {
         let (collected, mut collect) = crate::warnings::ValidationCollector::new();
         let plate_id = plate.unwrap_or_else(|| first_plate_id(&self.session));
         let mut output = ares_core::slice_plater_plate(
-            &self.session,
+            &mut self.session,
             PlaterSlice {
                 plate,
                 overrides: &overrides,
@@ -36,7 +36,8 @@ impl PlaterSession {
             crate::status::context(0, report.as_mut())
                 .with_gui_path_conflict_check()
                 .with_allow_mix_temp(allow_mix_temp)
-                .with_validation_warning(&mut collect),
+                .with_validation_warning(&mut collect)
+                .with_source_filename(self.filename.clone()),
         )
         .await
         .map_err(|error| collected.failure(error).js_value())?;
@@ -122,7 +123,7 @@ impl PlaterSession {
             .plate
             .unwrap_or_else(|| first_plate_id(&self.session));
         let mut output = ares_core::slice_plater_with_profiles(
-            &self.session,
+            &mut self.session,
             request,
             true,
             GenerationMetadata::default(),
@@ -130,7 +131,8 @@ impl PlaterSession {
                 .with_gui_path_conflict_check()
                 .with_render_thumbnails(options.render_thumbnails)
                 .with_allow_mix_temp(options.allow_mix_temp)
-                .with_validation_warning(&mut collect),
+                .with_validation_warning(&mut collect)
+                .with_source_filename(self.filename.clone()),
         )
         .await
         .map_err(|error| collected.failure(error).js_value())?;

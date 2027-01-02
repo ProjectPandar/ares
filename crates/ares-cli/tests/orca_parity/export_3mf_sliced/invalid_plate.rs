@@ -53,6 +53,17 @@ fn negative_saved_selection_matches_native() {
 }
 
 #[test]
+fn negative_two_plate_selection_matches_native() {
+    compare(Case {
+        selection: "-1",
+        total: 2,
+        two_plates: true,
+        flags: &[],
+        logfile: Some("00000.log"),
+    });
+}
+
+#[test]
 fn debug_zero_suppresses_saved_invalid_plate_log() {
     compare(Case {
         selection: "2",

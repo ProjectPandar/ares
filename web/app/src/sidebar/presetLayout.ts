@@ -750,6 +750,7 @@ export const FILAMENT_PAGES: LayoutPage[] = [
 export const PRINTER_PAGES: LayoutPage[] = [
   {
     title: "Basic information",
+    rulePage: "basic_information",
     groups: [
       {
         title: "Printable space",
@@ -1036,6 +1037,7 @@ export const PRINTER_PAGES: LayoutPage[] = [
   },
   {
     title: "Machine G-code",
+    rulePage: "machine_gcode",
     groups: [
       {
         title: "File header G-code",
@@ -1183,6 +1185,7 @@ export const PRINTER_PAGES: LayoutPage[] = [
   },
   {
     title: "Multimaterial",
+    rulePage: "multimaterial",
     groups: [
       {
         title: "Single extruder multi-material setup",
@@ -1361,6 +1364,7 @@ export const PRINTER_PAGES: LayoutPage[] = [
   },
   {
     title: "Extruder",
+    rulePage: "extruder",
     groups: [
       {
         title: "Basic information",
@@ -1520,6 +1524,7 @@ export const PRINTER_PAGES: LayoutPage[] = [
   },
   {
     title: "Motion ability",
+    rulePage: "motion_ability",
     groups: [
       {
         title: "Advanced",

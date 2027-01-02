@@ -191,7 +191,7 @@ fn show_object_info_text_matches_native_probe() {
         let native: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
         assert_eq!(native["ok"], true, "{}", case.label);
         let session = PlaterSession::load(fs::read(repo.join(case.fixture)).unwrap()).unwrap();
-        let report = session.selection_info(case.selection).unwrap();
+        let report = session.selection_info(case.selection, false).unwrap();
         assert_eq!(
             report.text, native["text"],
             "{}: show_object_info text",

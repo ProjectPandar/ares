@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ObjectIcon } from "../shell/icons";
-import type { CoordinateType, ScaleAndSize } from "@ares-slicer/wasm";
+import type { ScaleAndSize } from "@ares-slicer/wasm";
 import {
   resetInstanceScale,
   rotateInstance,
@@ -9,109 +9,19 @@ import {
   setInstanceScale,
   setInstanceSize,
 } from "../state/plates";
+import { selectionKind, selectionTransform, singleFullInstance } from "../state/selectionTransform";
 import { setCoordinateType, useApp } from "../state/store";
 import { lengthFromDisplay, lengthToDisplay, lengthUnit } from "../state/units";
 import { takeSnapshot } from "../state/undoRedo";
-import { Section } from "./Section";
+import { GroupManipulation } from "./GroupManipulation";
+import { changes, CoordinatesCombo, Fields, type Axis } from "./ManipulationFields";
 import { ObjectManipulationAlign } from "./ObjectManipulationAlign";
-
-const AXES = ["X", "Y", "Z"] as const;
-type Axis = 0 | 1 | 2;
-
-/** `EPSILON` (`libslic3r.h:52`). */
-const EPSILON = 1e-4;
-
-/** `m_cache.*_rounded` (`GizmoObjectManipulation.cpp:251-252`): the value the field shows. */
-function rounded(value: number) {
-  return Math.round(value * 100) / 100;
-}
-
-function changes(shown: number, value: number) {
-  return Math.abs(rounded(shown) - value) >= EPSILON;
-}
-
-/** A coordinate field committed on Enter or blur; external changes replace the text. */
-function CoordinateField({
-  name,
-  label,
-  value,
-  unit,
-  disabled,
-  onCommit,
-}: {
-  name: string;
-  label: string;
-  value: number;
-  unit: string;
-  disabled: boolean;
-  onCommit: (value: number) => void;
-}) {
-  // GizmoObjectManipulation shows two decimals (`%.2f`).
-  const shown = value.toFixed(2);
-  const [draft, setDraft] = useState<{ shown: string; text: string } | null>(null);
-  const text = draft?.shown === shown ? draft.text : shown;
-  const commit = () => {
-    setDraft(null);
-    const parsed = Number(text);
-    if (text.trim() !== "" && Number.isFinite(parsed) && text !== shown) onCommit(parsed);
-  };
-  return (
-    <label className="manipulation-field">
-      <span>{label}</span>
-      <input
-        className="option-field"
-        aria-label={`${name} ${label}`}
-        value={text}
-        disabled={disabled}
-        inputMode="decimal"
-        onChange={(event) => setDraft({ shown, text: event.target.value })}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-        }}
-      />
-      <span className="manipulation-unit">{unit}</span>
-    </label>
-  );
-}
-
-function Fields({
-  name,
-  values,
-  unit,
-  disabled,
-  onCommit,
-}: {
-  name: string;
-  values: readonly number[];
-  unit: string;
-  disabled: boolean;
-  onCommit: (axis: Axis, value: number) => void;
-}) {
-  return (
-    <div className="manipulation" role="group" aria-label={name}>
-      <span className="manipulation-title">{name}</span>
-      {AXES.map((label, axis) => (
-        <CoordinateField
-          key={label}
-          name={name}
-          label={label}
-          value={values[axis]}
-          unit={unit}
-          disabled={disabled}
-          onCommit={(value) => onCommit(axis as Axis, value)}
-        />
-      ))}
-    </div>
-  );
-}
+import { Section } from "./Section";
 
 /**
- * GizmoObjectManipulation for the selected copy: Position, Rotate (World) and Scale/Size in the
- * chosen World/Object coordinates (`docs/architecture/2026-12-23-plater-object-coordinates.md`).
- * Position/Scale/Size use the shared selector (`change_position_value`, `change_scale_value`,
- * `change_size_value`); Rotate stays World (`GLGizmoRotate.cpp:603-612`); fields are disabled while
- * a part is selected, which is the part panel of chain 4.
+ * GizmoObjectManipulation: Object operations for one selected copy (`GizmoObjectManipulation.cpp:130-160,
+ * 304-318, 755-900`), Volume operations' disabled fields for one selected volume, and Group
+ * operations for several selected instances or parts (`GroupManipulation.tsx`).
  */
 export function ObjectManipulation() {
   const scene = useApp((state) => state.scene);
@@ -121,25 +31,28 @@ export function ObjectManipulation() {
   const selection = useApp((state) => state.filamentSelection);
   const slicing = useApp((state) => state.slice.status === "slicing");
   const useInches = useApp((state) => state.useInches);
+  const coordinates = useApp((state) => state.coordinates);
   const object = scene && plater ? scene.objects.findIndex(({ id }) => id === selected) : -1;
   const item = object < 0 ? null : scene!.objects[object];
   const partSelected = selection.some((target) => target.volume !== undefined);
-  const multipleObjects =
-    new Set(selection.filter((target) => target.volume === undefined).map((target) => target.object)).size > 1;
   const instance =
     item && selectedInstance !== null && selectedInstance >= 0 && selectedInstance < item.instances.length
       ? selectedInstance
       : 0;
   const matrix = item?.instances[instance]?.matrix ?? null;
-  const coordinates = useApp((state) => state.coordinates);
-  const effective: CoordinateType = multipleObjects ? "world" : coordinates;
+  const transform = selectionTransform(scene, selection);
+  const kind = transform ? selectionKind(scene, transform.keys) : null;
+  const fullInstance = transform ? singleFullInstance(scene, transform.keys) : false;
+  const singleVolume = kind === "SingleVolume" || kind === "SingleModifier";
+  const group = selection.length > 1 && transform !== null && !fullInstance && !singleVolume;
   const [fields, setFields] = useState<
-    ({ matrix: readonly number[]; coordinates: CoordinateType; degrees: number[] } & ScaleAndSize) | null
+    ({ matrix: readonly number[]; coordinates: typeof coordinates; degrees: number[] } & ScaleAndSize) | null
   >(null);
   const [uniform, setUniform] = useState(true);
+  const effective = coordinates;
 
   useEffect(() => {
-    if (!plater || !matrix) return;
+    if (!plater || !matrix || group) return;
     let stale = false;
     void Promise.all([
       plater.absoluteRotation(object, instance),
@@ -150,11 +63,23 @@ export function ObjectManipulation() {
     return () => {
       stale = true;
     };
-  }, [plater, object, instance, matrix, effective]);
+  }, [plater, object, instance, matrix, effective, group]);
 
+  if (scene && plater && transform && group)
+    return (
+      <GroupManipulation
+        scene={scene}
+        plater={plater}
+        state={transform}
+        worldOnly={kind === "MultipleFullObject"}
+        disabled={slicing}
+        coordinates={effective}
+        object={object}
+      />
+    );
   if (!matrix) return null;
   const target = { object, instance };
-  const disabled = slicing || partSelected;
+  const disabled = slicing || (partSelected && !fullInstance);
   const unit = lengthUnit(useInches);
   const world = effective === "world";
   const currentPosition = world ? [matrix[12], matrix[13], matrix[14]] : [0, 0, 0];
@@ -163,19 +88,7 @@ export function ObjectManipulation() {
   const currentFields = fields?.matrix === matrix && fields.coordinates === effective ? fields : null;
   return (
     <Section icon={<ObjectIcon />} title="Object operations">
-      <div className="manipulation" role="group" aria-label="Coordinates">
-        <span className="manipulation-title">Coordinates</span>
-        <select
-          className="option-field"
-          aria-label="Coordinate system"
-          value={effective}
-          disabled={slicing || multipleObjects}
-          onChange={(event) => setCoordinateType(event.target.value as CoordinateType)}
-        >
-          <option value="world">World</option>
-          {!multipleObjects && <option value="object">Object</option>}
-        </select>
-      </div>
+      <CoordinatesCombo value={effective} worldOnly={false} disabled={slicing} onChange={setCoordinateType} />
       <div className="manipulation" role="group" aria-label="Rotate coordinates">
         <span className="manipulation-title">Rotate</span>
         <span className="manipulation-unit" data-testid="rotate-coordinates">

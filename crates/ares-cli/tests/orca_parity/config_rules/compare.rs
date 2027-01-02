@@ -75,6 +75,12 @@ fn compare_calls(calls: &[ConfigRuleCall], probe: &Value) -> Result<(), String> 
                 actual, expected.key, kind, expected.index
             ));
         }
+        if !expected.page.is_empty() && actual["page"] != expected.page {
+            return Err(format!(
+                "call {index} page: probe {} vs rust {}",
+                actual["page"], expected.page
+            ));
+        }
         if expected.kind == ConfigRuleCallKind::Label {
             if actual["label"] != expected.label {
                 return Err(format!(

@@ -31,6 +31,7 @@ export function sharedGl(colors: ViewportColors): SharedGl {
   // Cap the backing buffer at 2× and avoid a multisample resolve at that pixel density.
   const pixelRatio = Math.min(window.devicePixelRatio, 2);
   const renderer = new THREE.WebGLRenderer({ antialias: pixelRatio < 2, preserveDrawingBuffer: true });
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.setPixelRatio(pixelRatio);
   shared = {
     renderer,

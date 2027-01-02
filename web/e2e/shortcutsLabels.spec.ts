@@ -42,6 +42,8 @@ test("registry labels update tooltips and the remaining existing-action keys dri
   );
 
   // N: Color Painting gizmo; D: Auto Drop toggle.
+  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
+  await row.click();
   await page.keyboard.press("n");
   await expect
     .poll(async () => JSON.parse((await viewport(page).getAttribute("data-gizmo"))!).mode)

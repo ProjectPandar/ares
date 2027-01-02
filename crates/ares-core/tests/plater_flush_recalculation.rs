@@ -305,7 +305,7 @@ async fn the_selection_is_recalculated_without_a_model() {
     assert_eq!(all.flush_multiplier, [0.5]);
     assert_eq!([defaults[2], defaults[5]], [230.0, 230.0]);
 
-    let one = recalculate_flushing_volumes(request, Some(1)).unwrap();
+    let one = recalculate_flushing_volumes(request, Some(vec![1])).unwrap();
     for cell in 0..9 {
         let expected = if touches(cell, 3, 0) && cell != 2 {
             defaults[cell]

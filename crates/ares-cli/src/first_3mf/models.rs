@@ -92,7 +92,7 @@ pub(crate) fn load_input_model(
     (path, bytes): (&Path, &[u8]),
     (first, selection): (bool, Option<u32>),
     report: &Path,
-    diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
+    mut diagnostics: Option<&mut crate::diagnostics::DiagnosticLog>,
 ) -> Result<Option<CliModel>, CliFailure> {
     let ext = crate::input_extension(path).unwrap_or_default();
     let filename = input_name(path);
@@ -118,14 +118,28 @@ pub(crate) fn load_input_model(
         "stl" | "oltp" => {
             ImportedStl::read(bytes, filename).map(|model| CliModel::Stl(Box::new(model)))
         }
-        "obj" => CliModel::obj_with_mtl(bytes, filename, |_, mtl| {
-            crate::preset_sources::resolve_obj_mtl(path, mtl)
-        }),
+        "obj" => {
+            let log = std::cell::RefCell::new(diagnostics.as_deref_mut());
+            CliModel::obj_with_mtl(bytes, filename, |_, mtl| {
+                match log.borrow_mut().as_deref_mut() {
+                    Some(log) => crate::preset_sources::resolve_obj_mtl_logged(path, mtl, log),
+                    None => crate::preset_sources::resolve_obj_mtl(path, mtl),
+                }
+            })
+        }
         "drc" => CliModel::drc(bytes, filename),
         _ => return Ok(None),
     };
     match model {
-        Ok(model) => Ok(Some(model)),
+        Ok(model) => {
+            if let CliModel::Obj(volume, _) = &model
+                && volume.convex_hull_failed()
+                && let Some(diagnostics) = diagnostics.as_deref_mut()
+            {
+                diagnostics.convex_hull_failed();
+            }
+            Ok(Some(model))
+        }
         Err(SliceError::FileListInvalidOrder) => Err(CliFailure::invalid_file_list_order(report)),
         Err(error @ SliceError::EmptySelectedPlate) => {
             Err(CliFailure::empty_selected_import(path, report, error))

@@ -64,7 +64,7 @@ pub(crate) fn load_project_with_preparation(
 ) -> Result<(Project, crate::options::flush_matrix::PreparationContext), SliceError> {
     let bytes = input.as_ref();
     if crate::InputFormat::detect(bytes) == crate::InputFormat::Step {
-        let meshes = crate::step::load_step_meshes(bytes, crate::CadImportOptions::default())?;
+        let meshes = crate::step::read_step(bytes, crate::CadImportOptions::default())?;
         let (volumes, ground_z) = crate::cad::build_cad_volumes("input.step", meshes)?;
         return Project::from_cad_with_slice_options(
             "input.step",
@@ -261,7 +261,7 @@ fn load_project_from_archive(
         &graph,
         &metadata,
         &model_settings,
-        (filament_limit, filename),
+        (filament_limit, filename, bbl_family_3mf),
         &mut substitutions,
     )?;
     assemble::record_split_copies(&objects, &mut model_settings);

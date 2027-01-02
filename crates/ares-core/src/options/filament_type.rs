@@ -24,34 +24,43 @@ impl SliceOptions {
         let filament_type =
             optional_string_get_at(self.values().get("filament_type"), "filament_type", id)?
                 .unwrap_or_else(|| "PLA".to_owned());
-
         let is_support = optional_bool_get_at(
             self.values().get("filament_is_support"),
             "filament_is_support",
             id,
         )?
         .unwrap_or(false);
-
-        if !is_support {
-            return Ok(display(&filament_type, &filament_type));
-        }
-
-        if let Some(filament_id) =
-            optional_string_get_at(self.values().get("filament_id"), "filament_id", id)?
-        {
-            match filament_id.as_str() {
-                "GFS00" => return Ok(display("PLA-S", "Sup.PLA")),
-                "GFS01" => return Ok(display("PA-S", "Sup.PA")),
-                _ => {}
-            }
-        }
-
-        Ok(match filament_type.as_str() {
-            "PLA" => display("PLA-S", "Sup.PLA"),
-            "PA" => display("PA-S", "Sup.PA"),
-            _ => display(&filament_type, &filament_type),
-        })
+        let filament_id =
+            optional_string_get_at(self.values().get("filament_id"), "filament_id", id)?;
+        Ok(effective_filament_type(
+            filament_id.as_deref(),
+            &filament_type,
+            is_support,
+        ))
     }
+}
+
+/// `DynamicPrintConfig::get_filament_type` (`PrintConfig.cpp:10733-10810`):
+/// support filaments report `PLA-S`/`PA-S` (from `GFS00`/`GFS01` or the type),
+/// with `Sup.PLA`/`Sup.PA` as the displayed type.
+pub(crate) fn effective_filament_type(
+    filament_id: Option<&str>,
+    filament_type: &str,
+    is_support: bool,
+) -> FilamentTypeDisplay {
+    if !is_support {
+        return display(filament_type, filament_type);
+    }
+    let (value, shown) = match filament_id {
+        Some("GFS00") => ("PLA-S", "Sup.PLA"),
+        Some("GFS01") => ("PA-S", "Sup.PA"),
+        _ => match filament_type {
+            "PLA" => ("PLA-S", "Sup.PLA"),
+            "PA" => ("PA-S", "Sup.PA"),
+            other => (other, other),
+        },
+    };
+    display(value, shown)
 }
 
 fn first_string_entry(value: Option<&Value>, key: &str) -> Result<String, SliceError> {

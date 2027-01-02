@@ -40,9 +40,9 @@ pub async fn blank_project_becomes_current() {
     let info = serde_json::to_value(&imported.info).unwrap();
     assert_eq!(info["effective_strategy"], "project");
     assert_eq!(info["config_loaded"]["layer_height"], "0.16");
-    let session = PlaterSession::from_import(imported).unwrap();
+    let mut session = PlaterSession::from_import(imported).unwrap();
     let output = ares_core::slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: None,
             overrides: &overrides,
@@ -186,9 +186,9 @@ pub async fn project_profiles_feed_geometry() {
         geometry.model.settings().process.object.layer_height.0,
         0.19
     );
-    let model = PlaterSession::from_import(geometry).unwrap();
+    let mut model = PlaterSession::from_import(geometry).unwrap();
     let output = ares_core::slice_plater_plate(
-        &model,
+        &mut model,
         PlaterSlice {
             plate: None,
             overrides: &overrides,

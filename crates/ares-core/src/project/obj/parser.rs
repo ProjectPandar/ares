@@ -21,6 +21,9 @@ pub(super) struct ObjData {
     pub(super) usemtls: Vec<UseMtl>,
     /// Position index per face corner; `-1` ends each face.
     pub(super) vertices: Vec<i64>,
+    /// Texture coordinate index per face corner; `-1` ends each face.
+    pub(super) uv_vertices: Vec<i64>,
+    pub(super) texture_coordinates: Vec<[f32; 2]>,
 }
 
 pub(super) fn parse(input: &[u8]) -> Result<ObjData, SliceError> {
@@ -117,18 +120,24 @@ fn parse_vertex(line: &[u8], mut pos: usize, data: &mut ObjData) -> bool {
             }
             pos += 1;
             skip_ws(line, &mut pos);
-            if take_float(line, &mut pos, false).is_none() {
+            let Some(u) = take_float(line, &mut pos, false) else {
                 return false;
-            }
+            };
+            skip_ws(line, &mut pos);
+            let v = if pos < line.len() {
+                let Some(value) = take_float(line, &mut pos, true) else {
+                    return false;
+                };
+                value
+            } else {
+                0.0
+            };
             skip_ws(line, &mut pos);
             if pos < line.len() && take_float(line, &mut pos, true).is_none() {
                 return false;
             }
             skip_ws(line, &mut pos);
-            if pos < line.len() && take_float(line, &mut pos, true).is_none() {
-                return false;
-            }
-            skip_ws(line, &mut pos);
+            data.texture_coordinates.push([u as f32, v as f32]);
             pos == line.len()
         }
         b'n' => {
@@ -226,15 +235,26 @@ fn parse_face(line: &[u8], mut pos: usize, data: &mut ObjData) -> bool {
         return false;
     }
     while pos < line.len() {
-        let Some(coord) = parse_corner(line, &mut pos) else {
+        let Some((coord, uv)) = parse_corner(line, &mut pos) else {
             return false;
         };
+        // ObjVertex::coordIdx is int: strtol's long narrows to int before the
+        // negative-index adjustment (`Format/objparser.cpp:222-258`).
+        let coord = coord as i32 as i64;
         let coord = if coord < 0 {
             coord + data.positions.len() as i64
         } else {
             coord - 1
         };
+        let uv = if uv < 0 {
+            uv + data.texture_coordinates.len() as i64
+        } else if uv == 0 {
+            -1
+        } else {
+            uv - 1
+        };
         data.vertices.push(coord);
+        data.uv_vertices.push(uv);
         skip_ws(line, &mut pos);
     }
     if let Some(last) = data.usemtls.last_mut() {
@@ -249,21 +269,24 @@ fn parse_face(line: &[u8], mut pos: usize, data: &mut ObjData) -> bool {
         }
     }
     data.vertices.push(-1);
+    data.uv_vertices.push(-1);
     true
 }
 
-fn parse_corner(line: &[u8], pos: &mut usize) -> Option<i64> {
+fn parse_corner(line: &[u8], pos: &mut usize) -> Option<(i64, i64)> {
     let (coord, mut cursor) = strtol(line, *pos);
     if !matches!(line.get(cursor), None | Some(b' ' | b'\t' | b'/')) {
         return None;
     }
+    let mut uv = 0;
     if line.get(cursor) == Some(&b'/') {
         cursor += 1;
         if line.get(cursor) != Some(&b'/') {
-            let (_, end) = strtol(line, cursor);
+            let (value, end) = strtol(line, cursor);
             if !matches!(line.get(end), None | Some(b' ' | b'\t' | b'/')) {
                 return None;
             }
+            uv = value;
             cursor = end;
         }
         if line.get(cursor) == Some(&b'/') {
@@ -276,7 +299,7 @@ fn parse_corner(line: &[u8], pos: &mut usize) -> Option<i64> {
         }
     }
     *pos = cursor;
-    Some(coord)
+    Some((coord, uv))
 }
 
 fn skip_ws(line: &[u8], pos: &mut usize) {

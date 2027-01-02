@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 /// A catalog with its process, printer and filament collections, loaded on first use.
 pub(crate) struct LoadedCatalog {
     json: String,
-    pub(in crate::profiles) catalog: Catalog,
+    pub(crate) catalog: Catalog,
     collections: OnceLock<[Collection; 3]>,
 }
 

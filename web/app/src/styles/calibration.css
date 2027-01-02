@@ -1,0 +1,47 @@
+.calibration-group {
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.calibration-group legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.calibration-radios {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+}
+.calibration-radios label,
+.calibration-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.calibration-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.calibration-row input {
+  width: 120px;
+}
+.calibration-checkbox {
+  margin-top: 6px;
+}
+.temperature-calibration .dialog-footer {
+  align-items: center;
+  gap: 8px;
+}
+.calibration-notice {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+  background: var(--surface, #fff);
+  color: inherit;
+  border: 1px solid var(--border, #888);
+  border-radius: 8px;
+  min-width: 280px;
+}

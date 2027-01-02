@@ -56,7 +56,8 @@ impl Catalog {
         &self,
     ) -> impl Iterator<Item = (usize, String, String)> + '_ {
         self.selectable_positions(ProfileKind::Machine)
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|position| self.missing_parent(*position).is_none())
             .filter_map(|position| {
                 let (model, variant) = self.printer_identity(position).ok()?;

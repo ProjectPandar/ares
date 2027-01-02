@@ -202,10 +202,22 @@ pub(crate) enum ModelObjectType {
 
 #[derive(Debug, Default, Deserialize, PartialEq)]
 pub(crate) struct Mesh {
-    #[serde(default)]
+    #[serde(skip)]
     pub vertices: Vertices,
-    #[serde(default)]
+    #[serde(skip)]
     pub triangles: Triangles,
+    #[serde(skip)]
+    pub paint_supports: Vec<(u32, super::facets_annotation::TriangleCodes)>,
+    #[serde(skip)]
+    pub paint_color: Vec<(u32, super::facets_annotation::TriangleCodes)>,
+    #[serde(skip)]
+    pub paint_fuzzy_skin: Vec<(u32, super::facets_annotation::TriangleCodes)>,
+    #[serde(skip)]
+    pub paint_seam: Vec<(u32, super::facets_annotation::TriangleCodes)>,
+    #[serde(skip)]
+    pub face_properties: Vec<(u32, Box<str>)>,
+    #[serde(skip)]
+    pub paint_texture: [Vec<(u32, super::facets_annotation::TriangleCodes)>; 8],
 }
 
 impl Mesh {
@@ -230,9 +242,9 @@ impl Mesh {
     pub(crate) fn validate_indices(&self) -> Result<(), SliceError> {
         let vertex_count = self.vertices.vertices.len();
         if self.triangles.triangles.iter().any(|triangle| {
-            [triangle.v1, triangle.v2, triangle.v3]
-                .into_iter()
-                .any(|index| usize::try_from(index).map_or(true, |index| index >= vertex_count))
+            triangle
+                .iter()
+                .any(|index| usize::try_from(*index).map_or(true, |index| index >= vertex_count))
         }) {
             return Err(SliceError::model_read(SliceError::InvalidInput(
                 "project mesh triangle references a missing vertex".to_owned(),
@@ -259,48 +271,10 @@ pub(crate) struct Vertex {
     pub z: f32,
 }
 
-#[derive(Debug, Default, Deserialize, PartialEq)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct Triangles {
-    #[serde(rename = "triangle", default)]
-    pub triangles: Vec<Triangle>,
-}
-
-// bbs_3mf.cpp:508-514 / :3813-3819 / :5526-5532: absent triangle indices read as zero.
-#[derive(Debug, Deserialize, PartialEq)]
-pub(crate) struct Triangle {
-    #[serde(rename = "@v1", default, deserialize_with = "deserialize_u32")]
-    pub v1: u32,
-    #[serde(rename = "@v2", default, deserialize_with = "deserialize_u32")]
-    pub v2: u32,
-    #[serde(rename = "@v3", default, deserialize_with = "deserialize_u32")]
-    pub v3: u32,
-    #[serde(rename = "@paint_supports", default)]
-    pub paint_supports: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_color", default)]
-    pub paint_color: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_fuzzy_skin", default)]
-    pub paint_fuzzy_skin: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_seam", default)]
-    pub paint_seam:
-        super::facets_annotation::TriangleCodes<{ super::facets_annotation::SELECTOR_MAX_STATE }>,
-    #[serde(rename = "@paint_texture_0", default)]
-    pub paint_texture_0: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_texture_1", default)]
-    pub paint_texture_1: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_texture_2", default)]
-    pub paint_texture_2: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_texture_3", default)]
-    pub paint_texture_3: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_texture_4", default)]
-    pub paint_texture_4: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_texture_5", default)]
-    pub paint_texture_5: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_texture_6", default)]
-    pub paint_texture_6: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@paint_texture_7", default)]
-    pub paint_texture_7: super::facets_annotation::TriangleCodes,
-    #[serde(rename = "@face_property", default)]
-    pub face_property: Box<str>,
+    // bbs_3mf.cpp:508-514 / :3813-3819 / :5526-5532: absent triangle indices read as zero.
+    pub triangles: Vec<[u32; 3]>,
 }
 
 #[derive(Debug, Deserialize, PartialEq)]

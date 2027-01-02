@@ -15,6 +15,14 @@ export interface PresetBundleMetadata {
   updated_time: number;
 }
 
+/** `PresetBundle::validate_presets` result for an archive before its project loads. */
+export type ProjectPresetWarningKind = "modified_gcode" | "customized_presets";
+
+export interface ProjectPresetWarning {
+  kind: ProjectPresetWarningKind;
+  names: string[];
+}
+
 /** Native archive-load metadata; raw/deferred masks retain every requested bit. */
 export interface ThreeMfImportInfo {
   origin: "From_Orca" | "From_BBS" | "From_Prusa" | "From_Other";
@@ -24,6 +32,7 @@ export interface ThreeMfImportInfo {
   deferred_strategy_mask: number;
   effective_strategy: "project" | "geometry";
   message: string | null;
+  preset_warning: ProjectPresetWarning | null;
 }
 
 /** `parsePresetBundle` result: one entry of the catalog's `imports`. */
@@ -31,6 +40,36 @@ export interface ParsedPresetBundle {
   profiles: ImportedPreset[];
   /** Set for `.orca_printer` / `.orca_filament` / `.orca_bundle` archives with `bundle_structure.json`. */
   bundle: PresetBundleMetadata | null;
+  /** Validated bed assets of an imported printer bundle, keyed by printer preset name. */
+  printer_assets?: Record<string, PrinterAssetFile[]>;
+}
+
+export interface PrinterAssetFile {
+  option: string;
+  name: string;
+  /** Base64 payload. */
+  bytes: string;
+}
+
+export type PresetExportKind =
+  "printer_bundle" | "filament_bundle" | "printer_presets" | "filament_presets" | "process_presets";
+
+export interface PresetExportChoices {
+  printers: string[];
+  filament_names: string[];
+  process_printers: string[];
+}
+
+export interface PresetExportArchive {
+  fileName: string;
+  bytes: Uint8Array;
+}
+
+export interface PresetExportRequest {
+  kind: PresetExportKind;
+  selected: string[];
+  bedFiles: Record<string, Uint8Array>;
+  localTime: string;
 }
 
 /** A compatibility condition that failed to evaluate; the preset stays compatible, as upstream. */
@@ -121,4 +160,11 @@ export interface MissingParent {
   kind: "machine" | "process" | "filament";
   name: string;
   parent: string;
+}
+
+/** `parsePresetImport` result: accepted bundles and the native imported-file count. */
+export interface PresetImportResult {
+  imported: number;
+  bundles: ParsedPresetBundle[];
+  accepted: number[];
 }

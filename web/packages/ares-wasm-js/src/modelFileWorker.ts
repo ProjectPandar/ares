@@ -1,6 +1,10 @@
 import { GeometryFileBatch, ModelFileBatch, type PreparedGeometry, type ModelFileHandle } from "./wasm/ares_wasm.js";
 import type { ModelFileRequest } from "./primitiveProtocol.js";
-import type { PlaterSession } from "./wasm/ares_wasm.js";
+import type { PlaterSession, PresetCatalog } from "./wasm/ares_wasm.js";
+import { readModelFile } from "./wasm/ares_wasm.js";
+import type { WorkerRequest } from "./protocol.js";
+import { catalogHandleFor } from "./workerCatalog.js";
+import { sceneResult } from "./workerScene.js";
 
 /** Add Models / Load part requests over the worker's open model-file handles. */
 export function handleModelFile(
@@ -74,6 +78,25 @@ export function handleModelFile(
       batch.free();
     }
   }
+  if (request.kind === "platerReplaceVolumeWithModelFile") {
+    const handle = modelFiles.get(request.handleId);
+    if (!handle) throw new Error("Model file handle is closed");
+    modelFiles.delete(request.handleId);
+    try {
+      const outcome = active.replaceVolumeWithModelFile(
+        JSON.stringify({
+          object: request.object,
+          volume: request.volume,
+          filename: request.filename,
+          keepPainting: request.keepPainting,
+        }),
+        handle,
+      );
+      return [{ outcome, layout: JSON.parse(active.layout()) }, []];
+    } finally {
+      handle.free();
+    }
+  }
   if (request.kind === "platerLoadPartFile") {
     return [
       JSON.parse(
@@ -88,4 +111,75 @@ export function handleModelFile(
     ];
   }
   throw new Error("Unhandled model file request");
+}
+
+type NamedModelFileRequest = Extract<
+  WorkerRequest,
+  { kind: "modelFileRead" | "modelFileFinish" | "modelFileFinishWithProfiles" | "modelFileDiscard" }
+>;
+
+function takeModelFile(modelFiles: Map<number, ModelFileHandle>, handleId: number): ModelFileHandle {
+  const modelHandle = modelFiles.get(handleId);
+  if (!modelHandle) throw new Error(`model file handle ${handleId} is not open`);
+  modelFiles.delete(handleId);
+  return modelHandle;
+}
+
+export function handleNamedModelFile(
+  request: NamedModelFileRequest,
+  sessions: Map<number, PlaterSession>,
+  modelFiles: Map<number, ModelFileHandle>,
+  catalogs: Map<number, PresetCatalog>,
+  sectionTokens?: Map<number, number>,
+): [unknown, Transferable[]] {
+  switch (request.kind) {
+    case "modelFileRead": {
+      const modelHandle = readModelFile(request.input, request.filename);
+      try {
+        const info = JSON.parse(modelHandle.info());
+        modelFiles.set(request.handleId, modelHandle);
+        return [info, []];
+      } catch (error) {
+        modelHandle.free();
+        throw error;
+      }
+    }
+    case "modelFileFinish": {
+      const modelHandle = takeModelFile(modelFiles, request.handleId);
+      try {
+        return sceneResult(
+          modelHandle.finish(request.decisions, request.preferredOrientation, request.bedX, request.bedY),
+        );
+      } finally {
+        modelHandle.free();
+      }
+    }
+    case "modelFileFinishWithProfiles": {
+      const modelHandle = takeModelFile(modelFiles, request.handleId);
+      try {
+        const created = modelHandle.finishWithProfiles(
+          request.decisions,
+          catalogHandleFor(request.catalog, catalogs),
+          request.selection,
+          request.options,
+        );
+        try {
+          sessions.set(request.sessionId, created);
+          const result = sceneResult(created.scene());
+          return [{ scene: result[0], sessionId: request.sessionId }, result[1]];
+        } catch (error) {
+          sessions.delete(request.sessionId);
+          sectionTokens?.delete(request.sessionId);
+          created.free();
+          throw error;
+        }
+      } finally {
+        modelHandle.free();
+      }
+    }
+    case "modelFileDiscard":
+      modelFiles.get(request.handleId)?.free();
+      modelFiles.delete(request.handleId);
+      return [undefined, []];
+  }
 }

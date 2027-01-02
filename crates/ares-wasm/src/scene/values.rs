@@ -16,13 +16,60 @@ pub(super) struct SceneMetadata<'a> {
     pub(super) plates: Vec<ScenePlate>,
     pub(super) settings: Option<SceneSettings<'a>>,
     #[serde(rename = "substitutedSettings", skip_serializing_if = "Vec::is_empty")]
-    pub(super) substituted_settings: Vec<&'a str>,
+    pub(super) substituted_settings: Vec<&'a ares_core::ConfigSubstitution>,
     #[serde(rename = "filamentSlots", skip_serializing_if = "Option::is_none")]
     pub(super) filament_slots: Option<ares_core::FilamentSlots>,
     #[serde(rename = "modelFile", skip_serializing_if = "Option::is_none")]
     pub(super) model_file: Option<ModelFileInfo>,
     #[serde(rename = "plateRuleValues")]
     pub(super) plate_rule_values: BTreeMap<String, String>,
+    #[serde(rename = "calibrationEdits", skip_serializing_if = "Option::is_none")]
+    pub(super) calibration_edits: Option<&'a ares_core::CalibrationPresetEdits>,
+    #[serde(rename = "printVolume")]
+    pub(super) print_volume: ScenePrintVolume,
+    #[serde(rename = "supportNormalZ")]
+    pub(super) support_normal_z: f64,
+}
+
+#[derive(Serialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScenePrintVolume {
+    #[serde(rename = "type")]
+    pub(crate) kind: u8,
+    pub(crate) xy_data: [f64; 4],
+    pub(crate) z_data: [f64; 2],
+    pub(crate) extruder_printable_heights: Option<[f32; 2]>,
+}
+
+impl ScenePrintVolume {
+    pub(crate) fn from_shading(shading: &ares_core::PrintVolumeShading) -> Self {
+        let (kind, xy_data, z_data) = match shading.bed {
+            ares_core::PrintVolumeBed::Rectangle { min, max } => {
+                (0, [min[0], min[1], max[0], max[1]], [0.0, shading.max_z])
+            }
+            ares_core::PrintVolumeBed::Circle { center, radius } => (
+                1,
+                [center[0], center[1], radius, 0.0],
+                [
+                    0.0,
+                    if shading.max_z == f64::MAX {
+                        f64::MAX
+                    } else {
+                        shading.max_z + 1e-4
+                    },
+                ],
+            ),
+            ares_core::PrintVolumeBed::Other => (2, [0.0; 4], [0.0; 2]),
+        };
+        Self {
+            kind,
+            xy_data,
+            z_data,
+            extruder_printable_heights: shading
+                .extruder_printable_heights
+                .map(|heights| [heights[0] as f32, heights[1] as f32]),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -48,9 +95,18 @@ pub(super) struct SceneObject<'a> {
     /// `ModelObject::is_cut`: valid cut information is attached.
     #[serde(rename = "isCut")]
     pub(super) is_cut: bool,
+    /// `ModelObject::has_connectors`: cut connector information is present.
+    #[serde(rename = "hasCutConnectors")]
+    pub(super) has_cut_connectors: bool,
+    /// `GLGizmoSimplify::add_simplify_suggestion_notification` (one volume, >= 1,000,000 triangles).
+    #[serde(rename = "simplifySuggestion")]
+    pub(super) simplify_suggestion: bool,
     /// `ModelObject::layer_height_profile` has more than four values.
     #[serde(rename = "hasVariableLayer")]
     pub(super) has_variable_layer: bool,
+    /// `Plater::layers_height_allowed()` for this object (`max_z() > SINKING_Z_THRESHOLD`).
+    #[serde(rename = "layerHeightAllowed")]
+    pub(super) layer_height_allowed: bool,
     #[serde(flatten)]
     pub(super) health: SceneHealth,
 }
@@ -82,6 +138,8 @@ pub(super) struct SceneVolume<'a> {
     pub(super) is_svg: Option<bool>,
     #[serde(flatten)]
     pub(super) health: SceneHealth,
+    #[serde(rename = "partlyInside")]
+    pub(super) partly_inside: bool,
 }
 
 #[derive(Serialize)]
@@ -92,6 +150,8 @@ pub(crate) struct SceneInstance {
     pub(super) printable: bool,
     pub(super) auto_drop: bool,
     pub(super) matrix: [f64; 16],
+    #[serde(rename = "partlyInside", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) partly_inside: Vec<bool>,
 }
 
 #[derive(Serialize)]
@@ -99,6 +159,9 @@ pub(crate) struct ScenePlate {
     pub(crate) id: u32,
     /// `PartPlate::get_plate_name`; empty when unset.
     pub(crate) name: String,
+    /// The plate's own `bed_type` metadata, else None (project bed type).
+    #[serde(rename = "bedType", skip_serializing_if = "Option::is_none")]
+    pub(crate) bed_type: Option<String>,
     /// The plate's origin in the plater scene; plater sessions only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) origin: Option<[f64; 2]>,
@@ -109,6 +172,10 @@ pub(crate) struct ScenePlate {
     /// Instances on the plate that are outside it (`instance_outside_set`); plater sessions only.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) outside: Vec<[u32; 3]>,
+    /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): the plate sets a bed type, print
+    /// sequence, first/other-layers sequences or spiral mode.
+    #[serde(rename = "hasPlateSettings")]
+    pub(crate) has_plate_settings: bool,
 }
 
 #[derive(Serialize)]
