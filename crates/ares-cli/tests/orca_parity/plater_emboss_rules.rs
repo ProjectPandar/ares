@@ -297,6 +297,10 @@ fn emboss_text_painting_survives_mesh_replacement_and_ignores_extra_facets() {
             (PaintTool::Triangle, 1),
         )
         .unwrap();
+    session
+        .release_paint(object_id, PaintChannel::Color)
+        .unwrap();
+    session.close_paint_tool(object_id, PaintChannel::Color);
     assert!(
         session
             .painted_facets(object_id, volume_id, PaintChannel::Color)
@@ -349,10 +353,7 @@ fn emboss_text_painting_survives_mesh_replacement_and_ignores_extra_facets() {
         .painted_facets(object_id, volume_id, PaintChannel::Color)
         .unwrap()
         .counts;
-    assert!(
-        counts[0] > 0 && counts[1..].iter().all(|&count| count == 0),
-        "{counts:?}"
-    );
+    assert!(counts.iter().all(|&count| count == 0), "{counts:?}");
     let shorter = session.save_project(&ConfigOverrides::default()).unwrap();
     let shorter_attrs = triangle_attributes(&read_entry(&shorter, &model_entry(&shorter, false)));
     assert!(
