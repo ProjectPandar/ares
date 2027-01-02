@@ -57,8 +57,11 @@ space before every pair; read with `operator>>` float.
 
 ## Ares destination
 
-- Core `crates/ares-core/src/profiles/ramming.rs`: `f32` arithmetic like the original;
-  `Ramming { width, spacing, buttons, time }`; parse/format, spline line, speeds, volume.
+- Core `crates/ares-core/src/profiles/ramming.rs`: `Ramming { width, spacing, samples,
+  points }` is the JSON state (points keep full precision while the window is open; the
+  text is written only by OK); `RammingEdit` covers width, spacing, time in ms and drag;
+  fewer than two points in reach produce no speeds. Arithmetic matches the original's
+  `float`/`double` types, pixel ratios and volume rounding.
 - One WASM function takes the parameter text, moved point (index + y, Ctrl flag) and the
   time and returns `{ line, speeds, volume, parameters }`; the page only draws an SVG chart
   and sends the drag.

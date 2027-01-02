@@ -1,200 +1,218 @@
-//! Ramming customization chart (`WipeTowerDialog.cpp:112-235`, `RammingChart.cpp`).
+//! The "Ramming customization" window of a filament (`WipeTowerDialog.cpp:112-235`, `RammingChart.cpp`).
+
+use serde::{Deserialize, Serialize};
 
 use crate::ostream::ostream;
 
+/// The chart's rectangle at 100 %: the line has one value per pixel column.
 const LEFT: i32 = 50;
 const RIGHT: i32 = 479;
 const BOTTOM: i32 = 309;
-const RECT_W: f64 = 430.0;
-const RECT_H: f64 = 310.0;
-const VISIBLE_H: f64 = 60.0;
+const WIDTH: f64 = 430.0;
+const HEIGHT: f64 = 310.0;
+/// mm³/s over the full height.
+const MAX_SPEED: f64 = 60.0;
+/// Seconds per speed sample.
 const SAMPLE: f64 = 0.25;
 
-#[derive(Clone, Debug)]
+/// What the window edits: percentages of the ramming line, the time in samples, the chart's points in s and mm³/s.
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Ramming {
     pub width: f32,
     pub spacing: f32,
-    pub time: f64,
+    pub samples: u32,
     pub points: Vec<(f64, f64)>,
 }
 
-fn fmt(value: f32) -> String {
-    ostream(f64::from(value))
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RammingEdit {
+    Width {
+        percent: f32,
+    },
+    Spacing {
+        percent: f32,
+    },
+    Time {
+        milliseconds: u32,
+    },
+    /// Moves a point, or with `constant` (Ctrl) every point, to `speed`.
+    Drag {
+        point: usize,
+        speed: f64,
+        constant: bool,
+    },
 }
 
 impl Ramming {
-    /// `WipeTowerDialog.cpp:112-127`: width, spacing, speed samples, `|`, x/y buttons.
-    pub fn parse(text: &str) -> Option<Self> {
+    /// Width, spacing and the speed samples, `|`, then the chart points.
+    pub fn parse(text: &str) -> Self {
         let (head, tail) = text.split_once('|').unwrap_or((text, ""));
-        let mut values = head.split_whitespace().map(|v| v.parse::<f32>());
-        let width = values.next()?.ok()?;
-        let spacing = values.next()?.ok()?;
-        let mut speeds = 0usize;
-        for value in values {
-            value.ok()?;
-            speeds += 1;
+        let [head, tail] = [head, tail].map(|part| {
+            part.split_whitespace()
+                .map_while(|token| token.parse::<f32>().ok())
+                .collect::<Vec<_>>()
+        });
+        Self {
+            width: head.first().copied().unwrap_or_default(),
+            spacing: head.get(1).copied().unwrap_or_default(),
+            samples: head.len().saturating_sub(2) as u32,
+            points: tail
+                .as_chunks()
+                .0
+                .iter()
+                .map(|&[x, y]| (f64::from(x), f64::from(y)))
+                .collect(),
         }
-        let mut tokens = tail.split_whitespace().map(|v| v.parse::<f32>());
-        let mut points = Vec::new();
-        while let (Some(x), Some(y)) = (tokens.next(), tokens.next()) {
-            let (Ok(x), Ok(y)) = (x, y) else { break };
-            points.push((f64::from(x), f64::from(y)));
+    }
+
+    pub fn edit(&mut self, edit: RammingEdit) {
+        match edit {
+            RammingEdit::Width { percent } => self.width = percent,
+            RammingEdit::Spacing { percent } => self.spacing = percent,
+            // `Chart::set_xy_range` rounds down (`RammingChart.hpp:35-40`).
+            RammingEdit::Time { milliseconds } => self.samples = milliseconds / 250,
+            RammingEdit::Drag {
+                speed,
+                constant: true,
+                ..
+            } => self.points.iter_mut().for_each(|point| point.1 = speed),
+            RammingEdit::Drag { point, speed, .. } => self.points[point].1 = speed,
         }
-        Some(Self {
-            width,
-            spacing,
-            time: f64::from(speeds as f32) * SAMPLE,
-            points,
+    }
+
+    fn time(&self) -> f64 {
+        f64::from(self.samples) * SAMPLE
+    }
+
+    /// The points the line runs through: one per pixel column, up to the right edge.
+    fn spline_points(&self) -> Vec<(i32, i32)> {
+        let mut points: Vec<(i32, i32)> = Vec::new();
+        for (x, y) in &self.points {
+            let point = (
+                (x * (WIDTH / self.time())) as i32 + LEFT,
+                BOTTOM - (y * (HEIGHT / MAX_SPEED)) as i32,
+            );
+            match points.last() {
+                Some(last) if last.0 == point.0 => {}
+                Some(_) if point.0 > RIGHT => break,
+                _ => points.push(point),
+            }
+        }
+        points.sort_by_key(|point| point.0);
+        points
+    }
+
+    /// `Chart::recalculate_line`: the height of every pixel column. Empty, which means no ramming, without two
+    /// points in reach; the original reads outside its line then.
+    pub fn line(&self) -> Vec<i32> {
+        if self.samples == 0 {
+            return Vec::new();
+        }
+        let points = self.spline_points();
+        if points.len() < 2 {
+            return Vec::new();
+        }
+        let (steps, moments) = spline(&points);
+        let last = points.len() - 1;
+        let mut right = 1;
+        (LEFT..=RIGHT)
+            .map(|x| {
+                if right < last && points[right].0 < x {
+                    right += 1;
+                }
+                let y = if points[0].0 > x {
+                    points[0].1 as f32
+                } else if points[last].0 < x {
+                    points[last].1 as f32
+                } else {
+                    let (from, to) = (points[right - 1], points[right]);
+                    let (before, after) = (x - from.0, to.0 - x);
+                    let (m0, m1, h) = (moments[right - 1], moments[right], steps[right]);
+                    // `pow` makes the first term a double, the other two stay floats.
+                    let bend = (f64::from(m0) * f64::from(after).powi(3)
+                        + f64::from(m1) * f64::from(before).powi(3))
+                        / f64::from(6.0 * h);
+                    let start = (from.1 as f32 - m0 * h * h / 6.0) * after as f32 / h;
+                    let end = (to.1 as f32 - m1 * h * h / 6.0) * before as f32 / h;
+                    (bend + f64::from(start) + f64::from(end)) as f32
+                };
+                (y as i32).clamp(-1, BOTTOM - 1)
+            })
+            .collect()
+    }
+
+    /// The extruded volume in mm³.
+    pub fn volume(&self) -> f32 {
+        self.line().iter().fold(0.0, |total: f32, height| {
+            (f64::from(total)
+                + f64::from(BOTTOM - height) * (self.time() / WIDTH) * (MAX_SPEED / HEIGHT))
+                as f32
         })
     }
 
-    /// `RammingChart.hpp:35-40`: `x = int(x / 0.25) * 0.25`.
-    pub fn set_time(&mut self, seconds: f64) {
-        self.time = ((seconds / SAMPLE) as i32) as f64 * SAMPLE;
-    }
-
-    /// Drag a point (or with `constant`, every point) to the math height `y`.
-    pub fn drag(&mut self, point: usize, y: f64, constant: bool) {
-        if constant {
-            for p in &mut self.points {
-                p.1 = y;
-            }
-        } else if let Some(p) = self.points.get_mut(point) {
-            p.1 = y;
-        }
-    }
-
-    fn screen(&self, x: f64, y: f64) -> (i32, i32) {
-        let sx = ((x * RECT_W / self.time) as i32) + LEFT;
-        let sy = BOTTOM - (y * RECT_H / VISIBLE_H) as i32;
-        (sx, sy)
-    }
-
-    fn screen_to_math(y: i32) -> f64 {
-        (f64::from(BOTTOM - y)) * VISIBLE_H / RECT_H
-    }
-
-    /// `Chart::recalculate_line` (`RammingChart.cpp:211-310`).
-    fn line(&self) -> Vec<i32> {
-        let mut pts: Vec<(i32, i32)> = Vec::new();
-        for &(x, y) in &self.points {
-            let p = self.screen(x, y);
-            if let Some(&last) = pts.last()
-                && last.0 == p.0
-            {
-                continue;
-            }
-            pts.push(p);
-            if pts.len() > 1 && pts.last().unwrap().0 > RIGHT {
-                pts.pop();
-                break;
-            }
-        }
-        let mut out = vec![0i32; (RIGHT - LEFT + 1) as usize];
-        if pts.len() < 2 {
-            return out;
-        }
-        pts.sort_by_key(|p| p.0);
-        let n = pts.len() - 1;
-        let mut diag = vec![2.0f32; n + 1];
-        let mut mu = vec![0.0f32; n + 1];
-        let mut lambda = vec![0.0f32; n + 1];
-        let mut h = vec![0.0f32; n + 1];
-        let mut rhs = vec![0.0f32; n + 1];
-        for i in 1..=n {
-            h[i] = (pts[i].0 - pts[i - 1].0) as f32;
-        }
-        for i in 1..n {
-            mu[i] = h[i] / (h[i] + h[i + 1]);
-            lambda[i] = 1.0f32 - mu[i];
-            let d1 = (pts[i + 1].0 - pts[i - 1].0) as f32;
-            rhs[i] = 6.0f32
-                * (((pts[i + 1].1 - pts[i].1) as f32 / (h[i + 1] * d1))
-                    - ((pts[i].1 - pts[i - 1].1) as f32 / (h[i] * d1)));
-        }
-        lambda[0] = 1.0;
-        mu[n] = 1.0;
-        rhs[0] =
-            (6.0f32 / h[1]) * (((pts[0].1 - pts[1].1) as f32 / (pts[0].0 - pts[1].0) as f32) - 0.0);
-        rhs[n] = (6.0f32 / h[n])
-            * (0.0 - ((pts[n - 1].1 - pts[n].1) as f32 / (pts[n - 1].0 - pts[n].0) as f32));
-        for i in 1..=n {
-            let multiple = mu[i] / diag[i - 1];
-            diag[i] -= multiple * lambda[i - 1];
-            rhs[i] -= multiple * rhs[i - 1];
-        }
-        rhs[n] /= diag[n];
-        for i in (0..n).rev() {
-            rhs[i] = (rhs[i] - lambda[i] * rhs[i + 1]) / diag[i];
-        }
-        let mut i = 1usize;
-        for (slot, x) in (LEFT..=RIGHT).enumerate() {
-            if i < pts.len() - 1 && pts[i].0 < x {
-                i += 1;
-            }
-            let y = if pts[0].0 > x {
-                f64::from(pts[0].1 as f32)
-            } else if pts[n].0 < x {
-                f64::from(pts[n].1 as f32)
-            } else {
-                let xf = f64::from(x);
-                let xi = f64::from(pts[i].0);
-                let xp = f64::from(pts[i - 1].0);
-                let hi = f64::from(h[i]);
-                let r0 = f64::from(rhs[i - 1]);
-                let r1 = f64::from(rhs[i]);
-                (r0 * (xi - xf).powi(3) + r1 * (xf - xp).powi(3)) / (6.0 * hi)
-                    + (f64::from(pts[i - 1].1 as f32) - r0 * hi * hi / 6.0) * (xi - xf) / hi
-                    + (f64::from(pts[i].1 as f32) - r1 * hi * hi / 6.0) * (xf - xp) / hi
-            };
-            let value = (y as f32 as i32).clamp(-1, BOTTOM - 1);
-            out[slot] = value;
-        }
-        out
-    }
-
-    /// Volume integration in `recalculate_line` (`RammingChart.cpp:213,302`).
-    pub fn volume(&self) -> f32 {
-        let mut total = 0.0f32;
-        for v in self.line() {
-            total += f64::from(BOTTOM - v) as f32
-                * (self.time / RECT_W) as f32
-                * (VISIBLE_H / RECT_H) as f32;
-        }
-        total
-    }
-
-    /// `Chart::get_ramming_speed(0.25)` (`RammingChart.cpp:312-325`).
-    pub fn speeds(&self) -> Vec<f32> {
+    /// `Chart::get_ramming_speed`: the mean speed of every sample.
+    fn speeds(&self) -> Vec<f32> {
         let line = self.line();
-        let samples = (self.time / SAMPLE).round() as i64;
-        let mut out = Vec::new();
-        if samples > 0 {
-            let n = samples as usize;
-            let dx = (line.len() - 1) / n;
-            for j in 0..n {
-                let left = Self::screen_to_math(line[j * dx]) as f32;
-                let right = Self::screen_to_math(line[(j + 1) * dx]) as f32;
-                out.push((left + right) / 2.0);
-            }
+        if line.is_empty() {
+            return Vec::new();
         }
-        out
+        let samples = self.samples as usize;
+        let step = (line.len() - 1) / samples;
+        let speed =
+            |sample: usize| (f64::from(BOTTOM - line[sample * step]) * (MAX_SPEED / HEIGHT)) as f32;
+        (0..samples)
+            .map(|sample| (speed(sample) + speed(sample + 1)) / 2.0)
+            .collect()
     }
 
-    /// `RammingPanel::get_parameters` (`WipeTowerDialog.cpp:222-235`).
+    /// `RammingPanel::get_parameters`: the text OK stores.
     pub fn text(&self) -> String {
-        let mut out = format!("{} {}", fmt(self.width), fmt(self.spacing));
-        for speed in self.speeds() {
-            out.push(' ');
-            out.push_str(&fmt(speed));
-        }
-        out.push('|');
-        for &(x, y) in &self.points {
-            out.push(' ');
-            out.push_str(&fmt(x as f32));
-            out.push(' ');
-            out.push_str(&fmt(y as f32));
-        }
-        out
+        let number = |value: f32| ostream(f64::from(value));
+        let head: Vec<_> = [self.width, self.spacing]
+            .into_iter()
+            .chain(self.speeds())
+            .map(number)
+            .collect();
+        let points: String = self
+            .points
+            .iter()
+            .map(|&(x, y)| format!(" {} {}", number(x as f32), number(y as f32)))
+            .collect();
+        format!("{}|{points}", head.join(" "))
     }
+}
+
+/// Step widths and second derivatives of the cubic spline that is flat at both ends, in `f32` as the original.
+fn spline(points: &[(i32, i32)]) -> (Vec<f32>, Vec<f32>) {
+    let last = points.len() - 1;
+    let rise = |i: usize| (points[i].1 - points[i - 1].1) as f32;
+    let mut steps = vec![0.0f32; last + 1];
+    for i in 1..=last {
+        steps[i] = (points[i].0 - points[i - 1].0) as f32;
+    }
+    let mut diagonal = vec![2.0f32; last + 1];
+    let mut lower = vec![0.0f32; last + 1];
+    let mut upper = vec![0.0f32; last + 1];
+    let mut moments = vec![0.0f32; last + 1];
+    for i in 1..last {
+        let span = (points[i + 1].0 - points[i - 1].0) as f32;
+        lower[i] = steps[i] / (steps[i] + steps[i + 1]);
+        upper[i] = 1.0 - lower[i];
+        moments[i] = 6.0 * (rise(i + 1) / (steps[i + 1] * span) - rise(i) / (steps[i] * span));
+    }
+    upper[0] = 1.0;
+    lower[last] = 1.0;
+    moments[0] = (6.0 / steps[1]) * (rise(1) / steps[1]);
+    moments[last] = (6.0 / steps[last]) * -(rise(last) / steps[last]);
+    for i in 1..=last {
+        let factor = lower[i] / diagonal[i - 1];
+        diagonal[i] -= factor * upper[i - 1];
+        moments[i] -= factor * moments[i - 1];
+    }
+    moments[last] /= diagonal[last];
+    for i in (0..last).rev() {
+        moments[i] = (moments[i] - upper[i] * moments[i + 1]) / diagonal[i];
+    }
+    (steps, moments)
 }
