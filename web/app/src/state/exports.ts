@@ -148,10 +148,7 @@ export function canExportSlicedFile(state: WindowExportState, all: boolean): boo
   const { plater, scene, slice, plateSlices, currentPlate } = state;
   if (!plater || !scene?.objects.length || slice.status === "slicing") return false;
   const plateReady = (sliced: (typeof plateSlices)[number] | undefined) =>
-    sliced !== undefined &&
-    sliced.gcode.length > 0 &&
-    !sliced.gcodeCheckResult.toolpathOutside &&
-    sliceReadyForPrint(sliced.gcodeCheckResult);
+    sliced !== undefined && sliced.gcode.length > 0 && sliceReadyForPrint(sliced.gcodeCheckResult);
   if (!all) {
     return slice.status === "done" && plateReady(slice) && plateReady(plateSlices[currentPlate]);
   }

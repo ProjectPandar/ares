@@ -218,6 +218,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
     printerSelectionPending,
     blocker: blocker !== null,
     plates: scene?.plates ?? [],
+    objects: scene?.objects ?? [],
     currentPlate,
     plateSlices,
     slice,

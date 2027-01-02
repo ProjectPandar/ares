@@ -6,7 +6,12 @@ const nozzleName = (extruderId: number) =>
 
 /** `PartPlate::is_slice_result_ready_for_print` (`PartPlate.hpp:669-684`): any gcode check error blocks print/send. */
 export function sliceReadyForPrint(check: GCodeCheckResult | undefined): boolean {
-  return (check?.errorCode ?? 0) === 0 && (check?.filamentPrintableConflict.length ?? 0) === 0;
+  return (
+    check !== undefined &&
+    !check.toolpathOutside &&
+    check.errorCode === 0 &&
+    check.filamentPrintableConflict.length === 0
+  );
 }
 
 export type SliceCheckNoticeKind =
