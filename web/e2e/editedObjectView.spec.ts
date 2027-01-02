@@ -109,3 +109,25 @@ test("Brim ears draws its own near-black colour without the rendering lift or br
   await expect(page.getByRole("region", { name: "Brim Ears", exact: true })).toBeVisible();
   await expect.poll(async () => Math.max(...(await pixel(page, [135.5, 136, 5])))).toBeLessThan(70);
 });
+
+test("A sunk object loses its below-bed geometry while a tool is open and keeps the bed contour", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openApp(page);
+  await importAppFixture(page, "cube20.stl", new Uint8Array(readFileSync(cube)));
+  await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
+  const z = page.getByLabel("Position Z", { exact: true });
+  await z.fill("8");
+  await z.press("Enter");
+  await setView(page, "Front");
+  const below: [number, number, number] = [125, 115, -1];
+  const background: [number, number, number] = [125, 115, -15];
+  const bg = await pixel(page, background);
+  expect(same(await pixel(page, below), bg)).toBe(false);
+  await page
+    .getByRole("toolbar", { name: "Gizmos" })
+    .getByRole("button", { name: "Support Painting", exact: true })
+    .click();
+  await expect(page.getByRole("region", { name: "Support Painting", exact: true })).toBeVisible();
+  await expect.poll(async () => same(await pixel(page, below), bg)).toBe(true);
+  await expect(viewport(page)).toHaveAttribute("data-sinking-contours", "1");
+});
