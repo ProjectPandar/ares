@@ -8,14 +8,28 @@ impl PlaterSession {
         match InputFormat::detect(&input) {
             InputFormat::Step => Self::load_step(&input, "input.step", CadImportOptions::default()),
             format => {
-                let auxiliary = match format {
-                    InputFormat::ThreeMf => crate::project::export::archive_auxiliaries(&input)?,
-                    _ => Vec::new(),
+                let three_mf = format == InputFormat::ThreeMf;
+                let auxiliary = if three_mf {
+                    crate::project::export::archive_auxiliaries(&input)?
+                } else {
+                    Vec::new()
                 };
                 let mut project = crate::load_project(&input)?;
                 project.make_instance_labels_unique();
                 project.ensure_window_on_bed(true);
-                Ok(Self::with_project(input, project).with_auxiliary(auxiliary))
+                let mut session = Self::with_project(input, project).with_auxiliary(auxiliary);
+                if three_mf {
+                    let volume_types = session
+                        .project
+                        .settings()
+                        .project
+                        .gcode
+                        .nozzle_volume_type
+                        .0
+                        .clone();
+                    session.seed_nozzle_stats(None, &volume_types);
+                }
+                Ok(session)
             }
         }
     }
