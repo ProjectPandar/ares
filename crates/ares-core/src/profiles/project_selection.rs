@@ -4,7 +4,7 @@ mod explicit;
 mod external;
 pub(super) use external::filament_name_conversion;
 mod groups;
-mod loaded;
+pub(crate) mod loaded;
 mod new_tools;
 mod preset_create;
 pub use new_tools::add_process_columns_for_new_tools;

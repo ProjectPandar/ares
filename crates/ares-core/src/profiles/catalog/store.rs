@@ -25,6 +25,27 @@ pub(super) fn kind_name(kind: ProfileKind) -> &'static str {
     }
 }
 
+fn append_imports(base: &Catalog, imports_json: &str) -> Result<Catalog, SliceError> {
+    let imports: Vec<super::document::ImportedProfiles> =
+        serde_json::from_str(imports_json).map_err(invalid_json)?;
+    let mut catalog = base.clone();
+    for package in imports {
+        let from_bundle = package.bundle.is_some();
+        for mut document in package.profiles {
+            document.from_bundle = from_bundle;
+            let kind = ProfileKind::parse(&document.kind)?;
+            if catalog
+                .index
+                .contains_key(&(Scope::User, kind, document.name.clone()))
+            {
+                continue;
+            }
+            catalog.push_import(document, None)?;
+        }
+    }
+    Ok(catalog)
+}
+
 impl Catalog {
     /// A document without a type was probed as `kind`; its config always comes from the
     /// collection (`OrcaSlicer.cpp:2121-2123`).
@@ -87,6 +108,21 @@ impl Catalog {
         Ok((resolved, admitted.parent.as_ref()))
     }
 
+    /// Extends a parsed catalog with the imports of a catalog text whose vendor
+    /// section is the same, instead of parsing the vendors again.
+    pub(in crate::profiles) fn with_added_imports(
+        old_json: &str,
+        new_json: &str,
+        base: &Catalog,
+    ) -> Option<Result<Self, SliceError>> {
+        let (old_vendors, _) = json_split::split_top_level_catalog_json(old_json)?;
+        let (new_vendors, new_imports) = json_split::split_top_level_catalog_json(new_json)?;
+        if old_vendors != new_vendors {
+            return None;
+        }
+        Some(append_imports(base, new_imports))
+    }
+
     pub(in crate::profiles) fn from_json(input: &str) -> Result<Self, SliceError> {
         let input = input.strip_prefix('\u{feff}').unwrap_or(input);
         let (mut vendors, imports) = if let Some((vendor_slices, imports_slice)) =
@@ -137,6 +173,7 @@ impl Catalog {
             installed_printers: None,
             direct_imports: false,
             manifest_sources: Vec::new(),
+            cache: super::CatalogCache::default(),
         }
     }
 

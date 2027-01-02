@@ -94,6 +94,213 @@ fn decode_scalar_entry(key: &str, value: RawConfigValue) -> (RawConfigValue, Opt
     }
 }
 
+const LEGACY_KEYS: &[&str] = &[
+    "bridge_fan_speed",
+    "chamber_temperatures",
+    "compatible_printers_condition_cummulative",
+    "compatible_prints_condition_cummulative",
+    "cooling",
+    "counterbole_hole_bridging",
+    "curr_bed_type",
+    "default_nozzle_volume_type",
+    "different_settings_to_system",
+    "draft_shield",
+    "enable_arc_fitting",
+    "enable_power_loss_recovery",
+    "enable_wipe_tower",
+    "ensure_vertical_shell_thickness",
+    "extruder_clearance_max_radius",
+    "extruder_type",
+    "extruder_variant_list",
+    "filament_extruder_variant",
+    "filament_map_mode",
+    "filament_type",
+    "infill_extruder",
+    "inherits_cummulative",
+    "initial_layer_flow_ratio",
+    "initial_layer_print_height",
+    "initial_layer_speed",
+    "internal_solid_infill_pattern",
+    "internal_solid_infill_speed",
+    "ironing_angle",
+    "ironing_direction",
+    "ironing_pattern",
+    "is_ixex",
+    "ixex_carriage_width_x",
+    "ixex_carriage_width_y",
+    "machine_switch_extruder_time",
+    "nozzle_volume_type",
+    "outer_wall_speed",
+    "overhang_fan_threshold",
+    "perimeter_extruder",
+    "prime_tower_extra_rib_length",
+    "prime_tower_fillet_wall",
+    "prime_tower_rib_wall",
+    "prime_tower_rib_width",
+    "printer_extruder_variant",
+    "print_extruder_variant",
+    "rotate_solid_infill_direction",
+    "solid_infill_extruder",
+    "sparse_infill_anchor",
+    "sparse_infill_anchor_max",
+    "sparse_infill_pattern",
+    "support_base_pattern",
+    "support_interface_speed",
+    "support_ironing_pattern",
+    "support_material_angle",
+    "support_material_enforce_layers",
+    "support_material_extruder",
+    "support_material_interface_extruder",
+    "support_object_xy_distance",
+    "support_type",
+    "thumbnail_size",
+    "timelapse_no_toolhead",
+    "timelapse_type",
+    "tool_change_gcode",
+    "top_one_wall_type",
+    "top_surface_pattern",
+    "top_surface_speed",
+    "tree_support_wall_count",
+    "wall_direction",
+    "wall_infill_order",
+    "wipe_tower_brim_width",
+    "wipe_tower_extruder",
+    "wipe_tower_width",
+    "wiping_volume",
+];
+
+fn raw_is(value: &RawConfigValue, expected: &str) -> Option<bool> {
+    match value {
+        RawConfigValue::Text(text) => Some(text == expected),
+        RawConfigValue::Number(number) => Some(number.to_string() == expected),
+        RawConfigValue::Flag(flag) => Some((if *flag { "1" } else { "0" }) == expected),
+        RawConfigValue::List(values) if values.len() == 1 => raw_is(&values[0], expected),
+        RawConfigValue::List(_) => None,
+        RawConfigValue::Object(_) | RawConfigValue::Null => Some(false),
+    }
+}
+
+fn raw_contains(value: &RawConfigValue, needle: &str) -> Option<bool> {
+    match value {
+        RawConfigValue::Text(text) => Some(text.contains(needle)),
+        RawConfigValue::Number(number) => Some(number.to_string().contains(needle)),
+        RawConfigValue::Flag(flag) => Some((if *flag { "1" } else { "0" }).contains(needle)),
+        RawConfigValue::List(values) => {
+            let mut any = false;
+            for value in values {
+                let hit = raw_contains(value, needle)?;
+                any |= hit;
+            }
+            Some(any)
+        }
+        RawConfigValue::Object(_) | RawConfigValue::Null => Some(false),
+    }
+}
+
+fn normalize_legacy_entry(key: String, value: RawConfigValue) -> Option<(String, RawConfigValue)> {
+    match value {
+        RawConfigValue::List(values)
+            if !values.is_empty() && crate::options::json_deserialize::is_string_array(&values) =>
+        {
+            normalize_legacy_array(key, values)
+        }
+        RawConfigValue::Text(token) => normalize_legacy_scalar(key, token),
+        other @ (RawConfigValue::Number(_) | RawConfigValue::Flag(_)) => {
+            normalize_legacy_non_string(key, other)
+        }
+        other => normalize_legacy_non_wire(key, other),
+    }
+}
+
+fn apply_legacy_changes(
+    map: &mut BTreeMap<String, RawConfigValue>,
+    entries: Vec<(String, RawConfigValue)>,
+) -> Vec<(&'static str, bool)> {
+    let mut moved_keys = std::collections::BTreeSet::new();
+    let mut derived = Vec::new();
+    for (key, value) in entries {
+        let original_key = key.clone();
+        if let RawConfigValue::Text(token) = &value
+            && let Some(assignment) = crate::options::legacy::handle_legacy_derived(&key, token)
+        {
+            derived.push(assignment);
+        }
+        let Some((new_key, new_value)) = normalize_legacy_entry(key, value) else {
+            continue;
+        };
+        if !moved_keys.contains(&new_key)
+            && map.contains_key(&new_key)
+            && new_key.as_str() > original_key.as_str()
+        {
+            continue;
+        }
+        moved_keys.insert(new_key.clone());
+        map.insert(new_key, new_value);
+    }
+    derived
+}
+
+fn may_change_legacy_entry(key: &str, value: &RawConfigValue) -> bool {
+    if key.starts_with("ixex_")
+        || crate::options::is_obsolete_input(key)
+        || crate::options::find_explicit_rule(key).is_some()
+    {
+        return true;
+    }
+    if !LEGACY_KEYS.binary_search(&key).is_ok() {
+        return false;
+    }
+    let is = |expected| raw_is(value, expected).unwrap_or(true);
+    let has = |needle| raw_contains(value, needle).unwrap_or(true);
+    match key {
+        "curr_bed_type" => is("SuperTack Plate"),
+        "timelapse_type" => is("2"),
+        "support_type" => is("normal") || is("tree") || is("hybrid(auto)"),
+        "support_base_pattern" => is("none"),
+        "tree_support_wall_count" => is("-1"),
+        "wall_infill_order" => {
+            is("inner wall/outer wall/infill")
+                || is("infill/inner wall/outer wall")
+                || is("outer wall/inner wall/infill")
+                || is("infill/outer wall/inner wall")
+                || is("inner-outer-inner wall/infill")
+        }
+        "overhang_fan_threshold" => is("5%"),
+        "nozzle_volume_type"
+        | "default_nozzle_volume_type"
+        | "printer_extruder_variant"
+        | "print_extruder_variant"
+        | "filament_extruder_variant"
+        | "extruder_variant_list" => has("Normal") || has("Big Traffic"),
+        "extruder_type" => has("DirectDrive"),
+        "enable_power_loss_recovery" | "enable_arc_fitting" => {
+            is("1") || is("true") || is("TRUE") || is("0") || is("false") || is("FALSE")
+        }
+        "ensure_vertical_shell_thickness" => is("1") || is("0"),
+        "ironing_angle" => has("-"),
+        "draft_shield" => is("limited"),
+        "sparse_infill_pattern"
+        | "top_surface_pattern"
+        | "bottom_surface_pattern"
+        | "internal_solid_infill_pattern"
+        | "ironing_pattern"
+        | "support_ironing_pattern" => is("zig-zag"),
+        "filament_map_mode" => is("Auto"),
+        "filament_type" => has("ASA-Aero"),
+        "prime_tower_rib_wall" => true,
+        "wall_direction" => is("auto"),
+        "top_one_wall_type" => !is("none"),
+        "initial_layer_print_height"
+        | "initial_layer_speed"
+        | "internal_solid_infill_speed"
+        | "top_surface_speed"
+        | "support_interface_speed"
+        | "outer_wall_speed"
+        | "support_object_xy_distance" => has("%"),
+        _ => true,
+    }
+}
+
 impl ProjectSettingsRaw {
     /// `PrintConfigDef::handle_legacy` (`PrintConfig.cpp:8033`) runs within
     /// `set_deserialize` (`Config.cpp:577-579`) before binding each key and wire.
@@ -139,6 +346,31 @@ impl ProjectSettingsRaw {
         overrides: Option<&crate::ConfigOverrides>,
         decode_scalar_strings: bool,
     ) -> Vec<crate::ConfigSubstitution> {
+        if !decode_scalar_strings
+            && overrides.is_none()
+            && normalize_bookkeeping
+            && !self.load_interrupted()
+        {
+            let changed_keys: Vec<String> = self
+                .0
+                .iter()
+                .filter(|(key, value)| may_change_legacy_entry(key, value))
+                .map(|(key, _)| key.clone())
+                .collect();
+            if changed_keys.is_empty() {
+                return Vec::new();
+            }
+            let entries: Vec<(String, RawConfigValue)> = changed_keys
+                .into_iter()
+                .filter_map(|key| self.0.remove(&key).map(|value| (key, value)))
+                .collect();
+            let derived = apply_legacy_changes(&mut self.0, entries);
+            for (key, _) in derived {
+                self.0
+                    .insert(key.to_owned(), RawConfigValue::Text("1".to_owned()));
+            }
+            return Vec::new();
+        }
         let mut normalized = BTreeMap::new();
         let mut derived = Vec::new();
         let mut preserved = Vec::new();

@@ -71,7 +71,7 @@ impl PresetCatalogHandle {
     /// `load_installed_printers`, and so does `load_installed_filaments`.
     pub fn set_installed_printers(&mut self, installed: InstalledPrinters) {
         let _ = self.materialize_lazy();
-        self.catalog.installed_printers = Some(installed);
+        std::sync::Arc::make_mut(&mut self.catalog).installed_printers = Some(installed);
     }
 
     /// `find_system_preset_by_model_and_variant`: the first system printer of `model` whose

@@ -212,7 +212,9 @@ impl PresetCatalog {
     }
 
     pub fn load_preset_bundle_json(&self) -> Result<(), String> {
-        ares_core::load_preset_bundle(self.catalog_json()).map_err(|error| error.to_string())
+        self.handle
+            .load_preset_bundle_from_catalog(self.catalog_json())
+            .map_err(|error| error.to_string())
     }
 
     pub fn set_installed_printers_json(&mut self, installed_json: &str) -> Result<(), String> {

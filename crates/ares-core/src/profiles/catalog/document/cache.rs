@@ -322,6 +322,6 @@ impl VendorManifest {
 impl super::super::PresetCatalogHandle {
     pub fn add_vendor_cache(&mut self, expected_id: &str, bytes: &[u8]) -> Result<(), SliceError> {
         self.materialize_lazy()?;
-        self.catalog.push_vendor(decode(expected_id, bytes)?)
+        std::sync::Arc::make_mut(&mut self.catalog).push_vendor(decode(expected_id, bytes)?)
     }
 }

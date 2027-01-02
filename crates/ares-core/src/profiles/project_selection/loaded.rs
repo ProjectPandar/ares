@@ -8,11 +8,10 @@ use crate::{
     profiles::catalog::{Catalog, PresetCatalogHandle},
 };
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-
 /// A catalog with its process, printer and filament collections, loaded on first use.
 pub(crate) struct LoadedCatalog {
     json: String,
-    pub(crate) catalog: Catalog,
+    pub(crate) catalog: Arc<Catalog>,
     collections: OnceLock<[Collection; 3]>,
 }
 
@@ -25,9 +24,21 @@ pub(crate) fn loaded_catalog(json: &str) -> Result<Arc<LoadedCatalog>, SliceErro
     if let Some(loaded) = last.as_ref().filter(|loaded| loaded.json == json) {
         return Ok(Arc::clone(loaded));
     }
+    if let Some(old) = last.as_ref()
+        && let Some(reused) = Catalog::with_added_imports(&old.json, json, &old.catalog)
+    {
+        let catalog = reused?;
+        let loaded = Arc::new(LoadedCatalog {
+            json: json.to_owned(),
+            catalog: Arc::new(catalog),
+            collections: OnceLock::new(),
+        });
+        *last = Some(Arc::clone(&loaded));
+        return Ok(loaded);
+    }
     let loaded = Arc::new(LoadedCatalog {
         json: json.to_owned(),
-        catalog: Catalog::from_json(json)?,
+        catalog: Arc::new(Catalog::from_json(json)?),
         collections: OnceLock::new(),
     });
     *last = Some(Arc::clone(&loaded));
@@ -69,9 +80,28 @@ fn apply_changes(
 /// `PresetBundle::load_presets` for `catalog_json` ahead of a project load, at startup
 /// (GUI_App.cpp:3723) or after the configuration wizard (ConfigWizard.cpp:2597).
 pub fn load_preset_bundle(catalog_json: &str) -> Result<(), SliceError> {
-    loaded_catalog(catalog_json)?
-        .collection(ProfileKind::Process)
-        .map(drop)
+    loaded_catalog(catalog_json)?.collections().map(drop)
+}
+
+/// Fills the loaded bundle from a catalog that was already parsed from `catalog_json`.
+pub(crate) fn load_preset_bundle_catalog(
+    catalog_json: &str,
+    catalog: Arc<Catalog>,
+) -> Result<(), SliceError> {
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(loaded) = last.as_ref().filter(|loaded| loaded.json == catalog_json) {
+        let loaded = Arc::clone(loaded);
+        drop(last);
+        return loaded.collections().map(drop);
+    }
+    let loaded = Arc::new(LoadedCatalog {
+        json: catalog_json.to_owned(),
+        catalog,
+        collections: OnceLock::new(),
+    });
+    *last = Some(Arc::clone(&loaded));
+    drop(last);
+    loaded.collections().map(drop)
 }
 
 impl PresetCatalogHandle {
@@ -96,7 +126,7 @@ impl PresetCatalogHandle {
             return Ok(());
         }
         let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
-        let snapshot = self.catalog().clone();
+        let snapshot = self.catalog_arc();
         let updated = match last.as_ref() {
             Some(old) if old.json == json => return Ok(()),
             Some(old) => match old.collections.get() {

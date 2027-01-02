@@ -70,6 +70,19 @@ impl Catalog {
         Ok(())
     }
 
+    pub(in crate::profiles) fn resolved_layer_document<'a>(
+        &'a self,
+        position: usize,
+        visiting: &mut BTreeSet<usize>,
+    ) -> Result<Cow<'a, ProfileDocument>, SliceError> {
+        let inserted = visiting.insert(position);
+        let result = self.resolved_document(position, visiting);
+        if inserted {
+            visiting.remove(&position);
+        }
+        result
+    }
+
     fn resolved_document<'a>(
         &'a self,
         position: usize,
@@ -79,7 +92,6 @@ impl Catalog {
         if !matches!(record.scope, Scope::Vendor(_)) || record.document.includes.is_empty() {
             return Ok(Cow::Borrowed(&record.document));
         }
-        let mut document = record.document.clone();
         let mut fields = BTreeMap::new();
         for name in &record.document.includes {
             // PresetBundle.cpp:7632: only earlier non-instantiable registrations
@@ -89,13 +101,27 @@ impl Catalog {
         }
         // entry.config_src has already passed handle_legacy before Native overlays it.
         let mut own = ProjectSettingsRaw::default();
-        own.extend(document.fields);
-        own.handle_legacy();
-        fields.extend(
-            own.entries()
+        own.extend(
+            record
+                .document
+                .fields
+                .iter()
                 .map(|(key, value)| (key.clone(), value.clone())),
         );
-        document.fields = fields;
+        own.handle_legacy();
+        fields.extend(own.into_entries());
+        let document = ProfileDocument {
+            kind: record.document.kind.clone(),
+            name: record.document.name.clone(),
+            inherits: record.document.inherits.clone(),
+            instantiation: record.document.instantiation.clone(),
+            includes: record.document.includes.clone(),
+            preserve_default_thumbnails: record.document.preserve_default_thumbnails,
+            legacy_normalized: record.document.legacy_normalized,
+            source_label: record.document.source_label.clone(),
+            from_bundle: record.document.from_bundle,
+            fields,
+        };
         Ok(Cow::Owned(document))
     }
 
@@ -127,6 +153,9 @@ impl Catalog {
         position: usize,
         visiting: &mut BTreeSet<usize>,
     ) -> Result<BTreeMap<String, RawConfigValue>, SliceError> {
+        if let Some(diff) = self.cached_include_diff(position) {
+            return Ok((*diff).clone());
+        }
         let mut layers = Vec::new();
         self.collect_layers(position, visiting, &mut layers)?;
         let mut raw = ProjectSettingsRaw::default();
@@ -167,6 +196,7 @@ impl Catalog {
         for key in equal_keys {
             fields.remove(&key);
         }
+        self.store_include_diff(position, fields.clone());
         Ok(fields)
     }
 }

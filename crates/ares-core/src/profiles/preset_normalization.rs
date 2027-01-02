@@ -46,12 +46,142 @@ fn is_extend_key(key: &str) -> bool {
     EXTEND_KEYS.binary_search(&key).is_ok()
 }
 
+static EXTEND_GROUP: LazyLock<std::collections::HashMap<&'static str, u8>> = LazyLock::new(|| {
+    let mut groups = std::collections::HashMap::new();
+    for key in registry::printer_options_with_variant_2() {
+        groups.insert(*key, 3u8);
+    }
+    for key in registry::printer_options_with_variant_1() {
+        groups.insert(*key, 2u8);
+    }
+    for key in registry::filament_options_with_variant() {
+        groups.insert(*key, 1u8);
+    }
+    for key in registry::print_options_with_variant() {
+        groups.insert(*key, 0u8);
+    }
+    groups
+});
+
+fn raw_from_json(value: Value) -> RawConfigValue {
+    match value {
+        Value::Null => RawConfigValue::Null,
+        Value::Bool(flag) => RawConfigValue::Flag(flag),
+        Value::Number(number) => RawConfigValue::Number(number),
+        Value::String(text) => RawConfigValue::Text(text),
+        Value::Array(values) => {
+            RawConfigValue::List(values.into_iter().map(raw_from_json).collect())
+        }
+        Value::Object(values) => RawConfigValue::Object(
+            values
+                .into_iter()
+                .map(|(key, value)| (key, raw_from_json(value)))
+                .collect(),
+        ),
+    }
+}
+
+fn default_raw_member(key: &str) -> Result<RawConfigValue, SliceError> {
+    crate::options::vector_resize::default_array_member(key).map(raw_from_json)
+}
+
+pub(super) fn extend_sizes(raw: &ProjectSettingsRaw) -> (usize, usize, usize) {
+    let len = |key: &str, default: usize| {
+        raw.get(key)
+            .and_then(|value| match value {
+                RawConfigValue::List(values) => Some(values.len()),
+                _ => None,
+            })
+            .unwrap_or(default)
+    };
+    let nozzle = len("nozzle_diameter", 1);
+    (
+        len("print_extruder_variant", 1),
+        len("filament_extruder_variant", 1),
+        len("printer_extruder_variant", nozzle),
+    )
+}
+
+pub(super) fn is_extend_group_key(key: &str) -> bool {
+    EXTEND_GROUP.contains_key(key)
+}
+
+pub(super) fn extend_selected_keys(
+    raw: &mut ProjectSettingsRaw,
+    keys: &[String],
+) -> Result<bool, SliceError> {
+    let (process, filament, machine) = extend_sizes(raw);
+    let mut updates = Vec::new();
+    for key in keys {
+        let Some(&group) = EXTEND_GROUP.get(key.as_str()) else {
+            continue;
+        };
+        let size = match group {
+            0 => process,
+            1 => filament,
+            2 => machine,
+            _ => machine * 2,
+        };
+        let Some(RawConfigValue::List(values)) = raw.get(key) else {
+            return Ok(false);
+        };
+        if values.len() == size {
+            continue;
+        }
+        let fill = match values.first() {
+            Some(first) => first.clone(),
+            None => default_raw_member(key)?,
+        };
+        let mut next = values.clone();
+        if size <= next.len() {
+            next.truncate(size);
+        } else {
+            next.resize(size, fill);
+        }
+        updates.push((key.clone(), RawConfigValue::List(next)));
+    }
+    for (key, value) in updates {
+        raw.insert(key, value);
+    }
+    Ok(true)
+}
+
 // Preset.cpp:338-350: replace a whole nil vector against the unchanged parent/default
 // before overlay; extend_default_config_length then resizes the completed layer.
 pub(super) fn replace_nil_from_defaults(
     authored: &mut ProjectSettingsRaw,
     defaults: &ProjectSettingsRaw,
 ) -> Result<(), SliceError> {
+    let mut replacements = Vec::new();
+    let mut fallback = false;
+    for (key, value) in authored.entries() {
+        if !is_variant_key(key)
+            || !registry::option_accepts_nil(key)
+            || super::project_refresh::keys::is_filament_extruder_override_key(key)
+            || defaults.get(key).is_none()
+        {
+            continue;
+        }
+        match value {
+            RawConfigValue::List(values) => {
+                if values
+                    .iter()
+                    .all(|value| matches!(value, RawConfigValue::Text(text) if text == "nil"))
+                    && let Some(default) = defaults.get(key)
+                {
+                    replacements.push((key.clone(), default.clone()));
+                }
+            }
+            _ => {
+                fallback = true;
+                break;
+            }
+        }
+    }
+    if !fallback {
+        authored.extend(replacements);
+        return Ok(());
+    }
     let mut candidates = ProjectSettingsRaw::default();
     candidates.extend(
         authored
@@ -87,6 +217,54 @@ pub(super) fn replace_nil_from_defaults(
 
 // Preset.cpp:301-357: extended_preset_variants only reads variant and length keys.
 pub(super) fn extend_default_config_length(raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
+    let len = |key: &str, default: usize| {
+        raw.get(key)
+            .and_then(|value| match value {
+                RawConfigValue::List(values) => Some(values.len()),
+                _ => None,
+            })
+            .unwrap_or(default)
+    };
+    let process = len("print_extruder_variant", 1);
+    let filament = len("filament_extruder_variant", 1);
+    let machine = len("printer_extruder_variant", len("nozzle_diameter", 1));
+    let mut updates = Vec::new();
+    let mut fallback = false;
+    for (key, value) in raw.entries() {
+        let Some(&group) = EXTEND_GROUP.get(key.as_str()) else {
+            continue;
+        };
+        let size = match group {
+            0 => process,
+            1 => filament,
+            2 => machine,
+            _ => machine * 2,
+        };
+        let RawConfigValue::List(values) = value else {
+            fallback = true;
+            break;
+        };
+        if values.len() == size {
+            continue;
+        }
+        let fill = match values.first() {
+            Some(first) => first.clone(),
+            None => default_raw_member(key)?,
+        };
+        let mut next = values.clone();
+        if size <= next.len() {
+            next.truncate(size);
+        } else {
+            next.resize(size, fill);
+        }
+        updates.push((key.clone(), RawConfigValue::List(next)));
+    }
+    if !fallback {
+        for (key, value) in updates {
+            raw.insert(key, value);
+        }
+        return Ok(());
+    }
     let mut variants = ProjectSettingsRaw::default();
     variants.extend(
         raw.entries()
@@ -234,18 +412,17 @@ fn normalize_filament(raw: &mut ProjectSettingsRaw) -> Result<(), SliceError> {
         return Ok(());
     };
     for key in super::project_refresh::keys::names(ProfileKind::Filament) {
-        if matches!(key, "compatible_prints" | "compatible_printers")
-            || registry::filament_options_with_variant().contains(&key)
+        let Some(RawConfigValue::List(values)) = raw.get(key) else {
+            continue;
+        };
+        if values.len() == size || matches!(key, "compatible_prints" | "compatible_printers") {
+            continue;
+        }
+        if registry::filament_options_with_variant().contains(&key)
             || super::project_refresh::dev_key(key)
             || !crate::option_definition(key)
                 .is_some_and(|definition| super::project_refresh::is_vector(definition.kind))
         {
-            continue;
-        }
-        let Some(RawConfigValue::List(values)) = raw.get(key) else {
-            continue;
-        };
-        if values.len() == size {
             continue;
         }
         let mut values = values.clone();

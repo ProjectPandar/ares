@@ -197,6 +197,9 @@ pub(crate) fn normalize_authored_preset_vector(
     key: &str,
     value: &mut RawConfigValue,
 ) -> Result<(), String> {
+    if !matches!(value, RawConfigValue::Text(_) | RawConfigValue::List(_)) {
+        return Ok(());
+    }
     let Some(definition) = option_definition(key) else {
         return Ok(());
     };

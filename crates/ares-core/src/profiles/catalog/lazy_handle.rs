@@ -233,7 +233,8 @@ impl PresetCatalogHandle {
     pub(super) fn materialize_lazy(&mut self) -> Result<(), SliceError> {
         if let Some(lazy) = self.lazy.take() {
             for vendor in &lazy.vendors {
-                self.catalog.push_vendor(vendor.load_input()?.clone())?;
+                std::sync::Arc::make_mut(&mut self.catalog)
+                    .push_vendor(vendor.load_input()?.clone())?;
             }
         }
         Ok(())

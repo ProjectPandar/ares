@@ -13,7 +13,7 @@ pub(super) fn resize_array(values: &mut Vec<Value>, target_size: usize, default:
     values.resize(target_size, fill);
 }
 
-pub(super) fn default_array_member(key: &str) -> Result<Value, SliceError> {
+pub(crate) fn default_array_member(key: &str) -> Result<Value, SliceError> {
     let definition = registry::option_definition(key)
         .ok_or_else(|| SliceError::InvalidInput(format!("{key} has no option definition")))?;
 

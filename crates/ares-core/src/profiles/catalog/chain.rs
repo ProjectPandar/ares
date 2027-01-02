@@ -210,6 +210,76 @@ impl Catalog {
     /// Hosts can hang caches of computed answers on the same invalidation point.
     pub(crate) fn catalog_changed(&mut self) {
         self.selectable_order.take();
+        self.cache.clear();
+    }
+
+    pub(in crate::profiles) fn cached_chain_state(
+        &self,
+        position: usize,
+    ) -> Option<std::sync::Arc<super::ChainState>> {
+        self.cache
+            .chains
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&position)
+            .cloned()
+    }
+
+    pub(in crate::profiles) fn store_chain_state(&self, position: usize, state: super::ChainState) {
+        self.cache
+            .chains
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(position, std::sync::Arc::new(state));
+    }
+
+    pub(in crate::profiles) fn is_parent_position(&self, position: usize) -> bool {
+        let mut guard = self
+            .cache
+            .parents
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.is_none() {
+            *guard = Some(
+                self.records
+                    .iter()
+                    .filter_map(|record| {
+                        record
+                            .document
+                            .inherits
+                            .as_deref()
+                            .filter(|name| !name.is_empty())
+                            .and_then(|name| self.parent_position(record, name))
+                    })
+                    .collect(),
+            );
+        }
+        guard.as_ref().is_some_and(|set| set.contains(&position))
+    }
+
+    pub(in crate::profiles) fn cached_include_diff(
+        &self,
+        position: usize,
+    ) -> Option<std::sync::Arc<BTreeMap<String, crate::project::raw_settings::RawConfigValue>>>
+    {
+        self.cache
+            .include_diffs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&position)
+            .cloned()
+    }
+
+    pub(in crate::profiles) fn store_include_diff(
+        &self,
+        position: usize,
+        diff: BTreeMap<String, crate::project::raw_settings::RawConfigValue>,
+    ) {
+        self.cache
+            .include_diffs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(position, std::sync::Arc::new(diff));
     }
 
     /// `PresetBundle.cpp:8384-8390`: collections are sorted after every vendor
