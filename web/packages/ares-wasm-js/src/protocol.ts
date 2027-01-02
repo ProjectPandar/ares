@@ -272,6 +272,7 @@ export type WorkerRequest =
       object: number;
       instance: number;
     }
+  | { id: number; kind: "platerListDropTargets"; sessionId: number; object: number; volume?: number }
   | { id: number; kind: "platerInvalidValues"; sessionId: number }
   | BrimEarsWorkerRequest
   | { id: number; kind: "platerUsesPlateName"; sessionId: number }

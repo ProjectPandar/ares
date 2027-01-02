@@ -129,7 +129,6 @@ impl CliSavedSlicedProject<'_> {
         }
         let source_objects = scoped.objects().to_vec();
         let original_objects = std::mem::take(&mut model.objects);
-        let bbl_family = export_full.documents().bbl_family_3mf;
         let has_repetitions = repetitions.is_some();
         let mut export_project = repetitions.map_or(scoped, |copies| copies.project);
         // bbs_3mf.cpp:1969-1970,6337-6341: loaded Thumbnail_* metadata wins;
@@ -170,12 +169,8 @@ impl CliSavedSlicedProject<'_> {
             let reset_restored = has_repetitions
                 && project.cli_repetitions_arranged
                 && project.cli_sliced_count.is_none();
-            let (organized, keep) = organized_objects(
-                project,
-                &source_objects,
-                &original_objects,
-                (reset_restored, bbl_family),
-            );
+            let (organized, keep) =
+                organized_objects(project, &source_objects, &original_objects, reset_restored);
             model.objects = organized;
             export_project = project.copy_for_slice();
             export_project.retain_objects(&keep);
