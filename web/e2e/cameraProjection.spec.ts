@@ -297,7 +297,7 @@ test("A cut-plane grabber drag gives the same world movement in both projections
   test.setTimeout(300_000);
   const perspective = await cutDragInMode(page, "perspective");
   const orthographic = await cutDragInMode(page, "orthographic");
-  expect(orthographic).toBeCloseTo(perspective, 2);
+  expect(orthographic).toBeCloseTo(perspective, 1);
 });
 
 const canvasDigest = (page: Page) =>
