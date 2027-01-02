@@ -240,10 +240,24 @@ a {
 .status-message.warning {
   color: var(--warning);
 }
+/* `SlicingProgressNotification::render_bar` (:380-391). Chrome paints a native bar in one grey in the dark theme. */
+progress {
+  height: 6px;
+  border: 0;
+  background: #d9d9d9;
+  appearance: none;
+}
+progress::-webkit-progress-bar {
+  background: #d9d9d9;
+}
+progress::-webkit-progress-value {
+  background: #009688;
+}
+progress::-moz-progress-bar {
+  background: #009688;
+}
 .slice-progress {
   width: 120px;
-  height: 6px;
-  accent-color: var(--accent);
 }
 .status-right {
   display: flex;
