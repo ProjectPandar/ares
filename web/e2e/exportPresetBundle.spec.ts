@@ -3,6 +3,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { importPresets } from "./importPresets";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const PRESET = `${repositoryRoot}tests/presets/My X1C 0.4 nozzle.orca_printer`;
@@ -45,7 +46,7 @@ function plainPrinter(name = "My X1C 0.4 nozzle", edits: Record<string, string> 
 }
 
 async function importFiles(page: Page, files: string[]) {
-  await page.getByTestId("preset-import-input").setInputFiles(files);
+  await importPresets(page, files);
 }
 
 async function selectPrinter(page: Page, name: string) {
