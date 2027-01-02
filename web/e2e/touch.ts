@@ -145,11 +145,19 @@ export async function expectFits(page: Page, controls: Locator[]) {
 }
 
 /** The 3D view overlays a touch layout must keep apart (GCodeViewer stacks its windows, never overlapping them). */
-const OVERLAYS = ["view-cube-nav", "slice-result", "moves-slider", "layer-slider", "gcode-panel"];
+const OVERLAYS = [
+  "view-cube-nav",
+  "view-cube-actions",
+  "canvas-toolbar",
+  "slice-result",
+  "moves-slider",
+  "layer-slider",
+  "gcode-panel",
+];
 
 /**
- * Every preview overlay is shown, lies inside the 3D view, no two overlap except the pairs in
- * `allowed` (`"over/under"` test ids), and nothing covers the 3D view centre, where gestures start.
+ * Every preview overlay is shown, lies inside the 3D view, and no two overlap except the pairs in
+ * `allowed` (`"over/under"` test ids).
  */
 export async function expectNoOverlap(page: Page, allowed: string[]) {
   const viewport = (await shownTab(page).locator(".viewport").boundingBox())!;
@@ -183,10 +191,15 @@ export async function expectNoOverlap(page: Page, allowed: string[]) {
         .toBe("none");
     }
   }
+  return boxes.map(({ id }) => id);
+}
+
+/** Nothing covers the 3D view centre, where gestures start. */
+export async function expectFreeCentre(page: Page) {
+  const viewport = (await shownTab(page).locator(".viewport").boundingBox())!;
   const centre = await page.evaluate(
     ([x, y]) => document.elementFromPoint(x, y)?.tagName,
     [viewport.x + viewport.width / 2, viewport.y + viewport.height / 2],
   );
   expect.soft(centre, "nothing covers the 3D view centre").toBe("CANVAS");
-  return boxes.map(({ id }) => id);
 }
