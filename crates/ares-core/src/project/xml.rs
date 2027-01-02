@@ -110,6 +110,12 @@ fn deserialize_with_backup_ids<T: DeserializeOwned>(
     deserialize_normalized::<T>(&normalized, role)
 }
 
+/// Whether a triangle of the model carries painting that the reader does not keep.
+pub(crate) fn has_unread_paint(input: &[u8]) -> Result<bool, SliceError> {
+    let (_, meshes) = normalize_model_checked(input, XmlRole::Model, None)?;
+    Ok(meshes.iter().any(|mesh| mesh.unread_paint))
+}
+
 pub(crate) fn normalize_xml<'a>(
     input: &'a [u8],
     role: XmlRole,

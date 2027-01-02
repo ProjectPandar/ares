@@ -7,6 +7,7 @@ import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
 import type { PresetCatalog } from "./presetCatalog.js";
 import type { PurgeMode, PurgeModeOperation, PurgeModeState } from "./purgeMode.js";
+import type { SliceHandOver } from "./sliceHandover.js";
 import type { SliceResult, ValidationOutcome } from "./toolpaths.js";
 import type { TextFontMetadata, TextVolumeSettings, TextVolumeType } from "./textVolume.js";
 import type { SvgMirrorAxis, SvgVolumeSettings, SvgVolumeType, SvgVolumeUpdate } from "./svgVolume.js";
@@ -44,6 +45,34 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   /** @internal */
   public constructor(...args: ConstructorParameters<typeof PlaterSessionHandle>) {
     super(...args);
+  }
+
+  /** @internal The loaded file's name, for a helper engine opening this session's saved project. */
+  async sourceFilename(): Promise<string> {
+    return (await this.request({ kind: "platerSourceFilename", sessionId: this.sessionId })) as string;
+  }
+
+  /** @internal The reduced catalog JSON for a helper engine's selected presets. */
+  async selectionCatalogJson(
+    catalog: string | PresetCatalog,
+    selection: ProfileSelection | ProjectPresetSelection,
+  ): Promise<string> {
+    return (await this.request({
+      kind: "platerSelectionCatalogJson",
+      sessionId: this.sessionId,
+      catalog: worker.catalogRef(catalog),
+      selection: JSON.stringify(selection),
+    })) as string;
+  }
+
+  /** @internal Accepts a helper hand-over into this main session and keeps its preview. */
+  async acceptSliceHandOver(plate: number, handover: SliceHandOver): Promise<void> {
+    await this.request({
+      kind: "platerAcceptSliceHandOver",
+      sessionId: this.sessionId,
+      plate,
+      handover,
+    });
   }
 
   /** Current edited machine/process/filament presets, including those adopted from an imported project. */
@@ -563,11 +592,12 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     plate?: number,
     overrides: Record<string, string | string[]> = {},
     onStatus?: (status: SlicingStatus) => void,
-    options?: { allowMixTemp?: boolean },
+    options?: { allowMixTemp?: boolean; signal?: AbortSignal },
   ): Promise<SliceResult> {
     return this.request(
-      worker.sliceRequest(this.sessionId, plate, overrides, options?.allowMixTemp),
+      worker.sliceRequest("platerSlice", this.sessionId, plate, overrides, options?.allowMixTemp),
       onStatus,
+      options?.signal,
     ) as Promise<SliceResult>;
   }
 
@@ -604,8 +634,8 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     options: ProfileSliceOptions,
     onStatus?: (status: SlicingStatus) => void,
   ): Promise<SliceResult> {
-    const request = worker.presetRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
-    return this.request({ ...request, plate: options.plate }, onStatus) as Promise<SliceResult>;
+    const request = worker.profileSliceRequest("platerSliceWithProfiles", this.sessionId, catalog, selection, options);
+    return this.request(request, onStatus, options.signal) as Promise<SliceResult>;
   }
 
   layerHeightBrushTexture(object: number): Promise<Uint8Array<ArrayBuffer>> {

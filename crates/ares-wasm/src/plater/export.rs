@@ -128,6 +128,17 @@ fn stored_zip(files: &[ares_core::WindowStlFile]) -> Result<Vec<u8>, String> {
     Ok(cursor.into_inner())
 }
 
+impl PlaterSession {
+    /// The same sliced-file export as `exportSlicedFile`, for native callers.
+    pub fn export_sliced_file_bytes(
+        &self,
+        overrides: &ares_core::ConfigOverrides,
+        plates: Vec<(u32, Vec<u8>)>,
+    ) -> Result<Vec<u8>, ares_core::SliceError> {
+        self.session.export_gcode_3mf(overrides, plates)
+    }
+}
+
 #[wasm_bindgen]
 impl PlaterSession {
     /// File > `Export plate sliced file...` / `Export all plate sliced file...`

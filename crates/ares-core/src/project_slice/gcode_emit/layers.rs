@@ -127,6 +127,7 @@ pub(super) fn append(
         curled_lines,
         nearest_seam_plans,
         island_predecessor,
+        slicer.cancel_ref(),
     );
 
     // `collect_layers_to_print(Print)` (`GCode.cpp:1835-1870`): every print

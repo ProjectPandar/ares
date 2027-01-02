@@ -13,6 +13,8 @@ mod bed_shape;
 mod catalog_default_selection;
 #[path = "orca_parity/chamber_used_extruder.rs"]
 mod chamber_used_extruder;
+#[path = "orca_parity/curl_before_contour.rs"]
+mod curl_before_contour;
 #[path = "orca_parity/emboss_per_glyph.rs"]
 mod emboss_per_glyph;
 #[path = "orca_parity/emboss_svg.rs"]
@@ -25,12 +27,16 @@ mod endpoint_contact;
 mod exhaust_used_extruder;
 #[path = "orca_parity/fan_mixed_timing.rs"]
 mod fan_mixed_timing;
+#[path = "orca_parity/filament_start_pressure_advance.rs"]
+mod filament_start_pressure_advance;
 #[path = "orca_parity/gcode_regression_cases.rs"]
 mod gcode_regression_cases;
 #[path = "orca_parity/interlocking_base.rs"]
 mod interlocking_base;
 #[path = "orca_parity/inward_displacement.rs"]
 mod inward_displacement;
+#[path = "orca_parity/layer_time_comment_words.rs"]
+mod layer_time_comment_words;
 #[path = "../../../tests/support/native_environment.rs"]
 mod native_environment;
 #[path = "orca_parity/object_emission_cases.rs"]

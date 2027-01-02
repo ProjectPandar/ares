@@ -35,3 +35,18 @@ pub(super) fn write_tag(
     out.extend_from_slice(attrs);
     out.extend_from_slice(if self_closing { b"/>" } else { b">" });
 }
+
+/// Text of whitespace only, written so that the XML reader keeps it.
+pub(super) fn mark_whitespace(bytes: &[u8]) -> Vec<u8> {
+    let mut marked = b"&#xE000;".to_vec();
+    for byte in bytes {
+        marked.extend_from_slice(match byte {
+            b' ' => b"&#xE001;",
+            b'\t' => b"&#xE002;",
+            b'\n' => b"&#xE003;",
+            b'\r' => b"&#xE004;",
+            _ => unreachable!("pending text is whitespace only"),
+        });
+    }
+    marked
+}

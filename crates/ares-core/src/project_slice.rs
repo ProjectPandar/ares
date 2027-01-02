@@ -248,7 +248,9 @@ fn slice_plate_to_sink(
     // (`Fill.cpp:199-200`).
     group_fills::reset_rand_state();
     context.check_canceled()?;
-    let walls = prepare(sliced_plate.as_deref_mut(), context)?;
+    let cancel = context.cancel_token();
+    let walls =
+        crate::project::with_load_cancel(cancel, || prepare(sliced_plate.as_deref_mut(), context))?;
     context.check_canceled()?;
     if archive.is_some()
         && context.uses_plugin_step(crate::plugin::SlicingPipelineStep::GCodePostProcess)
@@ -287,6 +289,8 @@ fn slice_plate_to_sink(
     let top_surfaces = top_surfaces::extract(&prepared.predecessor.predecessor.predecessor);
     let mut filled = fill_entities::prepare(prepared, context)?;
     context.check_canceled()?;
+    let curled_lines = curl_estimation::estimate(&filled, context.cancel_ref())?;
+    context.check_canceled()?;
     contour_z::prepare(&mut filled, context)?;
     context.check_canceled()?;
     contour_z::observe(&filled, context)?;
@@ -298,8 +302,7 @@ fn slice_plate_to_sink(
     let islands = extrusion_islands::prepare(filled);
     let mut ordered = island_print_order::prepare(islands, top_surfaces);
     ordered.support_layers = support_layers;
-    ordered.curled_lines = curl_estimation::estimate(&ordered, context.cancel_ref())?;
-    context.check_canceled()?;
+    ordered.curled_lines = curled_lines;
     path_simplification::apply(&mut ordered, context.cancel_ref())?;
     context.check_canceled()?;
     slicedata::load::overlay(&mut ordered, context)?;

@@ -29,8 +29,10 @@ The official v2.5.5 probe (`tools/chain-probe/export-stl.cpp`, source pin
 `Slic3r::store_drc` and runs it through the extracted export dispatch. The
 Playwright oracle compares the browser bytes with the probe bytes for
 `one-part`, `several-parts`, `several-instances` and `negative-volume`
-(merged mesh, Boolean notice) at `drc_bits` 0, 8 and 30, for File all-one and
-DRCs ZIP, and for object-one, multi-selection one and multi-selection DRCs.
+(merged mesh, Boolean notice) at `drc_bits` 0, 8 and 24, for File all-one and
+DRCs ZIP, and for object-one, multi-selection one and multi-selection DRCs. The
+upper limit 30 is compared for `one-part` only: there the original's encoder
+needs 3.4 GB of memory, and 21 GB for `several-parts`.
 All compared files are byte-identical; the negative-part notice matches.
 Evidence: `target/web-e2e/file-drc-export/{file,selection}-official.json`.
 

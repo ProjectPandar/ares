@@ -84,6 +84,7 @@ async fn slice_with_profiles_processed_populates_custom_gcode_overview() {
         &catalog,
         r#"{"from_project":true}"#.into(),
         r#"{"plate":1,"seed":0}"#.into(),
+        None,
     )
     .expect("profile slice should succeed");
     let profile_overview = via_profiles

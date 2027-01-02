@@ -38,7 +38,8 @@ let snapshots: Snapshot[] = [];
 let active = 0;
 /** The saved stack position (`UndoRedo::Stack::m_saved_snapshot_time`); null = unknown/modified. */
 let savedIndex: number | null = 0;
-let restoring = false;
+/** The snapshot an undo or redo asked the engine for; the page shows it when the reply arrives. */
+let loading: Snapshot | null = null;
 /** Index of the first GizmoAction snapshot since the tool opened, or null. */
 let gizmoFloor: number | null = null;
 let currentGizmo: GizmoId = null;
@@ -70,7 +71,7 @@ useApp.subscribe(({ plater }, previous) => {
   active = 0;
   // A new plater from load_project becomes clean explicitly; imports stay changed.
   savedIndex = plater ? null : 0;
-  restoring = false;
+  loading = null;
   gizmoFloor = null;
   currentGizmo = null;
   previousGizmo = undefined;
@@ -78,6 +79,7 @@ useApp.subscribe(({ plater }, previous) => {
   changed();
 });
 
+/** The state the engine saves now: after a load on its way, otherwise the shown one. */
 function capture(name?: string, gizmoAction = false): Snapshot {
   const {
     plater,
@@ -89,9 +91,7 @@ function capture(name?: string, gizmoAction = false): Snapshot {
     layerRangeSelection,
     layerRangeHint,
   } = useApp.getState();
-  return {
-    id: plater!.takeSnapshot(),
-    name,
+  const state = loading ?? {
     currentPlate,
     selectedObject,
     selectedInstance,
@@ -100,14 +100,14 @@ function capture(name?: string, gizmoAction = false): Snapshot {
     layerRangeSelection,
     layerRangeHint,
     scene: scene!,
-    gizmoAction,
     gizmo: currentGizmo,
   };
+  return { ...state, id: plater!.takeSnapshot(), name, gizmoAction };
 }
 
 function captureEntering(name?: string): Snapshot {
   const snapshot = capture(name);
-  snapshot.gizmo = previousGizmo !== undefined ? previousGizmo : currentGizmo;
+  if (previousGizmo !== undefined) snapshot.gizmo = previousGizmo;
   previousGizmo = undefined;
   return snapshot;
 }
@@ -192,10 +192,10 @@ export async function leaveGizmo() {
   if (dropped.length && plater) await plater.dropSnapshots(dropped.map(({ id }) => id));
 }
 
-/** Undo and redo wait for a running arrange (`undo_redo_blocked_by_job`), restore, and slice. */
+/** Undo and redo wait for a running arrange (`undo_redo_blocked_by_job`) and slice. */
 function blocked() {
   const { plater, arranging, slice } = useApp.getState();
-  return !plater || restoring || arranging || slice.status === "slicing";
+  return !plater || arranging || slice.status === "slicing";
 }
 
 const before = (index: number) => {
@@ -220,15 +220,14 @@ export async function undo() {
   if (active === snapshots.length && active === gizmoFloor) return;
   const target = before(active);
   if (target < 0) return;
-  const pushed = active === snapshots.length;
-  if (pushed) snapshots.push(capture());
+  const pushed = active === snapshots.length ? capture() : null;
+  if (pushed) snapshots.push(pushed);
   try {
     await load(plater, target);
   } catch (error) {
     if (pushed && useApp.getState().plater === plater) {
-      const extra = snapshots.pop();
-      if (extra) void plater.dropSnapshots([extra.id]);
-      changed();
+      snapshots = snapshots.filter((snapshot) => snapshot !== pushed);
+      void plater.dropSnapshots([pushed.id]);
     }
     throw error;
   }
@@ -253,39 +252,41 @@ export async function discardSnapshot() {
   await plater.dropSnapshots([snapshot.id]);
 }
 
+/**
+ * Shows the snapshot at `index`. The engine answers in order, so the stack moves with the request: the next undo, redo
+ * or edit does not wait for the reply, and only the last requested load is shown.
+ */
 async function load(plater: NonNullable<ReturnType<typeof useApp.getState>["plater"]>, index: number) {
-  const {
-    id,
-    currentPlate,
-    selectedObject,
-    selectedInstance,
-    filamentSelection,
-    selectionMode,
-    layerRangeSelection,
-    layerRangeHint,
-    scene,
-    gizmo,
-  } = snapshots[index];
-  restoring = true;
+  const snapshot = snapshots[index];
+  const [previous, tool] = [active, currentGizmo];
+  loading = snapshot;
+  active = index;
+  changed();
   try {
-    const layout = await plater.loadSnapshot(id);
-    if (useApp.getState().plater !== plater) return;
-    active = index;
-    setSelectionMode(selectionMode);
+    const layout = await plater.loadSnapshot(snapshot.id);
+    if (loading !== snapshot) return;
+    loading = null;
+    setSelectionMode(snapshot.selectionMode);
     useApp.setState({
-      selectedObject,
-      selectedInstance,
-      filamentSelection,
-      layerRangeSelection,
-      layerRangeHint,
+      selectedObject: snapshot.selectedObject,
+      selectedInstance: snapshot.selectedInstance,
+      filamentSelection: snapshot.filamentSelection,
+      layerRangeSelection: snapshot.layerRangeSelection,
+      layerRangeHint: snapshot.layerRangeHint,
       spiralVasePrompt: null,
     });
-    applyLayout(layout, currentPlate, scene.objects, scene);
+    applyLayout(layout, snapshot.currentPlate, snapshot.scene.objects, snapshot.scene);
     restoredGizmo = undefined;
-    if (restoreGizmo?.(gizmo)) restoredGizmo = gizmo;
+    // A tool opened or closed after the request stays as it is.
+    if (currentGizmo === tool && restoreGizmo?.(snapshot.gizmo)) restoredGizmo = snapshot.gizmo;
     changed();
     await refreshCutPlane();
-  } finally {
-    if (useApp.getState().plater === plater) restoring = false;
+  } catch (error) {
+    if (loading === snapshot) {
+      loading = null;
+      active = previous;
+      changed();
+    }
+    throw error;
   }
 }

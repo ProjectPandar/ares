@@ -30,12 +30,24 @@ const IRREGULAR_TETRAHEDRON: &[u8] =
     include_bytes!("../../../../tests/parity/irregular-tetrahedron.stl");
 const NON_SYMMETRIC_WEDGE: &[u8] =
     include_bytes!("../../../../tests/parity/non-symmetric-wedge.stl");
+const UNKNOWN_ELEMENTS: &[u8] =
+    include_bytes!("../../../../tests/parity/cli-info/unknown-elements.3mf");
 
 #[test]
 fn cli_info_reports_shared_mesh_components_placement() {
     compare_info(
         "shared-mesh-components",
         &[("shared-mesh-components.3mf", SHARED_MESH_COMPONENTS)],
+    );
+}
+
+/// Every known element of the main and the sub model stands inside a `<group>`, which no handler
+/// knows (`bbs_3mf.cpp:3556-3596, 6009-6048`).
+#[test]
+fn cli_info_reads_models_inside_unknown_elements() {
+    compare_info(
+        "unknown-elements",
+        &[("unknown-elements.3mf", UNKNOWN_ELEMENTS)],
     );
 }
 

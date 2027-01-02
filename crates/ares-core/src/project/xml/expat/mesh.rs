@@ -11,6 +11,7 @@ pub(super) enum Element {
         paint_fuzzy_skin: Option<TriangleCodes>,
         paint_seam: Option<TriangleCodes>,
         face_property: Option<Box<str>>,
+        unread_paint: bool,
     },
 }
 
@@ -31,6 +32,7 @@ impl Element {
             paint_fuzzy_skin: None,
             paint_seam: None,
             face_property: None,
+            unread_paint: false,
         }
     }
 
@@ -49,6 +51,7 @@ impl Element {
                 paint_fuzzy_skin,
                 paint_seam,
                 face_property,
+                unread_paint,
             } => match name {
                 b"v1" => indices[0] = attribute_int(Some(value)) as u32,
                 b"v2" => indices[1] = attribute_int(Some(value)) as u32,
@@ -58,7 +61,7 @@ impl Element {
                 b"paint_fuzzy_skin" => *paint_fuzzy_skin = Some(TriangleCodes::parse(value)?),
                 b"paint_seam" => *paint_seam = Some(TriangleCodes::parse(value)?),
                 b"face_property" => *face_property = Some(Box::from(value)),
-                _ => {}
+                _ => *unread_paint |= name.starts_with(b"paint_") && !value.is_empty(),
             },
         }
         Ok(())
@@ -74,6 +77,7 @@ impl Element {
                 paint_fuzzy_skin,
                 paint_seam,
                 face_property,
+                unread_paint,
             } => {
                 let index = mesh.triangles.triangles.len() as u32;
                 mesh.triangles.triangles.push(indices);
@@ -92,6 +96,7 @@ impl Element {
                 if let Some(property) = face_property {
                     mesh.face_properties.push((index, property));
                 }
+                mesh.unread_paint |= unread_paint;
             }
         }
     }

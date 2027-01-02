@@ -335,6 +335,8 @@ test("svg from surface field moves the SVG and saves and reopens", async ({ page
     .not.toBe(beforeVolume.matrix[14]);
   const saved = `${work}saved.3mf`;
   await saveProject(page, saved);
+  // The star's centre lies beside the cube, so the surface has no distance to it: the window keeps the typed one.
+  await expect(fromSurface).toHaveValue("-4");
   await openApp(page);
   await importProject(page, "saved.3mf", new Uint8Array(readFileSync(saved)));
   const toggle = objectList(page).getByRole("button", { name: "Toggle parts" }).first();
@@ -348,4 +350,17 @@ test("svg from surface field moves the SVG and saves and reopens", async ({ page
   const capture = `${work}browser.gcode`;
   await sliceAndExport(page, capture);
   expectNativeSlice(capture, saved);
+});
+
+test("svg distance typed with Enter is one undo step", async ({ page }) => {
+  test.setTimeout(600_000);
+  await openPrism(page);
+  await addSvgPart(page, "Add Part", "star.svg", STAR);
+  const height = async () =>
+    (await uiProbe(page)).objects[0].volumes.find(({ name }) => name !== "cube10.stl")!.matrix[14];
+  const before = await height();
+  await commitNumber(panel(page).getByLabel("From surface", { exact: true }), "-4");
+  await expect.poll(height).toBeCloseTo(before - 4, 5);
+  await page.keyboard.press("Control+z");
+  await expect.poll(height).toBe(before);
 });

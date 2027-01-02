@@ -26,6 +26,8 @@ import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 import type { WorkerRequestHead } from "./protocolCatalog.js";
 import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
 import type { TextureImportRepairDecision, TextureImportResource } from "./textureImportProtocol.js";
+import type { SliceHandOver } from "./sliceHandover.js";
+
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type {
@@ -327,6 +329,7 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "platerSlice";
+      cancel?: SharedArrayBuffer;
       sessionId: number;
       plate: number | undefined;
       overrides: string;
@@ -335,6 +338,42 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "platerSliceWithProfiles";
+      cancel?: SharedArrayBuffer;
+      sessionId: number;
+      plate: number | undefined;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | { id: number; kind: "platerSourceFilename"; sessionId: number }
+  | {
+      id: number;
+      kind: "platerSelectionCatalogJson";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+    }
+  | { id: number; kind: "platerEnableSliceHandOver"; sessionId: number }
+  | {
+      id: number;
+      kind: "platerAcceptSliceHandOver";
+      sessionId: number;
+      plate: number;
+      handover: SliceHandOver;
+    }
+  | {
+      id: number;
+      kind: "platerSliceHandOver";
+      cancel?: SharedArrayBuffer;
+      sessionId: number;
+      plate: number | undefined;
+      overrides: string;
+      allowMixTemp?: boolean;
+    }
+  | {
+      id: number;
+      kind: "platerSliceWithProfilesHandOver";
+      cancel?: SharedArrayBuffer;
       sessionId: number;
       plate: number | undefined;
       catalog: string | number;

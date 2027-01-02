@@ -4,9 +4,11 @@ import { cutFrame, useCutPlane } from "../state/cutPlane";
 import { cutObject, cutObjectToParts, cutObjectWithConnectors, cutObjectWithGroove } from "../state/cutOps";
 import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import { useApp } from "../state/store";
+import { lengthFromDisplay, lengthToDisplay, lengthUnit } from "../state/units";
 import { ConnectorPanel } from "./ConnectorPanel";
-import { CutWarnings } from "./CutWarnings";
+import { NumberField } from "./NumberField";
 import { SideControls } from "./CutPanelSideControls";
+import { CutWarnings } from "./CutWarnings";
 import "./cutPanel.css";
 
 /**
@@ -70,29 +72,18 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     action().catch((failure: Error) => setError(failure.message));
   };
   const useInches = useApp((state) => state.useInches);
-  const scale = useInches ? 25.4 : 1;
   const number = (label: string, value: number, apply: (next: number) => Promise<void>) => {
-    const length = !label.includes("angle") && label !== "Dovetail count" && !label.startsWith("Cut rotation");
-    const shown = length ? (useInches ? (value / scale).toFixed(2) : value) : value;
+    const unit = label.endsWith("angle") ? "°" : label === "Dovetail count" ? undefined : lengthUnit(useInches);
+    const inches = unit === "in";
     return (
-      <label className="cut-field">
-        <span>{label}</span>
-        <input
-          type="number"
-          className="option-field"
-          aria-label={label}
-          step="0.01"
-          value={Number.isFinite(value) ? shown : ""}
-          disabled={busy || !plane}
-          onChange={(event) => {
-            const next = Number(event.target.value);
-            if (event.target.value !== "" && Number.isFinite(next)) edit(() => apply(length ? next * scale : next));
-          }}
-        />
-        <span className="cut-unit">
-          {label.startsWith("Cut rotation") || label.includes("angle") ? "°" : length ? (useInches ? "in" : "mm") : ""}
-        </span>
-      </label>
+      <NumberField
+        label={label}
+        value={lengthToDisplay(value, inches)}
+        step={0.01}
+        disabled={busy || !plane}
+        unit={unit}
+        onChange={(next) => edit(() => apply(lengthFromDisplay(next, inches)))}
+      />
     );
   };
   const atInitial =
@@ -259,12 +250,14 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
             {plane && !grooveMode && (
               <>
                 <div className="cut-size">
+                  <span>Size</span>
                   <span>
-                    Size:{" "}
                     {[0, 1, 2]
-                      .map((axis) => ((plane.boundsMax[axis] - plane.boundsMin[axis]) / scale).toFixed(2))
+                      .map((axis) =>
+                        lengthToDisplay(plane.boundsMax[axis] - plane.boundsMin[axis], useInches).toFixed(2),
+                      )
                       .join(" x ")}{" "}
-                    {useInches ? "in" : "mm"}
+                    {lengthUnit(useInches)}
                   </span>
                 </div>
                 {number("Cut position", plane.center[2], (value) =>

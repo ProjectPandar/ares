@@ -10,11 +10,12 @@ const streamingSpec = /\/gcodeProcessorStreaming\.spec\.ts$/;
 // a page that imports one from its dist: one at a time, so no pack empties a dist another spec is
 // reading. A new spec that packs a package or builds a page from one belongs here.
 const packageSpecs =
-  /\/(package|profiles|configRoundTrip|ksrProject|platerSession|platerSplitUi|platerCutUi|platerCutConnectors|platerPartsAlignUi|platerFillBedUi|planarCut|planarCutConnectorList|planarCutDovetail(?:Grooves)?|planarCutDowel|planarCutDowelRotation|planarCutDowelSave|planarCutHorizontalDowelShapes|planarCutPathConflict|planarCutPlug|planarCutPlugRotation|planarCutPlugSave|planarCutPlugSnap|planarCutSnap|planarCutSnapRotation|planarCutSnapSave|planarCutTiltedConnectorList|planarCutTiltedDowel|planarCutTiltedPlug|planarCutTiltedSnap|planarCutTiltedMixedPlugSnap|profileSlice|pluginAttachment)\.spec\.ts$/;
+  /\/(package|profiles|configRoundTrip|ksrProject|platerSession|platerSplitUi|platerCutUi|platerCutConnectors|platerPartsAlignUi|platerFillBedUi|planarCut|planarCutConnectorList|planarCutDovetail(?:Grooves)?|planarCutDowel|planarCutDowelRotation|planarCutDowelSave|planarCutHorizontalDowelShapes|planarCutPathConflict|planarCutPlug|planarCutPlugRotation|planarCutPlugSave|planarCutPlugSnap|planarCutSnap|planarCutSnapRotation|planarCutSnapSave|planarCutTiltedConnectorList|planarCutTiltedDowel|planarCutTiltedPlug|planarCutTiltedSnap|planarCutTiltedMixedPlugSnap|profileSlice|pluginAttachment|slicePool)\.spec\.ts$/;
 const desktop = {
   browserName: "chromium" as const,
   viewport: { width: 1600, height: 900 },
-  launchOptions: chromium,
+  // Chrome reads and suggests file names in the locale's encoding, and the CI image runs with LC_ALL=C.
+  launchOptions: { ...chromium, env: { ...process.env, LC_ALL: "C.UTF-8" } },
 };
 
 export default defineConfig({

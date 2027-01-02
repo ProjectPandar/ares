@@ -27,14 +27,14 @@ mod preset_normalization;
 mod project_preset_warning;
 mod project_refresh;
 mod project_selection;
-pub(crate) use project_preset_warning::validate_project_presets;
+pub(crate) use project_preset_warning::project_preset_warning;
 pub use project_preset_warning::{ProjectPresetWarning, ProjectPresetWarningKind};
 pub(crate) use project_refresh::{
     OpenedSelection, ProjectPresetPolicy, ProjectPresetRefresh, RetainedConnectionFields,
     SystemNames, apply_retained_preset_defaults, filament_definition_default_value,
     filament_preset_default_value, full_config_value, is_connection_option, is_filament_dev_key,
-    loaded_filament_ordinary_values, preset_owns_option, select_imported_project_presets,
-    set_filament_dev_options,
+    is_filament_override_placeholder, loaded_filament_ordinary_values, preset_owns_option,
+    select_imported_project_presets, set_filament_dev_options,
 };
 pub use project_selection::{
     CloneFilamentPresetsRequest, CloneFilamentPresetsResult, ClonePresetsResult,
@@ -60,8 +60,9 @@ pub use project_selection::{
     update_custom_filaments,
 };
 pub(crate) use project_selection::{
-    FullFffGroups, loaded_catalog, number_filament_columns, project_embedded_presets,
+    FullFffGroups, number_filament_columns, project_embedded_presets,
 };
+
 mod filament_slots;
 pub use filament_slots::{FilamentSlotState, MixedSlots};
 mod fragment;
@@ -73,6 +74,7 @@ pub(crate) fn window_ams_counts() -> [String; 2] {
 }
 
 pub use catalog::LoadedPresetSources;
+pub(crate) use catalog::SelectionInput;
 pub use catalog::{
     CurrentPrinter, GuideFilament, GuideModel, InstalledPrinters, PresetCatalogHandle,
     PresetInheritanceSource, PresetValues, PrinterModelInfo, SelectablePrinter,

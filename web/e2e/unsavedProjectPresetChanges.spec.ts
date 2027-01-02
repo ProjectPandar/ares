@@ -70,6 +70,13 @@ async function openEmptyProject(page: Page) {
   await (await chooser).setFiles(EMPTY);
 }
 
+/** The project's presets are not those of an installed printer, which its opening asks to confirm. */
+async function confirmPresets(page: Page) {
+  const question = page.getByRole("dialog", { name: "Customized Preset", exact: true });
+  await question.getByRole("button", { name: "OK", exact: true }).click({ timeout: 60_000 });
+  await expect(question).toHaveCount(0);
+}
+
 test("new project Transfer keeps a ticked value and reverts an unticked value", async ({ page }) => {
   await setup(page);
   const baselineLayer = await layerHeight(page).inputValue();
@@ -111,6 +118,7 @@ test("new project Discard resets changed preset values and owns a remembered Dis
   expect(await filamentDensity(page)).toBe(baselineDensity);
   await editBoth(page);
   await openEmptyProject(page);
+  await confirmPresets(page);
   await expect(projectDialog(page, "Load project")).toHaveCount(0);
   await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.2");
@@ -158,6 +166,7 @@ test("open project with changed presets and an empty plate cancels or discards",
   await openEmptyProject(page);
   await projectDialog(page, "Load project").getByRole("button", { name: "Discard", exact: true }).click();
   await expect(projectDialog(page, "Load project")).toHaveCount(0);
+  await confirmPresets(page);
   await expect(page.getByText(/saved-empty\.3mf/).first()).toBeVisible({ timeout: 60_000 });
   await expect(layerHeight(page)).toHaveValue("0.2");
 });
