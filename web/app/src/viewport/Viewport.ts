@@ -1124,16 +1124,17 @@ export class Viewport {
   /** Hides everything below the bed while an editing tool is open (`GLGizmosCommon.cpp:160-162`). */
   setEditedClip(enabled: boolean) {
     if (this.#editedClip === enabled) return;
+    // three.js keeps normal·p + constant >= 0: z >= -0.001 (`GLGizmosCommon.cpp:160`).
     this.#editedClip = enabled;
-    this.#modelMaterials.setClippingPlane(enabled ? new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.001) : null, "bed");
+    this.#modelMaterials.setClippingPlane(enabled ? new THREE.Plane(new THREE.Vector3(0, 0, 1), 0.001) : null, "bed");
     this.#sinkingContours.visible = !enabled;
     this.render();
   }
   /** Draws the 0.4 mm bed outline of the edited copy while a painting tool is open; null empties it. */
   setEditedOutline(entries: readonly SinkingContourEntry[] | null) {
     const colour = (entry: SinkingContourEntry) => {
-      const volume = this.#loadedScene?.objects[entry.object]?.volumes[entry.volume];
-      return volume ? this.#modelMaterials.editedOutlineColour(volume.type) : 0xcc4d00;
+      const volume = this.#loadedScene!.objects[entry.object]!.volumes[entry.volume]!;
+      return this.#modelMaterials.editedOutlineColour(volume.type);
     };
     if (this.#editedOutline.set(entries, colour)) this.render();
   }

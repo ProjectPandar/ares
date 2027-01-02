@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
@@ -8,6 +8,7 @@ import { importAppFixture, openApp } from "./platerOpsOracle";
 import { shownTab } from "./shownTab";
 
 const cube = fileURLToPath(new URL("../../tests/parity/stl-loaded-filament-ids-tower/cube20.stl", import.meta.url));
+const artifacts = fileURLToPath(new URL("../../target/web-e2e/edited-object/", import.meta.url));
 const prism = fileURLToPath(new URL("../../tests/parity/planar-cut/cut-prism.3mf", import.meta.url));
 function blackPrism() {
   const entries = unzipSync(readFileSync(prism));
@@ -129,33 +130,20 @@ test("A sunk object loses its below-bed geometry while a tool is open and keeps 
     .click();
   await expect(page.getByRole("region", { name: "Support Painting", exact: true })).toBeVisible();
   await expect.poll(async () => same(await pixel(page, below), bg)).toBe(true);
+  mkdirSync(artifacts, { recursive: true });
   const above = await pixel(page, [125, 115, 9]);
   expect(Math.max(...above) - Math.min(...above) < 8 && Math.max(...above) > 120).toBe(true);
+  await page.screenshot({ path: `${artifacts}sunk-support-painting-front.png` });
   await setView(page, "Top");
-  const hasCanvasColour = (mode: "orange" | "white") =>
-    viewport(page)
-      .locator("canvas")
-      .evaluate((node, kind) => {
-        const copy = document.createElement("canvas");
-        copy.width = (node as HTMLCanvasElement).width;
-        copy.height = (node as HTMLCanvasElement).height;
-        copy.getContext("2d")!.drawImage(node as HTMLCanvasElement, 0, 0);
-        const data = copy.getContext("2d")!.getImageData(0, 0, copy.width, copy.height).data;
-        for (let i = 0; i < data.length; i += 4) {
-          const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-          if (
-            kind === "orange" ? r > 120 && b < 0.25 * r && g > 0.25 * r && g < 0.75 * r : r > 235 && g > 235 && b > 235
-          ) {
-            return true;
-          }
-        }
-        return false;
-      }, mode);
-  await expect.poll(async () => hasCanvasColour("orange")).toBe(true);
+  await page.getByTestId("view-toolbar").getByRole("button", { name: "Fit to objects" }).click();
+  const ring = () => pixel(page, [135.2, 125, 0]);
+  const orange = async () => (await ring()).every((value, index) => Math.abs(value - [204, 77, 0][index]!) < 12);
+  await expect.poll(orange).toBe(true);
+  await page.screenshot({ path: `${artifacts}sunk-support-painting-top.png` });
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
   await expect(panel(page)).toBeVisible();
-  await expect.poll(async () => hasCanvasColour("orange")).toBe(false);
+  await expect.poll(orange).toBe(false);
   await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect.poll(async () => hasCanvasColour("white")).toBe(true);
+  await expect(viewport(page)).toHaveAttribute("data-sinking-contours", "1");
 });

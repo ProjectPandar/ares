@@ -37,3 +37,5 @@ While an edited tool is open, support painting, seam painting, fuzzy skin and Cu
 Below the bed the edited tool sets clipping plane 0 to `ClippingPlane(UnitZ(), -SINKING_Z_THRESHOLD)` and plane 1 to the opposite far plane (`GLGizmosCommon.cpp:160-162`), so nothing below the bed is drawn; the cut of that part is drawn as an outline only, 0.4 mm wide, without a filled cap (`GLGizmosCommon.cpp:167-180`).
 
 Merge note: `PAINTING_TOOLS` in `web/app/src/viewport/gizmos.ts` is the single list of the painting tools (currently support, seam, fuzzy, colour); W33's relief tool (`GLGizmoTextureDisplacement.cpp:846`) is the fifth and is added there at the merge. The tool section slider's limiting plane for the bed outline (`ObjectClipper`, `clipper->set_limiting_plane`) is deferred until the painting tools get the section slider.
+
+In W39's assembly view there is no bed clip and no bed outline (`InstancesHider::on_update`, `z_min = max` for `CanvasAssembleView`).

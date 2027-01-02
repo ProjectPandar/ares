@@ -854,8 +854,8 @@ export function ViewportView({
         : null,
       editedColour,
     );
-    viewport.setEditedClip(editedTool && editedObject !== null && gizmo !== "assemble");
-  }, [viewport, editedTool, editedObject, editedInstance, editedColour, editedIndex, gizmo]);
+    viewport.setEditedClip(editedTool && editedObject !== null);
+  }, [viewport, editedTool, editedObject, editedInstance, editedColour, editedIndex]);
   const outlineTool =
     gizmo !== null && PAINTING_TOOLS.has(gizmo as typeof PAINTING_TOOLS extends Set<infer T> ? T : never);
   useEffect(() => {

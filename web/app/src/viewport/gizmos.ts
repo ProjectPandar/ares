@@ -14,8 +14,6 @@ import { buildMoveGizmo } from "./moveGizmo";
 import { buildScaleGizmo, type ScaleHit } from "./scaleGizmo";
 
 /** GLGizmosManager's Move (M), Rotate (R), Scale (S), Flatten (F), Cut (C), Support Painting (L), Color Painting (N), Brim Ears (E), Seam Painting (P), Fuzzy Skin (H), Measure (U), Assemble (Y) and Emboss (T) gizmos. */
-export const PAINTING_TOOLS = new Set(["supportPainting", "seamPainting", "fuzzyPainting", "mmuSegmentation"] as const);
-
 export type GizmoMode =
   | "move"
   | "rotate"
@@ -32,6 +30,14 @@ export type GizmoMode =
   | "assemble"
   | "emboss"
   | "svg";
+
+/** The tools that draw the edited copy's bed outline (`render_cut`: GLGizmoFdmSupports.cpp:179, GLGizmoFuzzySkin.cpp:112, GLGizmoMmuSegmentation.cpp:201, GLGizmoSeam.cpp:96). */
+export const PAINTING_TOOLS: ReadonlySet<GizmoMode> = new Set([
+  "supportPainting",
+  "seamPainting",
+  "fuzzyPainting",
+  "mmuSegmentation",
+]);
 
 /** A press on a gizmo: a move arrow, a rotate ring, or a scale grabber. */
 export type GizmoHit =
