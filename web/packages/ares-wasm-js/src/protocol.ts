@@ -31,7 +31,7 @@ import type { PlaterMeshBooleanRequest } from "./meshBooleanProtocol.js";
 import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 import type { WorkerRequestHead } from "./protocolCatalog.js";
 import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
-
+import type { TextureImportRepairDecision, TextureImportResource } from "./textureImportProtocol.js";
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type {
@@ -55,6 +55,39 @@ export type { DropEdit } from "./dropProtocol.js";
 export type { PlaterEdit } from "./protocolEdits.js";
 export type WorkerRequest =
   | WorkerRequestHead
+  | {
+      id: number;
+      kind: "textureImportLoad";
+      handleId: number;
+      input: Uint8Array;
+      filename: string;
+      resources: readonly TextureImportResource[];
+    }
+  | {
+      id: number;
+      kind: "textureImportCompute";
+      handleId: number;
+      targetColors: number;
+      smoothLevel: number;
+      repairDecision: TextureImportRepairDecision;
+      cancel?: Int32Array;
+    }
+  | { id: number; kind: "textureImportMatch"; handleId: number; existing: string; autoMerge: boolean }
+  | { id: number; kind: "textureImportRetarget"; handleId: number; cluster: number; filament: number }
+  | {
+      id: number;
+      kind: "textureImportPreview";
+      handleId: number;
+      previewKind: "original" | "painted";
+    }
+  | { id: number; kind: "textureImportClose"; handleId: number }
+  | {
+      id: number;
+      kind: "platerApplyTexturedImport";
+      sessionId: number;
+      object: number;
+      textureHandle: number;
+    }
   | TemperatureCalibrationRequest
   | PressureAdvanceCalibrationRequest
   | { id: number; kind: "bedShapeCreate"; points: string; texture: string; model: string }

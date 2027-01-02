@@ -3,6 +3,7 @@ import type { CutArgs, CutEdit } from "./protocol.js";
 import type { FixModelResult, ObjectInfoResult, ObjectInfoSelection, PlaterFixModelEdit } from "./fixModelProtocol.js";
 import type { MeshBooleanResult, PlaterMeshBooleanEdit } from "./meshBooleanProtocol.js";
 import type { FilamentSlotEdit } from "./filamentSlots.js";
+import { applyTexturedImportRequest, type AppliedTexturedImport } from "./textureImportClient.js";
 import type { ProjectRuleFacts, RuleFilamentSlotFacts, RuleSceneFacts } from "./configRules.js";
 import type { DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
 import type { PlaterSessionHandle } from "./platerSessionHandle.js";
@@ -186,6 +187,12 @@ export class PlaterSession extends PlaterPrimitiveMethods {
       keepLower: options.keepLower,
       keepPaint: options.keepPaint,
     });
+  }
+
+  applyTexturedImport(object: number, textureHandle: number): Promise<AppliedTexturedImport> {
+    return this.request(
+      applyTexturedImportRequest(this.sessionId, object, textureHandle),
+    ) as Promise<AppliedTexturedImport>;
   }
 
   editFilamentSlots(edit: FilamentSlotEdit): Promise<PlaterLayout> {

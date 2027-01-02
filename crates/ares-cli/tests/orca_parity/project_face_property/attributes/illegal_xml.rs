@@ -201,7 +201,7 @@ fn run(bin: &Path, base: &Path, side: &str) -> (Option<i32>, bool) {
     fs::create_dir_all(&cwd).unwrap();
     let tmp = cwd.join("tmp");
     fs::create_dir_all(&tmp).unwrap();
-    let app = cwd.join("app");
+    let app = crate::orca_job_appdir::job_appdir(cwd.join("app"));
     fs::create_dir_all(&app).unwrap();
     fs::copy(base.join("input.3mf"), cwd.join("input.3mf")).unwrap();
     let output = Command::new(bin)

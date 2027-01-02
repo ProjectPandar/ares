@@ -83,6 +83,7 @@ fn read_object(
             );
             Ok((vec![object], colors_dropped, false))
         }
+        ModelFileFormat::Glb => Ok((vec![glb::read_glb_object(bytes, leaf)?], false, false)),
         ModelFileFormat::Drc => {
             let volume = crate::project::drc::read(bytes, leaf).map_err(|_| failed())?;
             let object = ProjectObject::new(
@@ -252,12 +253,13 @@ pub(crate) fn read(filename: &str, bytes: &[u8]) -> Result<LoadedModelFile, Slic
         unit_hint,
         multipart,
         colors_dropped,
-        must_not_center: format == ModelFileFormat::Amf,
+        must_not_center: matches!(format, ModelFileFormat::Amf),
     };
     Ok(LoadedModelFile { project, info })
 }
 
 mod finish;
+mod glb;
 mod too_large;
 mod transform;
 pub(crate) use finish::{finish, prepare_raw};

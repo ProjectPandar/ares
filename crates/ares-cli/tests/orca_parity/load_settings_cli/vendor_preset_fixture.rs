@@ -107,7 +107,7 @@ fn compare_selection(
     }
     let home = root.join("home");
     let tmp = root.join("tmp");
-    let appdir = root.join("native-appdir");
+    let appdir = crate::orca_job_appdir::job_appdir(root.join("native-appdir"));
     let envs = [
         ("HOME", home.to_str().unwrap()),
         ("XDG_CONFIG_HOME", home.to_str().unwrap()),

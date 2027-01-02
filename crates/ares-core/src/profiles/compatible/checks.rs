@@ -30,7 +30,12 @@ pub(super) fn active_printer(
     Ok(ActivePrinter {
         name,
         is_system: !catalog.is_user_scope(position) && !catalog.is_default(position),
-        inherits: catalog.leaf_inherits(position),
+        // PresetBundle.cpp:8769 loads vendor presets with `load_inherits_to_config = false`,
+        // so a system preset's `inherits` option is empty (`Preset::inherits`, Preset.hpp:358).
+        inherits: catalog
+            .is_user_scope(position)
+            .then(|| catalog.leaf_inherits(position))
+            .flatten(),
         config,
     })
 }
@@ -81,7 +86,7 @@ pub(in crate::profiles) fn raw_expression_config(
 ) -> Config {
     let mut config = Config::default();
     for (key, value) in raw.entries() {
-        if let Some(value) = expression_value(value) {
+        if let Some(value) = expression_value(key, value) {
             config.insert(key.clone(), value);
         }
     }
@@ -167,7 +172,7 @@ impl Candidate {
 /// same-alias preset in a concrete vendor.
 pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<String>> {
     let mut by_alias: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for position in catalog.selectable_positions(ProfileKind::Filament) {
+    for &position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
             continue;
         };
@@ -185,7 +190,7 @@ pub(super) fn library_exclusions(catalog: &Catalog) -> BTreeMap<usize, BTreeSet<
         }
     }
     let mut excluded: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
-    for position in catalog.selectable_positions(ProfileKind::Filament) {
+    for &position in catalog.selectable_positions(ProfileKind::Filament) {
         let Ok(candidate) = Candidate::load(catalog, position) else {
             continue;
         };
@@ -300,11 +305,19 @@ const fn kind_name(kind: ProfileKind) -> &'static str {
 }
 
 /// The active preset's merged fields as an expression `Config`.
+/// `Preset::config` starts from the default preset (`PresetBundle.cpp:4885-4927`),
+/// so a key no chain member sets evaluates to its registered default.
 pub(super) fn expression_config(catalog: &Catalog, position: usize) -> Result<Config, SliceError> {
+    let kind = ProfileKind::parse(&catalog.document(position).kind)?;
     let mut config = Config::default();
+    for (key, value) in crate::profiles::project_refresh::default_preset_fields_ref(kind)? {
+        if let Some(value) = expression_value(key, value) {
+            config.insert(key.clone(), value);
+        }
+    }
     for member in catalog.chain_positions(position)? {
         for (key, value) in catalog.document(member).values() {
-            if let Some(value) = expression_value(&value) {
+            if let Some(value) = expression_value(&key, &value) {
                 config.insert(key, value);
             }
         }
@@ -312,7 +325,11 @@ pub(super) fn expression_config(catalog: &Catalog, position: usize) -> Result<Co
     Ok(config)
 }
 
-fn expression_value(value: &RawConfigValue) -> Option<Value> {
+fn expression_value(key: &str, value: &RawConfigValue) -> Option<Value> {
+    let kind = crate::option_definition(key).map(|definition| definition.kind);
+    if matches!(kind, Some(crate::OptionValueKind::Bool)) {
+        return bool_option_value(value).map(Value::Bool);
+    }
     match value {
         RawConfigValue::Text(text) => Some(Value::String(text.clone())),
         RawConfigValue::Number(number) => number
@@ -321,9 +338,31 @@ fn expression_value(value: &RawConfigValue) -> Option<Value> {
             .or_else(|| number.as_f64().map(Value::Number)),
         RawConfigValue::Flag(flag) => Some(Value::OptionBool(*flag)),
         RawConfigValue::List(values) => Some(Value::List(
-            values.iter().filter_map(expression_value).collect(),
+            values
+                .iter()
+                .filter_map(|value| expression_value(key, value))
+                .collect(),
         )),
         RawConfigValue::Object(_) | RawConfigValue::Null => None,
+    }
+}
+
+/// `ConfigOptionBool::deserialize` (`Config.hpp:1927-1950`): the first comma
+/// item, trimmed; `"1"` is true and `"0"` is false, anything else leaves the
+/// option at its default.
+fn bool_option_value(value: &RawConfigValue) -> Option<bool> {
+    let first = match value {
+        RawConfigValue::Text(text) => text.split(',').next()?.trim(),
+        RawConfigValue::List(values) => match values.first()? {
+            RawConfigValue::Text(text) => text.split(',').next()?.trim(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    match first {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
     }
 }
 

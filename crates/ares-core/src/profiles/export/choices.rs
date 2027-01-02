@@ -80,7 +80,7 @@ pub(super) fn filament_groups(
     catalog: &Catalog,
 ) -> Result<Vec<(String, usize, String)>, SliceError> {
     let mut out = Vec::new();
-    for position in catalog.selectable_positions(ProfileKind::Filament) {
+    for &position in catalog.selectable_positions(ProfileKind::Filament) {
         if !catalog.is_user_preset(position) || catalog.missing_parent(position).is_some() {
             continue;
         }

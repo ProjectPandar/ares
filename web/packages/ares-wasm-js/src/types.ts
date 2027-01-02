@@ -16,7 +16,7 @@ export interface StlImportOptions {
 }
 
 /** The named model-file formats `Model::read_from_file` loads. */
-export type ModelFileFormat = "stl" | "oltp" | "obj" | "amf" | "drc";
+export type ModelFileFormat = "stl" | "oltp" | "obj" | "glb" | "amf" | "drc" | "3mf" | "step";
 
 /** The scaling answer to the "Object too small" question. */
 export type ModelUnitScale = "meters" | "inches";
@@ -514,7 +514,7 @@ export interface CalibrationPresetEdits {
 }
 
 export interface Scene {
-  format: "3mf" | "stl" | "step" | "obj" | "amf" | "drc";
+  format: "3mf" | "stl" | "step" | "obj" | "glb" | "amf" | "drc";
   objects: SceneObject[];
   plates: ScenePlate[];
   /** A plater session's tower positions (`PlaterLayout.wipeTower`) once an edit returned them. */

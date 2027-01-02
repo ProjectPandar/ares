@@ -147,7 +147,7 @@ pub(super) fn filter_with_catalog(
         .transpose()?;
     let excluded = library_exclusions(catalog);
     let mut result = FilteredPresets::default();
-    for position in catalog.selectable_positions(ProfileKind::Process) {
+    for &position in catalog.selectable_positions(ProfileKind::Process) {
         // Preset.cpp:1685-1691: an unresolvable inherits link keeps the
         // preset out of the collection, so it cannot be filtered.
         if let Some(link) = catalog.missing_parent(position) {
@@ -200,7 +200,7 @@ fn filter_filaments(
     excluded: &BTreeMap<usize, BTreeSet<String>>,
     result: &mut FilteredPresets,
 ) -> Result<(), SliceError> {
-    for position in catalog.selectable_positions(ProfileKind::Filament) {
+    for &position in catalog.selectable_positions(ProfileKind::Filament) {
         if let Some(link) = catalog.missing_parent(position) {
             push_missing_parent(&mut result.missing_parents, &link);
             continue;
