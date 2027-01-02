@@ -21,6 +21,7 @@ pub(in crate::project_slice) fn apply(
     object: &mut PostCompensationPrintObject,
     flows: &PreparedObjectFlows,
     scale: CoordinateScale,
+    cancel: &CancelToken,
 ) -> Result<(), SliceError> {
     let (post, lslices) = object.polyhole_parts_mut();
     let layer_count = post.plan.layers.len();
@@ -53,8 +54,7 @@ pub(in crate::project_slice) fn apply(
         }
     }
     let lslices_ref: &[Vec<ExPolygon>] = lslices;
-    let cancel = CancelToken::new();
-    par_for_each_mut_try(&mut layer_major, &cancel, |layer_index, regions| {
+    par_for_each_mut_try(&mut layer_major, cancel, |layer_index, regions| {
         if layer_index == 0 || layer_index + 1 >= layer_count {
             return Ok(());
         }

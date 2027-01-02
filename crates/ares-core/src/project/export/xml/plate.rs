@@ -77,10 +77,14 @@ pub(in crate::project::export) fn plate_json(
         },
         None => archive.print_sequence_by_object,
     };
+    let bed_type = match plate_setting {
+        Some(plate) => plate.json_bed_type,
+        None => archive.json_bed_type.as_ref(),
+    };
     Plate {
         bbox_all,
         bbox_objects,
-        bed_type: plate_setting.map_or(archive.json_bed_type, |plate| plate.json_bed_type),
+        bed_type,
         // OrcaSlicer.cpp:8045-8049: the plate's used-filament
         // records, in ascending processor filament id order.
         filament_colors: archive

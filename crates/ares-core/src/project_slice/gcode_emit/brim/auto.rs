@@ -69,16 +69,13 @@ pub(super) fn material_terms<'a>(names: impl IntoIterator<Item = &'a str>) -> (f
         let (current_adhesion, current_thermal) = match name {
             "FLEX" | "TPS" | "TPU" => (0.5, 1000.0),
             "PET" | "PET-CF" | "PET-GF" | "PETG" => (2.0, 100.0),
-            "PETG-CF" | "PETG-GF" => (1.0, 100.0),
-            "PA" | "PA-CF" | "PA-GF" | "PA6" | "PA6-CF" | "PA6-GF" | "PA11" | "PA11-CF"
-            | "PA11-GF" | "PA12" | "PA12-CF" | "PA12-GF" => (1.0, 100.0),
-            "ABS" | "ABS-CF" | "ABS-GF" | "ASA" | "ASA-CF" | "ASA-GF" | "ASA-AERO" | "BVOH"
-            | "CoPE" | "EVA" | "HIPS" | "PC" | "PC-ABS" | "PC-CF" | "PC-PBT" | "PCL" | "PE"
-            | "PE-CF" | "PE-GF" | "PEI-1010" | "PEI-1010-CF" | "PEI-1010-GF" | "PEI-9085"
-            | "PEI-9085-CF" | "PEI-9085-GF" | "PEEK" | "PEEK-CF" | "PEEK-GF" | "PEKK"
-            | "PEKK-CF" | "PEKK-GF" | "PES" | "PHA" | "PI" | "PLA" | "PLA-AERO" | "PLA-CF"
-            | "POM" | "PP" | "PP-CF" | "PP-GF" | "PPA-CF" | "PPA-GF" | "PPS" | "PPS-CF"
-            | "PPSU" | "PSU" | "PVA" | "PVB" | "PVDF" | "SBS" | "TPI" => (1.0, 200.0),
+            "PCTG" => (2.0, 200.0),
+            "PC" | "PC-PBT" => (1.0, 40.0),
+            "PC-ABS" | "PC-CF" => (1.0, 80.0),
+            "ABS" | "ABS-CF" | "ABS-GF" | "ASA" | "ASA-CF" | "ASA-GF" | "ASA-AERO" | "PA"
+            | "PA-CF" | "PA-GF" | "PA6" | "PA6-CF" | "PA6-GF" | "PA11" | "PA11-CF" | "PA11-GF"
+            | "PA12" | "PA12-CF" | "PA12-GF" | "PETG-CF" | "PETG-GF" => (1.0, 100.0),
+            // Every other listed material and an unknown name: the defaults (MaterialType.cpp:15-17).
             _ => (1.0, 200.0),
         };
         adhesion = current_adhesion;

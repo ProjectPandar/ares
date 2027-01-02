@@ -1,4 +1,3 @@
-use super::catalog_load::{LoadState, load_list, map_diffs, mixed_nozzle, printer_diffs};
 use super::run_probe;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -8,6 +7,11 @@ fn strip_suffix(label: &str) -> &str {
         Some((head, tail)) if !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit()) => head,
         _ => label,
     }
+}
+fn mixed_nozzle(names: &[String]) -> bool {
+    names
+        .iter()
+        .any(|n| n.to_ascii_lowercase().contains(" nozzle") && !n.contains(" nozzle"))
 }
 pub(super) fn load_catalog(root: &std::path::Path) -> (String, Vec<String>, Vec<String>) {
     let mut entries: Vec<_> = std::fs::read_dir(root)
@@ -22,10 +26,8 @@ pub(super) fn load_catalog(root: &std::path::Path) -> (String, Vec<String>, Vec<
         .collect();
     entries.sort_by(|a, b| a.0.cmp(&b.0));
     let mut vendors = Vec::new();
-    let mut state = LoadState {
-        names: Vec::new(),
-        types: BTreeSet::new(),
-    };
+    let mut names = Vec::new();
+    let mut types = BTreeSet::new();
     let order: Vec<_> = entries
         .iter()
         .filter(|(id, _)| id == "OrcaFilamentLibrary")
@@ -45,11 +47,16 @@ pub(super) fn load_catalog(root: &std::path::Path) -> (String, Vec<String>, Vec<
             "process_list",
             "filament_list",
         ] {
-            files.extend(load_list(root, id, &index, list, &mut state));
+            add_list_files(
+                &root.join(id),
+                list,
+                &index,
+                &mut files,
+                &mut (&mut names, &mut types),
+            );
         }
         vendors.push(json!({"id": id, "index": index, "files": files}));
     }
-    let LoadState { mut names, types } = state;
     names.sort();
     names.dedup();
     (
@@ -232,7 +239,8 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
                 core_order == orig_order
             };
             if !order_ok || core_map != orig_map {
-                let bad = map_diffs(&core_map, &orig_map);
+                let mut bad = Vec::new();
+                diff_group_maps(&core_map, &orig_map, &mut bad);
                 diffs.push(format!(
                     "{kind} | base rows {key:?} mixed={mixed} order_ok={order_ok} | {bad:?}"
                 ));
@@ -286,7 +294,8 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
         let core_bm: BTreeMap<_, _> = core_by.iter().cloned().collect();
         let orig_bm: BTreeMap<_, _> = orig_by.iter().cloned().collect();
         if !order_ok || core_bm != orig_bm {
-            let bad = printer_diffs(&core_bm, &orig_bm);
+            let mut bad = Vec::new();
+            diff_mixed_maps(&core_bm, &orig_bm, &mut bad);
             diffs.push(format!(
                 "{kind} | by_printer mixed={mixed} order_ok={order_ok} | {bad:?}"
             ));
@@ -333,3 +342,5 @@ fn choices_and_ids_match_upstream_over_all_vendor_profiles() {
     }
     assert!(diffs.is_empty(), "{summary}");
 }
+
+use super::diff::*;

@@ -33,6 +33,8 @@ import type { PlaterApplySimplifiedMeshRequest } from "./simplifyProtocol.js";
 import type { WorkerRequestHead } from "./protocolCatalog.js";
 import type { CutPlaneRequest } from "./cutPlaneProtocol.js";
 import type { TextureImportRepairDecision, TextureImportResource } from "./textureImportProtocol.js";
+import type { SliceHandOver } from "./sliceHandover.js";
+
 export type { ClipboardEdit } from "./clipboardProtocol.js";
 export type { CutArgs, CutEdit } from "./cutProtocol.js";
 export type {
@@ -403,6 +405,7 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "platerSlice";
+      cancel?: SharedArrayBuffer;
       sessionId: number;
       plate: number | undefined;
       overrides: string;
@@ -411,6 +414,42 @@ export type WorkerRequest =
   | {
       id: number;
       kind: "platerSliceWithProfiles";
+      cancel?: SharedArrayBuffer;
+      sessionId: number;
+      plate: number | undefined;
+      catalog: string | number;
+      selection: string;
+      options: string;
+    }
+  | { id: number; kind: "platerSourceFilename"; sessionId: number }
+  | {
+      id: number;
+      kind: "platerSelectionCatalogJson";
+      sessionId: number;
+      catalog: string | number;
+      selection: string;
+    }
+  | { id: number; kind: "platerEnableSliceHandOver"; sessionId: number }
+  | {
+      id: number;
+      kind: "platerAcceptSliceHandOver";
+      sessionId: number;
+      plate: number;
+      handover: SliceHandOver;
+    }
+  | {
+      id: number;
+      kind: "platerSliceHandOver";
+      cancel?: SharedArrayBuffer;
+      sessionId: number;
+      plate: number | undefined;
+      overrides: string;
+      allowMixTemp?: boolean;
+    }
+  | {
+      id: number;
+      kind: "platerSliceWithProfilesHandOver";
+      cancel?: SharedArrayBuffer;
       sessionId: number;
       plate: number | undefined;
       catalog: string | number;
@@ -783,6 +822,21 @@ export type WorkerRequest =
     }
   | { id: number; kind: "catalogCloneFilamentPresets"; catalogId: number; request: string }
   | { id: number; kind: "catalogCustomFilaments"; catalogId: number }
+  | { id: number; kind: "catalogPrinterCreateOptions"; catalogId: number }
+  | { id: number; kind: "catalogPrinterCreateChoices"; catalogId: number }
+  | { id: number; kind: "catalogPrinterCreatePlan"; catalogId: number; request: string }
+  | { id: number; kind: "catalogCreatePrinterPresets"; catalogId: number; request: string }
+  | {
+      id: number;
+      kind: "catalogPrinterPage2Choices";
+      catalogId: number;
+      vendor: string | null;
+      selectedPrinter: string | null;
+      nozzle: number;
+    }
+  | { id: number; kind: "catalogPrinterPage2Presets"; catalogId: number; basePrinter: string | null; template: boolean }
+  | { id: number; kind: "catalogPrinterCreateNameExists"; catalogId: number; printerName: string }
+  | { id: number; kind: "catalogPrinterCreateMessage"; catalogId: number; messageKind: string; failures: string }
   | { id: number; kind: "platerTextVolumeSettings"; sessionId: number; object: number; volume: number }
   | { id: number; kind: "platerTextFontMetadata"; sessionId: number; path: string; collection: number }
   | { id: number; kind: "platerTextMissingGlyphs"; sessionId: number; path: string; collection: number; text: string }

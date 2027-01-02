@@ -204,15 +204,16 @@ export function TableGrid({
                           ↺
                         </button>
                       ) : column.key === "printable" || column.key === "enable_support" ? (
-                        <input
-                          type="checkbox"
-                          className="option-check"
-                          aria-label={label}
-                          checked={cell.value === true}
-                          disabled={busy || !cell.editable}
-                          onClick={(event) => event.stopPropagation()}
-                          onChange={(event) => void onCommit(rowIndex, colIndex, event.target.checked)}
-                        />
+                        <label className="option-check-target" onClick={(event) => event.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            className="option-check"
+                            aria-label={label}
+                            checked={cell.value === true}
+                            disabled={busy || !cell.editable}
+                            onChange={(event) => void onCommit(rowIndex, colIndex, event.target.checked)}
+                          />
+                        </label>
                       ) : column.key === "extruder" ? (
                         <select
                           className="option-select"

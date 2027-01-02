@@ -14,12 +14,14 @@ impl PlaterSession {
     /// `overridesJson` edits, as `sliceProjectPlateProcessed` slices a loaded project.
     /// `onStatus(percent, text)` receives each slicing status (`PrintBase::set_status`).
     #[wasm_bindgen(js_name = sliceProcessed)]
+    #[allow(clippy::too_many_arguments)]
     pub async fn slice_processed(
         &mut self,
         plate: Option<u32>,
         overrides_json: Option<String>,
         allow_mix_temp: bool,
         on_status: Option<js_sys::Function>,
+        cancel: Option<js_sys::SharedArrayBuffer>,
     ) -> Result<SliceOutput, JsValue> {
         let overrides = crate::parse_overrides(overrides_json.as_deref()).map_err(js_error)?;
         let mut report = on_status.as_ref().map(crate::status::report_to);
@@ -33,7 +35,7 @@ impl PlaterSession {
                 validate_print: true,
             },
             GenerationMetadata::default(),
-            crate::status::context(0, report.as_mut())
+            crate::status::with_cancel(crate::status::context(0, report.as_mut()), cancel)
                 .with_gui_path_conflict_check()
                 .with_allow_mix_temp(allow_mix_temp)
                 .with_validation_warning(&mut collect)
@@ -44,7 +46,11 @@ impl PlaterSession {
         if let Some(snapshot) = ares_core::WindowSliceSnapshot::take_from(&mut output) {
             self.session.store_window_slice(plate_id, snapshot);
         }
-        Ok(SliceOutput::from_processed(output).with_custom_gcodes(&self.custom_gcodes(plate)))
+        let (output, preview) = self.slice_output(output);
+        if let (Some(previews), Some(preview)) = (&mut self.hand_over, preview) {
+            previews.insert(plate_id, preview);
+        }
+        Ok(output.with_custom_gcodes(&self.custom_gcodes(plate)))
     }
 
     /// Live validation for plate `plate` (1-based; first when omitted): same validation
@@ -98,12 +104,14 @@ impl PlaterSession {
     /// Slices a plate with selected presets; `options.plate` selects the plate.
     /// `onStatus(percent, text)` receives each slicing status.
     #[wasm_bindgen(js_name = sliceWithProfilesProcessed)]
+    #[allow(clippy::too_many_arguments)]
     pub async fn slice_with_profiles_processed(
         &mut self,
         catalog: &PresetCatalog,
         selection_json: String,
         options_json: String,
         on_status: Option<js_sys::Function>,
+        cancel: Option<js_sys::SharedArrayBuffer>,
     ) -> Result<SliceOutput, JsValue> {
         #[cfg(feature = "panic-probe")]
         crate::panic_probe::panic_probe();
@@ -127,20 +135,40 @@ impl PlaterSession {
             request,
             true,
             GenerationMetadata::default(),
-            crate::status::context(options.seed, report.as_mut())
-                .with_gui_path_conflict_check()
-                .with_render_thumbnails(options.render_thumbnails)
-                .with_allow_mix_temp(options.allow_mix_temp)
-                .with_validation_warning(&mut collect)
-                .with_source_filename(self.filename.clone()),
+            crate::status::with_cancel(
+                crate::status::context(options.seed, report.as_mut()),
+                cancel,
+            )
+            .with_gui_path_conflict_check()
+            .with_render_thumbnails(options.render_thumbnails)
+            .with_allow_mix_temp(options.allow_mix_temp)
+            .with_validation_warning(&mut collect)
+            .with_source_filename(self.filename.clone()),
         )
         .await
         .map_err(|error| collected.failure(error).js_value())?;
         if let Some(snapshot) = ares_core::WindowSliceSnapshot::take_from(&mut output) {
             self.session.store_window_slice(plate_id, snapshot);
         }
-        Ok(SliceOutput::from_processed(output)
-            .with_custom_gcodes(&self.custom_gcodes(options.plate)))
+        let (output, preview) = self.slice_output(output);
+        if let (Some(previews), Some(preview)) = (&mut self.hand_over, preview) {
+            previews.insert(plate_id, preview);
+        }
+        Ok(output.with_custom_gcodes(&self.custom_gcodes(options.plate)))
+    }
+}
+
+impl PlaterSession {
+    fn slice_output(
+        &self,
+        output: ares_core::ProcessedGCode,
+    ) -> (SliceOutput, Option<crate::PreviewHandOver>) {
+        if self.hand_over.is_some() {
+            let (output, preview) = SliceOutput::from_processed_capture(output);
+            (output, Some(preview))
+        } else {
+            (SliceOutput::from_processed(output), None)
+        }
     }
 }
 

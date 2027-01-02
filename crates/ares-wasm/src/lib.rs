@@ -1,6 +1,7 @@
 mod actual_speed_profile;
 mod all_plates_stats;
 mod bed_shape;
+mod cancel;
 mod center_of_mass;
 mod colors;
 mod config_rules;
@@ -8,6 +9,7 @@ mod custom_gcode_overview;
 mod direct_project;
 mod estimation;
 mod filament_legend;
+mod handover;
 mod heights_widths;
 mod layer_colors;
 mod model_file;
@@ -43,6 +45,7 @@ pub use direct_project::{
     slice_project_plate_processed_with_catalog_failure_bytes,
     slice_project_plate_processed_with_catalog_handle, slice_project_plate_with_catalog,
 };
+pub use handover::{PreviewHandOver, SliceHandOver};
 pub use moves::{SliceOutput, VertexBuffers, option_types};
 pub use option_scopes::option_scopes;
 pub use plater::{

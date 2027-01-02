@@ -137,6 +137,20 @@ export function ModelPage({
             </button>
           ))}
         </nav>
+        {/* A phone has no room for the vendor list beside the models. */}
+        <select
+          className="option-select vendor-select"
+          aria-label="Vendors"
+          value=""
+          onChange={(event) => scrollTo(event.target.value)}
+        >
+          <option value="" disabled>
+            Vendors
+          </option>
+          {[...byVendor.keys()].map((vendor) => (
+            <option key={vendor}>{vendor}</option>
+          ))}
+        </select>
         <div className="stack">
           <input
             type="search"

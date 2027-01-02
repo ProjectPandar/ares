@@ -53,13 +53,7 @@ export async function commitCreatedPresets(
   for (const kind of kinds) {
     const docs = [...(previous.get(kind) ?? [])];
     for (const item of prepared.filter((entry) => entry.kind === kind)) {
-      const kept = docs.filter((text) => {
-        try {
-          return (JSON.parse(text) as { name?: unknown }).name !== item.name;
-        } catch {
-          return true;
-        }
-      });
+      const kept = docs.filter((text) => (JSON.parse(text) as { name?: unknown }).name !== item.name);
       docs.splice(0, docs.length, ...kept, item.text);
     }
     next.set(kind, docs);

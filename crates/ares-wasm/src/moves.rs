@@ -138,9 +138,17 @@ pub struct VertexBuffers {
 
 impl VertexBuffers {
     fn from_viewer(
-        mut viewer: ViewerImpl,
+        viewer: ViewerImpl,
         spiral_vase_mode: bool,
         result: &ares_core::GCodeProcessorResult,
+    ) -> Self {
+        Self::from_loaded_viewer(viewer, spiral_vase_mode, Some(result))
+    }
+
+    fn from_loaded_viewer(
+        mut viewer: ViewerImpl,
+        spiral_vase_mode: bool,
+        result: Option<&ares_core::GCodeProcessorResult>,
     ) -> Self {
         let tool_colors: Vec<u8> = viewer
             .get_tool_colors()
@@ -172,7 +180,7 @@ impl VertexBuffers {
             layer_times: viewer.get_layers_estimated_times(),
             moves_slider: MovesSlider::new(&viewer),
             viewer,
-            center_of_mass: Some(crate::CenterOfMassBuffers::from_result(result)),
+            center_of_mass: result.map(crate::CenterOfMassBuffers::from_result),
             ..Self::default()
         }
     }

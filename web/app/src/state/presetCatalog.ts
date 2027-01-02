@@ -284,7 +284,7 @@ async function syncCatalog(warmBundle: boolean): Promise<PresetCatalog> {
     void synced?.catalog.free();
     synced = null;
     const { loadVendorJson } = await import("@ares-slicer/profiles");
-    const loaded = await Promise.all([FILAMENT_LIBRARY, ...vendors].map(loadVendorJson));
+    const loaded = await Promise.all([FILAMENT_LIBRARY, "Template", ...vendors].map(loadVendorJson));
     const catalog = await slicer.createPresetCatalog();
     const encoder = new TextEncoder();
     try {

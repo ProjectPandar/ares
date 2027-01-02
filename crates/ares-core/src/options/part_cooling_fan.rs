@@ -70,10 +70,8 @@ impl PartCoolingFanRamp {
             return None;
         }
         let base_speed = match layer_time_s {
-            Some(layer_time_s) if layer_time_s.is_finite() => {
-                self.base_speed_for_runtime_layer_time(layer_time_s)
-            }
-            _ => self.base_speed_for_layer(layer_index) as f32,
+            Some(layer_time_s) => self.base_speed_for_runtime_layer_time(layer_time_s),
+            None => self.base_speed_for_layer(layer_index) as f32,
         };
         if layer_id.saturating_add(1) >= self.full_speed_layer
             || self.full_speed_layer <= self.close_fan_first_layers

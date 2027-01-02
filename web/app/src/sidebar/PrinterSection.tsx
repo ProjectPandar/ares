@@ -1,5 +1,10 @@
 import type { ProjectSettings } from "@ares-slicer/wasm";
+import { lazy, Suspense, useState } from "react";
 import { OrcaIcon } from "../shell/icons";
+
+const CreatePrinterDialog = lazy(() =>
+  import("./CreatePrinterDialog").then((module) => ({ default: module.CreatePrinterDialog })),
+);
 import { importedNames, selectPrinter, selectPrinterModel } from "../state/presets";
 import { type CompatibleState, useApp } from "../state/store";
 import { ExtruderGroups } from "./ExtruderGroups";
@@ -56,6 +61,22 @@ function CompatibleStatus({ compatible, pending }: { compatible: CompatibleState
 
 const openModelsPage = () => useApp.setState({ wizard: "models" });
 
+function CreatingPrinter({
+  nozzle,
+  onClose,
+  onPrinterSetting,
+}: {
+  nozzle: boolean;
+  onClose: () => void;
+  onPrinterSetting: () => void;
+}) {
+  return (
+    <Suspense>
+      <CreatePrinterDialog initialNozzle={nozzle} onClose={onClose} onPrinterSetting={onPrinterSetting} />
+    </Suspense>
+  );
+}
+
 export function PrinterSection({ settings, openTab }: { settings: ProjectSettings | null; openTab: OpenTab }) {
   const imports = useApp((state) => state.presetImports);
   const selection = useApp((state) => state.presetSelection);
@@ -72,6 +93,7 @@ export function PrinterSection({ settings, openTab }: { settings: ProjectSetting
   const current = selection?.printer ?? printer;
   const selectedModel = systemPrinters.find(({ name }) => name === selection?.printer)?.printer_model;
   // PresetBundle.cpp:3755: the selected printer's printer_variant, a project printer's from its settings.
+  const [creating, setCreating] = useState<"printer" | "nozzle" | null>(null);
   const variant =
     systemPrinters.find(({ name }) => name === current)?.printer_variant ??
     firstString(settings?.printer, "printer_variant") ??
@@ -99,13 +121,27 @@ export function PrinterSection({ settings, openTab }: { settings: ProjectSetting
               ? selectPrinterModel(name, { name: current ?? "", printer_variant: variant })
               : selectPrinter(group === "Project presets" ? null : name, undefined, true))
           }
-          actions={[{ label: "Select/Remove printers (system presets)", run: openModelsPage }]}
+          actions={[
+            { label: "Select/Remove printers (system presets)", run: openModelsPage },
+            { label: "Create Printer", run: () => setCreating("printer") },
+            { label: "Create Nozzle for Existing Printer", run: () => setCreating("nozzle") },
+          ]}
         />
         {settings && <EditButton label="Edit printer settings" onClick={() => openTab({ kind: "printer" })} />}
       </div>
       <CompatibleStatus compatible={compatible} pending={pending} />
       <PlateNozzle settings={settings} />
       <ExtruderGroups />
+      {creating && (
+        <CreatingPrinter
+          nozzle={creating === "nozzle"}
+          onClose={() => setCreating(null)}
+          onPrinterSetting={() => {
+            setCreating(null);
+            openTab({ kind: "printer" });
+          }}
+        />
+      )}
     </Section>
   );
 }

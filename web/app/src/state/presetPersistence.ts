@@ -105,6 +105,16 @@ function mixedSlots(project: Partial<FilamentSlotState>): MixedSlots | undefined
   return Object.fromEntries([...MIXED_FLAGS, ...MIXED_TEXTS].map((key) => [key, project[key]]));
 }
 
+/** The selection without the project config of a replaced project, to which its mixed slots belong. */
+export function withoutProject(selection: PresetSelection): PresetSelection {
+  const mixed = selection.filamentProject?.filament_is_mixed;
+  return {
+    ...selection,
+    filaments: selection.filaments.filter((_, slot) => !mixed?.[slot]),
+    filamentProject: undefined,
+  };
+}
+
 /**
  * PresetBundle::update_selections from the selection `saved` stored for a printer (PresetBundle.cpp:3914-4003), which Tab::select_preset runs with
  * the default `remember_printer_config` (Tab.cpp:7740-7742) and load_selections repeats at startup (4082-4164):

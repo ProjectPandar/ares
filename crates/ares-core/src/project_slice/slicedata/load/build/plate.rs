@@ -117,7 +117,8 @@ pub(in crate::project_slice) fn build(
         reuse_shared: context.reuses_shared_clone_geometry(),
         loaded: None,
     };
-    let inputs = perimeters::finish_post_perimeter_inputs(compensated)?;
+    let cancel = context.cancel_token();
+    let inputs = perimeters::finish_post_perimeter_inputs(compensated, &cancel)?;
     let input = inputs.objects.into_iter().next().ok_or_else(|| {
         SliceError::InvalidInput("loaded plate has no perimeter input".to_owned())
     })?;

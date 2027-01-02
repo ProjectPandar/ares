@@ -1,48 +1,37 @@
-import { SliceFailureError } from "@ares-slicer/wasm";
-import type { PlaterSession, SliceResult, SlicingStatus } from "@ares-slicer/wasm";
+import type { PlaterSession } from "@ares-slicer/wasm";
 import { readArrangeSettings } from "./arrange";
 import { importThreeMf, importMessage, GEOMETRY_PRESETS_REQUIRED } from "./threeMfImport";
 import { importModelFile } from "./modelImport";
 import { isThreeMfFile } from "./modelFiles";
 import { projectStem } from "./fileNames";
 import { resetLayerRangeState, selectObjectState } from "./layerRanges";
-import { loadedObjectsSelection, setSelectionOrigin } from "./selection";
+import { loadedObjectsSelection } from "./selection";
 import { setSelectionMode } from "./selectionMode";
 import { mergeWipeTowerNotices } from "./platesNotices";
 import { currentPreferences, setPreference } from "./preferenceActions";
 import { askProjectPresetWarning } from "./projectPresetWarning";
 import { storedConfig } from "./persistence";
 import { setOverride } from "./overrideEdits";
-import { presetCatalog } from "./presetCatalog";
 import { addRecentProject, recentError } from "./recentFiles";
 import { markProjectClean } from "./projectDirty";
 import {
   filamentPicksCommitted,
   installVendors,
-  presetSliceBlocker,
   printerBaseName,
   selectPrinter,
   sessionRestored,
   updateCompatible,
 } from "./presets";
-import { projectFilamentState, saveProjectSelection } from "./presetPersistence";
-import { overrideTokens, presetEdits, sliceWithPresets } from "./presetSlice";
-import { FROM_PROJECT } from "./projectPresets";
-import { stlSessionOpened } from "./stlSession";
+import { saveProjectSelection, withoutProject } from "./presetPersistence";
 import { beginSessionImport, cancelSessionImports, handOffPreviousSession } from "./importSession";
 import { invalidValuesWarning, substitutionDialog } from "./loadText";
 import { seedNozzleCount } from "./nozzleCount";
 import { updatePrinterPanel } from "./printer";
 import { slicer } from "./slicer";
 import { recoverSession } from "./engineRecovery";
-import { drawTip } from "./dailyTip";
 import { decodeSettings } from "./typedSettings";
-import { allPlatesState } from "./allPlatesState";
-import { flushEmbossText } from "./embossController";
-import { setSliceResult } from "./gcodeExport";
 import { showNotice } from "./unsavedChanges";
-import { liveValidationFromSlice, liveValidationHasError } from "./liveValidation";
-import { type SlicedPlate, useApp } from "./store";
+import { useApp } from "./store";
 import { firstString, stringList } from "../sidebar/options";
 export { setMode, setTheme, showFieldError } from "./appearance";
 
@@ -143,10 +132,17 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
     const previous = useApp.getState().plater;
     const selection = useApp.getState().presetSelection;
     const geometry = imported?.info.effective_strategy === "geometry";
+    // The import replaces the scene; a replaced 3MF's project config, and the palette and flush data the selection
+    // took from it, go with that scene as on New project (newProject below).
+    const replacesProject = Boolean(useApp.getState().scene?.settings);
     // Plater.cpp:9451–9622 only loads the project presets and project config when config was loaded; any other file
     // adds its model only (Model::read_from_file, Plater.cpp:9835), so the selection keeps its palette and flush data.
     useApp.setState({
-      presetSelection: projectPresets ? null : selection,
+      presetSelection: projectPresets
+        ? null
+        : selection && replacesProject && !geometry
+          ? withoutProject(selection)
+          : selection,
       ...(projectPresets
         ? { compatible: null, printerPanel: null, processDraft: {}, printerDraft: {}, filamentDrafts: {} }
         : {}),
@@ -159,7 +155,6 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
       importMessage: imported ? importMessage(imported.info) : undefined,
       arrangeError: undefined,
       plateTicksError: undefined,
-      plateImex: null,
       orienting: false,
       orientError: undefined,
       plateSlices: {},
@@ -222,17 +217,14 @@ export async function importFile(file: File, strategy = OPEN_AS_PROJECT) {
 
 /**
  * Plater::new_project (Plater.cpp:16064) with the Keep answer: the model, its plates and slices go, the
- * selected presets, their edits and the project's palette and flush data stay. A selection without its
- * own filamentProject takes the opened project's config from the scene before the scene goes away.
+ * selected presets and their edits stay. An opened 3MF's own presets go with its scene.
  */
 export async function newProject() {
   cancelSessionImports();
   await filamentPicksCommitted();
-  const { plater, presetSelection: selection, scene } = useApp.getState();
-  const savedProject =
-    selection && !selection.filamentProject ? projectFilamentState(scene?.settings ?? null) : undefined;
+  const { plater, presetSelection: selection } = useApp.getState();
   useApp.setState({
-    ...(selection ? { presetSelection: selection } : { compatible: null, printerPanel: null }),
+    ...(selection ? { presetSelection: withoutProject(selection) } : { compatible: null, printerPanel: null }),
     file: null,
     scene: null,
     sessionSettings: null,
@@ -242,7 +234,6 @@ export async function newProject() {
     arrange: null,
     arrangeError: undefined,
     plateTicksError: undefined,
-    plateImex: null,
     orienting: false,
     orientError: undefined,
     plateSlices: {},
@@ -268,191 +259,14 @@ export async function newProject() {
     objectInfoLoad: null,
   });
   void plater?.free();
-  if (selection) await updateCompatible(savedProject);
+  if (selection) await updateCompatible();
 }
 export function selectObject(id: number | null) {
-  setSelectionOrigin("canvas");
   setSelectionMode("instance");
   useApp.setState(selectObjectState(id));
 }
-/** Slices the current plate ("Slice plate", BackgroundSlicingProcess::start in the worker). */
-export async function slicePlate() {
-  const { currentPlate, liveValidation } = useApp.getState();
-  if (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result)) return;
-  await slicePlates([currentPlate]);
-}
-/**
- * "Slice all" (Plater::priv::on_action_slice_all, Plater.cpp:10176-10197): selects and slices
- * each plate in turn, ending on the last; plates without instances have nothing to slice.
- */
-export async function sliceAllPlates() {
-  const { scene } = useApp.getState();
-  const nonempty = scene?.plates.flatMap(({ instances }, index) => (instances.length ? [index] : [])) ?? [];
-  if (nonempty.length > 1) useApp.setState({ allPlatesStats: true });
-  await slicePlates(nonempty);
-}
+export { openAllPlatesStats, sliceAllPlates, slicePlate } from "./slicePlates";
 
-/** The plate toolbar's all-plates statistics item: select it and run Slice All (`GLCanvas3D.cpp:10780-10790`). */
-export async function openAllPlatesStats() {
-  const { scene, plateSlices, plateErrors, allPlatesStats, slice } = useApp.getState();
-  if (!scene || slice.status === "slicing") return;
-  const state = allPlatesState({
-    plates: scene.plates,
-    plateSlices,
-    plateErrors,
-    selected: allPlatesStats,
-    slicing: false,
-  });
-  if (state.state === "failed") return;
-  useApp.setState({ allPlatesStats: true });
-  await sliceAllPlates();
-}
-async function slicePlates(indices: number[]) {
-  await flushEmbossText();
-  const initial = useApp.getState();
-  if (
-    !initial.file ||
-    !initial.scene ||
-    initial.printerSelectionPending ||
-    initial.slice.status === "slicing" ||
-    indices.length === 0
-  )
-    return;
-  if (initial.presetSelection && presetSliceBlocker(initial.presetSelection, initial.scene)) return;
-  const firstStartedAt = performance.now();
-  // on_slicing_began (Plater.cpp:13320) draws a tip and closes its window.
-  drawTip();
-  useApp.setState({
-    dailyTipsOpen: false,
-    currentPlate: indices[0],
-    slice: { status: "slicing", startedAt: firstStartedAt },
-    arrangeError: undefined,
-    plateTicksError: undefined,
-    exportError: undefined,
-    saveError: undefined,
-  });
-  const opened = stlSessionOpened();
-  await opened;
-  await filamentPicksCommitted();
-  const { file, scene, overrides, processDraft, presetSelection, plater } = useApp.getState();
-  if (!file || !scene || (presetSelection && presetSliceBlocker(presetSelection, scene))) {
-    useApp.setState({ slice: { status: "idle" } });
-    return;
-  }
-  const superseded = () => {
-    const current = useApp.getState();
-    return (
-      current.file !== file ||
-      current.overrides !== overrides ||
-      stlSessionOpened() !== opened ||
-      (presetSelection && (current.presetSelection !== presetSelection || current.processDraft !== processDraft))
-    );
-  };
-  for (const [pos, index] of indices.entries()) {
-    const startedAt = pos === 0 ? firstStartedAt : performance.now();
-    useApp.setState(({ plateErrors }) => {
-      const { [index]: _previous, ...rest } = plateErrors;
-      return {
-        ...(pos > 0 ? { currentPlate: index } : {}),
-        slice: { status: "slicing", startedAt },
-        arrangeError: undefined,
-        plateTicksError: undefined,
-        exportFinishedNotice: undefined,
-        plateErrors: rest,
-      };
-    });
-    const plate = scene.plates[index]?.id;
-    // The per-layer statuses arrive in bursts: each frame shows the latest, as the original stores the status and
-    // schedules a frame (`NotificationManager::set_slicing_progress_percentage`, `NotificationManager.cpp:2915-2925`).
-    let latest: SlicingStatus | undefined;
-    const showLatest = () => {
-      const progress = latest;
-      latest = undefined;
-      useApp.setState(({ slice: running }) =>
-        running.status === "slicing" && running.startedAt === startedAt && !superseded()
-          ? { slice: { ...running, progress } }
-          : {},
-      );
-    };
-    const onStatus = (status: SlicingStatus) => {
-      if (!latest) requestAnimationFrame(showLatest);
-      latest = status;
-    };
-    try {
-      let result: SliceResult;
-      const projectEdits = async () => {
-        const edits = await presetEdits();
-        return {
-          overrides: await overrideTokens(overrides),
-          ...(edits.length ? { preset_edits: edits } : {}),
-        };
-      };
-      if (presetSelection) {
-        result = await sliceWithPresets(file, scene, presetSelection, processDraft, plate, onStatus);
-      } else if (file.kind === "stl-batch" || file.kind === "step" || file.kind === "model") {
-        result = await plater!.slice(plate, await overrideTokens(overrides), onStatus, {
-          allowMixTemp: currentPreferences().enableHighLowTempMixedPrinting,
-        });
-      } else if (plater) {
-        const scoped = await projectEdits();
-        result = await plater.sliceWithProfiles(
-          await presetCatalog(),
-          FROM_PROJECT,
-          {
-            plate,
-            seed: 0,
-            placement: "none",
-            ...scoped,
-            render_thumbnails: true,
-            allow_mix_temp: currentPreferences().enableHighLowTempMixedPrinting,
-          },
-          onStatus,
-        );
-      } else {
-        throw new Error("The project has no plater session.");
-      }
-      if (useApp.getState().file !== file) return;
-      // Plater.cpp:11402-11466: applying a new config invalidates a running slice.
-      if (superseded()) {
-        useApp.setState({ slice: { status: "idle" } });
-        return;
-      }
-      setSliceResult(result, performance.now() - startedAt);
-      useApp.setState(({ plateSlices, slice: done }) => ({
-        plateSlices: { ...plateSlices, [index]: done as SlicedPlate },
-        liveValidation: liveValidationFromSlice({ plate: index, warnings: result.warnings }),
-      }));
-    } catch (error) {
-      if (useApp.getState().file === file) {
-        if (superseded()) {
-          useApp.setState({ slice: { status: "idle" } });
-          return;
-        }
-        const failure = error instanceof SliceFailureError ? error : undefined;
-        const failed = {
-          status: "error" as const,
-          error: (error as Error).message,
-          warnings: failure?.warnings ?? [],
-          ...(failure?.target === undefined ? {} : { target: failure.target }),
-          ...(failure?.validation ? { validation: true } : {}),
-        };
-        useApp.setState(({ plateErrors }) => {
-          const next = liveValidationFromSlice({
-            plate: index,
-            warnings: failure?.warnings ?? [],
-            ...(failure === undefined ? {} : { failure }),
-          });
-          return {
-            slice: failed,
-            plateErrors: { ...plateErrors, [index]: failed },
-            ...(next === undefined ? {} : { liveValidation: next }),
-          };
-        });
-      }
-      return;
-    }
-  }
-}
 export { download, exportAllGcode, exportGcode, setSliceResult } from "./gcodeExport";
 
 export {

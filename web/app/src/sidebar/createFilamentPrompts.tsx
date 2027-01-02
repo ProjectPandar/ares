@@ -1,11 +1,13 @@
 export function QuestionBox({
   message,
   busy,
+  noLabel = "No",
   onNo,
   onYes,
 }: {
   message: string;
   busy: boolean;
+  noLabel?: string;
   onNo: () => void;
   onYes: () => void;
 }) {
@@ -13,7 +15,7 @@ export function QuestionBox({
     <div role="alertdialog" aria-label="Create filament question" className="field question-box">
       <p className="question-text">{message}</p>
       <button type="button" className="button" disabled={busy} onClick={onNo}>
-        No
+        {noLabel}
       </button>
       <button type="button" className="button primary" disabled={busy} onClick={onYes}>
         Yes

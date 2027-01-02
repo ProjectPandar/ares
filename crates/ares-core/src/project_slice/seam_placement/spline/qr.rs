@@ -1,7 +1,8 @@
-// Source boundary: Eigen 5.0.1 `FullPivHouseholderQR` (rows >= cols path used by
-// OrcaSlicer `Curves.hpp:170`): corner max pivoting with column-major scan order,
-// Householder elimination with Eigen's operation order, rank threshold
-// `eps * size * max_pivot`, and back-substitution over the permuted system.
+// Source boundary: Eigen 5.0.1 `FullPivHouseholderQR` (the wide `segment_count > observations`
+// case included, as in OrcaSlicer `Curves.hpp:170`): corner max pivoting with column-major scan
+// order, Householder elimination with Eigen's operation order, rank threshold
+// `eps * size * max_pivot`, and back-substitution over the permuted system; for rows < cols only
+// the first `rank` permuted result entries are set and the rest stay 0 (`_solve_impl`).
 pub(super) struct FullPivQr {
     qr: Vec<Vec<f32>>,
     h_coeffs: Vec<f32>,
@@ -212,21 +213,21 @@ fn eliminate_column(qr: &mut [Vec<f32>], k: usize, max_pivot: &mut f32) -> f32 {
         value * value
     });
     let leading = qr[k][k];
-    let mut beta = (leading * leading + tail_squared_norm).sqrt();
-    if leading >= 0.0 {
-        beta = -beta;
-    }
-    let tau = if tail_squared_norm <= f32::MIN_POSITIVE {
+    let (beta, tau) = if tail_squared_norm <= f32::MIN_POSITIVE {
         for row in &mut qr[k + 1..] {
             row[k] = 0.0;
         }
-        0.0
+        (leading, 0.0)
     } else {
+        let mut beta = (leading * leading + tail_squared_norm).sqrt();
+        if leading >= 0.0 {
+            beta = -beta;
+        }
         let denominator = leading - beta;
         for row in &mut qr[k + 1..] {
             row[k] /= denominator;
         }
-        (beta - leading) / beta
+        (beta, (beta - leading) / beta)
     };
     qr[k][k] = beta;
     if beta.abs() > *max_pivot {

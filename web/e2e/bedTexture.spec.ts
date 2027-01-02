@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { FIRST_RUN_CONFIG, test } from "./failureDiagnostics";
 import { project } from "./mixedFilamentProject";
-import { shownTab } from "./shownTab";
+import { countColor, settled, viewport } from "./bedPixels";
 
 test.use({ firstRunConfig: false });
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -43,8 +43,6 @@ async function choosePrinter(page: Page, name: string) {
   await page.getByRole("option", { name, exact: true }).click();
   await expect(page.getByTestId("preset-filtering")).toHaveCount(0, { timeout: 60_000 });
 }
-const viewport = (page: Page) => shownTab(page).getByTestId("viewport").first();
-const settled = (page: Page) => expect(viewport(page)).not.toHaveAttribute("data-drawing");
 async function view(page: Page, name: "Top" | "Bottom") {
   await page.keyboard.press(name === "Top" ? "ControlOrMeta+1" : "ControlOrMeta+2");
   await settled(page);
@@ -95,32 +93,6 @@ async function pixelAt(page: Page, point: [number, number, number]) {
 const rgb = ([r, g, b]: [number, number, number]) => `${r},${g},${b}`;
 const close = (actual: [number, number, number], expected: number[], tolerance = 5) =>
   actual.every((value, index) => Math.abs(value - expected[index]) <= tolerance);
-
-async function countColor(page: Page, target: number[], tolerance = 12) {
-  await settled(page);
-  return viewport(page)
-    .locator("canvas")
-    .evaluate(
-      (canvas: HTMLCanvasElement, [color, tol]: [number[], number]) => {
-        const context = document.createElement("canvas").getContext("2d")!;
-        context.canvas.width = canvas.width;
-        context.canvas.height = canvas.height;
-        context.drawImage(canvas, 0, 0);
-        const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
-        let count = 0;
-        for (let index = 0; index < data.length; index += 4) {
-          if (
-            Math.abs(data[index] - color[0]) <= tol &&
-            Math.abs(data[index + 1] - color[1]) <= tol &&
-            Math.abs(data[index + 2] - color[2]) <= tol
-          )
-            count += 1;
-        }
-        return count;
-      },
-      [target, tolerance] as [number[], number],
-    );
-}
 
 test("BBL P1S shows the bed-type logo and hides it from below", async ({ page }) => {
   mkdirSync(artifacts, { recursive: true });

@@ -13,7 +13,11 @@
 
 use crate::slice_project_plate_support as direct_project;
 
-use std::sync::mpsc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+    mpsc,
+};
 
 use ares_core::{CancelToken, ConfigOverrides, GenerationMetadata, SliceError, SlicerContext};
 
@@ -184,6 +188,32 @@ async fn repeated_slices_produce_byte_identical_gcode() {
         assert!(
             first == second,
             "{label} repeated slices diverged in G-code output"
+        );
+    }
+}
+
+async fn run_asked(stop_at: usize) -> (Result<Vec<u8>, SliceError>, usize) {
+    let count = Arc::new(AtomicUsize::new(0));
+    let poll_count = count.clone();
+    let token = CancelToken::with_poll(move || {
+        let question = poll_count.fetch_add(1, Ordering::Relaxed) + 1;
+        question >= stop_at
+    });
+    let result =
+        slice_with_context(TWO_CUBES, SlicerContext::new(0).with_cancel_token(token)).await;
+    (result, count.load(Ordering::Relaxed))
+}
+
+#[tokio::test]
+async fn a_slice_stops_wherever_the_cancellation_is_noticed() {
+    let (complete, total) = run_asked(usize::MAX).await;
+    assert!(complete.is_ok());
+    assert!(total > 0);
+    for stop_at in [1, total / 4, total / 2, 3 * total / 4, total] {
+        assert_eq!(
+            run_asked(stop_at).await.0,
+            Err(SliceError::Canceled),
+            "question {stop_at} of {total}"
         );
     }
 }

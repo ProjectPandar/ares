@@ -1,5 +1,6 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type DragEvent, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { attachLongPress } from "./longPress";
 import { cancelPendingImport, importPathFiles, resolvePendingImport } from "../state/loadFiles";
 import { useAutoReslice } from "../state/autoReslice";
 import { cancelStepImport, resolveStepImport } from "../state/importSession";
@@ -99,6 +100,12 @@ export function Shell() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  useEffect(() => {
+    const end = new AbortController();
+    attachLongPress(end.signal);
+    return () => end.abort();
+  }, []);
 
   // Plater::select_view_3D("3D") resets the plate toolbar selection (`Plater.cpp:12729`).
   useEffect(() => {

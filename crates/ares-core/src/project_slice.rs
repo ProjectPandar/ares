@@ -250,7 +250,9 @@ fn slice_plate_to_sink(
     // (`Fill.cpp:199-200`).
     group_fills::reset_rand_state();
     context.check_canceled()?;
-    let walls = prepare(sliced_plate.as_deref_mut(), context)?;
+    let cancel = context.cancel_token();
+    let walls =
+        crate::project::with_load_cancel(cancel, || prepare(sliced_plate.as_deref_mut(), context))?;
     context.check_canceled()?;
     if archive.is_some()
         && context.uses_plugin_step(crate::plugin::SlicingPipelineStep::GCodePostProcess)

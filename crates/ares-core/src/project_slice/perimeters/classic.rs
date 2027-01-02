@@ -71,6 +71,7 @@ pub(super) fn finish_classic_prelude(
             spiral_mode: prepared.resolved.views.full.process.print.spiral_mode.0,
             nozzle_diameters: &prepared.resolved.views.full.project.print.nozzle_diameter,
             scale: prepared.scale,
+            cancel,
         },
     )?;
     let objects = prepared

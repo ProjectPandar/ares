@@ -1,6 +1,8 @@
+use std::borrow::Cow;
+
 use crate::Transform3d;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[non_exhaustive]
 pub struct SlicedArchiveObject {
     pub model_index: usize,
@@ -17,7 +19,7 @@ pub struct SlicedArchiveObject {
 /// (`bbs_3mf.cpp:729-785`) and stamped from the resolved config
 /// (`OrcaSlicer.cpp:7417-7426`). Plate JSON reads the id and
 /// colour; slice_info reads the full record.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FilamentInfo {
     pub(crate) id: u32,
     pub(crate) filament_type: String,
@@ -30,14 +32,14 @@ pub(crate) struct FilamentInfo {
     pub(crate) used_for_support: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FilamentNozzles {
     pub(crate) group_ids: Vec<usize>,
     pub(crate) diameter: f64,
-    pub(crate) volume: &'static str,
+    pub(crate) volume: Cow<'static, str>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MixedFilamentInfo {
     pub(crate) id: usize,
     pub(crate) filament_type: String,
@@ -45,15 +47,15 @@ pub(crate) struct MixedFilamentInfo {
     pub(crate) components: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct SliceNozzle {
     pub(crate) id: usize,
     pub(crate) extruder: usize,
     pub(crate) diameter: String,
-    pub(crate) volume: &'static str,
+    pub(crate) volume: Cow<'static, str>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct SliceInfoVectors {
     pub(crate) extruder_types: Vec<i32>,
     pub(crate) nozzle_volume_types: Vec<i32>,
@@ -66,7 +68,7 @@ pub(crate) struct SliceInfoVectors {
 /// iteration order (`GCode.cpp:4964-5015`).
 pub(crate) type LayerFilaments = Vec<(Vec<u32>, Vec<(u32, u32)>)>;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PlateInstance {
     pub(crate) model_index: usize,
     pub(crate) instance_index: u32,
@@ -84,7 +86,7 @@ impl SlicedArchive {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SlicedArchive {
     pub objects: Vec<SlicedArchiveObject>,
     /// The ids of the sliced project's objects, in model order.
@@ -96,11 +98,13 @@ pub struct SlicedArchive {
     pub filament_id: String,
     pub nozzle_diameter: f32,
     pub project_settings: Vec<u8>,
-    pub(crate) json_bed_type: &'static str,
+    pub(crate) json_bed_type: Cow<'static, str>,
     pub(crate) print_sequence_by_object: bool,
     pub(crate) enable_filament_dynamic_map: bool,
     pub(crate) has_filament_switcher: bool,
+    #[serde(skip)]
     pub(crate) stl_model: Option<crate::project::export::SavedModel>,
+    #[serde(skip)]
     pub(crate) arranged_layout: Option<crate::project::export::ArrangedExportLayout>,
     pub(crate) cli_plate_placement: crate::project::CliPlatePlacement,
     pub(crate) project_presets: Vec<crate::project::ProjectPreset>,
@@ -136,7 +140,7 @@ pub struct SlicedArchive {
 /// The package facts a session keeps from one successful plate slice for the
 /// window sliced-file export (`Plater::export_gcode_3mf`), without the viewer
 /// moves or the G-code (the page hands in the chosen plates' G-code at export).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct WindowSliceSnapshot {
     pub archive: SlicedArchive,
     pub print_statistics: crate::PrintStatistics,
@@ -149,6 +153,23 @@ pub struct WindowSliceSnapshot {
 }
 
 impl WindowSliceSnapshot {
+    /// Encodes the snapshot for a hand-over between engines (serde + postcard).
+    pub fn to_handover_bytes(&self) -> Result<Vec<u8>, crate::SliceError> {
+        if self.archive.stl_model.is_some() || self.archive.arranged_layout.is_some() {
+            return Err(crate::SliceError::InvalidInput(
+                "slice hand-over: plain-model or arranged snapshots are not supported".into(),
+            ));
+        }
+        postcard::to_allocvec(self)
+            .map_err(|error| crate::SliceError::InvalidInput(format!("slice hand-over: {error}")))
+    }
+
+    /// Decodes a buffer written by `to_handover_bytes`.
+    pub fn from_handover_bytes(bytes: &[u8]) -> Result<Self, crate::SliceError> {
+        postcard::from_bytes(bytes)
+            .map_err(|error| crate::SliceError::InvalidInput(format!("slice hand-over: {error}")))
+    }
+
     /// Takes the archive and the slice-summary facts out of a slice result.
     pub fn take_from(output: &mut crate::ProcessedGCode) -> Option<Self> {
         let archive = output.archive.take()?;

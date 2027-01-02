@@ -20,6 +20,16 @@
   .combo-option {
     min-height: 44px;
   }
+  .context-menu button {
+    min-height: 44px;
+  }
+  .object-row,
+  .plate-row,
+  .layer-slider {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
   .printer-menu-item {
     min-height: 44px;
   }
@@ -68,12 +78,22 @@
   }
   .process-tab,
   .process > .link-button,
+  .process-edited .link-button,
   .side-section-extra .link-button {
     min-width: 44px;
     min-height: 44px;
   }
+  .manipulation-toggle {
+    min-height: 44px;
+  }
   .settings-search-trigger {
     min-height: 44px;
+  }
+  /* A link inside a sentence: the padding makes the target 44px high without moving the text. */
+  .summary-empty a {
+    display: inline-block;
+    padding-block: 14px;
+    margin-block: -14px;
   }
   .object-row.plate-row {
     min-height: 44px;
@@ -147,6 +167,52 @@
     flex-direction: column-reverse;
     align-items: flex-start;
   }
+  .dialog,
+  .popup,
+  .cut-panel,
+  .layer-height-popup,
+  .measure-panel,
+  .brim-ears-panel,
+  .simplify-panel,
+  .color-painting {
+    &
+      :is(
+        button,
+        select,
+        textarea,
+        a[href],
+        [role="tab"],
+        input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])
+      ) {
+      min-height: 44px;
+    }
+    & button {
+      min-width: 44px;
+    }
+    & a[href] {
+      display: inline-flex;
+      align-items: center;
+    }
+    & input[type="range"] {
+      min-height: 44px;
+    }
+    & label:has(> input:is([type="checkbox"], [type="radio"])) {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+  .sidebar button,
+  .sidebar a[href] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .dialog label.field:has(> input[type="checkbox"]) {
+    min-height: 44px;
+    align-items: center;
+  }
   .view-cube-actions {
     flex-direction: row;
     margin-bottom: 0;
@@ -157,5 +223,25 @@
 @media (pointer: coarse) and (max-width: 640px) and (max-height: 740px) {
   .slice-result:has(.slice-result-collapse[aria-expanded="false"]) > :not(.slice-result-header) {
     display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .settings-search input {
+    min-height: 44px;
+  }
+  .settings-search [role="option"] {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}
+
+@media (pointer: coarse) {
+  .summary-empty .link-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 10px;
   }
 }

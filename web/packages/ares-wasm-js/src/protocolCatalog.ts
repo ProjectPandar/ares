@@ -45,6 +45,7 @@ export type WorkerRequestHead =
   | {
       id: number;
       kind: "sliceProject";
+      cancel?: SharedArrayBuffer;
       input: Uint8Array;
       plate: number | undefined;
       overrides: string;
@@ -69,6 +70,7 @@ export type WorkerRequestHead =
   | {
       id: number;
       kind: "projectSessionSlice";
+      cancel?: SharedArrayBuffer;
       sessionId: number;
       overrides: string;
     }
@@ -76,6 +78,7 @@ export type WorkerRequestHead =
   | {
       id: number;
       kind: "sliceWithProfiles";
+      cancel?: SharedArrayBuffer;
       input: Uint8Array;
       filename: string;
       catalog: string | number;
@@ -131,6 +134,7 @@ export type WorkerRequestHead =
     }
   | { id: number; kind: "loadPresetBundle"; catalog: string | number }
   | { id: number; kind: "catalogCreate"; catalogId: number }
+  | { id: number; kind: "catalogJson"; catalogId: number }
   | {
       id: number;
       kind: "catalogAddVendor";
