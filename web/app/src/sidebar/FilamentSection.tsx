@@ -15,6 +15,7 @@ import { PurgeModeButton } from "./PurgeModeButton";
 import { type PresetGroup, PresetCombo } from "./PresetCombo";
 import { EditButton, type OpenTab, Section } from "./Section";
 import { stringList } from "./options";
+import { showsEdited } from "../state/publishedProject";
 import "./filamentSwatch.css";
 
 const ColourPickerDialog = lazy(() =>
@@ -168,10 +169,11 @@ export function FilamentSection({ settings, openTab }: { settings: ProjectSettin
               value={shown ? name : ""}
               changed={
                 shown &&
-                Object.keys(filamentDrafts[name] ?? {}).length > 0 &&
-                (!publishedEdit ||
-                  publishedEdit.editedBefore.filaments[name] ||
-                  filamentDrafts[name] !== publishedEdit.overlay.filamentDrafts[name])
+                showsEdited(
+                  filamentDrafts[name],
+                  publishedEdit?.overlay.filamentDrafts[name],
+                  publishedEdit?.editedBefore.filaments[name] ?? false,
+                )
               }
               groups={slotGroups}
               placeholder=""

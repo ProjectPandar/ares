@@ -105,7 +105,6 @@ export function remapFilamentSelectorAfterRemoval(
   mixed: readonly boolean[],
 ): number {
   const slot = integerValue(value);
-  if (slot === removedSlot) return 0;
   if (slot <= count) {
     if (slot > 0 && !filamentSelectorAllowsMixed(key) && Boolean(mixed[slot - 1])) {
       return 0;

@@ -7,6 +7,7 @@ import { PlateNozzle } from "./PlateNozzle";
 import { PresetCombo } from "./PresetCombo";
 import { EditButton, type OpenTab, project, Section } from "./Section";
 import { firstString } from "./options";
+import { showsEdited } from "../state/publishedProject";
 
 function CompatibleStatus({ compatible, pending }: { compatible: CompatibleState | null; pending: boolean }) {
   if (pending || compatible?.status === "filtering")
@@ -97,12 +98,11 @@ export function PrinterSection({ settings, openTab }: { settings: ProjectSetting
         <PresetCombo
           label="Printer preset"
           value={selectedModel ?? current}
-          changed={
-            Object.keys(printerDraft).length > 0 &&
-            (!publishedEdit ||
-              publishedEdit.editedBefore.printer ||
-              printerDraft !== publishedEdit.overlay.printerDraft)
-          }
+          changed={showsEdited(
+            printerDraft,
+            publishedEdit?.overlay.printerDraft,
+            publishedEdit?.editedBefore.printer ?? false,
+          )}
           tooltip={current}
           groups={[
             project(printer),

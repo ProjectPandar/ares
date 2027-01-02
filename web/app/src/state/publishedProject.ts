@@ -19,6 +19,15 @@ import { slicer } from "./slicer";
 import { type PresetSelection, useApp } from "./store";
 import { firstString, stringList } from "../sidebar/options";
 
+/** The box's star (`Preset::is_dirty`): an opened overlay sets none by itself, the next edit does (`Preset.cpp:4124-4129`). */
+export function showsEdited(
+  draft: ConfigOverrides | undefined,
+  overlay: ConfigOverrides | undefined,
+  editedBefore: boolean,
+) {
+  return Object.keys(draft ?? {}).length > 0 && (!overlay || editedBefore || draft !== overlay);
+}
+
 function draftOf(preset: OpenedPreset, keepVariant: boolean): ConfigOverrides {
   return Object.fromEntries(
     Object.entries(preset.values).filter(([key]) => keepVariant || key !== "filament_extruder_variant"),

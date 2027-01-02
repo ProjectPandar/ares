@@ -12,6 +12,7 @@ import { ProcessSettings, SelectedProcessSettings } from "./ProcessSettings";
 import { openObjectTable } from "../state/objectTable";
 import { project, Section } from "./Section";
 import { firstString } from "./options";
+import { showsEdited } from "../state/publishedProject";
 
 /** Compatible names of one kind, imported ones under "User presets" and the rest under "System presets". */
 function compatibleGroups(
@@ -115,12 +116,11 @@ export function ProcessSection({ settings }: { settings: ProjectSettings | null 
           <PresetCombo
             label="Process preset"
             value={selection.process}
-            changed={
-              Object.keys(processDraft).length > 0 &&
-              (!publishedEdit ||
-                publishedEdit.editedBefore.process ||
-                processDraft !== publishedEdit.overlay.processDraft)
-            }
+            changed={showsEdited(
+              processDraft,
+              publishedEdit?.overlay.processDraft,
+              publishedEdit?.editedBefore.process ?? false,
+            )}
             placeholder="Select a process preset"
             groups={processGroups()}
             onSelect={(name) => void selectProcess(name)}
