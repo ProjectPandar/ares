@@ -17,7 +17,6 @@ async function setSecondCopy(page: Page) {
   const x = page.getByLabel("Position X", { exact: true });
   await x.fill("165");
   await x.press("Enter");
-  await page.getByTestId("object-list").locator(".object-row.object-nested").first().click();
   await setView(page, "Front");
 }
 async function pixel(page: Page, world: readonly [number, number, number]) {
@@ -39,18 +38,25 @@ const same = (a: number[], b: number[]) => a.every((value, index) => Math.abs(va
 test("Cut shows only the edited instance, warns, and brings everything back on close", async ({ page }) => {
   test.setTimeout(180_000);
   await setSecondCopy(page);
-  const other: [number, number, number] = [165, 125, 10];
+  const other: [number, number, number] = [125, 125, 10];
   const shown = await pixel(page, other);
   await page.getByRole("toolbar", { name: "Gizmos" }).getByRole("button", { name: "Cut", exact: true }).click();
   await expect(panel(page)).toBeVisible();
   await expect(page.getByText("Only the object being edited is visible.")).toBeVisible();
   await expect.poll(async () => same(await pixel(page, other), shown)).toBe(false);
-  const before = await page.getByTestId("object-list").locator(".object-row[aria-selected='true']").textContent();
+  const before = await page
+    .getByTestId("object-list")
+    .locator(".object-row.object-nested[aria-selected='true']")
+    .textContent();
   const box = (await viewport(page).locator("canvas").boundingBox())!;
+
   const point = await project(page, other);
   await page.mouse.click(box.x + point[0], box.y + point[1]);
   await expect(panel(page)).toBeVisible();
-  expect(await page.getByTestId("object-list").locator(".object-row[aria-selected='true']").textContent()).toBe(before);
+  expect(
+    await page.getByTestId("object-list").locator(".object-row.object-nested[aria-selected='true']").textContent(),
+  ).toBe(before);
+
   await panel(page).getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByText("Only the object being edited is visible.")).toHaveCount(0);
   await expect.poll(async () => same(await pixel(page, other), shown)).toBe(true);
