@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { openAllPlatesStats } from "../state/actions";
 import { allPlatesState } from "../state/allPlatesState";
-import { plateSliceState } from "../state/plateSliceState";
+import { type PlateSliceState, plateSliceState } from "../state/plateSliceState";
 import { selectPlate } from "../state/plates";
 import { useApp } from "../state/store";
 import { OrcaIcon } from "../shell/icons";
@@ -11,10 +11,10 @@ import { OrcaIcon } from "../shell/icons";
  * statistics item when more than one plate is non-empty (`:7822-7831,10623-10661`), then each plate's
  * thumbnail with its number, state fill, pill and failed mark; a click selects the plate.
  */
-const PLATE_STATE_TEXT = {
+const PLATE_STATE_TEXT: Record<PlateSliceState["state"], (state: PlateSliceState) => string> = {
   empty: () => "Empty plate",
   unsliced: () => "Plate not sliced",
-  slicing: (state: { percent: number }) => `Slicing ${Math.floor(state.percent)}%`,
+  slicing: (state: PlateSliceState) => `Slicing ${Math.floor(state.state === "slicing" ? state.percent : 0)}%`,
   sliced: () => "Plate sliced",
   failed: () => "Plate failed to slice",
 } as const;

@@ -7,8 +7,11 @@ export interface SliceRulesInput {
   engineReady: boolean;
   printerSelectionPending: boolean;
   blocker: boolean;
-  plates: readonly { instances: readonly (readonly [number, number])[] }[];
-  objects: readonly { id: number; instances: readonly { id: readonly [number, number]; printable: boolean }[] }[];
+  plates: readonly { instances: readonly (readonly [number, number, number])[] }[];
+  objects: readonly {
+    id: number;
+    instances: readonly { id: readonly [number, number, number]; printable: boolean }[];
+  }[];
   currentPlate: number;
   plateSlices: Record<number, SlicedPlate>;
   slice: SliceState;
@@ -19,7 +22,7 @@ const readyForPrint = (slice: SlicedPlate | undefined) =>
   slice !== undefined && sliceReadyForPrint(slice.gcodeCheckResult);
 
 const printableInstances = (
-  plate: { instances: readonly (readonly [number, number])[] },
+  plate: { instances: readonly (readonly [number, number, number])[] },
   objects: SliceRulesInput["objects"],
 ) =>
   plate.instances.filter(([objectId, instanceId]) =>
@@ -41,21 +44,13 @@ export function sliceRules(input: SliceRulesInput) {
   const current = plateSlices[currentPlate];
   const currentValid = current !== undefined;
   const currentReady = readyForPrint(current);
-  let anyExportable = false;
-  let allExportable = true;
-  for (const [index, plate] of plates.entries()) {
-    if (plate.instances.length === 0) continue;
-    const printable = printableInstances(plate, objects);
-    if (printable === 0) continue;
-    const ready = readyForPrint(plateSlices[index]);
-    if (!ready) allExportable = false;
-    else if (printable > 0) anyExportable = true;
-  }
+  const counted = plates.flatMap((plate, index) => (printableInstances(plate, objects) > 0 ? [index] : []));
+  const allReady = counted.length > 0 && counted.every((index) => readyForPrint(plateSlices[index]));
   return {
     sliceAll: base,
     slicePlate: base && plateHasInstances(plates, currentPlate) && !currentValid && !input.currentValidationError,
     exportGcode: !slicing && currentValid,
     printPlate: !slicing && currentReady,
-    exportAll: !slicing && anyExportable && allExportable,
+    exportAll: !slicing && allReady,
   };
 }
