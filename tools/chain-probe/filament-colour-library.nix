@@ -40,6 +40,12 @@ pkgs.orca-slicer.overrideAttrs (old: {
     cp ${source}/src/slic3r/GUI/EncodedFilament.hpp EncodedFilament.hpp
     # Probe access to the raw localized-name map (the original stores it private).
     sed -i 's/^private:/public:/' EncodedFilament.hpp
+    cp ${source}/src/slic3r/GUI/FilamentBitmapUtils.hpp FilamentBitmapUtils.hpp
+    {
+      sed -n '93,153p' ${source}/src/slic3r/GUI/FilamentBitmapUtils.cpp
+      sed -n '300,334p' ${source}/src/slic3r/GUI/FilamentBitmapUtils.cpp
+      sed -n '349,471p' ${source}/src/slic3r/GUI/FilamentBitmapUtils.cpp
+    } > probe-swatch.inc
     mkdir -p probe-stubs/libslic3r probe-stubs/slic3r/Utils
     cp ${./filament-colour-stubs/GUI_App.hpp} probe-stubs/GUI_App.hpp
     cp ${./filament-colour-stubs/I18N.hpp} probe-stubs/I18N.hpp

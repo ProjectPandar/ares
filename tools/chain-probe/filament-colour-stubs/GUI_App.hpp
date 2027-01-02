@@ -10,6 +10,8 @@ struct ProbeAppConfig {
 struct ProbeApp {
     ProbeAppConfig config;
     ProbeAppConfig *app_config = &config;
+    bool dark = false;
+    bool dark_mode() const { return dark; }
 };
 ProbeApp &wxGetApp();
 }
