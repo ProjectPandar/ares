@@ -32,6 +32,7 @@ import init, {
   sliceProjectPlateProcessedWithCatalogHandle,
   sliceProjectPlateProcessedWithPlugin,
   sliceWithProfilesProcessed,
+  smoothCornerNormals,
   slice_stl,
   validateWithProfilesProcessed,
 } from "./wasm/ares_wasm.js";
@@ -190,6 +191,10 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
         request.toolpathBox ? Float64Array.from(request.toolpathBox) : undefined,
       );
       return [caps, [caps.buffer]];
+    }
+    case "smoothCornerNormals": {
+      const normals = smoothCornerNormals(request.positions, request.indices, request.thresholdDegrees);
+      return [normals, [normals.buffer]];
     }
     case "cadTriangleCount":
     case "loadScene":

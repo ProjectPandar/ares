@@ -25,6 +25,7 @@ mod role_times;
 mod scene;
 mod search;
 mod simplify;
+mod smooth_normals;
 mod status;
 mod step_data;
 mod step_scene;
@@ -75,6 +76,7 @@ pub use profiles::{
 pub use scene::{SceneData, load_scene, scene_from_bytes, scene_from_bytes_named};
 pub use search::{search_settings, search_settings_text};
 pub use simplify::{SimplifiedMeshData, simplify_mesh};
+pub use smooth_normals::smooth_corner_normals;
 pub use step_scene::load_step_scene;
 pub use texture_import::{TextureImportHandle, load_texture_import};
 

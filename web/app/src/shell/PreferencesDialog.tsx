@@ -501,68 +501,156 @@ export function PreferencesDialog({
             </>
           )}
           {tab === "graphics" && (
-            <section className="preferences-group">
-              <h2>G-code Preview</h2>
-              <label className="field">
-                <span>Default view type</span>
-                <select
-                  aria-label="Default view type"
-                  title="The color scheme the sliced preview opens with."
-                  value={preferences.previewDefaultViewType}
-                  onChange={(event) => setPreference({ previewDefaultViewType: event.target.value })}
-                >
-                  {PREVIEW_VIEW_TYPE_CHOICES.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={preferences.previewDimPreviousLayers}
-                  onChange={(event) => setPreference({ previewDimPreviousLayers: event.target.checked })}
-                />
-                <span>Dim lower layers</span>
-              </label>
-              <label className="field">
-                <span>Dimmed layer brightness</span>
-                <div className="preferences-number">
+            <>
+              <section className="preferences-group">
+                <h2>General</h2>
+                <label className="check">
                   <input
-                    type="number"
-                    aria-label="Dimmed layer brightness"
-                    min={0}
-                    max={99}
-                    step={1}
-                    disabled={!preferences.previewDimPreviousLayers}
-                    value={preferences.previewDimPreviousLayersBrightness}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      if (Number.isInteger(value) && value >= 0 && value <= 99)
-                        setPreference({ previewDimPreviousLayersBrightness: value });
-                    }}
+                    type="checkbox"
+                    checked={preferences.smoothNormals}
+                    title={
+                      'Applies smooth normals to the model.\n\nRequires manual scene reload to take effect (right-click on 3D view → "Reload All").'
+                    }
+                    onChange={(event) => setPreference({ smoothNormals: event.target.checked })}
                   />
-                  <span className="muted">%</span>
-                </div>
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={preferences.previewTranslucentFilaments}
-                  onChange={(event) => setPreference({ previewTranslucentFilaments: event.target.checked })}
-                />
-                <span>Translucent filaments</span>
-              </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={gcodeWindow}
-                  onChange={(event) => setGcodeWindow(event.target.checked)}
-                />
-                <span>Show G-code window</span>
-              </label>
-            </section>
+                  <span>Smooth normals</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Realistic View</h2>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.phongShading}
+                    title="Uses Phong shading inside realistic view."
+                    onChange={(event) => setPreference({ phongShading: event.target.checked })}
+                  />
+                  <span>Phong shading</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.realisticPreview}
+                    title={
+                      "Also applies realistic view to the Preview canvas, not just Prepare.\nPreview draws the full toolpath geometry, so shadows and SSAO cost considerably more there than on a plain model."
+                    }
+                    onChange={(event) => setPreference({ realisticPreview: event.target.checked })}
+                  />
+                  <span>Enable in Preview</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.phongSsao}
+                    title="Applies SSAO in realistic view."
+                    onChange={(event) => setPreference({ phongSsao: event.target.checked })}
+                  />
+                  <span>SSAO ambient occlusion</span>
+                </label>
+                <label className="field">
+                  <span>Shadows</span>
+                  <select
+                    aria-label="Shadows"
+                    title={
+                      "Renders cast shadows on the plate, other objects, and each object onto itself in realistic view.\nStatic: the light stays fixed in the world, so the shadows are only recomputed when the scene changes.\nOrbit: the light turns with the camera, recomputing the shadows every frame the camera moves."
+                    }
+                    value={preferences.shadows}
+                    onChange={(event) => setPreference({ shadows: event.target.value as typeof preferences.shadows })}
+                  >
+                    <option value="off">Off</option>
+                    <option value="static">Static</option>
+                    <option value="orbit">Orbit</option>
+                  </select>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.realisticGloss}
+                    title={
+                      "Highlights the toolpaths in Preview as glossy plastic in realistic view.\nOff, a translucent filament is matte and an opaque one keeps the highlight of the plain view."
+                    }
+                    onChange={(event) => setPreference({ realisticGloss: event.target.checked })}
+                  />
+                  <span>Glossy toolpaths</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>Anti-aliasing</h2>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.fxaaEnabled}
+                    title={
+                      "Applies Fast Approximate Anti-Aliasing as a screen-space pass.\nUseful for disabling or reducing the MSAA setting to improve performance.\n\nTakes effect immediately."
+                    }
+                    onChange={(event) => setPreference({ fxaaEnabled: event.target.checked })}
+                  />
+                  <span>FXAA post-processing</span>
+                </label>
+              </section>
+              <section className="preferences-group">
+                <h2>G-code Preview</h2>
+                <label className="field">
+                  <span>Default view type</span>
+                  <select
+                    aria-label="Default view type"
+                    title="The color scheme the sliced preview opens with."
+                    value={preferences.previewDefaultViewType}
+                    onChange={(event) => setPreference({ previewDefaultViewType: event.target.value })}
+                  >
+                    {PREVIEW_VIEW_TYPE_CHOICES.map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.previewDimPreviousLayers}
+                    onChange={(event) => setPreference({ previewDimPreviousLayers: event.target.checked })}
+                  />
+                  <span>Dim lower layers</span>
+                </label>
+                <label className="field">
+                  <span>Dimmed layer brightness</span>
+                  <div className="preferences-number">
+                    <input
+                      type="number"
+                      aria-label="Dimmed layer brightness"
+                      min={0}
+                      max={99}
+                      step={1}
+                      disabled={!preferences.previewDimPreviousLayers}
+                      value={preferences.previewDimPreviousLayersBrightness}
+                      onChange={(event) => {
+                        const value = Number(event.target.value);
+                        if (Number.isInteger(value) && value >= 0 && value <= 99)
+                          setPreference({ previewDimPreviousLayersBrightness: value });
+                      }}
+                    />
+                    <span className="muted">%</span>
+                  </div>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={preferences.previewTranslucentFilaments}
+                    onChange={(event) => setPreference({ previewTranslucentFilaments: event.target.checked })}
+                  />
+                  <span>Translucent filaments</span>
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={gcodeWindow}
+                    onChange={(event) => setGcodeWindow(event.target.checked)}
+                  />
+                  <span>Show G-code window</span>
+                </label>
+              </section>
+            </>
           )}
         </div>
       </div>

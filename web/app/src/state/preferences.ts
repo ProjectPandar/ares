@@ -2,6 +2,7 @@
 export type AutoCalculateFlush = "all" | "color change" | "disabled";
 export type ProjectLoadBehaviour = "load_all" | "ask_when_relevant" | "always_ask" | "load_geometry_only";
 export type MouseDragAction = 0 | 1 | 2;
+export type RealisticShadows = "off" | "static" | "orbit";
 
 export interface PreferencesConfig {
   /** `keep_painting` ("Keep painted feature after mesh change", Preferences.cpp:2376-2377). */
@@ -48,6 +49,20 @@ export interface PreferencesConfig {
   previewDimPreviousLayersBrightness: number;
   /** `preview_translucent_filaments` (default true). */
   previewTranslucentFilaments: boolean;
+  /** `opengl_phong_smooth_normals` (`Preferences.cpp:2007-2012`, default false). */
+  smoothNormals: boolean;
+  /** `opengl_realistic_phong` (`Preferences.cpp:2018-2022`, default true). */
+  phongShading: boolean;
+  /** `opengl_realistic_preview` (`Preferences.cpp:2025-2032`, default false). */
+  realisticPreview: boolean;
+  /** `opengl_realistic_gloss` (`Preferences.cpp:2055-2061`, default true). */
+  realisticGloss: boolean;
+  /** `opengl_realistic_shadows` (`Preferences.cpp:2033-2052`, default "off"). */
+  shadows: RealisticShadows;
+  /** `opengl_fxaa_enabled` (`Preferences.cpp:2072-2078`, default false). */
+  fxaaEnabled: boolean;
+  /** `opengl_phong_ssao` (`Preferences.cpp:2035-2040`, default false). */
+  phongSsao: boolean;
   /** `camera_navigation_style` (Preferences.cpp:1922): 0 Default, 1 Touchpad. */
   cameraNavigationStyle: "0" | "1";
   /** `camera_orbit_mult` (Preferences.cpp:791-838): kept as the AppConfig string, clamped 0.05..2.0. */
@@ -88,6 +103,13 @@ export const DEFAULT_PREFERENCES: PreferencesConfig = {
   previewDimPreviousLayers: false,
   previewDimPreviousLayersBrightness: 40,
   previewTranslucentFilaments: true,
+  smoothNormals: false,
+  phongShading: true,
+  realisticPreview: false,
+  realisticGloss: true,
+  shadows: "off",
+  fxaaEnabled: false,
+  phongSsao: false,
   cameraNavigationStyle: "0",
   cameraOrbitMult: "1.0",
   zoomToMouse: false,
@@ -191,11 +213,21 @@ export function cleanPreferencesConfig(value: unknown): Partial<PreferencesConfi
   for (const key of [
     "previewDimPreviousLayers",
     "previewTranslucentFilaments",
+    "smoothNormals",
+    "phongShading",
+    "realisticPreview",
+    "realisticGloss",
+    "fxaaEnabled",
+    "phongSsao",
     "zoomToMouse",
     "useFreeCamera",
     "reverseMouseWheelZoom",
   ] as const)
     if (key in value && typeof value[key] === "boolean") clean[key] = value[key] as boolean;
+  if ("shadows" in value)
+    clean.shadows = ["off", "static", "orbit"].includes(value.shadows as string)
+      ? (value.shadows as RealisticShadows)
+      : DEFAULT_PREFERENCES.shadows;
   if ("previewDimPreviousLayersBrightness" in value)
     clean.previewDimPreviousLayersBrightness =
       Number.isInteger(value.previewDimPreviousLayersBrightness) &&

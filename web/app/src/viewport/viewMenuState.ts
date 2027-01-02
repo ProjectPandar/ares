@@ -8,6 +8,7 @@ export type ViewMenuKey =
   | "outline"
   | "wireframe"
   | "xray"
+  | "realisticView"
   | "axes"
   | "gridlines"
   | "focusMode"
@@ -20,6 +21,7 @@ export interface ViewMenuState {
   outline: boolean;
   wireframe: boolean;
   xray: boolean;
+  realisticView: boolean;
   axes: boolean;
   gridlines: boolean;
   focusMode: boolean;
@@ -34,6 +36,7 @@ const initial = (): ViewMenuState => ({
   outline: storedConfig.showOutline ?? false,
   wireframe: false,
   xray: false,
+  realisticView: storedConfig.realisticView ?? false,
   axes: storedConfig.showAxes ?? true,
   gridlines: storedConfig.showPlateGridlines ?? true,
   focusMode: storedConfig.focusMode ?? false,
@@ -47,6 +50,7 @@ const persisted: Partial<Record<ViewMenuKey, string>> = {
   zoomButton: "showCanvasZoomButton",
   overhang: "showOverhang",
   outline: "showOutline",
+  realisticView: "realisticView",
   gridlines: "showPlateGridlines",
   focusMode: "focusMode",
   labels: "showLabels",

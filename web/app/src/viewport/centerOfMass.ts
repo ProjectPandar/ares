@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { markerCenter, detailsPayload, fillDetails } from "./centerOfMassDetails";
 import { markerRadius, projectPoint, projectedRadius, worldPerPixel } from "./centerOfMassGeometry";
 import { buildOctantSpheres, MARKER_COLORS, markerMaterial, type OctantSpheres } from "./centerOfMassShaders";
+import { type SectionPlaneData, sectionPointVisible } from "./sectionViewState";
 
 export type CenterOfMassSum = {
   mass: number;
@@ -42,6 +43,7 @@ export class CenterOfMassOverlay {
   readonly #container: HTMLElement;
   readonly #redraw: () => void;
   readonly #group = new THREE.Group();
+  readonly #overlayScene = new THREE.Scene();
   readonly #spheres: OctantSpheres;
   readonly #details: HTMLDivElement;
   readonly #materials = new Map<string, THREE.ShaderMaterial>();
@@ -51,7 +53,10 @@ export class CenterOfMassOverlay {
     [[], [], [], []],
   ];
   #view: CenterOfMassView | null = null;
+  #sourceView: CenterOfMassView | null = null;
+  #sectionPlane: SectionPlaneData | null = null;
   #visible = false;
+  #sceneHidden = false;
   #layerHeightEditing = false;
   #picked: Picked | null = null;
   #detailsMarker: CenterOfMassMarker | null = null;
@@ -177,12 +182,26 @@ export class CenterOfMassOverlay {
   }
 
   setView(view: CenterOfMassView | null) {
-    this.#view = view;
+    this.#sourceView = view;
+    this.#applyView();
+  }
+  /** `GLCanvas3D.cpp:1196-1200`: the section view cuts markers away by their centres. */
+  setSectionPlane(plane: SectionPlaneData | null) {
+    if (this.#sectionPlane === plane) return;
+    this.#sectionPlane = plane;
+    this.#applyView();
+  }
+  #applyView() {
+    const source = this.#sourceView;
+    const markers = (source?.markers ?? []).filter((marker) =>
+      sectionPointVisible(this.#sectionPlane, markerCenter(marker)),
+    );
+    this.#view = source ? { ...source, markers } : null;
     this.#lists = [
       [[], [], [], []],
       [[], [], [], []],
     ];
-    for (const marker of view?.markers ?? []) {
+    for (const marker of markers) {
       this.#lists[marker.set][marker.kind].push(marker);
     }
     if (this.#picked && this.#lists[this.#picked.set][this.#picked.kind].length !== this.#picked.count) {
@@ -199,7 +218,26 @@ export class CenterOfMassOverlay {
   }
 
   #syncGroup() {
-    this.#group.visible = this.#visible && (this.#view?.markers.length ?? 0) > 0;
+    this.#group.visible = !this.#sceneHidden && this.#visible && (this.#view?.markers.length ?? 0) > 0;
+  }
+
+  /** Hide the markers while the scene is rendered into the post-process target; draw them after SSAO. */
+  setSceneHidden(hidden: boolean) {
+    if (this.#sceneHidden === hidden) return;
+    this.#sceneHidden = hidden;
+    this.#syncGroup();
+  }
+
+  /** Draw only the markers after the SSAO pass, as `GLCanvas3D.cpp:2986-2987` does. */
+  renderOverlay(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera) {
+    if (!this.#group.visible) return;
+    const parent = this.#group.parent;
+    this.#overlayScene.add(this.#group);
+    const previousAutoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.render(this.#overlayScene, camera);
+    renderer.autoClear = previousAutoClear;
+    if (parent) parent.add(this.#group);
   }
 
   #material(kind: number, octant: number, alpha: number) {

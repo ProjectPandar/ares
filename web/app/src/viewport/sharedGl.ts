@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { type PlateMaterials, plateMaterials } from "./bed";
-import { ModelMaterials } from "./models";
 import { optionMarkerMaterial } from "./optionMarkers";
 import { toolpathMaterial } from "./toolpathMesh";
 import type { ViewportColors } from "./Viewport";
@@ -16,7 +15,6 @@ import type { ViewportColors } from "./Viewport";
 export interface SharedGl {
   readonly renderer: THREE.WebGLRenderer;
   readonly plateMaterials: PlateMaterials;
-  readonly modelMaterials: ModelMaterials;
   readonly toolpaths: THREE.ShaderMaterial;
   readonly optionMarkers: THREE.ShaderMaterial;
   /** The toolpath and option-marker programs were sent to compile. */
@@ -36,7 +34,6 @@ export function sharedGl(colors: ViewportColors): SharedGl {
   shared = {
     renderer,
     plateMaterials: plateMaterials(colors),
-    modelMaterials: new ModelMaterials(),
     toolpaths: toolpathMaterial(),
     optionMarkers: optionMarkerMaterial(),
     toolpathsCompiled: false,

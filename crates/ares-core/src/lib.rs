@@ -72,6 +72,7 @@ pub use step::{
 
 pub use geometry::loop_subdivision::smooth_triangle_mesh;
 pub use geometry::quadric_edge_collapse::{IndexedTriangleSet, its_quadric_edge_collapse};
+pub use geometry::smooth_normals::its_smooth_corner_normals;
 pub use geometry::{ConvexHull3d, convex_hull_3d};
 
 pub use bed_shape::{

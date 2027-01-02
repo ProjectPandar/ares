@@ -85,6 +85,8 @@ export interface StoredConfig {
   showOutline?: boolean;
   /** `show_overhang` (`AppConfig.cpp:424-425`), default false. */
   showOverhang?: boolean;
+  /** `opengl_realistic_mode` (`AppConfig.cpp:335-336`), default false. */
+  realisticView?: boolean;
   /** `show_labels` (`AppConfig.cpp:419-420`), default false. */
   showLabels?: boolean;
   show3dNavigator?: boolean;
@@ -211,6 +213,7 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
       value.showCanvasZoomButton,
       value.showOutline,
       value.showOverhang,
+      value.realisticView,
       value.showLabels,
       value.showPlateGridlines,
       value.focusMode,

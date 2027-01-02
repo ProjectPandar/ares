@@ -47,12 +47,18 @@ import { LayerHeightMaterial, type LayerHeightOverlay } from "./layerHeightTextu
 import { LayerRangeHints, type LayerRangeHint } from "./layerRangeHints";
 import {
   applySelectionMaterials,
+  applySmoothNormals,
   buildInstances,
-  type ModelMaterials,
+  ModelMaterials,
+  type SceneSmoothNormals,
   printVolumeFromScene,
   updateInstances,
 } from "./models";
 import { OutlinePass } from "./outlinePass";
+import { shadowUniforms, type ShadowUniforms } from "./objectShader";
+import { ShadowMap } from "./shadows";
+import { PostProcess } from "./postProcess";
+import { staticLightDirEye, type ShadowMode } from "./shadowLight";
 import { ObjectLabels } from "./objectLabels";
 import type { FilamentSelection } from "../state/filamentAssignment";
 import type { PreferencesConfig } from "../state/preferences";
@@ -137,7 +143,10 @@ export class Viewport {
   /** The last fitted container size. */
   #size: [number, number] = [0, 0];
   readonly #viewportSize = new THREE.Vector2();
-  readonly #outline = new OutlinePass();
+  readonly #shadow: ShadowUniforms = shadowUniforms();
+  readonly #outline = new OutlinePass(this.#shadow);
+  readonly #shadowMap: ShadowMap;
+  readonly #postProcess = new PostProcess();
   readonly #selectionBox: SelectionBox;
   readonly #objectLabels: ObjectLabels;
   #outlineEnabled = false;
@@ -192,6 +201,9 @@ export class Viewport {
   readonly #drawListeners = new Set<() => void>();
   #preferences: PreferencesConfig = useApp.getState().preferences;
   #preview = false;
+  #realisticView = false;
+  #smoothNormals: SceneSmoothNormals | null = null;
+  #smoothNormalsApplied = false;
   readonly #platePicks = new PlatePickProbe();
   #layerEditing = false;
   #showWireframe = false;
@@ -207,11 +219,10 @@ export class Viewport {
     colors: ViewportColors,
   ) {
     this.#gl = sharedGl(colors);
-    ({
-      renderer: this.#renderer,
-      plateMaterials: this.#plateMaterials,
-      modelMaterials: this.#modelMaterials,
-    } = this.#gl);
+    this.#renderer = this.#gl.renderer;
+    this.#plateMaterials = this.#gl.plateMaterials;
+    this.#modelMaterials = new ModelMaterials(this.#shadow);
+    this.#shadowMap = new ShadowMap(this.#scene, this.#shadow);
     this.#renderTask.port1.onmessage = () => {
       if (this.#dirty) this.#draw();
     };
@@ -234,7 +245,14 @@ export class Viewport {
       this.#meshBooleanFrames,
       this.#sinkingContours,
     );
-    this.section = new ViewportSection(this.#renderer, this.#camera, this.#scene, this.#modelMaterials);
+    this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
+    this.section = new ViewportSection(
+      this.#renderer,
+      this.#camera,
+      this.#scene,
+      this.#modelMaterials,
+      this.#toolpaths,
+    );
     this.cutSection = new CutSectionView(this.#scene);
     this.#iconTooltip = document.createElement("div");
     this.#iconTooltip.className = "plate-icon-tooltip";
@@ -250,7 +268,6 @@ export class Viewport {
     this.#ghostTooltip.append(this.#ghostSwatch, this.#ghostLabel);
     container.appendChild(this.#ghostTooltip);
     this.#plateIcons.onChanged = () => this.render();
-    this.#toolpaths = new ViewportToolpaths(this.#gl, this.#scene, container);
     this.#paintOverlay = new PaintOverlay(this.#scene, this.#camera);
     this.cutPlane = new CutPlaneOverlay(this.#scene, this.#camera, container, () => this.render());
     this.#gizmos = new Gizmos(this.#scene, this.#camera, container, () => this.#placeGizmo());
@@ -265,6 +282,7 @@ export class Viewport {
     this.#centerOfMass = new CenterOfMassOverlay(this.#scene, this.#camera, this.#controls.target, container, () =>
       this.render(),
     );
+    this.section.setPlaneListener((plane) => this.#centerOfMass.setSectionPlane(plane));
     this.#selectionBox = new SelectionBox(this.#scene);
     // The selection frame and plate capture also draw into a linear target; compile both output spaces once.
     this.#renderer.compile(this.#scene, this.#camera);
@@ -302,6 +320,12 @@ export class Viewport {
   }
   worldToClient(point: readonly [number, number, number]): [number, number] {
     return this.#measure.worldToClient(point);
+  }
+
+  /** Toolpath bounds in world space: the G-code-only fallback for `_get_section_view_plane` (`GLCanvas3D.cpp:12257-12261`). */
+  toolpathBox(): [number, number, number, number, number, number] | null {
+    const box = this.#toolpaths.boundingBox();
+    return box ? [box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z] : null;
   }
   measureRay(clientX: number, clientY: number) {
     return this.#measure.ray(clientX, clientY);
@@ -539,11 +563,72 @@ export class Viewport {
   }
 
   setPreferences(preferences: PreferencesConfig) {
+    const previous = this.#preferences;
     this.#preferences = preferences;
+    if (
+      previous.phongShading !== preferences.phongShading ||
+      previous.realisticPreview !== preferences.realisticPreview ||
+      previous.shadows !== preferences.shadows ||
+      previous.fxaaEnabled !== preferences.fxaaEnabled ||
+      previous.phongSsao !== preferences.phongSsao ||
+      previous.realisticGloss !== preferences.realisticGloss
+    )
+      this.#syncShading();
   }
 
   setPreview(preview: boolean) {
     this.#preview = preview;
+    this.#syncShading();
+  }
+
+  /** View menu Realistic View row (`GLCanvas3D.cpp:8640-8647`, `11372-11378`). */
+  setRealisticView(enabled: boolean) {
+    this.#realisticView = enabled;
+    this.#syncShading();
+  }
+
+  #realistic() {
+    return this.#realisticView && (!this.#preview || this.#preferences.realisticPreview);
+  }
+
+  #shadowMode(): ShadowMode {
+    return this.#realistic() ? this.#preferences.shadows : "off";
+  }
+
+  #syncShading() {
+    const realistic = this.#realistic();
+    const phong = realistic && this.#preferences.phongShading;
+    const shadows = this.#shadowMode() !== "off";
+    const shadingChanged = this.#modelMaterials.setShading(phong, realistic);
+    const shadowsChanged = this.#modelMaterials.setShadows(shadows);
+    this.#outline.setShadows(shadows);
+    if (shadingChanged || shadowsChanged)
+      this.setSelected(
+        this.#selection.object,
+        this.#layerHeight.overlay ?? null,
+        this.#selection.instance,
+        this.#selection.coordinates,
+        this.#selectionTargets,
+      );
+    this.render();
+  }
+
+  /** Core smooth normals for the current mesh arrays; null restores the flat normals. */
+  setSmoothNormals(normals: SceneSmoothNormals | null, positions: Float32Array, indices: Uint32Array) {
+    if (positions !== this.#positions || indices !== this.#loadedScene?.indices) return;
+    if (!normals) {
+      if (!this.#smoothNormalsApplied) return;
+      this.#smoothNormals = null;
+      this.#smoothNormalsApplied = false;
+      applySmoothNormals(this.#models, null);
+      this.render();
+      return;
+    }
+    if (this.#smoothNormals === normals) return;
+    this.#smoothNormals = normals;
+    this.#smoothNormalsApplied = true;
+    applySmoothNormals(this.#models, normals);
+    this.render();
   }
 
   #plateBox(origin: readonly [number, number]) {
@@ -916,6 +1001,8 @@ export class Viewport {
       this.container.dataset.modelBuilds = String(Number(this.container.dataset.modelBuilds ?? "0") + 1);
     }
     this.#positions = scene?.positions ?? null;
+    this.#smoothNormals = null;
+    this.#smoothNormalsApplied = false;
     if (scene) {
       for (const group of buildInstances(scene, this.#modelMaterials)) this.#models.add(group);
     }
@@ -1531,6 +1618,75 @@ export class Viewport {
       currentPlate: this.#currentPlate,
       enabled: this.#labelsEnabled && this.#gizmos.mode === null,
     });
+    const shadowMode = this.#shadowMode();
+    const casters: THREE.Mesh[] = [];
+    let toolpathCaster: { mesh: THREE.Mesh; material: THREE.ShaderMaterial } | null = null;
+    let plateBox: THREE.Box3 | null = null;
+    if (shadowMode !== "off") {
+      if (this.#preview) {
+        toolpathCaster = this.#toolpaths.shadowCaster();
+        if (toolpathCaster) plateBox = this.#plateBox(this.#origin);
+      } else {
+        this.#models.updateMatrixWorld(true);
+        this.#models.traverseVisible((node) => {
+          if (
+            node instanceof THREE.Mesh &&
+            node.name !== "paint-overlay" &&
+            node.userData.volumeType === "ModelPart" &&
+            node.parent?.userData.printable === true
+          )
+            casters.push(node);
+        });
+        plateBox = this.#plateBox(this.#origin);
+      }
+    }
+    const origin = this.#origin;
+    this.#shadowMap.render(
+      this.#renderer,
+      this.#camera,
+      shadowMode,
+      casters,
+      plateBox,
+      this.#bedShape.polygon,
+      origin,
+      this.#modelMaterials.clippingPlanes,
+      toolpathCaster,
+    );
+    if (viewerProbesEnabled())
+      this.container.dataset.shadows = JSON.stringify({
+        mode: shadowMode,
+        passes: this.#shadowMap.passes,
+        valid: this.#shadowMap.valid,
+        texture: this.#shadowMap.textureAllocated,
+        casters: this.#shadowMap.casterCount,
+        light: this.#shadowMap.lightDirection,
+      });
+    else delete this.container.dataset.shadows;
+    const ssao = this.#preferences.phongSsao && this.#realistic();
+    const fxaa = this.#preferences.fxaaEnabled;
+    const width = this.#viewportSize.x;
+    const height = this.#viewportSize.y;
+    if (this.#preview) {
+      const realistic = this.#realistic();
+      const lossy = realistic && (shadowMode !== "off" || ssao);
+      const shadowValid = shadowMode !== "off" && this.#shadowMap.valid && this.#shadowMap.depthTexture !== null;
+      const lightTopDir =
+        shadowMode === "static" ? staticLightDirEye(this.#camera) : new THREE.Vector3(-0.4574957, 0.4574957, 0.7624929);
+      this.#toolpaths.setRealistic({
+        gloss: realistic && this.#preferences.realisticGloss ? 0.6 : 0,
+        shadowMap: shadowValid ? this.#shadowMap.depthTexture : null,
+        shadowLightVP: shadowValid ? this.#shadowMap.lightViewProjection : new THREE.Matrix4(),
+        shadowIntensity: shadowValid ? 0.35 : 0,
+        lightTopDir,
+        exposure: lossy ? 1.1 : 1.0,
+        saturation: 1.15,
+      });
+    }
+    this.#postProcess.release(ssao, fxaa);
+    const target = ssao ? this.#postProcess.begin(this.#renderer, width, height) : null;
+    this.#centerOfMass.setSceneHidden(ssao);
+    this.#renderer.setRenderTarget(target);
+    this.#renderer.autoClear = true;
     this.#renderer.render(this.#scene, this.#camera);
     if (this.#outlineEnabled && !this.#xrayEnabled && this.#models.visible)
       this.#outline.render(
@@ -1538,9 +1694,25 @@ export class Viewport {
         this.#camera,
         this.#selectionMeshes(boxKeys ?? []),
         this.#modelMaterials,
-        this.#viewportSize.x,
-        this.#viewportSize.y,
+        width,
+        height,
       );
+    if (target) this.#postProcess.ssao(this.#renderer, this.#camera, width, height);
+    if (this.#preview && this.#toolpaths.hasTranslucentSegments())
+      this.#toolpaths.renderTranslucent(this.#renderer, this.#camera);
+    if (target) {
+      this.#centerOfMass.setSceneHidden(false);
+      this.#centerOfMass.renderOverlay(this.#renderer, this.#camera);
+    }
+    if (fxaa) this.#postProcess.fxaa(this.#renderer, width, height);
+    if (viewerProbesEnabled())
+      this.container.dataset.post = JSON.stringify({
+        fxaa,
+        ssao,
+        target: this.#postProcess.targetAllocated,
+        passes: this.#postProcess.passes,
+      });
+    else delete this.container.dataset.post;
     this.#camera.updateMatrixWorld();
     this.#platePicks.update(this.container, this.#camera, this.#bedShape, this.#plateOrigins);
     delete this.container.dataset.drawing;
@@ -1633,6 +1805,8 @@ export class Viewport {
     this.#centerOfMass.dispose();
     this.#selectionRectangle.dispose();
     this.#outline.dispose();
+    this.#shadowMap.dispose();
+    this.#postProcess.dispose();
     this.#selectionBox.dispose();
     this.#objectLabels.dispose();
   }

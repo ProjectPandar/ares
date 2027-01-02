@@ -146,3 +146,7 @@ path = "tests/cut_section.rs"
 [[test]]
 name = "custom_gcode"
 path = "tests/custom_gcode.rs"
+
+[[test]]
+name = "smooth_corner_normals"
+path = "tests/smooth_corner_normals.rs"

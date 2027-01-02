@@ -65,6 +65,8 @@ import { registerShortcutHost } from "../shortcuts/host";
 import { setSectionNormal, setSectionRatio, useSectionView } from "./sectionViewState";
 import { nextSectionToken } from "./sectionToken";
 import { useViewMenu } from "./viewMenuState";
+import { sceneSmoothNormals } from "./smoothNormals";
+import type { SceneSmoothNormals } from "./models";
 
 import { instancesProbe, viewerProbesEnabled } from "./viewerProbe";
 import { themeColors } from "./viewportColors";
@@ -586,6 +588,26 @@ export function ViewportView({
     viewport?.setImexGhosts(editable && plateImex?.isImex ? plateImex.plates.map((plate) => plate.ghosts) : null);
   }, [viewport, editable, plateImex]);
   useEffect(() => {
+    if (!viewport) return;
+    if (!preferences.smoothNormals) {
+      if (drawn) viewport.setSmoothNormals(null, drawn.positions, drawn.indices);
+      return;
+    }
+    if (!drawn) return;
+    let cancelled = false;
+    const { positions, indices } = drawn;
+    void sceneSmoothNormals(drawn)
+      .then((values: SceneSmoothNormals) => {
+        if (!cancelled) viewport.setSmoothNormals(values, positions, indices);
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) showToolError(reason);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewport, preferences.smoothNormals, drawn]);
+  useEffect(() => {
     const index = scene?.objects.findIndex(({ id }) => id === selected) ?? -1;
     const instance = index >= 0 ? scene!.objects[index].instances[0] : undefined;
     if (
@@ -729,8 +751,8 @@ export function ViewportView({
     };
   }, [viewport]);
   useEffect(() => {
-    if (!viewport || !editable) return;
-    if (!scene) return;
+    if (!viewport) return;
+    if (editable && !scene) return;
     if (sectionRatio === 0) {
       viewport.section.setPlane(null);
       viewport.section.setCaps(null);
@@ -745,10 +767,11 @@ export function ViewportView({
       return;
     }
     const token = nextSectionToken();
+    const toolpathBox = editable ? undefined : toolpaths ? (viewport.toolpathBox() ?? undefined) : undefined;
     let cancelled = false;
     void (async () => {
       if (!plater) return;
-      const output = await plater.sectionCaps(normal, sectionRatio, token);
+      const output = await plater.sectionCaps(normal, sectionRatio, token, toolpathBox);
       if (cancelled) return;
       if (!output || output.length === 0) {
         viewport.section.setPlane(null);
@@ -758,7 +781,7 @@ export function ViewportView({
       }
       const offset = output[0];
       viewport.section.setPlane({ normal, offset });
-      viewport.section.setCaps(output.length >= 10 ? output.subarray(1) : null);
+      viewport.section.setCaps(editable && output.length >= 10 ? output.subarray(1) : null);
       viewport.render();
     })().catch((reason: unknown) => {
       if (!cancelled) showToolError(reason);
@@ -766,9 +789,12 @@ export function ViewportView({
     return () => {
       cancelled = true;
     };
-  }, [viewport, editable, sectionRatio, sectionNormal, plater, scene]);
+  }, [viewport, editable, sectionRatio, sectionNormal, plater, scene, toolpaths]);
 
   const viewMenu = useViewMenu();
+  useEffect(() => {
+    viewport?.setRealisticView(viewMenu.realisticView);
+  }, [viewport, viewMenu.realisticView]);
   useEffect(() => {
     viewport?.setOutline(viewMenu.outline);
   }, [viewport, viewMenu.outline]);

@@ -21,6 +21,7 @@ export type WorkerRequestHead =
   | LayerRangeWorkerRequest
   | { id: number; kind: "cadTriangleCount"; input: Uint8Array; linearDeflection?: number; angleDeflection?: number }
   | { id: number; kind: "loadScene"; input: Uint8Array; filename?: string }
+  | { id: number; kind: "smoothCornerNormals"; positions: Float32Array; indices: Uint32Array; thresholdDegrees: number }
   | { id: number; kind: "modelFileRead"; handleId: number; input: Uint8Array; filename: string }
   | {
       id: number;

@@ -60,48 +60,39 @@ export function rawSegmentArraysRequested(): boolean {
  */
 export function packTextures(vertices: VertexBuffers, arrays: VertexArrays): ToolpathTextures | undefined {
   if (maxTextureSize === undefined) return undefined;
-  const { values, ids, tags, options, colors, heightsWidths, segmentPositions, segmentAngles } = arrays;
+  const { values, tags, options, colors, heightsWidths, segmentPositions, segmentAngles } = arrays;
   const vertexCount = vertices.count;
   // libvgcode `width_height` (`ViewerImpl.cpp:352-361`): rows of up to the maximum texture size.
+  // `positionsVec4Range` carries `layer_id + (is_joint ? 0.5 : 0.0)` (`ViewerImpl.cpp:1083`).
   const width = vertexCount === 0 ? 0 : Math.min(vertexCount, maxTextureSize);
   const extent: [number, number] = [width, width === 0 ? 0 : Math.ceil(vertexCount / width)];
   const size = extent[0] * extent[1];
   const positions = new Float32Array(size * 4);
   const heightsWidthsAngles = new Float32Array(size * 4);
+  for (let first = 0; first < vertexCount; first += CHUNK_SIZE) {
+    const chunk = Math.min(CHUNK_SIZE, vertexCount - first);
+    positions.set(vertices.positionsVec4Range(first, chunk), 4 * first);
+    if (segmentPositions.length > 0) continue;
+    const hw = vertices.heightsWidthsRange(first, chunk);
+    const ang = vertices.segmentAnglesRange(first, chunk);
+    for (let j = 0; j < chunk; j++) {
+      const v = first + j;
+      const s4 = 4 * v;
+      const j2 = 2 * j;
+      heightsWidthsAngles[s4] = hw[j2];
+      heightsWidthsAngles[s4 + 1] = hw[j2 + 1];
+      heightsWidthsAngles[s4 + 2] = ang[j];
+      heightsWidthsAngles[s4 + 3] = tags[s4 + 1] === EXTRUDE ? tags[s4] : KIND_OPTION + options[v];
+    }
+  }
   if (segmentPositions.length > 0) {
     for (let v = 0; v < vertexCount; v++) {
-      const s3 = 3 * v;
       const s4 = 4 * v;
       const s2 = 2 * v;
-      positions[s4] = segmentPositions[s3];
-      positions[s4 + 1] = segmentPositions[s3 + 1];
-      positions[s4 + 2] = segmentPositions[s3 + 2];
-      positions[s4 + 3] = ids[s2 + 1];
       heightsWidthsAngles[s4] = heightsWidths[s2];
       heightsWidthsAngles[s4 + 1] = heightsWidths[s2 + 1];
       heightsWidthsAngles[s4 + 2] = segmentAngles[v];
       heightsWidthsAngles[s4 + 3] = tags[s4 + 1] === EXTRUDE ? tags[s4] : KIND_OPTION + options[v];
-    }
-  } else {
-    for (let first = 0; first < vertexCount; first += CHUNK_SIZE) {
-      const chunk = Math.min(CHUNK_SIZE, vertexCount - first);
-      const segPos = vertices.segmentPositionsRange(first, chunk);
-      const hw = vertices.heightsWidthsRange(first, chunk);
-      const ang = vertices.segmentAnglesRange(first, chunk);
-      for (let j = 0; j < chunk; j++) {
-        const v = first + j;
-        const s4 = 4 * v;
-        const j3 = 3 * j;
-        const j2 = 2 * j;
-        positions[s4] = segPos[j3];
-        positions[s4 + 1] = segPos[j3 + 1];
-        positions[s4 + 2] = segPos[j3 + 2];
-        positions[s4 + 3] = ids[2 * v + 1];
-        heightsWidthsAngles[s4] = hw[j2];
-        heightsWidthsAngles[s4 + 1] = hw[j2 + 1];
-        heightsWidthsAngles[s4 + 2] = ang[j];
-        heightsWidthsAngles[s4 + 3] = tags[s4 + 1] === EXTRUDE ? tags[s4] : KIND_OPTION + options[v];
-      }
     }
   }
   const vertex = probesEnabled ? new Uint32Array(vertexCount) : null;
