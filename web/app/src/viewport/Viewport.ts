@@ -1117,12 +1117,9 @@ export class Viewport {
     this.render();
   }
   /** Shows only `{ object, instance }` while an editing tool is open; null restores every model. */
-  setEditedInstance(ref: { object: number; instance: number } | null) {
+  setEditedInstance(ref: { object: number; instance: number } | null, colour: EditedColour | null = null) {
     this.#measure.setEditedInstance(ref);
-  }
-  /** Neutral grey for the edited instance (supports, seam, fuzzy skin, cut); false restores filament colours. */
-  setEditedNeutral(enabled: boolean) {
-    this.#modelMaterials.setNeutral(enabled);
+    this.#modelMaterials.setEdited(colour);
     this.setSelected(this.#selection.object);
     this.render();
   }

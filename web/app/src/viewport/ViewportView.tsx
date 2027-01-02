@@ -831,8 +831,12 @@ export function ViewportView({
     gizmo === "meshBoolean" ||
     simplifyObject !== null;
   const editedObject = simplifyObject !== null ? simplifyObject : selected;
-  const editedNeutral =
-    gizmo === "cut" || gizmo === "supportPainting" || gizmo === "seamPainting" || gizmo === "fuzzyPainting";
+  const editedColour =
+    !editedTool || editedObject === null
+      ? null
+      : gizmo === "cut" || gizmo === "supportPainting" || gizmo === "seamPainting" || gizmo === "fuzzyPainting"
+        ? ("neutral" as const)
+        : ("native" as const);
   const editedInstance = selectedInstance !== null && selectedInstance >= 0 ? selectedInstance : 0;
   const editedNotice =
     editedTool &&
@@ -848,9 +852,9 @@ export function ViewportView({
       editedTool && editedObject !== null && editedIndex >= 0
         ? { object: editedIndex, instance: editedInstance }
         : null,
+      editedColour,
     );
-    viewport.setEditedNeutral(editedTool && editedNeutral);
-  }, [viewport, editedTool, editedObject, editedInstance, editedNeutral, scene]);
+  }, [viewport, editedTool, editedObject, editedInstance, editedColour, scene]);
   useEffect(() => () => viewport?.setEditedInstance(null), [viewport]);
   useEffect(() => {
     if (!viewport) return;

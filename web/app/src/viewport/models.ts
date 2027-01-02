@@ -23,6 +23,10 @@ const VOLUME_STYLE: Record<Exclude<VolumeType, "ModelPart">, Rgba> = {
 };
 
 const FALLBACK = "#29b2a3";
+const NEUTRAL: Rgba = [0.8, 0.8, 0.8, 1];
+
+/** How the edited instance is drawn (GLCanvas3D.cpp:2165-2187). */
+export type EditedColour = "neutral" | "native";
 
 /**
  * The instance materials, one per volume type and selection state, built on first use and kept for the
@@ -38,7 +42,7 @@ export class ModelMaterials {
   #printVolume: PrintVolume = NO_PRINT_VOLUME;
   #clippingPlanes: THREE.Plane[] = [];
   #cutPlane: { normal: [number, number, number]; offset: number } | null = null;
-  #neutral = false;
+  #edited: EditedColour | null = null;
 
   setClippingPlane(plane: THREE.Plane | null) {
     this.#clippingPlanes = plane ? [plane] : [];
@@ -48,17 +52,21 @@ export class ModelMaterials {
     }
   }
 
-  /** `GLCanvas3D::toggle_model_objects_visibility`: neutral grey for the non-modifiers of the edited instance. */
-  setNeutral(enabled: boolean) {
-    this.#neutral = enabled;
+  /** `GLCanvas3D::toggle_model_objects_visibility`: neutral or native, without selection brightening. */
+  setEdited(colour: EditedColour | null) {
+    this.#edited = colour;
   }
 
   get(type: VolumeType, selected: boolean, slot: number) {
     const hex = this.#filaments[slot - 1] ?? this.#filaments[0] ?? parseHex(FALLBACK, FALLBACK);
-    const neutral = this.#neutral && type === "ModelPart";
-    const base = neutral ? ([0.8, 0.8, 0.8, 1] as Rgba) : type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
-    const color = renderColor(base, selected && !neutral);
-    const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}:${neutral ? 1 : 0}`;
+    const own = type === "ModelPart" ? hexToRgba(hex) : VOLUME_STYLE[type];
+    const color =
+      this.#edited === null
+        ? renderColor(own, selected)
+        : this.#edited === "neutral" && type === "ModelPart"
+          ? NEUTRAL
+          : own;
+    const key = `${type}:${selected}:${type === "ModelPart" ? slot : 0}:${this.#edited ?? ""}`;
     const kept = this.#materials.get(key);
     if (kept) {
       kept.uniforms.uniformColor.value.set(...color);
