@@ -38,6 +38,10 @@ tempfile = { workspace = true }
 tokio = { workspace = true }
 
 [[test]]
+name = "mirror_parts"
+path = "tests/mirror_parts.rs"
+
+[[test]]
 name = "center_parts"
 path = "tests/center_parts.rs"
 
