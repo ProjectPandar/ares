@@ -55,7 +55,9 @@ export function handleModelFile(
     if (!geometry) throw new Error("Prepared geometry is closed");
     prepared.delete(key(request.sessionId, request.preparedId));
     try {
-      return [JSON.parse(active.addGeometryFiles(geometry, JSON.stringify(request.answers))), []];
+      const layout = JSON.parse(active.addGeometryFiles(geometry, JSON.stringify(request.answers)));
+      const [scene, transfers] = sceneResult(active.scene());
+      return [{ layout, scene }, transfers];
     } finally {
       geometry.free();
     }
@@ -79,17 +81,16 @@ export function handleModelFile(
     }
   }
   if (request.kind === "platerLoadPartFile") {
-    return [
-      JSON.parse(
-        active.loadPartFile(
-          request.object,
-          request.instance,
-          JSON.stringify({ filename: request.filename, volumeType: request.volumeType }),
-          request.input,
-        ),
+    const layout = JSON.parse(
+      active.loadPartFile(
+        request.object,
+        request.instance,
+        JSON.stringify({ filename: request.filename, volumeType: request.volumeType }),
+        request.input,
       ),
-      [],
-    ];
+    );
+    const [scene, transfers] = sceneResult(active.scene());
+    return [{ layout, scene }, transfers];
   }
   throw new Error("Unhandled model file request");
 }

@@ -1,6 +1,7 @@
 import type { PlaterEdit, RequestBody, WorkerRequest } from "./protocol.js";
 import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
 import { dropPlateViewer, dropPlateViewers } from "./workerViewer.js";
+import { sceneResult } from "./workerScene.js";
 
 /** Applies one `platerEdit` request to its session. */
 export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: PlaterClipboard) {
@@ -379,12 +380,13 @@ function distributeTypeCode(distributeType: "x" | "y" | "z"): 0 | 1 | 2 {
   }
 }
 
-/** Applies one `platerEdit` request to its session and returns the new layout. */
-export function handlePlaterEdit(
-  request: Extract<WorkerRequest, { kind: "platerEdit" }>,
+type EditRequest = Extract<WorkerRequest, { kind: "platerEdit" | "platerEditScene" }>;
+
+function runPlaterEdit(
+  request: EditRequest,
   sessions: Map<number, PlaterSession>,
   clipboard: () => PlaterClipboard,
-): [unknown, Transferable[]] {
+): PlaterSession {
   const session = sessionFor(request.sessionId, sessions);
   if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
   applyEdit(session, request.edit, clipboard());
@@ -407,7 +409,29 @@ export function handlePlaterEdit(
     request.edit.op !== "selectPlate"
   )
     dropPlateViewers(request.sessionId);
+  return session;
+}
+
+/** Applies one `platerEdit` request to its session and returns the new layout. */
+export function handlePlaterEdit(
+  request: Extract<WorkerRequest, { kind: "platerEdit" }>,
+  sessions: Map<number, PlaterSession>,
+  clipboard: () => PlaterClipboard,
+): [unknown, Transferable[]] {
+  const session = runPlaterEdit(request, sessions, clipboard);
   return [JSON.parse(session.layout()), []];
+}
+
+/** Applies one `platerEditScene` request and returns its layout with the refreshed scene in the same reply. */
+export function handlePlaterEditScene(
+  request: Extract<WorkerRequest, { kind: "platerEditScene" }>,
+  sessions: Map<number, PlaterSession>,
+  clipboard: () => PlaterClipboard,
+): [unknown, Transferable[]] {
+  const session = runPlaterEdit(request, sessions, clipboard);
+  const layout = JSON.parse(session.layout());
+  const [scene, transfers] = sceneResult(session.scene());
+  return [{ layout, scene }, transfers];
 }
 
 function handlePlaterPrimitive(
@@ -419,7 +443,8 @@ function handlePlaterPrimitive(
   if (request.check) return [active.checkPartType(JSON.stringify(request.selection), request.target), []];
   const changed = active.setPartType(JSON.stringify(request.selection), request.target);
   if (changed) dropPlateViewers(request.sessionId);
-  return [{ changed, layout: JSON.parse(active.layout()) }, []];
+  const [scene, transfers] = sceneResult(active.scene());
+  return [{ changed, layout: JSON.parse(active.layout()), scene }, transfers];
 }
 
 function handlePlaterArrangeSettings(

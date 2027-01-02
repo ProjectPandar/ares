@@ -1,7 +1,7 @@
 import type { CenterOfMassMarkers, PackedCenterOfMassMarkers } from "./centerOfMass.js";
 import { wrapCenterOfMassMarkers } from "./centerOfMass.js";
 import type { PlaterEdit, RequestBody } from "./protocol.js";
-import type { PlaterLayout, SlicingStatus } from "./types.js";
+import type { PlaterEditScene, PlaterLayout, SlicingStatus } from "./types.js";
 import type { WorkerClient } from "./workerClient.js";
 
 type PlaterSessionCall = (
@@ -67,6 +67,16 @@ export class PlaterSessionHandle {
       edit,
       ...(globalOverrides === undefined ? {} : { globalOverrides }),
     })) as PlaterLayout;
+  }
+
+  protected async editScene(edit: PlaterEdit): Promise<PlaterEditScene> {
+    const globalOverrides = await this.globalOverrides();
+    return (await this.request({
+      kind: "platerEditScene",
+      sessionId: this.sessionId,
+      edit,
+      ...(globalOverrides === undefined ? {} : { globalOverrides }),
+    })) as PlaterEditScene;
   }
 
   /** Takes a snapshot of the worker's current model and plates and returns its id. */

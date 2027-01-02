@@ -19,9 +19,9 @@ export async function renameObject(object: number, name: string) {
   if (!plater || !scene || scene.objects[object]?.name === name) return;
   takeSnapshot("Rename Object");
   try {
-    const layout = await plater.renameObject(object, name);
+    const edit = await plater.renameObject(object, name);
     if (useApp.getState().plater !== plater) return;
-    await applyRefreshed(plater, layout, currentPlate);
+    applyRefreshed(plater, edit, currentPlate);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;
@@ -35,9 +35,9 @@ export async function renamePart(object: number, volumeId: number, name: string)
   if (volume < 0 || scene.objects[object].volumes[volume].name === name) return;
   takeSnapshot("Rename Part");
   try {
-    const layout = await plater.renamePart(object, volume, name);
+    const edit = await plater.renamePart(object, volume, name);
     if (useApp.getState().plater !== plater) return;
-    await applyRefreshed(plater, layout, currentPlate);
+    applyRefreshed(plater, edit, currentPlate);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;
@@ -82,8 +82,7 @@ export async function orderObjects(order: "name" | "filament" | "height" | "size
   const before = scene.objects.map(({ id }) => id);
   takeSnapshot("Object order changed");
   try {
-    const layout = await plater.orderObjects(order, allPlates);
-    const refreshed = await plater.scene();
+    const { layout, scene: refreshed } = await plater.orderObjects(order, allPlates);
     if (useApp.getState().plater !== plater) return;
     const changed =
       refreshed.objects.length !== before.length || refreshed.objects.some(({ id }, index) => id !== before[index]);
@@ -103,9 +102,9 @@ export async function invalidateCut(object: number) {
   if (!plater || !scene || scene.objects[object]?.isCut !== true) return;
   takeSnapshot("Invalidate cut info");
   try {
-    const layout = await plater.invalidateCut(object);
+    const edit = await plater.invalidateCut(object);
     if (useApp.getState().plater !== plater) return;
-    await applyRefreshed(plater, layout, currentPlate);
+    applyRefreshed(plater, edit, currentPlate);
   } catch (error) {
     if (useApp.getState().plater === plater) await discardSnapshot();
     throw error;

@@ -144,8 +144,7 @@ export function pasteClipboard() {
     const before = new Set(scene?.objects.map(({ id }) => id) ?? []);
     takeSnapshot("Paste From Clipboard");
     try {
-      const layout = await plater!.pasteClipboard();
-      const refreshed = await plater!.scene();
+      const { layout, scene: refreshed } = await plater!.pasteClipboard();
       if (useApp.getState().plater !== plater) return;
       applyLayout(layout, currentPlate, refreshed.objects, refreshed);
       selectObjects(refreshed.objects.filter(({ id }) => !before.has(id)).map(({ id }) => id));
@@ -168,8 +167,7 @@ export function cloneObjects(selection?: readonly InstanceKey[], count = 1, arra
     const before = new Set(scene.objects.map(({ id }) => id));
     takeSnapshot("Selection-clone");
     try {
-      const layout = await plater.cloneObjects(keys, count, arrangeAfter, settings);
-      const refreshed = await plater.scene();
+      const { layout, scene: refreshed } = await plater.cloneObjects(keys, count, arrangeAfter, settings);
       if (useApp.getState().plater !== plater) return;
       applyLayout(layout, currentPlate, refreshed.objects, refreshed);
       useApp.setState({ clipboardKind: "objects" });

@@ -1,15 +1,14 @@
-import type { PlaterLayout, PlaterSession } from "@ares-slicer/wasm";
+import type { PlaterEditScene, PlaterSession, Scene } from "@ares-slicer/wasm";
 import { applyLayout } from "./plates";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { useApp } from "./store";
 import { discardSnapshot, takeSnapshot } from "./undoRedo";
 
-/** Applies an edit that may replace meshes or volumes: refresh the full scene, then lay out. */
-export async function applyRefreshed(plater: PlaterSession, layout: PlaterLayout, currentPlate: number) {
-  const refreshed = await plater.scene();
+/** Applies an edit that may replace meshes or volumes from the scene already in its reply. */
+export function applyRefreshed(plater: PlaterSession, edit: PlaterEditScene, currentPlate: number): Scene | null {
   if (useApp.getState().plater !== plater) return null;
-  applyLayout(layout, currentPlate, refreshed.objects, refreshed);
-  return refreshed;
+  applyLayout(edit.layout, currentPlate, edit.scene.objects, edit.scene);
+  return edit.scene;
 }
 
 function askSplitAutoDrop(): Promise<boolean> {
@@ -38,8 +37,8 @@ export async function splitToObjects(object: number) {
     if (useApp.getState().plater !== plater) return;
     takeSnapshot("Split to Objects");
     snapshot = true;
-    const layout = await plater.splitToObjects(object, keepZ, keepPaintingAfterMeshChange());
-    const refreshed = await applyRefreshed(plater, layout, currentPlate);
+    const edit = await plater.splitToObjects(object, keepZ, keepPaintingAfterMeshChange());
+    const refreshed = applyRefreshed(plater, edit, currentPlate);
     if (!refreshed) return;
     // Plater selects the newly loaded objects (`Plater.cpp:11043-11046`).
     const created = refreshed.objects.filter(({ id }) => !previous.has(id)).map(({ id }) => ({ object: id }));
@@ -61,8 +60,8 @@ export async function splitToParts(object: number, volume: number) {
   if (!plater) return;
   takeSnapshot("Split to parts");
   try {
-    const layout = await plater.splitToParts(object, volume, keepPaintingAfterMeshChange());
-    if (!(await applyRefreshed(plater, layout, currentPlate))) return;
+    const edit = await plater.splitToParts(object, volume, keepPaintingAfterMeshChange());
+    if (!applyRefreshed(plater, edit, currentPlate)) return;
     useApp.setState({ selectedInstance: null, filamentSelection: [] });
   } catch (error) {
     await discardSnapshot();

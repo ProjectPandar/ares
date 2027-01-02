@@ -111,9 +111,9 @@ export async function addPrimitive(shape: PrimitiveShape) {
   const previous = new Set(scene.objects.map(({ id }) => id));
   takeSnapshot("Add Primitive");
   try {
-    const layout = await plater.addPrimitive(shape, values, selectionActive);
+    const edit = await plater.addPrimitive(shape, values, selectionActive);
     if (useApp.getState().plater !== plater) return;
-    const refreshed = await applyRefreshed(plater, layout, currentPlate);
+    const refreshed = applyRefreshed(plater, edit, currentPlate);
     if (!refreshed) return;
     const created = refreshed.objects.find(({ id }) => !previous.has(id));
     if (!created) {

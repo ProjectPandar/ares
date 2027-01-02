@@ -1,4 +1,4 @@
-import type { PlaterLayout } from "./types.js";
+import type { PlaterLayout, Scene } from "./types.js";
 
 /** One `ObjectList::fix_through_cgal` / `fix_all_through_cgal` invocation. */
 export type PlaterFixModelEdit =
@@ -21,6 +21,7 @@ export interface FixModelOutcome {
 export interface FixModelResult {
   outcome: FixModelOutcome;
   layout: PlaterLayout;
+  scene: Scene;
 }
 
 /** One selected object-list item: object row, instance row or volume row. */

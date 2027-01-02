@@ -1,4 +1,4 @@
-import type { CutFrame, CutGroove, CutPlacement, PlaterLayout, PlaterSession, Scene } from "@ares-slicer/wasm";
+import type { CutFrame, CutGroove, CutPlacement, PlaterEditScene, PlaterSession, Scene } from "@ares-slicer/wasm";
 import type { FilamentSelection } from "./filamentAssignment";
 import { keepPaintingAfterMeshChange } from "./persistence";
 import { applyRefreshed } from "./platerOps";
@@ -37,14 +37,14 @@ export function cutAvailability(
  * "Cut by Plane" snapshot, runs the cut, refreshes the scene and selects the
  * new result objects (`Plater::apply_cut_object_to_model`, `Plater.cpp:19496-19499`).
  */
-async function performCut(cut: (plater: PlaterSession) => Promise<PlaterLayout>) {
+async function performCut(cut: (plater: PlaterSession) => Promise<PlaterEditScene>) {
   const { plater, currentPlate, scene } = useApp.getState();
   if (!plater) return;
   const previous = new Set(scene?.objects.map(({ id }) => id) ?? []);
   takeSnapshot("Cut by Plane");
   try {
-    const layout = await cut(plater);
-    const refreshed = await applyRefreshed(plater, layout, currentPlate);
+    const edit = await cut(plater);
+    const refreshed = applyRefreshed(plater, edit, currentPlate);
     if (!refreshed) {
       await discardSnapshot();
       return;

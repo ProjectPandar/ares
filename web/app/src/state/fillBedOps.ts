@@ -15,11 +15,10 @@ async function fillBed(kind: "copies" | "instances", object: number, instance: n
   if (useApp.getState().plater !== plater) return;
   takeSnapshot("Arrange");
   try {
-    const layout =
+    const { layout, scene: refreshed } =
       kind === "copies"
         ? await plater.fillBedWithCopies(object, instance, settings)
         : await plater.fillBedWithInstances(object, instance, settings);
-    const refreshed = await plater.scene();
     if (useApp.getState().plater !== plater) return;
     const plate = target
       ? layout.plates.findIndex(({ instances }) => instances.some((identity) => sameIdentity(identity, target)))

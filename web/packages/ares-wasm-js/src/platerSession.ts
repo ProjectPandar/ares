@@ -25,6 +25,7 @@ import type {
   LayerHeightProfileSettings,
   OptionMap,
   ParsedPresetBundle,
+  PlaterEditScene,
   PlaterLayout,
   ProfileSelection,
   ProfileSliceOptions,
@@ -161,10 +162,10 @@ export class PlaterSession extends PlaterPrimitiveMethods {
    * A horizontal `plug` or `snap` cut keeps an upper hole and a lower peg, with no separate pin.
    * A `groove` cut takes a proper orthonormal rotation frame with local-X positioning and keeps both halves of one Dovetail groove.
    */
-  cut(...[object, instance, plane, keepUpper, keepLower, placement, keepPaint]: CutArgs): Promise<PlaterLayout> {
+  cut(...[object, instance, plane, keepUpper, keepLower, placement, keepPaint]: CutArgs): Promise<PlaterEditScene> {
     const result = typeof keepUpper === "boolean" ? { keepUpper, keepLower, placement, keepPaint } : keepUpper;
     // CutArgs already pairs each cut result with its plane form.
-    return this.edit({ op: "cut", object, instance, plane, result } as CutEdit);
+    return this.editScene({ op: "cut", object, instance, plane, result } as CutEdit);
   }
 
   applyTexturedImport(object: number, textureHandle: number): Promise<AppliedTexturedImport> {
@@ -259,12 +260,12 @@ export class PlaterSession extends PlaterPrimitiveMethods {
    * model and its plates; later objects move up one index.
    */
   deleteObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "deleteObject", object });
-  splitToObjects = (object: number, keepZ = false, keepPainting = false): Promise<PlaterLayout> =>
-    this.edit({ op: "splitToObjects", object, keepZ, keepPainting });
+  splitToObjects = (object: number, keepZ = false, keepPainting = false): Promise<PlaterEditScene> =>
+    this.editScene({ op: "splitToObjects", object, keepZ, keepPainting });
   wouldSplitLeaveFloatingParts = async (object: number): Promise<boolean> =>
     (await this.request({ kind: "platerWouldSplitLeaveFloatingParts", sessionId: this.sessionId, object })) as boolean;
-  splitToParts = (object: number, volume: number, keepPainting = false): Promise<PlaterLayout> =>
-    this.edit({ op: "splitToParts", object, volume, keepPainting });
+  splitToParts = (object: number, volume: number, keepPainting = false): Promise<PlaterEditScene> =>
+    this.editScene({ op: "splitToParts", object, volume, keepPainting });
   centerObject = (object: number): Promise<PlaterLayout> => this.edit({ op: "centerObject", object });
   centerObjects = (objects: readonly number[]): Promise<PlaterLayout> => this.edit({ op: "centerObjects", objects });
   align = (
@@ -293,8 +294,8 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     alignType: "front" | "back" | "left" | "right" | "centerX" | "centerY" | "bottom" | "centerZ" | "top",
     parent: "selection" | "plate",
     coordinates: CoordinateType,
-  ): Promise<PlaterLayout> =>
-    this.edit({ op: "alignParts", object, instance, volumes, mode, alignType, parent, coordinates });
+  ): Promise<PlaterEditScene> =>
+    this.editScene({ op: "alignParts", object, instance, volumes, mode, alignType, parent, coordinates });
   distributeParts = (
     object: number,
     instance: number,
@@ -302,20 +303,20 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     mode: "instance" | "volume",
     distributeType: "x" | "y" | "z",
     coordinates: CoordinateType,
-  ): Promise<PlaterLayout> =>
-    this.edit({ op: "distributeParts", object, instance, volumes, mode, distributeType, coordinates });
-  fillBedWithCopies = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterLayout> =>
-    this.edit({ op: "fillBedWithCopies", object, instance, settings });
-  fillBedWithInstances = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterLayout> =>
-    this.edit({ op: "fillBedWithInstances", object, instance, settings });
+  ): Promise<PlaterEditScene> =>
+    this.editScene({ op: "distributeParts", object, instance, volumes, mode, distributeType, coordinates });
+  fillBedWithCopies = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterEditScene> =>
+    this.editScene({ op: "fillBedWithCopies", object, instance, settings });
+  fillBedWithInstances = (object: number, instance: number, settings: ArrangeSettings): Promise<PlaterEditScene> =>
+    this.editScene({ op: "fillBedWithInstances", object, instance, settings });
   dropObjects = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
     this.edit({ op: "dropObjects", selection });
   canDropObjects = async (selection: readonly InstanceKey[]): Promise<boolean> =>
     (await this.request({ kind: "platerCanDropObjects", sessionId: this.sessionId, selection })) as boolean;
   canDropParts = async (parts: readonly [number, number, number][]): Promise<boolean> =>
     (await this.request({ kind: "platerCanDropParts", sessionId: this.sessionId, parts })) as boolean;
-  dropParts = (parts: readonly [number, number, number][]): Promise<PlaterLayout> =>
-    this.edit({ op: "dropParts", parts });
+  dropParts = (parts: readonly [number, number, number][]): Promise<PlaterEditScene> =>
+    this.editScene({ op: "dropParts", parts });
   togglePrintable = (object: number, instance: number | undefined): Promise<PlaterLayout> =>
     this.edit({ op: "togglePrintable", object, instance });
   setPrintable = (objects: readonly number[], value: boolean): Promise<PlaterLayout> =>
@@ -329,15 +330,15 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     this.edit({ op: "cutSelection", selection });
   deleteSelection = (selection: readonly InstanceKey[]): Promise<PlaterLayout> =>
     this.edit({ op: "deleteSelection", selection });
-  assemble = (objects: readonly number[], instances: readonly InstanceKey[]): Promise<PlaterLayout> =>
-    this.edit({ op: "assemble", objects, instances });
-  pasteClipboard = (): Promise<PlaterLayout> => this.edit({ op: "pasteClipboard" });
+  assemble = (objects: readonly number[], instances: readonly InstanceKey[]): Promise<PlaterEditScene> =>
+    this.editScene({ op: "assemble", objects, instances });
+  pasteClipboard = (): Promise<PlaterEditScene> => this.editScene({ op: "pasteClipboard" });
   cloneObjects = (
     selection: readonly InstanceKey[],
     count: number,
     arrange: boolean,
     settings: ArrangeSettings,
-  ): Promise<PlaterLayout> => this.edit({ op: "cloneObjects", selection, count, arrange, settings });
+  ): Promise<PlaterEditScene> => this.editScene({ op: "cloneObjects", selection, count, arrange, settings });
 
   /** "Delete" of one instance (`Plater::remove_selected`); a lone instance deletes its object. */
   deleteInstance(object: number, instance: number): Promise<PlaterLayout> {
@@ -366,15 +367,15 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   addPlate(): Promise<PlaterLayout> {
     return this.edit({ op: "addPlate" });
   }
-  duplicatePlate(): Promise<PlaterLayout> {
-    return this.edit({ op: "duplicatePlate" });
+  duplicatePlate(): Promise<PlaterEditScene> {
+    return this.editScene({ op: "duplicatePlate" });
   }
-  renameObject(object: number, name: string): Promise<PlaterLayout> {
-    return this.edit({ op: "renameObject", object, name });
+  renameObject(object: number, name: string): Promise<PlaterEditScene> {
+    return this.editScene({ op: "renameObject", object, name });
   }
 
-  renamePart(object: number, volume: number, name: string): Promise<PlaterLayout> {
-    return this.edit({ op: "renamePart", object, volume, name });
+  renamePart(object: number, volume: number, name: string): Promise<PlaterEditScene> {
+    return this.editScene({ op: "renamePart", object, volume, name });
   }
 
   renamePlate(plate: number, name: string): Promise<PlaterLayout> {
@@ -386,12 +387,12 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     return (await this.request({ kind: "platerUsesPlateName", sessionId: this.sessionId })) as boolean;
   }
 
-  orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean): Promise<PlaterLayout> {
-    return this.edit({ op: "orderObjects", order, allPlates });
+  orderObjects(order: "name" | "filament" | "height" | "size", allPlates: boolean): Promise<PlaterEditScene> {
+    return this.editScene({ op: "orderObjects", order, allPlates });
   }
 
-  invalidateCut(object: number): Promise<PlaterLayout> {
-    return this.edit({ op: "invalidateCut", object });
+  invalidateCut(object: number): Promise<PlaterEditScene> {
+    return this.editScene({ op: "invalidateCut", object });
   }
 
   /**
@@ -434,8 +435,8 @@ export class PlaterSession extends PlaterPrimitiveMethods {
   }
 
   /** Adds a text object (`EmbossJob.cpp:1063-1180`). */
-  addTextObject(settings: TextVolumeSettings, bed?: [number, number]): Promise<PlaterLayout> {
-    return this.edit({ op: "addTextObject", settings, bed });
+  addTextObject(settings: TextVolumeSettings, bed?: [number, number]): Promise<PlaterEditScene> {
+    return this.editScene({ op: "addTextObject", settings, bed });
   }
 
   /** Adds a text part, negative part or modifier to an existing object. */
@@ -444,13 +445,13 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     volumeType: TextVolumeType,
     settings: TextVolumeSettings,
     transform?: string,
-  ): Promise<PlaterLayout> {
-    return this.edit({ op: "addTextVolume", object, volumeType, settings, transform });
+  ): Promise<PlaterEditScene> {
+    return this.editScene({ op: "addTextVolume", object, volumeType, settings, transform });
   }
 
   /** Edits an existing text volume; empty text leaves it unchanged until close. */
-  updateTextVolume(object: number, volume: number, settings: TextVolumeSettings): Promise<PlaterLayout> {
-    return this.edit({ op: "updateTextVolume", object, volume, settings });
+  updateTextVolume(object: number, volume: number, settings: TextVolumeSettings): Promise<PlaterEditScene> {
+    return this.editScene({ op: "updateTextVolume", object, volume, settings });
   }
 
   /** Moves a text volume along its local Z or re-projects per glyph with the new distance. */
@@ -459,57 +460,57 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     volume: number,
     distance: number | null,
     previous: number | null,
-  ): Promise<PlaterLayout> {
-    return this.edit({ op: "setTextVolumeFromSurface", object, volume, distance, previous });
+  ): Promise<PlaterEditScene> {
+    return this.editScene({ op: "setTextVolumeFromSurface", object, volume, distance, previous });
   }
 
   /** Changes the text volume operation; a switch from or into a part re-embosses it. */
-  setTextVolumeType(object: number, volume: number, volumeType: TextVolumeType): Promise<PlaterLayout> {
-    return this.edit({ op: "setTextVolumeType", object, volume, volumeType });
+  setTextVolumeType(object: number, volume: number, volumeType: TextVolumeType): Promise<PlaterEditScene> {
+    return this.editScene({ op: "setTextVolumeType", object, volume, volumeType });
   }
 
   /** Closes a text edit, deleting the volume or sole-volume object when `text` is empty. */
-  closeTextVolume(object: number, volume: number, text: string): Promise<PlaterLayout> {
-    return this.edit({ op: "closeTextVolume", object, volume, text });
+  closeTextVolume(object: number, volume: number, text: string): Promise<PlaterEditScene> {
+    return this.editScene({ op: "closeTextVolume", object, volume, text });
   }
 
   /** Adds an SVG object; `data` is the SVG file bytes and `path` its file name. */
-  addSvgObject(data: Uint8Array, path: string, bed?: [number, number]): Promise<PlaterLayout> {
-    return this.edit({ op: "addSvgObject", data, path, bed });
+  addSvgObject(data: Uint8Array, path: string, bed?: [number, number]): Promise<PlaterEditScene> {
+    return this.editScene({ op: "addSvgObject", data, path, bed });
   }
 
   /** Adds an SVG part, negative part or modifier to an object. */
-  addSvgVolume(object: number, volumeType: SvgVolumeType, data: Uint8Array, path: string): Promise<PlaterLayout> {
-    return this.edit({ op: "addSvgVolume", object, volumeType, data, path });
+  addSvgVolume(object: number, volumeType: SvgVolumeType, data: Uint8Array, path: string): Promise<PlaterEditScene> {
+    return this.editScene({ op: "addSvgVolume", object, volumeType, data, path });
   }
 
   /** Changes depth and/or width/height of an SVG volume. */
-  updateSvgVolume(object: number, volume: number, update: SvgVolumeUpdate): Promise<PlaterLayout> {
-    return this.edit({ op: "updateSvgVolume", object, volume, update });
+  updateSvgVolume(object: number, volume: number, update: SvgVolumeUpdate): Promise<PlaterEditScene> {
+    return this.editScene({ op: "updateSvgVolume", object, volume, update });
   }
 
   /** Replaces an SVG volume's source file. */
-  changeSvgFile(object: number, volume: number, data: Uint8Array, path: string): Promise<PlaterLayout> {
-    return this.edit({ op: "changeSvgFile", object, volume, data, path });
+  changeSvgFile(object: number, volume: number, data: Uint8Array, path: string): Promise<PlaterEditScene> {
+    return this.editScene({ op: "changeSvgFile", object, volume, data, path });
   }
 
   /** Save as: keeps the bytes and replaces the stored source path. */
-  saveSvgAs(object: number, volume: number, path: string): Promise<PlaterLayout> {
-    return this.edit({ op: "saveSvgAs", object, volume, path });
+  saveSvgAs(object: number, volume: number, path: string): Promise<PlaterEditScene> {
+    return this.editScene({ op: "saveSvgAs", object, volume, path });
   }
 
   /** Clears the stored local path while keeping the 3MF member and bytes. */
-  forgetSvgPath(object: number, volume: number): Promise<PlaterLayout> {
-    return this.edit({ op: "forgetSvgPath", object, volume });
+  forgetSvgPath(object: number, volume: number): Promise<PlaterEditScene> {
+    return this.editScene({ op: "forgetSvgPath", object, volume });
   }
 
   /** Clears the SVG metadata; the mesh stays as an ordinary part. */
-  bakeSvgVolume(object: number, volume: number): Promise<PlaterLayout> {
-    return this.edit({ op: "bakeSvgVolume", object, volume });
+  bakeSvgVolume(object: number, volume: number): Promise<PlaterEditScene> {
+    return this.editScene({ op: "bakeSvgVolume", object, volume });
   }
 
-  mirrorSvgVolume(object: number, volume: number, axis: SvgMirrorAxis): Promise<PlaterLayout> {
-    return this.edit({ op: "mirrorSvgVolume", object, volume, axis });
+  mirrorSvgVolume(object: number, volume: number, axis: SvgMirrorAxis): Promise<PlaterEditScene> {
+    return this.editScene({ op: "mirrorSvgVolume", object, volume, axis });
   }
 
   setSvgVolumeFromSurface(
@@ -517,12 +518,12 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     volume: number,
     distance: number | null,
     previous: number | null,
-  ): Promise<PlaterLayout> {
-    return this.edit({ op: "setSvgVolumeFromSurface", object, volume, distance, previous });
+  ): Promise<PlaterEditScene> {
+    return this.editScene({ op: "setSvgVolumeFromSurface", object, volume, distance, previous });
   }
 
-  setSvgVolumeType(object: number, volume: number, volumeType: SvgVolumeType): Promise<PlaterLayout> {
-    return this.edit({ op: "setSvgVolumeType", object, volume, volumeType });
+  setSvgVolumeType(object: number, volume: number, volumeType: SvgVolumeType): Promise<PlaterEditScene> {
+    return this.editScene({ op: "setSvgVolumeType", object, volume, volumeType });
   }
 
   /** Stored SVG settings of a volume, or null for a non-SVG volume. */
@@ -663,7 +664,7 @@ export class PlaterSession extends PlaterPrimitiveMethods {
     vertices: Float32Array,
     indices: Uint32Array,
     keepPainting: boolean,
-  ): Promise<{ paintingRemoved: boolean; layout: PlaterLayout }> {
+  ): Promise<{ paintingRemoved: boolean; layout: PlaterLayout; scene: Scene }> {
     const request = {
       kind: "platerApplySimplifiedMesh",
       sessionId: this.sessionId,
@@ -673,7 +674,7 @@ export class PlaterSession extends PlaterPrimitiveMethods {
       indices: indices.slice(),
       keepPainting,
     } as const;
-    return (await this.request(request)) as { paintingRemoved: boolean; layout: PlaterLayout };
+    return (await this.request(request)) as { paintingRemoved: boolean; layout: PlaterLayout; scene: Scene };
   }
 
   /** The Flushing volumes dialog's data, composed as the matching save composes the project. */

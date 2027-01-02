@@ -9,7 +9,7 @@ import type {
   TexturedMatchState,
 } from "./textureImportProtocol.js";
 import type { RequestBody } from "./protocol.js";
-import type { PlaterLayout } from "./types.js";
+import type { PlaterLayout, Scene } from "./types.js";
 
 export type TextureImportCall = (body: RequestBody) => Promise<unknown>;
 
@@ -77,4 +77,4 @@ export function applyTexturedImportRequest(sessionId: number, object: number, te
   };
 }
 
-export type AppliedTexturedImport = { applied: TexturedImportApplied; layout: PlaterLayout };
+export type AppliedTexturedImport = { applied: TexturedImportApplied; layout: PlaterLayout; scene: Scene };

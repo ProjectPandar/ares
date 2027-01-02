@@ -231,6 +231,12 @@ export interface ScenePlate {
 }
 
 /** A plater session's instance matrices and plates after an edit: its `Scene` without meshes. */
+/** One edit answer with the refreshed scene the edit produced. */
+export interface PlaterEditScene {
+  layout: PlaterLayout;
+  scene: Scene;
+}
+
 export interface PlaterLayout {
   filamentSlots: FilamentSlots;
   /** Notices for objects moved onto a spiral plate (`ConfigManipulation.cpp:1449-1467`). */

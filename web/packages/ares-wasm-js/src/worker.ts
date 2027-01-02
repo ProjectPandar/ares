@@ -40,6 +40,7 @@ import { currentProfiles, importArchive } from "./archiveImport.js";
 import type { PrintConfigDef } from "./configDef.js";
 import {
   handlePlaterEdit,
+  handlePlaterEditScene,
   handlePlaterMisc,
   handleSvgVolumeFile,
   handleSvgVolumeSettings,
@@ -223,7 +224,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       if (!textureHandle) throw new Error(`texture import handle ${request.textureHandle} is not open`);
       const result = JSON.parse(session(request.sessionId).applyTexturedMeshImport(request.object, textureHandle));
       dropPlateViewers(request.sessionId);
-      return [result, []];
+      const [scene, transfers] = sceneResult(session(request.sessionId).scene());
+      return [{ ...result, scene }, transfers];
     }
     case "zipArchiveOpen": {
       const archiveHandle = openZipArchive(request.input);
@@ -431,6 +433,8 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       return [session(request.sessionId).usesPlateName(), []];
     case "platerEdit":
       return handlePlaterEdit(request, sessions, platerClipboard);
+    case "platerEditScene":
+      return handlePlaterEditScene(request, sessions, platerClipboard);
     case "platerTextVolumeSettings":
       return handleTextVolumeSettings(request, sessions);
     case "platerTextFontMetadata":
@@ -444,7 +448,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerApplySimplifiedMesh":
       return handlePlaterSimplify(request, session(request.sessionId));
     case "platerFixModel":
-      return [handlePlaterFixModel(request, session(request.sessionId)), []];
+      return handlePlaterFixModel(request, session(request.sessionId));
     case "platerObjectInfo":
       return [
         JSON.parse(session(request.sessionId).selectionInfo(JSON.stringify(request.selection), request.useInches)),

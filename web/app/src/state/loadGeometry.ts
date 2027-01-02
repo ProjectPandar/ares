@@ -2,7 +2,6 @@ import type {
   CadImportOptions,
   ModelFileDecisions,
   ModelFileInfo,
-  PlaterLayout,
   PlaterSession,
   ProfileSliceOptions,
 } from "@ares-slicer/wasm";
@@ -12,6 +11,7 @@ import { answerTooLarge, askFileDecisions, askMultiFileQuestion } from "./modelF
 import { isStepFile, modelFileStem, unnamedProject } from "./modelFiles";
 import { importStepFile, savedStepImportOptions } from "./stepImport";
 import { seedNozzleCount } from "./nozzleCount";
+import type { PlaterEditScene } from "@ares-slicer/wasm";
 import { applyRefreshed } from "./platerOps";
 import { presetCatalog } from "./presetCatalog";
 import { filamentPicksCommitted, installVendors, sessionRestored } from "./presets";
@@ -263,25 +263,25 @@ export async function addGeometryBatch(
       if (asked.suppressed.size > 0) colorsDropped = false;
     }
     takeSnapshotIfNeeded();
-    let layout: PlaterLayout | null = null;
+    let edit: PlaterEditScene | null = null;
     if (handles.length > 1 && inputs.some(({ kind }) => kind === "threeMf")) {
       for (const handle of handles) {
         const prepared = await activePlater.prepareGeometryFiles([handle], false, true);
-        layout = await activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
+        edit = await activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
       }
       discardHandles = false;
     } else {
       const prepared = await activePlater.prepareGeometryFiles(handles, merged, auto);
       discardHandles = false;
       try {
-        layout = await activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
+        edit = await activePlater.addGeometryFiles(prepared, await answerTooLarge(prepared.questions));
       } catch (error) {
         await activePlater.discardGeometryFiles(prepared);
         throw error;
       }
     }
-    if (!layout || useApp.getState().plater !== activePlater) return false;
-    let refreshed = await applyRefreshed(activePlater, layout, currentPlate);
+    if (!edit || useApp.getState().plater !== activePlater) return false;
+    let refreshed = applyRefreshed(activePlater, edit, currentPlate);
     if (!refreshed) return false;
     if (pendingPaints.size > 0) {
       const createdBeforePaint = refreshed.objects.filter(({ id }) => !previous.has(id));
@@ -294,7 +294,7 @@ export async function addGeometryBatch(
         const applied = await activePlater.applyTexturedImport(object.id, textureHandle);
         openTextureHandles.delete(textureHandle);
         await slicer.textureImport.close(textureHandle);
-        const nextScene = await applyRefreshed(activePlater, applied.layout, currentPlate);
+        const nextScene = applyRefreshed(activePlater, applied, currentPlate);
         if (!nextScene) return false;
         refreshed = nextScene;
       }

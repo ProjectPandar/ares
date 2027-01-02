@@ -149,7 +149,7 @@ export class WorkerClient {
       transfer.push(...handoverTransfer(request.handover));
     }
     if (
-      request.kind === "platerEdit" &&
+      (request.kind === "platerEdit" || request.kind === "platerEditScene") &&
       (request.edit.op === "registerTextFont" ||
         request.edit.op === "addSvgObject" ||
         request.edit.op === "addSvgVolume" ||
