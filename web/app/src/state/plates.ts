@@ -64,6 +64,26 @@ export function applyLayoutKeepingSlices(layout: PlaterLayout, currentPlate: num
   applyLayoutState(layout, currentPlate, useApp.getState().scene!.objects, undefined, false);
 }
 
+/** Drops one plate's cached slice and error, and resets the slice status when it is the current plate. */
+export function dropPlateSlice(plate: number) {
+  useApp.setState(({ plateSlices, plateErrors, slice, currentPlate: current }) => {
+    const { [plate]: _dropped, ...kept } = plateSlices;
+    const { [plate]: _droppedError, ...errors } = plateErrors;
+    const idle = current === plate && slice.status !== "slicing";
+    return {
+      plateSlices: kept,
+      plateErrors: errors,
+      ...(idle ? { slice: { status: "idle" as const } } : {}),
+    };
+  });
+}
+
+/** Another object order: only the moved object's plate loses its result (`GUI_ObjectList.cpp:2147`, `PartPlate.cpp:6490-6504`). */
+export function applyReorderedLayout(layout: PlaterLayout, currentPlate: number, refreshed: Scene, plate: number) {
+  applyLayoutState(layout, currentPlate, refreshed.objects, refreshed, false);
+  dropPlateSlice(plate);
+}
+
 function applyLayoutState(
   layout: PlaterLayout,
   currentPlate: number,

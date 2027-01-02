@@ -24,6 +24,8 @@ pub(crate) use settings::{
 };
 pub(crate) use settings::{materialize_embedded, normalize_embedded};
 
+use std::cell::RefCell;
+
 use crate::{SliceError, profiles::RetainedConnectionFields};
 
 use super::{
@@ -55,6 +57,25 @@ pub fn load_project_with(
     overrides: &crate::ConfigOverrides,
 ) -> Result<Project, SliceError> {
     load_project_with_preparation(input, overrides, "").map(|(project, _)| project)
+}
+
+thread_local! {
+    static LOAD_CANCEL: RefCell<Option<crate::CancelToken>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn with_load_cancel<T>(token: crate::CancelToken, work: impl FnOnce() -> T) -> T {
+    let previous = LOAD_CANCEL.with(|slot| slot.replace(Some(token)));
+    let result = work();
+    LOAD_CANCEL.with(|slot| *slot.borrow_mut() = previous);
+    result
+}
+
+pub(crate) fn load_canceled() -> bool {
+    LOAD_CANCEL.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_some_and(crate::CancelToken::is_canceled)
+    })
 }
 
 pub(crate) fn load_project_with_preparation(
@@ -155,8 +176,15 @@ fn load_project_from_archive(
         .resolve_required(&PackagePath::root(), MODEL_RELATIONSHIP_TYPE)
         .map_err(model_read)?;
 
-    let graph = graph::load(archive, root_model, &root_relationships, prefetched_root)
-        .map_err(model_read)?;
+    let graph = match graph::load(archive, root_model, &root_relationships, prefetched_root) {
+        Ok(graph) => graph,
+        Err(error) => {
+            if load_canceled() {
+                return Err(SliceError::Canceled);
+            }
+            return Err(model_read(error));
+        }
+    };
 
     let generator_version = embedded_presets::generator_version(&graph);
     let project_presets = embedded_presets::load(archive, generator_version.as_deref())?;
@@ -257,11 +285,14 @@ fn load_project_from_archive(
     let (project_settings_raw, settings) =
         settings::resolve(project_settings_raw, overrides, retained_defaults)?;
 
+    if load_canceled() {
+        return Err(SliceError::Canceled);
+    }
     let (models, mut objects) = assemble::project_domain(
         &graph,
         &metadata,
         &model_settings,
-        (filament_limit, filename),
+        (filament_limit, filename, bbl_family_3mf),
         &mut substitutions,
     )?;
     assemble::record_split_copies(&objects, &mut model_settings);

@@ -74,6 +74,7 @@ import { handlePlaterSimplify } from "./workerSimplify.js";
 import { handleSpiralVase } from "./workerSpiralVase.js";
 import { handleProjectOption } from "./workerProjectOptions.js";
 import { handleCutPlane } from "./workerCutPlane.js";
+import { acceptSliceHandOverResult, sliceHandOverResult } from "./workerHandOver.js";
 import { handleProjectSession } from "./workerProjectSession.js";
 import { plateTicksResult } from "./workerTicks.js";
 import { imexModesResult } from "./workerImex.js";
@@ -288,8 +289,15 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
               request.plate,
               request.overrides,
               catalogHandleFor(request.catalog, catalogs),
+              request.cancel,
             )
-          : await sliceProjectPlateProcessedWithCatalog(request.input, request.plate, request.overrides, undefined);
+          : await sliceProjectPlateProcessedWithCatalog(
+              request.input,
+              request.plate,
+              request.overrides,
+              undefined,
+              request.cancel,
+            );
       return processedResult(output);
     }
     case "projectSessionOpen":
@@ -298,9 +306,9 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "projectSessionClose":
       return handleProjectSession(request);
     case "sliceWithProfiles": {
-      const { input, filename, catalog, selection, options } = request;
+      const { input, filename, catalog, selection, options, cancel } = request;
       return processedResult(
-        sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options),
+        sliceWithProfilesProcessed(input, filename, catalogHandleFor(catalog, catalogs), selection, options, cancel),
       );
     }
     case "validateWithProfiles": {
@@ -355,6 +363,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "guideModels":
       return [JSON.parse(guideModels(request.input)), []];
     case "catalogCreate":
+    case "catalogJson":
     case "catalogAddVendor":
     case "catalogAddImport":
     case "catalogFilter":
@@ -369,6 +378,14 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "catalogFilamentCreateId":
     case "catalogCloneFilamentPresets":
     case "catalogCustomFilaments":
+    case "catalogPrinterCreateOptions":
+    case "catalogPrinterCreateChoices":
+    case "catalogPrinterCreatePlan":
+    case "catalogCreatePrinterPresets":
+    case "catalogPrinterPage2Choices":
+    case "catalogPrinterPage2Presets":
+    case "catalogPrinterCreateNameExists":
+    case "catalogPrinterCreateMessage":
     case "catalogProcessConfig":
     case "catalogProcessNameTaken":
     case "catalogProcessDirtyOptions":
@@ -435,6 +452,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
     case "platerTakeCalibrationEdits":
     case "platerTakeCalibrationNotices":
     case "platerLayOnFacePlanes":
+    case "platerListDropTargets":
     case "platerInvalidValues":
     case "platerArrangeSettings":
       return handlePlaterQueries(request, sessions);
@@ -556,6 +574,7 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
           request.overrides,
           request.allowMixTemp ?? false,
           reportStatus(request.id),
+          request.cancel,
         ),
       );
       keepPlateViewer(request.sessionId, request.plate);
@@ -587,17 +606,52 @@ async function handle(request: AnyWorkerRequest): Promise<[unknown, Transferable
       ];
     }
     case "platerSliceWithProfiles": {
-      const { sessionId, plate, catalog, selection, options } = request;
+      const { sessionId, plate, catalog, selection, options, cancel } = request;
       const result = processedResult(
         await session(sessionId).sliceWithProfilesProcessed(
           catalogHandleFor(catalog, catalogs),
           selection,
           options,
           reportStatus(request.id),
+          cancel,
         ),
       );
       keepPlateViewer(sessionId, plate);
       return result;
+    }
+    case "platerSourceFilename":
+      return [session(request.sessionId).sourceFilename(), []];
+    case "platerSelectionCatalogJson":
+      return [
+        session(request.sessionId).selectionCatalogJson(catalogHandleFor(request.catalog, catalogs), request.selection),
+        [],
+      ];
+    case "platerEnableSliceHandOver":
+      session(request.sessionId).enableSliceHandOver();
+      return [undefined, []];
+    case "platerAcceptSliceHandOver":
+      return acceptSliceHandOverResult(request.sessionId, request.plate, request.handover, session(request.sessionId));
+    case "platerSliceHandOver": {
+      const { sessionId, plate, overrides, allowMixTemp } = request;
+      const output = await session(sessionId).sliceProcessed(
+        plate,
+        overrides,
+        allowMixTemp ?? false,
+        reportStatus(request.id),
+        request.cancel,
+      );
+      return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
+    }
+    case "platerSliceWithProfilesHandOver": {
+      const { sessionId, plate, catalog, selection, options, cancel } = request;
+      const output = await session(sessionId).sliceWithProfilesProcessed(
+        catalogHandleFor(catalog, catalogs),
+        selection,
+        options,
+        reportStatus(request.id),
+        cancel,
+      );
+      return sliceHandOverResult(sessionId, plate ?? 1, output, session(sessionId));
     }
     case "platerLayerHeightProfile": {
       const { sessionId, object, edit, settings } = request;

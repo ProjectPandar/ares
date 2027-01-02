@@ -16,6 +16,7 @@ mod config_change;
 mod edit_state;
 mod fix_model;
 mod object_info;
+mod object_order;
 pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
 mod imex_mode;
@@ -36,6 +37,7 @@ pub use mesh_boolean::{
 pub(crate) use model::Model;
 
 mod section_cut;
+mod selection_catalog;
 
 pub struct PlaterSession {
     pub(super) input: SessionInput,
@@ -178,19 +180,32 @@ impl PlaterSession {
     ) -> Result<Self, SliceError> {
         let mut project = crate::profile_placed_project(&input, request).await?;
         let mut auxiliary = Vec::new();
-        match crate::InputFormat::detect(&input) {
+        let three_mf = match crate::InputFormat::detect(&input) {
             crate::InputFormat::ThreeMf => {
                 project.ensure_window_on_bed(false);
                 project.seed_missing_part_sources(request.request().filename);
                 auxiliary = crate::project::export::archive_auxiliaries(&input)?;
+                true
             }
             crate::InputFormat::Step | crate::InputFormat::Stl | crate::InputFormat::Unknown => {
                 project.center_window_volumes();
                 project.ensure_window_on_bed(false);
+                false
             }
-        }
+        };
         project.make_instance_labels_unique();
         let mut session = Self::with_project(input, project).with_auxiliary(auxiliary);
+        if three_mf {
+            let volume_types = session
+                .project
+                .settings()
+                .project
+                .gcode
+                .nozzle_volume_type
+                .0
+                .clone();
+            session.seed_nozzle_stats(None, &volume_types);
+        }
         session.reload_wipe_tower_positions()?;
         Ok(session)
     }

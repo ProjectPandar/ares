@@ -25,6 +25,7 @@ pub(super) use selection::select_compatible_filaments;
 use super::catalog::Catalog;
 use super::fragment::ProfileKind;
 use crate::SliceError;
+pub(in crate::profiles) use checks::selection_library_exclusion_positions;
 use checks::{
     ActivePrint, ActivePrinter, Candidate, active_printer, compatible_with_print,
     compatible_with_printer, expression_config, library_exclusions,
@@ -37,10 +38,10 @@ pub(in crate::profiles) const ORCA_FILAMENT_LIBRARY: &str = "OrcaFilamentLibrary
 /// envelope `{processes, filaments, diagnostics, missing_parents}`.
 #[derive(Debug, Default, Serialize)]
 pub struct FilteredPresets {
-    processes: Vec<String>,
-    filaments: Vec<String>,
-    diagnostics: Vec<CompatibilityDiagnostic>,
-    missing_parents: Vec<MissingParent>,
+    pub(in crate::profiles) processes: Vec<String>,
+    pub(in crate::profiles) filaments: Vec<String>,
+    pub(in crate::profiles) diagnostics: Vec<CompatibilityDiagnostic>,
+    pub(in crate::profiles) missing_parents: Vec<MissingParent>,
 }
 
 impl FilteredPresets {

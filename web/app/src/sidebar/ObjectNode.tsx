@@ -12,6 +12,8 @@ import { requestZoomToSelection } from "../viewport/zoomSelection";
 import { useApp } from "../state/store";
 import { rowKey } from "../state/listSelection";
 import { openLayerHeightTool } from "../state/layerHeight";
+import { useRowDrag } from "../state/rowDrag";
+import { rowDragProps } from "./rowDragProps";
 
 /** MenuFactory::get_volume_bitmaps, indexed by ModelVolumeType. */
 const VOLUME_ICON: Record<VolumeType, string> = {
@@ -43,6 +45,14 @@ export function ObjectNode({
     selection.some((item) => sameTarget(item, { object: object.id, ...target }));
   const objectSelected = selectedRow() || (selection.length === 0 && selected);
   const index = useApp((state) => state.scene?.objects.findIndex(({ id }) => id === object.id) ?? -1);
+  const over = useRowDrag((state) => state.over);
+  const objectDrag = rowDragProps(
+    rowKey({ kind: "object", object: object.id }),
+    index,
+    undefined,
+    over,
+    selection.length,
+  );
   const parts = object.volumes.length > 1 ? object.volumes : [];
   const printable = object.instances.some((instance) => instance.printable);
   const ranges = object.layerConfigRanges ?? [];
@@ -58,7 +68,8 @@ export function ObjectNode({
         data-object-id={object.id}
         data-list-row={rowKey({ kind: "object", object: object.id })}
         aria-expanded={hasChildren ? open : undefined}
-        className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}`}
+        className={`object-row${nested ? " object-nested" : ""}${objectSelected ? " selected" : ""}${printable ? "" : " unprintable"}${objectDrag.dropClass}`}
+        {...objectDrag.handlers}
         onDoubleClick={(event) => {
           if (event.target instanceof Element && event.target.closest(".filament-cell")) return;
           requestZoomToSelection();
@@ -123,39 +134,49 @@ export function ObjectNode({
         <CopiesDialog object={index} count={object.instances.length} onClose={() => setCopies(false)} />
       )}
       {open &&
-        parts.map((volume, volumeIndex) => (
-          <div
-            key={volume.id}
-            role="treeitem"
-            data-list-row={rowKey({ kind: "part", object: object.id, volume: volume.id })}
-            aria-selected={selectedRow({ volume: volume.id })}
-            className={`object-row object-part${selectedRow({ volume: volume.id }) ? " selected" : ""}`}
-            title={
-              volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
-            }
-            onDoubleClick={(event) => {
-              if (event.target instanceof Element && event.target.closest(".filament-cell")) return;
-              requestZoomToSelection();
-            }}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              chooseFilamentTarget({ object: object.id, volume: volume.id }, "context", "list");
-              setMenu({ at: [event.clientX, event.clientY], volume: volume.id });
-            }}
-          >
-            <OrcaIcon name={VOLUME_ICON[volume.type]} />
-            <ObjectWarning objectIndex={index} volumeIndex={volumeIndex} health={volume} />
-            <span className="object-name">{volume.name || `Part ${volume.id}`}</span>
-            {(volume.type === "ModelPart" || volume.type === "ParameterModifier") && (
-              <FilamentCell
-                name={volume.name || `Part ${volume.id}`}
-                target={{ object: object.id, volume: volume.id }}
-                slot={volume.type === "ModelPart" ? volume.effectiveFilament : (volume.filament ?? 0)}
-                modifier={volume.type === "ParameterModifier"}
-              />
-            )}
-          </div>
-        ))}
+        parts.map((volume, volumeIndex) => {
+          const partDrag = rowDragProps(
+            rowKey({ kind: "part", object: object.id, volume: volume.id }),
+            index,
+            volumeIndex,
+            over,
+            selection.length,
+          );
+          return (
+            <div
+              key={volume.id}
+              role="treeitem"
+              data-list-row={rowKey({ kind: "part", object: object.id, volume: volume.id })}
+              aria-selected={selectedRow({ volume: volume.id })}
+              className={`object-row object-part${selectedRow({ volume: volume.id }) ? " selected" : ""}${partDrag.dropClass}`}
+              {...partDrag.handlers}
+              title={
+                volume.preciseSeam ? `Precise Seam (${volume.preciseSeam.replace("precise_seam_", "")})` : volume.type
+              }
+              onDoubleClick={(event) => {
+                if (event.target instanceof Element && event.target.closest(".filament-cell")) return;
+                requestZoomToSelection();
+              }}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                chooseFilamentTarget({ object: object.id, volume: volume.id }, "context", "list");
+                setMenu({ at: [event.clientX, event.clientY], volume: volume.id });
+              }}
+            >
+              <OrcaIcon name={VOLUME_ICON[volume.type]} />
+              <ObjectWarning objectIndex={index} volumeIndex={volumeIndex} health={volume} />
+              <span className="object-name">{volume.name || `Part ${volume.id}`}</span>
+              {(volume.type === "ModelPart" || volume.type === "ParameterModifier") && (
+                <FilamentCell
+                  name={volume.name || `Part ${volume.id}`}
+                  target={{ object: object.id, volume: volume.id }}
+                  slot={volume.type === "ModelPart" ? volume.effectiveFilament : (volume.filament ?? 0)}
+                  modifier={volume.type === "ParameterModifier"}
+                />
+              )}
+            </div>
+          );
+        })}
       {open && ranges.length > 0 && (
         <div
           role="treeitem"

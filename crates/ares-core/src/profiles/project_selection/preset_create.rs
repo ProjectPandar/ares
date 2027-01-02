@@ -16,6 +16,8 @@ mod custom;
 mod edit;
 mod options;
 mod printer;
+mod printer_options;
+mod printer_tables;
 pub use choices::{
     FilamentBaseChoice, FilamentCreateChoices, PrinterFilamentChoice, PrinterPresetRow,
     filament_create_choices,
@@ -28,8 +30,16 @@ pub use custom::{CustomFilament, update_custom_filaments};
 pub use edit::{FilamentEditGroup, FilamentEditInfo, filament_edit_groups};
 pub use options::{filament_blocked_keys, filament_vendors_sorted};
 pub use printer::{
-    CreatePrinterPresetsRequest, PrinterCreateInput, PrinterCreatePlan, create_printer_presets,
-    generate_process_presets_data, printer_create_plan,
+    CreatePrinterPresetsRequest, CreatePrinterPresetsResult, PrinterCreateInput, PrinterCreatePlan,
+    SystemPresetRefusal, create_printer_presets, generate_process_presets_data,
+    printer_create_plan,
+};
+pub use printer_options::{
+    PRINTER_NAME_EXISTS_MESSAGE, PrinterCreateChoice, PrinterCreateChoices, PrinterCreateOptions,
+    PrinterPage2Choices, PrinterPage2Model, PrinterPage2Presets, printer_create_choices,
+    printer_create_filament_failed_message, printer_create_missing_filament_message,
+    printer_create_missing_process_message, printer_create_name_exists, printer_create_options,
+    printer_create_process_failed_message, printer_page2_choices, printer_page2_presets,
 };
 
 const SPECIAL_KEYS: [char; 6] = ['\n', '\t', '\r', '\x0b', '@', ';'];

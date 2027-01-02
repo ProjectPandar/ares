@@ -120,6 +120,10 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.renamePlate(edit.plate, edit.name);
     case "orderObjects":
       return session.orderObjects(edit.order, edit.allPlates);
+    case "moveObject":
+      return session.moveObject(edit.from, edit.to);
+    case "moveVolume":
+      return session.moveVolume(edit.object, edit.from, edit.to);
     case "invalidateCut":
       return session.invalidateCut(edit.object);
     case "deleteAllConnectors":
