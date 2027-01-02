@@ -167,4 +167,25 @@ test("auto-mix and + Add Material keep all controls reachable at 390 x 844", asy
     const box = await button.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
   }
+  await popup.getByRole("button", { name: "+ Add Material", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Color Picker", exact: true });
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole("checkbox", { name: "Gradient", exact: true })).toHaveCount(0);
+  await expect(picker.getByRole("spinbutton", { name: "Opacity percent", exact: true })).toHaveCount(0);
+  for (const name of ["OK", "Cancel"]) {
+    const button = picker.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    expect(box!.height, `${name} height`).toBeGreaterThanOrEqual(44);
+  }
+  const hex = picker.getByRole("textbox", { name: "Hex color", exact: true });
+  await expect(hex).toHaveValue("000000");
+  await hex.fill("123456");
+  await hex.press("Enter");
+  await picker.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(dialog.locator(".ti-target").first().locator(".ti-numbered-swatch")).toHaveCSS(
+    "background-color",
+    "rgb(18, 52, 86)",
+  );
 });
