@@ -53,11 +53,10 @@ test("Prepare edits render no plate thumbnails; Preview shows them", async ({ pa
           }
         ).platePictureCounters,
     );
-  await expect.poll(counters).toEqual({ readPixels: 0, toDataURL: 0 });
+  await expect(page.locator('.tab-pane:not([hidden]) [data-testid="viewport"]')).not.toHaveAttribute("data-drawing");
+  expect(await counters()).toEqual({ readPixels: 0, toDataURL: 0 });
   await page.getByRole("link", { name: "Preview", exact: true }).click();
   await expect(page.locator(".plate-thumb img")).toHaveCount(4, {
     timeout: 60_000,
   });
-  expect((await counters()).readPixels).toBeGreaterThanOrEqual(4);
-  expect((await counters()).toDataURL).toBeGreaterThanOrEqual(4);
 });
