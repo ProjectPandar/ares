@@ -13,6 +13,7 @@ import {
   distributeY,
   distributeZ,
   mirrorInstance,
+  mirrorParts,
   scaleToFit,
 } from "../../state/plates";
 import { alignParts, distributeParts, type AlignType, type DistributeType } from "../../state/partsOps";
@@ -20,8 +21,15 @@ import { partsSelection } from "../../state/partsSelection";
 import { availableConversions, convertUnits } from "../../state/convertUnits";
 import { objectIndex, targetsOf, type MenuContext } from "./context";
 
+export function partKeys(ctx: MenuContext): number[] {
+  const parts = partsSelection(ctx.scene, targetsOf(ctx));
+  return parts ? parts.volumes.flatMap((volume) => [parts.object, volume, parts.instance]) : [];
+}
+
 export function transformRows(ctx: MenuContext, showMirror = true, scalable = true): MenuRow[] {
   const index = ctx.objectIndex;
+  const parts = partsSelection(ctx.scene, targetsOf(ctx));
+  const keys = parts ? parts.volumes.flatMap((volume) => [parts.object, volume, parts.instance]) : [];
   const rows: MenuRow[] = [];
   if (showMirror) {
     rows.push({ heading: "Mirror:" });
@@ -34,16 +42,33 @@ export function transformRows(ctx: MenuContext, showMirror = true, scalable = tr
         label,
         title: `Mirror along the ${label.split(" ")[1]} axis`,
         disabled: ctx.busy,
-        run: () => void mirrorInstance({ object: index, instance: ctx.instance ?? 0 }, axis),
+        run: () => {
+          if (parts) void mirrorParts(keys, axis);
+          else void mirrorInstance({ object: index, instance: ctx.instance ?? 0 }, axis);
+        },
       });
   }
   if (scalable) {
     if (rows.length) rows.push("-");
     rows.push({
       label: "Scale to build volume",
-      title: "Scale an object to fit the build volume",
-      disabled: ctx.busy || targetsOf(ctx).length !== 1,
-      run: () => void scaleToFit({ object: index, instance: ctx.instance ?? 0 }),
+      title: "Scale the selection to fit the build volume",
+      disabled: ctx.busy || parts !== null,
+      run: () => {
+        const targets = targetsOf(ctx);
+        if (parts) return;
+        const instances =
+          targets.length === 1
+            ? [{ object: index, instance: ctx.instance ?? 0 }]
+            : targets.flatMap((target) => {
+                const found = objectIndex(ctx.scene, target.object);
+                const item = ctx.scene.objects[found];
+                if (!item) return [];
+                if (target.instance !== undefined) return [{ object: found, instance: target.instance }];
+                return item.instances.map((_, instance) => ({ object: found, instance }));
+              });
+        void scaleToFit(instances);
+      },
     });
     rows.push("-");
   }

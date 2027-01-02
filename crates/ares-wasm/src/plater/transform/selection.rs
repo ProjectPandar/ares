@@ -118,6 +118,22 @@ impl PlaterSession {
         .map_err(js_error)
     }
 
+    /// "Center" of chosen parts (`Selection::center`, `Selection.cpp:543-555`).
+    #[wasm_bindgen(js_name = centerParts)]
+    pub fn center_parts(&mut self, keys: Vec<u32>) -> Result<(), JsValue> {
+        self.session
+            .center_parts(&selection_keys(&keys)?)
+            .map_err(js_error)
+    }
+
+    /// "Mirror" of chosen parts along world `axis` (`GLCanvas3D::mirror_selection`, `GLCanvas3D.cpp:3216-3226`).
+    #[wasm_bindgen(js_name = mirrorParts)]
+    pub fn mirror_parts(&mut self, keys: Vec<u32>, axis: usize) -> Result<(), JsValue> {
+        self.session
+            .mirror_parts(&selection_keys(&keys)?, axis)
+            .map_err(js_error)
+    }
+
     #[wasm_bindgen(js_name = transformSelection)]
     pub fn transform_selection(
         &mut self,

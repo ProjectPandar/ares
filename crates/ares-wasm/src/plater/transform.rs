@@ -161,12 +161,15 @@ impl PlaterSession {
             .map_err(js_error)
     }
 
-    /// The object menu's "Scale to build volume" (`Plater::scale_selection_to_fit_print_volume`).
+    /// "Scale to build volume" (`Plater::scale_selection_to_fit_print_volume`) for `[object, instance, …]` pairs.
     #[wasm_bindgen(js_name = scaleToFit)]
-    pub fn scale_to_fit(&mut self, object: usize, instance: usize) -> Result<(), JsValue> {
-        self.session
-            .scale_to_fit(&[(object, instance)])
-            .map_err(js_error)
+    pub fn scale_to_fit(&mut self, instances: Vec<usize>) -> Result<(), JsValue> {
+        let (pairs, _) = instances.as_chunks::<2>();
+        let keys: Vec<_> = pairs
+            .iter()
+            .map(|&[object, instance]| (object, instance))
+            .collect();
+        self.session.scale_to_fit(&keys).map_err(js_error)
     }
 
     /// The object menu's "Center" (`Plater::center_selection`, `Plater.cpp:10931-10934`).

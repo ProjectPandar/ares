@@ -1,12 +1,12 @@
 import type { MenuRow } from "../shell/MenuRows";
-import { alignDistributeRows, transformRows } from "./menuRows/align";
+import { alignDistributeRows, partKeys, transformRows } from "./menuRows/align";
 import { type MenuContext } from "./menuRows/context";
 import { filamentRows } from "./menuRows/filament";
 import { modifyRows } from "./menuRows/modify";
 import { moreRows } from "./menuRows/more";
 import { processRows } from "./menuRows/process";
 import { changeTypeRows, preciseSeamRows } from "./menuRows/volumes";
-import { centerObjects, dropObjects } from "../state/plates";
+import { centerObjects, centerParts, dropObjects } from "../state/plates";
 import { dropParts } from "../state/partsOps";
 import { assembleAvailability, assembleSelection } from "../state/assemble";
 import { deleteSelection } from "../state/clipboard";
@@ -23,8 +23,15 @@ export function selectionMenuRows(ctx: MenuContext): MenuRow[] {
   const allDrop = objects.every((i) => ctx.scene.objects[i]?.instances[0]?.auto_drop !== false);
   if (parts) {
     const seam = preciseSeamRows(ctx);
-    const transform = transformRows(ctx, false, false);
+    const transform = transformRows(ctx, false, true);
+    const keys = partKeys(ctx);
     const rows: MenuRow[] = [
+      {
+        label: "Center",
+        title: "Center the selected parts on their plate",
+        disabled: ctx.busy || keys.length === 0,
+        run: () => void centerParts(keys),
+      },
       {
         label: "Drop",
         title: "Drop the selected parts to the build plate",

@@ -1,5 +1,5 @@
 import type { MenuRow } from "../shell/MenuRows";
-import { alignDistributeRows, transformRows } from "./menuRows/align";
+import { alignDistributeRows, partKeys, transformRows } from "./menuRows/align";
 import { type MenuContext } from "./menuRows/context";
 import { filamentRows } from "./menuRows/filament";
 import { modifyRows } from "./menuRows/modify";
@@ -9,6 +9,7 @@ import { changeTypeRows, preciseSeamRows } from "./menuRows/volumes";
 import { dropParts } from "../state/partsOps";
 import { deleteSelection } from "../state/clipboard";
 import { openObjectTable } from "../state/objectTable";
+import { centerParts } from "../state/plates";
 import { useApp } from "../state/store";
 
 export function partMenuRows(ctx: MenuContext): MenuRow[] {
@@ -16,7 +17,8 @@ export function partMenuRows(ctx: MenuContext): MenuRow[] {
   const item = ctx.scene.objects[index];
   if (index < 0 || !item) return [];
   const seam = preciseSeamRows(ctx);
-  const transform = transformRows(ctx, false, false);
+  const transform = transformRows(ctx, true, !(ctx.editText || ctx.editSvg));
+  const keys = partKeys(ctx);
   const volumeIndex = item.volumes.findIndex(({ id }) => id === ctx.volume);
   const rows: MenuRow[] = [
     ...(ctx.editText
@@ -51,6 +53,12 @@ export function partMenuRows(ctx: MenuContext): MenuRow[] {
             name: volumeIndex >= 0 ? item.volumes[volumeIndex]!.name : "",
           },
         }),
+    },
+    {
+      label: "Center",
+      title: "Center the selected parts on their plate",
+      disabled: ctx.busy || keys.length === 0,
+      run: () => void centerParts(keys),
     },
     {
       label: "Drop",

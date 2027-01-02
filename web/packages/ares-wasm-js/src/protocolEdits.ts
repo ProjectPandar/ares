@@ -76,7 +76,9 @@ export type PlaterEdit =
       operation: SelectionTransformOperation;
     }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
-  | { op: "scaleToFit"; object: number; instance: number }
+  | { op: "scaleToFit"; instances: readonly number[] }
+  | { op: "centerParts"; keys: readonly number[] }
+  | { op: "mirrorParts"; keys: readonly number[]; axis: 0 | 1 | 2 }
   | MeasureEdit
   | {
       op: "setFilament";

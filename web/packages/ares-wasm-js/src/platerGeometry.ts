@@ -140,8 +140,21 @@ export class PlaterGeometryMethods extends PlaterGroupingMethods {
    * fill the current plate's free build volume and is centred there; its object's other instances
    * take the same scale. Refused on a circular bed for an object with a non-model-part volume.
    */
-  scaleToFit(object: number, instance: number): Promise<PlaterLayout> {
-    return this.edit({ op: "scaleToFit", object, instance });
+  scaleToFit(targets: readonly { object: number; instance: number }[]): Promise<PlaterLayout> {
+    return this.edit({
+      op: "scaleToFit",
+      instances: targets.flatMap(({ object, instance }) => [object, instance]),
+    });
+  }
+
+  /** "Center" of chosen parts (`Selection::center` in Volume mode). */
+  centerParts(keys: readonly number[]): Promise<PlaterLayout> {
+    return this.edit({ op: "centerParts", keys: [...keys] });
+  }
+
+  /** "Mirror" of chosen parts along world `axis` (`GLCanvas3D::mirror_selection`). */
+  mirrorParts(keys: readonly number[], axis: Axis): Promise<PlaterLayout> {
+    return this.edit({ op: "mirrorParts", keys: [...keys], axis });
   }
 
   /** The instance's Scale (percent) and Size (mm) fields in `coordinates` (`GizmoObjectManipulation`). */

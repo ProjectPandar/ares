@@ -28,7 +28,9 @@ export type PlaterEdit =
   | { op: "setScale" | "setSize"; object: number; instance: number; edit: ScaleEdit; coordinates: CoordinateType }
   | { op: "scale"; object: number; instance: number; factor: Vec3; coordinates: CoordinateType }
   | { op: "mirror"; object: number; instance: number; axis: 0 | 1 | 2 }
-  | { op: "scaleToFit"; object: number; instance: number }
+  | { op: "scaleToFit"; instances: readonly number[] }
+  | { op: "centerParts"; keys: readonly number[] }
+  | { op: "mirrorParts"; keys: readonly number[]; axis: 0 | 1 | 2 }
   | { op: "setFilament"; targets: readonly FilamentTarget[]; slot: number; count: number }
   | { op: "setObjectSupport"; object: number; enabled: boolean | undefined }
   | { op: "setObjectOption"; object: number; key: string; value: string | undefined }

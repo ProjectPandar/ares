@@ -47,7 +47,11 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
     case "mirror":
       return session.mirror(edit.object, edit.instance, edit.axis);
     case "scaleToFit":
-      return session.scaleToFit(edit.object, edit.instance);
+      return session.scaleToFit(new Uint32Array(edit.instances));
+    case "centerParts":
+      return session.centerParts(new Uint32Array(edit.keys));
+    case "mirrorParts":
+      return session.mirrorParts(new Uint32Array(edit.keys), edit.axis);
     case "setFilament":
       return session.setFilament(JSON.stringify(edit.targets), edit.slot, edit.count);
     case "setObjectSupport":

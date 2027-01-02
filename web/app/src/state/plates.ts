@@ -486,8 +486,18 @@ export async function mirrorInstance(target: InstanceRef, axis: 0 | 1 | 2) {
 }
 
 /** The object menu's "Scale to build volume" (Plater::scale_selection_to_fit_print_volume). */
-export async function scaleToFit(target: InstanceRef) {
-  await runPlaterEdit((plater) => plater.scaleToFit(target.object, target.instance));
+export async function scaleToFit(targets: readonly InstanceRef[]) {
+  await runPlaterEdit((plater) => plater.scaleToFit(targets));
+}
+
+/** The part menu's "Center" (`Selection::center` in Volume mode). */
+export async function centerParts(keys: readonly number[]) {
+  await runPlaterEdit((plater) => plater.centerParts(keys));
+}
+
+/** The part menu's "Mirror" along world `axis`. */
+export async function mirrorParts(keys: readonly number[], axis: 0 | 1 | 2) {
+  await runPlaterEdit((plater) => plater.mirrorParts(keys, axis));
 }
 
 /** A Scale field edit in percent (GizmoObjectManipulation::change_scale_value). */
