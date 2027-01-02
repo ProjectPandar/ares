@@ -1,7 +1,7 @@
 //! "Scale to build volume" for several selected instances (`Selection::scale_to_fit_print_volume`,
 //! `Selection.cpp:1489-1588`): one joint factor and one joint move.
 
-use ares_core::{PlaterSession, SelectionKey};
+use ares_core::{CoordinateType, PlaterSession, SelectionKey};
 
 const LIST: &[u8] = include_bytes!("../../../tests/parity/object-list-range/list.3mf");
 const BED: [f64; 3] = [250.0, 2000.0, 250.0];
@@ -22,12 +22,17 @@ fn keys(entries: &[(usize, usize, &[usize])]) -> Vec<SelectionKey> {
 fn check(session: &mut PlaterSession, entries: &[(usize, usize, &[usize])]) {
     let instances: Vec<(usize, usize)> = entries.iter().map(|&(o, i, _)| (o, i)).collect();
     let selection_keys = keys(entries);
-    let before = session.selection_geometry(&selection_keys).unwrap();
+    let before = session
+        .selection_geometry(&selection_keys, CoordinateType::World)
+        .unwrap();
     let centres_before: Vec<[f64; 3]> = entries
         .iter()
         .map(|&entry| {
             let one = [entry];
-            session.selection_geometry(&keys(&one)).unwrap().center
+            session
+                .selection_geometry(&keys(&one), CoordinateType::World)
+                .unwrap()
+                .center
         })
         .collect();
     let s = (0..3)
@@ -35,12 +40,17 @@ fn check(session: &mut PlaterSession, entries: &[(usize, usize, &[usize])]) {
         .fold(f64::INFINITY, f64::min);
 
     session.scale_to_fit(&instances).unwrap();
-    let after = session.selection_geometry(&selection_keys).unwrap();
+    let after = session
+        .selection_geometry(&selection_keys, CoordinateType::World)
+        .unwrap();
     let centres_after: Vec<[f64; 3]> = entries
         .iter()
         .map(|&entry| {
             let one = [entry];
-            session.selection_geometry(&keys(&one)).unwrap().center
+            session
+                .selection_geometry(&keys(&one), CoordinateType::World)
+                .unwrap()
+                .center
         })
         .collect();
 

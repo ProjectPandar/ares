@@ -68,7 +68,7 @@ impl PlaterSession {
     /// `Selection::center` in Volume mode (`Selection.cpp:543-555, 1250-1281`): the chosen parts move together until
     /// their box centre lies on the current plate's centre; z and the instances stay.
     pub fn center_parts(&mut self, keys: &[SelectionKey]) -> Result<(), SliceError> {
-        let center = self.selection_geometry(keys)?.center;
+        let center = self.selection_geometry(keys, CoordinateType::World)?.center;
         let target = self.plates.center_origin(self.current_plate);
         self.transform_selection(
             SelectionMode::Volume,

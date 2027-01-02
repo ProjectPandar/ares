@@ -2,7 +2,7 @@
 //! `PlaterSession::center_parts`: selected parts move together onto the current plate centre,
 //! z and the instances stay, unselected parts stay.
 
-use ares_core::{PlaterSession, SelectionKey};
+use ares_core::{CoordinateType, PlaterSession, SelectionKey};
 
 const THREE_PARTS: &[u8] = include_bytes!("../../../tests/parity/object-list-order/b-input.3mf");
 
@@ -18,13 +18,23 @@ fn key(volume: usize) -> SelectionKey {
 fn center_parts_moves_the_selected_parts_to_the_plate_centre() {
     let mut session = PlaterSession::load(THREE_PARTS.to_vec()).unwrap();
     let keys = [key(0), key(1)];
-    let before = session.selection_geometry(&keys).unwrap();
-    let part2_before = session.selection_geometry(&[key(2)]).unwrap();
+    let before = session
+        .selection_geometry(&keys, CoordinateType::World)
+        .unwrap();
+    let part2_before = session
+        .selection_geometry(&[key(2)], CoordinateType::World)
+        .unwrap();
     let instance_before = session.instance_transform(0, 0).unwrap().to_column_major();
 
     session.center_parts(&keys).unwrap();
-    let after = session.selection_geometry(&keys).unwrap().center;
-    let part2_after = session.selection_geometry(&[key(2)]).unwrap().center;
+    let after = session
+        .selection_geometry(&keys, CoordinateType::World)
+        .unwrap()
+        .center;
+    let part2_after = session
+        .selection_geometry(&[key(2)], CoordinateType::World)
+        .unwrap()
+        .center;
     let instance_after = session.instance_transform(0, 0).unwrap().to_column_major();
 
     assert!((after[0] - 128.0).abs() < 1e-6, "{after:?}");
