@@ -7,7 +7,7 @@ import { seedFirstRun, test } from "./failureDiagnostics";
 import { moving, smallFonts, tabSweep } from "./a11y";
 import { chromiumLaunch } from "./chromiumLaunch";
 import { act, choose, type Input, PRESETS } from "./lhPresets";
-import { expectFits, expectNoOverlap, pinch, swipe, undersized } from "./touch";
+import { expectFits, expectFreeCentre, expectNoOverlap, pinch, swipe, undersized } from "./touch";
 import { shownTab } from "./shownTab";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -147,8 +147,8 @@ async function mainFlow(page: Page, input: Input, directory: string) {
   await settings(true);
   if (touch) {
     await expectFits(page, [button("Printer preset")]);
-    // The phone drawer scrolls, so Process can start below its visible area.
-    if (drawer) await button("Process preset").scrollIntoViewIfNeeded();
+    // The sidebar scrolls: with the imported object selected, Object operations comes before Process.
+    await button("Process preset").scrollIntoViewIfNeeded();
     await expectFits(page, [button("Process preset")]);
   }
   await targets("sidebar");
@@ -165,9 +165,11 @@ async function mainFlow(page: Page, input: Input, directory: string) {
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
   await choose(page, input, "Printer preset", "System presets", PRESETS.printer);
   await choose(page, input, "Process preset", "System presets", PRESETS.process);
-  // An STL has no filament slots until a system printer is chosen. The phone drawer is scrolled to Process by now.
-  if (drawer) await button("Filament 1 preset").scrollIntoViewIfNeeded();
-  if (touch) await expectFits(page, [button("Filament 1 preset")]);
+  // An STL has no filament slots until a system printer is chosen. The sidebar is scrolled to Process by now.
+  if (touch) {
+    await button("Filament 1 preset").scrollIntoViewIfNeeded();
+    await expectFits(page, [button("Filament 1 preset")]);
+  }
   await choose(page, input, "Filament 1 preset", "System presets", PRESETS.filament);
   await expect(page.getByTestId("preset-slice-blocker")).toHaveCount(0);
   await shot("3-presets");
@@ -228,7 +230,9 @@ async function mainFlow(page: Page, input: Input, directory: string) {
     const moves = page.getByRole("slider", { name: "Moves" });
     await moves.fill(String(Math.floor(Number(await moves.getAttribute("max")) / 2)));
     await expect(page.getByTestId("gcode-panel")).toBeVisible();
-    gestures.overlays = (await expectNoOverlap(page, [])).join(",");
+    // On tablets the actions stand beside the cube, inside the view cube's box.
+    gestures.overlays = (await expectNoOverlap(page, ["view-cube-nav/view-cube-actions"])).join(",");
+    await expectFreeCentre(page);
     await shot("7b-moves");
   }
 
