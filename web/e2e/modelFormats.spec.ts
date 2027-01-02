@@ -6,6 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { downloadProjectFile } from "./projectDownload";
 import { browserGcodeForHeadlessComparison } from "./browserHeadlessGcode";
 import { test } from "./failureDiagnostics";
+import { primeTowerStart } from "./platerExport";
 import { nativeEnv, oraclePath, runParityNextest } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { discardProject } from "./projectDrop";
@@ -396,6 +397,7 @@ test("opening cube.obj and slicing matches the original's G-code of the same geo
     inputs.filaments.join(";"),
   ];
   const plater = JSON.parse(session.full_fff_config) as { curr_bed_type: string; extruder_nozzle_stats: string[] };
+  const lhNew = primeTowerStart(`${root}tests/parity/prime-tower-start/lh-stinger-new.3mf`);
   const stlProject = [
     "--curr-bed-type",
     plater.curr_bed_type,
@@ -403,6 +405,10 @@ test("opening cube.obj and slicing matches the original's G-code of the same geo
     plater.extruder_nozzle_stats.join(";"),
     "--flush-volumes-vector",
     selection.filaments.flatMap(() => ["140", "140"]).join(","),
+    "--wipe-tower-x",
+    lhNew.wipe_tower_x[0],
+    "--wipe-tower-y",
+    lhNew.wipe_tower_y[0],
   ];
   mkdirSync(`${centerWork}selected-system-reference`);
   execFileSync(

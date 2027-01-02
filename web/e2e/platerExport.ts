@@ -235,3 +235,12 @@ export function withPlaterTower(expected: string, browser: string, session: Nati
       `${TOWER_LINES[1]}${columns.map((column) => (column.includes(";") ? `"${column}"` : column)).join(";")}`;
   return lines.join("\n");
 }
+
+/** The saved `wipe_tower_x/y` values of a 3MF project (window measurements in `prime-tower-start`). */
+export function primeTowerStart(project: string) {
+  const config = JSON.parse(strFromU8(unzipSync(readFileSync(project))[PROJECT_CONFIG])) as {
+    wipe_tower_x: string[];
+    wipe_tower_y: string[];
+  };
+  return { wipe_tower_x: config.wipe_tower_x, wipe_tower_y: config.wipe_tower_y };
+}

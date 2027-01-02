@@ -8,7 +8,13 @@ import { test } from "./failureDiagnostics";
 import { nativeEnv, oraclePath, runParityNextest } from "./oracleEnv";
 import { normalize } from "./orcaGcode";
 import { discardProject } from "./projectDrop";
-import { withDifferences, withoutCliGroups, withPlaterProjectOptions, withPlaterTower } from "./platerExport";
+import {
+  primeTowerStart,
+  withDifferences,
+  withoutCliGroups,
+  withPlaterProjectOptions,
+  withPlaterTower,
+} from "./platerExport";
 import { lhModels, nativeSelection, presetSelectProbe } from "./presetSelectOracle";
 import {
   bedCenter,
@@ -108,8 +114,8 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
     session,
     `${work}profile-entry.3mf`,
     `${work}profile-entry-plater-bed.3mf`,
-    // LH Stinger default tower place measured in the 2.5.5 window (tests/parity/prime-tower-start/lh-stinger.3mf).
-    { wipe_tower_x: ["165"], wipe_tower_y: ["213.335"] },
+    // Default tower place measured in the 2.5.5 window: printer choice with the object (lh-stinger.3mf).
+    primeTowerStart(`${repositoryRoot}tests/parity/prime-tower-start/lh-stinger.3mf`),
   );
   mkdirSync(`${work}selected-system-reference`);
   execFileSync(
@@ -132,6 +138,9 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
   // project with a fresh window's flush data, one load/unload pair per filament (PresetBundle.cpp:8968-8979);
   // upstream keeps the opened project's (docs/architecture/web-selected-filament-slots.md, Deferred).
   const plater = JSON.parse(session.full_fff_config) as { curr_bed_type: string; extruder_nozzle_stats: string[] };
+  // New Project on the empty plate puts the tower at lh-stinger-new.3mf's place.
+  const lhNew = primeTowerStart(`${repositoryRoot}tests/parity/prime-tower-start/lh-stinger-new.3mf`);
+  const stlTower = ["--wipe-tower-x", lhNew.wipe_tower_x[0], "--wipe-tower-y", lhNew.wipe_tower_y[0]];
   const stlProject = [
     "--curr-bed-type",
     plater.curr_bed_type,
@@ -139,10 +148,7 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
     plater.extruder_nozzle_stats.join(";"),
     "--flush-volumes-vector",
     selection.filaments.flatMap(() => ["140", "140"]).join(","),
-    "--wipe-tower-x",
-    "165",
-    "--wipe-tower-y",
-    "213.335",
+    ...stlTower,
   ];
   execFileSync(
     launcher,

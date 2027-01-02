@@ -123,3 +123,22 @@ fn the_a2l_is_the_only_n9() {
     }
     assert_eq!(names, ["Bambu Lab A2L"]);
 }
+
+/// New Project with the LH Stinger preset and `cube10.stl` places the tower on the empty plate.
+#[test]
+fn lh_stinger_new_project_uses_the_empty_plate_place() {
+    let vendors = ["OrcaFilamentLibrary", "BBL", "Creality", "FLSun", "LH"]
+        .map(|name| vendor(&repo_root().join(PROFILES), name));
+    let catalog = json!({"vendors": vendors, "imports": []}).to_string();
+    let cube = std::fs::read(repo_root().join("tests/parity/cube10.stl")).unwrap();
+    let window = saved("lh-stinger-new");
+    let session = with_presets(&catalog, &window, |request| {
+        PlaterSession::load_model_file_with_profiles(&cube, "cube10.stl", request)
+    })
+    .unwrap();
+    let settings = settings(&session.save_project(&ConfigOverrides::default()).unwrap());
+    assert_eq!(
+        tower("lh-stinger-new", &settings),
+        tower("lh-stinger-new", &window)
+    );
+}
