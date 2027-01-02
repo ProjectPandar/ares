@@ -338,7 +338,7 @@ fn default_groove() -> CutGroove {
 }
 
 #[test]
-fn dovetail_preview_refuses_several_copies_like_perform_cut() {
+fn dovetail_preview_matches_perform_for_several_copies() {
     let mut session = load(CUBE20);
     session.delete_object(1).unwrap();
     session.increase_instances(0, 1).unwrap();
@@ -347,10 +347,12 @@ fn dovetail_preview_refuses_several_copies_like_perform_cut() {
         center: state.center,
         rotation: state.rotation,
     };
-    let preview = session
-        .cut_groove_preview(frame, default_groove())
-        .unwrap_err();
-    let perform = session
+    let preview = session.cut_groove_preview(frame, default_groove()).unwrap();
+    let preview_volume: f64 = preview
+        .iter()
+        .map(|part| mesh_volume(&part.positions))
+        .sum();
+    session
         .cut_with_groove(
             (0, 1),
             frame,
@@ -361,17 +363,16 @@ fn dovetail_preview_refuses_several_copies_like_perform_cut() {
             },
             false,
         )
-        .unwrap_err();
-    assert_eq!(preview.to_string(), perform.to_string());
+        .unwrap();
+    let performed_volume = object_volume(&session);
     assert!(
-        preview
-            .to_string()
-            .contains("one solid volume and one instance")
+        (preview_volume - performed_volume).abs() < 0.01,
+        "preview {preview_volume} performed {performed_volume}"
     );
 }
 
 #[test]
-fn dovetail_preview_refuses_several_parts_like_perform_cut() {
+fn dovetail_preview_matches_perform_for_several_parts() {
     let bytes = tube20();
     let mut multi = PlaterSession::load_stl_files(
         &[
@@ -395,10 +396,12 @@ fn dovetail_preview_refuses_several_parts_like_perform_cut() {
         center: state.center,
         rotation: state.rotation,
     };
-    let preview = multi
-        .cut_groove_preview(frame, default_groove())
-        .unwrap_err();
-    let perform = multi
+    let preview = multi.cut_groove_preview(frame, default_groove()).unwrap();
+    let preview_volume: f64 = preview
+        .iter()
+        .map(|part| mesh_volume(&part.positions))
+        .sum();
+    multi
         .cut_with_groove(
             (0, 0),
             frame,
@@ -409,11 +412,10 @@ fn dovetail_preview_refuses_several_parts_like_perform_cut() {
             },
             false,
         )
-        .unwrap_err();
-    assert_eq!(preview.to_string(), perform.to_string());
+        .unwrap();
+    let performed_volume = object_volume(&multi);
     assert!(
-        preview
-            .to_string()
-            .contains("one solid volume and one instance")
+        (preview_volume - performed_volume).abs() < 0.01,
+        "preview {preview_volume} performed {performed_volume}"
     );
 }

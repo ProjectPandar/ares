@@ -1,7 +1,9 @@
 //! Stored connector cut parity against the original `apply_connectors_in_model` /
 //! `Cut::perform_with_plane` probe.
 
-use ares_core::{ConfigOverrides, CutFrame, PlaterSession, ProjectVolumeType};
+use ares_core::{
+    ConfigOverrides, CutFrame, CutGrooveCut, CutPlacement, PlaterSession, ProjectVolumeType,
+};
 use serde_json::{Value, json};
 
 use super::keep_paint_support::{PRISM, Probe, cut_entries, read, request};
@@ -330,15 +332,19 @@ fn multi_part_and_copy_cuts_match_original_probe() {
                 center: [135.5, 136.0, 5.0],
                 rotation: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
             },
-            ares_core::CutGroove {
-                depth: 1.5,
-                width: 4.0,
-                flap_angle_degrees: 60.0,
-                groove_angle_degrees: 0.0,
-                depth_tolerance: 0.1,
-                width_tolerance: 0.1,
-                count: 1,
-                gap: 10.0,
+            CutGrooveCut {
+                groove: ares_core::CutGroove {
+                    depth: 1.5,
+                    width: 4.0,
+                    flap_angle_degrees: 60.0,
+                    groove_angle_degrees: 0.0,
+                    depth_tolerance: 0.1,
+                    width_tolerance: 0.1,
+                    count: 1,
+                    gap: 10.0,
+                },
+                keep: [true, true],
+                placement: CutPlacement::default(),
             },
             false,
         )
