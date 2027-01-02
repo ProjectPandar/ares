@@ -5,6 +5,7 @@ import { test } from "./failureDiagnostics";
 import { openProject } from "./mixedFilamentProject";
 import { discardProject } from "./projectDrop";
 import { shownTab } from "./shownTab";
+import { project } from "./groupTransformPointer";
 import { pixel } from "./pixels";
 import { downloadProjectFile } from "./projectDownload";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -69,7 +70,6 @@ test("Assembly View fits the parts with filament colour and Return restores the 
   await page.getByRole("button", { name: "Assembly View", exact: true }).click();
   await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
   await expect.poll(async () => (await picks(page)).length, { timeout: 20_000 }).toBe(3);
-  const box = (await host(page).locator("canvas").boundingBox())!;
   const points = await picks(page);
   for (const point of points) {
     expect(point.x).toBeGreaterThan(0);
@@ -209,7 +209,6 @@ test("Alt + click takes the other kind; an empty click and Esc clear", async ({ 
   await page.getByRole("combobox", { name: "Selection Mode", exact: true }).selectOption("part");
   await clickPart(page, 511, ["Alt"]);
   await expect.poll(() => selection(page)).toEqual([{ object: 500 }]);
-  const box = (await host(page).locator("canvas").boundingBox())!;
   await page.mouse.click(box.x + 8, box.y + 8);
   await expect.poll(() => selection(page)).toEqual([]);
   await clickPart(page, 511);
@@ -221,7 +220,6 @@ test("Alt + click takes the other kind; an empty click and Esc clear", async ({ 
 test("Shift + drag selects by box, Ctrl+A selects the plate, Ctrl + click toggles", async ({ page }) => {
   test.setTimeout(120_000);
   await enterAssembly(page);
-  const box = (await host(page).locator("canvas").boundingBox())!;
   await page.keyboard.down("Shift");
   const points = await picks(page);
   const xs = points.map((item) => item.x);
@@ -306,14 +304,13 @@ test("the selection bar is hidden while a painting tool is open", async ({ page 
   await expect(page.getByRole("combobox", { name: "Selection Mode", exact: true })).toBeVisible();
 });
 
-test("the assembly view hides the bed, plate icons and sinking line also after adding a filament", async ({ page }) => {
+test("the assembly view hides the bed, plate icons and sinking line after an edit", async ({ page }) => {
   test.setTimeout(180_000);
   await openProject(page, PAIR);
-  const main = page.getByRole("toolbar", { name: "Main toolbar" });
-  if (await main.getByRole("button", { name: "Add plate" }).isEnabled())
-    await main.getByRole("button", { name: "Add plate" }).click();
-  const box = (await host(page).locator("canvas").boundingBox())!;
-  const corner = (await pixel(page, [box.width - 4, box.height - 4])).split(",").map(Number);
+  const corner = (await pixel(page, [4, 4])).split(",").map(Number);
+  const bedPoint = await project(page, [128, 128, 0]);
+  const bedPixel = async () => (await pixel(page, bedPoint)).split(",").map(Number);
+  expect(await bedPixel(), "bed is visible before Assembly View").not.toEqual(corner);
   const whiteCount = () =>
     host(page)
       .locator("canvas")
@@ -333,11 +330,16 @@ test("the assembly view hides the bed, plate icons and sinking line also after a
   await expect.poll(whiteCount).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Assembly View", exact: true }).click();
   await expect(host(page)).toHaveAttribute("data-assemble-view", "on");
-  await page.getByRole("button", { name: "Add one filament", exact: true }).click();
-  await expect.poll(whiteCount).toBe(0);
-  await expect
-    .poll(async () => (await pixel(page, [box.width - 4, box.height - 4])).split(",").map(Number))
-    .toEqual(corner);
+  await expect(host(page)).not.toHaveAttribute("data-drawing");
+  const rows = tree(page).locator("[data-object-id]");
+  const before = await rows.count();
+  await rows.last().click();
+  await page.keyboard.press("Delete");
+  await expect(rows).toHaveCount(before - 1);
+  await expect(host(page)).not.toHaveAttribute("data-drawing");
+  expect(await whiteCount()).toBe(0);
+  expect(await bedPixel(), "bed stays hidden after deleting an object").toEqual(corner);
   await page.getByRole("button", { name: "Return", exact: true }).click();
-  await expect.poll(whiteCount).toBeGreaterThan(0);
+  await expect(host(page)).not.toHaveAttribute("data-drawing");
+  expect(await bedPixel(), "bed is visible again after Return").not.toEqual(corner);
 });
