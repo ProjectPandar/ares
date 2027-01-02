@@ -261,14 +261,14 @@ fn moved_projects_slice_like_the_native_command_line() {
     a.translate_instance(2, 0, [25.0, 0.0, 0.0]).unwrap();
     a.move_object(0, 2).unwrap();
     let a_saved = by_object(save(&a));
-    let a_reloaded = PlaterSession::load(a_saved.clone()).unwrap();
-    super::assert_oracle_like_native("object-order-a-by-object", &a_reloaded, a_saved, 1);
+    let mut a_reloaded = PlaterSession::load(a_saved.clone()).unwrap();
+    super::assert_oracle_like_native("object-order-a-by-object", &mut a_reloaded, a_saved, 1);
 
     let mut b = load(&format!("{ROOT}b-input.3mf"));
     b.move_volume(0, 2, 1).unwrap();
     let b_saved = save(&b);
-    let b_reloaded = PlaterSession::load(b_saved.clone()).unwrap();
-    super::assert_oracle_like_native("object-order-b-modifiers", &b_reloaded, b_saved, 1);
+    let mut b_reloaded = PlaterSession::load(b_saved.clone()).unwrap();
+    super::assert_oracle_like_native("object-order-b-modifiers", &mut b_reloaded, b_saved, 1);
 }
 
 // Format/STL.cpp:33-39 names the object after the file with its ending; bbs_3mf.cpp:7368 writes
