@@ -261,7 +261,10 @@ export async function newProject() {
   cancelSessionImports();
   await filamentPicksCommitted();
   const { plater, presetSelection: selection, scene } = useApp.getState();
-  const nextSelection = selection ?? projectPresetSelection(scene?.settings ?? null) ?? storedPrinterSelection();
+  const usable = (candidate: PresetSelection | null | undefined): candidate is PresetSelection =>
+    Boolean(candidate?.process && candidate.filaments.length > 0 && candidate.filaments.every(Boolean));
+  const nextSelection =
+    [selection, projectPresetSelection(scene?.settings ?? null), storedPrinterSelection()].find(usable) ?? null;
   const savedProject =
     nextSelection && !nextSelection.filamentProject ? projectFilamentState(scene?.settings ?? null) : undefined;
   useApp.setState({
