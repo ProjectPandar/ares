@@ -854,6 +854,8 @@ export function ViewportView({
         : null,
       editedColour,
     );
+    viewport.setEditedClip(editedTool && editedObject !== null);
+    viewport.setEditedSinking(editedTool && editedObject !== null && editedIndex >= 0 ? editedIndex : null);
   }, [viewport, editedTool, editedObject, editedInstance, editedColour, scene]);
   useEffect(() => () => viewport?.setEditedInstance(null), [viewport]);
   useEffect(() => {

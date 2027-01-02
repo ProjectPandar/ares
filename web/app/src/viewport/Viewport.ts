@@ -197,6 +197,7 @@ export class Viewport {
   #layerEditing = false;
   #showWireframe = false;
   #cutClip: { normal: [number, number, number]; offset: number } | null = null;
+  #editedClip = false;
   #cutClipSide: boolean | null = null;
   #cutViewNormal: [number, number, number] | null = null;
   #cutFromBelow = false;
@@ -1116,6 +1117,18 @@ export class Viewport {
   setPreviewView(view: ToolpathFilter) {
     this.#toolpaths.setPreviewView(view);
     this.render();
+  }
+  /** Hides everything below the bed while an editing tool is open (`GLGizmosCommon.cpp:160-162`). */
+  setEditedClip(enabled: boolean) {
+    if (this.#editedClip === enabled) return;
+    this.#editedClip = enabled;
+    this.#renderer.localClippingEnabled = enabled;
+    this.#modelMaterials.setClippingPlane(enabled ? new THREE.Plane(new THREE.Vector3(0, 0, 1), 0) : null);
+    this.render();
+  }
+  /** Keeps only the edited object's bed contour while a tool is open. */
+  setEditedSinking(object: number | null) {
+    if (this.#sinkingContours.setEditedObject(object)) this.render();
   }
   /** Shows only `{ object, instance }` while an editing tool is open; null restores every model. */
   setEditedInstance(ref: { object: number; instance: number } | null, colour: EditedColour | null = null) {
