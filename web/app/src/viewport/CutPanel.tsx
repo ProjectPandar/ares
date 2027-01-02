@@ -4,73 +4,12 @@ import { cutFrame, useCutPlane } from "../state/cutPlane";
 import { cutObject, cutObjectToParts, cutObjectWithConnectors, cutObjectWithGroove } from "../state/cutOps";
 import { enterGizmo, leaveGizmo } from "../state/undoRedo";
 import { useApp } from "../state/store";
+import { lengthFromDisplay, lengthToDisplay, lengthUnit } from "../state/units";
 import { ConnectorPanel } from "./ConnectorPanel";
 import { NumberField } from "./NumberField";
+import { SideControls } from "./CutPanelSideControls";
 import { CutWarnings } from "./CutWarnings";
 import "./cutPanel.css";
-
-function SideControls({
-  side,
-  keep,
-  place,
-  flip,
-  disabled,
-  lockKeep,
-  busy,
-  onKeep,
-  onPlace,
-  onFlip,
-}: {
-  side: "upper" | "lower";
-  keep: boolean;
-  place: boolean;
-  flip: boolean;
-  disabled: boolean;
-  lockKeep?: boolean;
-  busy: boolean;
-  onKeep: (value: boolean) => void;
-  onPlace: (value: boolean) => void;
-  onFlip: (value: boolean) => void;
-}) {
-  const label = side === "upper" ? "Upper part" : "Lower part";
-  const controlsDisabled = busy || disabled;
-  const keepDisabled = controlsDisabled || lockKeep;
-  return (
-    <div className="cut-part-row">
-      <span className="cut-part-label">{label}</span>
-      <label>
-        <input
-          type="checkbox"
-          aria-label={`Keep ${side} part`}
-          checked={keep}
-          disabled={keepDisabled}
-          onChange={(event) => onKeep(event.target.checked)}
-        />
-        Keep
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          aria-label={`Place on cut ${side} part`}
-          checked={place}
-          disabled={controlsDisabled || !keep}
-          onChange={(event) => onPlace(event.target.checked)}
-        />
-        Place on cut
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          aria-label={`Flip ${side} part`}
-          checked={flip}
-          disabled={controlsDisabled || !keep}
-          onChange={(event) => onFlip(event.target.checked)}
-        />
-        Flip
-      </label>
-    </div>
-  );
-}
 
 /**
  * `GLGizmoCut3D`'s planar cut window (`GLGizmoCut.cpp:2906-3060`): Cut position,
@@ -132,16 +71,21 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
     setPlaneError(null);
     action().catch((failure: Error) => setError(failure.message));
   };
-  const number = (label: string, value: number, apply: (next: number) => Promise<void>) => (
-    <NumberField
-      label={label}
-      value={value}
-      step={0.01}
-      disabled={busy || !plane}
-      unit={label.startsWith("Cut rotation") ? "°" : "mm"}
-      onChange={(next) => edit(() => apply(next))}
-    />
-  );
+  const useInches = useApp((state) => state.useInches);
+  const number = (label: string, value: number, apply: (next: number) => Promise<void>) => {
+    const unit = label.endsWith("angle") ? "°" : label === "Dovetail count" ? undefined : lengthUnit(useInches);
+    const inches = unit === "in";
+    return (
+      <NumberField
+        label={label}
+        value={lengthToDisplay(value, inches)}
+        step={0.01}
+        disabled={busy || !plane}
+        unit={unit}
+        onChange={(next) => edit(() => apply(lengthFromDisplay(next, inches)))}
+      />
+    );
+  };
   const atInitial =
     !plane ||
     (plane.center.every((value, axis) => value === plane.initialCenter[axis]) &&
@@ -308,7 +252,12 @@ export function CutPanel({ object, instance, onClose }: { object: number; instan
                 <div className="cut-size">
                   <span>Size</span>
                   <span>
-                    {[0, 1, 2].map((axis) => (plane.boundsMax[axis] - plane.boundsMin[axis]).toFixed(2)).join(" x ")} mm
+                    {[0, 1, 2]
+                      .map((axis) =>
+                        lengthToDisplay(plane.boundsMax[axis] - plane.boundsMin[axis], useInches).toFixed(2),
+                      )
+                      .join(" x ")}{" "}
+                    {lengthUnit(useInches)}
                   </span>
                 </div>
                 {number("Cut position", plane.center[2], (value) =>
