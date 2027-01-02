@@ -62,6 +62,7 @@ describe("remaining plater-edit snapshot rollback and stale-session guards", () 
     }));
     mock.module("../app/src/state/actions.ts", () => ({ setSliceResult: () => undefined }));
     mock.module("../app/src/state/undoRedo.ts", () => ({
+      structuralEdit: (request) => request,
       takeSnapshot: () => {
         taken++;
       },
