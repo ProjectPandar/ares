@@ -48,7 +48,7 @@ fn mirror_parts_mirrors_the_selected_parts_about_their_common_centre() {
     let instance_after = session.instance_transform(0, 0).unwrap().to_column_major();
 
     let c = union_before.center[0];
-    for (before, after) in [(part0_before, part0_after), (part1_before, part1_after)] {
+    for (before, after) in [(&part0_before, &part0_after), (&part1_before, &part1_after)] {
         assert!((after.center[0] - (2.0 * c - before.center[0])).abs() < 1e-6);
         assert!((after.center[1] - before.center[1]).abs() < 1e-6);
         assert!((after.center[2] - before.center[2]).abs() < 1e-6);

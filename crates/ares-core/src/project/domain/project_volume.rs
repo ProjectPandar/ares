@@ -52,6 +52,15 @@ impl ProjectVolume {
         &self.source_model_path
     }
 
+    pub fn source_file(&self) -> &str {
+        &self.source_provenance.input_file
+    }
+    pub fn source_object_index(&self) -> i32 {
+        self.source_provenance.object_index
+    }
+    pub fn source_volume_index(&self) -> i32 {
+        self.source_provenance.volume_index
+    }
     pub(in crate::project) fn detach_mesh_geometry(&mut self) {
         std::sync::Arc::make_mut(&mut self.mesh.geometry);
     }
