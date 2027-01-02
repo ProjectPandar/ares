@@ -74,6 +74,8 @@ export function useSvgEditor(onClose: () => void) {
   const runningRef = useRef(false);
   const runningPromiseRef = useRef<Promise<void>>(Promise.resolve());
   const flushRef = useRef<() => Promise<void>>(async () => {});
+  /** The scene of a typed distance is not read back: the window keeps the value (`GLGizmoSVG::m_distance`). */
+  const movingRef = useRef(false);
 
   const putSettings = useCallback((next: SvgVolumeSettings | null) => {
     settingsRef.current = next;
@@ -180,7 +182,10 @@ export function useSvgEditor(onClose: () => void) {
   }, [ready, settings, drain]);
 
   const canReload = () =>
-    !runningRef.current && !!settingsRef.current && snapshot(settingsRef.current) === appliedRef.current;
+    !movingRef.current &&
+    !runningRef.current &&
+    !!settingsRef.current &&
+    snapshot(settingsRef.current) === appliedRef.current;
 
   const reloadFromScene = async (active: SvgTarget): Promise<SceneReloadResult> => {
     if (!plater || !canReload()) return "skipped";
@@ -313,14 +318,19 @@ export function useSvgEditor(onClose: () => void) {
   const setFromSurface = async (value: number | null) => {
     const base = settingsRef.current;
     if (!targetRef.current || !base) return;
+    movingRef.current = true;
     putSettings({ ...base, fromSurface: value });
     try {
       await flush();
+      // An update that was still running has read the old distance back.
+      putSettings({ ...settingsRef.current!, fromSurface: value });
       await setSvgFromSurface(targetRef.current, value, base.fromSurface ?? null);
       setError(null);
     } catch (failure) {
       putSettings(base);
       setError(messageOf(failure));
+    } finally {
+      movingRef.current = false;
     }
   };
 
