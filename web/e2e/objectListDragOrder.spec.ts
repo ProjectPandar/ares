@@ -73,3 +73,25 @@ test("a refused drop changes nothing and adds no undo step", async ({ page }) =>
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeDisabled();
 });
+
+test("moving an object in the list invalidates only the result of its plate", async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page, new URL("../../tests/parity/object-list-range/list.3mf", import.meta.url).pathname);
+  await page.getByRole("button", { name: "Slicing options" }).click();
+  await page.getByRole("menuitemradio", { name: "Slice all" }).click();
+  await page.getByRole("button", { name: "Slice all", exact: true }).click();
+  await expect(page.getByTestId("status")).toContainText("Slice complete", { timeout: 240_000 });
+  await page.getByRole("link", { name: "Prepare" }).click();
+  const rows = page.getByTestId("object-list").locator('[data-list-row^="object:"]');
+  const before = await objectNames(page);
+  expect(before).toEqual(["A", "B", "C", "D"]);
+  await rows.nth(1).dragTo(rows.nth(0), { targetPosition: { x: 20, y: 8 } });
+  await expect.poll(() => objectNames(page)).toEqual(["B", "A", "C", "D"]);
+  await page.screenshot({ path: test.info().outputPath("after-drop.png") });
+  await page.getByRole("link", { name: "Preview" }).click();
+  const plates = page.getByRole("navigation", { name: "Plates" });
+  await plates.getByRole("button", { name: "Plate 1", exact: true }).click();
+  await expect(page.getByTestId("slice-summary")).toContainText("Plate not sliced");
+  await plates.getByRole("button", { name: "Plate 2", exact: true }).click();
+  await expect(page.getByTestId("slice-summary")).toContainText("Total");
+});
