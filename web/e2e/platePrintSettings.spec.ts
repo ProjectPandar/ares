@@ -2,7 +2,8 @@
 // sync_bed_type :578-588, OK Plater.cpp:23296-23334, PartPlate.cpp:286-358, notice :21618-21634.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { expect, type Page } from "@playwright/test";
+import sharp from "sharp";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { test } from "./failureDiagnostics";
 import { choosePrinterOption } from "./printerOptions";
@@ -64,6 +65,18 @@ async function unsliced(page: Page): Promise<number[]> {
   for (const id of [1, 2]) if ((await thumb(page, id).textContent())?.includes("Not sliced")) marked.push(id);
   await page.getByRole("link", { name: "Prepare" }).click();
   return marked;
+}
+
+async function orangePixels(button: Locator): Promise<number> {
+  const { data, info } = await sharp(await button.screenshot())
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  let count = 0;
+  for (let index = 0; index < data.length; index += info.channels) {
+    const [r, g, b] = [data[index], data[index + 1], data[index + 2]];
+    if (r > 200 && g >= 80 && g <= 170 && b < 90) count += 1;
+  }
+  return count;
 }
 
 test("both rows, grey bed type without support, and 390 px fit", async ({ page }) => {
@@ -173,4 +186,19 @@ test("switching a failed By Object plate to By Layer clears the plate error", as
   await selectPlateRow(page, 2);
   await selectPlateRow(page, 1);
   await expect(statusBar).not.toContainText("Slicing failed:", { timeout: 20_000 });
+});
+
+test("plate settings gear is orange only on the plate that has settings", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, LIST);
+  const plate1 = settingsIcon(page, 1);
+  const plate2 = settingsIcon(page, 2);
+  expect(await orangePixels(plate1)).toBe(0);
+  expect(await orangePixels(plate2)).toBe(0);
+  await openSettings(page, 1);
+  await sequence(page).selectOption("by object");
+  await ok(page);
+  await expect(page.getByTestId("seq-print-info-notice")).toBeVisible();
+  expect(await orangePixels(plate1)).toBeGreaterThan(0);
+  expect(await orangePixels(plate2)).toBe(0);
 });
