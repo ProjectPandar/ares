@@ -194,6 +194,8 @@ impl PlaterSession {
     /// The current plate's values for `plate_keys` (`TabPrintModel::update_model_config`,
     /// `Tab.cpp:148, 3853-3856`), serialized as config tokens.
     pub fn plate_rule_values(&self) -> Result<BTreeMap<String, String>, SliceError> {
+        let global_bed = self.project.settings().project.print.curr_bed_type;
+        let global_sequence = self.project.settings().process.print.print_sequence;
         let mut settings = self.project.settings().clone();
         let current = self.current_plate;
         if let Some(plate) = self.plates.plates.get(current) {
@@ -205,6 +207,8 @@ impl PlaterSession {
                     &metadata.metadata,
                 );
             }
+            settings.project.print.curr_bed_type = plate.bed_type.unwrap_or(global_bed);
+            settings.process.print.print_sequence = plate.print_sequence.unwrap_or(global_sequence);
             if let Some(spiral) = plate.spiral_mode {
                 settings.process.print.spiral_mode = OrcaBool(spiral);
             }

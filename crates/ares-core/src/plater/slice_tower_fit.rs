@@ -180,7 +180,7 @@ impl PlaterSession {
     }
 
     fn prints_by_object(&self, index: usize, config: &DynamicPrintConfig) -> bool {
-        plate_sequence(&self.project, &self.plates, index).map_or_else(
+        plate_sequence(&self.plates, index).map_or_else(
             || config.option("print_sequence").key() == "by object",
             |sequence| sequence == ProcessPrintSequence::ByObject,
         )

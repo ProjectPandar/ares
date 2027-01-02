@@ -30,13 +30,12 @@ pub(super) struct Prepared {
     pub(super) locked: Items,
 }
 
-/// `PartPlate::get_print_seq`: the print sequence the plate's document sets, if any.
+/// `PartPlate::get_print_seq`: the session plate's own print sequence, if any.
 pub(in crate::plater) fn plate_sequence(
-    project: &Project,
     plates: &PlateList,
     index: usize,
 ) -> Option<ProcessPrintSequence> {
-    project.saved_plate_sequence(plates.plates[index].source?)
+    plates.plates.get(index)?.print_sequence
 }
 
 impl Project {
@@ -61,8 +60,7 @@ pub(in crate::plater) fn real_print_sequence(
     plates: &PlateList,
     index: usize,
 ) -> ProcessPrintSequence {
-    plate_sequence(project, plates, index)
-        .unwrap_or(project.settings().process.print.print_sequence)
+    plate_sequence(plates, index).unwrap_or(project.settings().process.print.print_sequence)
 }
 
 /// `prepare_all`'s locks (`ArrangeJob.cpp:346-354`): each unlocked plate whose print sequence
@@ -72,7 +70,7 @@ pub(super) fn lock_uncompatible_plates(project: &Project, plates: &mut PlateList
     let uncompatible: Vec<usize> = (0..plates.plates.len())
         .filter(|&index| {
             !plates.plates[index].locked
-                && plate_sequence(project, plates, index).is_some_and(|plate| plate != global)
+                && plate_sequence(plates, index).is_some_and(|plate| plate != global)
         })
         .collect();
     for &index in &uncompatible {

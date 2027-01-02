@@ -100,6 +100,8 @@ impl PlateList {
                 locked: false,
                 grouping: None,
                 sequences: None,
+                bed_type: None,
+                print_sequence: None,
                 spiral_mode: None,
                 imex_mode: None,
                 imex_head_filament_map: None,

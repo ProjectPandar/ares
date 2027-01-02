@@ -321,6 +321,14 @@ impl Project {
             if let Some(sequences) = &plate.sequences {
                 sequences.apply(&mut settings.metadata);
             }
+            crate::project::plate_config::write_plate_bed_type(
+                &mut settings.metadata,
+                plate.bed_type,
+            );
+            crate::project::plate_config::write_plate_print_sequence(
+                &mut settings.metadata,
+                plate.print_sequence,
+            );
             crate::project::plate_config::write_plate_spiral_mode(
                 &mut settings.metadata,
                 plate.spiral_mode,

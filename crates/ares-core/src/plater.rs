@@ -119,6 +119,7 @@ mod geometry;
 pub use geometry::PreparedGeometry;
 mod model_file;
 mod part_file;
+mod plate_print_settings;
 mod plate_sequences;
 mod primitives;
 pub use primitives::{PartType, PrimitiveShape, PrimitiveSizeField, create_primitive_mesh};

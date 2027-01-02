@@ -126,6 +126,8 @@ pub struct PlaterPlate {
     pub source: Option<usize>,
     /// The plate's own `bed_type` metadata, else None (project bed type).
     pub bed_type: Option<String>,
+    /// The plate's own `print_sequence` metadata, else None (process print sequence).
+    pub print_sequence: Option<crate::ProcessPrintSequence>,
     /// The grouping its dialog set, over the source plate's keys.
     pub grouping: Option<super::PlateGrouping>,
     /// The filament sequences its dialog set, over the source plate's keys.
@@ -251,6 +253,10 @@ impl PlaterSession {
         for (index, plate) in plates.plates.iter_mut().enumerate() {
             plate.name = project.plate_name(index).to_owned();
             plate.locked = project.plate_locked(index);
+            plate.bed_type = project
+                .plate_bed_type(index)
+                .and_then(crate::project::plate_config::parse_bed_type);
+            plate.print_sequence = project.saved_plate_sequence(index);
             plate.spiral_mode = project
                 .documents()
                 .model_settings

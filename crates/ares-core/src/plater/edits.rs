@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{ProjectObject, Transform3d};
+use crate::{ProcessPrintSequence, ProjectBedType, ProjectObject, Transform3d};
 
 /// One plate of an edited plate list, in plate order.
 #[derive(Clone, Debug)]
@@ -20,6 +20,10 @@ pub(crate) struct EditedPlate {
     pub(crate) grouping: Option<super::PlateGrouping>,
     /// The filament sequences the plate's dialog set, written over the source plate's keys.
     pub(crate) sequences: Option<super::PlateSequences>,
+    /// The plate's own `bed_type` edit: `Some` owns the key, `None` erases it.
+    pub(crate) bed_type: Option<ProjectBedType>,
+    /// The plate's own `print_sequence` edit: `Some` owns the key, `None` erases it.
+    pub(crate) print_sequence: Option<ProcessPrintSequence>,
     /// The plate's own `spiral_mode` edit over the source plate's metadata.
     pub(crate) spiral_mode: Option<bool>,
     /// The plate's own `imex_parallel_mode` edit: `Some(mode)` writes the key, `None` erases it.

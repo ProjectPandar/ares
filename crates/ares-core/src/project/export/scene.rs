@@ -350,6 +350,14 @@ fn edited_metadata<'a>(source: &'a [Metadata], plate: &crate::PlaterPlate) -> Co
     if let Some(sequences) = &plate.sequences {
         sequences.apply(&mut owned);
     }
+    crate::project::plate_config::write_plate_bed_type(
+        &mut owned,
+        plate
+            .bed_type
+            .as_deref()
+            .and_then(crate::project::plate_config::parse_bed_type),
+    );
+    crate::project::plate_config::write_plate_print_sequence(&mut owned, plate.print_sequence);
     crate::project::plate_config::write_plate_spiral_mode(&mut owned, plate.spiral_mode);
     crate::project::plate_config::write_plate_imex_mode(&mut owned, Some(&plate.imex_mode));
     crate::project::plate_config::write_plate_imex_head_filament_map(

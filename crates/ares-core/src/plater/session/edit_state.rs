@@ -32,6 +32,8 @@ impl PlaterSession {
                 name: plate.name.clone(),
                 grouping: plate.grouping.clone(),
                 sequences: plate.sequences.clone(),
+                bed_type: plate.bed_type,
+                print_sequence: plate.print_sequence,
                 spiral_mode: plate.spiral_mode,
                 imex_mode: plate.imex_mode.clone(),
                 imex_head_filament_map: plate.imex_head_filament_map.clone(),

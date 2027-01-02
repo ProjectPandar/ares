@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use super::InstanceKey;
+use crate::{ProcessPrintSequence, ProjectBedType};
 
 #[derive(Clone, Debug)]
 pub(in crate::plater) struct Plate {
@@ -21,6 +22,10 @@ pub(in crate::plater) struct Plate {
     pub(in crate::plater) grouping: Option<super::super::PlateGrouping>,
     /// The filament sequences the plate's dialog set, over the source plate's keys.
     pub(in crate::plater) sequences: Option<super::super::PlateSequences>,
+    /// The plate's own `bed_type` key (`PartPlate::m_config`; `PartPlate.cpp:286-314`).
+    pub(in crate::plater) bed_type: Option<ProjectBedType>,
+    /// The plate's own `print_sequence` key (`PartPlate.cpp:326-358`).
+    pub(in crate::plater) print_sequence: Option<ProcessPrintSequence>,
     /// The plate's own `spiral_mode` key (`PartPlate::m_config`; `PartPlate.cpp:575-596`).
     pub(in crate::plater) spiral_mode: Option<bool>,
     /// The plate's own `imex_parallel_mode` key (`PartPlate::m_config`; `PartPlate.cpp:459-499`),
@@ -43,6 +48,8 @@ impl Plate {
             locked: false,
             grouping: None,
             sequences: None,
+            bed_type: None,
+            print_sequence: None,
             spiral_mode: None,
             imex_mode: None,
             imex_head_filament_map: None,

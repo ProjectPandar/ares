@@ -223,6 +223,35 @@ pub(crate) fn write_plate_imex_head_filament_map(
     }
 }
 
+/// Writes or erases a plate's `bed_type` metadata (`bbs_3mf.cpp:8440-8446`).
+pub(crate) fn write_plate_bed_type(metadata: &mut Vec<Metadata>, value: Option<ProjectBedType>) {
+    metadata.retain(|item| item.key != "bed_type");
+    if let Some(value) = value.filter(|value| !matches!(value, ProjectBedType::DefaultPlate)) {
+        metadata.push(Metadata {
+            key: "bed_type".to_owned(),
+            value: value.as_str().to_owned(),
+        });
+    }
+}
+
+/// Writes or erases a plate's `print_sequence` metadata (`bbs_3mf.cpp:8448-8451`).
+pub(crate) fn write_plate_print_sequence(
+    metadata: &mut Vec<Metadata>,
+    value: Option<ProcessPrintSequence>,
+) {
+    metadata.retain(|item| item.key != "print_sequence");
+    if let Some(value) = value {
+        metadata.push(Metadata {
+            key: "print_sequence".to_owned(),
+            value: match value {
+                ProcessPrintSequence::ByLayer => "by layer",
+                ProcessPrintSequence::ByObject => "by object",
+            }
+            .to_owned(),
+        });
+    }
+}
+
 pub(crate) fn write_plate_spiral_mode(metadata: &mut Vec<Metadata>, value: Option<bool>) {
     metadata.retain(|item| item.key != "spiral_mode");
     if let Some(value) = value {

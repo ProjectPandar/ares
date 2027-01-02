@@ -119,10 +119,8 @@ impl PlaterSession {
                 name: plate.name.clone(),
                 instances: plate.instances.iter().copied().collect(),
                 source: plate.source,
-                bed_type: self
-                    .project
-                    .plate_bed_type(plate.source.unwrap_or(index))
-                    .map(str::to_owned),
+                bed_type: plate.bed_type.map(|bed| bed.as_str().to_owned()),
+                print_sequence: plate.print_sequence,
                 grouping: plate.grouping.clone(),
                 sequences: plate.sequences.clone(),
                 spiral_mode: plate.spiral_mode,
@@ -150,10 +148,8 @@ impl PlaterSession {
             return false;
         };
         super::super::plate_sequences::has_plate_settings(
-            self.project.plate_bed_type(plate.source.unwrap_or(index)),
-            plate
-                .source
-                .and_then(|source| self.project.saved_plate_sequence(source)),
+            plate.bed_type.map(crate::ProjectBedType::as_str),
+            plate.print_sequence,
             &self.plate_filament_sequences(index).unwrap_or_default(),
             plate.spiral_mode,
         )

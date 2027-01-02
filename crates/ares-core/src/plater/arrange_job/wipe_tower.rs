@@ -207,7 +207,7 @@ impl PlaterSession {
         }
         let global_by_object = config.option("print_sequence").key() == "by object";
         for (plate, slot) in shown.iter_mut().enumerate() {
-            let by_object = prepare::plate_sequence(&self.project, &self.plates, plate)
+            let by_object = prepare::plate_sequence(&self.plates, plate)
                 .map_or(global_by_object, |sequence| {
                     sequence == ProcessPrintSequence::ByObject
                 });
