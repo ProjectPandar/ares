@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
+import { importPresets } from "./importPresets";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
 const artifacts = fileURLToPath(new URL("../../target/web-e2e/persistence/", import.meta.url));
@@ -95,7 +96,7 @@ test("selections, imported presets and UI preferences survive a reload; corrupt 
   await wizard.getByRole("checkbox", { name: "All Bambu Lab models", exact: true }).check();
   await wizard.getByRole("button", { name: "Confirm" }).click();
   await expect(wizard).toHaveCount(0, { timeout: 60_000 });
-  await page.getByTestId("preset-import-input").setInputFiles(IMPORT);
+  await importPresets(page, IMPORT);
   await choose(page, "Printer preset", SELECTION.printer);
   await choose(page, "Process preset", SELECTION.process);
   for (const [slot, filament] of SELECTION.filaments.entries())

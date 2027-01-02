@@ -117,10 +117,24 @@ export async function overrideTokens(overrides: ConfigOverrides): Promise<Record
   const isText = (value: OptionValue): value is string | string[] =>
     typeof value === "string" || (Array.isArray(value) && value.every((element) => typeof element === "string"));
   const typed = edits.filter(([, value]) => !isText(value));
-  const encoded = typed.length > 0 ? await slicer.encodeConfigValues(typed) : [];
+  const isExact = (value: OptionValue): value is number | (number | null)[] =>
+    typeof value === "number" ||
+    (Array.isArray(value) && value.every((element) => typeof element === "number" || element === null));
+  const exact = typed.filter(([, value]) => isExact(value));
+  const engine = typed.filter(([, value]) => !isExact(value));
+  const encoded = engine.length > 0 ? await slicer.encodeConfigValues(engine) : [];
   return Object.fromEntries([
     ...edits.filter((edit): edit is [string, string | string[]] => isText(edit[1])),
-    ...typed.map(([key], at) => [key, encoded[at]]),
+    ...exact.map(([key, value]) => {
+      const exactValue = value as number | (number | null)[];
+      return [
+        key,
+        typeof exactValue === "number"
+          ? String(exactValue)
+          : exactValue.map((element: number | null) => (element === null ? "nil" : String(element))),
+      ];
+    }),
+    ...engine.map(([key], at) => [key, encoded[at]]),
   ]);
 }
 

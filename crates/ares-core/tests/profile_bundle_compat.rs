@@ -225,7 +225,7 @@ fn filter_compatible_presets_lists_names_and_diagnostics() {
     // templates never appear.
     assert_eq!(
         result["processes"],
-        json!(["0.20mm Standard @AcmeM1", "0.10mm Broken @AcmeM1"])
+        json!(["0.10mm Broken @AcmeM1", "0.20mm Standard @AcmeM1"])
     );
     // Preset.cpp:837-840 list match, :828-834 condition match, :789-791
     // compatible_prints gating drops "Acme Picky" (its list targets a
@@ -237,10 +237,10 @@ fn filter_compatible_presets_lists_names_and_diagnostics() {
     assert_eq!(
         result["filaments"],
         json!([
-            "Acme PLA @Acme M1",
-            "Acme Conditional @Acme",
+            "Generic PLA @Acme M1",
             "Acme CondPrint @Acme",
-            "Generic PLA @Acme M1"
+            "Acme Conditional @Acme",
+            "Acme PLA @Acme M1"
         ])
     );
     let diagnostics = result["diagnostics"].as_array().unwrap();
@@ -262,16 +262,16 @@ fn filter_compatible_presets_without_process_keeps_printer_scope() {
     assert_eq!(
         result["filaments"],
         json!([
-            "Acme PLA @Acme M1",
-            "Acme Conditional @Acme",
+            "Generic PLA @Acme M1",
             "Acme CondPrint @Acme",
-            "Acme Picky @Acme M1",
-            "Generic PLA @Acme M1"
+            "Acme Conditional @Acme",
+            "Acme PLA @Acme M1",
+            "Acme Picky @Acme M1"
         ])
     );
     assert_eq!(
         result["processes"],
-        json!(["0.20mm Standard @AcmeM1", "0.10mm Broken @AcmeM1"])
+        json!(["0.10mm Broken @AcmeM1", "0.20mm Standard @AcmeM1"])
     );
 }
 
@@ -383,4 +383,20 @@ fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
         writer.finish().unwrap();
     }
     cursor.into_inner()
+}
+
+#[test]
+fn import_preset_files_counts_only_readable_configs() {
+    let good = include_bytes!("../../../tests/presets/My Creality PLA.json");
+    let result = ares_core::import_preset_files(&[("broken.json", b"{"), ("good.json", good)]);
+    assert_eq!(result.imported, 1);
+    assert_eq!(result.accepted, vec![1]);
+    assert_eq!(result.bundles.len(), 1);
+    let result = ares_core::import_preset_files(&[("broken.json", b"{")]);
+    assert_eq!(result.imported, 0);
+    assert!(result.accepted.is_empty());
+    assert!(result.bundles.is_empty());
+    let unknown = br#"{"name":"Unknown","version":"1.9.0.0","unknown_settings_id":"x"}"#;
+    let result = ares_core::import_preset_files(&[("unknown.json", unknown)]);
+    assert_eq!(result.imported, 0);
 }

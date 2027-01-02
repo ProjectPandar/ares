@@ -18,6 +18,8 @@ export interface Toolpaths {
   options: Uint8Array<ArrayBuffer>;
   /** libvgcode `EOptionType` names in index order: bit `i` of `viewRange` `visibleOptions` is `optionTypes[i]`. */
   optionTypes: string[];
+  /** Used options, as indices into `optionTypes` in `EOptionType` order (`ViewerImpl.cpp:1013-1015, 1054-1056`). */
+  usedOptions: number[];
   /** Moves by `MOVE_TYPES` index, internal split moves excluded (GCodeViewer `m_move_type_counts`). */
   moveTypeCounts: Uint32Array<ArrayBuffer>;
   /** Options shown by default (libvgcode `Settings::options_visibility`) as a `visibleOptions` mask. */
@@ -87,6 +89,22 @@ export interface ViewerTextureOptions {
 /** `w` of the heights/widths/angles texel of travels and wipes: this plus their `EOptionType` index, above the role ids. */
 export const KIND_OPTION = 32;
 
+/** libvgcode option markers: every option vertex (`PathVertex::is_option`, `PathVertex.cpp:26-41`) but travels and wipes, which are segments. */
+export interface OptionMarkers {
+  /** Vertex of each marker, in vertex order. */
+  vertices: Uint32Array<ArrayBuffer>;
+  /** `[x, y, z]` of each diamond's centre, half a height below its vertex. */
+  centers: Float32Array<ArrayBuffer>;
+  /** Scaled `[height, width]` of each diamond. */
+  sizes: Float32Array<ArrayBuffer>;
+  /** RGB of each marker from `Toolpaths.colors`. */
+  colors: Uint8Array<ArrayBuffer>;
+  /** Layer id of each marker. */
+  layers: Float32Array<ArrayBuffer>;
+  /** Index into `Toolpaths.optionTypes` of each marker. */
+  options: Uint8Array<ArrayBuffer>;
+}
+
 /** Per-vertex toolpath textures in the libvgcode `TextureData` layout (`ViewerImpl.cpp:384-541`). */
 export interface ToolpathTextures {
   /** libvgcode `width_height` (`ViewerImpl.cpp:352-361`): `[width, height]` texels, rows of up to the maximum texture size. */
@@ -99,6 +117,7 @@ export interface ToolpathTextures {
   segments: Uint32Array<ArrayBuffer>;
   /** `[min xyz, max xyz]` of the extrusion segments other than Custom (GCodeViewer::load paths box); infinite when none. */
   bounds: number[];
+  markers: OptionMarkers;
   /** E2E probes of the drawn segments, `count:FNV-1a 32`: end sizes, geometry inputs and `Toolpaths.colors`; present when `probes` is enabled. */
   probes?: { sizes: string; geometry: string; colors: string };
 }
@@ -349,6 +368,10 @@ export type ConfigOverrides = Record<string, OptionValue>;
 export interface PathConflict {
   objectNames: [string, string];
   bottomZMm: number;
+  /** Viewer layer index at bottom Z (`libvgcode Layers::get_layer_id_at`). */
+  layer: number;
+  objectIds: [number | null, number | null];
+  instanceIds: [number | null, number | null];
 }
 
 /** Native warning link target (`Jump to [objectName] (optionKey)`). */
@@ -375,12 +398,25 @@ export interface ValidationErrorInfo {
   validation?: boolean;
 }
 
+/** Window-only PartPlate pre-slice notices (`PartPlate.cpp:3702-3888`). */
+export interface PlateNotices {
+  filamentPrintable?: string;
+  plaPetgMixed?: string;
+  mixtureFilamentIncompatible?: string;
+  singleExtruderMixedFilament?: string;
+  flushingVolumeZero?: string;
+  nozzleFilamentIncompatible?: string;
+  mixedFilamentBroken?: string;
+  mixedFilamentBrokenUsed?: boolean;
+}
+
 /** Window-only placement notices (`GLCanvas3D.cpp:3780-3848`). */
 export interface PlacementNotices {
   objectClashed?: string;
   leftExtruder?: string;
   rightExtruder?: string;
   regroup?: boolean;
+  plate?: PlateNotices;
 }
 
 export interface ValidationOutcome {

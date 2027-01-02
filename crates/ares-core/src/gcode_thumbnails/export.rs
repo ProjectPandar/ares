@@ -159,25 +159,8 @@ fn append_base64_dims(
     tag: &str,
     compressed: &[u8],
 ) {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut encoded = Vec::with_capacity(compressed.len().div_ceil(3) * 4);
-    for chunk in compressed.chunks(3) {
-        let first = chunk[0];
-        let second = chunk.get(1).copied().unwrap_or(0);
-        let third = chunk.get(2).copied().unwrap_or(0);
-        encoded.push(ALPHABET[usize::from(first >> 2)]);
-        encoded.push(ALPHABET[usize::from((first & 3) << 4 | second >> 4)]);
-        encoded.push(if chunk.len() > 1 {
-            ALPHABET[usize::from((second & 15) << 2 | third >> 6)]
-        } else {
-            b'='
-        });
-        encoded.push(if chunk.len() > 2 {
-            ALPHABET[usize::from(third & 63)]
-        } else {
-            b'='
-        });
-    }
+    crate::base64::encode_into(compressed, &mut encoded);
     output.extend_from_slice(b"; THUMBNAIL_BLOCK_START\n");
     let _ = std::io::Write::write_fmt(
         output,

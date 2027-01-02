@@ -165,6 +165,8 @@ mod startup_fan_initial_tool;
 mod assembled_part_brim;
 #[path = "cli_assemble.rs"]
 mod cli_assemble;
+#[path = "mesh_boolean_roundtrip.rs"]
+mod mesh_boolean_roundtrip;
 #[path = "seam_paint.rs"]
 mod seam_paint;
 #[path = "seam_paint_aligned_back.rs"]
@@ -238,6 +240,8 @@ mod cli_mtcpp;
 pub(crate) mod cli_no_check;
 #[path = "cli_preset_parents.rs"]
 pub(crate) mod cli_preset_parents;
+#[path = "cli_saved_project_debug_lines.rs"]
+mod cli_saved_project_debug_lines;
 #[cfg(target_os = "linux")]
 #[path = "loose_preset_saved.rs"]
 mod loose_preset_saved;

@@ -26,7 +26,7 @@ impl PlaterSession {
         let (collected, mut collect) = crate::warnings::ValidationCollector::new();
         let plate_id = plate.unwrap_or_else(|| first_plate_id(&self.session));
         let mut output = ares_core::slice_plater_plate(
-            &self.session,
+            &mut self.session,
             PlaterSlice {
                 plate,
                 overrides: &overrides,
@@ -123,7 +123,7 @@ impl PlaterSession {
             .plate
             .unwrap_or_else(|| first_plate_id(&self.session));
         let mut output = ares_core::slice_plater_with_profiles(
-            &self.session,
+            &mut self.session,
             request,
             true,
             GenerationMetadata::default(),

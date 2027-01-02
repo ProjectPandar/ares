@@ -183,7 +183,8 @@ export function useColorPainting(
       takeSnapshot(name, true);
       try {
         const layout = await state.plater.releasePaint(first.object, activeChannel);
-        if (layout && useApp.getState().plater === state.plater) applyLayout(layout, state.currentPlate);
+        const current = useApp.getState();
+        if (current.plater === state.plater) applyLayout(layout, current.currentPlate);
       } catch (error) {
         // Keep the snapshot so the failed stroke can be undone.
         showToolError(error);

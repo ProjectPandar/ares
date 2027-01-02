@@ -73,11 +73,12 @@ fn run_argv(
         "native" => native_environment::binary("ARES_ORCA_BIN").unwrap(),
         _ => PathBuf::from(env!("CARGO_BIN_EXE_ares")),
     };
+    let appdir = crate::orca_job_appdir::job_appdir(root.join("app"));
     let output = Command::new(bin)
         .current_dir(&cwd)
         .env("TMPDIR", root.join("tmp"))
-        .env("ORCA_250_JOB_APPDIR", root.join("app"))
-        .env("ORCA_JOB_APPDIR", root.join("app"))
+        .env("ORCA_250_JOB_APPDIR", &appdir)
+        .env("ORCA_JOB_APPDIR", &appdir)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("LD_LIBRARY_PATH")

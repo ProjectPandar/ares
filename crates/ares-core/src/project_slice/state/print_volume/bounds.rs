@@ -3,24 +3,10 @@
 use crate::plater::SINKING_Z_THRESHOLD;
 use crate::{Point3d, Transform3d, geometry::ConvexHull3d};
 
-use super::{BedShape, ObjectState, PrintVolume, SCENE_EPSILON};
-
-/// `BuildVolume.cpp:30-32`: printable-area xy extents.
-pub(super) fn extents(area: &[crate::Point2d]) -> ([f64; 2], [f64; 2]) {
-    let Some(first) = area.first() else {
-        // `BoundingBoxBase()` defaults to a zero-origin point box.
-        return ([0.0; 2], [0.0; 2]);
-    };
-    let mut min = [first.x, first.y];
-    let mut max = [first.x, first.y];
-    for point in &area[1..] {
-        min[0] = min[0].min(point.x);
-        min[1] = min[1].min(point.y);
-        max[0] = max[0].max(point.x);
-        max[1] = max[1].max(point.y);
-    }
-    (min, max)
-}
+use super::object_state::ObjectStateOptions;
+use super::{BedShape, ObjectState, PrintVolume, SCENE_EPSILON, object_state};
+use crate::ProjectVolume;
+use crate::bed_shape::classify::point_in_convex;
 
 /// `Model.cpp:3996-3997`: inclusive overlap between the `SceneEpsilon`-inflated
 /// bed bounds and the transformed volume's xy bounding box.
@@ -69,11 +55,12 @@ pub(super) fn transformed_hull_bounds(
 }
 
 impl PrintVolume {
-    pub(super) fn hull_state(
+    pub(super) fn mesh_state(
         &self,
-        hull_min: [f64; 3],
-        hull_max: [f64; 3],
-        mesh_vertices: impl FnOnce() -> Vec<Point3d>,
+        volume: &ProjectVolume,
+        matrix: Transform3d,
+        (hull_min, hull_max): ([f64; 3], [f64; 3]),
+        options: ObjectStateOptions,
     ) -> ObjectState {
         if !overlaps_inflated_bounds(self.bed_min, self.bed_max, hull_min, hull_max) {
             return ObjectState::Outside;
@@ -83,11 +70,42 @@ impl PrintVolume {
                 self.volume_state_bbox(hull_min, hull_max, *min, *max)
             }
             BedShape::Invalid => ObjectState::Inside,
-            BedShape::Circle(circle) => self.object_state_circle(&mesh_vertices(), circle),
-            BedShape::Convex { hull } | BedShape::Custom { hull } => {
-                self.object_state_convex(&mesh_vertices(), hull)
+            BedShape::Circle(circle) => {
+                let circle = object_state::Circlef::new(circle);
+                object_state::object_state(
+                    volume,
+                    matrix,
+                    ObjectStateOptions {
+                        convex: true,
+                        ..options
+                    },
+                    |point| circle.contains(self.max_z, point),
+                )
             }
+            BedShape::Convex { hull } => object_state::object_state(
+                volume,
+                matrix,
+                ObjectStateOptions {
+                    convex: true,
+                    ..options
+                },
+                |point| self.hull_contains(hull, point),
+            ),
+            BedShape::Custom { hull } => object_state::object_state(
+                volume,
+                matrix,
+                ObjectStateOptions {
+                    convex: false,
+                    ..options
+                },
+                |point| self.hull_contains(hull, point),
+            ),
         }
+    }
+
+    fn hull_contains(&self, hull: &[[f64; 2]], point: [f32; 3]) -> bool {
+        let z_ok = self.max_z == f64::MAX || f64::from(point[2]) < self.max_z + SCENE_EPSILON;
+        z_ok && point_in_convex(hull, [f64::from(point[0]), f64::from(point[1])])
     }
 }
 

@@ -1,4 +1,6 @@
+import type { DeleteVolumeRefusal, DeleteVolumeResult } from "./clipboardProtocol.js";
 import type { PlaterEdit, RequestBody, WorkerRequest } from "./protocol.js";
+export type { DeleteVolumeRefusal, DeleteVolumeResult, VolumeKey } from "./clipboardProtocol.js";
 import type { PlaterClipboard, PlaterSession, PlaterSnapshot } from "./wasm/ares_wasm.js";
 import { dropPlateViewer, dropPlateViewers } from "./workerViewer.js";
 
@@ -26,6 +28,14 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       const z = typeof plane === "number" ? plane : Number.NaN;
       return session.cut(object, instance, z, JSON.stringify({ ...result, plane: frame }));
     }
+    case "cutByContour": {
+      const { object, instance, plane, selected, placement, keepUpper, keepLower, keepPaint } = edit;
+      return session.cutByContour(
+        object,
+        instance,
+        JSON.stringify({ plane, selected, placement, keepUpper, keepLower, keepPaint }),
+      );
+    }
     case "setAbsoluteRotation":
       return session.setAbsoluteRotation(edit.object, edit.instance, edit.axis, edit.degrees);
     case "setScale":
@@ -34,6 +44,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setSize(edit.object, edit.instance, JSON.stringify(edit.edit), edit.coordinates);
     case "scale":
       return session.scale(edit.object, edit.instance, new Float64Array(edit.factor), edit.coordinates);
+    case "transformSelection":
+      return session.transformSelection(edit.mode, Uint32Array.from(edit.keys), JSON.stringify(edit.operation));
     case "measureScale":
       return session.measureScale(edit.ratio);
     case "assembleAction":
@@ -108,8 +120,18 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.orderObjects(edit.order, edit.allPlates);
     case "invalidateCut":
       return session.invalidateCut(edit.object);
+    case "deleteAllConnectors":
+      return session.deleteAllConnectors(edit.object);
+    case "splitInstances":
+      return session.splitInstances(edit.object, Uint32Array.from(edit.instances));
     case "deletePlate":
       return session.deletePlate(edit.index);
+    case "movePlate":
+      return session.movePlate(edit.index);
+    case "setPlateImexMode":
+      return session.setPlateImexMode(edit.plate, edit.mode);
+    case "setPlateImexHeadFilamentMap":
+      return session.setPlateImexHeadFilamentMap(edit.plate, JSON.stringify(edit.map));
     case "lockPlate":
       return session.lockPlate(edit.index, edit.locked);
     case "setPlateTicks":
@@ -122,6 +144,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.decreaseInstances(edit.object, edit.num);
     case "deleteObject":
       return session.deleteObject(edit.object);
+    case "smoothMesh":
+      return session.smoothMesh(edit.object, edit.volume ?? undefined, edit.keepPainting);
     case "splitToObjects":
       return session.splitToObjects(edit.object, edit.keepZ, edit.keepPainting ?? false);
     case "splitToParts":
@@ -203,6 +227,8 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.cutSelection(Uint32Array.from(edit.selection.flat()), clipboard);
     case "deleteSelection":
       return session.deleteSelection(Uint32Array.from(edit.selection.flat()));
+    case "deleteVolumeRows":
+      return session.deleteVolumeRows(edit.object, Uint32Array.from(edit.volumeIds));
     case "assemble":
       return session.assemble(Uint32Array.from(edit.objects), Uint32Array.from(edit.instances.flat()));
     case "pasteClipboard":
@@ -224,6 +250,50 @@ export function applyEdit(session: PlaterSession, edit: PlaterEdit, clipboard: P
       return session.setNumberOfCopies(edit.object, edit.num);
     case "arrange":
       return session.arrange(edit.plate, JSON.stringify(edit.settings));
+    case "registerTextFont":
+      return session.registerTextFont(edit.path, edit.data);
+    case "addTextObject":
+      return session.addTextObject(JSON.stringify(edit.settings), edit.bed?.[0], edit.bed?.[1]);
+    case "addTextVolume":
+      return session.addTextVolume(edit.object, edit.volumeType, JSON.stringify(edit.settings), edit.transform);
+    case "updateTextVolume":
+      return session.updateTextVolume(edit.object, edit.volume, JSON.stringify(edit.settings));
+    case "setTextVolumeFromSurface":
+      return session.setTextVolumeFromSurface(
+        edit.object,
+        edit.volume,
+        edit.distance ?? undefined,
+        edit.previous ?? undefined,
+      );
+    case "setTextVolumeType":
+      return session.setTextVolumeType(edit.object, edit.volume, edit.volumeType);
+    case "closeTextVolume":
+      return session.closeTextVolume(edit.object, edit.volume, edit.text);
+    case "addSvgObject":
+      return session.addSvgObject(edit.data, edit.path, edit.bed?.[0], edit.bed?.[1]);
+    case "addSvgVolume":
+      return session.addSvgVolume(edit.object, edit.volumeType, edit.data, edit.path);
+    case "updateSvgVolume":
+      return session.updateSvgVolume(edit.object, edit.volume, JSON.stringify(edit.update));
+    case "changeSvgFile":
+      return session.changeSvgFile(edit.object, edit.volume, edit.data, edit.path);
+    case "saveSvgAs":
+      return session.saveSvgAs(edit.object, edit.volume, edit.path);
+    case "forgetSvgPath":
+      return session.forgetSvgPath(edit.object, edit.volume);
+    case "bakeSvgVolume":
+      return session.bakeSvgVolume(edit.object, edit.volume);
+    case "mirrorSvgVolume":
+      return session.mirrorSvgVolume(edit.object, edit.volume, edit.axis);
+    case "setSvgVolumeFromSurface":
+      return session.setSvgVolumeFromSurface(
+        edit.object,
+        edit.volume,
+        edit.distance ?? undefined,
+        edit.previous ?? undefined,
+      );
+    case "setSvgVolumeType":
+      return session.setSvgVolumeType(edit.object, edit.volume, edit.volumeType);
   }
 }
 
@@ -339,7 +409,7 @@ export function handlePlaterEdit(
 ): [unknown, Transferable[]] {
   const session = sessionFor(request.sessionId, sessions);
   if (request.globalOverrides) session.setGlobalProcessOverrides(JSON.stringify(request.globalOverrides));
-  applyEdit(session, request.edit, clipboard());
+  const result = applyEdit(session, request.edit, clipboard());
   // A tick change invalidates its own plate's slice alone for ToolChange/Custom/Template/Pause
   // (Plater.cpp:8205-8210). ColorChange/Unknown, plate switches and selection copies keep slices
   // (PartPlate.cpp:4761, Plater.cpp:18185-18189).
@@ -353,12 +423,25 @@ export function handlePlaterEdit(
       kind === "PausePrint"
     )
       dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
+  } else if (request.edit.op === "setPlateImexMode" || request.edit.op === "setPlateImexHeadFilamentMap") {
+    dropPlateViewer(request.sessionId, request.edit.plate + 1, true);
   } else if (
     request.edit.op !== "copySelection" &&
     request.edit.op !== "copyLayerRanges" &&
     request.edit.op !== "selectPlate"
   )
     dropPlateViewers(request.sessionId);
+  if (request.edit.op === "smoothMesh")
+    return [{ layout: JSON.parse(session.layout()), notice: result as string | null }, []];
+  if (request.edit.op === "deleteSelection" || request.edit.op === "deleteVolumeRows") {
+    return [
+      {
+        layout: JSON.parse(session.layout()),
+        refusals: JSON.parse(result as string) as DeleteVolumeRefusal[],
+      } satisfies DeleteVolumeResult,
+      [],
+    ];
+  }
   return [JSON.parse(session.layout()), []];
 }
 
@@ -415,4 +498,51 @@ export function handlePlaterMisc(
   if (request.kind === "platerArrangeSettings" || request.kind === "platerShownArrangeSettings")
     return handlePlaterArrangeSettings(request, sessions);
   return handlePlaterSnapshots(request, sessions);
+}
+
+/** Reads a text volume's stored settings; null for a non-text volume. */
+export function handleTextVolumeSettings(
+  request: Extract<WorkerRequest, { kind: "platerTextVolumeSettings" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const raw = sessionFor(request.sessionId, sessions).textVolumeSettings(request.object, request.volume);
+  return [raw === undefined || raw === null ? null : JSON.parse(raw), []];
+}
+
+/** Font name-table metadata of a registered font face (serialized JSON). */
+export function handleTextFontMetadata(
+  request: Extract<WorkerRequest, { kind: "platerTextFontMetadata" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const raw = sessionFor(request.sessionId, sessions).textFontMetadata(request.path, request.collection);
+  return [JSON.parse(raw), []];
+}
+
+/** Reads an SVG volume's stored settings; null for a non-SVG volume. */
+export function handleSvgVolumeSettings(
+  request: Extract<WorkerRequest, { kind: "platerSvgVolumeSettings" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const raw = sessionFor(request.sessionId, sessions).svgVolumeSettings(request.object, request.volume);
+  return [raw === undefined || raw === null ? null : JSON.parse(raw), []];
+}
+
+/** Current SVG bytes of an SVG volume (empty for a non-SVG volume). */
+export function handleSvgVolumeFile(
+  request: Extract<WorkerRequest, { kind: "platerSvgVolumeFile" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  const data = sessionFor(request.sessionId, sessions).svgVolumeFile(request.object, request.volume);
+  return [data, [data.buffer]];
+}
+
+/** Characters of `text` missing from the registered face. */
+export function handleTextMissingGlyphs(
+  request: Extract<WorkerRequest, { kind: "platerTextMissingGlyphs" }>,
+  sessions: Map<number, PlaterSession>,
+): [unknown, Transferable[]] {
+  return [
+    sessionFor(request.sessionId, sessions).textFontMissingGlyphs(request.path, request.collection, request.text),
+    [],
+  ];
 }

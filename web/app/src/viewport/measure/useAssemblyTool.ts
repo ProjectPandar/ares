@@ -308,6 +308,7 @@ export function useAssemblyTool(viewport: Viewport | null, onClose: () => void) 
     setState,
     setError,
     setHover,
+    hover,
     hoverPoint,
     pending,
     error,

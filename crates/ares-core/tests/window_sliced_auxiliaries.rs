@@ -107,7 +107,7 @@ async fn window_sliced_export_keeps_project_auxiliaries_like_window() {
     let mut session = PlaterSession::load(with_auxiliaries()).unwrap();
     let overrides = ConfigOverrides::default();
     let mut output = slice_plater_plate(
-        &session,
+        &mut session,
         PlaterSlice {
             plate: Some(1),
             overrides: &overrides,

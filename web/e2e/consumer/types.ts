@@ -158,7 +158,13 @@ export const checks = [
   assert<
     Equal<
       AresSlicerOptions,
-      { worker: Worker; wasmUrl: string | URL; jsRunnerUrl?: string | URL; onCrash?: (message: string) => void }
+      {
+        worker: Worker;
+        wasmUrl: string | URL;
+        stepWasmUrl?: string | URL;
+        jsRunnerUrl?: string | URL;
+        onCrash?: (message: string) => void;
+      }
     >
   >(),
   assert<
@@ -170,14 +176,20 @@ export const checks = [
         slicedFilename: string;
         filenameError?: string;
         toolpaths: Toolpaths | null;
-        pathConflict?: { objectNames: [string, string]; bottomZMm: number };
+        pathConflict?: {
+          objectNames: [string, string];
+          bottomZMm: number;
+          layer: number;
+          objectIds: [number | null, number | null];
+          instanceIds: [number | null, number | null];
+        };
         gcodeCheckResult: GCodeCheckResult;
         primeTowerOutside: boolean;
         warnings: SlicingWarning[];
       }
     >
   >(),
-  assert<Equal<Scene["format"], "3mf" | "stl" | "step" | "obj" | "amf" | "drc">>(),
+  assert<Equal<Scene["format"], "3mf" | "stl" | "step" | "obj" | "glb" | "amf" | "drc">>(),
   assert<Equal<Scene["positions"], Float32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["indices"], Uint32Array<ArrayBuffer>>>(),
   assert<Equal<Scene["settings"], ProjectSettings | null>>(),

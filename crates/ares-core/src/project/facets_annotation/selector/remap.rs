@@ -177,8 +177,24 @@ pub(crate) fn remap_painting(
     source_painting: &FacetsAnnotation,
     source_vertices: &[[f32; 3]],
     source_triangles: &[[u32; 3]],
-    target_vertices: &[[f32; 3]],
-    target_triangles: &[[u32; 3]],
+    target: (&[[f32; 3]], &[[u32; 3]], Option<&FacetsAnnotation>),
+) -> Result<FacetsAnnotation, SliceError> {
+    let (target_vertices, target_triangles, existing) = target;
+    remap_painting_onto(
+        (source_painting, source_vertices, source_triangles),
+        (target_vertices, target_triangles),
+        existing,
+    )
+}
+
+pub(crate) fn remap_painting_onto(
+    (source_painting, source_vertices, source_triangles): (
+        &FacetsAnnotation,
+        &[[f32; 3]],
+        &[[u32; 3]],
+    ),
+    (target_vertices, target_triangles): (&[[f32; 3]], &[[u32; 3]]),
+    existing: Option<&FacetsAnnotation>,
 ) -> Result<FacetsAnnotation, SliceError> {
     if source_painting.codes.is_empty() {
         return Ok(FacetsAnnotation::default());
@@ -195,6 +211,12 @@ pub(crate) fn remap_painting(
         return Ok(FacetsAnnotation::default());
     }
     let mut target_selector = Selector::from_geometry(target_vertices.to_vec(), target_triangles)?;
+    if let Some(existing) = existing
+        && !existing.codes.is_empty()
+    {
+        target_selector.decode(existing);
+    }
+
     let target_tree = build_tree(target_vertices, target_triangles);
     for triangle in painted {
         let [pv0, pv1, pv2] = triangle

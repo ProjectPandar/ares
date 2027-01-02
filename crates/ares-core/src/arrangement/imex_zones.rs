@@ -14,8 +14,10 @@ use helpers::find_imex_mode_active_tools;
 mod grid;
 mod helpers;
 pub(crate) use helpers::{
-    ImexRole, imex_hull_violates_zones, imex_primary_tool_for_mode, parse_imex_active_tools,
-    parse_imex_head_filament_map,
+    IMEX_GHOST_MAX_HEADS, ImexRole, find_active_tools, group_imex_active_tools_by_gantry,
+    imex_head_transform, imex_hull_violates_zones, imex_mirror_axis_for, imex_mode_kind,
+    imex_primary_tool_for_mode, parse_imex_active_tools, parse_imex_head_filament_map,
+    resolve_filament_for_head,
 };
 
 /// `kImexPrimaryMode` (`IMEXHelpers.hpp:27`): the mode with no parallel tools.

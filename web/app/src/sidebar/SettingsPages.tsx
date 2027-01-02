@@ -13,7 +13,8 @@ import {
   type RuleKind,
   useFieldRules,
 } from "./fieldRules";
-import { clearOptionJump, optionPage } from "../state/warningLinks";
+import { clearOptionJump, optionFocusKey, optionPage } from "../state/warningLinks";
+import { ExtruderCountRow } from "./ExtruderCountField";
 
 interface RowContext {
   values: OptionMap;
@@ -30,6 +31,8 @@ interface RowContext {
   ruleEditWriter?: (key: string) => RuleChangeWriter;
   /** The object tab keeps Enable support's legacy checkbox name and Reset button. */
   supportReset?: boolean;
+  /** Opens the printer bed shape dialog for the `printable_area` widget row. */
+  onOpenBedShape?: () => void;
 }
 
 /**
@@ -38,10 +41,15 @@ interface RowContext {
  */
 function bound(context: RowContext, def: ConfigOptionDef, index: number | undefined, modelTarget: boolean) {
   const at = index === undefined ? undefined : (context.variantSlot ?? index);
-  const original = slotValue(context, def, at);
   const values = context.values[def.key];
   const edited = context.overrides?.[def.key];
-  if (at === undefined || !Array.isArray(values)) return { index: at, original, edited };
+  const scalarVector =
+    at === undefined && Array.isArray(values) && !["point", "points", "points_groups", "strings"].includes(def.type);
+  const original = slotValue(context, def, scalarVector ? 0 : at);
+  if (at === undefined || !Array.isArray(values)) {
+    if (!scalarVector) return { index: at, original, edited };
+    return { index: at, original, edited: Array.isArray(edited) ? edited[0] : edited };
+  }
   if (modelTarget) {
     const targetVector = Array.isArray(edited) ? edited : undefined;
     const slot = targetVector?.[at];
@@ -169,6 +177,49 @@ function Row({
     }
     default: {
       const def = defs.get(row.key);
+      if (!def && row.key === "extruders_count" && rules) {
+        return (
+          <ExtruderCountRow
+            values={values}
+            label={row.label ?? "Extruders"}
+            readOnly={readOnly}
+            rule={rules.fields.extruders_count}
+            onCommit={(next, count) => rules.editOption("extruders_count", next, count)}
+          />
+        );
+      }
+      if (row.kind === "widget" && row.key === "printable_area") {
+        const edited = context.overrides?.printable_area !== undefined;
+        return (
+          <div className={`option-row${edited ? " edited" : ""}`} data-testid={`option-${row.key}`}>
+            <span className="option-label" title={def?.tooltip ?? undefined}>
+              {row.label ?? def?.label ?? row.key}
+            </span>
+            {edited && !readOnly && context.onWrite && (
+              <button
+                className="option-reset"
+                type="button"
+                title="Revert to original value"
+                aria-label={`Revert ${row.key}`}
+                onClick={() => context.onWrite!(row.key, undefined)}
+              >
+                ↺
+              </button>
+            )}
+            <span className="option-value">
+              <button
+                type="button"
+                className="button"
+                data-option={row.key}
+                disabled={!context.onOpenBedShape}
+                onClick={context.onOpenBedShape}
+              >
+                Set...
+              </button>
+            </span>
+          </div>
+        );
+      }
       if (!def) {
         return (
           <div className="option-row" data-option={row.key} data-testid={`option-${row.key}`}>
@@ -268,6 +319,9 @@ function Group({
   );
 }
 
+/** The page each settings tab selected last (`Tab::m_last_select_item`, Tab.cpp:7994-8000). */
+const rememberedPages = new Map<string, string>();
+
 /** A settings `Tab`: the page selector of the pages the mode shows plus the optgroups of the active `Page`. */
 export function SettingsPages({
   pages,
@@ -279,9 +333,12 @@ export function SettingsPages({
   ruleKind,
   focusPage,
   ruleWriter: explicitRuleWriter,
+  rememberAs,
   onPage,
 }: {
   pages: LayoutPage[];
+  /** Identity whose selected page this tab keeps across unmounts and scope switches. */
+  rememberAs: string;
   context: RowContext | null;
   empty?: string;
   /** The extruder switch, shown above a page with options bound to its slot. */
@@ -303,7 +360,12 @@ export function SettingsPages({
   const baseValues = context?.values;
   const overrides = context?.overrides;
   const values = useMemo(() => (baseValues ? { ...baseValues, ...(overrides ?? {}) } : {}), [baseValues, overrides]);
-  const [title, setTitle] = useState(pages[0].title);
+  const [title, setTitle] = useState(() => rememberedPages.get(rememberAs) ?? pages[0].title);
+  const selectTitle = (next: string) => {
+    rememberedPages.set(rememberAs, next);
+    setTitle(next);
+  };
+  const targetKey = focusKey ? optionFocusKey(focusKey) : undefined;
   // Until the engine has loaded PrintConfigDef the (empty) tab lists every page.
   const shown = useMemo(
     () =>
@@ -334,32 +396,45 @@ export function SettingsPages({
       }
     : undefined;
   const modelTarget = ruleKind === "object" || ruleKind === "part" || ruleKind === "heightRange";
+  const activeRuleKind = ruleKind === "printer" && !current?.rulePage ? undefined : ruleKind;
+  const activeExtruder = current?.title?.startsWith("Extruder ")
+    ? Math.max(0, Number(current.title.slice("Extruder ".length)) - 1)
+    : 0;
+  const autoCalculateFlush = useApp((state) => state.preferences.autoCalculateFlush !== "disabled");
   const rules = useFieldRules(
-    ruleKind ?? "process",
-    ruleKind ? (context?.values ?? null) : null,
+    activeRuleKind ?? "process",
+    activeRuleKind ? (context?.values ?? null) : null,
     context?.overrides,
     context?.variantSlot,
     filamentPage,
     explicitRuleWriter ?? contextRuleWriter,
+    activeRuleKind === "printer" ? current?.rulePage : undefined,
+    activeRuleKind === "printer" ? activeExtruder : undefined,
+    activeRuleKind === "printer" ? autoCalculateFlush : undefined,
   );
   const appliedTitle = useRef<number | undefined>(undefined);
   const appliedFocus = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (focusToken === undefined || appliedTitle.current === focusToken) return;
-    const target = searchTargetPage(shown, focusKey, focusPage);
+    const target = searchTargetPage(shown, targetKey ?? focusKey, focusPage);
     if (!target) return;
     appliedTitle.current = focusToken;
-    if (title !== target.title) queueMicrotask(() => setTitle(target.title));
-  }, [focusToken, focusKey, focusPage, shown, title]);
+    if (title !== target.title) {
+      queueMicrotask(() => {
+        rememberedPages.set(rememberAs, target.title);
+        setTitle(target.title);
+      });
+    }
+  }, [focusToken, focusKey, focusPage, targetKey, shown, title, rememberAs]);
   const hasContext = context !== null;
   useEffect(() => {
-    if (!hasContext || focusToken === undefined || !focusKey || appliedFocus.current === focusToken) return;
-    const target = searchTargetPage(shown, focusKey, focusPage);
+    if (!hasContext || focusToken === undefined || !targetKey || appliedFocus.current === focusToken) return;
+    const target = searchTargetPage(shown, targetKey, focusPage);
     if (target && title !== target.title) return;
     let inner = 0;
     const frame = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => {
-        const field = document.querySelector(`[data-option="${CSS.escape(focusKey)}"]`) as HTMLElement | null;
+        const field = document.querySelector(`[data-option="${CSS.escape(targetKey)}"]`) as HTMLElement | null;
         if (!field) return;
         field.scrollIntoView({ block: "center" });
         const row = field.closest<HTMLElement>(".option-row");
@@ -376,7 +451,7 @@ export function SettingsPages({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(inner);
     };
-  }, [focusToken, focusKey, focusPage, title, shown, hasContext]);
+  }, [focusToken, targetKey, focusPage, title, shown, hasContext]);
   return (
     <>
       <div className="process-tabs" role="tablist">
@@ -387,7 +462,7 @@ export function SettingsPages({
             aria-selected={page === current}
             className={page === current ? "process-tab active" : "process-tab"}
             onClick={() => {
-              setTitle(page.title);
+              selectTitle(page.title);
               if (focusToken !== undefined) clearOptionJump(focusToken);
             }}
           >
@@ -405,17 +480,17 @@ export function SettingsPages({
             context={context}
             values={values}
             mode={mode}
-            focusKey={focusKey}
-            rules={ruleKind ? rules : undefined}
+            focusKey={targetKey ?? focusKey}
+            rules={activeRuleKind ? rules : undefined}
             modelTarget={modelTarget}
           />
         ))}
-      {ruleKind && rules.error && (
+      {activeRuleKind && rules.error && (
         <p className="preset-error" role="alert" data-testid="config-rules-error">
           {rules.error}
         </p>
       )}
-      {ruleKind && <ConfigRulesDialog dialog={rules.dialog} />}
+      {activeRuleKind && <ConfigRulesDialog dialog={rules.dialog} />}
     </>
   );
 }

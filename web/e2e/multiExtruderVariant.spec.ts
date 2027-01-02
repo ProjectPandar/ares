@@ -5,6 +5,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "./failureDiagnostics";
 import { oraclePath } from "./oracleEnv";
 import { choosePrinterOption, openPrinterOptions } from "./printerOptions";
+import { importPresets } from "./importPresets";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const profiles = `${process.env.ORCA_SLICER_DIR ?? `${root}OrcaSlicer`}/resources/profiles`;
@@ -250,7 +251,7 @@ test("U1 shows a customized first nozzle instead of the unchanged mixed variant"
   await choosePrinterOption(variant, "0.4+0.6 mm");
   await expect(printer(page)).toHaveAttribute("title", "Snapmaker U1 (0.4+0.6 nozzle)", { timeout: 60_000 });
   await expect(variant).toHaveText("0.4+0.6 mm");
-  await page.getByTestId("preset-import-input").setInputFiles(preset);
+  await importPresets(page, preset);
   await printer(page).click();
   await page
     .getByRole("listbox", { name: "Printer preset", exact: true })

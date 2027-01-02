@@ -122,7 +122,7 @@ pub fn random_cases(count: usize) -> Vec<Case> {
         "filament_retract_before_wipe#0",
         "pellet_flow_coefficient",
         "filament_diameter",
-        "filament_long_retractions_when_cut",
+        "filament_long_retractions_when_cut#0",
         "filament_max_volumetric_speed",
         "filament_ironing_spacing",
     ];
@@ -178,7 +178,7 @@ pub fn random_cases(count: usize) -> Vec<Case> {
                     || opt_key.starts_with("chamber")
                 {
                     ints(&mut rng)
-                } else if opt_key == "filament_long_retractions_when_cut" {
+                } else if opt_key.starts_with("filament_long_retractions_when_cut") {
                     bools(&mut rng)
                 } else if opt_key == "filament_ironing_spacing" {
                     ["0.02,nil", "nil", "0.1", "0.5,0.02"][(rng.next() % 4) as usize]

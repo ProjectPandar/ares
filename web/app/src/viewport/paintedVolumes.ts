@@ -35,12 +35,11 @@ type ScreenPoint = { x: number; y: number };
 interface Stroke {
   pointerId: number;
   button: number;
-  latest?: { target: PaintPressTarget | undefined; screen: ScreenPoint; shift: boolean };
+  /** The newest position the engine has not seen. */
+  latest?: { screen: ScreenPoint; shift: boolean };
   lastProcessedScreen?: ScreenPoint;
   touched: Map<string, PaintPressTarget>;
   pumping: boolean;
-  release?: { shift: boolean; button: number; initial: PaintPressTarget };
-  done?: () => void;
 }
 
 /** The model parts' painting as GLVolume::simple_render draws it (3DScene.cpp:708-790). */
@@ -99,6 +98,7 @@ export class PaintedVolumes {
     if (facets) {
       const geometry = facets.positions.length ? new THREE.BufferGeometry() : undefined;
       geometry?.setAttribute("position", new THREE.BufferAttribute(facets.positions, 3));
+      geometry?.computeVertexNormals();
       let start = 0;
       facets.counts.forEach((count, state) => {
         if (count) geometry?.addGroup(start * 3, count * 3, state);
@@ -183,7 +183,6 @@ export class PaintedVolumes {
       };
     };
     let stroke: Stroke | undefined;
-    let previousStroke: Promise<void> = Promise.resolve();
     const sampleScreens = (from: ScreenPoint | undefined, to: ScreenPoint): ScreenPoint[] => {
       const positions: ScreenPoint[] = [to];
       if (!from) return positions;
@@ -199,71 +198,31 @@ export class PaintedVolumes {
       }
       return positions;
     };
-    const finishRelease = async (active: Stroke) => {
-      const release = active.release;
-      if (!release) return;
-      const targets = [...active.touched.values()].map((target) => ({
-        ...target,
-        button: release.button,
-        erase: release.shift,
-      }));
-      if (targets.length > 0) await this.#onRelease?.(targets);
+    /** Sends the newest position of `active` to the engine. */
+    const step = async (active: Stroke) => {
+      const next = active.latest;
+      active.latest = undefined;
+      const group = selected();
+      if (!next || !group) return;
+      const partPicks = picks(group);
+      const hits: PaintSample[] = [];
+      for (const screen of sampleScreens(active.lastProcessedScreen, next.screen)) {
+        const found = hitAt(partPicks, screen);
+        if (!found) break;
+        hits.push({ volume: found.volume, triangle: found.triangle, hit: found.hit });
+      }
+      active.lastProcessedScreen = hits.length > 0 ? next.screen : undefined;
+      if (hits.length === 0) return;
+      const target = targetAt(group, partPicks, next.screen, active.button, next.shift, hits)!;
+      active.touched.set(`${target.object}:${target.volume}`, target);
+      await this.#onPress?.(target);
     };
+    /** While the engine works on one position, only the newest of the later ones is kept. */
     const pump = async (active: Stroke) => {
       if (active.pumping) return;
       active.pumping = true;
-      try {
-        while (active.latest) {
-          const next = active.latest;
-          active.latest = undefined;
-          const group = selected();
-          if (!group) continue;
-          const partPicks = picks(group);
-          const screens = sampleScreens(active.lastProcessedScreen, next.screen);
-          const hits: PaintSample[] = [];
-          for (const screen of screens) {
-            const found = hitAt(partPicks, screen);
-            if (!found) break;
-            hits.push({ volume: found.volume, triangle: found.triangle, hit: found.hit });
-          }
-          if (hits.length === 0) {
-            active.lastProcessedScreen = undefined;
-            active.latest = undefined;
-            continue;
-          }
-          active.lastProcessedScreen = next.screen;
-          const target = targetAt(group, partPicks, next.screen, active.button, next.shift, hits);
-          if (!target) continue;
-          active.touched.set(`${target.object}:${target.volume}`, target);
-          await this.#onPress?.(target);
-        }
-      } finally {
-        active.pumping = false;
-      }
-      if (active.release) {
-        try {
-          await finishRelease(active);
-        } finally {
-          active.done?.();
-          active.done = undefined;
-          if (stroke === active) stroke = undefined;
-        }
-      }
-    };
-    const beginSample = (active: Stroke, screen: ScreenPoint, shift: boolean) => {
-      const group = selected();
-      if (!group) return false;
-      const partPicks = picks(group);
-      const found = hitAt(partPicks, screen);
-      if (!found) return false;
-      const target = targetAt(group, partPicks, screen, active.button, shift, [
-        { volume: found.volume, triangle: found.triangle, hit: found.hit },
-      ]);
-      if (!target) return false;
-      active.touched.set(`${target.object}:${target.volume}`, target);
-      active.latest = { target, screen, shift };
-      void pump(active);
-      return true;
+      while (active.latest) await step(active);
+      active.pumping = false;
     };
     canvas.addEventListener(
       "pointerdown",
@@ -276,28 +235,14 @@ export class PaintedVolumes {
         if (!hitAt(picks(group), { x: event.clientX, y: event.clientY })) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        const active: Stroke = {
+        stroke = {
           pointerId: event.pointerId,
           button: event.button,
+          latest: { screen: { x: event.clientX, y: event.clientY }, shift: event.shiftKey },
           touched: new Map(),
-          pumping: true,
-          release: undefined,
+          pumping: false,
         };
-        stroke = active;
-        const previous = previousStroke;
-        previousStroke = new Promise<void>((resolve) => {
-          active.done = resolve;
-        });
-        const screen = { x: event.clientX, y: event.clientY };
-        const shift = event.shiftKey;
-        void previous.then(() => {
-          active.pumping = false;
-          if (!beginSample(active, screen, shift)) {
-            active.done?.();
-            active.done = undefined;
-            if (stroke === active) stroke = undefined;
-          }
-        });
+        void pump(stroke);
       },
       { capture: true, signal },
     );
@@ -310,8 +255,8 @@ export class PaintedVolumes {
           x: event.clientX,
           y: event.clientY,
         };
-        stroke.latest = { target: undefined, screen: at, shift: event.shiftKey };
-        if (!stroke.pumping) void pump(stroke);
+        stroke.latest = { screen: at, shift: event.shiftKey };
+        void pump(stroke);
         return;
       }
       if (!stroke && this.#onHover) {
@@ -324,9 +269,16 @@ export class PaintedVolumes {
     const stop = (event: PointerEvent) => {
       if (!stroke || stroke.pointerId !== event.pointerId) return;
       const active = stroke;
-      const initial = [...active.touched.values()][0];
-      active.release = { shift: event.shiftKey, button: active.button, initial };
-      if (!active.pumping) void pump(active);
+      stroke = undefined;
+      // The original ends a stroke inside its mouse event (`GLGizmoPainterBase.cpp:603-860`). The last position and the
+      // release are sent at once, so the engine gets them before anything the user does next.
+      void step(active);
+      const targets = [...active.touched.values()].map((target) => ({
+        ...target,
+        button: active.button,
+        erase: event.shiftKey,
+      }));
+      if (targets.length > 0) void this.#onRelease?.(targets);
     };
     const leave = () => {
       if (stroke) {
@@ -340,7 +292,6 @@ export class PaintedVolumes {
     window.addEventListener("pointerup", stop, { signal });
     window.addEventListener("pointercancel", stop, { signal });
     signal.addEventListener("abort", () => {
-      stroke?.done?.();
       stroke = undefined;
       this.#onHover?.(null);
     });

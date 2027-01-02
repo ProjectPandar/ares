@@ -9,6 +9,7 @@ mod modes;
 mod prepare;
 mod presets;
 mod project;
+mod recalc;
 mod types;
 
 pub(crate) use project::HubAmsSync;
@@ -16,7 +17,7 @@ pub(crate) use project::HubAmsSync;
 pub use hub::HubAmsDevice;
 pub use types::{
     AmsNoticeCode, AmsSyncMode, AmsSyncProject, AmsSyncRequest, AmsSyncResult, AmsSyncState,
-    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef,
+    AmsTray, AmsTrayMapping, AmsTrayNotice, AmsTrayRef, AutoCalculateFlush,
 };
 
 use crate::{SliceError, profiles::PresetCatalogHandle};
@@ -48,6 +49,7 @@ impl PresetCatalogHandle {
             state: project.state,
             trays: device.0.build_filament_ams_list(self.catalog())?,
             mode: project.mode,
+            auto_calculate_flush: project.auto_calculate_flush,
         })
     }
 
@@ -71,6 +73,7 @@ impl PresetCatalogHandle {
         let mut result = AmsSyncResult {
             state,
             sync_count: 0,
+            flush_recalculation_slots: Vec::new(),
             mapping: None,
             notices: std::mem::take(&mut prepared.notices),
             same_tray_slot_groups: Vec::new(),
@@ -78,7 +81,10 @@ impl PresetCatalogHandle {
             system_filaments_to_install: Default::default(),
         };
         if !prepared.slots.is_empty() {
+            let before = result.state.clone();
             apply(&mut result, &mut prepared, &mode, &presets, layout)?;
+            result.flush_recalculation_slots =
+                recalc::recalculate_after_sync(request, &presets, &before, &result.state);
         }
         result.mapping = mode.into_mapping();
         Ok(result)

@@ -251,8 +251,16 @@ const SHELL_ICONS = [
     "toolbar_assembly",
     "toolbar_brimears",
     "toolbar_assemble",
+    "circle_paint",
+    "toolbar_modifier_sphere",
+    "triangle_paint",
+    "height_range",
+    "fill_paint",
+    "gap_fill",
   ].flatMap((name) => [name, `${name}_dark`]),
+  "toolbar_tooltip",
   "toolbar_texture_displacement",
+  "toolbar_tooltip",
 ];
 const iconDir = fileURLToPath(new URL("../app/src/assets/orca/", import.meta.url));
 mkdirSync(iconDir, { recursive: true });

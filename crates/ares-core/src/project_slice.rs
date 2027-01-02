@@ -54,7 +54,10 @@ pub(crate) use perimeters::classic::shortest_path::chain_polylines;
 pub(crate) mod inspect_project;
 pub(crate) mod option_stl;
 mod perimeters;
-pub(crate) use perimeters::flow::{skirt_flow_width_spacing, support_and_interface_widths};
+pub(crate) use perimeters::flow::{
+    calibration_auto_width, calibration_flow_volume, skirt_flow_width_spacing,
+    support_and_interface_widths,
+};
 mod validate;
 pub(crate) use validate::validate_source;
 mod planning;
@@ -139,6 +142,7 @@ use source::ProjectBytes;
 pub(crate) use source::{ProfileInput, ProjectInput, ProjectSource};
 pub(crate) use state::used_slots;
 pub(crate) use state::{BedShape, Circle, ObjectState, PrintVolume, instance_partly_outside};
+pub use state::{PrintVolumeBed, PrintVolumeShading, print_volume_shading};
 mod support_material;
 pub use support_material::{InstalledSupport, SupportLayerView, SupportPath};
 mod top_empty_layers;

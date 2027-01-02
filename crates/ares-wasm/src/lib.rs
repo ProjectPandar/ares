@@ -1,5 +1,6 @@
 mod actual_speed_profile;
 mod all_plates_stats;
+mod bed_shape;
 mod center_of_mass;
 mod colors;
 mod config_rules;
@@ -25,11 +26,15 @@ mod scene;
 mod search;
 mod simplify;
 mod status;
+mod step_data;
+mod step_scene;
+mod texture_import;
 mod toolpaths_obj;
 mod warnings;
 mod zip_archive;
 
 pub use all_plates_stats::all_plates_stats;
+pub use bed_shape::BedShapeSession;
 pub use center_of_mass::CenterOfMassBuffers;
 pub use colors::{option_colors, role_colors, view_types};
 pub use config_rules::config_rules_text;
@@ -46,9 +51,9 @@ pub use plater::{
     create_plater_session_from_model_files, create_plater_session_from_model_files_with_profiles,
     create_plater_session_from_step, create_plater_session_from_step_with_profiles,
     create_plater_session_from_stl_files, create_plater_session_from_stl_files_with_profiles,
-    create_plater_session_with_profiles, import_three_mf, import_three_mf_with_catalog,
-    printer_nozzle_count, printer_purge_mode, process_extruder_switch,
-    process_extruder_sync_columns, recalculate_flushing_volumes,
+    create_plater_session_with_profiles, create_temperature_calibration_session, import_three_mf,
+    import_three_mf_with_catalog, printer_nozzle_count, printer_purge_mode,
+    process_extruder_switch, process_extruder_sync_columns, recalculate_flushing_volumes,
 };
 pub use raw_moves::MoveBuffers;
 pub use warnings::SliceFailure;
@@ -70,6 +75,8 @@ pub use profiles::{
 pub use scene::{SceneData, load_scene, scene_from_bytes, scene_from_bytes_named};
 pub use search::{search_settings, search_settings_text};
 pub use simplify::{SimplifiedMeshData, simplify_mesh};
+pub use step_scene::load_step_scene;
+pub use texture_import::{TextureImportHandle, load_texture_import};
 
 /// Preview facet count for a STEP CAD file (`Step::get_triangle_num`).
 #[wasm_bindgen(js_name = cadTriangleCount)]

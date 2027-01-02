@@ -45,6 +45,7 @@ fn classic_infill_boundary(
     context: &mut crate::SlicerContext,
 ) -> Result<classic::PreparedPostClassicInfillBoundary, SliceError> {
     let cancel = context.cancel_token();
+    let calibration = context.calibration.clone();
     let has_classic = prelude.objects.iter().any(|object| {
         object
             .object
@@ -56,12 +57,12 @@ fn classic_infill_boundary(
     });
     if !has_classic {
         cancel.check()?;
-        return classic::finish_arachne_only_infill_boundary(prelude);
+        return classic::finish_arachne_only_infill_boundary(prelude, calibration);
     }
     let top_split = classic::finish_classic_top_split(prelude, &cancel)?;
     let onion = classic::finish_classic_onion(top_split, &cancel)?;
     let hierarchy = classic::finish_classic_hierarchy(onion, &cancel)?;
-    let traversal = classic::finish_classic_traversal(hierarchy, &cancel)?;
+    let traversal = classic::finish_classic_traversal(hierarchy, &cancel, calibration)?;
     let raw_paths = classic::finish_classic_raw_paths(Box::new(traversal), context)?;
     let chained_loops = classic::finish_classic_chained_loops(raw_paths, &cancel)?;
     let entity_collections = classic::finish_classic_entity_collections(chained_loops, &cancel)?;

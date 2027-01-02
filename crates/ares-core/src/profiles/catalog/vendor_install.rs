@@ -33,6 +33,9 @@ impl Catalog {
             self.vendor_models.truncate(vendor_index);
             self.invalidate_compatibility_cache();
         }
+        if result.is_ok() {
+            self.catalog_changed();
+        }
         result
     }
 

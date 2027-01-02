@@ -1,9 +1,9 @@
 //! Upstream `ConfigManipulation` value-change dialogs and corrections.
 
 mod layer_height;
-mod session;
+pub(crate) mod session;
 mod spiral;
-mod tab;
+pub(crate) mod tab;
 mod update;
 
 use crate::DynamicPrintConfig;
@@ -13,7 +13,7 @@ pub use session::{AppConfigWrite, DialogAnswer, DialogButtons, DialogChoice, Dia
 
 /// Mutable page/process state of the upstream `ConfigManipulation` object. Callers own it and
 /// pass it through every call so the latches and remembered values persist.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ValueChangeState {
     /// `ConfigManipulation::m_support_material_overhangs_queried` (`:607-622`).
     pub support_material_overhangs_queried: bool,
@@ -21,6 +21,10 @@ pub struct ValueChangeState {
     pub mixed_sublayer_warned: bool,
     /// `Tab::m_last_sparse_infill_rotate_template_value` (`:2507-2537`).
     pub last_sparse_infill_rotate_template_value: String,
+    /// `TabPrinter::m_was_belt_printer` and the last belt-synced build plate tilt.
+    pub was_belt_printer: bool,
+    pub belt_synced_tilt_x: f64,
+    pub belt_synced_tilt_y: f64,
 }
 
 /// One rule invocation's inputs: typed facts, caller-owned state and the dialog answers.

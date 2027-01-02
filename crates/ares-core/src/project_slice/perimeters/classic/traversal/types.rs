@@ -16,6 +16,8 @@ pub(in crate::project_slice) struct PreparedPostClassicTraversal {
     /// Per-slice placeholder base map cache for G-code template rendering.
     pub(in crate::project_slice) placeholder_cache:
         crate::project_slice::gcode_emit::placeholders::PlaceholderCache,
+    /// `Print::m_calib_params`: active calibration mode for this slice only.
+    pub(in crate::project_slice) calibration: Option<crate::CalibParams>,
 }
 
 impl PreparedPostClassicTraversal {

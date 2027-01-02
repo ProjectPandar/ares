@@ -1,4 +1,5 @@
 import type { OptionValue } from "@ares-slicer/wasm";
+import { recalculateAfterOptionEdit } from "./flushingVolumes";
 import { setProcessOverride } from "./processDraft";
 import { invalidatedSlices, useApp } from "./store";
 
@@ -28,7 +29,8 @@ export function setOverride(key: string, value: OptionValue | undefined, origina
 }
 
 export function resetOverrides() {
-  const { presetSelection } = useApp.getState();
+  const { presetSelection, printerDraft } = useApp.getState();
+  const had = Boolean(printerDraft.long_retractions_when_cut);
   useApp.setState(({ slice, overrides }) => ({
     ...(presetSelection?.process
       ? { processDraft: {} }
@@ -37,4 +39,5 @@ export function resetOverrides() {
     ...(presetSelection?.filaments.length ? { filamentDrafts: {} } : {}),
     ...invalidatedSlices(slice),
   }));
+  if (had) void recalculateAfterOptionEdit();
 }

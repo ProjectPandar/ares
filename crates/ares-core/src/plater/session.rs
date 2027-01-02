@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::plate_list::{BoundingBox, InstanceKey, PlateList, PlateModel};
-use super::{CoordinateType, PositionEdit, coordinates, eigen, selection};
+use super::plate_list::{InstanceKey, PlateList};
+use super::{CoordinateType, PositionEdit, coordinates, eigen};
 use crate::project::SplitPreview;
 use crate::project_slice::gcode_emit::wipe_tower_estimate::config::DynamicPrintConfig;
 use crate::{Project, SliceError, Transform3d};
@@ -18,6 +18,8 @@ mod fix_model;
 mod object_info;
 pub use fix_model::{FixModelFailure, FixModelReport};
 pub use object_info::{ObjectInfoRepair, ObjectInfoReport, ObjectInfoSelection};
+mod imex_mode;
+pub use imex_mode::{PlateImexGhost, PlateImexModes, PlateImexState, PlateImexZones};
 mod import;
 pub(super) mod menu_commands;
 mod plates;
@@ -25,10 +27,18 @@ mod transform;
 use super::arrange_job;
 mod input;
 pub(crate) mod measure;
+mod mesh_boolean;
+mod model;
 pub(super) use input::SessionInput;
+pub use mesh_boolean::{
+    MESH_BOOLEAN_WARNING, MeshBooleanOperation, MeshBooleanOutcome, MeshBooleanRequest,
+};
+pub(crate) use model::Model;
+
+mod section_cut;
 
 pub struct PlaterSession {
-    input: SessionInput,
+    pub(super) input: SessionInput,
     import_info: Option<crate::ThreeMfImportInfo>,
     /// The presets selected when the project opened (`load_config_model`).
     opened_selection: Option<crate::profiles::OpenedSelection>,
@@ -61,6 +71,8 @@ pub struct PlaterSession {
     pub(super) arrange_orders: BTreeMap<(u32, u32), i32>,
     /// The project config's tower positions (`wipe_tower_x`, `wipe_tower_y`) once an edit set them.
     pub(super) wipe_tower: Option<super::arrange_job::TowerPositions>,
+    /// The cut-plane editor frame (`GLGizmoCut3D::m_plane_center` / `m_rotation_m`).
+    pub(super) cut_plane: Option<super::cut::CutPlaneEdit>,
     /// `get_current_vendor_type` over the installed vendors (`set_installed_vendors`).
     pub(super) vendor_type: crate::profiles::VendorType,
     /// `PartPlateList::m_current_plate`.
@@ -77,9 +89,16 @@ pub struct PlaterSession {
     pub(super) spiral_vase_notices: Vec<super::SpiralVaseNotice>,
     /// Prime-tower relocation notices waiting for the next layout snapshot.
     pub(super) tower_move_notices: Vec<TowerMoveNotice>,
+    /// Arrange/orient warnings waiting for the next layout snapshot (`BBLPlateInfo`).
+    pub(super) plate_info_notices: Vec<String>,
+    section_cuts: BTreeMap<(usize, usize, usize), section_cut::SectionVolumeCache>,
+    section_boxes: BTreeMap<(usize, usize), section_cut::SectionLocalBox>,
     /// Components computed by the split-to-objects prompt query, reused by the
     /// split that follows when the source object is unchanged.
     pub(super) split_preview: Option<SplitPreview>,
+    /// Runtime font registry for text emboss (`EmbossStyleManager` `FontFileWithCache`);
+    /// not part of the model snapshot or the 3MF.
+    pub(super) text_fonts: BTreeMap<String, crate::emboss::EmbossFont>,
     /// Active `GLGizmoBrimEars` editing cache.
     pub(crate) brim_ears: Option<crate::brim_ears::BrimEarsEdit>,
     pub(crate) brim_ears_prefs: crate::brim_ears::BrimEarsPrefs,
@@ -89,6 +108,10 @@ pub struct PlaterSession {
     /// Auxiliary archive files carried from the opened project.
     pub(super) auxiliary: Vec<(String, Vec<u8>)>,
     pub(super) center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache,
+    /// `Print::m_calib_params` (`Print.hpp:1588`, `Print.cpp:661-663`): the
+    /// execution-local calibration of this session's next slice.
+    pub(super) calibration: Option<crate::CalibParams>,
+    pub(super) calibration_notices: Vec<String>,
 }
 
 /// One plate of the session: its grid origin and instances.
@@ -101,6 +124,8 @@ pub struct PlaterPlate {
     pub instances: Vec<(usize, usize)>,
     /// The loaded plate (0-based) this plate is, `None` for an added plate.
     pub source: Option<usize>,
+    /// The plate's own `bed_type` metadata, else None (project bed type).
+    pub bed_type: Option<String>,
     /// The grouping its dialog set, over the source plate's keys.
     pub grouping: Option<super::PlateGrouping>,
     /// The filament sequences its dialog set, over the source plate's keys.
@@ -116,41 +141,16 @@ pub struct PlaterPlate {
     pub shape: ([f64; 2], [f64; 2]),
     /// Instances outside the plate (`instance_outside_set`).
     pub outside: Vec<(usize, usize)>,
+    /// `PartPlate::has_plate_settings` (`PartPlate.cpp:2734`): bed type, print sequence,
+    /// first/other-layers sequences or spiral mode is set on the plate.
+    pub has_plate_settings: bool,
+    /// `PartPlate::get_imex_mode`: the plate's stored mode (`"primary"` when absent), kept for save.
+    pub imex_mode: String,
+    /// `PartPlate::get_imex_head_filament_map`: the plate's stored map string, empty when absent.
+    pub imex_head_filament_map: String,
 }
 
-/// One `GLCanvas3D.cpp:3647-3661` prime-tower relocation notice, queued for the web layer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TowerMoveNotice {
-    /// 1-based plate number (`plate_id + 1`).
-    pub plate: u32,
-    pub overlaps_objects: bool,
-}
-
-pub(super) struct Model<'a>(pub(super) &'a mut Project);
-
-impl PlateModel for Model<'_> {
-    fn keys(&self) -> Vec<InstanceKey> {
-        keys(self.0)
-    }
-    fn convex_hull_bounding_box(&self, key: InstanceKey) -> BoundingBox {
-        selection::instance_bounding_box(self.0, key)
-    }
-    fn valid_instance(&self, key: InstanceKey) -> bool {
-        self.0
-            .objects()
-            .get(key.0)
-            .is_some_and(|object| key.1 < object.instances().len())
-    }
-    fn translate(&mut self, key: InstanceKey, offset: [f64; 2]) {
-        let mut rows = *self.0.objects()[key.0].instances()[key.1]
-            .transform()
-            .as_matrix();
-        rows[0][3] += offset[0];
-        rows[1][3] += offset[1];
-        self.0
-            .set_instance_transform(key.0, key.1, Transform3d::from_rows(rows));
-    }
-}
+pub use plates::TowerMoveNotice;
 
 pub(super) fn keys(project: &Project) -> Vec<InstanceKey> {
     project
@@ -189,6 +189,7 @@ impl PlaterSession {
                 project.ensure_window_on_bed(false);
             }
         }
+        project.make_instance_labels_unique();
         let mut session = Self::with_project(input, project).with_auxiliary(auxiliary);
         session.reload_wipe_tower_positions()?;
         Ok(session)
@@ -258,6 +259,26 @@ impl PlaterSession {
                 .and_then(|settings| {
                     crate::project::plate_config::own_spiral_mode(&settings.metadata)
                 });
+            plate.imex_mode = project
+                .documents()
+                .model_settings
+                .plates
+                .get(index)
+                .and_then(|settings| {
+                    crate::project::plate_config::own_imex_mode(&settings.metadata)
+                })
+                .filter(|mode| !mode.is_empty() && *mode != "primary")
+                .map(str::to_owned);
+            plate.imex_head_filament_map = project
+                .documents()
+                .model_settings
+                .plates
+                .get(index)
+                .and_then(|settings| {
+                    crate::project::plate_config::own_imex_head_filament_map(&settings.metadata)
+                })
+                .filter(|map| !map.is_empty())
+                .map(str::to_owned);
         }
         Self {
             input,
@@ -279,6 +300,7 @@ impl PlaterSession {
             nozzle_stats: None,
             next_filament_colour: 0,
             wipe_tower: None,
+            cut_plane: None,
             vendor_type: crate::profiles::VendorType::Unknown,
             current_plate: 0,
             loaded_instances,
@@ -286,18 +308,29 @@ impl PlaterSession {
             global_process_overrides: crate::ConfigOverrides::default(),
             spiral_vase_notices: Vec::new(),
             tower_move_notices: Vec::new(),
+            plate_info_notices: Vec::new(),
+            section_cuts: BTreeMap::new(),
+            section_boxes: BTreeMap::new(),
             split_preview: None,
+            text_fonts: BTreeMap::new(),
             brim_ears: None,
             brim_ears_prefs: crate::brim_ears::BrimEarsPrefs::default(),
             measure: measure::MeasureState::default(),
             layer_range_clipboard: Vec::new(),
             auxiliary: Vec::new(),
             center_of_mass: crate::project_slice::center_of_mass::CenterOfMassCache::new(),
+            calibration: None,
+            calibration_notices: Vec::new(),
         }
     }
 
     pub fn project(&self) -> &Project {
         &self.project
+    }
+
+    /// `GLVolumeCollection::get_selection_support_normal_z` (`3DScene.cpp:1161-1205`).
+    pub fn selection_support_normal_z(&self) -> f64 {
+        super::selection_support_normal_z(self.project.settings())
     }
 
     /// `Plater::priv::load_files` (`Plater.cpp:9462-9481`): the loaded project config's
@@ -307,6 +340,11 @@ impl PlaterSession {
         self.project
             .settings()
             .loaded_config_errors(&self.project.documents().project_settings_raw, true)
+    }
+
+    /// Arrange/orient warnings (`BBLPlateInfo`), taken once by the next layout snapshot.
+    pub fn take_plate_info_notices(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.plate_info_notices)
     }
 
     pub fn instance_transform(

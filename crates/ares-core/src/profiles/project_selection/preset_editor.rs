@@ -120,7 +120,7 @@ pub(in crate::profiles) fn draft(
     Ok((edited, count))
 }
 
-fn nozzle_count(config: &PresetConfig) -> i32 {
+pub(in crate::profiles) fn nozzle_count(config: &PresetConfig) -> i32 {
     match config.0.get("nozzle_diameter") {
         Some(RawConfigValue::List(values)) => i32::try_from(values.len()).unwrap_or(1).max(1),
         _ => 1,

@@ -51,6 +51,7 @@ pub(super) fn finalize_ordering(
         tower_type,
         layered_group: None,
         saved_diagnostics: Vec::new(),
+        nozzle_group_failed: false,
     }
 }
 

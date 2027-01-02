@@ -86,6 +86,16 @@
         '';
       };
 
+      wasm-opt = prebuilt {
+        pname = "binaryen";
+        version = pins.WASM_OPT_VERSION;
+        url = "https://github.com/WebAssembly/binaryen/releases/download/version_${pins.WASM_OPT_VERSION}/binaryen-version_${pins.WASM_OPT_VERSION}-x86_64-linux.tar.gz";
+        sha256 = pins.WASM_OPT_SHA256;
+        install = ''
+          install -Dm755 binaryen-version_${pins.WASM_OPT_VERSION}/bin/wasm-opt $out/bin/wasm-opt
+        '';
+      };
+
       hk = prebuilt {
         pname = "hk";
         version = pins.HK_VERSION;
@@ -100,6 +110,7 @@
           rust
           cargo-nextest
           wasm-bindgen
+          wasm-opt
           bun
           hk
           pkgs.python312

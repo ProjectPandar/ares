@@ -24,6 +24,12 @@ const LOCKED: Edit = (
     PLATE_ONE,
     "<metadata key=\"plater_id\" value=\"1\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"true\"/>",
 );
+/// Plate 2 locked in the 3MF (`bbs_3mf.cpp:4637-4640`).
+const LOCKED_TWO: Edit = (
+    OBJECTS,
+    "<metadata key=\"plater_id\" value=\"2\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"false\"/>",
+    "<metadata key=\"plater_id\" value=\"2\"/>\n    <metadata key=\"plater_name\" value=\"\"/>\n    <metadata key=\"locked\" value=\"true\"/>",
+);
 /// `prepare_partplate`'s message for a locked plate (`ArrangeJob.cpp:548-552`).
 const LOCKED_PLATE_MESSAGE: &str = "This plate is locked.\nCannot auto-arrange on this plate.";
 
@@ -145,12 +151,80 @@ fn plater_arrange_on_a_locked_plate_moves_nothing() {
         })
     };
     let before = transforms(&session);
-    let result = session.arrange(ArrangeScope::CurrentPlate(0), settings(false, false));
-    assert!(
-        matches!(&result, Err(SliceError::InvalidInput(message)) if message == LOCKED_PLATE_MESSAGE),
-        "{result:?}"
+    session
+        .arrange(ArrangeScope::CurrentPlate(0), settings(false, false))
+        .unwrap();
+    assert_eq!(
+        session.take_plate_info_notices(),
+        vec![LOCKED_PLATE_MESSAGE]
     );
     assert_eq!(transforms(&session), before);
+}
+
+#[test]
+fn plater_arrange_reports_all_locked_and_no_arrangeable_objects() {
+    let input = edited_input("all-locked", (TWO_PLATES, &[MOVED, LOCKED, LOCKED_TWO]));
+    let mut session = PlaterSession::load(input).unwrap();
+    session
+        .arrange(ArrangeScope::All, settings(false, false))
+        .unwrap();
+    assert_eq!(
+        session.take_plate_info_notices(),
+        vec!["All the selected objects are on a locked plate.\nCannot auto-arrange these objects."]
+    );
+
+    let mut session =
+        PlaterSession::load(edited_input("no-arrangeable", (TWO_PLATES, &[MOVED]))).unwrap();
+    session.set_printable(&[0, 1], false).unwrap();
+    session
+        .arrange(ArrangeScope::All, settings(false, false))
+        .unwrap();
+    assert_eq!(
+        session.take_plate_info_notices(),
+        vec!["No arrangeable objects are selected."]
+    );
+}
+
+#[test]
+fn plater_arrange_reports_a_zero_size_object() {
+    let input = edited_input(
+        "zero-size",
+        (
+            "tests/parity/window-export/one-part.3mf",
+            &[(
+                MODEL,
+                "transform=\"1 0 0 0 1 0 0 0 1 80 50 6\"",
+                "transform=\"0.000000001 0 0 0 0.000000001 0 0 0 1 80 50 6\"",
+            )],
+        ),
+    );
+    let mut session = PlaterSession::load(input).unwrap();
+    session
+        .arrange(ArrangeScope::All, settings(false, false))
+        .unwrap();
+    let notices = session.take_plate_info_notices();
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(
+        notices[0].starts_with("Object ")
+            && notices[0].ends_with(" has zero size and can't be arranged."),
+        "{notices:?}"
+    );
+}
+
+#[test]
+fn plater_auto_orient_reports_locked_plate_and_locked_selection() {
+    let input = edited_input("orient-locked", (TWO_PLATES, &[LOCKED]));
+    let mut session = PlaterSession::load(input).unwrap();
+    session.auto_orient(None, Some(0)).unwrap();
+    assert_eq!(
+        session.take_plate_info_notices(),
+        vec!["This plate is locked.\nCannot auto-orient on this plate."]
+    );
+    session.auto_orient(Some(0), None).unwrap();
+    assert_eq!(
+        session.take_plate_info_notices(),
+        vec!["All the selected objects are on a locked plate.\nCannot auto-orient these objects."]
+    );
 }
 
 #[test]

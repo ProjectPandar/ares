@@ -43,13 +43,13 @@ impl PlaterSession {
 }
 
 /// The selection's flush keys after `auto_calc_flushing_volumes` (`Plater.cpp:6988-7026`) with no
-/// model loaded: the 1-based `slot`'s transitions, or every slot's without one.
+/// model loaded: the 1-based `slots`' transitions, or every slot's without a list.
 #[wasm_bindgen(js_name = recalculateFlushingVolumes)]
 pub fn recalculate_flushing_volumes(
     catalog: &PresetCatalog,
     selection_json: String,
     options_json: String,
-    slot: Option<i32>,
+    slots: Option<Vec<i32>>,
 ) -> Result<String, JsValue> {
     let options = ProfileSliceOptions::parse(&options_json).map_err(js_error)?;
     let overrides = options.overrides();
@@ -63,7 +63,7 @@ pub fn recalculate_flushing_volumes(
             overrides: &overrides,
             placement: ares_core::Placement::None,
         }),
-        slot,
+        slots,
     )
     .map_err(js_error)?;
     serde_json::to_string(&data).map_err(js_error)

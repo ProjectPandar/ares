@@ -89,12 +89,9 @@ fn compare_failure(
     for (dir, output) in [("native", native), ("ares", ares)] {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(233), "{dir}: {stderr}; {root:?}");
-        if dir == "ares" {
-            assert!(
-                stderr.contains(text),
-                "{dir} missing {text}: {stderr}; {root:?}"
-            );
-        }
+        assert_eq!(stderr, "", "{dir}; {root:?}");
+        let log = fs::read_to_string(root.join("00000.log")).unwrap();
+        assert!(log.contains(text), "{dir} missing {text}: {log}; {root:?}");
         let report: Value =
             serde_json::from_slice(&fs::read(root.join(dir).join("result.json")).unwrap()).unwrap();
         assert_eq!(report["return_code"], json!(-23), "{dir}; {root:?}");

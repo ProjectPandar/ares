@@ -1,7 +1,7 @@
 //! Chain inspection: selectable lookup, scope/inherits metadata, and
 //! the parent-first chain walk (`PresetBundle` inherits semantics).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::Catalog;
 use super::Scope;
@@ -169,6 +169,28 @@ impl Catalog {
         !root || !self.has_children(kind, name)
     }
 
+    /// `PresetCollection::validate_preset` trust test: a selectable preset whose
+    /// exact name matches and is system, default or from a bundle, or the
+    /// current name of a `renamed_from` old system name (`Preset.cpp:2999-3040`).
+    pub(in crate::profiles) fn trusted_preset(&self, kind: ProfileKind, name: &str) -> bool {
+        let trusted = |position: usize| {
+            self.missing_parent(position).is_none()
+                && (self.records[position].scope != Scope::User
+                    || self.records[position].document.from_bundle)
+        };
+        if let Some(position) = self.selectable_position(kind, name)
+            && self.records[position].document.name == name
+            && trusted(position)
+        {
+            return true;
+        }
+        self.system_preset_renames(kind).any(|entry| {
+            entry.is_ok_and(|(position, names)| {
+                names.iter().any(|old| old == name) && trusted(position)
+            })
+        })
+    }
+
     pub(in crate::profiles) fn selectable_position(
         &self,
         kind: ProfileKind,
@@ -184,18 +206,39 @@ impl Catalog {
             })
     }
 
-    pub(in crate::profiles) fn selectable_positions(&self, kind: ProfileKind) -> Vec<usize> {
-        // Upstream iterates `m_presets` in load order (`Preset.cpp:3355`); the
-        // record vector preserves vendor-then-index insertion order.
-        self.records
-            .iter()
-            .enumerate()
-            .filter(|(position, record)| {
-                record.kind == kind
-                    && self.selectable.get(&(kind, record.document.name.clone())) == Some(position)
-            })
-            .map(|(position, _)| position)
-            .collect()
+    /// Invalidate the lazily computed selection order after a catalog change.
+    /// Hosts can hang caches of computed answers on the same invalidation point.
+    pub(crate) fn catalog_changed(&mut self) {
+        self.selectable_order.take();
+    }
+
+    /// `PresetBundle.cpp:8384-8390`: collections are sorted after every vendor
+    /// install; printers and processes by name, filaments with `"Generic "`
+    /// first then by name (`Preset.hpp:1021-1044`).
+    fn compute_selectable_order(&self) -> BTreeMap<ProfileKind, Vec<usize>> {
+        let mut order: BTreeMap<ProfileKind, Vec<usize>> = BTreeMap::new();
+        for ((kind, name), &position) in &self.selectable {
+            let record = &self.records[position];
+            if record.kind == *kind && record.document.name == *name {
+                order.entry(*kind).or_default().push(position);
+            }
+        }
+        for (kind, positions) in &mut order {
+            match kind {
+                ProfileKind::Filament => positions.sort_by_key(|&position| {
+                    super::sort_key(&self.records[position].document.name)
+                }),
+                _ => positions.sort_by_key(|&position| &self.records[position].document.name),
+            }
+        }
+        order
+    }
+
+    pub(in crate::profiles) fn selectable_positions(&self, kind: ProfileKind) -> &[usize] {
+        let order = self
+            .selectable_order
+            .get_or_init(|| self.compute_selectable_order());
+        order.get(&kind).map_or(&[], Vec::as_slice)
     }
 
     pub(in crate::profiles) fn system_preset_renames(
@@ -203,7 +246,8 @@ impl Catalog {
         kind: ProfileKind,
     ) -> impl Iterator<Item = Result<(usize, Vec<String>), SliceError>> + '_ {
         self.selectable_positions(kind)
-            .into_iter()
+            .iter()
+            .copied()
             .filter_map(move |position| {
                 if !matches!(self.records[position].scope, Scope::Vendor(_)) {
                     return None;
@@ -222,6 +266,17 @@ impl Catalog {
 
     pub(in crate::profiles) fn is_user_scope(&self, position: usize) -> bool {
         self.records[position].scope == Scope::User
+    }
+
+    /// `Preset::is_user()` (`Preset.hpp:282-283`): user scope, not from an
+    /// imported bundle and not project embedded.
+    pub(in crate::profiles) fn is_user_preset(&self, position: usize) -> bool {
+        if !self.is_user_scope(position) {
+            return false;
+        }
+        let document = self.document(position);
+        !document.from_bundle
+            && !super::document_text(document, "from").eq_ignore_ascii_case("project")
     }
 
     pub(in crate::profiles) fn is_default(&self, position: usize) -> bool {
@@ -262,6 +317,10 @@ impl Catalog {
 
     pub(in crate::profiles) fn document(&self, position: usize) -> &ProfileDocument {
         &self.records[position].document
+    }
+
+    pub(in crate::profiles) fn stored_document(&self, position: usize) -> Option<&[u8]> {
+        self.records[position].stored_document.as_deref()
     }
 
     /// The first unresolvable `inherits` link on the preset's chain, reported

@@ -41,13 +41,13 @@ fn tall_cube(shift: f64, plates: usize) -> PlaterSession {
 fn plate_two_writes_its_moves_less_the_plate_origin_like_native() {
     // Native emits `unscale(p) + shift - extruder_offset` in the global frame and the writer
     // subtracts the plate origin (`GCodeWriter.cpp:1303-1314`); line 536 rounds to X116.892.
-    let session = tall_cube(STRIDE, 2);
+    let mut session = tall_cube(STRIDE, 2);
     assert_eq!(session.plates()[1].instances, vec![(0, 0)]);
-    assert_plate_like_native("plate-offset-tall-cube-plate-two", &session, 2);
+    assert_plate_like_native("plate-offset-tall-cube-plate-two", &mut session, 2);
 }
 
 #[test]
 fn plate_one_with_a_zero_offset_slices_like_native() {
-    let session = tall_cube(0.0, 1);
-    assert_plate_like_native("plate-offset-tall-cube-plate-one", &session, 1);
+    let mut session = tall_cube(0.0, 1);
+    assert_plate_like_native("plate-offset-tall-cube-plate-one", &mut session, 1);
 }

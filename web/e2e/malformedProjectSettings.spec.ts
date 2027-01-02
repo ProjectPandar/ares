@@ -42,7 +42,9 @@ test("loadScene exposes the option default and keeps later saved-project setting
   }, "/ares_wasm.js");
   expect(settings.printer.upward_compatible_machine).toEqual([]);
   expect(settings.process.wall_loops).toBe("7");
-  expect(substitutedSettings, "public loadScene should report the replaced setting key").toContain(
-    "upward_compatible_machine",
-  );
+  expect(substitutedSettings, "public loadScene should report the replaced setting details").toContainEqual({
+    key: "upward_compatible_machine",
+    oldValue: '["ok",1]',
+    newValue: "",
+  });
 });

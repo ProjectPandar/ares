@@ -80,11 +80,17 @@
     scrollbar-width: thin;
     scrollbar-color: var(--border) transparent;
   }
+  & .dialog-body.project-preset-warning {
+    white-space: pre-wrap;
+  }
   & .dialog-body > :first-child {
     margin-top: 0;
   }
   & .dialog-body > :last-child {
     margin-bottom: 0;
+  }
+  & .confirm-dialog-text {
+    white-space: pre-wrap;
   }
   & .dialog-footer {
     display: flex;
@@ -192,6 +198,11 @@
     height: 15px;
     margin: 0;
     flex: none;
+  }
+  & .choice-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
   & .stack {
     display: grid;
@@ -382,6 +393,31 @@
   }
 }
 
+.question-box .question-text,
+.success-text {
+  white-space: pre-line;
+}
+.success-title {
+  font-weight: 600;
+}
+.guide-tabs {
+  display: flex;
+  gap: 8px;
+}
+.guide-custom-header {
+  display: flex;
+  justify-content: flex-end;
+}
+.guide-custom-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.guide-custom-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+}
 .dialog.unsaved-changes {
   & .unsaved-value {
     max-width: 220px;

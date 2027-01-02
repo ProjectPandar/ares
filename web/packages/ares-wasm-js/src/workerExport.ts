@@ -25,3 +25,19 @@ export function picturePayload(pictures?: PlatePictures): [string | undefined, U
   if (!pictures || pictures.plates.length === 0) return [undefined, undefined];
   return [JSON.stringify({ plates: pictures.plates }), pictures.pixels];
 }
+
+/** Window DRC export result for the worker: `{bytes, names, notices}` with its buffer transferable. */
+export function exportDrcResult(
+  session: PlaterSession,
+  targetsJson: string | null,
+  selectionJson: string | null,
+  multiDrcs: boolean,
+  bits: number,
+): [unknown, Transferable[]] {
+  const result = session.exportDrc(targetsJson ?? undefined, selectionJson ?? undefined, multiDrcs, bits) as {
+    bytes: Uint8Array<ArrayBuffer>;
+    names: string[];
+    notices: string[];
+  };
+  return [result, [result.bytes.buffer]];
+}
