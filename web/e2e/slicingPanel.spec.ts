@@ -158,14 +158,14 @@ test("the panel shows the octagon while slicing and the theme's cross at the end
   await openCube(page);
   const panel = page.getByRole("region", { name: "Slicing progress", exact: true });
   const slice = page.getByRole("navigation").getByRole("button", { name: "Slice plate", exact: true });
-  for (const [theme, cross, toggle] of [
-    ["dark", "#54545a", "Light theme"],
-    ["light", "#e9e9e9", "Dark theme"],
+  for (const [theme, cross, button] of [
+    ["dark", "#54545a", "Dark theme"],
+    ["light", "#e9e9e9", "Light theme"],
   ] as const) {
-    const body = page.locator("html");
-    for (let attempt = 0; attempt < 2 && (await body.getAttribute("data-theme")) !== theme; attempt += 1)
-      await page.getByRole("button", { name: toggle, exact: true }).click();
-    await expect(body).toHaveAttribute("data-theme", theme);
+    const root = page.locator("html");
+    if ((await root.getAttribute("data-theme")) !== theme)
+      await page.getByRole("button", { name: button, exact: true }).click();
+    await expect(root).toHaveAttribute("data-theme", theme);
     await holdReplies(page);
     await slice.click();
     await expect.poll(() => heldReplies(page)).toBe(1);
