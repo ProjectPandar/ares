@@ -54,13 +54,24 @@ test("part and several-part Transform submenus offer Convert units", async ({ pa
   await expect(parts).toHaveCount(2);
   await parts.nth(0).click({ button: "right" });
   await objectMenu(page).getByRole("menuitem", { name: "Transform", exact: true }).click();
-  await expect(transform(page).getByRole("menuitem")).toHaveText(["Convert from Inches", "Convert from Meters"]);
+  await expect(transform(page).getByRole("menuitem")).toHaveText([
+    "Along X Axis",
+    "Along Y Axis",
+    "Along Z Axis",
+    "Scale to build volume",
+    "Convert from Inches",
+    "Convert from Meters",
+  ]);
   await page.keyboard.press("Escape");
   await parts.nth(0).click();
   await parts.nth(1).click({ modifiers: ["Control"] });
   await parts.nth(1).click({ button: "right" });
   await objectMenu(page).getByRole("menuitem", { name: "Transform", exact: true }).click();
-  await expect(transform(page).getByRole("menuitem")).toHaveText(["Convert from Inches", "Convert from Meters"]);
+  await expect(transform(page).getByRole("menuitem")).toHaveText([
+    "Scale to build volume",
+    "Convert from Inches",
+    "Convert from Meters",
+  ]);
 });
 
 test("Convert units moves the converted object to the end, selects it and undoes in one step", async ({ page }) => {
