@@ -1,10 +1,10 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { exportAllGcode, exportGcode, setTheme, sliceAllPlates, slicePlate } from "../state/actions";
+import { sliceRules } from "../state/sliceRules";
 import { importFiles, importZipFiles, openProjectFile } from "../state/loadFiles";
 import { importPresetFiles, presetSliceBlocker } from "../state/presets";
 import { liveValidationHasError } from "../state/liveValidation";
-import { sliceReadyForPrint } from "../state/sliceCheck";
 import { flushEmbossText } from "../state/embossController";
 import { saveConfig, storedConfig } from "../state/persistence";
 import { useApp } from "../state/store";
@@ -212,26 +212,36 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
       void navigate({ to: "/preview" });
     })();
   };
-  const sliceDisabled = !scene || slicing || printerSelectionPending || engine !== "ready" || blocker !== null;
-  const slicePlateDisabled =
-    sliceDisabled || (liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result));
+  const rules = sliceRules({
+    slicing,
+    engineReady: engine === "ready",
+    printerSelectionPending,
+    blocker: blocker !== null,
+    plates: scene?.plates ?? [],
+    currentPlate,
+    plateSlices,
+    slice,
+    currentValidationError: liveValidation?.plate === currentPlate && liveValidationHasError(liveValidation.result),
+  });
+  const sliceDisabled = !scene || !rules.sliceAll;
+  const slicePlateDisabled = !scene || !rules.slicePlate;
   const outputActions: [ToolbarAction, ...ToolbarAction[]] = [
     {
       label: "Export G-code file",
       run: exportGcode,
-      disabled: slice.status !== "done",
+      disabled: !rules.exportGcode,
     },
     {
       label: "Print plate",
       run: onPrint,
-      disabled: slice.status !== "done" || !sliceReadyForPrint(slice.gcodeCheckResult),
+      disabled: !rules.printPlate,
     },
   ];
   if (multiPlate) {
     outputActions.push({
       label: "Export all",
       run: exportAllGcode,
-      disabled: slicing || Object.keys(plateSlices).length === 0,
+      disabled: !rules.exportAll,
     });
   }
   const rememberedOutput =
@@ -267,7 +277,6 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
           <SplitAction
             label="Slicing"
             primary
-            busy={slicing}
             title={blocker ?? undefined}
             actions={[
               {
@@ -290,7 +299,7 @@ export function TabBar({ onPrint }: { onPrint: () => void }) {
             disabled={slicePlateDisabled}
             title={blocker ?? undefined}
           >
-            {slicing ? "Slicing…" : "Slice plate"}
+            Slice plate
           </button>
         )}
         <SplitAction

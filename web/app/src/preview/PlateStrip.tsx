@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { openAllPlatesStats } from "../state/actions";
 import { allPlatesState } from "../state/allPlatesState";
 import { plateSliceState } from "../state/plateSliceState";
@@ -19,6 +20,8 @@ export function PlateStrip() {
   const allPlatesStats = useApp((state) => state.allPlatesStats);
   const slice = useApp((state) => state.slice);
   const slicing = slice.status === "slicing";
+  const progress = slice.status === "slicing" ? (slice.progress?.percent ?? 0) : null;
+  const navigate = useNavigate();
   const states = plates.map((plate, index) =>
     plateSliceState({ index, plate, plateSlices, plateErrors, slice, currentPlate }),
   );
@@ -59,7 +62,7 @@ export function PlateStrip() {
                 stats.state === "failed"
                   ? undefined
                   : {
-                      width: `${slicing ? (slice.status === "slicing" ? (slice.progress?.percent ?? 0) : 0) : stats.total ? (stats.slicedCount / stats.total) * 100 : 0}%`,
+                      width: `${progress ?? (stats.total ? (stats.slicedCount / stats.total) * 100 : 0)}%`,
                     }
               }
             />
@@ -77,7 +80,23 @@ export function PlateStrip() {
             data-plate-percent={state.state === "slicing" ? Math.floor(state.percent) : undefined}
             aria-current={current}
             aria-label={`Plate ${index + 1}`}
-            onClick={() => void selectPlate(index)}
+            aria-description={
+              state.state === "empty"
+                ? "Empty plate"
+                : state.state === "unsliced"
+                  ? "Plate not sliced"
+                  : state.state === "slicing"
+                    ? `Slicing ${Math.floor(state.percent)}%`
+                    : state.state === "failed"
+                      ? "Plate failed to slice"
+                      : "Plate sliced"
+            }
+            disabled={slicing && state.state !== "failed"}
+            onClick={() => {
+              if (state.state === "failed") {
+                void selectPlate(index).then(() => navigate({ to: "/prepare" }));
+              } else if (!slicing) void selectPlate(index);
+            }}
           >
             {thumbnails[index] && <img src={thumbnails[index]} alt="" draggable={false} />}
             {state.state === "slicing" && (
