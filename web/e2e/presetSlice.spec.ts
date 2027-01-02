@@ -371,6 +371,6 @@ test("a 3MF plate with and without a sidebar edit and a centered STL sliced with
   await saveProject(page, savedStl);
   const capture = `${artifacts}stl.gcode`;
   writeFileSync(capture, centered.replace(/; THUMBNAIL_BLOCK_START\n[\s\S]*?; THUMBNAIL_BLOCK_END\n\n/g, ""));
-  await expectNative(capture, savedStl, artifacts);
+  await expectNative(capture, savedStl, artifacts, ["LH"]);
   expect(errors).toEqual([]);
 });
