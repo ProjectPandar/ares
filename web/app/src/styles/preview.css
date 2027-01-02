@@ -413,3 +413,114 @@
 .all-plates-stats-error {
   color: var(--danger);
 }
+
+.plate-thumb-empty {
+  opacity: 0.75;
+}
+.plate-thumb-unsliced::before,
+.plate-thumb-slicing::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(30 30 30 / 0.4);
+  pointer-events: none;
+}
+.plate-thumb-slicing::before {
+  background: rgb(255 255 255 / 0.04);
+}
+.plate-thumb-progress {
+  position: absolute;
+  inset: auto 0 0;
+  background: rgb(30 30 30 / 0.4);
+  pointer-events: none;
+}
+.plate-thumb-sliced::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(255 255 255 / 0.04);
+  pointer-events: none;
+}
+.plate-thumb-failed::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(64 1 1 / 0.25);
+  pointer-events: none;
+}
+.plate-thumb-failed .plate-thumb-status {
+  display: none;
+}
+.plate-thumb-pill {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  z-index: 1;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.plate-thumb-pill.review,
+.plate-thumb-failed .plate-thumb-pill {
+  background: rgb(225 74 74);
+}
+.plate-thumb-failed {
+  background: rgb(225 74 74 / 0.25);
+}
+.plate-thumb-failed .plate-thumb-index {
+  display: none;
+}
+.plate-thumb-failed::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  background: rgb(225 74 74);
+  z-index: 1;
+}
+.plate-thumb-failed {
+  position: relative;
+}
+.plate-thumb-failed::after {
+  content: "!";
+  color: rgb(60 44 48);
+  font-weight: 800;
+  font-size: 18px;
+  line-height: 28px;
+  text-align: center;
+}
+.plate-stats {
+  position: relative;
+  min-width: 96px;
+  min-height: 96px;
+}
+.plate-stats-bar {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 3px;
+  height: 5px;
+  border-radius: 2px;
+  background: rgb(0 150 136);
+  box-shadow: 0 0 0 0 transparent;
+  transform-origin: left;
+}
+.plate-stats-bar.failed {
+  background: rgb(225 74 74);
+  width: auto;
+}
+@media (pointer: coarse) {
+  .plate-thumb,
+  .plate-stats {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

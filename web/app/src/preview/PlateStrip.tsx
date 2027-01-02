@@ -1,12 +1,14 @@
 import { openAllPlatesStats } from "../state/actions";
 import { allPlatesState } from "../state/allPlatesState";
+import { plateSliceState } from "../state/plateSliceState";
 import { selectPlate } from "../state/plates";
 import { useApp } from "../state/store";
+import { OrcaIcon } from "../shell/icons";
 
 /**
  * The Preview's plate toolbar (`GLCanvas3D::_render_imgui_select_plate_toolbar`): the all-plates
  * statistics item when more than one plate is non-empty (`:7822-7831,10623-10661`), then each plate's
- * thumbnail with its number, marked while it has no slice; a click selects the plate.
+ * thumbnail with its number, state fill, pill and failed mark; a click selects the plate.
  */
 export function PlateStrip() {
   const plates = useApp((state) => state.scene!.plates);
@@ -15,7 +17,11 @@ export function PlateStrip() {
   const plateSlices = useApp((state) => state.plateSlices);
   const plateErrors = useApp((state) => state.plateErrors);
   const allPlatesStats = useApp((state) => state.allPlatesStats);
-  const slicing = useApp((state) => state.slice.status === "slicing");
+  const slice = useApp((state) => state.slice);
+  const slicing = slice.status === "slicing";
+  const states = plates.map((plate, index) =>
+    plateSliceState({ index, plate, plateSlices, plateErrors, slice, currentPlate }),
+  );
   const stats = allPlatesState({ plates, plateSlices, plateErrors, selected: allPlatesStats, slicing });
   const statsLabel =
     stats.state === "sliced"
@@ -23,6 +29,14 @@ export function PlateStrip() {
       : stats.state === "failed"
         ? ["Failed", `${stats.slicedCount} / ${stats.total}`]
         : [slicing ? `Slicing: ${currentPlate + 1}` : "Slice all", `${stats.slicedCount} / ${stats.total}`];
+  const statsIcon =
+    stats.state === "sliced"
+      ? "im_all_plates_stats"
+      : stats.state === "failed"
+        ? "im_all_plates_failed"
+        : slicing
+          ? "im_all_plates_slicing"
+          : "im_all_plates_idle";
   return (
     <nav className="plate-strip" aria-label="Plates">
       {stats.showItem && (
@@ -35,24 +49,49 @@ export function PlateStrip() {
           disabled={slicing || stats.state === "failed"}
           onClick={() => void openAllPlatesStats()}
         >
+          <OrcaIcon name={statsIcon} size={40} />
           <span>{statsLabel[0]}</span>
           <span>{statsLabel[1]}</span>
+          {stats.state !== "sliced" && (
+            <span
+              className={`plate-stats-bar${stats.state === "failed" ? " failed" : ""}`}
+              style={
+                stats.state === "failed"
+                  ? undefined
+                  : {
+                      width: `${slicing ? (slice.status === "slicing" ? (slice.progress?.percent ?? 0) : 0) : stats.total ? (stats.slicedCount / stats.total) * 100 : 0}%`,
+                    }
+              }
+            />
+          )}
         </button>
       )}
       {plates.map((plate, index) => {
-        const sliced = index in plateSlices;
+        const state = states[index]!;
+        const current = !stats.selected && index === currentPlate;
         return (
           <button
             key={plate.id}
-            className="plate-thumb"
-            aria-current={!stats.selected && index === currentPlate}
+            className={`plate-thumb plate-${state.state}`}
+            data-plate-state={state.state}
+            data-plate-percent={state.state === "slicing" ? Math.floor(state.percent) : undefined}
+            aria-current={current}
             aria-label={`Plate ${index + 1}`}
-            title={sliced ? `Plate ${index + 1}` : `Plate ${index + 1} · not sliced`}
             onClick={() => void selectPlate(index)}
           >
             {thumbnails[index] && <img src={thumbnails[index]} alt="" draggable={false} />}
+            {state.state === "slicing" && (
+              <span className="plate-thumb-progress" style={{ height: `${state.percent}%` }} />
+            )}
+            {state.state === "failed" && (
+              <span className="plate-thumb-failed" aria-hidden="true">
+                !
+              </span>
+            )}
             <span className="plate-thumb-index">{index + 1}</span>
-            {!sliced && <span className="plate-thumb-status">Not sliced</span>}
+            {state.state === "unsliced" && <span className="plate-thumb-pill">Slice</span>}
+            {state.state === "slicing" && <span className="plate-thumb-pill">{Math.floor(state.percent)}%</span>}
+            {state.state === "failed" && <span className="plate-thumb-pill review">Review</span>}
           </button>
         );
       })}
