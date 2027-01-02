@@ -103,6 +103,14 @@ export function sameTarget(a: FilamentSelection, b: FilamentSelection) {
   return a.object === b.object && a.volume === b.volume && a.instance === b.instance;
 }
 
+/** What an object-list menu acts on: the whole selection when the clicked row belongs to it. */
+export function menuTargets(selected: FilamentSelection[], target: FilamentSelection) {
+  const belongs = selected.some((item) =>
+    sameTarget(item, item.volume === undefined ? target : { ...target, instance: item.instance }),
+  );
+  return belongs ? selected : [target];
+}
+
 export function setTargets(targets: readonly FilamentSelection[], origin: SelectionOrigin) {
   setSelectionOrigin(origin);
   const active = targets.at(-1);

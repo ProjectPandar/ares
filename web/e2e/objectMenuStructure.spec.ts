@@ -258,6 +258,8 @@ test("several parts put Auto Drop after Change Type and keep Split and Fix Model
     "-",
     "More",
   ]);
+  await expect(menu.getByRole("menuitem", { name: "Align/Distribute", exact: true })).toBeEnabled();
+  await expect(menu.getByRole("menuitemcheckbox", { name: /Auto Drop/ })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Modify", exact: true }).click();
   const modify = page.getByRole("menu", { name: "Modify", exact: true });
   expect(await rows(modify)).toEqual(["Split:", "To Objects", "To Parts", "-", "Fix Model"]);

@@ -2,7 +2,7 @@ import type { InstanceKey, OptionMap, OptionValue, PlaterSession, Scene } from "
 import { useEffect, useState } from "react";
 import { applyLayout, dropObjects } from "../state/plates";
 import { dropParts } from "../state/partsOps";
-import { sameTarget, type FilamentSelection } from "../state/filamentAssignment";
+import { menuTargets, type FilamentSelection } from "../state/filamentAssignment";
 import { useApp } from "../state/store";
 import { tabValues } from "../state/typedSettings";
 import { usePresetValues } from "./ProcessSettings";
@@ -21,18 +21,6 @@ export type DropMenu = {
   dropSelection: InstanceKey[];
   dropEnabled: boolean;
 };
-
-export function menuTargets(
-  scene: Scene | null,
-  selection: readonly FilamentSelection[],
-  objectId: number,
-  instance: number | undefined,
-  volume: number | undefined,
-): FilamentSelection[] {
-  if (!scene) return [];
-  const target = { object: objectId, volume, instance };
-  return selection.some((item) => sameTarget(item, target)) ? [...selection] : [target];
-}
 
 function useDropMenu(
   plater: PlaterSession | null,
@@ -118,7 +106,7 @@ export function useObjectMenuState(
   const overrides = useApp((state) => (state.presetSelection ? state.processDraft : state.overrides));
   const typed = useApp((state) => state.typedSettings);
   const preset = usePresetValues(presetSelection);
-  const targets = menuTargets(scene, selection, objectId, instance, volume);
+  const targets = scene ? menuTargets([...selection], { object: objectId, volume, instance }) : [];
   const objectIndex = scene?.objects.findIndex(({ id }) => id === objectId) ?? -1;
   const wholeObject = volume === undefined && instance === undefined && targets.length === 1 && objectIndex >= 0;
   const [flushResult, setFlushResult] = useState<{ object: number; shown: boolean } | null>(null);
