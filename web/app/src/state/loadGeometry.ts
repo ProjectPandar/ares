@@ -150,6 +150,7 @@ export async function addGeometryBatch(
         } else {
           const chosen = await openStepImport(resolved.file as File);
           if (!chosen) continue;
+          useApp.setState({ loadingFile: true });
           resolved = { ...resolved, options: chosen };
         }
       }
