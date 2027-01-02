@@ -13,6 +13,67 @@ use crate::geometry::{
 
 // Layer, area kind/index, and hole index survive growth of the hole vector.
 type HoleId = (usize, AreaKind, usize, usize);
+type AreaId = (usize, AreaKind, usize);
+
+/// `TreeSupport.cpp:2770-2840` stores `holePropagationInfos` under
+/// `const Polygon*` keys into `std::vector<Polygon> holes`; pushing another
+/// hole reallocates the vector and moves the earlier polygons, so their map
+/// keys no longer match when that layer is processed. Keep an allocation id
+/// per holes vector and the libstdc++ capacity growth so the same keys go
+/// stale on growth while the vector keeps its natural hole count reserved.
+#[derive(Default)]
+struct PropagationInfos {
+    entries: HashMap<u64, PropagationInfo>,
+    vectors: HashMap<AreaId, HoleVector>,
+    next_allocation: u64,
+}
+
+#[derive(Clone, Copy)]
+struct HoleVector {
+    allocation: u64,
+    length: usize,
+    capacity: usize,
+}
+
+impl PropagationInfos {
+    fn get(&self, id: HoleId) -> Option<PropagationInfo> {
+        let vector = self.vectors.get(&(id.0, id.1, id.2))?;
+        self.entries.get(&token(vector.allocation, id.3)).copied()
+    }
+
+    fn insert(&mut self, id: AreaId, length: usize, capacity: usize, info: PropagationInfo) {
+        let mut vector = match self.vectors.get(&id) {
+            Some(vector) => *vector,
+            None => HoleVector {
+                allocation: self.next_allocation(),
+                length,
+                capacity,
+            },
+        };
+        if vector.length == vector.capacity {
+            vector.allocation = self.next_allocation();
+            vector.capacity = if vector.length == 0 {
+                1
+            } else {
+                vector.length * 2
+            };
+        }
+        let allocation = vector.allocation;
+        vector.length += 1;
+        self.vectors.insert(id, vector);
+        self.entries.insert(token(allocation, length), info);
+    }
+
+    fn next_allocation(&mut self) -> u64 {
+        let allocation = self.next_allocation;
+        self.next_allocation += 1;
+        allocation
+    }
+}
+
+fn token(allocation: u64, hole_index: usize) -> u64 {
+    (allocation << 32) | hole_index as u64
+}
 
 #[derive(Clone, Copy)]
 struct PropagationInfo {
@@ -31,7 +92,7 @@ pub(super) struct HolePropagation<'a> {
 
 impl HolePropagation<'_> {
     pub(super) fn run(&mut self, layers: &mut [LayerAreas]) -> Result<(), ClipperError> {
-        let mut infos = HashMap::new();
+        let mut infos = PropagationInfos::default();
         for layer in (1..self.contacts.layers.len()).rev() {
             if self.contacts.layers[layer].is_empty()
                 || layers[layer].height < 0.0001
@@ -59,7 +120,7 @@ impl HolePropagation<'_> {
         &mut self,
         current: (usize, &mut LayerAreas),
         lower: (usize, &mut LayerAreas),
-        infos: &mut HashMap<HoleId, PropagationInfo>,
+        infos: &mut PropagationInfos,
     ) -> Result<(), ClipperError> {
         let (layer, current) = current;
         let (lower_layer, lower) = lower;
@@ -87,7 +148,7 @@ impl HolePropagation<'_> {
         hole: &Polygon,
         id: HoleId,
         lower: (usize, &mut LayerAreas),
-        infos: &mut HashMap<HoleId, PropagationInfo>,
+        infos: &mut PropagationInfos,
     ) -> Result<(), ClipperError> {
         let (lower_layer, lower) = lower;
         // TreeSupport.cpp:2767 tests the current group, not the lower group.
@@ -116,16 +177,21 @@ impl HolePropagation<'_> {
                     -self.line_width_scaled / 4.0,
                 ))
             } else {
-                continued_propagation(infos.get(&id).copied(), area, self.line_width_scaled)
+                continued_propagation(infos.get(id), area, self.line_width_scaled)
             };
             let Some((info, offset)) = propagation else {
                 continue;
             };
-            if let Some(hole_index) = append_hole(hole, area, offset, info)? {
-                infos
-                    .entry((lower_layer, kind, index, hole_index))
-                    .or_insert(info);
+            let holes_len = area.holes().len();
+            if append_hole(hole, area, offset, info)?.is_none() {
+                break;
             }
+            let vector = infos.vectors.get(&(lower_layer, kind, index));
+            let (length, capacity) = match vector {
+                Some(vector) => (vector.length, vector.capacity),
+                None => (holes_len, holes_len),
+            };
+            infos.insert((lower_layer, kind, index), length, capacity, info);
             break;
         }
         Ok(())
