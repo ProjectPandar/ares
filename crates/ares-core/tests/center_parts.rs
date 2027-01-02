@@ -22,27 +22,13 @@ fn center_parts_moves_the_selected_parts_to_the_plate_centre() {
     let part2_before = session.selection_geometry(&[key(2)]).unwrap();
     let instance_before = session.instance_transform(0, 0).unwrap().to_column_major();
 
-    // Plate centre from the instance path: centering the whole object puts the union box centre there.
-    let mut reference = PlaterSession::load(THREE_PARTS.to_vec()).unwrap();
-    reference.center_objects(&[0]).unwrap();
-    let target = reference
-        .selection_geometry(&[key(0), key(1), key(2)])
-        .unwrap()
-        .center;
-
     session.center_parts(&keys).unwrap();
     let after = session.selection_geometry(&keys).unwrap().center;
     let part2_after = session.selection_geometry(&[key(2)]).unwrap().center;
     let instance_after = session.instance_transform(0, 0).unwrap().to_column_major();
 
-    assert!(
-        (after[0] - target[0]).abs() < 1e-6,
-        "{after:?} vs {target:?}"
-    );
-    assert!(
-        (after[1] - target[1]).abs() < 1e-6,
-        "{after:?} vs {target:?}"
-    );
+    assert!((after[0] - 128.0).abs() < 1e-6, "{after:?}");
+    assert!((after[1] - 128.0).abs() < 1e-6, "{after:?}");
     assert!(
         (after[2] - before.center[2]).abs() < 1e-6,
         "z moved: {after:?} vs {before:?}"
