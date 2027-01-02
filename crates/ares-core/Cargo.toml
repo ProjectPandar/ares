@@ -146,3 +146,11 @@ path = "tests/cut_section.rs"
 [[test]]
 name = "custom_gcode"
 path = "tests/custom_gcode.rs"
+
+[[test]]
+name = "assemble_loaded_project"
+path = "tests/assemble_loaded_project.rs"
+
+[[test]]
+name = "assemble_edits"
+path = "tests/assemble_edits.rs"
