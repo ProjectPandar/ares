@@ -398,7 +398,7 @@ test("opened projects list compatible and incompatible filaments like OrcaSlicer
   test.setTimeout(600_000);
   const source = fixture("opened-preset-selection/p2-no-list.3mf");
   const native = (name: string, file: string) =>
-    nativeSelection(probe!, info.outputPath(`${name}-selection/`), file, ["BBL"]);
+    nativeSelection(probe!, `${info.outputPath(`${name}-selection`)}/`, file, ["BBL"]);
   const openWithBambu = async (path: string) => {
     await installBambuPrinters(page);
     await page.getByTestId("import-input").setInputFiles(path);
