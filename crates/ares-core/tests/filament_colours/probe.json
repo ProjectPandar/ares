@@ -1,0 +1,7114 @@
+{
+  "ids": {
+    "GFA00": [
+      {
+        "code": "10101",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "10105",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#545454ff"
+        ],
+        "names": {
+          "de": "Dunkelgrau",
+          "en": "Dark Gray",
+          "es": "Gris oscuro",
+          "fr": "Gris foncé",
+          "hu": "Sötétszürke",
+          "it": "Grigio scuro",
+          "ja": "ダーク グレー",
+          "ko": "다크 그레이",
+          "nl": "Donkergrijs",
+          "pt": "Cinza-escuro",
+          "sv": "Mörkgrå",
+          "zh": "深灰"
+        }
+      },
+      {
+        "code": "10100",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Jade-Weiß",
+          "en": "Jade White",
+          "es": "Blanco jade",
+          "fr": "Blanc de jade",
+          "hu": "Jádefehér",
+          "it": "Bianco giada",
+          "ja": "ジェイド ホワイト",
+          "ko": "제이드 화이트",
+          "nl": "Jadewit",
+          "pt": "Jade Branco",
+          "sv": "Jadevit",
+          "zh": "玉石白"
+        }
+      },
+      {
+        "code": "10200",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#c12e1fff"
+        ],
+        "names": {
+          "de": "Rot",
+          "en": "Red",
+          "es": "Rojo",
+          "fr": "Rouge",
+          "hu": "Piros",
+          "it": "Rosso",
+          "ja": "レッド",
+          "ko": "레드",
+          "nl": "Rood",
+          "pt": "Vermelho",
+          "sv": "Röd",
+          "zh": "红色"
+        }
+      },
+      {
+        "code": "10800",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#9d432cff"
+        ],
+        "names": {
+          "de": "Braun",
+          "en": "Brown",
+          "es": "Marrón",
+          "fr": "Marron",
+          "hu": "Barna",
+          "it": "Marrone",
+          "ja": "ブラウン",
+          "ko": "브라운",
+          "nl": "Bruin",
+          "pt": "Marrom",
+          "sv": "Brun",
+          "zh": "棕色"
+        }
+      },
+      {
+        "code": "10201",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#f7e6deff"
+        ],
+        "names": {
+          "de": "Beige",
+          "en": "Beige",
+          "es": "Beis",
+          "fr": "Beige",
+          "hu": "Bézs",
+          "it": "Beige",
+          "ja": "ベージュ",
+          "ko": "베이지",
+          "nl": "Beige",
+          "pt": "Bege",
+          "sv": "Beige",
+          "zh": "杏色"
+        }
+      },
+      {
+        "code": "10300",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#ff6a13ff"
+        ],
+        "names": {
+          "de": "Orange",
+          "en": "Orange",
+          "es": "Naranja",
+          "fr": "Orange",
+          "hu": "Narancssárga",
+          "it": "Arancione",
+          "ja": "オレンジ",
+          "ko": "오렌지",
+          "nl": "Oranje",
+          "pt": "Laranja",
+          "sv": "Orange",
+          "zh": "橙色"
+        }
+      },
+      {
+        "code": "10802",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#6f5034ff"
+        ],
+        "names": {
+          "de": "Kakaobraun",
+          "en": "Cocoa Brown",
+          "es": "Marrón cacao",
+          "fr": "Marron cacao",
+          "hu": "Kakaóbarna",
+          "it": "Marrone cacao",
+          "ja": "ココア ブラウン",
+          "ko": "코코아 브라운",
+          "nl": "Chocoladebruin",
+          "pt": "Cacau Marrom",
+          "sv": "Kakaobrun",
+          "zh": "可可棕"
+        }
+      },
+      {
+        "code": "10301",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#ff9016ff"
+        ],
+        "names": {
+          "de": "Kürbis-Orange",
+          "en": "Pumpkin Orange",
+          "es": "Naranja calabaza",
+          "fr": "Orange citrouille",
+          "hu": "Sütőtök",
+          "it": "Arancione zucca",
+          "ja": "パンプキン オレンジ",
+          "ko": "펌프킨 오렌지",
+          "nl": "Pompoenoranje",
+          "pt": "Abóbora Laranja",
+          "sv": "Pumpaorange",
+          "zh": "南瓜橙"
+        }
+      },
+      {
+        "code": "10401",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#e4bd68ff"
+        ],
+        "names": {
+          "de": "Gold",
+          "en": "Gold",
+          "es": "Dorado",
+          "fr": "Doré",
+          "hu": "Arany",
+          "it": "Oro",
+          "ja": "ゴールド",
+          "ko": "골드",
+          "nl": "Goud",
+          "pt": "Dourado",
+          "sv": "Guld",
+          "zh": "金色"
+        }
+      },
+      {
+        "code": "10402",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#fec600ff"
+        ],
+        "names": {
+          "de": "Sonnenblumen-Gelb",
+          "en": "Sunflower Yellow",
+          "es": "Amarillo girasol",
+          "fr": "Jaune tournesol",
+          "hu": "Napraforgósárga",
+          "it": "Giallo girasole",
+          "ja": "サンフラワー イエロー",
+          "ko": "썬플라워 옐로우",
+          "nl": "Zonnebloemgeel",
+          "pt": "Girassol Amarelo",
+          "sv": "Solrosgul",
+          "zh": "暖黄色"
+        }
+      },
+      {
+        "code": "10801",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#847d48ff"
+        ],
+        "names": {
+          "de": "Bronze",
+          "en": "Bronze",
+          "es": "Bronce",
+          "fr": "Bronze",
+          "hu": "Bronz",
+          "it": "Bronzo",
+          "ja": "ブロンズ",
+          "ko": "브론즈",
+          "nl": "Bronskleurig",
+          "pt": "Bronze",
+          "sv": "Brons",
+          "zh": "青铜"
+        }
+      },
+      {
+        "code": "10400",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#f4ee2aff"
+        ],
+        "names": {
+          "de": "Gelb",
+          "en": "Yellow",
+          "es": "Amarillo",
+          "fr": "Jaune",
+          "hu": "Sárga",
+          "it": "Giallo",
+          "ja": "イエロー",
+          "ko": "옐로우",
+          "nl": "Geel",
+          "pt": "Amarelo",
+          "sv": "Gul",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "10503",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#becf00ff"
+        ],
+        "names": {
+          "de": "Hellgrün",
+          "en": "Bright Green",
+          "es": "Verde brillante",
+          "fr": "Vert vif",
+          "hu": "Világoszöld",
+          "it": "Verde brillante",
+          "ja": "ブライト グリーン",
+          "ko": "브라이트 그린",
+          "nl": "Felgroen",
+          "pt": "Verde Brilhante",
+          "sv": "Ljusgrön",
+          "zh": "苹果绿"
+        }
+      },
+      {
+        "code": "10103",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#8e9089ff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "10502",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#3f8e43ff"
+        ],
+        "names": {
+          "de": "Mistelzweig-Grün",
+          "en": "Mistletoe Green",
+          "es": "Verde muérdago",
+          "fr": "Vert gui",
+          "hu": "Fagyöngyzöld",
+          "it": "Verde vischio",
+          "ja": "ミスルトー グリーン",
+          "ko": "미슬토 그린",
+          "nl": "Maretakgroen",
+          "pt": "Mistletoe Green",
+          "sv": "Mistelgrön",
+          "zh": "圣诞绿"
+        }
+      },
+      {
+        "code": "10501",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#00ae42ff"
+        ],
+        "names": {
+          "de": "Bambusgrün",
+          "en": "Bambu Green",
+          "es": "Verde bambú",
+          "fr": "Vert bambou",
+          "hu": "Bambu-zöld",
+          "it": "Verde bambù",
+          "ja": "バンブー グリーン",
+          "ko": "뱀부 그린",
+          "nl": "Bamboegroen",
+          "pt": "Verde-bambu",
+          "sv": "Bambugrön",
+          "zh": "拓竹绿"
+        }
+      },
+      {
+        "code": "10605",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#00b1b7ff"
+        ],
+        "names": {
+          "de": "Türkis",
+          "en": "Turquoise",
+          "es": "Turquesa",
+          "fr": "Turquoise",
+          "hu": "Türkiz",
+          "it": "Turchese",
+          "ja": "ターコイズ",
+          "ko": "터쿼이즈",
+          "nl": "Turkoois",
+          "pt": "Turquesa",
+          "sv": "Turkos",
+          "zh": "松石绿"
+        }
+      },
+      {
+        "code": "10102",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#a6a9aaff"
+        ],
+        "names": {
+          "de": "Silber",
+          "en": "Silver",
+          "es": "Plateado",
+          "fr": "Argenté",
+          "hu": "Ezüst",
+          "it": "Argento",
+          "ja": "シルバー",
+          "ko": "실버",
+          "nl": "Zilver",
+          "pt": "Prateado",
+          "sv": "Silver",
+          "zh": "银色"
+        }
+      },
+      {
+        "code": "10603",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#0086d6ff"
+        ],
+        "names": {
+          "de": "Cyan",
+          "en": "Cyan",
+          "es": "Cian",
+          "fr": "Cyan",
+          "hu": "Cián",
+          "it": "Ciano",
+          "ja": "シアン",
+          "ko": "시안",
+          "nl": "Cyaan",
+          "pt": "Ciano",
+          "sv": "Cyan",
+          "zh": "青色"
+        }
+      },
+      {
+        "code": "10104",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#d1d3d5ff"
+        ],
+        "names": {
+          "de": "Hellgrau",
+          "en": "Light Gray",
+          "es": "Gris claro",
+          "fr": "Gris clair",
+          "hu": "Világosszürke",
+          "it": "Grigio chiaro",
+          "ja": "ライト グレー",
+          "ko": "라이트 그레이",
+          "nl": "Lichtgrijs",
+          "pt": "Cinza-claro",
+          "sv": "Ljusgrå",
+          "zh": "浅灰"
+        }
+      },
+      {
+        "code": "10604",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#0056b8ff"
+        ],
+        "names": {
+          "de": "Kobaltblau",
+          "en": "Cobalt Blue",
+          "es": "Azul cobalto",
+          "fr": "Bleu cobalt",
+          "hu": "Kobaltkék",
+          "it": "Blu cobalto",
+          "ja": "コバルト ブルー",
+          "ko": "코발트 블루",
+          "nl": "Kobaltblauw",
+          "pt": "Azul-cobalto",
+          "sv": "Koboltblå",
+          "zh": "钴蓝色"
+        }
+      },
+      {
+        "code": "10602",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#5b6579ff"
+        ],
+        "names": {
+          "de": "Blau-Grau",
+          "en": "Blue Gray",
+          "es": "Gris azulado",
+          "fr": "Bleu gris",
+          "hu": "Kékesszürke",
+          "it": "Grigio blu",
+          "ja": "ブルー グレー",
+          "ko": "블루 그레이",
+          "nl": "Blauwgrijs",
+          "pt": "Azul-Cinza",
+          "sv": "Blågrå",
+          "zh": "蓝灰"
+        }
+      },
+      {
+        "code": "10601",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#0a2989ff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "蓝色"
+        }
+      },
+      {
+        "code": "10700",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#5e43b7ff"
+        ],
+        "names": {
+          "de": "Lila",
+          "en": "Purple",
+          "es": "Púrpura",
+          "fr": "Violet",
+          "hu": "Lila",
+          "it": "Viola",
+          "ja": "パープル",
+          "ko": "퍼플",
+          "nl": "Paars",
+          "pt": "Roxo",
+          "sv": "Lila",
+          "zh": "紫色"
+        }
+      },
+      {
+        "code": "10701",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#482960ff"
+        ],
+        "names": {
+          "de": "Indigo-Violett",
+          "en": "Indigo Purple",
+          "es": "Púrpura índigo",
+          "fr": "Violet indigo",
+          "hu": "Indigólila",
+          "it": "Viola indaco",
+          "ja": "インディゴ パープル",
+          "ko": "인디고 퍼플",
+          "nl": "Indigopaars",
+          "pt": "Indigo Purple",
+          "sv": "Indigolila",
+          "zh": "绀紫色"
+        }
+      },
+      {
+        "code": "10202",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#ec008cff"
+        ],
+        "names": {
+          "de": "Magenta",
+          "en": "Magenta",
+          "es": "Magenta",
+          "fr": "Magenta",
+          "hu": "Magenta",
+          "it": "Magenta",
+          "ja": "マゼンタ",
+          "ko": "마젠타",
+          "nl": "Magenta",
+          "pt": "Magenta",
+          "sv": "Magenta",
+          "zh": "品红"
+        }
+      },
+      {
+        "code": "10204",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#f5547cff"
+        ],
+        "names": {
+          "de": "Heißes Pink",
+          "en": "Hot Pink",
+          "es": "Rosa fucsia",
+          "fr": "Rose vif",
+          "hu": "Forró rózsaszín",
+          "it": "Fucsia",
+          "ja": "ホット ピンク",
+          "ko": "핫핑크",
+          "nl": "Felroze",
+          "pt": "Rosa-choque",
+          "sv": "Neonrosa",
+          "zh": "桃红色"
+        }
+      },
+      {
+        "code": "10203",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#f55a74ff"
+        ],
+        "names": {
+          "de": "Pink",
+          "en": "Pink",
+          "es": "Rosa",
+          "fr": "Rose",
+          "hu": "Rózsaszín",
+          "it": "Rosa",
+          "ja": "ピンク",
+          "ko": "핑크",
+          "nl": "Roze",
+          "pt": "Rosa",
+          "sv": "Rosa",
+          "zh": "粉色"
+        }
+      },
+      {
+        "code": "10205",
+        "filamentType": "PLA Basic",
+        "colorType": "single",
+        "colors": [
+          "#9d2235ff"
+        ],
+        "names": {
+          "de": "Kastanienrot",
+          "en": "Maroon Red",
+          "es": "Rojo granate",
+          "fr": "Rouge marron",
+          "hu": "Gesztenyés vörös",
+          "it": "Rosso bordeaux",
+          "ja": "マルーン レッド",
+          "ko": "마룬 레드",
+          "nl": "Kastanjerood",
+          "pt": "Maroon Red",
+          "sv": "Rödbrun",
+          "zh": "胭脂红"
+        }
+      },
+      {
+        "code": "10901",
+        "filamentType": "PLA Basic",
+        "colorType": "gradient",
+        "colors": [
+          "#ffffffff",
+          "#e94b3cff"
+        ],
+        "names": {
+          "de": "Sonnenbrise",
+          "en": "Solar Breeze",
+          "es": "Brisa solar",
+          "fr": "Brise solaire",
+          "hu": "Napszellő",
+          "it": "Solar Breeze",
+          "ja": "ソーラー ブリーズ",
+          "ko": "솔라 브리즈",
+          "nl": "Zonnebries",
+          "pt": "Brisa Solar",
+          "sv": "Solbris",
+          "zh": "红白渐变"
+        }
+      },
+      {
+        "code": "10900",
+        "filamentType": "PLA Basic",
+        "colorType": "gradient",
+        "colors": [
+          "#ffffffff",
+          "#9cdbd9ff"
+        ],
+        "names": {
+          "de": "Arktisches Flüstern",
+          "en": "Arctic Whisper",
+          "es": "Susurro ártico",
+          "fr": "Murmure arctique",
+          "hu": "Sarkköri suttogás",
+          "it": "Arctic Whisper",
+          "ja": "アークティック ウィスパー",
+          "ko": "아크틱 위스퍼",
+          "nl": "Vleugje noordpool",
+          "pt": "Arctic Whisper",
+          "sv": "Arktisk viskning",
+          "zh": "蓝白渐变"
+        }
+      },
+      {
+        "code": "10903",
+        "filamentType": "PLA Basic",
+        "colorType": "gradient",
+        "colors": [
+          "#f78f77ff",
+          "#e4505aff"
+        ],
+        "names": {
+          "de": "Zitrus-Pink",
+          "en": "Pink Citrus",
+          "es": "Rosa cítrico",
+          "fr": "Agrume rose",
+          "hu": "Rózsaszín-citrus",
+          "it": "Rosa citrus",
+          "ja": "ピンク シトラス",
+          "ko": "핑크 시트러스",
+          "nl": "Roze citrus",
+          "pt": "Pink Citrus",
+          "sv": "Rosa citrus",
+          "zh": "霞光粉"
+        }
+      },
+      {
+        "code": "10906",
+        "filamentType": "PLA Basic",
+        "colorType": "gradient",
+        "colors": [
+          "#ce4406ff",
+          "#ed9558ff"
+        ],
+        "names": {
+          "de": "Leuchtende Abenddämmerung",
+          "en": "Dusk Glare",
+          "es": "Resplandor del crepúsculo",
+          "fr": "Éclat crépusculaire",
+          "hu": "Alkonyati csillámlás",
+          "it": "Dusk Glare",
+          "ja": "ダスク グレア",
+          "ko": "더스크 글래어",
+          "nl": "Schemerlicht",
+          "pt": "Brilho do Crepúsculo",
+          "sv": "Skymningsljus",
+          "zh": "日落橙"
+        }
+      },
+      {
+        "code": "10904",
+        "filamentType": "PLA Basic",
+        "colorType": "gradient",
+        "colors": [
+          "#b6ff43ff",
+          "#4ec939ff"
+        ],
+        "names": {
+          "de": "Minze-Limette",
+          "en": "Mint Lime",
+          "es": "Lima menta",
+          "fr": "Menthe citron vert",
+          "hu": "Menta-lime",
+          "it": "Lime menta",
+          "ja": "ミント ライム",
+          "ko": "민트 라임",
+          "nl": "Muntlimoen",
+          "pt": "Menta-lima",
+          "sv": "Mintlime",
+          "zh": "青柠绿"
+        }
+      },
+      {
+        "code": "10902",
+        "filamentType": "PLA Basic",
+        "colorType": "gradient",
+        "colors": [
+          "#54ff9bff",
+          "#307fe2ff"
+        ],
+        "names": {
+          "de": "Meer und Wiese",
+          "en": "Ocean to Meadow",
+          "es": "Del océano a la pradera",
+          "fr": "Océan à Prairie",
+          "hu": "Óceántól a rétig",
+          "it": "Azzurro/verde con gradazione",
+          "ja": "オーシャン トゥ メドウ",
+          "ko": "오션에서 메도우로",
+          "nl": "Van oceaanblauw naar weidegroen",
+          "pt": "Ocean to Meadow",
+          "sv": "Ocean till äng",
+          "zh": "蓝绿渐变"
+        }
+      },
+      {
+        "code": "10905",
+        "filamentType": "PLA Basic",
+        "colorType": "gradient",
+        "colors": [
+          "#6fcaefff",
+          "#8573ddff"
+        ],
+        "names": {
+          "de": "Blaubeere-Bubblegum",
+          "en": "Blueberry Bubblegum",
+          "es": "Chicle de arándano",
+          "fr": "Chewing-gum myrtilles",
+          "hu": "Áfonyás rágógumi",
+          "it": "Mirtillo",
+          "ja": "ブルーベリー バブルガム",
+          "ko": "블루베리 버블검",
+          "nl": "Bosbessenkauwgum",
+          "pt": "Chiclete de Mirtilo",
+          "sv": "Blåbärsbubbelgum",
+          "zh": "泡泡紫"
+        }
+      },
+      {
+        "code": "10907",
+        "filamentType": "PLA Basic",
+        "colorType": "gradient",
+        "colors": [
+          "#8ec9e9ff",
+          "#e7c1d5ff"
+        ],
+        "names": {
+          "de": "Zuckerwatten-Wolke",
+          "en": "Cotton Candy Cloud",
+          "es": "Nube de algodón de azúcar",
+          "fr": "Nuage de barbe à papa",
+          "hu": "Vattacukorfelhő",
+          "it": "Zucchero filato",
+          "ja": "コットン キャンディ クラウド",
+          "ko": "코튼 캔디 클라우드",
+          "nl": "Suikerspinwolk",
+          "pt": "Cotton Candy Cloud",
+          "sv": "Sockervaddsmoln",
+          "zh": "多巴胺（粉蓝渐变）"
+        }
+      }
+    ],
+    "GFA01": [
+      {
+        "code": "11101",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Kohlschwarz",
+          "en": "Charcoal",
+          "es": "Carbón",
+          "fr": "Anthracite",
+          "hu": "Faszén",
+          "it": "Carbone",
+          "ja": "チャコール",
+          "ko": "차콜",
+          "nl": "Donkergrijs",
+          "pt": "Carvão",
+          "sv": "Kolsvart",
+          "zh": "炭黑"
+        }
+      },
+      {
+        "code": "11104",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#757575ff"
+        ],
+        "names": {
+          "de": "Nardo-Grau",
+          "en": "Nardo Gray",
+          "es": "Gris nardo",
+          "fr": "Gris nardo",
+          "hu": "Matt szürke",
+          "it": "Grigio Nardo",
+          "ja": "ナルド グレイ",
+          "ko": "나르도 그레이",
+          "nl": "Nardogrijs",
+          "pt": "Nardo Gray",
+          "sv": "Nardogrå",
+          "zh": "枪灰色"
+        }
+      },
+      {
+        "code": "11100",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Elfenbeinweiß",
+          "en": "Ivory White",
+          "es": "Blanco marfil",
+          "fr": "Blanc ivoire",
+          "hu": "Elefántcsontfehér",
+          "it": "Bianco avorio",
+          "ja": "アイボリー ホワイト",
+          "ko": "아이보리 화이트",
+          "nl": "Ivoorwit",
+          "pt": "Branco Marfim",
+          "sv": "Elfenbensvit",
+          "zh": "象牙白"
+        }
+      },
+      {
+        "code": "11200",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#de4343ff"
+        ],
+        "names": {
+          "de": "Scharlachrot",
+          "en": "Scarlet Red",
+          "es": "Rojo escarlata",
+          "fr": "Rouge écarlate",
+          "hu": "Skarlátvörös",
+          "it": "Rosso scarlatto",
+          "ja": "スカーレット レッド",
+          "ko": "스칼렛 레드",
+          "nl": "Scharlakenrood",
+          "pt": "Vermelho Escarlate",
+          "sv": "Scharlakansröd",
+          "zh": "猩红"
+        }
+      },
+      {
+        "code": "11203",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#b15533ff"
+        ],
+        "names": {
+          "de": "Terrakotta",
+          "en": "Terracotta",
+          "es": "Terracota",
+          "fr": "Terre cuite",
+          "hu": "Terrakotta",
+          "it": "Terracotta",
+          "ja": "テラコッタ",
+          "ko": "테라코타",
+          "nl": "Terracotta",
+          "pt": "Terracota",
+          "sv": "Terrakotta",
+          "zh": "砖红色"
+        }
+      },
+      {
+        "code": "11300",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#f99963ff"
+        ],
+        "names": {
+          "de": "Mandarine-Orange",
+          "en": "Mandarin Orange",
+          "es": "Naranja Mandarina",
+          "fr": "Mandarine",
+          "hu": "Mandarinsárga",
+          "it": "Arancio mandarino",
+          "ja": "マンダリン オレンジ",
+          "ko": "만다린 오렌지",
+          "nl": "Mandarijnoranje",
+          "pt": "Tangerina",
+          "sv": "Mandarinorange",
+          "zh": "橘橙"
+        }
+      },
+      {
+        "code": "11800",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#d3b7a7ff"
+        ],
+        "names": {
+          "de": "Milchkaffee-Braun",
+          "en": "Latte Brown",
+          "es": "Marrón Latte",
+          "fr": "Marron latte",
+          "hu": "Lattebarna",
+          "it": "Caffelatte",
+          "ja": "ラテ ブラウン",
+          "ko": "라떼 브라운",
+          "nl": "Lattebruin",
+          "pt": "Café com Leite",
+          "sv": "Lattebrun",
+          "zh": "拿铁褐"
+        }
+      },
+      {
+        "code": "11802",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#4d3324ff"
+        ],
+        "names": {
+          "de": "Dunkel-Schokoladenbraun",
+          "en": "Dark Chocolate",
+          "es": "Chocolate oscuro",
+          "fr": "Chocolat noir",
+          "hu": "Étcsokoládé",
+          "it": "Cioccolato",
+          "ja": "ダーク チョコレート",
+          "ko": "다크 초콜릿",
+          "nl": "Donkerchocoladebruin",
+          "pt": "Chocolate-escuro",
+          "sv": "Mörk choklad",
+          "zh": "深棕色"
+        }
+      },
+      {
+        "code": "11801",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#7d6556ff"
+        ],
+        "names": {
+          "de": "Dunkelbraun",
+          "en": "Dark Brown",
+          "es": "Marrón oscuro",
+          "fr": "Marron foncé",
+          "hu": "Sötétbarna",
+          "it": "Marrone scuro",
+          "ja": "ダーク ブラウン",
+          "ko": "다크 브라운",
+          "nl": "Donkerbruin",
+          "pt": "Marrom-escuro",
+          "sv": "Mörkbrun",
+          "zh": "暗夜棕"
+        }
+      },
+      {
+        "code": "11803",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#ae835bff"
+        ],
+        "names": {
+          "de": "Karamell",
+          "en": "Caramel",
+          "es": "Caramelo",
+          "fr": "Caramel",
+          "hu": "Karamella",
+          "it": "Caramello",
+          "ja": "キャラメル",
+          "ko": "캐러멜",
+          "nl": "Karamel",
+          "pt": "Caramelo",
+          "sv": "Kola",
+          "zh": "沙棕色"
+        }
+      },
+      {
+        "code": "11401",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#e8dbb7ff"
+        ],
+        "names": {
+          "de": "Wüstenbraun",
+          "en": "Desert Tan",
+          "es": "Arena del desierto",
+          "fr": "Brun clair du désert",
+          "hu": "Sivatagi cser",
+          "it": "Sabbia",
+          "ja": "デザート タン",
+          "ko": "데저트 탄",
+          "nl": "Woestijnbruin",
+          "pt": "Desert Tan",
+          "sv": "Ökenbrun",
+          "zh": "沙漠黄"
+        }
+      },
+      {
+        "code": "11103",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#cbc6b8ff"
+        ],
+        "names": {
+          "de": "Knochenweiß",
+          "en": "Bone White",
+          "es": "Blanco hueso",
+          "fr": "Blanc os",
+          "hu": "Csontfehér",
+          "it": "Bianco osso",
+          "ja": "ボーン ホワイト",
+          "ko": "본 화이트",
+          "nl": "Beenwit",
+          "pt": "Bone White",
+          "sv": "Benvit",
+          "zh": "骨白"
+        }
+      },
+      {
+        "code": "11400",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#f7d959ff"
+        ],
+        "names": {
+          "de": "Zitronengelb",
+          "en": "Lemon Yellow",
+          "es": "Amarillo limón",
+          "fr": "Jaune citron",
+          "hu": "Citromsárga",
+          "it": "Giallo limone",
+          "ja": "レモン イエロー",
+          "ko": "레몬 옐로우",
+          "nl": "Citroengeel",
+          "pt": "Amarelo-limão",
+          "sv": "Citrongul",
+          "zh": "柠檬黄"
+        }
+      },
+      {
+        "code": "11501",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#68724dff"
+        ],
+        "names": {
+          "de": "Dunkelgrün",
+          "en": "Dark Green",
+          "es": "Verde oscuro",
+          "fr": "Vert foncé",
+          "hu": "Sötétzöld",
+          "it": "Verde scuro",
+          "ja": "ダーク グリーン",
+          "ko": "다크 그린",
+          "nl": "Donkergroen",
+          "pt": "Verde-escuro",
+          "sv": "Mörkgrön",
+          "zh": "暗夜绿"
+        }
+      },
+      {
+        "code": "11502",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#c2e189ff"
+        ],
+        "names": {
+          "de": "Apfelgrün",
+          "en": "Apple Green",
+          "es": "Verde manzana",
+          "fr": "Vert pomme",
+          "hu": "Almazöld",
+          "it": "Verde mela",
+          "ja": "アップル グリーン",
+          "ko": "애플 그린",
+          "nl": "Appelgroen",
+          "pt": "Maçã-Verde",
+          "sv": "Äppelgrön",
+          "zh": "果绿色"
+        }
+      },
+      {
+        "code": "11500",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#61c680ff"
+        ],
+        "names": {
+          "de": "Grasgrün",
+          "en": "Grass Green",
+          "es": "Verde hierba",
+          "fr": "Vert herbacé",
+          "hu": "Fűzöld",
+          "it": "Verde prato",
+          "ja": "グラス グリーン",
+          "ko": "그래스 그린",
+          "nl": "Grasgroen",
+          "pt": "Grama Verde",
+          "sv": "Gräsgrön",
+          "zh": "草绿"
+        }
+      },
+      {
+        "code": "11601",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#a3d8e1ff"
+        ],
+        "names": {
+          "de": "Eisblau",
+          "en": "Ice Blue",
+          "es": "Azul hielo",
+          "fr": "Bleu glacier",
+          "hu": "Jégkék",
+          "it": "Blu ghiaccio",
+          "ja": "アイス ブルー",
+          "ko": "아이스 블루",
+          "nl": "IJsblauw",
+          "pt": "Azul-gelo",
+          "sv": "Isblå",
+          "zh": "冰蓝"
+        }
+      },
+      {
+        "code": "11603",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#56b7e6ff"
+        ],
+        "names": {
+          "de": "Himmelblau",
+          "en": "Sky Blue",
+          "es": "Azul cielo",
+          "fr": "Bleu ciel",
+          "hu": "Égszínkék",
+          "it": "Azzurro cielo",
+          "ja": "スカイ ブルー",
+          "ko": "스카이 블루",
+          "nl": "Hemelsblauw",
+          "pt": "Azul-celeste",
+          "sv": "Himmelsblå",
+          "zh": "天蓝色"
+        }
+      },
+      {
+        "code": "11600",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#0078bfff"
+        ],
+        "names": {
+          "de": "Marineblau",
+          "en": "Marine Blue",
+          "es": "Azul marino",
+          "fr": "Bleu marine",
+          "hu": "Tengerkék",
+          "it": "Blu marino",
+          "ja": "マリン ブルー",
+          "ko": "마린 블루",
+          "nl": "Marineblauw",
+          "pt": "Azul-marinho",
+          "sv": "Marinblå",
+          "zh": "海蓝"
+        }
+      },
+      {
+        "code": "11102",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#9b9ea0ff"
+        ],
+        "names": {
+          "de": "Aschgrau",
+          "en": "Ash Gray",
+          "es": "Gris ceniza",
+          "fr": "Gris cendré",
+          "hu": "Hamuszürke",
+          "it": "Grigio cenere",
+          "ja": "アッシュ グレー",
+          "ko": "애쉬 그레이",
+          "nl": "Asgrijs",
+          "pt": "Ash Gray",
+          "sv": "Askgrå",
+          "zh": "岩石灰"
+        }
+      },
+      {
+        "code": "11602",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#042f56ff"
+        ],
+        "names": {
+          "de": "Dunkelblau",
+          "en": "Dark Blue",
+          "es": "Azul oscuro",
+          "fr": "Bleu foncé",
+          "hu": "Sötétkék",
+          "it": "Blu scuro",
+          "ja": "ダーク ブルー",
+          "ko": "다크 블루",
+          "nl": "Donkerblauw",
+          "pt": "Azul-escuro",
+          "sv": "Mörkblå",
+          "zh": "暗夜蓝"
+        }
+      },
+      {
+        "code": "11700",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#ae96d4ff"
+        ],
+        "names": {
+          "de": "Flieder-Violett",
+          "en": "Lilac Purple",
+          "es": "Púrpura lila",
+          "fr": "Violet lilas",
+          "hu": "Ibolya",
+          "it": "Lilla",
+          "ja": "ライラック パープル",
+          "ko": "라일락 퍼플",
+          "nl": "Lilapaars",
+          "pt": "Lilás Roxo",
+          "sv": "Syrenlila",
+          "zh": "丁香紫"
+        }
+      },
+      {
+        "code": "11201",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#e8afcfff"
+        ],
+        "names": {
+          "de": "Sakura-Pink",
+          "en": "Sakura Pink",
+          "es": "Rosa sakura",
+          "fr": "Rose sakura",
+          "hu": "Szakurarózsaszín",
+          "it": "Rosa sakura",
+          "ja": "サクラ ピンク",
+          "ko": "사쿠라 핑크",
+          "nl": "Sakura-roze",
+          "pt": "Sakura Rosa",
+          "sv": "Körsbärsrosa",
+          "zh": "樱花粉"
+        }
+      },
+      {
+        "code": "11204",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#950051ff"
+        ],
+        "names": {
+          "de": "Pflaume",
+          "en": "Plum",
+          "es": "Ciruela",
+          "fr": "Prune",
+          "hu": "Szilva",
+          "it": "Prugna",
+          "ja": "プラム",
+          "ko": "플럼",
+          "nl": "Pruim",
+          "pt": "Ameixa",
+          "sv": "Plommon",
+          "zh": "莓果紫"
+        }
+      },
+      {
+        "code": "11202",
+        "filamentType": "PLA Matte",
+        "colorType": "single",
+        "colors": [
+          "#bb3d43ff"
+        ],
+        "names": {
+          "de": "Dunkelrot",
+          "en": "Dark Red",
+          "es": "Rojo oscuro",
+          "fr": "Rouge foncé",
+          "hu": "Sötétvörös",
+          "it": "Rosso scuro",
+          "ja": "ダーク レッド",
+          "ko": "다크 레드",
+          "nl": "Donkerrood",
+          "pt": "Vermelho-escuro",
+          "sv": "Mörkröd",
+          "zh": "暗夜红"
+        }
+      }
+    ],
+    "GFA02": [
+      {
+        "code": "13800",
+        "filamentType": "PLA Metal",
+        "colorType": "single",
+        "colors": [
+          "#aa6443ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Copper Brown Metallic",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "咖啡金"
+        }
+      },
+      {
+        "code": "13400",
+        "filamentType": "PLA Metal",
+        "colorType": "single",
+        "colors": [
+          "#b39b84ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Iridium Gold Metallic",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "香槟金"
+        }
+      },
+      {
+        "code": "13100",
+        "filamentType": "PLA Metal",
+        "colorType": "single",
+        "colors": [
+          "#43403dff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Iron Gray Metallic",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "深空灰"
+        }
+      },
+      {
+        "code": "13500",
+        "filamentType": "PLA Metal",
+        "colorType": "single",
+        "colors": [
+          "#1d7c6aff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Oxide Green Metallic",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "极光绿"
+        }
+      },
+      {
+        "code": "13600",
+        "filamentType": "PLA Metal",
+        "colorType": "single",
+        "colors": [
+          "#39699eff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Cobalt Blue Metallic",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "典雅蓝"
+        }
+      }
+    ],
+    "GFA05": [
+      {
+        "code": "13105",
+        "filamentType": "PLA Silk",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "13300",
+        "filamentType": "PLA Silk",
+        "colorType": "single",
+        "colors": [
+          "#5e4b3cff"
+        ],
+        "names": {
+          "de": "Kupfer",
+          "en": "Copper",
+          "es": "Cobre",
+          "fr": "Cuivre",
+          "hu": "Réz",
+          "it": "Rame",
+          "ja": "カッパー",
+          "ko": "코퍼",
+          "nl": "Koperkleurig",
+          "pt": "Cobre",
+          "sv": "Koppar",
+          "zh": "铜色"
+        }
+      },
+      {
+        "code": "13401",
+        "filamentType": "PLA Silk",
+        "colorType": "single",
+        "colors": [
+          "#e5b03dff"
+        ],
+        "names": {
+          "de": "Gold",
+          "en": "Gold",
+          "es": "Dorado",
+          "fr": "Doré",
+          "hu": "Arany",
+          "it": "Oro",
+          "ja": "ゴールド",
+          "ko": "골드",
+          "nl": "Goud",
+          "pt": "Dourado",
+          "sv": "Guld",
+          "zh": "金色"
+        }
+      },
+      {
+        "code": "13104",
+        "filamentType": "PLA Silk",
+        "colorType": "single",
+        "colors": [
+          "#eaecebff"
+        ],
+        "names": {
+          "de": "Silber",
+          "en": "Silver",
+          "es": "Plateado",
+          "fr": "Argenté",
+          "hu": "Ezüst",
+          "it": "Argento",
+          "ja": "シルバー",
+          "ko": "실버",
+          "nl": "Zilver",
+          "pt": "Prateado",
+          "sv": "Silver",
+          "zh": "银色"
+        }
+      },
+      {
+        "code": "13502",
+        "filamentType": "PLA Silk",
+        "colorType": "single",
+        "colors": [
+          "#4ce4a0ff"
+        ],
+        "names": {
+          "de": "Grün",
+          "en": "Green",
+          "es": "Verde",
+          "fr": "Vert",
+          "hu": "Zöld",
+          "it": "Verde",
+          "ja": "グリーン",
+          "ko": "그린",
+          "nl": "Groen",
+          "pt": "Verde",
+          "sv": "Grön",
+          "zh": "绿色"
+        }
+      },
+      {
+        "code": "13601",
+        "filamentType": "PLA Silk",
+        "colorType": "single",
+        "colors": [
+          "#147bd1ff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "蓝色"
+        }
+      },
+      {
+        "code": "13701",
+        "filamentType": "PLA Silk",
+        "colorType": "single",
+        "colors": [
+          "#854ce4ff"
+        ],
+        "names": {
+          "de": "Lila",
+          "en": "Purple",
+          "es": "Púrpura",
+          "fr": "Violet",
+          "hu": "Lila",
+          "it": "Viola",
+          "ja": "パープル",
+          "ko": "퍼플",
+          "nl": "Paars",
+          "pt": "Roxo",
+          "sv": "Lila",
+          "zh": "紫色"
+        }
+      },
+      {
+        "code": "13202",
+        "filamentType": "PLA Silk",
+        "colorType": "single",
+        "colors": [
+          "#eeb1c1ff"
+        ],
+        "names": {
+          "de": "Pink",
+          "en": "Pink",
+          "es": "Rosa",
+          "fr": "Rose",
+          "hu": "Rózsaszín",
+          "it": "Rosa",
+          "ja": "ピンク",
+          "ko": "핑크",
+          "nl": "Roze",
+          "pt": "Rosa",
+          "sv": "Rosa",
+          "zh": "粉色"
+        }
+      },
+      {
+        "code": "13905",
+        "filamentType": "PLA Silk",
+        "colorType": "multi",
+        "colors": [
+          "#000000ff",
+          "#a34342ff"
+        ],
+        "names": {
+          "de": "Dunkler Samt (Schwarz-Rot)",
+          "en": "Velvet Eclipse (Black-Red)",
+          "es": "Eclipse de terciopelo (negro-rojo)",
+          "fr": "Éclipse de velours (Noir-Rouge)",
+          "hu": "Bársony naplemente (fekete-piros)",
+          "it": "Velvet Eclipse (nero/rosso)",
+          "ja": "ベルベット エクリプス (ブラック レッド)",
+          "ko": "벨벳 이클립스(블랙-레드)",
+          "nl": "Fluwelen zonsverduistering (zwart-rood)",
+          "pt": "Velvet Eclipse (Preto-Vermelho)",
+          "sv": "Sammetsglans (svart-röd)",
+          "zh": "灰烬红"
+        }
+      },
+      {
+        "code": "13916",
+        "filamentType": "PLA Silk",
+        "colorType": "multi",
+        "colors": [
+          "#000000ff",
+          "#00629bff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Phantom Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "幻影蓝"
+        }
+      },
+      {
+        "code": "13901",
+        "filamentType": "PLA Silk",
+        "colorType": "multi",
+        "colors": [
+          "#ff9425ff",
+          "#c16784ff"
+        ],
+        "names": {
+          "de": "Goldenes Rosa",
+          "en": "Gilded Rose",
+          "es": "Rosa dorado",
+          "fr": "Rose doré",
+          "hu": "Aranyozott rózsa",
+          "it": "Rosa con sfumature dorate",
+          "ja": "ギルディッド ローズ",
+          "ko": "길디드 로즈",
+          "nl": "Vergulde roos",
+          "pt": "Rosa Dourada",
+          "sv": "Gyllene ros",
+          "zh": "金粉双色"
+        }
+      },
+      {
+        "code": "13913",
+        "filamentType": "PLA Silk",
+        "colorType": "multi",
+        "colors": [
+          "#3a913fff",
+          "#720062ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Mystic Magenta",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "北极光"
+        }
+      },
+      {
+        "code": "13904",
+        "filamentType": "PLA Silk",
+        "colorType": "multi",
+        "colors": [
+          "#70c884ff",
+          "#418fdeff"
+        ],
+        "names": {
+          "de": "Hawaii-Blau",
+          "en": "Blue Hawaii",
+          "es": "Azul Hawái",
+          "fr": "Hawaï bleu",
+          "hu": "Kék Hawaii",
+          "it": "Blue Hawaii",
+          "ja": "ブルー ハワイ",
+          "ko": "블루 하와이",
+          "nl": "Blauw Hawaï",
+          "pt": "Blue Hawaii",
+          "sv": "Blå Hawaii",
+          "zh": "蓝绿双色"
+        }
+      },
+      {
+        "code": "13903",
+        "filamentType": "PLA Silk",
+        "colorType": "multi",
+        "colors": [
+          "#0047bbff",
+          "#bb22a3ff"
+        ],
+        "names": {
+          "de": "Neon City",
+          "en": "Neon City",
+          "es": "Ciudad de neón",
+          "fr": "Ville de Néon",
+          "hu": "Neonfény",
+          "it": "Neon City",
+          "ja": "ネオン シティ",
+          "ko": "네온 시티",
+          "nl": "Neonstad",
+          "pt": "Cidade Neon",
+          "sv": "Stadsljus",
+          "zh": "蓝粉双色"
+        }
+      },
+      {
+        "code": "13902",
+        "filamentType": "PLA Silk",
+        "colorType": "multi",
+        "colors": [
+          "#0047bbff",
+          "#7d1b49ff"
+        ],
+        "names": {
+          "de": "Mitternachtsglanz",
+          "en": "Midnight Blaze",
+          "es": "Resplandor de medianoche",
+          "fr": "Feu de minuit",
+          "hu": "Éjféli ragyogás",
+          "it": "Midnight Blaze",
+          "ja": "ミッドナイト ブレイズ",
+          "ko": "미드나이트 블레이즈",
+          "nl": "Middernachtblauw",
+          "pt": "Midnight Blaze",
+          "sv": "Midnattsflamma",
+          "zh": "蓝红双色"
+        }
+      },
+      {
+        "code": "13906",
+        "filamentType": "PLA Silk",
+        "colorType": "gradient",
+        "colors": [
+          "#00918bff",
+          "#f772a4ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "South Beach",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "马卡龙"
+        }
+      },
+      {
+        "code": "13909",
+        "filamentType": "PLA Silk",
+        "colorType": "gradient",
+        "colors": [
+          "#006ec9ff",
+          "#7f3696ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Aurora Purple",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "星云紫"
+        }
+      },
+      {
+        "code": "13912",
+        "filamentType": "PLA Silk",
+        "colorType": "gradient",
+        "colors": [
+          "#ec984cff",
+          "#6cd4bcff",
+          "#a66eb9ff",
+          "#d87694ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Dawn Radiance",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "浅彩虹"
+        }
+      }
+    ],
+    "GFA06": [
+      {
+        "code": "13109",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#c8c8c8ff"
+        ],
+        "names": {
+          "de": "Silber",
+          "en": "Silver",
+          "es": "Plateado",
+          "fr": "Argenté",
+          "hu": "Ezüst",
+          "it": "Argento",
+          "ja": "シルバー",
+          "ko": "실버",
+          "nl": "Zilver",
+          "pt": "Prateado",
+          "sv": "Silver",
+          "zh": "丝绸银"
+        }
+      },
+      {
+        "code": "13110",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "丝绸白"
+        }
+      },
+      {
+        "code": "13205",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#d02727ff"
+        ],
+        "names": {
+          "de": "Candy-Rot",
+          "en": "Candy Red",
+          "es": "Rojo caramelo",
+          "fr": "Rouge bonbon",
+          "hu": "Cukorkapiros",
+          "it": "Rosso caramella",
+          "ja": "キャンディ レッド",
+          "ko": "캔디 레드",
+          "nl": "Snoeprood",
+          "pt": "Candy Red",
+          "sv": "Godisröd",
+          "zh": "糖果红"
+        }
+      },
+      {
+        "code": "13206",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#ba9594ff"
+        ],
+        "names": {
+          "de": "Gold-Rosa",
+          "en": "Rose Gold",
+          "es": "Oro rosa",
+          "fr": "Doré rose",
+          "hu": "Rózsaarany",
+          "it": "Oro rosa",
+          "ja": "ローズ ゴールド",
+          "ko": "로즈 골드",
+          "nl": "Roségoud",
+          "pt": "Ouro Rosa",
+          "sv": "Rödguld",
+          "zh": "烟粉色"
+        }
+      },
+      {
+        "code": "13207",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#f7ada6ff"
+        ],
+        "names": {
+          "de": "Pink",
+          "en": "Pink",
+          "es": "Rosa",
+          "fr": "Rose",
+          "hu": "Rózsaszín",
+          "it": "Rosa",
+          "ja": "ピンク",
+          "ko": "핑크",
+          "nl": "Roze",
+          "pt": "Rosa",
+          "sv": "Rosa",
+          "zh": "丝绸粉"
+        }
+      },
+      {
+        "code": "13404",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#f3cfb2ff"
+        ],
+        "names": {
+          "de": "Champagner",
+          "en": "Champagne",
+          "es": "Champán",
+          "fr": "Champagne",
+          "hu": "Pezsgő",
+          "it": "Champagne",
+          "ja": "シャンパン",
+          "ko": "샴페인",
+          "nl": "Champagne",
+          "pt": "Champagne",
+          "sv": "Champagne",
+          "zh": "香槟色"
+        }
+      },
+      {
+        "code": "13405",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#f4a925ff"
+        ],
+        "names": {
+          "de": "Gold",
+          "en": "Gold",
+          "es": "Dorado",
+          "fr": "Doré",
+          "hu": "Arany",
+          "it": "Oro",
+          "ja": "ゴールド",
+          "ko": "골드",
+          "nl": "Goud",
+          "pt": "Dourado",
+          "sv": "Guld",
+          "zh": "丝绸金"
+        }
+      },
+      {
+        "code": "13506",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#018814ff"
+        ],
+        "names": {
+          "de": "Candy-Grün",
+          "en": "Candy Green",
+          "es": "Verde caramelo",
+          "fr": "Vert bonbon",
+          "hu": "Cukorkazöld",
+          "it": "Verde caramella",
+          "ja": "キャンディ グリーン",
+          "ko": "캔디 그린",
+          "nl": "Snoepgroen",
+          "pt": "Candy Green",
+          "sv": "Godisgrön",
+          "zh": "糖果绿"
+        }
+      },
+      {
+        "code": "13507",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#96dcb9ff"
+        ],
+        "names": {
+          "de": "Minze",
+          "en": "Mint",
+          "es": "Menta",
+          "fr": "Menthe",
+          "hu": "Menta",
+          "it": "Menta",
+          "ja": "ミント",
+          "ko": "민트",
+          "nl": "Munt",
+          "pt": "Menta",
+          "sv": "Mint",
+          "zh": "薄荷绿"
+        }
+      },
+      {
+        "code": "13604",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#008bdaff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "丝绸蓝"
+        }
+      },
+      {
+        "code": "13108",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#5f6367ff"
+        ],
+        "names": {
+          "de": "Titangrau",
+          "en": "Titan Gray",
+          "es": "Gris titán",
+          "fr": "Gris titane",
+          "hu": "Titánszürke",
+          "it": "Grigio titanio",
+          "ja": "チタン グレー",
+          "ko": "타이탄 그레이",
+          "nl": "Titaangrijs",
+          "pt": "Titan Gray",
+          "sv": "Titangrå",
+          "zh": "钛灰色"
+        }
+      },
+      {
+        "code": "13603",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#a8c6eeff"
+        ],
+        "names": {
+          "de": "Babyblau",
+          "en": "Baby Blue",
+          "es": "Azul bebé",
+          "fr": "Bleu layette",
+          "hu": "Babakék",
+          "it": "Blu-turchese chiaro",
+          "ja": "ベイビー ブルー",
+          "ko": "베이비 블루",
+          "nl": "Babyblauw",
+          "pt": "Azul-bebê",
+          "sv": "Babyblå",
+          "zh": "天空蓝"
+        }
+      },
+      {
+        "code": "13702",
+        "filamentType": "PLA Silk+",
+        "colorType": "single",
+        "colors": [
+          "#8671cbff"
+        ],
+        "names": {
+          "de": "Lila",
+          "en": "Purple",
+          "es": "Púrpura",
+          "fr": "Violet",
+          "hu": "Lila",
+          "it": "Viola",
+          "ja": "パープル",
+          "ko": "퍼플",
+          "nl": "Paars",
+          "pt": "Roxo",
+          "sv": "Lila",
+          "zh": "丝绸紫"
+        }
+      }
+    ],
+    "GFA07": [
+      {
+        "code": "13201",
+        "filamentType": "PLA Marble",
+        "colorType": "single",
+        "colors": [
+          "#ad4e38ff"
+        ],
+        "names": {
+          "de": "Granitrot",
+          "en": "Red Granite",
+          "es": "Granate rojo",
+          "fr": "Granit rouge",
+          "hu": "Vörös gránit",
+          "it": "Rosso granito",
+          "ja": "レッド グラナイト",
+          "ko": "레드 그래나이트",
+          "nl": "Rood graniet",
+          "pt": "Granito Vermelho",
+          "sv": "Röd granit",
+          "zh": "砖红"
+        }
+      },
+      {
+        "code": "13103",
+        "filamentType": "PLA Marble",
+        "colorType": "single",
+        "colors": [
+          "#f7f3f0ff"
+        ],
+        "names": {
+          "de": "Weißer Marmor",
+          "en": "White Marble",
+          "es": "Mármol blanco",
+          "fr": "Marbre blanc",
+          "hu": "Fehér márvány",
+          "it": "Marmo bianco",
+          "ja": "ホワイト マーブル",
+          "ko": "화이트 마블",
+          "nl": "Wit marmer",
+          "pt": "Mármore Branco",
+          "sv": "Vit marmor",
+          "zh": "大理石"
+        }
+      }
+    ],
+    "GFA08": [
+      {
+        "code": "13101",
+        "filamentType": "PLA Sparkle",
+        "colorType": "single",
+        "colors": [
+          "#2d2b28ff"
+        ],
+        "names": {
+          "de": "Glitzerndes Onyx-Schwarz",
+          "en": "Onyx Black Sparkle",
+          "es": "Negro ónix brillante",
+          "fr": "Onyx noir scintillant",
+          "hu": "Csillámló ónixfekete",
+          "it": "Nero onice con brillantini",
+          "ja": "オニキス ブラック スパークル",
+          "ko": "오닉스 블랙 스파클",
+          "nl": "Sprankelend onyxzwart",
+          "pt": "Onyx Black Sparkle",
+          "sv": "Onyxsvart glans",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "13402",
+        "filamentType": "PLA Sparkle",
+        "colorType": "single",
+        "colors": [
+          "#cea629ff"
+        ],
+        "names": {
+          "de": "Klassisches Glitzer-Gold",
+          "en": "Classic Gold Sparkle",
+          "es": "Dorado clásico brillante",
+          "fr": "Doré classique scintillant",
+          "hu": "Klasszikus csillogó arany",
+          "it": "Oro con brillantini",
+          "ja": "クラシック ゴールド スパークル",
+          "ko": "클래식 골드 스파클",
+          "nl": "Sprankelend klassiek goud",
+          "pt": "Classic Gold Sparkle",
+          "sv": "Klassisk guld glans",
+          "zh": "金色"
+        }
+      },
+      {
+        "code": "13102",
+        "filamentType": "PLA Sparkle",
+        "colorType": "single",
+        "colors": [
+          "#8e9089ff"
+        ],
+        "names": {
+          "de": "Glitzerndes Schiefergrau",
+          "en": "Slate Gray Sparkle",
+          "es": "Gris pizarra brillante",
+          "fr": "Gris ardoise scintillant",
+          "hu": "Csillámló palaszürke",
+          "it": "Grigio ardesia con brillantini",
+          "ja": "スレート グレース パークル",
+          "ko": "슬레이트 그레이 스파클",
+          "nl": "Sprankelend leigrijs",
+          "pt": "Slate Gray Sparkle",
+          "sv": "Granitgrå glans",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "13501",
+        "filamentType": "PLA Sparkle",
+        "colorType": "single",
+        "colors": [
+          "#3f5443ff"
+        ],
+        "names": {
+          "de": "Glitzerndes Alpengrün",
+          "en": "Alpine Green Sparkle",
+          "es": "Verde alpino brillante",
+          "fr": "Vert alpin scintillant",
+          "hu": "Alpesi csillogó zöld",
+          "it": "Verde alpino con brillantini",
+          "ja": "アルパイン グリーン スパークル",
+          "ko": "알파인 그린 스파클",
+          "nl": "Sprankelend alpengroen",
+          "pt": "Alpine Green Sparkle",
+          "sv": "Alpingrön glans",
+          "zh": "绿色"
+        }
+      },
+      {
+        "code": "13700",
+        "filamentType": "PLA Sparkle",
+        "colorType": "single",
+        "colors": [
+          "#483d8bff"
+        ],
+        "names": {
+          "de": "Glitzerndes Königslila",
+          "en": "Royal Purple Sparkle",
+          "es": "Púrpura real brillante",
+          "fr": "Violet royal scintillant",
+          "hu": "Csillámló királyi lila",
+          "it": "Viola reale con brillantini",
+          "ja": "ロイヤル パープル スパークル",
+          "ko": "로얄 퍼플 스파클",
+          "nl": "Sprankelend koningspaars",
+          "pt": "Royal Purple Sparkle",
+          "sv": "Kungslila glans",
+          "zh": "深蓝"
+        }
+      },
+      {
+        "code": "13200",
+        "filamentType": "PLA Sparkle",
+        "colorType": "single",
+        "colors": [
+          "#792b36ff"
+        ],
+        "names": {
+          "de": "Glitzerndes Karminrot",
+          "en": "Crimson Red Sparkle",
+          "es": "Rojo carmesí brillante",
+          "fr": "Pourpre scintillant",
+          "hu": "Csillámló bíborvörös",
+          "it": "Rosso cremisi con brillantini",
+          "ja": "クリムゾン レッド スパークル",
+          "ko": "크림슨 레드 스파클",
+          "nl": "Sprankelend karmozijnrood",
+          "pt": "Crimson Red Sparkle",
+          "sv": "Mörkröd glans",
+          "zh": "红色"
+        }
+      }
+    ],
+    "GFA09": [
+      {
+        "code": "12200",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#dd3c22ff"
+        ],
+        "names": {
+          "de": "Zinnoberrot",
+          "en": "Vermilion Red",
+          "es": "Rojo bermellón",
+          "fr": "Rouge vermillon",
+          "hu": "Cinóbervörös",
+          "it": "Rosso vermiglio",
+          "ja": "バーミリオン レッド",
+          "ko": "버밀리언 레드",
+          "nl": "Vermiljoenrood",
+          "pt": "Vermelho Vermilion",
+          "sv": "Vermilionröd",
+          "zh": "朱砂红"
+        }
+      },
+      {
+        "code": "12300",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#ff7f41ff"
+        ],
+        "names": {
+          "de": "Orange",
+          "en": "Orange",
+          "es": "Naranja",
+          "fr": "Orange",
+          "hu": "Narancssárga",
+          "it": "Arancione",
+          "ja": "オレンジ",
+          "ko": "오렌지",
+          "nl": "Oranje",
+          "pt": "Laranja",
+          "sv": "Orange",
+          "zh": "橙色"
+        }
+      },
+      {
+        "code": "12100",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#f9f7f4ff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "12400",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#fedb00ff"
+        ],
+        "names": {
+          "de": "Gelb",
+          "en": "Yellow",
+          "es": "Amarillo",
+          "fr": "Jaune",
+          "hu": "Sárga",
+          "it": "Giallo",
+          "ja": "イエロー",
+          "ko": "옐로우",
+          "nl": "Geel",
+          "pt": "Amarelo",
+          "sv": "Gul",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "12500",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#00482bff"
+        ],
+        "names": {
+          "de": "Tannengrün",
+          "en": "Pine Green",
+          "es": "Verde pino",
+          "fr": "Vert pin",
+          "hu": "Fenyőzöld",
+          "it": "Verde pino",
+          "ja": "パイン グリーン",
+          "ko": "파인 그린",
+          "nl": "Dennengroen",
+          "pt": "Pinho Verde",
+          "sv": "Pinjegrön",
+          "zh": "松绿"
+        }
+      },
+      {
+        "code": "12103",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#898d8dff"
+        ],
+        "names": {
+          "de": "Silber",
+          "en": "Silver",
+          "es": "Plateado",
+          "fr": "Argenté",
+          "hu": "Ezüst",
+          "it": "Argento",
+          "ja": "シルバー",
+          "ko": "실버",
+          "nl": "Zilver",
+          "pt": "Prateado",
+          "sv": "Silver",
+          "zh": "银色"
+        }
+      },
+      {
+        "code": "12600",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#0085adff"
+        ],
+        "names": {
+          "de": "Hellblau",
+          "en": "Light Blue",
+          "es": "Azul claro",
+          "fr": "Bleu clair",
+          "hu": "Világoskék",
+          "it": "Azzurro chiaro",
+          "ja": "ライト ブルー",
+          "ko": "라이트 블루",
+          "nl": "Lichtblauw",
+          "pt": "Azul-claro",
+          "sv": "Ljusblå",
+          "zh": "浅蓝"
+        }
+      },
+      {
+        "code": "12101",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#25282aff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "12102",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#515a6cff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "12700",
+        "filamentType": "PLA Tough",
+        "colorType": "single",
+        "colors": [
+          "#6667abff"
+        ],
+        "names": {
+          "de": "Lavendelblau",
+          "en": "Lavender Blue",
+          "es": "Azul lavanda",
+          "fr": "Bleu lavande",
+          "hu": "Levendulakék",
+          "it": "Blu lavanda",
+          "ja": "ラベンダー ブルー",
+          "ko": "라벤더 블루",
+          "nl": "Lavendelblauw",
+          "pt": "Azul-lavanda",
+          "sv": "Lavendelblå",
+          "zh": "薰衣草紫"
+        }
+      }
+    ],
+    "GFA10": [
+      {
+        "code": "12104",
+        "filamentType": "PLA Tough+",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Black",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "12107",
+        "filamentType": "PLA Tough+",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "",
+          "en": "White",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "12301",
+        "filamentType": "PLA Tough+",
+        "colorType": "single",
+        "colors": [
+          "#dc3a27ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Orange",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "橙色"
+        }
+      },
+      {
+        "code": "12401",
+        "filamentType": "PLA Tough+",
+        "colorType": "single",
+        "colors": [
+          "#f4d53fff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Yellow",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "亮黄色"
+        }
+      },
+      {
+        "code": "12105",
+        "filamentType": "PLA Tough+",
+        "colorType": "single",
+        "colors": [
+          "#afb1aeff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Gray",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "浅灰色"
+        }
+      },
+      {
+        "code": "12601",
+        "filamentType": "PLA Tough+",
+        "colorType": "single",
+        "colors": [
+          "#009bd8ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Cyan",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "天蓝色"
+        }
+      },
+      {
+        "code": "12106",
+        "filamentType": "PLA Tough+",
+        "colorType": "single",
+        "colors": [
+          "#959698ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Silver",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "银色"
+        }
+      }
+    ],
+    "GFA11": [
+      {
+        "code": "14103",
+        "filamentType": "PLA Aero",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "14102",
+        "filamentType": "PLA Aero",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "14104",
+        "filamentType": "PLA Aero",
+        "colorType": "single",
+        "colors": [
+          "#cdcecaff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      }
+    ],
+    "GFA12": [
+      {
+        "code": "15300",
+        "filamentType": "PLA Glow",
+        "colorType": "single",
+        "colors": [
+          "#ff9d5bff"
+        ],
+        "names": {
+          "de": "Leuchtend-Orange",
+          "en": "Glow Orange",
+          "es": "Naranja brillante",
+          "fr": "Orange éclatant",
+          "hu": "Ragyogó narancssárga",
+          "it": "Arancione fosforescente",
+          "ja": "グロー オレンジ",
+          "ko": "글로우 오렌지",
+          "nl": "Oranje gloed",
+          "pt": "Brilho Laranja",
+          "sv": "Orange glöd",
+          "zh": "夜光橙"
+        }
+      },
+      {
+        "code": "15400",
+        "filamentType": "PLA Glow",
+        "colorType": "single",
+        "colors": [
+          "#f8ff80ff"
+        ],
+        "names": {
+          "de": "Leuchtend-Gelb",
+          "en": "Glow Yellow",
+          "es": "Amarillo brillante",
+          "fr": "Jaune éclatant",
+          "hu": "Ragyogó sárga",
+          "it": "Giallo fosforescente",
+          "ja": "グロー イエロー",
+          "ko": "글로우 옐로우",
+          "nl": "Gele gloed",
+          "pt": "Amarelo Brilhante",
+          "sv": "Gul glöd",
+          "zh": "夜光黄"
+        }
+      },
+      {
+        "code": "15500",
+        "filamentType": "PLA Glow",
+        "colorType": "single",
+        "colors": [
+          "#a1ffacff"
+        ],
+        "names": {
+          "de": "Leuchtend-Grün",
+          "en": "Glow Green",
+          "es": "Verde brillante",
+          "fr": "Vert éclatant",
+          "hu": "Ragyogó zöld",
+          "it": "Verde fosforescente",
+          "ja": "グロー グリーン",
+          "ko": "글로우 그린",
+          "nl": "Groene gloed",
+          "pt": "Brilho Verde",
+          "sv": "Grön glöd",
+          "zh": "夜光绿"
+        }
+      },
+      {
+        "code": "15600",
+        "filamentType": "PLA Glow",
+        "colorType": "single",
+        "colors": [
+          "#7ac0e9ff"
+        ],
+        "names": {
+          "de": "Leuchtend-Blau",
+          "en": "Glow Blue",
+          "es": "Azul brillante",
+          "fr": "Bleu éclatant",
+          "hu": "Ragyogó kék",
+          "it": "Blu fosforescente",
+          "ja": "グロー ブルー",
+          "ko": "글로우 블루",
+          "nl": "Blauwe gloed",
+          "pt": "Brilho Azul",
+          "sv": "Blå glöd",
+          "zh": "夜光蓝"
+        }
+      },
+      {
+        "code": "15200",
+        "filamentType": "PLA Glow",
+        "colorType": "single",
+        "colors": [
+          "#f17b8fff"
+        ],
+        "names": {
+          "de": "Leuchtend-Pink",
+          "en": "Glow Pink",
+          "es": "Rosa brillante",
+          "fr": "Rose éclatant",
+          "hu": "Ragyogó rózsaszín",
+          "it": "Rosa fosforescente",
+          "ja": "グロー ピンク",
+          "ko": "글로우 핑크",
+          "nl": "Roze gloed",
+          "pt": "Rosa Brilhante",
+          "sv": "Rosa glöd",
+          "zh": "夜光粉"
+        }
+      }
+    ],
+    "GFA13": [
+      {
+        "code": "15100",
+        "filamentType": "PLA Dynamic",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "UV-Farbwechsel – Weiß nach Koralle",
+          "en": "UV Color Changing - White to Coral",
+          "es": "De blanco a coral (Cambia con los rayos UV)",
+          "fr": "Changement de couleur UV - Blanc à corail",
+          "hu": "UV-színváltó – fehérről korallra",
+          "it": "Cambia colore con l'esposizione ai raggi UV - Da bianco a corallo",
+          "ja": "UV カラー チェンジ - ホワイトからコーラル",
+          "ko": "UV 컬러 변경 - 화이트에서 코랄로",
+          "nl": "UV-kleurverandering: wit naar koraal",
+          "pt": "Mudança de cor UV — Branco para coral",
+          "sv": "UV-toning - vit till korall",
+          "zh": "光变-白变粉"
+        }
+      }
+    ],
+    "GFA15": [
+      {
+        "code": "13203",
+        "filamentType": "PLA Galaxy",
+        "colorType": "single",
+        "colors": [
+          "#684a43ff"
+        ],
+        "names": {
+          "de": "Braun",
+          "en": "Brown",
+          "es": "Marrón",
+          "fr": "Marron",
+          "hu": "Barna",
+          "it": "Marrone",
+          "ja": "ブラウン",
+          "ko": "브라운",
+          "nl": "Bruin",
+          "pt": "Marrom",
+          "sv": "Brun",
+          "zh": "星河棕"
+        }
+      },
+      {
+        "code": "13503",
+        "filamentType": "PLA Galaxy",
+        "colorType": "single",
+        "colors": [
+          "#3b665eff"
+        ],
+        "names": {
+          "de": "Grün",
+          "en": "Green",
+          "es": "Verde",
+          "fr": "Vert",
+          "hu": "Zöld",
+          "it": "Verde",
+          "ja": "グリーン",
+          "ko": "그린",
+          "nl": "Groen",
+          "pt": "Verde",
+          "sv": "Grön",
+          "zh": "星河绿"
+        }
+      },
+      {
+        "code": "13504",
+        "filamentType": "PLA Galaxy",
+        "colorType": "single",
+        "colors": [
+          "#424379ff"
+        ],
+        "names": {
+          "de": "Nebel",
+          "en": "Nebulae",
+          "es": "Nebulosa",
+          "fr": "Nébuleuse",
+          "hu": "Űrbéli ködök",
+          "it": "Nebula",
+          "ja": "ネビュリー",
+          "ko": "네뷸라",
+          "nl": "Nevelig",
+          "pt": "Nebulae",
+          "sv": "Nebulosor",
+          "zh": "星云色"
+        }
+      },
+      {
+        "code": "13602",
+        "filamentType": "PLA Galaxy",
+        "colorType": "single",
+        "colors": [
+          "#594177ff"
+        ],
+        "names": {
+          "de": "Lila",
+          "en": "Purple",
+          "es": "Púrpura",
+          "fr": "Violet",
+          "hu": "Lila",
+          "it": "Viola",
+          "ja": "パープル",
+          "ko": "퍼플",
+          "nl": "Paars",
+          "pt": "Roxo",
+          "sv": "Lila",
+          "zh": "星河紫"
+        }
+      }
+    ],
+    "GFA16": [
+      {
+        "code": "13204",
+        "filamentType": "PLA Wood",
+        "colorType": "single",
+        "colors": [
+          "#4c241cff"
+        ],
+        "names": {
+          "de": "Rosenholz",
+          "en": "Rosewood",
+          "es": "Palo de rosa",
+          "fr": "Palissandre",
+          "hu": "Rózsafa",
+          "it": "Palissandro",
+          "ja": "ローズウッド",
+          "ko": "로즈우드",
+          "nl": "Rozenhout",
+          "pt": "Jacarandá",
+          "sv": "Rosenträ",
+          "zh": "红木"
+        }
+      },
+      {
+        "code": "13403",
+        "filamentType": "PLA Wood",
+        "colorType": "single",
+        "colors": [
+          "#c98935ff"
+        ],
+        "names": {
+          "de": "Ockergelb",
+          "en": "Ochre Yellow",
+          "es": "Amarillo ocre",
+          "fr": "Jaune ocre",
+          "hu": "Okkersárga",
+          "it": "Giallo ocra",
+          "ja": "オーカー イエロー",
+          "ko": "오커 옐로우",
+          "nl": "Okergeel",
+          "pt": "Amarelo-ocre",
+          "sv": "Ockragul",
+          "zh": "赭石黄"
+        }
+      },
+      {
+        "code": "13801",
+        "filamentType": "PLA Wood",
+        "colorType": "single",
+        "colors": [
+          "#995f11ff"
+        ],
+        "names": {
+          "de": "Lehmbraun",
+          "en": "Clay Brown",
+          "es": "Marrón arcilla",
+          "fr": "Marron argile",
+          "hu": "Agyagbarna",
+          "it": "Marrone argilla",
+          "ja": "クレイ ブラウン",
+          "ko": "클레이 브라운",
+          "nl": "Modderbruin",
+          "pt": "Clay Brown",
+          "sv": "Lerbrun",
+          "zh": "陶土褐"
+        }
+      },
+      {
+        "code": "13107",
+        "filamentType": "PLA Wood",
+        "colorType": "single",
+        "colors": [
+          "#4f3f24ff"
+        ],
+        "names": {
+          "de": "Schwarze Walnuss",
+          "en": "Black Walnut",
+          "es": "Nogal negro",
+          "fr": "Noyer noir",
+          "hu": "Fekete dió",
+          "it": "Noce nero",
+          "ja": "ブラック ウォールナット",
+          "ko": "블랙 월넛",
+          "nl": "Walnootzwart",
+          "pt": "Noz preta",
+          "sv": "Svart valnöt",
+          "zh": "黑胡桃"
+        }
+      },
+      {
+        "code": "13505",
+        "filamentType": "PLA Wood",
+        "colorType": "single",
+        "colors": [
+          "#918669ff"
+        ],
+        "names": {
+          "de": "Klassische Birke",
+          "en": "Classic Birch",
+          "es": "Abedul clásico",
+          "fr": "Bouleau classique",
+          "hu": "Klasszikus nyírfa",
+          "it": "Betulla",
+          "ja": "クラシック バーチ",
+          "ko": "클래식 버치",
+          "nl": "Klassieke berk",
+          "pt": "Classic Birch",
+          "sv": "Klassisk björk",
+          "zh": "经典桦木"
+        }
+      },
+      {
+        "code": "13106",
+        "filamentType": "PLA Wood",
+        "colorType": "single",
+        "colors": [
+          "#d6cca3ff"
+        ],
+        "names": {
+          "de": "Weiße Eiche",
+          "en": "White Oak",
+          "es": "Roble blanco",
+          "fr": "Chêne blanc",
+          "hu": "Fehér tölgy",
+          "it": "Rovere bianco",
+          "ja": "ホワイト オーク",
+          "ko": "화이트 오크",
+          "nl": "Wit eiken",
+          "pt": "Carvalho Branco",
+          "sv": "Vit ek",
+          "zh": "白橡木"
+        }
+      }
+    ],
+    "GFA17": [
+      {
+        "code": "13301",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#f74e0280"
+        ],
+        "names": {
+          "de": "",
+          "en": "Orange",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "透明橙"
+        }
+      },
+      {
+        "code": "13410",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#f5dbab80"
+        ],
+        "names": {
+          "de": "",
+          "en": "Mellow Yellow",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黄水晶"
+        }
+      },
+      {
+        "code": "13510",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#96d8af80"
+        ],
+        "names": {
+          "de": "",
+          "en": "Light Jade",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "浅青玉"
+        }
+      },
+      {
+        "code": "13612",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#009fa180"
+        ],
+        "names": {
+          "de": "",
+          "en": "Teal",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "蓝绿色"
+        }
+      },
+      {
+        "code": "13610",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#b8cde980"
+        ],
+        "names": {
+          "de": "",
+          "en": "Ice Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "冰蓝"
+        }
+      },
+      {
+        "code": "13611",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#0047bb80"
+        ],
+        "names": {
+          "de": "",
+          "en": "Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "透明蓝"
+        }
+      },
+      {
+        "code": "13711",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#b8acd680"
+        ],
+        "names": {
+          "de": "",
+          "en": "Lavender",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "紫罗兰"
+        }
+      },
+      {
+        "code": "13710",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#8344b080"
+        ],
+        "names": {
+          "de": "",
+          "en": "Purple",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "透明紫"
+        }
+      },
+      {
+        "code": "13211",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#f5b6cd80"
+        ],
+        "names": {
+          "de": "",
+          "en": "Cherry Pink",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "果冻粉"
+        }
+      },
+      {
+        "code": "13210",
+        "filamentType": "PLA Translucent",
+        "colorType": "single",
+        "colors": [
+          "#b5001180"
+        ],
+        "names": {
+          "de": "",
+          "en": "Red",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "透明红"
+        }
+      }
+    ],
+    "GFA18": [
+      {
+        "code": "16100",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Black",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "16103",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "",
+          "en": "White",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "16700",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#ecc3b2ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Matte Beige",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "浅肤色"
+        }
+      },
+      {
+        "code": "16301",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#ff671fff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Orange",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "橙色"
+        }
+      },
+      {
+        "code": "16800",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#745335ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Cocoa Brown",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "棕色"
+        }
+      },
+      {
+        "code": "16401",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#ffb549ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Sunflower Yellow",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "橙黄色"
+        }
+      },
+      {
+        "code": "16400",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#efe255ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Yellow",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "16501",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#00bb31ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Green",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "绿色"
+        }
+      },
+      {
+        "code": "16101",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#999d9dff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "16600",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#4dafdaff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Cyan",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "天蓝色"
+        }
+      },
+      {
+        "code": "16601",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#004ea8ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "蓝色"
+        }
+      },
+      {
+        "code": "16102",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#8c8b8cff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Dark Gray",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "深灰"
+        }
+      },
+      {
+        "code": "16200",
+        "filamentType": "PLA Lite",
+        "colorType": "single",
+        "colors": [
+          "#c6001aff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Red",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "深红色"
+        }
+      }
+    ],
+    "GFA19": [
+      {
+        "code": "17101",
+        "filamentType": "PLA Pure",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Absolute Black",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "纯净黑"
+        }
+      },
+      {
+        "code": "17100",
+        "filamentType": "PLA Pure",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Pure White",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "纯净白"
+        }
+      },
+      {
+        "code": "17300",
+        "filamentType": "PLA Pure",
+        "colorType": "single",
+        "colors": [
+          "#ffb673ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Apricot",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "杏子黄"
+        }
+      },
+      {
+        "code": "17600",
+        "filamentType": "PLA Pure",
+        "colorType": "single",
+        "colors": [
+          "#a4dbe8ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Baby Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "雪山蓝"
+        }
+      },
+      {
+        "code": "17200",
+        "filamentType": "PLA Pure",
+        "colorType": "single",
+        "colors": [
+          "#f7ced7ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Milky Pink",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "水玉粉"
+        }
+      }
+    ],
+    "GFA50": [
+      {
+        "code": "14100",
+        "filamentType": "PLA-CF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "14500",
+        "filamentType": "PLA-CF",
+        "colorType": "single",
+        "colors": [
+          "#5c9748ff"
+        ],
+        "names": {
+          "de": "Matcha-Grün",
+          "en": "Matcha Green",
+          "es": "Verde matcha",
+          "fr": "Vert matcha",
+          "hu": "Matchazöld",
+          "it": "Verde matcha",
+          "ja": "抹茶グリーン",
+          "ko": "마차 그린",
+          "nl": "Matchagroen",
+          "pt": "Matcha Green",
+          "sv": "Matchagrön",
+          "zh": "抹茶绿"
+        }
+      },
+      {
+        "code": "14101",
+        "filamentType": "PLA-CF",
+        "colorType": "single",
+        "colors": [
+          "#4d5054ff"
+        ],
+        "names": {
+          "de": "Lava-Grau",
+          "en": "Lava Gray",
+          "es": "Gris lava",
+          "fr": "Gris lave",
+          "hu": "Lávaszürke",
+          "it": "Grigio lava",
+          "ja": "ラバ グレー",
+          "ko": "라바 그레이",
+          "nl": "Lavagrijs",
+          "pt": "Lava Cinza",
+          "sv": "Lavagrå",
+          "zh": "熔岩灰"
+        }
+      },
+      {
+        "code": "14600",
+        "filamentType": "PLA-CF",
+        "colorType": "single",
+        "colors": [
+          "#6e88bcff"
+        ],
+        "names": {
+          "de": "Jeansblau",
+          "en": "Jeans Blue",
+          "es": "Azul vaquero",
+          "fr": "Jean bleu",
+          "hu": "Farmerkék",
+          "it": "Blu jeans",
+          "ja": "ジーンズ ブルー",
+          "ko": "진 블루",
+          "nl": "Jeansblauw",
+          "pt": "Jeans Azul",
+          "sv": "Jeansblå",
+          "zh": "牛仔蓝"
+        }
+      },
+      {
+        "code": "14601",
+        "filamentType": "PLA-CF",
+        "colorType": "single",
+        "colors": [
+          "#2842adff"
+        ],
+        "names": {
+          "de": "Königsblau",
+          "en": "Royal Blue",
+          "es": "Azul real",
+          "fr": "Bleu royal",
+          "hu": "Királykék",
+          "it": "Blu royal",
+          "ja": "ロイヤル ブルー",
+          "ko": "로얄 블루",
+          "nl": "Koningsblauw",
+          "pt": "Azul Royal",
+          "sv": "Kungsblå",
+          "zh": "皇家蓝"
+        }
+      },
+      {
+        "code": "14700",
+        "filamentType": "PLA-CF",
+        "colorType": "single",
+        "colors": [
+          "#69398eff"
+        ],
+        "names": {
+          "de": "Iris-Violett",
+          "en": "Iris Purple",
+          "es": "Púrpura iris",
+          "fr": "Violet iris",
+          "hu": "Íriszlila",
+          "it": "Viola iris",
+          "ja": "アイリス パープル",
+          "ko": "아이리스 퍼플",
+          "nl": "Irispaars",
+          "pt": "Íris Roxa",
+          "sv": "Irislila",
+          "zh": "鸢尾花紫"
+        }
+      },
+      {
+        "code": "14200",
+        "filamentType": "PLA-CF",
+        "colorType": "single",
+        "colors": [
+          "#951e23ff"
+        ],
+        "names": {
+          "de": "Burgunderrot",
+          "en": "Burgundy Red",
+          "es": "Rojo burdeos",
+          "fr": "Rouge bordeaux",
+          "hu": "Bordó-vörös",
+          "it": "Rosso borgogna",
+          "ja": "バーガンディ レッド",
+          "ko": "버건디 레드",
+          "nl": "Wijnrood",
+          "pt": "Burgundy Red",
+          "sv": "Vinröd",
+          "zh": "勃艮第红"
+        }
+      }
+    ],
+    "GFB00": [
+      {
+        "code": "40101",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "40100",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "40300",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#ff6a13ff"
+        ],
+        "names": {
+          "de": "Orange",
+          "en": "Orange",
+          "es": "Naranja",
+          "fr": "Orange",
+          "hu": "Narancssárga",
+          "it": "Arancione",
+          "ja": "オレンジ",
+          "ko": "오렌지",
+          "nl": "Oranje",
+          "pt": "Laranja",
+          "sv": "Orange",
+          "zh": "橙色"
+        }
+      },
+      {
+        "code": "40402",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#ffc72cff"
+        ],
+        "names": {
+          "de": "Mandarinengelb",
+          "en": "Tangerine Yellow",
+          "es": "Amarillo mandarina",
+          "fr": "Jaune mandarine",
+          "hu": "Tangerin",
+          "it": "Giallo tangerine",
+          "ja": "タンジェリン イエロー",
+          "ko": "탠저린 옐로우",
+          "nl": "Feloranjegeel",
+          "pt": "Amarelo Tangerina",
+          "sv": "Mandaringul",
+          "zh": "橘黄"
+        }
+      },
+      {
+        "code": "40401",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#dfd1a7ff"
+        ],
+        "names": {
+          "de": "Beige",
+          "en": "Beige",
+          "es": "Beis",
+          "fr": "Beige",
+          "hu": "Bézs",
+          "it": "Beige",
+          "ja": "ベージュ",
+          "ko": "베이지",
+          "nl": "Beige",
+          "pt": "Bege",
+          "sv": "Beige",
+          "zh": "卡其色"
+        }
+      },
+      {
+        "code": "40400",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#fce900ff"
+        ],
+        "names": {
+          "de": "Gelb",
+          "en": "Yellow",
+          "es": "Amarillo",
+          "fr": "Jaune",
+          "hu": "Sárga",
+          "it": "Giallo",
+          "ja": "イエロー",
+          "ko": "옐로우",
+          "nl": "Geel",
+          "pt": "Amarelo",
+          "sv": "Gul",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "40502",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#789d4aff"
+        ],
+        "names": {
+          "de": "Olive",
+          "en": "Olive",
+          "es": "Oliva",
+          "fr": "Olive",
+          "hu": "Olivazöld",
+          "it": "Oliva",
+          "ja": "オリーブ",
+          "ko": "올리브",
+          "nl": "Olijf",
+          "pt": "Olive",
+          "sv": "Oliv",
+          "zh": "橄榄绿"
+        }
+      },
+      {
+        "code": "40500",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#00ae42ff"
+        ],
+        "names": {
+          "de": "Bambusgrün",
+          "en": "Bambu Green",
+          "es": "Verde bambú",
+          "fr": "Vert bambou",
+          "hu": "Bambu-zöld",
+          "it": "Verde bambù",
+          "ja": "バンブー グリーン",
+          "ko": "뱀부 그린",
+          "nl": "Bamboegroen",
+          "pt": "Verde-bambu",
+          "sv": "Bambugrön",
+          "zh": "拓竹绿"
+        }
+      },
+      {
+        "code": "40501",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#7ae1bfff"
+        ],
+        "names": {
+          "de": "Minze",
+          "en": "Mint",
+          "es": "Menta",
+          "fr": "Menthe",
+          "hu": "Menta",
+          "it": "Menta",
+          "ja": "ミント",
+          "ko": "민트",
+          "nl": "Munt",
+          "pt": "Menta",
+          "sv": "Mint",
+          "zh": "青色"
+        }
+      },
+      {
+        "code": "40601",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#489fdfff"
+        ],
+        "names": {
+          "de": "Azurblau",
+          "en": "Azure",
+          "es": "Azul celeste",
+          "fr": "Bleu azur",
+          "hu": "Azúr",
+          "it": "Azzurro",
+          "ja": "アズール",
+          "ko": "애저",
+          "nl": "Azuurblauw",
+          "pt": "Azure",
+          "sv": "Azurblå",
+          "zh": "天蓝色"
+        }
+      },
+      {
+        "code": "40102",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#87909aff"
+        ],
+        "names": {
+          "de": "Silber",
+          "en": "Silver",
+          "es": "Plateado",
+          "fr": "Argenté",
+          "hu": "Ezüst",
+          "it": "Argento",
+          "ja": "シルバー",
+          "ko": "실버",
+          "nl": "Zilver",
+          "pt": "Prateado",
+          "sv": "Silver",
+          "zh": "银色"
+        }
+      },
+      {
+        "code": "40602",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#0c2340ff"
+        ],
+        "names": {
+          "de": "Marineblau",
+          "en": "Navy Blue",
+          "es": "Azul marino oscuro",
+          "fr": "Bleu marine",
+          "hu": "Tengerészkék",
+          "it": "Blu navy",
+          "ja": "ネイビー ブルー",
+          "ko": "네이비 블루",
+          "nl": "Marineblauw",
+          "pt": "Azul-marinho",
+          "sv": "Marinblå",
+          "zh": "藏青色"
+        }
+      },
+      {
+        "code": "40600",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#0a2ca5ff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "蓝色"
+        }
+      },
+      {
+        "code": "40701",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#7248bdff"
+        ],
+        "names": {
+          "de": "Lavendel",
+          "en": "Lavender",
+          "es": "Lavanda",
+          "fr": "Lavande",
+          "hu": "Levendula",
+          "it": "Lavanda",
+          "ja": "ラベンダー",
+          "ko": "라벤더",
+          "nl": "Lavendel",
+          "pt": "Lavanda",
+          "sv": "Lavendel",
+          "zh": "薰衣草紫"
+        }
+      },
+      {
+        "code": "40700",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#af1685ff"
+        ],
+        "names": {
+          "de": "Lila",
+          "en": "Purple",
+          "es": "Púrpura",
+          "fr": "Violet",
+          "hu": "Lila",
+          "it": "Viola",
+          "ja": "パープル",
+          "ko": "퍼플",
+          "nl": "Paars",
+          "pt": "Roxo",
+          "sv": "Lila",
+          "zh": "紫色"
+        }
+      },
+      {
+        "code": "40200",
+        "filamentType": "ABS",
+        "colorType": "single",
+        "colors": [
+          "#d32941ff"
+        ],
+        "names": {
+          "de": "Rot",
+          "en": "Red",
+          "es": "Rojo",
+          "fr": "Rouge",
+          "hu": "Piros",
+          "it": "Rosso",
+          "ja": "レッド",
+          "ko": "레드",
+          "nl": "Rood",
+          "pt": "Vermelho",
+          "sv": "Röd",
+          "zh": "红色"
+        }
+      }
+    ],
+    "GFB01": [
+      {
+        "code": "45101",
+        "filamentType": "ASA",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "45200",
+        "filamentType": "ASA",
+        "colorType": "single",
+        "colors": [
+          "#e02928ff"
+        ],
+        "names": {
+          "de": "Rot",
+          "en": "Red",
+          "es": "Rojo",
+          "fr": "Rouge",
+          "hu": "Piros",
+          "it": "Rosso",
+          "ja": "レッド",
+          "ko": "레드",
+          "nl": "Rood",
+          "pt": "Vermelho",
+          "sv": "Röd",
+          "zh": "红色"
+        }
+      },
+      {
+        "code": "45100",
+        "filamentType": "ASA",
+        "colorType": "single",
+        "colors": [
+          "#fffaf2ff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "45500",
+        "filamentType": "ASA",
+        "colorType": "single",
+        "colors": [
+          "#00a6a0ff"
+        ],
+        "names": {
+          "de": "Grün",
+          "en": "Green",
+          "es": "Verde",
+          "fr": "Vert",
+          "hu": "Zöld",
+          "it": "Verde",
+          "ja": "グリーン",
+          "ko": "그린",
+          "nl": "Groen",
+          "pt": "Verde",
+          "sv": "Grön",
+          "zh": "绿色"
+        }
+      },
+      {
+        "code": "45102",
+        "filamentType": "ASA",
+        "colorType": "single",
+        "colors": [
+          "#8a949eff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "45600",
+        "filamentType": "ASA",
+        "colorType": "single",
+        "colors": [
+          "#2140b4ff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "蓝色"
+        }
+      }
+    ],
+    "GFB02": [
+      {
+        "code": "46100",
+        "filamentType": "ASA Aero",
+        "colorType": "single",
+        "colors": [
+          "#f5f1ddff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      }
+    ],
+    "GFB50": [
+      {
+        "code": "41101",
+        "filamentType": "ABS-GF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "41102",
+        "filamentType": "ABS-GF",
+        "colorType": "single",
+        "colors": [
+          "#c6c6c6ff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "41100",
+        "filamentType": "ABS-GF",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "41200",
+        "filamentType": "ABS-GF",
+        "colorType": "single",
+        "colors": [
+          "#e83100ff"
+        ],
+        "names": {
+          "de": "Rot",
+          "en": "Red",
+          "es": "Rojo",
+          "fr": "Rouge",
+          "hu": "Piros",
+          "it": "Rosso",
+          "ja": "レッド",
+          "ko": "레드",
+          "nl": "Rood",
+          "pt": "Vermelho",
+          "sv": "Röd",
+          "zh": "红色"
+        }
+      },
+      {
+        "code": "41300",
+        "filamentType": "ABS-GF",
+        "colorType": "single",
+        "colors": [
+          "#f48438ff"
+        ],
+        "names": {
+          "de": "Orange",
+          "en": "Orange",
+          "es": "Naranja",
+          "fr": "Orange",
+          "hu": "Narancssárga",
+          "it": "Arancione",
+          "ja": "オレンジ",
+          "ko": "오렌지",
+          "nl": "Oranje",
+          "pt": "Laranja",
+          "sv": "Orange",
+          "zh": "橙色"
+        }
+      },
+      {
+        "code": "41400",
+        "filamentType": "ABS-GF",
+        "colorType": "single",
+        "colors": [
+          "#ffe133ff"
+        ],
+        "names": {
+          "de": "Gelb",
+          "en": "Yellow",
+          "es": "Amarillo",
+          "fr": "Jaune",
+          "hu": "Sárga",
+          "it": "Giallo",
+          "ja": "イエロー",
+          "ko": "옐로우",
+          "nl": "Geel",
+          "pt": "Amarelo",
+          "sv": "Gul",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "41500",
+        "filamentType": "ABS-GF",
+        "colorType": "single",
+        "colors": [
+          "#61bf36ff"
+        ],
+        "names": {
+          "de": "Grün",
+          "en": "Green",
+          "es": "Verde",
+          "fr": "Vert",
+          "hu": "Zöld",
+          "it": "Verde",
+          "ja": "グリーン",
+          "ko": "그린",
+          "nl": "Groen",
+          "pt": "Verde",
+          "sv": "Grön",
+          "zh": "绿色"
+        }
+      },
+      {
+        "code": "41600",
+        "filamentType": "ABS-GF",
+        "colorType": "single",
+        "colors": [
+          "#0c3b95ff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "蓝色"
+        }
+      }
+    ],
+    "GFB51": [
+      {
+        "code": "46101",
+        "filamentType": "ASA-CF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      }
+    ],
+    "GFC00": [
+      {
+        "code": "60103",
+        "filamentType": "PC",
+        "colorType": "single",
+        "colors": [
+          "#00000000"
+        ],
+        "names": {
+          "de": "Durchsichtig",
+          "en": "Transparent",
+          "es": "Translúcido",
+          "fr": "Transparent",
+          "hu": "Áttetsző",
+          "it": "Trasparente",
+          "ja": "トランスペアレント",
+          "ko": "투명",
+          "nl": "Transparant",
+          "pt": "Transparente",
+          "sv": "Genomskinlig",
+          "zh": "透明"
+        }
+      },
+      {
+        "code": "60101",
+        "filamentType": "PC",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "60100",
+        "filamentType": "PC",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "60102",
+        "filamentType": "PC",
+        "colorType": "single",
+        "colors": [
+          "#68686580"
+        ],
+        "names": {
+          "de": "Klares Schwarz",
+          "en": "Clear Black",
+          "es": "Negro transparente",
+          "fr": "Noir transparent",
+          "hu": "Tiszta fekete",
+          "it": "Nero trasparente",
+          "ja": "クリア ブラック",
+          "ko": "클리어 블랙",
+          "nl": "Helder zwart",
+          "pt": "Preto-claro",
+          "sv": "Klar svart",
+          "zh": "透明黑"
+        }
+      }
+    ],
+    "GFC01": [
+      {
+        "code": "63100",
+        "filamentType": "PC FR",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "63101",
+        "filamentType": "PC FR",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "63102",
+        "filamentType": "PC FR",
+        "colorType": "single",
+        "colors": [
+          "#a8a8aaff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      }
+    ],
+    "GFG00": [
+      {
+        "code": "30105",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Black",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "30106",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "",
+          "en": "White",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "30800",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#4f2c1dff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Dark Brown",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "深棕色"
+        }
+      },
+      {
+        "code": "30301",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#ff671fff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Orange",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "橙色"
+        }
+      },
+      {
+        "code": "30403",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#dbc8b6ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Dark Beige",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "深米色"
+        }
+      },
+      {
+        "code": "30404",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#ffb81cff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Sunflower Yellow",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "芒果橙"
+        }
+      },
+      {
+        "code": "30402",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#fce300ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Yellow",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "30504",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#97d700ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Bright Green",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "苹果绿"
+        }
+      },
+      {
+        "code": "30502",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#009639ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Green",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "绿色"
+        }
+      },
+      {
+        "code": "30503",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#034638ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Pine Green",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "墨绿色"
+        }
+      },
+      {
+        "code": "30604",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#0086d6ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Navy Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "湖蓝色"
+        }
+      },
+      {
+        "code": "30108",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#688197ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Misty Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "蓝灰色"
+        }
+      },
+      {
+        "code": "30603",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#001489ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Reflex Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "深蓝色"
+        }
+      },
+      {
+        "code": "30107",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#7f7e83ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Gray",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "30701",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#8a75d1ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Purple",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "紫色"
+        }
+      },
+      {
+        "code": "30702",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#f277c6ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Hot Pink",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "粉紫色"
+        }
+      },
+      {
+        "code": "30201",
+        "filamentType": "PETG Basic",
+        "colorType": "single",
+        "colors": [
+          "#d6001cff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Red",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "红色"
+        }
+      }
+    ],
+    "GFG01": [
+      {
+        "code": "32101",
+        "filamentType": "PETG Translucent",
+        "colorType": "single",
+        "colors": [
+          "#00000000"
+        ],
+        "names": {
+          "de": "Klar",
+          "en": "Clear",
+          "es": "Transparente",
+          "fr": "Transparent",
+          "hu": "Átlátszó",
+          "it": "Trasparente",
+          "ja": "クリア",
+          "ko": "클리어",
+          "nl": "Helder",
+          "pt": "Claro",
+          "sv": "Klar",
+          "zh": "透明"
+        }
+      },
+      {
+        "code": "32100",
+        "filamentType": "PETG Translucent",
+        "colorType": "single",
+        "colors": [
+          "#8e8e8e80"
+        ],
+        "names": {
+          "de": "Durchsichtiges Grau",
+          "en": "Translucent Gray",
+          "es": "Gris translúcido",
+          "fr": "Gris translucide",
+          "hu": "Áttetsző szürke",
+          "it": "Grigio traslucido",
+          "ja": "トランスルーセント グレー",
+          "ko": "반투명 그레이",
+          "nl": "Doorschijnend grijs",
+          "pt": "Cinza Translúcido",
+          "sv": "Genomskinlig grå",
+          "zh": "透明灰"
+        }
+      },
+      {
+        "code": "32200",
+        "filamentType": "PETG Translucent",
+        "colorType": "single",
+        "colors": [
+          "#f9c1bd80"
+        ],
+        "names": {
+          "de": "Durchsichtiges Pink",
+          "en": "Translucent Pink",
+          "es": "Rosa translúcido",
+          "fr": "Rose translucide",
+          "hu": "Áttetsző rózsaszín",
+          "it": "Rosa traslucido",
+          "ja": "トランスルーセント ピンク",
+          "ko": "반투명 핑크",
+          "nl": "Doorschijnend roze",
+          "pt": "Rosa Translúcido",
+          "sv": "Genomskinlig rosa",
+          "zh": "透明粉"
+        }
+      },
+      {
+        "code": "32800",
+        "filamentType": "PETG Translucent",
+        "colorType": "single",
+        "colors": [
+          "#c9a38180"
+        ],
+        "names": {
+          "de": "Durchsichtiges Braun",
+          "en": "Translucent Brown",
+          "es": "Marrón translúcido",
+          "fr": "Marron translucide",
+          "hu": "Áttetsző barna",
+          "it": "Marrone traslucido",
+          "ja": "トランスルーセント ブラウン",
+          "ko": "반투명 브라운",
+          "nl": "Doorschijnend bruin",
+          "pt": "Marrom Translúcido",
+          "sv": "Genomskinlig brun",
+          "zh": "透明茶色"
+        }
+      },
+      {
+        "code": "32300",
+        "filamentType": "PETG Translucent",
+        "colorType": "single",
+        "colors": [
+          "#ff911a80"
+        ],
+        "names": {
+          "de": "Durchsichtiges Orange",
+          "en": "Translucent Orange",
+          "es": "Naranja translúcido",
+          "fr": "Orange translucide",
+          "hu": "Áttetsző narancssárga",
+          "it": "Arancione traslucido",
+          "ja": "トランスルーセント オレンジ",
+          "ko": "반투명 오렌지",
+          "nl": "Doorschijnend oranje",
+          "pt": "Laranja Translúcido",
+          "sv": "Genomskinlig orange",
+          "zh": "透明橘"
+        }
+      },
+      {
+        "code": "32500",
+        "filamentType": "PETG Translucent",
+        "colorType": "single",
+        "colors": [
+          "#748c4580"
+        ],
+        "names": {
+          "de": "Durchsichtiges Olivgrün",
+          "en": "Translucent Olive",
+          "es": "Oliva translúcido",
+          "fr": "Olive translucide",
+          "hu": "Áttetsző olivazöld",
+          "it": "Oliva traslucido",
+          "ja": "トランスルーセント オリーブ",
+          "ko": "반투명 올리브",
+          "nl": "Doorschijnend olijf",
+          "pt": "Oliva Translúcido",
+          "sv": "Genomskinlig oliv",
+          "zh": "透明橄榄绿"
+        }
+      },
+      {
+        "code": "32501",
+        "filamentType": "PETG Translucent",
+        "colorType": "single",
+        "colors": [
+          "#77edd780"
+        ],
+        "names": {
+          "de": "Durchsichtiges Blaugrün",
+          "en": "Translucent Teal",
+          "es": "Verde azulado translúcido",
+          "fr": "Bleu sarcelle translucide",
+          "hu": "Áttetsző kékeszöld",
+          "it": "Verde petrolio traslucido",
+          "ja": "トランスルーセント ティール",
+          "ko": "반투명 틸",
+          "nl": "Doorschijnend blauwgroen",
+          "pt": "Azul-petróleo Translúcido",
+          "sv": "Genomskinlig teal",
+          "zh": "透明浅绿"
+        }
+      },
+      {
+        "code": "32600",
+        "filamentType": "PETG Translucent",
+        "colorType": "single",
+        "colors": [
+          "#61b0ff80"
+        ],
+        "names": {
+          "de": "Durchsichtiges Hellblau",
+          "en": "Translucent Light Blue",
+          "es": "Azul claro translúcido",
+          "fr": "Bleu clair translucide",
+          "hu": "Áttetsző világoskék",
+          "it": "Azzurro traslucido",
+          "ja": "トランスルーセント ライト ブルー",
+          "ko": "반투명 라이트 블루",
+          "nl": "Doorschijnend lichtblauw",
+          "pt": "Azul-claro Translúcido",
+          "sv": "Genomskinlig ljusblå",
+          "zh": "透明浅蓝"
+        }
+      },
+      {
+        "code": "32700",
+        "filamentType": "PETG Translucent",
+        "colorType": "single",
+        "colors": [
+          "#d6abff80"
+        ],
+        "names": {
+          "de": "Durchsichtiges Lila",
+          "en": "Translucent Purple",
+          "es": "Púrpura translúcido",
+          "fr": "Violet translucide",
+          "hu": "Áttetsző lila",
+          "it": "Viola traslucido",
+          "ja": "トランスルーセント パープル",
+          "ko": "반투명 퍼플",
+          "nl": "Doorschijnend paars",
+          "pt": "Roxo Translúcido",
+          "sv": "Genomskinlig lila",
+          "zh": "透明紫"
+        }
+      }
+    ],
+    "GFG02": [
+      {
+        "code": "33102",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "33103",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#515151ff"
+        ],
+        "names": {
+          "de": "Dunkelgrau",
+          "en": "Dark Gray",
+          "es": "Gris oscuro",
+          "fr": "Gris foncé",
+          "hu": "Sötétszürke",
+          "it": "Grigio scuro",
+          "ja": "ダーク グレー",
+          "ko": "다크 그레이",
+          "nl": "Donkergrijs",
+          "pt": "Cinza-escuro",
+          "sv": "Mörkgrå",
+          "zh": "深灰"
+        }
+      },
+      {
+        "code": "33100",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "33200",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#bc0900ff"
+        ],
+        "names": {
+          "de": "Rot",
+          "en": "Red",
+          "es": "Rojo",
+          "fr": "Rouge",
+          "hu": "Piros",
+          "it": "Rosso",
+          "ja": "レッド",
+          "ko": "레드",
+          "nl": "Rood",
+          "pt": "Vermelho",
+          "sv": "Röd",
+          "zh": "红色"
+        }
+      },
+      {
+        "code": "33300",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#f75403ff"
+        ],
+        "names": {
+          "de": "Orange",
+          "en": "Orange",
+          "es": "Naranja",
+          "fr": "Orange",
+          "hu": "Narancssárga",
+          "it": "Arancione",
+          "ja": "オレンジ",
+          "ko": "오렌지",
+          "nl": "Oranje",
+          "pt": "Laranja",
+          "sv": "Orange",
+          "zh": "橙色"
+        }
+      },
+      {
+        "code": "33801",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#875718ff"
+        ],
+        "names": {
+          "de": "Erdnussbraun",
+          "en": "Peanut Brown",
+          "es": "Marrón cacahuete",
+          "fr": "Marron cacahuète",
+          "hu": "Mogyoróbarna",
+          "it": "Cognac",
+          "ja": "ピーナッツ ブラウン",
+          "ko": "피넛 브라운",
+          "nl": "Pindabruin",
+          "pt": "Peanut Brown",
+          "sv": "Jordnötsbrun",
+          "zh": "花生棕"
+        }
+      },
+      {
+        "code": "33401",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#f9dfb9ff"
+        ],
+        "names": {
+          "de": "Creme",
+          "en": "Cream",
+          "es": "Crema",
+          "fr": "Crème",
+          "hu": "Törtfehér",
+          "it": "Panna",
+          "ja": "クリーム",
+          "ko": "크림",
+          "nl": "Roomkleurig",
+          "pt": "Creme",
+          "sv": "Cremevit",
+          "zh": "奶油白"
+        }
+      },
+      {
+        "code": "33400",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#ffd00bff"
+        ],
+        "names": {
+          "de": "Gelb",
+          "en": "Yellow",
+          "es": "Amarillo",
+          "fr": "Jaune",
+          "hu": "Sárga",
+          "it": "Giallo",
+          "ja": "イエロー",
+          "ko": "옐로우",
+          "nl": "Geel",
+          "pt": "Amarelo",
+          "sv": "Gul",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "33502",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#39541aff"
+        ],
+        "names": {
+          "de": "Waldgrün",
+          "en": "Forest Green",
+          "es": "Verde bosque",
+          "fr": "Vert forêt",
+          "hu": "Erdőzöld",
+          "it": "Verde foresta",
+          "ja": "フォレスト グリーン",
+          "ko": "포레스트 그린",
+          "nl": "Bosgroen",
+          "pt": "Verde-floresta",
+          "sv": "Skogsgrön",
+          "zh": "丛林绿"
+        }
+      },
+      {
+        "code": "33501",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#6ee53cff"
+        ],
+        "names": {
+          "de": "Limettengrün",
+          "en": "Lime Green",
+          "es": "Verde lima",
+          "fr": "Vert citron",
+          "hu": "Limezöld",
+          "it": "Verde lime",
+          "ja": "ライム グリーン",
+          "ko": "라임 그린",
+          "nl": "Limoengroen",
+          "pt": "Verde-limão",
+          "sv": "Limegrön",
+          "zh": "柠檬绿"
+        }
+      },
+      {
+        "code": "33500",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#00ae42ff"
+        ],
+        "names": {
+          "de": "Grün",
+          "en": "Green",
+          "es": "Verde",
+          "fr": "Vert",
+          "hu": "Zöld",
+          "it": "Verde",
+          "ja": "グリーン",
+          "ko": "그린",
+          "nl": "Groen",
+          "pt": "Verde",
+          "sv": "Grön",
+          "zh": "绿色"
+        }
+      },
+      {
+        "code": "33101",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#adb1b2ff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "33601",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#1f79e5ff"
+        ],
+        "names": {
+          "de": "Blauer See",
+          "en": "Lake Blue",
+          "es": "Azul Lago",
+          "fr": "Bleu lac",
+          "hu": "Vízkék",
+          "it": "Blu lago",
+          "ja": "レイク ブルー",
+          "ko": "레이크 블루",
+          "nl": "Meerblauw",
+          "pt": "Lago Azul",
+          "sv": "Sjöblå",
+          "zh": "湖蓝"
+        }
+      },
+      {
+        "code": "33600",
+        "filamentType": "PETG HF",
+        "colorType": "single",
+        "colors": [
+          "#002e96ff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "蓝色"
+        }
+      }
+    ],
+    "GFG03": [
+      {
+        "code": "35101",
+        "filamentType": "PETG Matte",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Black",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "35100",
+        "filamentType": "PETG Matte",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "",
+          "en": "White",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "35500",
+        "filamentType": "PETG Matte",
+        "colorType": "single",
+        "colors": [
+          "#c0df16ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Lime",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黄绿色"
+        }
+      },
+      {
+        "code": "35501",
+        "filamentType": "PETG Matte",
+        "colorType": "single",
+        "colors": [
+          "#bce194ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Avocado Green",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "牛油果绿"
+        }
+      },
+      {
+        "code": "35600",
+        "filamentType": "PETG Matte",
+        "colorType": "single",
+        "colors": [
+          "#b9d9ebff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Baby Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "浅蓝色"
+        }
+      },
+      {
+        "code": "35702",
+        "filamentType": "PETG Matte",
+        "colorType": "single",
+        "colors": [
+          "#a7a4e0ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Violet",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "紫罗兰"
+        }
+      },
+      {
+        "code": "35102",
+        "filamentType": "PETG Matte",
+        "colorType": "single",
+        "colors": [
+          "#7f7e83ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Gray",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "35700",
+        "filamentType": "PETG Matte",
+        "colorType": "single",
+        "colors": [
+          "#fabbcbff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Pink",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "粉色"
+        }
+      }
+    ],
+    "GFG50": [
+      {
+        "code": "31100",
+        "filamentType": "PETG-CF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "31101",
+        "filamentType": "PETG-CF",
+        "colorType": "single",
+        "colors": [
+          "#565656ff"
+        ],
+        "names": {
+          "de": "Titangrau",
+          "en": "Titan Gray",
+          "es": "Gris titán",
+          "fr": "Gris titane",
+          "hu": "Titánszürke",
+          "it": "Grigio titanio",
+          "ja": "チタン グレー",
+          "ko": "타이탄 그레이",
+          "nl": "Titaangrijs",
+          "pt": "Titan Gray",
+          "sv": "Titangrå",
+          "zh": "钛灰色"
+        }
+      },
+      {
+        "code": "31200",
+        "filamentType": "PETG-CF",
+        "colorType": "single",
+        "colors": [
+          "#9f332aff"
+        ],
+        "names": {
+          "de": "Ziegelrot",
+          "en": "Brick Red",
+          "es": "Rojo ladrillo",
+          "fr": "Rouge brique",
+          "hu": "Téglavörös",
+          "it": "Rosso mattone",
+          "ja": "ブリック レッド",
+          "ko": "브릭 레드",
+          "nl": "Steenrood",
+          "pt": "Vermelho Tijolo",
+          "sv": "Tegelröd",
+          "zh": "砖红色"
+        }
+      },
+      {
+        "code": "31500",
+        "filamentType": "PETG-CF",
+        "colorType": "single",
+        "colors": [
+          "#16b08eff"
+        ],
+        "names": {
+          "de": "Malachitgrün",
+          "en": "Malachite Green",
+          "es": "Verde malaquita",
+          "fr": "Vert malachite",
+          "hu": "Malachitzöld",
+          "it": "Verde malachite",
+          "ja": "マラカイト グリーン",
+          "ko": "말라카이트 그린",
+          "nl": "Malachietgroen",
+          "pt": "Verde Malaquita",
+          "sv": "Malakitgrön",
+          "zh": "孔雀绿"
+        }
+      },
+      {
+        "code": "31600",
+        "filamentType": "PETG-CF",
+        "colorType": "single",
+        "colors": [
+          "#324585ff"
+        ],
+        "names": {
+          "de": "Indigo-Blau",
+          "en": "Indigo Blue",
+          "es": "Azul índigo",
+          "fr": "Bleu indigo",
+          "hu": "Indigókék",
+          "it": "Blu indaco",
+          "ja": "インディゴ ブルー",
+          "ko": "인디고 블루",
+          "nl": "Indigoblauw",
+          "pt": "Indigo Blue",
+          "sv": "Indigoblå",
+          "zh": "靛蓝色"
+        }
+      },
+      {
+        "code": "31700",
+        "filamentType": "PETG-CF",
+        "colorType": "single",
+        "colors": [
+          "#583061ff"
+        ],
+        "names": {
+          "de": "Lila-Violett",
+          "en": "Violet Purple",
+          "es": "Violeta púrpura",
+          "fr": "Violet pourpre",
+          "hu": "Viola",
+          "it": "Viola",
+          "ja": "バイオレット パープル",
+          "ko": "바이올렛 퍼플",
+          "nl": "Violetpaars",
+          "pt": "Violeta Roxo",
+          "sv": "Violettlila",
+          "zh": "紫罗兰色"
+        }
+      }
+    ],
+    "GFN04": [
+      {
+        "code": "70100",
+        "filamentType": "PAHT-CF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      }
+    ],
+    "GFN05": [
+      {
+        "code": "72100",
+        "filamentType": "PA6-CF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      }
+    ],
+    "GFN06": [
+      {
+        "code": "73100",
+        "filamentType": "PPA-CF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      }
+    ],
+    "GFN08": [
+      {
+        "code": "72104",
+        "filamentType": "PA6-GF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "72200",
+        "filamentType": "PA6-GF",
+        "colorType": "single",
+        "colors": [
+          "#ff4800ff"
+        ],
+        "names": {
+          "de": "Orange",
+          "en": "Orange",
+          "es": "Naranja",
+          "fr": "Orange",
+          "hu": "Narancssárga",
+          "it": "Arancione",
+          "ja": "オレンジ",
+          "ko": "오렌지",
+          "nl": "Oranje",
+          "pt": "Laranja",
+          "sv": "Orange",
+          "zh": "橙色"
+        }
+      },
+      {
+        "code": "72800",
+        "filamentType": "PA6-GF",
+        "colorType": "single",
+        "colors": [
+          "#5b492fff"
+        ],
+        "names": {
+          "de": "Braun",
+          "en": "Brown",
+          "es": "Marrón",
+          "fr": "Marron",
+          "hu": "Barna",
+          "it": "Marrone",
+          "ja": "ブラウン",
+          "ko": "브라운",
+          "nl": "Bruin",
+          "pt": "Marrom",
+          "sv": "Brun",
+          "zh": "棕色"
+        }
+      },
+      {
+        "code": "72400",
+        "filamentType": "PA6-GF",
+        "colorType": "single",
+        "colors": [
+          "#ffce00ff"
+        ],
+        "names": {
+          "de": "Gelb",
+          "en": "Yellow",
+          "es": "Amarillo",
+          "fr": "Jaune",
+          "hu": "Sárga",
+          "it": "Giallo",
+          "ja": "イエロー",
+          "ko": "옐로우",
+          "nl": "Geel",
+          "pt": "Amarelo",
+          "sv": "Gul",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "72102",
+        "filamentType": "PA6-GF",
+        "colorType": "single",
+        "colors": [
+          "#eaeae4ff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "72103",
+        "filamentType": "PA6-GF",
+        "colorType": "single",
+        "colors": [
+          "#353533ff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "72500",
+        "filamentType": "PA6-GF",
+        "colorType": "single",
+        "colors": [
+          "#c5ed48ff"
+        ],
+        "names": {
+          "de": "Limette",
+          "en": "Lime",
+          "es": "Lima",
+          "fr": "Citron vert",
+          "hu": "Lime",
+          "it": "Lime",
+          "ja": "ライム",
+          "ko": "라임",
+          "nl": "Limoen",
+          "pt": "Lima",
+          "sv": "Lime",
+          "zh": "柠檬绿"
+        }
+      },
+      {
+        "code": "72600",
+        "filamentType": "PA6-GF",
+        "colorType": "single",
+        "colors": [
+          "#75aed8ff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "蓝色"
+        }
+      }
+    ],
+    "GFS02": [
+      {
+        "code": "65104",
+        "filamentType": "Support for PLA",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "",
+          "en": "White",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "白色"
+        }
+      }
+    ],
+    "GFS03": [
+      {
+        "code": "65500",
+        "filamentType": "Support for PA/PET",
+        "colorType": "single",
+        "colors": [
+          "#c0df16ff"
+        ],
+        "names": {
+          "de": "Grün",
+          "en": "Green",
+          "es": "Verde",
+          "fr": "Vert",
+          "hu": "Zöld",
+          "it": "Verde",
+          "ja": "グリーン",
+          "ko": "그린",
+          "nl": "Groen",
+          "pt": "Verde",
+          "sv": "Grön",
+          "zh": "绿色"
+        }
+      }
+    ],
+    "GFS04": [
+      {
+        "code": "66400",
+        "filamentType": "PVA",
+        "colorType": "single",
+        "colors": [
+          "#f0f1a880"
+        ],
+        "names": {
+          "de": "Klar",
+          "en": "Clear",
+          "es": "Transparente",
+          "fr": "Transparent",
+          "hu": "Átlátszó",
+          "it": "Trasparente",
+          "ja": "クリア",
+          "ko": "클리어",
+          "nl": "Helder",
+          "pt": "Claro",
+          "sv": "Klar",
+          "zh": "透明浅黄色"
+        }
+      }
+    ],
+    "GFS05": [
+      {
+        "code": "65102",
+        "filamentType": "Support for PLA/PETG",
+        "colorType": "single",
+        "colors": [
+          "#00000000"
+        ],
+        "names": {
+          "de": "Natur",
+          "en": "Nature",
+          "es": "Naturaleza",
+          "fr": "Nature",
+          "hu": "Natúr",
+          "it": "Naturale",
+          "ja": "ネイチャー",
+          "ko": "네이처",
+          "nl": "Natuurlijk",
+          "pt": "Natureza",
+          "sv": "Natur",
+          "zh": "半透明"
+        }
+      },
+      {
+        "code": "65103",
+        "filamentType": "Support for PLA/PETG",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      }
+    ],
+    "GFS06": [
+      {
+        "code": "66100",
+        "filamentType": "Support for ABS",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      }
+    ],
+    "GFT01": [
+      {
+        "code": "71100",
+        "filamentType": "PET-CF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      }
+    ],
+    "GFT02": [
+      {
+        "code": "76100",
+        "filamentType": "PPS-CF",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      }
+    ],
+    "GFU00": [
+      {
+        "code": "51102",
+        "filamentType": "TPU 95A HF",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "51400",
+        "filamentType": "TPU 95A HF",
+        "colorType": "single",
+        "colors": [
+          "#f3e600ff"
+        ],
+        "names": {
+          "de": "Gelb",
+          "en": "Yellow",
+          "es": "Amarillo",
+          "fr": "Jaune",
+          "hu": "Sárga",
+          "it": "Giallo",
+          "ja": "イエロー",
+          "ko": "옐로우",
+          "nl": "Geel",
+          "pt": "Amarelo",
+          "sv": "Gul",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "51101",
+        "filamentType": "TPU 95A HF",
+        "colorType": "single",
+        "colors": [
+          "#898d8dff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "51600",
+        "filamentType": "TPU 95A HF",
+        "colorType": "single",
+        "colors": [
+          "#0072ceff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "蓝色"
+        }
+      },
+      {
+        "code": "51100",
+        "filamentType": "TPU 95A HF",
+        "colorType": "single",
+        "colors": [
+          "#101820ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "51200",
+        "filamentType": "TPU 95A HF",
+        "colorType": "single",
+        "colors": [
+          "#c8102eff"
+        ],
+        "names": {
+          "de": "Rot",
+          "en": "Red",
+          "es": "Rojo",
+          "fr": "Rouge",
+          "hu": "Piros",
+          "it": "Rosso",
+          "ja": "レッド",
+          "ko": "레드",
+          "nl": "Rood",
+          "pt": "Vermelho",
+          "sv": "Röd",
+          "zh": "红色"
+        }
+      }
+    ],
+    "GFU01": [
+      {
+        "code": "50101",
+        "filamentType": "TPU 95A",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "50100",
+        "filamentType": "TPU 95A",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      }
+    ],
+    "GFU02": [
+      {
+        "code": "53101",
+        "filamentType": "TPU for AMS",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "Schwarz",
+          "en": "Black",
+          "es": "Negro",
+          "fr": "Noir",
+          "hu": "Fekete",
+          "it": "Nero",
+          "ja": "ブラック",
+          "ko": "블랙",
+          "nl": "Zwart",
+          "pt": "Preto",
+          "sv": "Svart",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "53102",
+        "filamentType": "TPU for AMS",
+        "colorType": "single",
+        "colors": [
+          "#939393ff"
+        ],
+        "names": {
+          "de": "Grau",
+          "en": "Gray",
+          "es": "Gris",
+          "fr": "Gris",
+          "hu": "Szürke",
+          "it": "Grigio",
+          "ja": "グレー",
+          "ko": "그레이",
+          "nl": "Grijs",
+          "pt": "Cinza",
+          "sv": "Grå",
+          "zh": "灰色"
+        }
+      },
+      {
+        "code": "53100",
+        "filamentType": "TPU for AMS",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "Weiß",
+          "en": "White",
+          "es": "Blanco",
+          "fr": "Blanc",
+          "hu": "Fehér",
+          "it": "Bianco",
+          "ja": "ホワイト",
+          "ko": "화이트",
+          "nl": "Wit",
+          "pt": "Branco",
+          "sv": "Vit",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "53200",
+        "filamentType": "TPU for AMS",
+        "colorType": "single",
+        "colors": [
+          "#ed0000ff"
+        ],
+        "names": {
+          "de": "Rot",
+          "en": "Red",
+          "es": "Rojo",
+          "fr": "Rouge",
+          "hu": "Piros",
+          "it": "Rosso",
+          "ja": "レッド",
+          "ko": "레드",
+          "nl": "Rood",
+          "pt": "Vermelho",
+          "sv": "Röd",
+          "zh": "红色"
+        }
+      },
+      {
+        "code": "53400",
+        "filamentType": "TPU for AMS",
+        "colorType": "single",
+        "colors": [
+          "#f9ef41ff"
+        ],
+        "names": {
+          "de": "Gelb",
+          "en": "Yellow",
+          "es": "Amarillo",
+          "fr": "Jaune",
+          "hu": "Sárga",
+          "it": "Giallo",
+          "ja": "イエロー",
+          "ko": "옐로우",
+          "nl": "Geel",
+          "pt": "Amarelo",
+          "sv": "Gul",
+          "zh": "黄色"
+        }
+      },
+      {
+        "code": "53500",
+        "filamentType": "TPU for AMS",
+        "colorType": "single",
+        "colors": [
+          "#90ff1aff"
+        ],
+        "names": {
+          "de": "Neongrün",
+          "en": "Neon Green",
+          "es": "Verde neón",
+          "fr": "Vert fluo",
+          "hu": "Neonzöld",
+          "it": "Verde neon",
+          "ja": "ネオン グリーン",
+          "ko": "네온 그린",
+          "nl": "Neongroen",
+          "pt": "Verde-neon",
+          "sv": "Neongrön",
+          "zh": "荧光绿"
+        }
+      },
+      {
+        "code": "53600",
+        "filamentType": "TPU for AMS",
+        "colorType": "single",
+        "colors": [
+          "#5898ddff"
+        ],
+        "names": {
+          "de": "Blau",
+          "en": "Blue",
+          "es": "Azul",
+          "fr": "Bleu",
+          "hu": "Kék",
+          "it": "Blu",
+          "ja": "ブルー",
+          "ko": "블루",
+          "nl": "Blauw",
+          "pt": "Azul",
+          "sv": "Blå",
+          "zh": "蓝色"
+        }
+      }
+    ],
+    "GFU03": [
+      {
+        "code": "51103",
+        "filamentType": "TPU 90A",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Black",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "51105",
+        "filamentType": "TPU 90A",
+        "colorType": "single",
+        "colors": [
+          "#ffffffff"
+        ],
+        "names": {
+          "de": "",
+          "en": "White",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "白色"
+        }
+      },
+      {
+        "code": "51800",
+        "filamentType": "TPU 90A",
+        "colorType": "single",
+        "colors": [
+          "#5c4738ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Cocoa Brown",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "皮革棕"
+        }
+      },
+      {
+        "code": "51106",
+        "filamentType": "TPU 90A",
+        "colorType": "single",
+        "colors": [
+          "#9ea2a2ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Quicksilver",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "水银色"
+        }
+      },
+      {
+        "code": "51601",
+        "filamentType": "TPU 90A",
+        "colorType": "single",
+        "colors": [
+          "#7eb4e180"
+        ],
+        "names": {
+          "de": "",
+          "en": "Crystal Blue",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "水晶蓝"
+        }
+      },
+      {
+        "code": "51700",
+        "filamentType": "TPU 90A",
+        "colorType": "single",
+        "colors": [
+          "#d6abff80"
+        ],
+        "names": {
+          "de": "",
+          "en": "Grape Jelly",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "果冻紫"
+        }
+      },
+      {
+        "code": "51900",
+        "filamentType": "TPU 90A",
+        "colorType": "gradient",
+        "colors": [
+          "#ffffffff",
+          "#40b6e4ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Frozen",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "冰封蓝"
+        }
+      },
+      {
+        "code": "51901",
+        "filamentType": "TPU 90A",
+        "colorType": "gradient",
+        "colors": [
+          "#f1aaa8ff",
+          "#d21b3cff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Blaze",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "西瓜红"
+        }
+      }
+    ],
+    "GFU04": [
+      {
+        "code": "51107",
+        "filamentType": "TPU 85A",
+        "colorType": "single",
+        "colors": [
+          "#000000ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Black",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "黑色"
+        }
+      },
+      {
+        "code": "51201",
+        "filamentType": "TPU 85A",
+        "colorType": "single",
+        "colors": [
+          "#f3cfb2ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Rose Beige/Flesh",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "肤色"
+        }
+      },
+      {
+        "code": "51305",
+        "filamentType": "TPU 85A",
+        "colorType": "single",
+        "colors": [
+          "#f68b1bff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Neon Orange",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "暖橙色"
+        }
+      },
+      {
+        "code": "51501",
+        "filamentType": "TPU 85A",
+        "colorType": "single",
+        "colors": [
+          "#cdea80ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Lime Green",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "苹果绿"
+        }
+      },
+      {
+        "code": "51500",
+        "filamentType": "TPU 85A",
+        "colorType": "single",
+        "colors": [
+          "#c3e2d6ff"
+        ],
+        "names": {
+          "de": "",
+          "en": "Light Cyan",
+          "es": "",
+          "fr": "",
+          "hu": "",
+          "it": "",
+          "ja": "",
+          "ko": "",
+          "nl": "",
+          "pt": "",
+          "sv": "",
+          "zh": "苍青色"
+        }
+      }
+    ]
+  }
+}

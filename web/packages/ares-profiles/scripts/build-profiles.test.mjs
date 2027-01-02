@@ -215,3 +215,47 @@ test("referenced bed files and bed-type SVG parts are copied, missing references
   assert.equal(typeof catalog.loadVendorAsset, "function");
   assert.equal(typeof catalog.loadBedTypeAsset, "function");
 });
+
+test("filament colour code and Bambu id files are copied as lazy assets", async () => {
+  const root = workspace("filament-colours");
+  const source = join(root, "source");
+  const filament = join(source, "resources/profiles/BBL/filament");
+  const printers = join(source, "resources/printers");
+  mkdirSync(filament, { recursive: true });
+  mkdirSync(printers, { recursive: true });
+  writeFileSync(join(source, "resources/profiles/BBL.json"), JSON.stringify({ name: "BBL" }));
+  const codes = JSON.stringify({ marker: "PROBE_COLOUR_CODES_MARKER", data: [] });
+  const ids = JSON.stringify({ marker: "PROBE_BAMBU_IDS_MARKER", filaments: {} });
+  writeFileSync(join(filament, "filaments_color_codes.json"), codes);
+  writeFileSync(join(printers, "bambu_filament_ids.json"), ids);
+  execFileSync("git", ["init", "--quiet"], { cwd: source });
+  execFileSync("git", ["add", "resources"], { cwd: source });
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "user.name=Profile fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "--quiet",
+      "--no-gpg-sign",
+      "-m",
+      "test: filament colour assets",
+    ],
+    { cwd: source },
+  );
+  const result = build(root, source, "synthetic filament colour asset fixture");
+  assert.equal(result.status, 0, result.stderr.toString("utf8"));
+  const dist = join(root, "package/dist");
+  assert.equal(readFileSync(join(dist, "files/filament_colours/filaments_color_codes.json"), "utf8"), codes);
+  assert.equal(readFileSync(join(dist, "files/filament_colours/bambu_filament_ids.json"), "utf8"), ids);
+  const index = readFileSync(join(dist, "index.js"), "utf8");
+  assert.equal(index.includes("PROBE_COLOUR_CODES_MARKER"), false);
+  assert.equal(index.includes("PROBE_BAMBU_IDS_MARKER"), false);
+  const catalog = await import(pathToFileURL(join(dist, "index.js")));
+  assert.equal(typeof catalog.loadFilamentColourCodes, "function");
+  assert.equal(typeof catalog.loadBambuFilamentIds, "function");
+});

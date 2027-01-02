@@ -60,6 +60,10 @@ name = "bed_assets"
 path = "tests/bed_assets.rs"
 
 [[test]]
+name = "filament_colours"
+path = "tests/filament_colours.rs"
+
+[[test]]
 name = "bed_parts"
 path = "tests/bed_parts.rs"
 
