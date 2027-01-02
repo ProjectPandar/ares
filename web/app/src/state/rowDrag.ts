@@ -30,7 +30,14 @@ export async function dropRow(to: number) {
   useRowDrag.setState({ drag: null, over: null });
   const targets = await drag.answer;
   if (!targets.includes(to) || to === (drag.volume ?? drag.object)) return;
-  await reorder((plater) =>
-    drag.volume === undefined ? plater.moveObject(drag.object, to) : plater.moveVolume(drag.object, drag.volume, to),
+  const scene = useApp.getState().scene;
+  const first = scene?.objects[drag.object]?.instances[0]?.id;
+  const plate = scene?.plates.findIndex(({ instances }) =>
+    instances.some(([object, instance]) => object === first?.[0] && instance === first?.[1]),
+  );
+  await reorder(
+    (plater) =>
+      drag.volume === undefined ? plater.moveObject(drag.object, to) : plater.moveVolume(drag.object, drag.volume, to),
+    plate !== undefined && plate >= 0 ? plate : undefined,
   );
 }
