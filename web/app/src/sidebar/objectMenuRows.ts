@@ -34,7 +34,6 @@ export function objectMenuRows(ctx: MenuContext): MenuRow[] {
       title: "Edit text",
       disabled: ctx.busy,
       run: () => {
-        useApp.getState();
         void import("../state/embossController").then((m) => m.requestEmbossOpen());
       },
     });

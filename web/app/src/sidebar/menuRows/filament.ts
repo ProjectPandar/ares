@@ -9,7 +9,12 @@ export function filamentRows(ctx: MenuContext): MenuRow[] {
   const names = activeFilamentNames(state.presetSelection, ctx.scene);
   if (!state.plater || names.length < 2) return [];
   const targets = targetsOf(ctx);
-  if (targets.every(({ instance, object }) => instance !== undefined && object === targets[0]!.object)) return [];
+  if (
+    targets.every(
+      ({ instance, object, volume }) => instance !== undefined && volume === undefined && object === targets[0]!.object,
+    )
+  )
+    return [];
   const volumes = targets.map(({ object, volume }) => targetVolume(selectedObject(ctx.scene, object), volume));
   const modifier = volumes.some((volume) => volume?.type === "ParameterModifier");
   if (
