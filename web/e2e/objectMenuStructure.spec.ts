@@ -41,6 +41,7 @@ const OBJECT = [
 ];
 const PART = [
   "Rename",
+  "Center",
   "Drop",
   "Transform",
   "Align/Distribute",
@@ -241,6 +242,7 @@ test("several parts put Auto Drop after Change Type and keep Split and Fix Model
   await parts.nth(1).click({ button: "right" });
   const menu = page.getByRole("menu", { name: "Object menu", exact: true });
   expect(await rows(menu)).toEqual([
+    "Center",
     "Drop",
     "Transform",
     "Align/Distribute",
