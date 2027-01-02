@@ -428,6 +428,7 @@ export function ViewportView({
         if (preset === "plate") instance.zoomTo("bed");
         setActive(preset);
       },
+      fitBed: () => instance.zoomTo("bed"),
       toggleGizmo: (mode) => {
         if (canGizmo(mode)) void openGizmoRef.current(gizmoRef.current === mode ? null : mode);
       },

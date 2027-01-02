@@ -8,6 +8,7 @@ import type { CadImportOptions, InstalledPrinters, MixedSlots } from "@ares-slic
 import { cleanPreferencesConfig, type PreferencesConfig } from "./preferences";
 import { cleanShortcutOverrides } from "../shortcuts/overrides";
 import type { Theme, ViewMode } from "./store";
+import { cleanSpeedDialConfig, isSpeedDialConfig, type SpeedDialConfig } from "../speedDial/config";
 
 const CONFIG_KEY = "ares.config";
 const VERSION = 1;
@@ -105,6 +106,8 @@ export interface StoredConfig {
   noWarnMixedSublayerVariableLayer?: boolean;
   /** `save_preset_choise` (1 Transfer, 2 Discard, 3 Save). */
   savePresetChoice?: number;
+  /** Speed Dial section (`speed_dial`): enabled, recent count, favourites, frecency stats, footer fold. */
+  speedDial?: SpeedDialConfig;
 }
 
 const DEFAULTS: StoredConfig = {
@@ -224,7 +227,8 @@ function isStoredConfig(value: Record<string, unknown>): boolean {
     (value.cloud === undefined || isCloudConfig(value.cloud)) &&
     (value.noWarnMixedSublayerVariableLayer === undefined ||
       typeof value.noWarnMixedSublayerVariableLayer === "boolean") &&
-    (value.savePresetChoice === undefined || [1, 2, 3].includes(value.savePresetChoice as number))
+    (value.savePresetChoice === undefined || [1, 2, 3].includes(value.savePresetChoice as number)) &&
+    (value.speedDial === undefined || isSpeedDialConfig(value.speedDial))
   );
 }
 
@@ -244,6 +248,7 @@ function loadConfig(): StoredConfig | null {
       config.installedPrinters ??= {};
       if ("preferences" in config) config.preferences = cleanPreferencesConfig(config.preferences);
       if ("shortcuts" in config) config.shortcuts = cleanShortcutOverrides(config.shortcuts);
+      if ("speedDial" in config) config.speedDial = cleanSpeedDialConfig(config.speedDial);
       if (version === VERSION && isStoredConfig(config)) return config as unknown as StoredConfig;
     } catch {
       // Not JSON: dropped below.

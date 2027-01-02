@@ -5,6 +5,7 @@
  */
 export const IMPLEMENTED_SHORTCUTS = [
   "Preferences",
+  "SpeedDial",
   "OpenProject",
   "ImportModel",
   "SlicePlate",

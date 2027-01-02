@@ -26,6 +26,7 @@ export function TitleBar({
   onShortcuts,
   onAbout,
   onTip,
+  onSpeedDial,
   onSignIn,
   onPreferences,
 }: {
@@ -35,6 +36,7 @@ export function TitleBar({
   onShortcuts: () => void;
   onAbout: () => void;
   onTip: () => void;
+  onSpeedDial: () => void;
   onSignIn: () => void;
   onPreferences: () => void;
 }) {
@@ -109,7 +111,13 @@ export function TitleBar({
         {(projectName ?? file?.name) ? `${projectDirty ? "*" : ""}${projectName ?? file!.name} - Ares` : "Ares"}
       </span>
       <div className="titlebar-right">
-        <HelpMenu onShortcuts={onShortcuts} onAbout={onAbout} onTip={onTip} onPreferences={onPreferences} />
+        <HelpMenu
+          onShortcuts={onShortcuts}
+          onAbout={onAbout}
+          onTip={onTip}
+          onSpeedDial={onSpeedDial}
+          onPreferences={onPreferences}
+        />
         <button
           className="bar-button"
           title={theme === "dark" ? "Light theme" : "Dark theme"}
@@ -131,11 +139,13 @@ function HelpMenu({
   onShortcuts,
   onAbout,
   onTip,
+  onSpeedDial,
   onPreferences,
 }: {
   onShortcuts: () => void;
   onAbout: () => void;
   onTip: () => void;
+  onSpeedDial: () => void;
   onPreferences: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -176,6 +186,10 @@ function HelpMenu({
           </button>
           <button type="button" role="menuitem" onClick={pick(onPreferences)}>
             Preferences
+          </button>
+          <button type="button" role="menuitem" aria-label="Open Speed Dial" onClick={pick(onSpeedDial)}>
+            <span className="menu-label">Open Speed Dial</span>
+            <span className="menu-shortcut">{shortcutDisplay("SpeedDial")}</span>
           </button>
         </div>
       )}
