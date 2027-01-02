@@ -142,3 +142,7 @@ Rows above marked "still different" and the remaining visible differences, each 
 - `measureOpen`/`assembleOpen` keep the optional last `frame` argument (wasm/TS/worker) and `editFrame()` from `state/plates.ts`; the Prepare default stays `"prepare"`.
 - Assembly bar rows: Explosion Ratio slider/value and Selection Mode; it stays visible for Move/Rotate, hidden only for Color Painting; tools row is a child of `AssemblyFilaments` at `left: calc(100% + 25px)` (below strip <=640 px).
 - `SelectionBox` keeps the `assembly` flag and yellow corner colour; W25's selection geometry/hull stays.
+
+## Merge follow-up (2027-01-02)
+
+- The assembly view's second click path (`onPickTarget`) must later go through `state/canvasClick.ts::clickCanvas`, like the Prepare canvas click.
