@@ -4,7 +4,7 @@ use std::io::{Cursor, Read, Write};
 
 use ares_core::{
     ConfigOverrides, GuiProfileSliceRequest, LoadStrategy, Placement, PlaterSession,
-    ProfileSliceRequest, import_three_mf,
+    ProfileSliceRequest, import_three_mf, profile_settings,
 };
 use serde_json::{Value, json};
 
@@ -341,4 +341,35 @@ async fn opened_projects_compose_the_same_config_on_both_routes() {
             &differing[..differing.len().min(20)]
         );
     }
+}
+
+#[tokio::test]
+async fn a_complete_process_with_a_missing_parent_composes_without_its_parent() {
+    let catalog = json!({"vendors": [{
+        "id": "Acme",
+        "index": {"name": "Acme", "machine_model_list": [{"name": "A1", "sub_path": "model.json"}], "machine_list": [{"sub_path": "machine.json"}], "process_list": [{"sub_path": "process.json"}], "filament_list": [{"sub_path": "filament.json"}]},
+        "files": {
+            "model.json": {"name": "A1", "nozzle_diameter": "0.4"},
+            "machine.json": {"type": "machine", "name": "Acme A1 0.4 nozzle", "from": "system", "instantiation": "true", "printer_model": "A1", "printer_variant": "0.4", "nozzle_diameter": [0.4], "printable_area": ["0x0", "256x0", "256x256", "0x256"]},
+            "process.json": {"type": "process", "name": "Acme Fine", "from": "system", "instantiation": "true", "layer_height": "0.2"},
+            "filament.json": {"type": "filament", "name": "Acme PLA", "from": "system", "instantiation": "true", "filament_diameter": [1.75]}
+        }
+    }], "imports": [{"profiles": [{"type": "process", "name": "Complete Process", "from": "User", "complete": true, "inherits": "Missing Parent", "print_settings_id": ["Complete Process"], "layer_height": "0.25"}]}]}).to_string();
+    let overrides = ConfigOverrides::default();
+    let request = ProfileSliceRequest {
+        filename: "cube.stl",
+        catalog_json: &catalog,
+        selection_json: r#"{"machine":"Acme A1 0.4 nozzle","process":"Complete Process","filaments":["Acme PLA"]}"#,
+        plate: None,
+        overrides: &overrides,
+        placement: Placement::Center,
+    };
+    let settings = profile_settings(
+        b"solid square\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0.2\nvertex 0 1 0.2\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 0 -1 0.2\nvertex 1 0 0.2\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex -1 0 0.2\nvertex 0 -1 0.2\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 0 1 0.2\nvertex -1 0 0.2\nendloop\nendfacet\nendsolid square",
+        GuiProfileSliceRequest(request),
+    )
+    .await
+    .unwrap();
+    let value = serde_json::to_value(settings).unwrap();
+    assert_eq!(value["layer_height"], json!("0.25"));
 }

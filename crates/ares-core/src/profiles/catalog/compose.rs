@@ -330,7 +330,10 @@ impl Catalog {
             }
             fragments.push(fragment);
         }
-        let mut merged = if self.records[position].direct || user_inherited {
+        let mut merged = if self.records[position].direct
+            || user_inherited
+            || self.document(position).complete
+        {
             merge_direct_profile_fragment(&fragments, kind, &self.document(position).name)?
         } else {
             merge_profile_fragments_parts(&fragments, kind, &self.document(position).name)?
@@ -348,10 +351,7 @@ impl Catalog {
         if kind == ProfileKind::Machine && !self.direct_imports && self.is_user_scope(position) {
             super::super::preset_normalization::complete_machine_variants(
                 raw,
-                self.document(position)
-                    .inherits
-                    .as_deref()
-                    .is_some_and(|parent| !parent.is_empty()),
+                self.document(position).parent().is_some(),
             )?;
         }
         if kind == ProfileKind::Machine
