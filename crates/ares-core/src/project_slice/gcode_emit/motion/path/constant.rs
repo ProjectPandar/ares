@@ -59,15 +59,15 @@ pub(super) fn emit(emission: Emission<'_, '_>) -> Result<(), crate::SliceError> 
                 x: points[endpoint].0,
                 y: points[endpoint].1,
             };
+            state.mark_belt_line(
+                output,
+                properties.width,
+                (scaled_points[endpoint - 1], scaled_points[endpoint]),
+                scale,
+            );
             if force_no_extrusion {
                 extrusion::force_no_extrusion_segment(output, end, state);
             } else {
-                state.mark_belt_line(
-                    output,
-                    properties.width,
-                    (scaled_points[endpoint - 1], scaled_points[endpoint]),
-                    scale,
-                );
                 let uncut_length = uncut_lengths.get(endpoint - 1).copied().unwrap_or(length);
                 extrusion::linear_segment(output, end, (length, uncut_length), properties, state);
             }
