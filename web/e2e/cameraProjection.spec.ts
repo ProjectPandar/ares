@@ -189,12 +189,14 @@ test("Parallel bed edges stay parallel in orthogonal plate view and converge in 
     const [b, c] = await Promise.all([project(page, corners[1]), project(page, corners[2])]);
     return [normalize(sub(d, a)), normalize(sub(c, b))] as const;
   };
+  const angle = (left: readonly number[], right: readonly number[]) =>
+    Math.abs(left[0] * right[1] - left[1] * right[0]);
   const [perspectiveLeft, perspectiveRight] = await sideDirection();
-  expect(Math.abs(cross(perspectiveLeft, perspectiveRight))).toBeGreaterThan(0.02);
+  expect(angle(perspectiveLeft, perspectiveRight)).toBeGreaterThan(0.02);
   await setProjection(page, "orthographic");
   await poll(async () => await viewport(page).getAttribute("data-drawing")).toBe(null);
   const [orthoLeft, orthoRight] = await sideDirection();
-  expect(Math.abs(cross(orthoLeft, orthoRight))).toBeLessThan(1e-4);
+  expect(angle(orthoLeft, orthoRight)).toBeLessThan(1e-4);
   expect(orthoLeft[0] * orthoRight[0] + orthoLeft[1] * orthoRight[1]).toBeGreaterThan(0.9999);
 });
 
@@ -286,12 +288,9 @@ async function cutDragInMode(page: Page, mode: Mode) {
   await page.mouse.down();
   await page.mouse.move(box.x + target[0], box.y + target[1], { steps: 8 });
   await page.mouse.up();
-  await expect.poll(async () => Math.abs((await plane()).center[2] - initial.center[2])).toBeGreaterThan(0.2);
-  const moved = await plane();
-  const shift = sub(moved.center, initial.center);
-  const along = dot(shift, handles.normal);
-  expect(along).toBeCloseTo(delta, 1);
-  return along;
+  const alongNow = async () => dot(sub((await plane()).center, initial.center), handles.normal);
+  await expect.poll(alongNow).toBeCloseTo(delta, 1);
+  return alongNow();
 }
 
 test("A cut-plane grabber drag gives the same world movement in both projections", async ({ page }) => {
@@ -333,7 +332,7 @@ test("Preview legend and tool marker work in both projections", async ({ page })
   await expect(page.locator("[data-testid=moves-slider][aria-busy=true]")).toHaveCount(0);
   const tool = page.getByTestId("tool-position");
   await expect(tool).toBeVisible();
-  const perspectiveText = await tool.locator(".tool-position-axis-value").textContent();
+  const perspectiveText = await tool.locator(".tool-position-axis-value").allTextContents();
   const perspectiveFrame = await canvasDigest(page);
 
   await setProjection(page, "orthographic");
@@ -345,9 +344,9 @@ test("Preview legend and tool marker work in both projections", async ({ page })
   await expect
     .poll(async () => Math.abs((await canvasDigest(page)) === perspectiveFrame ? 0 : 1), { timeout: 30_000 })
     .toBe(1);
-  const orthoText = await tool.locator(".tool-position-axis-value").textContent();
-  expect(orthoText).toBe(perspectiveText);
+  const orthoText = await tool.locator(".tool-position-axis-value").allTextContents();
+  expect(orthoText).toEqual(perspectiveText);
   await slider.fill(String(Math.floor(max / 4)));
   await expect(page.locator("[data-testid=moves-slider][aria-busy=true]")).toHaveCount(0);
-  await expect(tool.locator(".tool-position-axis-value")).not.toHaveText(perspectiveText!);
+  await expect(tool.locator(".tool-position-axis-value")).not.toHaveText(perspectiveText.join(","));
 });
