@@ -183,7 +183,10 @@ The second profile, with the thumbnail work removed from Prepare, was 75 ms for 
    When Preview is shown the strip is still computed from the current scene before it is painted;
    Prepare actions do no thumbnail readback. Before: thirty `move-field` 4,003 ms, profile 8,528 ms
    (7,242 ms readPixels + 1,176 ms toDataURL). After: 75 ms profile and 0 readPixels/0 toDataURL
-   during the Prepare edit in the new `largeModelActions.spec.ts` (13.7 s, passed). Switching to
+   during the Prepare edit in the new `largeModelActions.spec.ts` (13.7 s, passed; red proof with
+   the old condition: the same spec failed with `readPixels: 8`, `toDataURL: 8`, expected 0/0).
+   The zero check is a plain `expect` after the edit's viewport has no `data-drawing`; the Preview
+   proof is four visible plate pictures, not call counts. Switching to
    Preview still renders the two 192x192 plate thumbnails (11.1 s on the thirty-object project
    under SwiftShader); that is the same render the original does on switch (`Plater.cpp:12823`,
    `GLCanvas3D.cpp:10998-11020`).
