@@ -167,7 +167,18 @@ fn apply_legacy_changes(
 
 fn may_change_legacy_entry(key: &str, value: &RawConfigValue) -> bool {
     if !matches!(value, RawConfigValue::Text(_)) {
-        return true;
+        match value {
+            RawConfigValue::Number(_) | RawConfigValue::Flag(_) => return true,
+            RawConfigValue::List(_) => {
+                if let Some(definition) = crate::option_definition(key)
+                    && !crate::options::json_deserialize::is_vector(definition.kind)
+                {
+                    return true;
+                }
+            }
+            RawConfigValue::Null | RawConfigValue::Object(_) => {}
+            RawConfigValue::Text(_) => unreachable!(),
+        }
     }
     if key.starts_with("ixex_")
         || crate::options::is_obsolete_input(key)
