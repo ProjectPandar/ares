@@ -257,22 +257,31 @@ fn mesh_volume(positions: &[f32]) -> f64 {
 }
 
 fn object_volume(session: &PlaterSession) -> f64 {
-    let mut total = 0.0;
-    for object in session.project().objects() {
-        for volume in object.volumes() {
-            let world = object.instances()[0].transform().then(volume.transform());
-            let vertices = volume.mesh().vertices();
-            let mut positions = Vec::new();
-            for tri in volume.mesh().triangles() {
-                for &index in tri {
-                    let p = world.transform_point(vertices[index as usize]);
-                    positions.extend_from_slice(&[p.x as f32, p.y as f32, p.z as f32]);
-                }
-            }
-            total += mesh_volume(&positions);
-        }
-    }
-    total
+    let volume_of = |object: &ares_core::ProjectObject, volume: &ares_core::ProjectVolume| {
+        let world = object.instances()[0].transform().then(volume.transform());
+        let vertices = volume.mesh().vertices();
+        let positions: Vec<f32> = volume
+            .mesh()
+            .triangles()
+            .iter()
+            .flatten()
+            .map(|&index| world.transform_point(vertices[index as usize]))
+            .flat_map(|p| [p.x as f32, p.y as f32, p.z as f32])
+            .collect();
+        mesh_volume(&positions)
+    };
+    session
+        .project()
+        .objects()
+        .iter()
+        .map(|object| {
+            object
+                .volumes()
+                .iter()
+                .map(|volume| volume_of(object, volume))
+                .sum::<f64>()
+        })
+        .sum()
 }
 
 #[test]
