@@ -86,3 +86,7 @@ path = "tests/layer_height_flags.rs"
 [[test]]
 name = "sinking_contour"
 path = "tests/sinking_contour.rs"
+
+[[test]]
+name = "slice_handover"
+path = "tests/slice_handover.rs"
