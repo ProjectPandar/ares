@@ -248,6 +248,51 @@ mod tests {
     }
 
     #[test]
+    fn user_preset_inheriting_system_maps_variant_slots() {
+        let vendor = json!({
+            "id": "B",
+            "index": {
+                "name": "B",
+                "process_list": [{"name": "Parent", "sub_path": "parent.json"}]
+            },
+            "files": {
+                "parent.json": {
+                    "type": "process", "name": "Parent", "print_settings_id": "Parent",
+                    "version": "2.5.5.0", "from": "system", "instantiation": "true",
+                    "print_extruder_variant": ["0.4", "0.6"],
+                    "print_extruder_id": [1, 1],
+                    "outer_wall_speed": ["30", "40"]
+                }
+            }
+        });
+        let json = json!({
+            "vendors": [vendor],
+            "imports": [{"profiles": [{
+                "type": "process", "name": "Child", "print_settings_id": "Child",
+                "version": "2.5.5.0", "from": "User", "inherits": "Parent",
+                "print_extruder_variant": ["0.6"],
+                "print_extruder_id": [1],
+                "outer_wall_speed": ["50"]
+            }]}]
+        })
+        .to_string();
+        let loaded = loaded_catalog(&json).unwrap();
+        let collection = loaded.collection(ProfileKind::Process).unwrap();
+        let child = collection
+            .records
+            .iter()
+            .find(|record| record.name == "Child")
+            .unwrap();
+        assert_eq!(
+            child.config.0.get("outer_wall_speed"),
+            Some(&RawConfigValue::List(vec![
+                RawConfigValue::Text("30".to_owned()),
+                RawConfigValue::Text("50".to_owned()),
+            ]))
+        );
+    }
+
+    #[test]
     fn changed_import_content_is_loaded_fresh() {
         let vendor = vendor_b();
         let base = json!({"vendors": [vendor.clone()], "imports": [{"profiles": [{"type": "process", "name": "User", "print_settings_id": "User", "version": "2.5.5.0", "from": "User", "layer_height": "0.2"}]}]}).to_string();

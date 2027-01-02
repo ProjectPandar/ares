@@ -11,7 +11,7 @@ pub(in crate::profiles) struct LevelContext<'a> {
     pub(in crate::profiles) legacy_normalized: bool,
     pub(in crate::profiles) instantiation: Option<&'a str>,
     pub(in crate::profiles) kind: ProfileKind,
-    pub(in crate::profiles) scope: Scope,
+    pub(in crate::profiles) inherited_user: bool,
     pub(in crate::profiles) complete_levels: bool,
     pub(in crate::profiles) extend_keys: Option<&'a [String]>,
 }
@@ -31,13 +31,7 @@ where
     authored
         .normalize_authored_preset_vectors()
         .map_err(SliceError::InvalidInput)?;
-    if context.complete_levels
-        && context.scope == Scope::User
-        && authored
-            .get("inherits")
-            .and_then(|value| value.token())
-            .is_some_and(|parent| !parent.is_empty())
-    {
+    if context.complete_levels && context.inherited_user {
         super::super::preset_merge::merge_inherited_preset(raw, authored, context.kind)?;
         if context.kind == ProfileKind::Machine {
             super::super::preset_normalization::complete_machine_variants(raw, true)?;
@@ -99,7 +93,11 @@ where
                 legacy_normalized: layer.legacy_normalized,
                 instantiation: layer.instantiation.as_deref(),
                 kind,
-                scope: *scope,
+                inherited_user: *scope == Scope::User
+                    && layer
+                        .inherits
+                        .as_deref()
+                        .is_some_and(|parent| !parent.is_empty()),
                 complete_levels: hooks.complete_levels,
                 extend_keys: None,
             },

@@ -66,6 +66,11 @@ fn system_chain(
         let machine = kind == ProfileKind::Machine;
         let legacy_normalized = document.legacy_normalized;
         let instantiation = document.instantiation.clone();
+        let inherited_user = catalog.is_user_scope(member)
+            && document
+                .inherits
+                .as_deref()
+                .is_some_and(|parent| !parent.is_empty());
         let mut authored = ProjectSettingsRaw::default();
         match document {
             std::borrow::Cow::Owned(document) => authored.extend(document.fields),
@@ -103,7 +108,7 @@ fn system_chain(
                 legacy_normalized,
                 instantiation: instantiation.as_deref(),
                 kind,
-                scope: catalog.scope(member),
+                inherited_user,
                 complete_levels: true,
                 extend_keys: fast_extend.then_some(extend_keys.as_slice()),
             },

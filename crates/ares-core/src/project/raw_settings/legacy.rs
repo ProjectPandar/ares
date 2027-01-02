@@ -166,19 +166,16 @@ fn apply_legacy_changes(
 }
 
 fn may_change_legacy_entry(key: &str, value: &RawConfigValue) -> bool {
-    if !matches!(value, RawConfigValue::Text(_)) {
-        match value {
-            RawConfigValue::Number(_) | RawConfigValue::Flag(_) => return true,
-            RawConfigValue::List(_) => {
-                if let Some(definition) = crate::option_definition(key)
-                    && !crate::options::json_deserialize::is_vector(definition.kind)
-                {
-                    return true;
-                }
-            }
-            RawConfigValue::Null | RawConfigValue::Object(_) => {}
-            RawConfigValue::Text(_) => unreachable!(),
+    match value {
+        RawConfigValue::Number(_) | RawConfigValue::Flag(_) => return true,
+        RawConfigValue::List(_)
+            if crate::option_definition(key).is_some_and(|definition| {
+                !crate::options::json_deserialize::is_vector(definition.kind)
+            }) =>
+        {
+            return true;
         }
+        _ => {}
     }
     if key.starts_with("ixex_")
         || crate::options::is_obsolete_input(key)
@@ -481,7 +478,7 @@ mod tests {
             "inner-outer-inner wall/infill",
             "",
         ];
-        let samples: Vec<RawConfigValue> = values
+        let mut samples: Vec<RawConfigValue> = values
             .iter()
             .flat_map(|value| {
                 [
@@ -494,6 +491,13 @@ mod tests {
                 ]
             })
             .collect();
+        samples.extend([
+            RawConfigValue::Null,
+            RawConfigValue::List(Vec::new()),
+            RawConfigValue::List(vec![RawConfigValue::Number(1.into())]),
+            RawConfigValue::List(vec![RawConfigValue::Flag(true)]),
+            RawConfigValue::Object(BTreeMap::new()),
+        ]);
         for definition in option_definitions() {
             for raw in &samples {
                 assert_fast_matches_full(definition.key, raw.clone());
