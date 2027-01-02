@@ -10,6 +10,8 @@ use crate::{
     project::{domain::Point3d, model_settings::MeshStatistics},
 };
 
+type Hull2dCache = Option<([f64; 9], Vec<[i64; 2]>)>;
+
 #[derive(Clone, Debug)]
 pub(in crate::project::domain) struct MeshGeometry {
     vertices: Vec<Point3d>,
@@ -21,7 +23,7 @@ pub(in crate::project::domain) struct MeshGeometry {
     /// keeps the pre-conversion hull state until its own conversion visit.
     convex_hull: OnceLock<Option<ConvexHull3d>>,
     /// Cached 2D projection of the 3D hull for one linear transform (`ModelVolume::m_cached_2d_polygon`).
-    hull_2d: Arc<Mutex<Option<([f64; 9], Vec<[i64; 2]>)>>>,
+    hull_2d: Arc<Mutex<Hull2dCache>>,
     face_topology: OnceLock<FaceTopology>,
     pre_center_hull: Option<PreCenterHull>,
     local_bounds: OnceLock<Option<([f64; 3], [f64; 3])>>,
