@@ -66,10 +66,14 @@ export async function updatePrinterPanel(stillSelected = () => true) {
   if (!showsBedTypes(panel)) {
     if (selection) {
       if (panel.defaultBedType && selection.bedType !== panel.defaultBedType) {
-        useApp.setState(({ slice }) => ({
-          presetSelection: { ...selection, bedType: panel.defaultBedType },
-          ...invalidatedSlices(slice),
-        }));
+        useApp.setState((state) =>
+          state.presetSelection
+            ? {
+                presetSelection: { ...state.presetSelection, bedType: panel.defaultBedType },
+                ...invalidatedSlices(state.slice),
+              }
+            : {},
+        );
         saveSelection();
       }
     } else {
